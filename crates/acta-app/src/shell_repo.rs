@@ -427,6 +427,20 @@ impl Shell {
                 if let Ok(rel) = std::env::var("ACTA_DEV_REPO_FILE") {
                     self.open_named_path(&rel, window, cx);
                 }
+                // `ACTA_DEV_REPO_ACTUAL=1`: an image at actual size, once
+                // it is read.
+                if std::env::var_os("ACTA_DEV_REPO_ACTUAL").is_some()
+                    && let Some(bench) = self.bench()
+                {
+                    let viewer = bench.viewer.clone();
+                    cx.spawn(async move |_, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(1500))
+                            .await;
+                        viewer.update(cx, |v, cx| v.dev_actual(cx));
+                    })
+                    .detach();
+                }
             }
             "repo-details" | "repo-diff" => {
                 if let Some(bench) = self.bench() {

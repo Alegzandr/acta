@@ -732,6 +732,12 @@ impl FileViewer {
         .detach();
     }
 
+    /// Debug builds, for captures: the image at actual size.
+    #[cfg(debug_assertions)]
+    pub fn dev_actual(&mut self, cx: &mut Context<Self>) {
+        self.set_actual(true, cx);
+    }
+
     /// Whether the picture shown is at 100%, when one is.
     fn picture_zoom(&self) -> Option<bool> {
         match &self.showing {
@@ -1115,6 +1121,7 @@ impl FileViewer {
         let doc = doc.clone();
         let t = t.clone();
         let all = self.all;
+        let wide = gpui_kit::px(self.view.get().0);
         let cut_label: SharedString = text(locale, Key::ViewerLineCut).into();
         uniform_list("viewer-lines", count, move |range: Range<usize>, _, _| {
             let rows = doc.lines(range.clone());
@@ -1131,7 +1138,7 @@ impl FileViewer {
                         .child((i + 1).to_string());
                     let base = div()
                         .h(px(LINE))
-                        .min_w_full()
+                        .min_w(wide)
                         .flex()
                         .flex_row()
                         .whitespace_nowrap()
@@ -1196,13 +1203,14 @@ impl FileViewer {
             })
             .map_or(0, |(i, _)| i);
         let count = rows.len();
+        let wide = gpui_kit::px(self.view.get().0);
         uniform_list("viewer-diff", count, move |range: Range<usize>, _, _| {
             range
                 .map(|i| match &rows[i] {
                     // One height for every row (a uniform list).
                     DiffRow::Hunk(header) => div()
                         .h(px(LINE))
-                        .min_w_full()
+                        .min_w(wide)
                         .flex()
                         .items_center()
                         .px(px(8.))
@@ -1234,7 +1242,7 @@ impl FileViewer {
                         };
                         div()
                             .h(px(LINE))
-                            .min_w_full()
+                            .min_w(wide)
                             .flex()
                             .flex_row()
                             .whitespace_nowrap()
@@ -1554,32 +1562,13 @@ impl Render for FileViewer {
                         &t,
                         cx,
                     ),
-                    Load::Ready(Body::Picture(p)) => {
-                        let view = self.view.clone();
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_h_0()
-                            .w_full()
-                            .bg(t.bg_sunken)
-                            // The body's size, for the decode of the next
-                            // frame.
-                            .child(
-                                canvas(
-                                    move |bounds, _, _| {
-                                        view.set((
-                                            f32::from(bounds.size.width),
-                                            f32::from(bounds.size.height),
-                                        ))
-                                    },
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .size_full(),
-                            )
-                            .child(self.picture_body(p, &t, window))
-                            .into_any_element()
-                    }
+                    Load::Ready(Body::Picture(p)) => div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .bg(t.bg_sunken)
+                        .child(self.picture_body(p, &t, window))
+                        .into_any_element(),
                 };
                 if f.large && f.source {
                     let big = f.size <= MD_RENDER_MAX;
@@ -1703,7 +1692,27 @@ impl Render for FileViewer {
                 }
             }
         };
-        root.child(div().flex_1().min_h_0().flex().flex_col().child(body))
+        // The body's size: an image is decoded for it, and diff rows are
+        // at least as wide (their tints reach the right edge).
+        let view = self.view.clone();
+        let measure = canvas(
+            move |bounds, _, _| {
+                view.set((f32::from(bounds.size.width), f32::from(bounds.size.height)))
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        root.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(measure)
+                .child(body),
+        )
     }
 }
 
