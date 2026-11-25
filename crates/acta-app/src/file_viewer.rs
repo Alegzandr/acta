@@ -94,7 +94,11 @@ impl TextLines {
 enum Body {
     Text(Arc<TextLines>),
     Markdown(SharedString),
-    Image { image: Arc<Image>, width: u32, height: u32 },
+    Image {
+        image: Arc<Image>,
+        width: u32,
+        height: u32,
+    },
     /// Binary, not UTF-8, too large, a link leading out, not a file.
     Empty(String),
 }
@@ -138,6 +142,8 @@ pub struct FileViewer {
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     drawn_at: Option<Instant>,
+    /// Resume (interaction.md 6.6): the text's scroll across launches.
+    keep: crate::page_keep::Keep,
     _ticker: Task<()>,
 }
 
@@ -163,13 +169,28 @@ impl FileViewer {
                 }
             }
         });
+        let scroll = UniformListScrollHandle::new();
+        let base = scroll.0.borrow().base_handle.clone();
         Self {
             showing: Showing::Nothing,
-            scroll: UniformListScrollHandle::new(),
+            scroll,
             focus: cx.focus_handle(),
             drawn_at: None,
+            keep: crate::page_keep::Keep::with_scroll(crate::route::Route::Viewer.key(), base, cx),
             _ticker: ticker,
         }
+    }
+
+    /// Nothing shown yet (a tab that came back with Resume, before its
+    /// file is read again).
+    pub fn is_empty(&self) -> bool {
+        matches!(self.showing, Showing::Nothing)
+    }
+
+    /// What Resume keeps of the tab: its route; the scroll is kept as it
+    /// moves.
+    pub fn kept_state(&self) -> Option<(String, Option<String>)> {
+        Some((self.keep.route().to_owned(), None))
     }
 
     /// The tab's icon and title (5.R.4, Tab).
@@ -182,19 +203,14 @@ impl FileViewer {
                 let name = file_name(&d.r.file.path).to_string();
                 let title = match &d.r.commit {
                     Some(id) => format!("{name} \u{b7} {}", &id[..id.len().min(7)]),
-                    None => tr(locale, Key::DiffTabUncommitted, &[("name", Arg::Text(&name))]),
+                    None => tr(
+                        locale,
+                        Key::DiffTabUncommitted,
+                        &[("name", Arg::Text(&name))],
+                    ),
                 };
                 (Icon::FileDiff, title)
             }
-        }
-    }
-
-    /// The full path, for the tab's tooltip.
-    pub fn path(&self) -> Option<PathBuf> {
-        match &self.showing {
-            Showing::Nothing => None,
-            Showing::File(f) => Some(f.file.folder.join(&f.file.rel)),
-            Showing::Diff(d) => Some(d.r.folder.join(&d.r.file.path)),
         }
     }
 
@@ -221,7 +237,7 @@ impl FileViewer {
             diff: Load::Loading,
         });
         self.scroll = UniformListScrollHandle::new();
-        let task = cx.background_spawn(async move {
+        let task = cx.background_executor().spawn(async move {
             let repo = Repo::open(&r.folder)?;
             match &r.commit {
                 Some(id) => repo.commit_diff(id, &r.file),
@@ -253,9 +269,11 @@ impl FileViewer {
     }
 
     fn read_file(&mut self, cx: &mut Context<Self>) {
-        let Showing::File(f) = &self.showing else { return };
+        let Showing::File(f) = &self.showing else {
+            return;
+        };
         let (folder, rel) = (f.file.folder.clone(), f.file.rel.clone());
-        let task = cx.background_spawn(async move {
+        let task = cx.background_executor().spawn(async move {
             let stamp = acta_core::repo::fs::stamp(&folder.join(&rel));
             (acta_core::repo::fs::read_file(&folder, &rel), stamp)
         });
@@ -273,7 +291,9 @@ impl FileViewer {
         cx: &mut Context<Self>,
     ) {
         let locale = settings::locale(cx);
-        let Showing::File(f) = &mut self.showing else { return };
+        let Showing::File(f) = &mut self.showing else {
+            return;
+        };
         f.stamp = stamp;
         let size_label = |size: u64| crate::attach::size_label(locale, size);
         f.body = match read {
@@ -287,10 +307,15 @@ impl FileViewer {
                 if repo_ui::is_markdown(&f.file.rel) && !f.source {
                     Load::Ready(Body::Markdown(text.into()))
                 } else {
-                    Load::Ready(Body::Text(Arc::new(TextLines::new(
+                    let body = Load::Ready(Body::Text(Arc::new(TextLines::new(
                         text,
                         repo_ui::language_of(&f.file.rel),
-                    ))))
+                    ))));
+                    // The first file of a launch: the kept scroll.
+                    if let Some(kept) = self.keep.take() {
+                        self.keep.apply_scroll(&kept);
+                    }
+                    body
                 }
             }
             Ok(FileContent::Image {
@@ -323,9 +348,13 @@ impl FileViewer {
                     &[("size", Arg::Text(&size_label(size)))],
                 )))
             }
-            Ok(FileContent::LinkOutside) => Load::Ready(Body::Empty(text(locale, Key::FilesLinkOutside))),
+            Ok(FileContent::LinkOutside) => {
+                Load::Ready(Body::Empty(text(locale, Key::FilesLinkOutside)))
+            }
             Ok(FileContent::NotAFile) => Load::Ready(Body::Empty(text(locale, Key::ViewerBinary))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && matches!(f.body, Load::Ready(_)) => {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound && matches!(f.body, Load::Ready(_)) =>
+            {
                 // Kept under a notice (5.R.4, Staying current).
                 f.gone = true;
                 cx.notify();
@@ -349,13 +378,17 @@ impl FileViewer {
         let drawn = self
             .drawn_at
             .is_some_and(|at| at.elapsed() < CHECK + Duration::from_secs(1));
-        let Showing::File(f) = &self.showing else { return };
+        let Showing::File(f) = &self.showing else {
+            return;
+        };
         if !drawn {
             return;
         }
         let path = f.file.folder.join(&f.file.rel);
         let known = f.stamp;
-        let task = cx.background_spawn(async move { acta_core::repo::fs::stamp(&path) });
+        let task = cx
+            .background_executor()
+            .spawn(async move { acta_core::repo::fs::stamp(&path) });
         cx.spawn(async move |this, cx| {
             let now = task.await;
             let _ = this.update(cx, |v, cx| {
@@ -445,22 +478,36 @@ impl FileViewer {
                     )),
                     _ => None,
                 };
-                let changes = f.file.mark.filter(|m| *m != Mark::Untracked || true).map(|m| {
-                    let file = f.file.clone();
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(facts(text(locale, repo_ui::mark_key(m)).replace("{path}", "")))
-                        .child(
-                            ui::button("viewer-changes", text(locale, Key::FilesShowChanges), ui::Variant::Ghost, false, t)
+                let changes = f
+                    .file
+                    .mark
+                    .filter(|m| *m != Mark::Untracked || true)
+                    .map(|m| {
+                        let file = f.file.clone();
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(facts(
+                                text(locale, repo_ui::mark_key(m)).replace("{path}", ""),
+                            ))
+                            .child(
+                                ui::button(
+                                    "viewer-changes",
+                                    text(locale, Key::FilesShowChanges),
+                                    ui::Variant::Ghost,
+                                    false,
+                                    t,
+                                )
                                 .h(px(24.))
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(ViewerEvent::ShowChanges(file.clone()))
-                                })),
-                        )
-                });
+                                .on_click(cx.listener(
+                                    move |_, _, _, cx| {
+                                        cx.emit(ViewerEvent::ShowChanges(file.clone()))
+                                    },
+                                )),
+                            )
+                    });
                 let markdown = repo_ui::is_markdown(&f.file.rel);
                 let source = f.source;
                 let history_folder = f.file.folder.clone();
@@ -473,36 +520,58 @@ impl FileViewer {
                         this.child(
                             ui::segmented(t)
                                 .child(
-                                    ui::segment("viewer-rendered", text(locale, Key::ViewerRendered), !source, t)
-                                        .on_click(cx.listener(|v, _, _, cx| {
+                                    ui::segment(
+                                        "viewer-rendered",
+                                        text(locale, Key::ViewerRendered),
+                                        !source,
+                                        t,
+                                    )
+                                    .on_click(cx.listener(
+                                        |v, _, _, cx| {
                                             if let Showing::File(f) = &v.showing
                                                 && f.source
                                             {
                                                 v.toggle_source(cx)
                                             }
-                                        })),
+                                        },
+                                    )),
                                 )
                                 .child(
-                                    ui::segment("viewer-source", text(locale, Key::ViewerSource), source, t)
-                                        .on_click(cx.listener(|v, _, _, cx| {
+                                    ui::segment(
+                                        "viewer-source",
+                                        text(locale, Key::ViewerSource),
+                                        source,
+                                        t,
+                                    )
+                                    .on_click(cx.listener(
+                                        |v, _, _, cx| {
                                             if let Showing::File(f) = &v.showing
                                                 && !f.source
                                             {
                                                 v.toggle_source(cx)
                                             }
-                                        })),
+                                        },
+                                    )),
                                 ),
                         )
                     })
                     .child(
-                        ui::ghost_icon_button("viewer-history", Icon::History, 24., false, false, true, t)
-                            .tooltip(ui::tip(text(locale, Key::FilesHistory)))
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(ViewerEvent::History {
-                                    folder: history_folder.clone(),
-                                    rel: history_rel.clone(),
-                                })
-                            })),
+                        ui::ghost_icon_button(
+                            "viewer-history",
+                            Icon::History,
+                            24.,
+                            false,
+                            false,
+                            true,
+                            t,
+                        )
+                        .tooltip(ui::tip(text(locale, Key::FilesHistory)))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(ViewerEvent::History {
+                                folder: history_folder.clone(),
+                                rel: history_rel.clone(),
+                            })
+                        })),
                     )
                     .into_any_element()
             }
@@ -514,7 +583,10 @@ impl FileViewer {
                     ChangeKind::Renamed => tr(
                         locale,
                         Key::FilesStatusRenamed,
-                        &[("path", Arg::Text(d.r.file.from.as_deref().unwrap_or_default()))],
+                        &[(
+                            "path",
+                            Arg::Text(d.r.file.from.as_deref().unwrap_or_default()),
+                        )],
                     ),
                 };
                 let counts = match &d.diff {
@@ -684,7 +756,14 @@ impl FileViewer {
         .into_any_element()
     }
 
-    fn empty_state(&self, name: &str, why: String, path: Option<PathBuf>, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn empty_state(
+        &self,
+        name: &str,
+        why: String,
+        path: Option<PathBuf>,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
         let program = path.as_deref().is_some_and(acta_core::repo::fs::is_program);
         let open = path.clone();
@@ -704,7 +783,12 @@ impl FileViewer {
                     .text_color(t.text_primary)
                     .child(name.to_string()),
             )
-            .child(type_scale::SMALL.el().text_color(t.text_secondary).child(why))
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(why),
+            )
             .when(path.is_some(), |this| {
                 this.child(
                     div()
@@ -713,23 +797,37 @@ impl FileViewer {
                         .gap(px(8.))
                         .mt(px(8.))
                         .child(
-                            ui::button("viewer-open-default", text(locale, Key::FilesOpenDefault), ui::Variant::Secondary, program, t)
-                                .when(program, |b| b.tooltip(ui::tip(text(locale, Key::FilesNoRun))))
-                                .when(!program, |b| {
-                                    b.on_click(move |_, _, cx| {
-                                        if let Some(p) = &open {
-                                            cx.open_with_system(p)
-                                        }
-                                    })
-                                }),
+                            ui::button(
+                                "viewer-open-default",
+                                text(locale, Key::FilesOpenDefault),
+                                ui::Variant::Secondary,
+                                program,
+                                t,
+                            )
+                            .when(program, |b| {
+                                b.tooltip(ui::tip(text(locale, Key::FilesNoRun)))
+                            })
+                            .when(!program, |b| {
+                                b.on_click(move |_, _, cx| {
+                                    if let Some(p) = &open {
+                                        cx.open_with_system(p)
+                                    }
+                                })
+                            }),
                         )
                         .child(
-                            ui::button("viewer-reveal", text(locale, crate::files_view::show_key()), ui::Variant::Ghost, false, t)
-                                .on_click(move |_, _, cx| {
-                                    if let Some(p) = &reveal {
-                                        cx.reveal_path(p)
-                                    }
-                                }),
+                            ui::button(
+                                "viewer-reveal",
+                                text(locale, crate::files_view::show_key()),
+                                ui::Variant::Ghost,
+                                false,
+                                t,
+                            )
+                            .on_click(move |_, _, cx| {
+                                if let Some(p) = &reveal {
+                                    cx.reveal_path(p)
+                                }
+                            }),
                         ),
                 )
             })
@@ -747,7 +845,12 @@ impl FileViewer {
             .py(px(6.))
             .bg(t.bg_sunken)
             .child(icon(icon_kind, 14., color))
-            .child(type_scale::SMALL.el().text_color(t.text_secondary).child(label))
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(label),
+            )
             .into_any_element()
     }
 }
@@ -805,6 +908,7 @@ impl Render for FileViewer {
         let root = div()
             .id("file-viewer")
             .track_focus(&self.focus)
+            .on_scroll(cx.listener(|v, _, _, cx| v.keep.scrolled(cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -843,13 +947,11 @@ impl Render for FileViewer {
                         .items_center()
                         .px(px(32.))
                         .py(px(24.))
-                        .child(
-                            ui::column().child(crate::markdown_view::document(
-                                "viewer-md-body",
-                                md.clone(),
-                                &t,
-                            )),
-                        )
+                        .child(ui::column().child(crate::markdown_view::document(
+                            "viewer-md-body",
+                            md.clone(),
+                            &t,
+                        )))
                         .into_any_element(),
                     Load::Ready(Body::Image { image, .. }) => div()
                         .size_full()
@@ -900,7 +1002,8 @@ impl Render for FileViewer {
                                 &t,
                             ));
                         } else {
-                            column = column.child(div().flex_1().min_h_0().child(self.diff_body(rows, &t)));
+                            column = column
+                                .child(div().flex_1().min_h_0().child(self.diff_body(rows, &t)));
                         }
                         if diff.truncated {
                             column = column.child(Self::notice(
@@ -960,6 +1063,13 @@ mod tests {
         let rows = diff_rows(&diff);
         assert_eq!(rows.len(), 3);
         assert!(matches!(&rows[0], DiffRow::Hunk(h) if h == "@@ -1 +1 @@"));
-        assert!(matches!(&rows[2], DiffRow::Line { kind: LineKind::Added, new: Some(1), .. }));
+        assert!(matches!(
+            &rows[2],
+            DiffRow::Line {
+                kind: LineKind::Added,
+                new: Some(1),
+                ..
+            }
+        ));
     }
 }

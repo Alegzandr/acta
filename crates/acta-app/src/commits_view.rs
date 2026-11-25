@@ -31,7 +31,7 @@ use crate::i18n::{Arg, Key, text, tr};
 use crate::icons::{Icon, icon};
 use crate::repo_ui::{self, PageFolders, Shown};
 use crate::settings;
-use crate::theme::{FONT_MONO, RADIUS_SM, RADIUS_XS, Tokens};
+use crate::theme::{RADIUS_SM, RADIUS_XS, Tokens};
 use crate::type_scale;
 use crate::ui;
 use crate::zoom::px;
@@ -241,8 +241,12 @@ impl CommitsView {
         self.cursor = None;
         self.query = LogQuery::default();
         self.state = ListState::Idle;
-        let Some(root) = self.root.clone() else { return };
-        let task = cx.background_spawn(async move { Repo::open(&root) });
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let task = cx
+            .background_executor()
+            .spawn(async move { Repo::open(&root) });
         cx.spawn(async move |this, cx| {
             let repo = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -268,13 +272,15 @@ impl CommitsView {
 
     /// The list again from the top: the query changed, or the refs did.
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let Some(repo) = self.repo.clone() else { return };
+        let Some(repo) = self.repo.clone() else {
+            return;
+        };
         self.generation += 1;
         let generation = self.generation;
         self.loading = true;
         self.state = ListState::Idle;
         let query = self.query.clone();
-        let task = cx.background_spawn(async move {
+        let task = cx.background_executor().spawn(async move {
             let refs = repo.refs().ok();
             let shallow = repo.shallow_boundary();
             let found = match query.text.as_deref() {
@@ -330,11 +336,15 @@ impl CommitsView {
         if self.loading || !self.more {
             return;
         }
-        let Some(repo) = self.repo.clone() else { return };
+        let Some(repo) = self.repo.clone() else {
+            return;
+        };
         self.loading = true;
         let generation = self.generation;
         let (query, skip) = (self.query.clone(), self.commits.len());
-        let task = cx.background_spawn(async move { repo.log_page(&query, skip) });
+        let task = cx
+            .background_executor()
+            .spawn(async move { repo.log_page(&query, skip) });
         cx.spawn(async move |this, cx| {
             let page = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -383,9 +393,9 @@ impl CommitsView {
         };
         let known = self.refs.clone();
         let known_changes = self.uncommitted;
-        let task = cx.background_spawn(async move {
-            (repo.refs().ok(), repo.status().ok().map(|s| s.changed()))
-        });
+        let task = cx
+            .background_executor()
+            .spawn(async move { (repo.refs().ok(), repo.status().ok().map(|s| s.changed())) });
         cx.spawn(async move |this, cx| {
             let (refs, changed) = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -480,11 +490,13 @@ impl CommitsView {
 
     /// The details of the commit under the cursor, read once.
     fn want_details(&mut self, cx: &mut Context<Self>) {
-        let Some(repo) = self.repo.clone() else { return };
+        let Some(repo) = self.repo.clone() else {
+            return;
+        };
         match self.cursor.clone() {
             Some(Pick::Commit(id)) if !self.details.contains_key(&id) => {
                 self.details.insert(id.clone(), Load::Loading);
-                let task = cx.background_spawn({
+                let task = cx.background_executor().spawn({
                     let id = id.clone();
                     async move { repo.commit_details(&id) }
                 });
@@ -505,7 +517,9 @@ impl CommitsView {
             }
             Some(Pick::Uncommitted) if matches!(self.changes, Load::Loading) => {
                 self.changes = Load::Failed(String::new());
-                let task = cx.background_spawn(async move { repo.uncommitted_files() });
+                let task = cx
+                    .background_executor()
+                    .spawn(async move { repo.uncommitted_files() });
                 cx.spawn(async move |this, cx| {
                     let files = task.await;
                     let _ = this.update(cx, |view, cx| {
@@ -523,7 +537,9 @@ impl CommitsView {
     }
 
     fn open_diff(&mut self, commit: Option<String>, file: ChangedFile, cx: &mut Context<Self>) {
-        let Shown::Folder(f) = &self.shown else { return };
+        let Shown::Folder(f) = &self.shown else {
+            return;
+        };
         if file.is_dir {
             return;
         }
@@ -571,12 +587,18 @@ impl CommitsView {
     }
 
     pub fn header_context(&self, entity: Entity<Self>, cx: &App) -> Option<AnyElement> {
-        chooser_button("commits-chooser", self.page.as_ref(), &self.shown, cx, move |at, cx| {
-            entity.update(cx, |view, cx| {
-                view.chooser = Some(at);
-                cx.notify();
-            })
-        })
+        chooser_button(
+            "commits-chooser",
+            self.page.as_ref(),
+            &self.shown,
+            cx,
+            move |at, cx| {
+                entity.update(cx, |view, cx| {
+                    view.chooser = Some(at);
+                    cx.notify();
+                })
+            },
+        )
     }
 
     // ---- drawing ----
@@ -586,7 +608,11 @@ impl CommitsView {
         let branch_label = match &self.query.selection {
             Selection::All => text(locale, Key::CommitsAllBranches),
             Selection::Head => match self.refs.as_ref().and_then(|r| r.branch.clone()) {
-                Some(b) => tr(locale, Key::CommitsCurrentBranch, &[("branch", Arg::Text(&b))]),
+                Some(b) => tr(
+                    locale,
+                    Key::CommitsCurrentBranch,
+                    &[("branch", Arg::Text(&b))],
+                ),
                 None => text(locale, Key::CommitsCurrentCommit),
             },
             Selection::Ref(full) => full
@@ -609,7 +635,12 @@ impl CommitsView {
             .rounded(px(RADIUS_SM))
             .hover(move |s| s.bg(hover))
             .child(icon(Icon::GitBranch, 14., t.text_secondary))
-            .child(type_scale::UI.el().text_color(t.text_primary).child(branch_label))
+            .child(
+                type_scale::UI
+                    .el()
+                    .text_color(t.text_primary)
+                    .child(branch_label),
+            )
             .child(icon(Icon::ChevronDown, 12., t.text_tertiary))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|view, event: &gpui_kit::ClickEvent, _, cx| {
@@ -671,11 +702,23 @@ impl CommitsView {
                         .child(path.clone()),
                 )
                 .child(
-                    ui::ghost_icon_button("commits-clear-path", Icon::X, 20., false, false, true, t)
-                        .tooltip(ui::tip(text(locale, Key::CommitsClearPath)))
-                        .on_click(cx.listener(|view, _, _, cx| view.clear_path(cx))),
+                    ui::ghost_icon_button(
+                        "commits-clear-path",
+                        Icon::X,
+                        20.,
+                        false,
+                        false,
+                        true,
+                        t,
+                    )
+                    .tooltip(ui::tip(text(locale, Key::CommitsClearPath)))
+                    .on_click(cx.listener(|view, _, _, cx| view.clear_path(cx))),
                 )
-                .tooltip(ui::tip(tr(locale, Key::CommitsPathTip, &[("path", Arg::Text(&path))])))
+                .tooltip(ui::tip(tr(
+                    locale,
+                    Key::CommitsPathTip,
+                    &[("path", Arg::Text(&path))],
+                )))
         });
         div()
             .flex_none()
@@ -693,7 +736,13 @@ impl CommitsView {
             .into_any_element()
     }
 
-    fn row_element(&self, i: usize, graph_lanes: u16, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn row_element(
+        &self,
+        i: usize,
+        graph_lanes: u16,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
         let offset = self.offset();
         let selected = self.pick_at(i).is_some() && self.pick_at(i) == self.cursor;
@@ -727,20 +776,13 @@ impl CommitsView {
         if self.show_uncommitted() && i == 0 {
             return base
                 .when(!text_filter, |this| {
-                    this.child(
-                        div()
-                            .flex_none()
-                            .w(px(graph_w))
-                            .h_full()
-                            .relative()
-                            .child(
-                                div()
-                                    .absolute()
-                                    .left(px(10. - 6.))
-                                    .top(px(8.))
-                                    .child(icon(Icon::CircleDashed, 12., t.text_tertiary)),
-                            ),
-                    )
+                    this.child(div().flex_none().w(px(graph_w)).h_full().relative().child(
+                        div().absolute().left(px(10. - 6.)).top(px(8.)).child(icon(
+                            Icon::CircleDashed,
+                            12.,
+                            t.text_tertiary,
+                        )),
+                    ))
                 })
                 .child(
                     type_scale::UI
@@ -855,7 +897,8 @@ impl CommitsView {
             if let Some(up) = &up {
                 folded.push(up.clone());
             }
-            let head = commit.head && r.kind == RefKind::Local && Some(&r.name) == head_branch.as_ref();
+            let head =
+                commit.head && r.kind == RefKind::Local && Some(&r.name) == head_branch.as_ref();
             chips.push((r.clone(), up.is_some(), head));
         }
         chips.retain(|(r, _, _)| !(r.kind == RefKind::Remote && folded.contains(&r.name)));
@@ -895,7 +938,9 @@ impl CommitsView {
                             })
                             .child(r.name.clone()),
                     )
-                    .when(*up, |this| this.child(icon(Icon::Cloud, 12., t.text_tertiary)))
+                    .when(*up, |this| {
+                        this.child(icon(Icon::Cloud, 12., t.text_tertiary))
+                    })
                     .into_any_element()
             })
             .collect();
@@ -931,7 +976,12 @@ impl CommitsView {
                 .items_center()
                 .gap(px(6.))
                 .child(icon(Icon::TriangleAlert, 14., t.danger))
-                .child(type_scale::SMALL.el().text_color(t.text_secondary).child(why.to_string()))
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_secondary)
+                        .child(why.to_string()),
+                )
                 .into_any_element()
         };
         match self.cursor.clone() {
@@ -974,15 +1024,12 @@ impl CommitsView {
     fn commit_body(&self, d: CommitDetails, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let locale = settings::locale(cx);
         let code = type_scale::CODE_SMALL;
-        let mut col = div()
-            .flex()
-            .flex_col()
-            .child(
-                type_scale::UI_STRONG
-                    .el()
-                    .text_color(t.text_primary)
-                    .child(d.subject().to_string()),
-            );
+        let mut col = div().flex().flex_col().child(
+            type_scale::UI_STRONG
+                .el()
+                .text_color(t.text_primary)
+                .child(d.subject().to_string()),
+        );
         if let Some(body) = d.body() {
             col = col.child(
                 type_scale::UI
@@ -998,7 +1045,12 @@ impl CommitsView {
                 .mt(px(12.))
                 .flex()
                 .flex_row()
-                .child(type_scale::SMALL.el().text_color(t.text_secondary).child(d.author.clone()))
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_secondary)
+                        .child(d.author.clone()),
+                )
                 .child(
                     type_scale::SMALL
                         .el()
@@ -1007,13 +1059,11 @@ impl CommitsView {
                 ),
         );
         if d.committer != d.author {
-            col = col.child(
-                type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
-                    locale,
-                    Key::CommitsCommittedBy,
-                    &[("name", Arg::Text(&d.committer))],
-                )),
-            );
+            col = col.child(type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
+                locale,
+                Key::CommitsCommittedBy,
+                &[("name", Arg::Text(&d.committer))],
+            )));
         }
         let hash = d.id.clone();
         col = col.child(
@@ -1039,11 +1089,12 @@ impl CommitsView {
                 ),
         );
         if !d.parents.is_empty() {
-            let mut parents = div()
-                .flex()
-                .flex_row()
-                .gap(px(6.))
-                .child(type_scale::SMALL.el().text_color(t.text_tertiary).child(text(locale, Key::CommitsParents)));
+            let mut parents = div().flex().flex_row().gap(px(6.)).child(
+                type_scale::SMALL
+                    .el()
+                    .text_color(t.text_tertiary)
+                    .child(text(locale, Key::CommitsParents)),
+            );
             for (i, p) in d.parents.iter().enumerate() {
                 let target = p.clone();
                 parents = parents.child(
@@ -1065,16 +1116,30 @@ impl CommitsView {
             col = col.child(parents);
         }
         let commit = Some(d.id.clone());
-        col = col.child(self.files_header(&d.files, (d.parents.len() > 1).then(|| d.parents[0].clone()), t, cx));
+        col = col.child(self.files_header(
+            &d.files,
+            (d.parents.len() > 1).then(|| d.parents[0].clone()),
+            t,
+            cx,
+        ));
         for (i, f) in d.files.iter().cloned().enumerate() {
             col = col.child(self.file_row(i, commit.clone(), f, t, cx));
         }
         col.into_any_element()
     }
 
-    fn files_header(&self, files: &[ChangedFile], merge_parent: Option<String>, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn files_header(
+        &self,
+        files: &[ChangedFile],
+        merge_parent: Option<String>,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
-        let (added, removed) = files.iter().filter_map(|f| f.stats).fold((0, 0), |(a, r), (x, y)| (a + x, r + y));
+        let (added, removed) = files
+            .iter()
+            .filter_map(|f| f.stats)
+            .fold((0, 0), |(a, r), (x, y)| (a + x, r + y));
         div()
             .mt(px(16.))
             .mb(px(4.))
@@ -1086,11 +1151,16 @@ impl CommitsView {
                     .flex_row()
                     .items_center()
                     .gap(px(8.))
-                    .child(type_scale::LABEL.el().text_color(t.text_secondary).child(tr(
-                        locale,
-                        Key::CommitsFilesChanged,
-                        &[("n", Arg::Count(files.len() as u64))],
-                    )))
+                    .child(
+                        type_scale::LABEL
+                            .el()
+                            .text_color(t.text_secondary)
+                            .child(tr(
+                                locale,
+                                Key::CommitsFilesChanged,
+                                &[("n", Arg::Count(files.len() as u64))],
+                            )),
+                    )
                     .child(
                         type_scale::SMALL
                             .el()
@@ -1109,16 +1179,29 @@ impl CommitsView {
             .into_any_element()
     }
 
-    fn file_row(&self, i: usize, commit: Option<String>, f: ChangedFile, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn file_row(
+        &self,
+        i: usize,
+        commit: Option<String>,
+        f: ChangedFile,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
         let (folder, name) = f.path.rsplit_once('/').unwrap_or(("", f.path.as_str()));
         let stats = match f.stats {
             Some((a, r)) => format!("+{a} \u{2212}{r}"),
-            None if f.kind != acta_core::repo::ChangeKind::Added => text(locale, Key::DiffBinaryShort),
+            None if f.kind != acta_core::repo::ChangeKind::Added => {
+                text(locale, Key::DiffBinaryShort)
+            }
             None => String::new(),
         };
         let tip = match &f.from {
-            Some(from) => tr(locale, Key::FilesStatusRenamed, &[("path", Arg::Text(from))]),
+            Some(from) => tr(
+                locale,
+                Key::FilesStatusRenamed,
+                &[("path", Arg::Text(from))],
+            ),
             None => f.path.clone(),
         };
         let hover = t.fill_hover;
@@ -1142,8 +1225,24 @@ impl CommitsView {
                     .text_color(t.text_tertiary)
                     .child(letter),
             )
-            .child(type_scale::UI.el().flex_none().max_w(px(220.)).truncate().text_color(t.text_primary).child(name))
-            .child(type_scale::SMALL.el().flex_1().min_w_0().truncate().text_color(t.text_tertiary).child(folder))
+            .child(
+                type_scale::UI
+                    .el()
+                    .flex_none()
+                    .max_w(px(220.))
+                    .truncate()
+                    .text_color(t.text_primary)
+                    .child(name),
+            )
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(t.text_tertiary)
+                    .child(folder),
+            )
             .child(
                 type_scale::SMALL
                     .el()
@@ -1153,7 +1252,9 @@ impl CommitsView {
                     .child(stats),
             )
             .tooltip(ui::tip(tip))
-            .on_click(cx.listener(move |view, _, _, cx| view.open_diff(commit.clone(), f.clone(), cx)))
+            .on_click(
+                cx.listener(move |view, _, _, cx| view.open_diff(commit.clone(), f.clone(), cx)),
+            )
             .into_any_element()
     }
 
@@ -1163,7 +1264,11 @@ impl CommitsView {
         let current = self.query.selection.clone();
         let check = |on: bool| on.then(|| crate::menu::check(t));
         let head = match self.refs.as_ref().and_then(|r| r.branch.clone()) {
-            Some(b) => tr(locale, Key::CommitsCurrentBranch, &[("branch", Arg::Text(&b))]),
+            Some(b) => tr(
+                locale,
+                Key::CommitsCurrentBranch,
+                &[("branch", Arg::Text(&b))],
+            ),
             None => text(locale, Key::CommitsCurrentCommit),
         };
         let mut panel = crate::menu::panel("commits-branch-menu", t)
@@ -1174,15 +1279,32 @@ impl CommitsView {
                 cx.notify();
             }))
             .child(
-                crate::menu::item("cb-all", None, text(locale, Key::CommitsAllBranches), check(current == Selection::All), false, t)
-                    .on_click(cx.listener(|view, _, _, cx| view.set_selection(Selection::All, cx))),
+                crate::menu::item(
+                    "cb-all",
+                    None,
+                    text(locale, Key::CommitsAllBranches),
+                    check(current == Selection::All),
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.set_selection(Selection::All, cx))),
             )
             .child(
-                crate::menu::item("cb-head", None, head, check(current == Selection::Head), false, t)
-                    .on_click(cx.listener(|view, _, _, cx| view.set_selection(Selection::Head, cx))),
+                crate::menu::item(
+                    "cb-head",
+                    None,
+                    head,
+                    check(current == Selection::Head),
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.set_selection(Selection::Head, cx))),
             );
         if let Some(refs) = &self.refs {
-            for (kind, key) in [(RefKind::Local, Key::FoldersGitLocal), (RefKind::Remote, Key::FoldersGitRemote)] {
+            for (kind, key) in [
+                (RefKind::Local, Key::FoldersGitLocal),
+                (RefKind::Remote, Key::FoldersGitRemote),
+            ] {
                 let branches: Vec<Ref> = refs.branches(kind).cloned().collect();
                 if branches.is_empty() {
                     continue;
@@ -1201,16 +1323,23 @@ impl CommitsView {
                     let id = SharedString::from(format!("cb-{}-{i}", r.kind as u8));
                     panel = panel.child(
                         crate::menu::item(id, None, r.name.clone(), check(on), false, t).on_click(
-                            cx.listener(move |view, _, _, cx| view.set_selection(Selection::Ref(full.clone()), cx)),
+                            cx.listener(move |view, _, _, cx| {
+                                view.set_selection(Selection::Ref(full.clone()), cx)
+                            }),
                         ),
                     );
                 }
             }
         }
         Some(
-            deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(panel))
-                .with_priority(1)
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(panel),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 
@@ -1221,17 +1350,27 @@ impl CommitsView {
             Shown::Folder(f) => Some(f.id),
             _ => None,
         };
-        let panel = chooser_panel("commits-chooser-menu", page, shown, t, cx, |view: &mut Self, id, cx| {
-            view.choose(id, cx)
-        })
+        let panel = chooser_panel(
+            "commits-chooser-menu",
+            page,
+            shown,
+            t,
+            cx,
+            |view: &mut Self, id, cx| view.choose(id, cx),
+        )
         .on_mouse_down_out(cx.listener(|view, _, _, cx| {
             view.chooser = None;
             cx.notify();
         }));
         Some(
-            deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(panel))
-                .with_priority(1)
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(panel),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 
@@ -1243,16 +1382,28 @@ impl CommitsView {
         };
         let line = |s: String| empty_line(s, t).into_any_element();
         match &self.state {
-            ListState::NotRepo => Some(line(tr(locale, Key::CommitsNotRepo, &[("folder", Arg::Text(&folder))]))),
+            ListState::NotRepo => Some(line(tr(
+                locale,
+                Key::CommitsNotRepo,
+                &[("folder", Arg::Text(&folder))],
+            ))),
             ListState::Failed(GitError::NoGit) => Some(line(text(locale, Key::FoldersGitErrNoGit))),
             ListState::Failed(GitError::TimedOut) => Some(line(tr(
                 locale,
                 Key::CommitsTimedOut,
                 &[("seconds", Arg::Count(acta_core::repo::PAGE_LIMIT.as_secs()))],
             ))),
-            ListState::Failed(e) => Some(line(tr(locale, Key::CommitsFailed, &[("message", Arg::Text(&e.to_string()))]))),
-            ListState::Idle if self.loading && self.commits.is_empty() => Some(line(text(locale, Key::CommitsLoading))),
-            ListState::Idle if !self.loading && self.commits.is_empty() && !self.show_uncommitted() => {
+            ListState::Failed(e) => Some(line(tr(
+                locale,
+                Key::CommitsFailed,
+                &[("message", Arg::Text(&e.to_string()))],
+            ))),
+            ListState::Idle if self.loading && self.commits.is_empty() => {
+                Some(line(text(locale, Key::CommitsLoading)))
+            }
+            ListState::Idle
+                if !self.loading && self.commits.is_empty() && !self.show_uncommitted() =>
+            {
                 let filtered = self.query != LogQuery::default();
                 Some(if filtered {
                     div()
@@ -1262,8 +1413,16 @@ impl CommitsView {
                         .gap(px(8.))
                         .child(line(text(locale, Key::CommitsNoMatch)))
                         .child(
-                            ui::button("commits-clear", text(locale, Key::CommitsClearFilters), ui::Variant::Ghost, false, t)
-                                .on_click(cx.listener(|view, _, window, cx| view.clear_filters(window, cx))),
+                            ui::button(
+                                "commits-clear",
+                                text(locale, Key::CommitsClearFilters),
+                                ui::Variant::Ghost,
+                                false,
+                                t,
+                            )
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.clear_filters(window, cx)),
+                            ),
                         )
                         .into_any_element()
                 } else {
@@ -1295,9 +1454,21 @@ fn lane_x(lane: u16) -> f32 {
     10. + LANE * f32::from(lane.min(MAX_LANES - 1))
 }
 
-fn paint_row(row: &Row, b: Bounds<Pixels>, lane: Hsla, accent: Hsla, surface: Hsla, window: &mut Window) {
+fn paint_row(
+    row: &Row,
+    b: Bounds<Pixels>,
+    lane: Hsla,
+    accent: Hsla,
+    surface: Hsla,
+    window: &mut Window,
+) {
     let factor = crate::zoom::factor();
-    let at = |x: f32, y: f32| point(b.origin.x + gpui_kit::px(x * factor), b.origin.y + gpui_kit::px(y * factor));
+    let at = |x: f32, y: f32| {
+        point(
+            b.origin.x + gpui_kit::px(x * factor),
+            b.origin.y + gpui_kit::px(y * factor),
+        )
+    };
     let node = lane_x(row.lane);
     let mid = ROW / 2.;
     for seg in &row.lines {
@@ -1336,12 +1507,40 @@ fn paint_row(row: &Row, b: Bounds<Pixels>, lane: Hsla, accent: Hsla, surface: Hs
         )
     };
     if row.head {
-        window.paint_quad(quad(circle(10.), gpui_kit::px(5. * factor), surface, gpui_kit::px(1.5 * factor), accent, BorderStyle::Solid));
-        window.paint_quad(quad(circle(4.), gpui_kit::px(2. * factor), accent, gpui_kit::px(0.), accent, BorderStyle::Solid));
+        window.paint_quad(quad(
+            circle(10.),
+            gpui_kit::px(5. * factor),
+            surface,
+            gpui_kit::px(1.5 * factor),
+            accent,
+            BorderStyle::Solid,
+        ));
+        window.paint_quad(quad(
+            circle(4.),
+            gpui_kit::px(2. * factor),
+            accent,
+            gpui_kit::px(0.),
+            accent,
+            BorderStyle::Solid,
+        ));
     } else if row.merge {
-        window.paint_quad(quad(circle(8.), gpui_kit::px(4. * factor), surface, gpui_kit::px(1.5 * factor), color, BorderStyle::Solid));
+        window.paint_quad(quad(
+            circle(8.),
+            gpui_kit::px(4. * factor),
+            surface,
+            gpui_kit::px(1.5 * factor),
+            color,
+            BorderStyle::Solid,
+        ));
     } else {
-        window.paint_quad(quad(circle(8.), gpui_kit::px(4. * factor), color, gpui_kit::px(0.), color, BorderStyle::Solid));
+        window.paint_quad(quad(
+            circle(8.),
+            gpui_kit::px(4. * factor),
+            color,
+            gpui_kit::px(0.),
+            color,
+            BorderStyle::Solid,
+        ));
     }
 }
 
@@ -1361,7 +1560,9 @@ impl Render for CommitsView {
             .on_key_down(cx.listener(Self::on_key))
             .child(
                 canvas(
-                    move |bounds, _, _| width_cell.set(f32::from(bounds.size.width) / crate::zoom::factor()),
+                    move |bounds, _, _| {
+                        width_cell.set(f32::from(bounds.size.width) / crate::zoom::factor())
+                    },
                     |_, _, _, _| {},
                 )
                 .absolute()
@@ -1382,13 +1583,19 @@ impl Render for CommitsView {
                 .border_b_1()
                 .border_color(t.border_subtle)
                 .child(
-                    ui::button("commits-back", text(locale, Key::ViewCommits), ui::Variant::Ghost, false, &t)
-                        .h(px(24.))
-                        .child(icon(Icon::ChevronLeft, 14., t.text_secondary))
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.narrow_details = false;
-                            cx.notify();
-                        })),
+                    ui::button(
+                        "commits-back",
+                        text(locale, Key::ViewCommits),
+                        ui::Variant::Ghost,
+                        false,
+                        &t,
+                    )
+                    .h(px(24.))
+                    .child(icon(Icon::ChevronLeft, 14., t.text_secondary))
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.narrow_details = false;
+                        cx.notify();
+                    })),
                 );
             let details = self.details_pane(&t, cx);
             return root
@@ -1423,9 +1630,11 @@ impl Render for CommitsView {
             .into_any_element(),
         };
         let body = if wide {
-            let details_w = (self.width.get() * 0.4)
-                .clamp(300., 520.)
-                .min(settings::current(cx).commits_details.map_or(f32::MAX, f32::from));
+            let details_w = (self.width.get() * 0.4).clamp(300., 520.).min(
+                settings::current(cx)
+                    .commits_details
+                    .map_or(f32::MAX, f32::from),
+            );
             let details = self.details_pane(&t, cx);
             div()
                 .flex_1()
@@ -1443,7 +1652,13 @@ impl Render for CommitsView {
                 )
                 .into_any_element()
         } else {
-            div().flex_1().min_h_0().flex().flex_col().child(list).into_any_element()
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(list)
+                .into_any_element()
         };
         root.child(filter)
             .child(body)

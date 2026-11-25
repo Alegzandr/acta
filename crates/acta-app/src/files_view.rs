@@ -16,9 +16,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Render, ScrollStrategy, SharedString,
-    StatefulInteractiveElement, Styled, Task, UniformListScrollHandle, Window, anchored, deferred,
-    div, uniform_list,
+    ParentElement, Pixels, Point, Render, ScrollStrategy, StatefulInteractiveElement, Styled, Task,
+    UniformListScrollHandle, Window, anchored, deferred, div, uniform_list,
 };
 
 use crate::i18n::{Arg, Key, text, tr};
@@ -239,11 +238,13 @@ impl FilesView {
 
     /// Reads one folder of the tree (5.R.3, Lazy loading).
     fn load(&mut self, rel: String, cx: &mut Context<Self>) {
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         self.dirs.entry(rel.clone()).or_insert(Dir::Loading);
         self.relayout();
         let show_ignored = self.show_ignored;
-        let task = cx.background_spawn({
+        let task = cx.background_executor().spawn({
             let rel = rel.clone();
             async move { read_dir(&root, &rel, show_ignored) }
         });
@@ -260,11 +261,13 @@ impl FilesView {
 
     /// Reads every folder on screen again; a change appears in place.
     fn reread(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         let mut wanted: Vec<String> = vec![String::new()];
         wanted.extend(self.expanded.iter().cloned());
         let show_ignored = self.show_ignored;
-        let task = cx.background_spawn(async move {
+        let task = cx.background_executor().spawn(async move {
             wanted
                 .into_iter()
                 .map(|rel| {
@@ -296,12 +299,14 @@ impl FilesView {
 
     /// The git marks (5.R.3, Git mark), from `git status`.
     fn read_marks(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         if !self.repo {
             return;
         }
         self.marks_at = Some(Instant::now());
-        let task = cx.background_spawn(async move {
+        let task = cx.background_executor().spawn(async move {
             let repo = Repo::open(&root).ok()?;
             let status = repo.status().ok()?;
             Some(status.marks_under(repo.prefix()))
@@ -400,6 +405,14 @@ impl FilesView {
 
     // ---- the filter (5.R.3, Filter by name) ----
 
+    /// "Go to file...": the filter, open and focused.
+    pub fn start_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.folder().is_some() {
+            self.open_filter(None, window, cx);
+            cx.notify();
+        }
+    }
+
     fn open_filter(&mut self, typed: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.filter_open = true;
         if let Some(typed) = typed {
@@ -428,11 +441,17 @@ impl FilesView {
             self.rank(cx);
             return;
         }
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         self.searching = true;
         let show_ignored = self.show_ignored;
-        let task = cx.background_spawn(async move {
-            acta_core::repo::fs::search_files(&root, show_ignored, acta_core::repo::fs::SEARCH_LIMIT)
+        let task = cx.background_executor().spawn(async move {
+            acta_core::repo::fs::search_files(
+                &root,
+                show_ignored,
+                acta_core::repo::fs::SEARCH_LIMIT,
+            )
         });
         cx.spawn(async move |this, cx| {
             let search = task.await;
@@ -568,17 +587,29 @@ impl FilesView {
 
     /// The chooser in the header: the folder's name and a chevron.
     pub fn header_context(&self, entity: Entity<Self>, cx: &App) -> Option<AnyElement> {
-        chooser_button("files-chooser", self.page.as_ref(), &self.shown, cx, move |at, cx| {
-            entity.update(cx, |view, cx| {
-                view.chooser = Some(at);
-                cx.notify();
-            })
-        })
+        chooser_button(
+            "files-chooser",
+            self.page.as_ref(),
+            &self.shown,
+            cx,
+            move |at, cx| {
+                entity.update(cx, |view, cx| {
+                    view.chooser = Some(at);
+                    cx.notify();
+                })
+            },
+        )
     }
 
     // ---- drawing ----
 
-    fn row_element(&self, i: usize, row: &TreeRow, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn row_element(
+        &self,
+        i: usize,
+        row: &TreeRow,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
         let selected = self.cursor.as_deref() == Some(row.rel.as_str());
         let indent = 16. * row.depth as f32;
@@ -601,22 +632,36 @@ impl FilesView {
             .pl(px(8. + indent))
             .pr(px(8.))
             .children(guides);
-        let note = |key: Key, color| {
-            base_note(text(locale, key), color)
-        };
+        let note = |key: Key, color| base_note(text(locale, key), color);
         let (kind, ignored, expanded) = match &row.kind {
             RowKind::Entry {
                 kind,
                 ignored,
                 expanded,
             } => (*kind, *ignored, *expanded),
-            RowKind::Loading => return base.child(note(Key::FilesLoading, t.text_tertiary)).into_any_element(),
-            RowKind::Empty => return base.child(note(Key::FilesEmptyFolder, t.text_tertiary)).into_any_element(),
-            RowKind::Outside => return base.child(note(Key::FilesLinkOutside, t.text_tertiary)).into_any_element(),
+            RowKind::Loading => {
+                return base
+                    .child(note(Key::FilesLoading, t.text_tertiary))
+                    .into_any_element();
+            }
+            RowKind::Empty => {
+                return base
+                    .child(note(Key::FilesEmptyFolder, t.text_tertiary))
+                    .into_any_element();
+            }
+            RowKind::Outside => {
+                return base
+                    .child(note(Key::FilesLinkOutside, t.text_tertiary))
+                    .into_any_element();
+            }
             RowKind::Failed => {
                 return base
                     .child(icon(Icon::TriangleAlert, 14., t.danger))
-                    .child(div().ml(px(4.)).child(note(Key::FilesReadFailed, t.text_tertiary)))
+                    .child(
+                        div()
+                            .ml(px(4.))
+                            .child(note(Key::FilesReadFailed, t.text_tertiary)),
+                    )
                     .into_any_element();
             }
         };
@@ -670,7 +715,10 @@ impl FilesView {
                     .text_color(name_color)
                     .child(row.name.clone()),
             )
-            .children(mark.filter(|_| !ignored).map(|m| mark_letter(m, selected, t)))
+            .children(
+                mark.filter(|_| !ignored)
+                    .map(|m| mark_letter(m, selected, t)),
+            )
             .tooltip(ui::tip(tip))
             .on_click(cx.listener(move |view, _, window, cx| {
                 window.focus(&view.focus, cx);
@@ -687,7 +735,13 @@ impl FilesView {
             .into_any_element()
     }
 
-    fn result_element(&self, i: usize, result: &Ranked, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn result_element(
+        &self,
+        i: usize,
+        result: &Ranked,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(search) = &self.search else {
             return div().into_any_element();
         };
@@ -736,9 +790,9 @@ impl FilesView {
                     .child(parent.to_string()),
             )
             .children(mark.map(|m| mark_letter(m, false, t)))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_result(open.clone(), window, cx)
-            }))
+            .on_click(
+                cx.listener(move |view, _, window, cx| view.open_result(open.clone(), window, cx)),
+            )
             .into_any_element()
     }
 
@@ -769,17 +823,22 @@ impl FilesView {
             )));
             if program {
                 panel = panel.child(
-                    crate::menu::disabled_item("fm-default", text(locale, Key::FilesOpenDefault), None, t)
-                        .tooltip(ui::tip(text(locale, Key::FilesNoRun))),
+                    crate::menu::disabled_item(
+                        "fm-default",
+                        text(locale, Key::FilesOpenDefault),
+                        None,
+                        t,
+                    )
+                    .tooltip(ui::tip(text(locale, Key::FilesNoRun))),
                 );
             } else {
                 let p = path.clone();
-                panel = panel.child(item("fm-default", Key::FilesOpenDefault).on_click(cx.listener(
-                    move |view, _, _, cx| {
+                panel = panel.child(item("fm-default", Key::FilesOpenDefault).on_click(
+                    cx.listener(move |view, _, _, cx| {
                         view.menu = None;
                         cx.open_with_system(&p);
-                    },
-                )));
+                    }),
+                ));
             }
         }
         let reveal = path.clone();
@@ -791,14 +850,16 @@ impl FilesView {
         )));
         if mark.is_some() && !is_dir {
             let r = rel.clone();
-            panel = panel.child(item("fm-changes", Key::FilesShowChanges).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.menu = None;
-                    if let Some(file) = view.file_ref(&r) {
-                        cx.emit(FilesEvent::ShowChanges(file));
-                    }
-                },
-            )));
+            panel = panel.child(
+                item("fm-changes", Key::FilesShowChanges).on_click(cx.listener(
+                    move |view, _, _, cx| {
+                        view.menu = None;
+                        if let Some(file) = view.file_ref(&r) {
+                            cx.emit(FilesEvent::ShowChanges(file));
+                        }
+                    },
+                )),
+            );
         }
         if self.repo {
             let r = rel.clone();
@@ -828,16 +889,23 @@ impl FilesView {
                     cx.write_to_clipboard(ClipboardItem::new_string(full.clone()));
                 },
             )))
-            .child(item("fm-copy-rel", Key::FilesCopyRelative).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.menu = None;
-                    cx.write_to_clipboard(ClipboardItem::new_string(relative.clone()));
-                },
-            )));
+            .child(
+                item("fm-copy-rel", Key::FilesCopyRelative).on_click(cx.listener(
+                    move |view, _, _, cx| {
+                        view.menu = None;
+                        cx.write_to_clipboard(ClipboardItem::new_string(relative.clone()));
+                    },
+                )),
+            );
         Some(
-            deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(panel))
-                .with_priority(1)
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(panel),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 
@@ -845,17 +913,27 @@ impl FilesView {
         let at = self.chooser?;
         let page = self.page.as_ref()?;
         let shown = self.folder().map(|f| f.id);
-        let panel = chooser_panel("files-chooser-menu", page, shown, t, cx, |view: &mut Self, id, cx| {
-            view.choose(id, cx)
-        })
+        let panel = chooser_panel(
+            "files-chooser-menu",
+            page,
+            shown,
+            t,
+            cx,
+            |view: &mut Self, id, cx| view.choose(id, cx),
+        )
         .on_mouse_down_out(cx.listener(|view, _, _, cx| {
             view.chooser = None;
             cx.notify();
         }));
         Some(
-            deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(panel))
-                .with_priority(1)
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(panel),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 }
@@ -864,8 +942,9 @@ impl FilesView {
 fn read_dir(root: &Path, rel: &str, show_ignored: bool) -> Dir {
     match acta_core::repo::fs::list_dir(root, rel, show_ignored) {
         Ok(entries) => Dir::Loaded(entries),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied
-            && e.to_string() == acta_core::repo::fs::outside_error().to_string() =>
+        Err(e)
+            if e.kind() == std::io::ErrorKind::PermissionDenied
+                && e.to_string() == acta_core::repo::fs::outside_error().to_string() =>
         {
             Dir::Outside
         }
@@ -988,7 +1067,12 @@ pub fn chooser_panel<V: 'static>(
             None
         };
         if f.missing {
-            panel = panel.child(crate::menu::disabled_item(("chooser-item", i), f.name.clone(), None, t));
+            panel = panel.child(crate::menu::disabled_item(
+                ("chooser-item", i),
+                f.name.clone(),
+                None,
+                t,
+            ));
             continue;
         }
         let id = f.id;
@@ -1036,12 +1120,11 @@ pub fn nothing_to_show(shown: &Shown, no_page: Key, cx: &App) -> Option<AnyEleme
                 .gap(px(6.))
                 .p(px(12.))
                 .child(icon(Icon::FolderX, 14., t.warning))
-                .child(
-                    type_scale::SMALL
-                        .el()
-                        .text_color(t.text_tertiary)
-                        .child(tr(locale, Key::FilesNotFound, &[("folder", Arg::Text(&f.name))])),
-                )
+                .child(type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
+                    locale,
+                    Key::FilesNotFound,
+                    &[("folder", Arg::Text(&f.name))],
+                )))
                 .into_any_element(),
         ),
     }
@@ -1097,8 +1180,11 @@ impl Render for FilesView {
                 lines.push(empty_line(text(locale, Key::FilesLoading), &t).into_any_element());
             } else if self.results.is_empty() {
                 lines.push(
-                    empty_line(tr(locale, Key::FilesNoMatch, &[("query", Arg::Text(&query))]), &t)
-                        .into_any_element(),
+                    empty_line(
+                        tr(locale, Key::FilesNoMatch, &[("query", Arg::Text(&query))]),
+                        &t,
+                    )
+                    .into_any_element(),
                 );
             } else {
                 let results = self.results.clone();
@@ -1122,7 +1208,9 @@ impl Render for FilesView {
                     );
                 }
                 if self.search.as_ref().is_some_and(|s| s.capped) {
-                    lines.push(empty_line(text(locale, Key::FilesSearchCapped), &t).into_any_element());
+                    lines.push(
+                        empty_line(text(locale, Key::FilesSearchCapped), &t).into_any_element(),
+                    );
                 }
             }
             div()
@@ -1147,7 +1235,7 @@ impl Render for FilesView {
                         .collect::<Vec<_>>()
                 }),
             )
-            .track_scroll(self.scroll.clone())
+            .track_scroll(&self.scroll)
             .flex_1()
             .min_h_0()
             .px(px(8.))

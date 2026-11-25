@@ -177,7 +177,11 @@ pub fn looks_like_path(code: &str) -> bool {
     {
         return false;
     }
-    let last = code.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+    let last = code
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
     let has_ext = last.rsplit_once('.').is_some_and(|(name, ext)| {
         !name.is_empty()
             && (1..=10).contains(&ext.len())
@@ -186,7 +190,10 @@ pub fn looks_like_path(code: &str) -> bool {
     });
     let parts: Vec<&str> = code.trim_end_matches('/').split('/').collect();
     let nested = parts.len() >= 2
-        && parts.iter().enumerate().all(|(i, p)| !p.is_empty() || (i == 0 && code.starts_with('/')))
+        && parts
+            .iter()
+            .enumerate()
+            .all(|(i, p)| !p.is_empty() || (i == 0 && code.starts_with('/')))
         && parts.iter().any(|p| p.chars().any(char::is_alphabetic));
     has_ext || nested
 }
@@ -713,7 +720,13 @@ mod tests {
 
     #[test]
     fn inline_code_that_names_a_file() {
-        for path in ["src/main.rs", "README.md", "docs/plan.md", "crates/acta-app/", "a.toml"] {
+        for path in [
+            "src/main.rs",
+            "README.md",
+            "docs/plan.md",
+            "crates/acta-app/",
+            "a.toml",
+        ] {
             assert!(looks_like_path(path), "{path}");
         }
         for not in [

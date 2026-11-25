@@ -745,10 +745,22 @@ mod tests {
             // Diff tints over bg.base (components-repo.md 5.R.9): the text
             // and the sign that carries the kind.
             let diff = [
-                ("text on diff.added", t.text_primary, t.diff_added, 10.13, 10.90),
-                ("text on diff.removed", t.text_primary, t.diff_removed, 10.47, 10.82),
-                ("+ on diff.added", t.success, t.diff_added, 5.56, 5.03),
-                ("- on diff.removed", t.danger, t.diff_removed, 4.59, 4.67),
+                (
+                    "text on diff.added",
+                    t.text_primary,
+                    t.diff_added,
+                    10.10,
+                    10.88,
+                ),
+                (
+                    "text on diff.removed",
+                    t.text_primary,
+                    t.diff_removed,
+                    10.51,
+                    10.82,
+                ),
+                ("+ on diff.added", t.success, t.diff_added, 5.54, 5.02),
+                ("- on diff.removed", t.danger, t.diff_removed, 4.61, 4.66),
             ];
             for (name, fg, tint, d, l) in diff {
                 let measured = ratio(rgb8(fg), blend(tint, t.bg_base));

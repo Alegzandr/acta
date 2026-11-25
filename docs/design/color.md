@@ -80,10 +80,10 @@ Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice o
 | `syntax.monokai.parameter` on `syntax.monokai.bg` | 6.81 | 4.66 | 4.5 |
 | `syntax.monokai.comment` on `syntax.monokai.bg` | 3.03 | 4.42 | 3.0 |
 | `syntax.monokai.line-number` on `syntax.monokai.bg` | 4.63 | 4.56 | 4.5 |
-| `text.primary` on `diff.added` over `bg.base` | 10.13 | 10.90 | 4.5 |
-| `text.primary` on `diff.removed` over `bg.base` | 10.47 | 10.82 | 4.5 |
-| `success` sign on `diff.added` over `bg.base` | 5.56 | 5.03 | 4.5 (a character) |
-| `danger` sign on `diff.removed` over `bg.base` | 4.59 | 4.67 | 4.5 (a character) |
+| `text.primary` on `diff.added` over `bg.base` | 10.10 | 10.88 | 4.5 |
+| `text.primary` on `diff.removed` over `bg.base` | 10.51 | 10.82 | 4.5 |
+| `success` sign on `diff.added` over `bg.base` | 5.54 | 5.02 | 4.5 (a character) |
+| `danger` sign on `diff.removed` over `bg.base` | 4.61 | 4.66 | 4.5 (a character) |
 | `text.on-accent` on `accent` / `.hover` / `.pressed` | 7.10 / 8.47 / 5.48 | 5.67 / 7.20 / 9.06 | 4.5 |
 | `text.on-accent` on `danger` | 5.76 | 5.54 | 4.5 |
 | `text.primary` on `fill.selected` over `sunken` / `base` / `overlay` | 10.73 / 9.93 / 8.08 | 10.28 / 10.91 / 11.37 | 4.5 |

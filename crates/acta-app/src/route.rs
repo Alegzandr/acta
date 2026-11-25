@@ -72,6 +72,9 @@ impl Route {
             "settings" => return Some(Route::Settings),
             "shortcuts" => return Some(Route::Shortcuts),
             "contacts" => return Some(Route::Contacts),
+            // The viewer tab comes back with Resume; what it showed is
+            // kept in the encrypted database, never here.
+            "viewer" => return Some(Route::Viewer),
             _ => {}
         }
         let (prefix, _) = key.split_once('-')?;

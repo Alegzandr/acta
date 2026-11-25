@@ -394,7 +394,9 @@ pub fn render(
     // toggle opens its view menu; on an area toggle, the Layout menu.
     let menu_at = |e: &MouseDownEvent| (zoom::eff(e.position.x), zoom::eff(e.position.y) + 8.);
     let mut views = div().flex().flex_row().items_center().gap(px(4.));
-    for view in crate::shell::views() {
+    // Files and Commits have none (components-repo.md 5.R.2): their key,
+    // the palette and the Layout menu.
+    for view in crate::shell::views().filter(|v| !v.is_repo()) {
         let name = text(locale, crate::shell::view_name(view));
         views = views.child(
             ui::ghost_icon_button(

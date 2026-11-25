@@ -27,9 +27,19 @@ pub enum ViewId {
     /// Claude Code (no project): plain Claude Code in the home folder
     /// (layout.md 4.5.1).
     FreeClaude,
+    /// The folder of the followed page (components-repo.md 5.R.3).
+    Files,
+    /// Its history (components-repo.md 5.R.5).
+    Commits,
 }
 
 impl ViewId {
+    /// Files and Commits, which have no titlebar toggle (components-repo
+    /// .md 5.R.2).
+    pub fn is_repo(self) -> bool {
+        matches!(self, ViewId::Files | ViewId::Commits)
+    }
+
     /// In the order of 4.8.3 (the titlebar's view toggles).
     pub const ALL: [ViewId; 10] = [
         ViewId::Projects,

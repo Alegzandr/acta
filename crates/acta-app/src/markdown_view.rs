@@ -273,7 +273,9 @@ fn facts(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> (Arc<P
     if state.read(cx).preparing != Some(key) {
         state.update(cx, |s, _| s.preparing = Some(key));
         let owned = text.to_string();
-        let task = cx.background_spawn(async move { policy::prepare(&owned) });
+        let task = cx
+            .background_executor()
+            .spawn(async move { policy::prepare(&owned) });
         let weak = state.downgrade();
         cx.spawn(async move |cx| {
             let prep = Arc::new(task.await);
@@ -900,7 +902,9 @@ pub(crate) fn expand_tabs(code: &str) -> String {
 /// Opens a path named in a text (a relative link, `` `src/main.rs` ``)
 /// from the folder of the followed page: the file viewer and the Files
 /// view (PLAN, Deliverables in the folder). Set by the workbench.
-pub(crate) struct PathOpener(pub Arc<dyn Fn(&str, &mut Window, &mut App)>);
+pub(crate) type OpenPath = dyn Fn(&str, &mut Window, &mut App);
+
+pub(crate) struct PathOpener(pub Arc<OpenPath>);
 
 impl gpui_kit::Global for PathOpener {}
 

@@ -317,7 +317,10 @@ mod tests {
     fn a_closed_folder_hides_what_was_read_under_it() {
         let mut dirs = HashMap::new();
         dirs.insert(String::new(), Dir::Loaded(vec![entry("a", EntryKind::Dir)]));
-        dirs.insert("a".into(), Dir::Loaded(vec![entry("b.rs", EntryKind::File)]));
+        dirs.insert(
+            "a".into(),
+            Dir::Loaded(vec![entry("b.rs", EntryKind::File)]),
+        );
         assert_eq!(visible_rows(&dirs, &BTreeSet::new()).len(), 1);
         dirs.insert("a".into(), Dir::Outside);
         let open: BTreeSet<String> = ["a".to_string()].into();
@@ -332,7 +335,10 @@ mod tests {
         let mut parent = String::new();
         for _ in 0..5_000 {
             let rel = join_rel(&parent, "d");
-            dirs.insert(parent.clone(), Dir::Loaded(vec![entry("d", EntryKind::Dir)]));
+            dirs.insert(
+                parent.clone(),
+                Dir::Loaded(vec![entry("d", EntryKind::Dir)]),
+            );
             expanded.insert(rel.clone());
             parent = rel;
         }
@@ -361,10 +367,16 @@ mod tests {
         };
         assert_eq!(shown(None, None), Shown::NoPage);
         assert!(matches!(shown(Some(&page), None), Shown::Folder(c) if c.id == FolderId(1)));
-        assert!(matches!(shown(Some(&page), Some(FolderId(2))), Shown::Folder(c) if c.id == FolderId(2)));
+        assert!(
+            matches!(shown(Some(&page), Some(FolderId(2))), Shown::Folder(c) if c.id == FolderId(2))
+        );
         // A choice the page no longer sees, or one not found: the active one.
-        assert!(matches!(shown(Some(&page), Some(FolderId(9))), Shown::Folder(c) if c.id == FolderId(1)));
-        assert!(matches!(shown(Some(&page), Some(FolderId(3))), Shown::Folder(c) if c.id == FolderId(1)));
+        assert!(
+            matches!(shown(Some(&page), Some(FolderId(9))), Shown::Folder(c) if c.id == FolderId(1))
+        );
+        assert!(
+            matches!(shown(Some(&page), Some(FolderId(3))), Shown::Folder(c) if c.id == FolderId(1))
+        );
         let lost = PageFolders {
             folders: vec![f(1, true, true)],
             ..page.clone()
@@ -388,9 +400,19 @@ mod tests {
 
     #[test]
     fn paths_named_in_an_entry_stay_inside_the_folder() {
-        let folder = Path::new(if cfg!(windows) { "C:\\w\\acta" } else { "/w/acta" });
-        assert_eq!(named_path(folder, "docs/plan.md").as_deref(), Some("docs/plan.md"));
-        assert_eq!(named_path(folder, "./src/main.rs#L10").as_deref(), Some("src/main.rs"));
+        let folder = Path::new(if cfg!(windows) {
+            "C:\\w\\acta"
+        } else {
+            "/w/acta"
+        });
+        assert_eq!(
+            named_path(folder, "docs/plan.md").as_deref(),
+            Some("docs/plan.md")
+        );
+        assert_eq!(
+            named_path(folder, "./src/main.rs#L10").as_deref(),
+            Some("src/main.rs")
+        );
         assert_eq!(named_path(folder, "../other/x.md"), None);
         assert_eq!(named_path(folder, "https://example.com/a"), None);
         let inside = folder.join("src").join("lib.rs");
@@ -398,7 +420,11 @@ mod tests {
             named_path(folder, &inside.to_string_lossy()).as_deref(),
             Some("src/lib.rs")
         );
-        let outside = if cfg!(windows) { "C:\\elsewhere\\x.md" } else { "/elsewhere/x.md" };
+        let outside = if cfg!(windows) {
+            "C:\\elsewhere\\x.md"
+        } else {
+            "/elsewhere/x.md"
+        };
         assert_eq!(named_path(folder, outside), None);
     }
 }

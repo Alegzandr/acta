@@ -71,6 +71,8 @@ use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 
 #[path = "shell_layout.rs"]
 mod layout_ui;
+#[path = "shell_repo.rs"]
+mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
 
@@ -159,6 +161,10 @@ actions!(
         GoToHeading,
         /// ``Ctrl+` `` or `Mod+Shift+J`.
         ToggleTerminal,
+        /// `Mod+Shift+E`: the Files view (components-repo.md 5.R.11).
+        ToggleFiles,
+        /// `Mod+Shift+G`: the Commits view.
+        ToggleCommits,
         /// ``Ctrl+Shift+` ``: a new Claude Code session on the current page
         /// (layout.md 4.5.1).
         StartClaudeHere,
@@ -372,6 +378,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-2", "ctrl-2"), FocusPage, None),
         KeyBinding::new(m("cmd-3", "ctrl-3"), FocusTerminal, None),
         KeyBinding::new(m("cmd-shift-h", "ctrl-shift-h"), ToggleChat, None),
+        KeyBinding::new(m("cmd-shift-e", "ctrl-shift-e"), ToggleFiles, None),
+        KeyBinding::new(m("cmd-shift-g", "ctrl-shift-g"), ToggleCommits, None),
         KeyBinding::new("s", OpenStatusMenu, Some("RecordPage && !Input")),
         KeyBinding::new("d", OpenDuePicker, Some("RecordPage && !Input")),
         KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
@@ -454,6 +462,9 @@ enum PageView {
     Questions(Entity<crate::questions_page::QuestionsPage>),
     Contacts(Entity<crate::contacts_page::ContactsPage>),
     Contact(Entity<crate::contact_page::ContactPage>),
+    /// The file viewer tab (components-repo.md 5.R.4): the one of the
+    /// workbench, shown in whichever tab holds `Route::Viewer`.
+    Viewer(Entity<crate::file_viewer::FileViewer>),
 }
 
 impl PageView {
@@ -471,6 +482,7 @@ impl PageView {
             PageView::Questions(p) => p.read(cx).kept_state(window, cx),
             PageView::Contacts(p) => p.read(cx).kept_state(window, cx),
             PageView::Contact(p) => p.read(cx).kept_state(window, cx),
+            PageView::Viewer(p) => p.read(cx).kept_state(),
             _ => None,
         }
     }
@@ -488,6 +500,7 @@ impl PageView {
             PageView::Questions(v) => v.clone().into(),
             PageView::Contacts(v) => v.clone().into(),
             PageView::Contact(v) => v.clone().into(),
+            PageView::Viewer(v) => v.clone().into(),
         }
     }
 }
@@ -615,6 +628,13 @@ struct Bench {
     /// Claude Code (no project) (layout.md 4.5.1).
     free_dock: Entity<TerminalDock>,
     sessions: Entity<crate::sessions_view::SessionsView>,
+    /// Files, Commits and the file viewer (components-repo.md 5).
+    files_view: Entity<crate::files_view::FilesView>,
+    commits_view: Entity<crate::commits_view::CommitsView>,
+    viewer: Entity<crate::file_viewer::FileViewer>,
+    /// The page Files and Commits follow, and its folders' last read.
+    followed: Option<Owner>,
+    _followed: Task<()>,
     #[cfg(windows)]
     chat: Entity<ChatPanel>,
     #[cfg(windows)]
@@ -816,6 +836,17 @@ impl Shell {
         let dock = cx.new(|cx| TerminalDock::new(ws.clone(), false, cx));
         let free_dock = cx.new(|cx| TerminalDock::new(ws.clone(), true, cx));
         let sessions = cx.new(|cx| crate::sessions_view::SessionsView::new(ws.clone(), cx));
+        let files_view = cx.new(|cx| crate::files_view::FilesView::new(window, cx));
+        let commits_view = cx.new(|cx| crate::commits_view::CommitsView::new(window, cx));
+        let viewer = cx.new(crate::file_viewer::FileViewer::new);
+        crate::repo_ui::detect_vscode();
+        let me = cx.entity().downgrade();
+        cx.set_global(crate::markdown_view::PathOpener(std::sync::Arc::new(
+            move |path, window, cx| {
+                let path = path.to_string();
+                let _ = me.update(cx, |shell, cx| shell.open_named_path(&path, window, cx));
+            },
+        )));
         #[cfg(windows)]
         let chat = cx.new(|cx| ChatPanel::new(chat_db, window, cx));
         let prefs = settings::current(cx).clone();
@@ -832,6 +863,9 @@ impl Shell {
             cx.subscribe_in(&dock, window, Self::on_dock),
             cx.subscribe_in(&free_dock, window, Self::on_dock),
             cx.subscribe_in(&sessions, window, Self::on_sessions),
+            cx.subscribe_in(&files_view, window, Self::on_files_view),
+            cx.subscribe_in(&commits_view, window, Self::on_commits_view),
+            cx.subscribe_in(&viewer, window, Self::on_viewer),
             cx.subscribe_in(&files, window, Self::on_files),
             cx.subscribe_in(
                 &settings_page,
@@ -896,6 +930,11 @@ impl Shell {
             dock,
             free_dock,
             sessions,
+            files_view,
+            commits_view,
+            viewer,
+            followed: None,
+            _followed: Task::ready(()),
             #[cfg(windows)]
             chat,
             #[cfg(windows)]
@@ -943,7 +982,10 @@ impl Shell {
     ) {
         match event {
             WorkspaceEvent::Toast(toast) => self.show_toast(toast.clone(), cx),
-            WorkspaceEvent::Reloaded => self.after_reload(window, cx),
+            WorkspaceEvent::Reloaded => {
+                self.after_reload(window, cx);
+                self.sync_followed(true, cx);
+            }
         }
     }
 
@@ -1991,6 +2033,15 @@ impl Shell {
                 let sub = Self::page_events(&page, tab, window, cx);
                 (PageView::Contact(page), Some(sub))
             }
+            Route::Viewer => {
+                let viewer = bench.viewer.clone();
+                // Resume: the tab came back empty; what it showed is in
+                // the database.
+                if viewer.read(cx).is_empty() {
+                    self.restore_viewer(cx);
+                }
+                (PageView::Viewer(viewer), None)
+            }
         }
     }
 
@@ -2066,7 +2117,8 @@ impl Shell {
             | Route::Settings
             | Route::Shortcuts
             | Route::Contacts
-            | Route::Contact(_) => None,
+            | Route::Contact(_)
+            | Route::Viewer => None,
         };
         if let Some(project) = project {
             bench.active_project = Some(project);
@@ -2082,6 +2134,7 @@ impl Shell {
             bench.recent.truncate(5);
         }
         self.sync_tool_owner(window, cx);
+        self.sync_followed(false, cx);
         // Opening a page by any route reveals its row (layout.md 4.2.1).
         self.reveal_in_tree(false, cx);
         self.sync_page_kind_views(window, cx);
@@ -2155,6 +2208,10 @@ impl Shell {
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
+            PageEvent::Browse(folder, commits) => self.browse_folder(*folder, *commits, window, cx),
+            PageEvent::OpenInVsCode(path) => {
+                self.open_in_vscode(Some(std::path::PathBuf::from(path)), cx)
+            }
         }
     }
 
@@ -2633,6 +2690,10 @@ impl Shell {
                 text(locale, Key::SectionQuestions),
             ),
             Route::Contacts => (Icon::Users, None, text(locale, Key::ContactsTitle)),
+            Route::Viewer => {
+                let (icon, title) = bench.viewer.read(cx).title(cx);
+                (icon, None, title)
+            }
             Route::Contact(id) => {
                 let name = |view: &PageView| match view {
                     PageView::Contact(page) => page.read(cx).title(),
@@ -2667,6 +2728,7 @@ impl Shell {
             PageView::Doc(page) if page.read(cx).editing() => return,
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
+            PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
@@ -2982,6 +3044,13 @@ impl Shell {
             },
             kb: self.kb_target(window, cx),
             kb_scanning: bench.ws.read(cx).kb_scanning,
+            files: {
+                let files = bench.files_view.read(cx);
+                files
+                    .folder()
+                    .map(|_| (files.show_ignored(), files.is_repo()))
+            },
+            vscode: crate::repo_ui::vscode().is_some(),
         }
     }
 
@@ -3461,6 +3530,13 @@ impl Shell {
             Command::ToggleRight => self.toggle_area(Side::Right, window, cx),
             Command::ToggleBottom => self.toggle_area(Side::Bottom, window, cx),
             Command::ToggleTerminal => self.toggle_terminal(window, cx),
+            Command::ToggleFiles => self.toggle_view(ViewId::Files, window, cx),
+            Command::ToggleCommits => self.toggle_view(ViewId::Commits, window, cx),
+            Command::GoToFile => self.go_to_file(window, cx),
+            Command::FilesIgnored(_) => self.with_files(cx, |v, cx| v.toggle_ignored(cx)),
+            Command::FilesRefresh => self.with_files(cx, |v, cx| v.refresh(cx)),
+            Command::FilesCollapse => self.with_files(cx, |v, cx| v.collapse_all(cx)),
+            Command::OpenInVsCode => self.open_in_vscode(None, cx),
             #[cfg(windows)]
             Command::ToggleChat => self.toggle_chat(window, cx),
             Command::View(action, view) => self.view_action(view, action, window, cx),
@@ -5802,6 +5878,10 @@ impl Shell {
                     .chain([crumb(text(locale, Key::SectionQuestions), None)])
                     .collect()
             }
+            (Some(Route::Viewer), _) => {
+                let (_, title) = bench.viewer.read(cx).title(cx);
+                vec![crumb(title, None)]
+            }
             (Some(Route::Contacts), _) | (Some(Route::Contact(_)), _) => vec![crumb(
                 text(locale, Key::ContactsTitle),
                 Some(Route::Contacts),
@@ -6979,6 +7059,10 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &ResetData, w, cx| s.open_reset(w, cx)))
             .on_action(cx.listener(|s, _: &OpenTrash, w, cx| s.navigate(Route::Trash, true, w, cx)))
             .on_action(cx.listener(|s, _: &ToggleTerminal, w, cx| s.toggle_terminal(w, cx)))
+            .on_action(cx.listener(|s, _: &ToggleFiles, w, cx| s.toggle_view(ViewId::Files, w, cx)))
+            .on_action(
+                cx.listener(|s, _: &ToggleCommits, w, cx| s.toggle_view(ViewId::Commits, w, cx)),
+            )
             .on_action(cx.listener(|s, _: &StartClaudeHere, w, cx| {
                 if s.is_workbench() {
                     s.start_claude_here(w, cx)

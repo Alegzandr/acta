@@ -2401,7 +2401,41 @@ impl RecordPage {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
                     cx.notify();
                 },
-            )));
+            )))
+            // Files and commits (components-folders.md 5): that view shows
+            // this folder for this page, without making it active.
+            .child(
+                item("fm-files", Key::FoldersBrowseFiles).on_click(cx.listener(
+                    move |page, _, _, cx| {
+                        page.folder_ui.row_menu = None;
+                        cx.emit(PageEvent::Browse(id, false));
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                item("fm-commits", Key::FoldersShowCommits).on_click(cx.listener(
+                    move |page, _, _, cx| {
+                        page.folder_ui.row_menu = None;
+                        cx.emit(PageEvent::Browse(id, true));
+                        cx.notify();
+                    },
+                )),
+            );
+        // Hidden when VS Code is not on this computer (PLAN, Open a folder
+        // in VS Code); a folder gone has nothing to open.
+        if crate::repo_ui::vscode().is_some() && !folders.is_missing(&f.path) {
+            let open = path.clone();
+            panel = panel.child(
+                item("fm-vscode", Key::FoldersOpenVscode).on_click(cx.listener(
+                    move |page, _, _, cx| {
+                        page.folder_ui.row_menu = None;
+                        cx.emit(PageEvent::OpenInVsCode(open.clone()));
+                        cx.notify();
+                    },
+                )),
+            );
+        }
         if f.own {
             let remove_key = match self.owner {
                 Owner::Topic(_) => Key::FoldersRemoveTopic,

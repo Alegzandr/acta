@@ -323,6 +323,8 @@ pub(crate) fn view_name(view: ViewId) -> Key {
         ViewId::AgentBrowser => Key::ViewAgentBrowser,
         ViewId::Sessions => Key::ViewSessions,
         ViewId::FreeClaude => Key::ToolFree,
+        ViewId::Files => Key::ViewFiles,
+        ViewId::Commits => Key::ViewCommits,
     }
 }
 
@@ -336,6 +338,8 @@ pub(crate) fn view_icon(view: ViewId) -> Icon {
         ViewId::AgentBrowser => Icon::Globe,
         ViewId::Sessions => Icon::Bot,
         ViewId::FreeClaude => Icon::Terminal,
+        ViewId::Files => Icon::FolderTree,
+        ViewId::Commits => Icon::GitGraph,
     }
 }
 
@@ -409,6 +413,8 @@ pub(crate) fn view_keys(
         ViewId::Terminal => vec![KeyName::Ctrl.label(locale, macos), "`"],
         ViewId::Chat => vec![m, shift, "H"],
         ViewId::FreeClaude => vec![m, KeyName::Alt.label(locale, macos), "J"],
+        ViewId::Files => vec![m, shift, "E"],
+        ViewId::Commits => vec![m, shift, "G"],
         // No key of its own (interaction.md 6.1): the toggle, the palette.
         ViewId::AgentBrowser | ViewId::Sessions => Vec::new(),
     }
@@ -694,6 +700,8 @@ impl Shell {
             ViewId::Chat | ViewId::AgentBrowser => return None,
             ViewId::Inbox => bench.inbox_focus.clone(),
             ViewId::Knowledge => bench.knowledge_focus.clone(),
+            ViewId::Files => bench.files_view.read(cx).focus_handle(cx),
+            ViewId::Commits => bench.commits_view.read(cx).focus_handle(cx),
         })
     }
 
@@ -1751,7 +1759,7 @@ impl Shell {
         open.then(|| ui.menu_anchor.measure_keyed(key))
     }
 
-    fn close_menu(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
         if let Some(ui) = self.layout_ui() {
             ui.menu = None;
         }
@@ -2539,6 +2547,14 @@ impl Shell {
             #[cfg(windows)]
             ViewId::AgentBrowser => bench.browser.read(cx).header_context(cx),
             ViewId::Sessions => bench.sessions.read(cx).header_context(cx),
+            ViewId::Files => {
+                let files = bench.files_view.clone();
+                files.read(cx).header_context(files.clone(), cx)
+            }
+            ViewId::Commits => {
+                let commits = bench.commits_view.clone();
+                commits.read(cx).header_context(commits.clone(), cx)
+            }
             ViewId::Inbox | ViewId::Knowledge => {
                 let project = bench.active_project?;
                 let name = bench
@@ -2619,6 +2635,8 @@ impl Shell {
             ViewId::Terminal => bench.dock.clone().into_any_element(),
             ViewId::FreeClaude => bench.free_dock.clone().into_any_element(),
             ViewId::Sessions => bench.sessions.clone().into_any_element(),
+            ViewId::Files => bench.files_view.clone().into_any_element(),
+            ViewId::Commits => bench.commits_view.clone().into_any_element(),
             #[cfg(windows)]
             ViewId::Chat => bench.chat.clone().into_any_element(),
             #[cfg(windows)]
@@ -3429,6 +3447,11 @@ impl Shell {
                         )
                         .child(menu::separator(&t));
                 }
+                // Files and Commits: their own items (components-repo.md
+                // 5.R.3, 5.R.5), above the separator.
+                if matches!(view, ViewId::Files | ViewId::Commits) {
+                    panel = self.repo_view_items(panel, view, &t, cx);
+                }
                 let place = layout.locate(Tab::View(view)).map(|s| s.place);
                 panel = move_items(panel, place, view, None, &t, locale, cx);
                 let can_split = layout.can_split_off(view);
@@ -3662,6 +3685,10 @@ impl Shell {
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
+            PageEvent::Browse(folder, commits) => self.browse_folder(*folder, *commits, window, cx),
+            PageEvent::OpenInVsCode(path) => {
+                self.open_in_vscode(Some(std::path::PathBuf::from(path)), cx)
+            }
             PageEvent::Saved(_) | PageEvent::Located(_) => cx.notify(),
         }
     }
