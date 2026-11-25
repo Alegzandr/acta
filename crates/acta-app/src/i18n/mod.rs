@@ -357,6 +357,7 @@ mod tests {
                 | "voice.model.base_hint"
                 | "voice.model.small_hint"
                 | "voice.model.turbo_hint"
+                | "diff.tab_uncommitted"
         );
         if parts.len() == 2 && !one_string {
             parts.into_iter().map(typeset).collect()

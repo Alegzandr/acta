@@ -14,7 +14,7 @@
 //! through [`activate`]. The per-text facts ([`Prepared`]) are read off
 //! the UI thread; until they land, no web link opens.
 
-mod highlight;
+pub(crate) mod highlight;
 mod parse;
 mod policy;
 
@@ -236,7 +236,7 @@ fn remember(key: u64, prep: Arc<Prepared>) {
 
 /// The highlighting worker refreshes the windows when a block's colours
 /// land, instead of the view polling for them.
-fn listen_for_highlights(cx: &mut App) {
+pub(crate) fn listen_for_highlights(cx: &mut App) {
     if LISTENING.with(|l| l.replace(true)) {
         return;
     }
@@ -313,6 +313,8 @@ enum Action {
         url: String,
         host: String,
     },
+    /// A path of the folder (a relative link): the file viewer.
+    Path(String),
     Nothing,
 }
 
@@ -337,9 +339,11 @@ fn decide(url: &str, left_or_key: bool, prep: &Prepared, ready: bool) -> Action 
             }
         }
         LinkTarget::Mail(mail) => Action::Open(mail),
+        // A relative path opens from the page's folder, read-only.
+        LinkTarget::Inert => Action::Path(url.to_string()),
         // `#slug` scrolling needs the page's scroll handle, which this
-        // view is not given yet; paths and other schemes go nowhere.
-        LinkTarget::Anchor(_) | LinkTarget::Inert | LinkTarget::Blocked => Action::Nothing,
+        // view is not given yet; other schemes go nowhere.
+        LinkTarget::Anchor(_) | LinkTarget::Blocked => Action::Nothing,
     }
 }
 
@@ -370,6 +374,7 @@ fn activate(links: &Links, url: &str, event: &ClickEvent, window: &mut Window, c
                 cx.notify();
             });
         }
+        Action::Path(path) => open_path(&path, window, cx),
         Action::Nothing => {}
     }
 }
@@ -528,9 +533,10 @@ fn text_view(id: ElementId, text: SharedString, prep: &Arc<Prepared>, env: &Arc<
         .style(env.style.clone())
         .markdown_extensions(extensions(prep, env, false).parser_revision(revision))
         .link(|link, _| {
-            policy::classify_link(&link.url)
-                .is_link()
-                .then(|| link.clone())
+            // Web, mail, anchors, and paths of the folder (they open in
+            // the file viewer); other schemes draw as plain text.
+            let target = policy::classify_link(&link.url);
+            (target.is_link() || target == LinkTarget::Inert).then(|| link.clone())
         })
         .on_link_click(move |url, event, window, cx| activate(&links, url, event, window, cx))
         .link_tooltip(|url, _, cx| destination_tip(None, &link_destination(url), cx))
@@ -606,6 +612,7 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
     let fnref_env = env.clone();
     let fnref_prep = prep.clone();
     let span_env = env.clone();
+    let path_env = env.clone();
     let mut ext = parse::extensions(
         prep,
         parse::Renderers {
@@ -622,6 +629,9 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
                 )))
             })),
             plain_link: Some(Arc::new(|node, _, _, _| render_plain_link(node))),
+            path_code: Some(Arc::new(move |node, _, _, _| {
+                Some(InlineElement::new(path_code(node, &path_env.tokens)))
+            })),
         },
         nested,
     );
@@ -871,6 +881,36 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
         .into_any_element()
 }
 
+/// The runs of a code block or a file's text, `None` while the worker is
+/// on them (the file viewer, components-repo.md 5.R.4).
+pub(crate) fn highlight_runs(code: &str, lang: &str) -> Option<highlight::Runs> {
+    highlight::runs(code, lang)
+}
+
+/// [`role_style`] for the file viewer.
+pub(crate) fn code_role_style(role: Role, t: &Tokens) -> HighlightStyle {
+    role_style(role, t)
+}
+
+/// Tabs to spaces at 4-column stops.
+pub(crate) fn expand_tabs(code: &str) -> String {
+    highlight::expand_tabs(code)
+}
+
+/// Opens a path named in a text (a relative link, `` `src/main.rs` ``)
+/// from the folder of the followed page: the file viewer and the Files
+/// view (PLAN, Deliverables in the folder). Set by the workbench.
+pub(crate) struct PathOpener(pub Arc<dyn Fn(&str, &mut Window, &mut App)>);
+
+impl gpui_kit::Global for PathOpener {}
+
+fn open_path(path: &str, window: &mut Window, cx: &mut App) {
+    if let Some(opener) = cx.try_global::<PathOpener>() {
+        let opener = opener.0.clone();
+        opener(path, window, cx);
+    }
+}
+
 /// The Monokai colour of a role; storage and support types and
 /// parameters in the bundled JetBrains Mono NL Italic, as classic Monokai
 /// sets them; never bold (components-editor.md 5, Code).
@@ -920,6 +960,26 @@ fn code_span(code: &str, t: &Tokens) -> Div {
         .px(px(4.))
         .rounded(px(RADIUS_XS))
         .child(code.to_string())
+}
+
+/// Inline code naming a file of the folder: the inline code's look, a
+/// pointer, and a click opens it in the file viewer.
+fn path_code(node: &MarkdownNode, t: &Tokens) -> gpui_kit::Stateful<Div> {
+    let path = node.as_text().to_string();
+    let start = node.source_range().map_or(0, |r| r.start);
+    let accent = t.accent;
+    code_span(&path, t)
+        .id(("md-path", start))
+        .cursor_pointer()
+        .hover(move |s| s.text_color(accent))
+        .on_click(move |event, window, cx| {
+            if let ClickEvent::Mouse(click) = event
+                && click.up.button != MouseButton::Left
+            {
+                return;
+            }
+            open_path(&path, window, cx)
+        })
 }
 
 /// A link of a nested list that does not open: its text, with its

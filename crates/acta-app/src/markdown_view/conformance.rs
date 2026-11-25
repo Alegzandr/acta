@@ -525,7 +525,7 @@ fn inline(node: &InlineNode, out: &mut Vec<I>) {
                 let d = custom.data::<ImageData>().expect("image");
                 out.push(I::Image(d.dest.clone(), d.alt.clone()));
             }
-            parse::CODE_SPAN => {
+            parse::CODE_SPAN | parse::PATH_CODE => {
                 let mut code = base.clone();
                 code.code = true;
                 out.push(I::Text(custom.as_text().to_string(), code));

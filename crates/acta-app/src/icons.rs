@@ -5,6 +5,8 @@
 //! changed; their licence ships from `scripts/licenses/third-party`.
 //! The design docs' `trash-2` is Lucide's `trash` today (Lucide renamed it); the
 //! file keeps the design docs' name.
+//! The design docs' `history` is Lucide's `rotate-ccw-clock` today, kept under the
+//! design docs' name too.
 
 use std::borrow::Cow;
 
@@ -112,6 +114,16 @@ icons! {
     File => "file",
     ImageOff => "image-off",
     Copy => "copy",
+    FolderTree => "folder-tree",
+    GitGraph => "git-graph",
+    FolderSymlink => "folder-symlink",
+    FileSymlink => "file-symlink",
+    FileDiff => "file-diff",
+    Cloud => "cloud",
+    Tag => "tag",
+    ArrowUp => "arrow-up",
+    ArrowDown => "arrow-down",
+    History => "history",
 }
 
 /// The app mark, shown in the updater window only (docs/design/components-app.md 5).

@@ -82,6 +82,10 @@ pub struct Tokens {
     pub syntax_monokai_parameter: Hsla,
     pub syntax_monokai_comment: Hsla,
     pub syntax_monokai_line_number: Hsla,
+    /// Added and removed lines of a diff (components-repo.md 5.R.9):
+    /// `success` and `danger` at 12%.
+    pub diff_added: Hsla,
+    pub diff_removed: Hsla,
 }
 
 impl Global for Tokens {}
@@ -191,6 +195,8 @@ impl Tokens {
             syntax_monokai_parameter: hex(p.monokai[7]),
             syntax_monokai_comment: hex(p.monokai[8]),
             syntax_monokai_line_number: hex(p.monokai[9]),
+            diff_added: hex(p.success).opacity(0.12),
+            diff_removed: hex(p.danger).opacity(0.12),
         }
     }
 
@@ -206,7 +212,7 @@ impl Tokens {
     }
 
     /// Every token with its docs/design/color.md name, in table order (type specimen).
-    pub fn named(&self) -> [(&'static str, Hsla); 38] {
+    pub fn named(&self) -> [(&'static str, Hsla); 40] {
         [
             ("bg.sunken", self.bg_sunken),
             ("bg.base", self.bg_base),
@@ -249,6 +255,8 @@ impl Tokens {
                 "syntax.monokai.line-number",
                 self.syntax_monokai_line_number,
             ),
+            ("diff.added", self.diff_added),
+            ("diff.removed", self.diff_removed),
         ]
     }
 }
@@ -733,6 +741,19 @@ mod tests {
                     t.syntax_monokai_bg, t.bg_sunken,
                     "light code sits on bg.sunken"
                 );
+            }
+            // Diff tints over bg.base (components-repo.md 5.R.9): the text
+            // and the sign that carries the kind.
+            let diff = [
+                ("text on diff.added", t.text_primary, t.diff_added, 10.13, 10.90),
+                ("text on diff.removed", t.text_primary, t.diff_removed, 10.47, 10.82),
+                ("+ on diff.added", t.success, t.diff_added, 5.56, 5.03),
+                ("- on diff.removed", t.danger, t.diff_removed, 4.59, 4.67),
+            ];
+            for (name, fg, tint, d, l) in diff {
+                let measured = ratio(rgb8(fg), blend(tint, t.bg_base));
+                check(name, measured, if dark { d } else { l });
+                assert!(measured >= 4.5, "{name}");
             }
             let measured = ratio(
                 rgb8(t.caption_close_glyph),

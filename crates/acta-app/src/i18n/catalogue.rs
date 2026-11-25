@@ -5305,4 +5305,436 @@ catalogue! {
         en: t("Not opened: Acta opens only web and e-mail links."),
         fr: t("Non ouvert\u{a0}: Acta n\u{2019}ouvre que les liens web et e-mail."),
     }
+    ViewFiles "view.files" {
+        en: t("Files"),
+        fr: t("Fichiers"),
+    }
+    ViewCommits "view.commits" {
+        en: t("Commits"),
+        fr: t("Commits"),
+    }
+    CmdToggleFiles "cmd.toggle_files" {
+        en: t("Toggle files"),
+        fr: t("Afficher ou masquer les fichiers"),
+    }
+    CmdToggleCommits "cmd.toggle_commits" {
+        en: t("Toggle commits"),
+        fr: t("Afficher ou masquer les commits"),
+    }
+    FilesOfTopic "files.of.topic" {
+        en: t("Folders of topic {name}"),
+        fr: t("Dossiers du sujet {name}"),
+    }
+    FilesOfEpic "files.of.epic" {
+        en: t("Folders of epic {name}"),
+        fr: t("Dossiers de l\u{2019}epic {name}"),
+    }
+    FilesOfProject "files.of.project" {
+        en: t("Folders of project {name}"),
+        fr: t("Dossiers du projet {name}"),
+    }
+    FilesNoPage "files.no_page" {
+        en: t("Open a project, epic or topic to see its files."),
+        fr: t("Ouvrez un projet, un epic ou un sujet pour voir ses fichiers."),
+    }
+    CommitsNoPage "commits.no_page" {
+        en: t("Open a project, epic or topic to see its commits."),
+        fr: t("Ouvrez un projet, un epic ou un sujet pour voir ses commits."),
+    }
+    FilesNoFolder "files.no_folder" {
+        en: t("No working folder here."),
+        fr: t("Aucun dossier de travail ici."),
+    }
+    FilesNotFound "files.not_found" {
+        en: t("{folder} was not found on this computer."),
+        fr: t("{folder} est introuvable sur cet ordinateur."),
+    }
+    FilesStatusModified "files.status.modified" {
+        en: t("Modified"),
+        fr: t("Modifié"),
+    }
+    FilesStatusAdded "files.status.added" {
+        en: t("Added"),
+        fr: t("Ajouté"),
+    }
+    FilesStatusUntracked "files.status.untracked" {
+        en: t("Untracked"),
+        fr: t("Non suivi"),
+    }
+    FilesStatusDeleted "files.status.deleted" {
+        en: t("Deleted"),
+        fr: t("Supprimé"),
+    }
+    FilesStatusRenamed "files.status.renamed" {
+        en: t("Renamed from {path}"),
+        fr: t("Renommé depuis {path}"),
+    }
+    FilesStatusConflict "files.status.conflict" {
+        en: t("Conflict"),
+        fr: t("Conflit"),
+    }
+    FilesShowIgnored "files.show_ignored" {
+        en: t("Show ignored files"),
+        fr: t("Afficher les fichiers ignorés"),
+    }
+    FilesChangedOnly "files.changed_only" {
+        en: t("Show changed files only"),
+        fr: t("Afficher seulement les fichiers modifiés"),
+    }
+    FilesNoChanges "files.no_changes" {
+        en: t("No changes in {folder}."),
+        fr: t("Aucune modification dans {folder}."),
+    }
+    FilesLoading "files.loading" {
+        en: t("Loading\u{2026}"),
+        fr: t("Chargement\u{2026}"),
+    }
+    FilesEmptyFolder "files.empty_folder" {
+        en: t("Empty"),
+        fr: t("Vide"),
+    }
+    FilesReadFailed "files.read_failed" {
+        en: t("Could not read this folder."),
+        fr: t("Impossible de lire ce dossier."),
+    }
+    FilesRefresh "files.refresh" {
+        en: t("Refresh"),
+        fr: t("Actualiser"),
+    }
+    FilesCollapseAll "files.collapse_all" {
+        en: t("Collapse all"),
+        fr: t("Tout replier"),
+    }
+    FilesFilterPlaceholder "files.filter_placeholder" {
+        en: t("Filter by name"),
+        fr: t("Filtrer par nom"),
+    }
+    FilesMatchesMore "files.matches_more" {
+        en: t("{shown} of {n} matches. Keep typing to narrow."),
+        fr: t("{shown} résultats sur {n}. Continuez à taper pour affiner."),
+    }
+    FilesNoMatch "files.no_match" {
+        en: t("No file matches “{query}”."),
+        fr: t("Aucun fichier ne correspond à \u{ab}\u{a0}{query}\u{a0}\u{bb}."),
+    }
+    FilesSearchCapped "files.search_capped" {
+        en: t("Searched the first 100,000 files."),
+        fr: t("Recherche limitée aux 100\u{202f}000 premiers fichiers."),
+    }
+    FilesOpenDefault "files.open_default" {
+        en: t("Open in default app"),
+        fr: t("Ouvrir avec l\u{2019}application par défaut"),
+    }
+    FilesNoRun "files.no_run" {
+        en: t("Acta does not run programs."),
+        fr: t("Acta n\u{2019}exécute pas de programmes."),
+    }
+    FilesCopyRelative "files.copy_relative" {
+        en: t("Copy relative path"),
+        fr: t("Copier le chemin relatif"),
+    }
+    FilesMention "files.mention" {
+        en: t("Mention in Claude Code"),
+        fr: t("Mentionner dans Claude Code"),
+    }
+    FilesShowChanges "files.show_changes" {
+        en: t("Show changes"),
+        fr: t("Afficher les modifications"),
+    }
+    FilesHistory "files.history" {
+        en: t("Show file history"),
+        fr: t("Afficher l\u{2019}historique du fichier"),
+    }
+    FilesFolderHistory "files.folder_history" {
+        en: t("Show folder history"),
+        fr: t("Afficher l\u{2019}historique du dossier"),
+    }
+    FilesReveal "files.reveal" {
+        en: t("Reveal in Files"),
+        fr: t("Afficher dans la vue Fichiers"),
+    }
+    FoldersBrowseFiles "folders.browse_files" {
+        en: t("Browse files"),
+        fr: t("Parcourir les fichiers"),
+    }
+    FoldersShowCommits "folders.show_commits" {
+        en: t("Show commits"),
+        fr: t("Afficher les commits"),
+    }
+    MentionTimeout "mention.timeout" {
+        en: t("Claude Code was not ready in time. The mention is copied."),
+        fr: t("Claude Code n\u{2019}était pas prêt à temps. La mention est copiée."),
+    }
+    ViewerLines "viewer.lines" {
+        en: p("{n} line", "{n} lines"),
+        fr: p("{n} ligne", "{n} lignes"),
+    }
+    ViewerBinary "viewer.binary" {
+        en: t("This file is not text Acta can show."),
+        fr: t("Ce fichier n\u{2019}est pas du texte qu\u{2019}Acta peut afficher."),
+    }
+    ViewerNotUtf8 "viewer.not_utf8" {
+        en: t("This file is not UTF-8 text."),
+        fr: t("Ce fichier n\u{2019}est pas du texte UTF-8."),
+    }
+    ViewerTooLarge "viewer.too_large" {
+        en: t("{size} is too large to show here."),
+        fr: t("Trop volumineux pour être affiché ici\u{a0}: {size}."),
+    }
+    ViewerTruncated "viewer.truncated" {
+        en: t("Showing the first 1 MB."),
+        fr: t("Seul le premier Mo est affiché."),
+    }
+    ViewerGone "viewer.gone" {
+        en: t("This file was deleted or moved."),
+        fr: t("Ce fichier a été supprimé ou déplacé."),
+    }
+    ViewerReadFailed "viewer.read_failed" {
+        en: t("Could not read {name}. {reason}"),
+        fr: t("Impossible de lire {name}. {reason}"),
+    }
+    ViewerRendered "viewer.rendered" {
+        en: t("Rendered"),
+        fr: t("Rendu"),
+    }
+    ViewerSource "viewer.source" {
+        en: t("Source"),
+        fr: t("Source"),
+    }
+    ViewerFind "viewer.find" {
+        en: t("Find"),
+        fr: t("Rechercher"),
+    }
+    ViewerFindNone "viewer.find_none" {
+        en: t("No results"),
+        fr: t("Aucun résultat"),
+    }
+    DiffTabUncommitted "diff.tab_uncommitted" {
+        en: t("{name} \u{b7} changes"),
+        fr: t("{name} \u{b7} modifications"),
+    }
+    DiffPrevChange "diff.prev_change" {
+        en: t("Previous change"),
+        fr: t("Modification précédente"),
+    }
+    DiffNextChange "diff.next_change" {
+        en: t("Next change"),
+        fr: t("Modification suivante"),
+    }
+    DiffOpenCurrent "diff.open_current" {
+        en: t("Open current version"),
+        fr: t("Ouvrir la version actuelle"),
+    }
+    DiffFirstParent "diff.first_parent" {
+        en: t("Compared with the first parent, {hash}."),
+        fr: t("Comparé au premier parent, {hash}."),
+    }
+    DiffBinary "diff.binary" {
+        en: t("Binary file, {before} to {after}."),
+        fr: t("Fichier binaire, de {before} à {after}."),
+    }
+    DiffBinaryOne "diff.binary_one" {
+        en: t("Binary file, {size}."),
+        fr: t("Fichier binaire, {size}."),
+    }
+    DiffBinaryShort "diff.binary_short" {
+        en: t("binary"),
+        fr: t("binaire"),
+    }
+    DiffBefore "diff.before" {
+        en: t("Before"),
+        fr: t("Avant"),
+    }
+    DiffAfter "diff.after" {
+        en: t("After"),
+        fr: t("Après"),
+    }
+    DiffNoContent "diff.no_content" {
+        en: t("No changes in content."),
+        fr: t("Aucune modification du contenu."),
+    }
+    DiffTruncated "diff.truncated" {
+        en: t("Showing the first 5,000 lines of this diff."),
+        fr: t("Seules les 5\u{202f}000 premières lignes de ce diff sont affichées."),
+    }
+    CommitsAllBranches "commits.all_branches" {
+        en: t("All branches"),
+        fr: t("Toutes les branches"),
+    }
+    CommitsCurrentBranch "commits.current_branch" {
+        en: t("Current branch ({branch})"),
+        fr: t("Branche courante ({branch})"),
+    }
+    CommitsCurrentCommit "commits.current_commit" {
+        en: t("Current commit"),
+        fr: t("Commit courant"),
+    }
+    CommitsFilterPlaceholder "commits.filter_placeholder" {
+        en: t("Filter by message, author or hash"),
+        fr: t("Filtrer par message, auteur ou hash"),
+    }
+    CommitsPathTip "commits.path_tip" {
+        en: t("Only commits that change {path}"),
+        fr: t("Seulement les commits qui modifient {path}"),
+    }
+    CommitsClearPath "commits.clear_path" {
+        en: t("Clear file filter"),
+        fr: t("Retirer le filtre de fichier"),
+    }
+    CommitsUncommitted "commits.uncommitted" {
+        en: t("Uncommitted changes"),
+        fr: t("Modifications non commitées"),
+    }
+    CommitsWithUpstream "commits.with_upstream" {
+        en: t("{branch} and {upstream}"),
+        fr: t("{branch} et {upstream}"),
+    }
+    CommitsMerge "commits.merge" {
+        en: t("Merge commit"),
+        fr: t("Commit de fusion"),
+    }
+    CommitsCommit "commits.commit" {
+        en: t("Commit"),
+        fr: t("Commit"),
+    }
+    CommitsCommittedBy "commits.committed_by" {
+        en: t("Committed by {name}"),
+        fr: t("Commité par {name}"),
+    }
+    CommitsParents "commits.parents" {
+        en: t("Parents"),
+        fr: t("Parents"),
+    }
+    CommitsFilesChanged "commits.files_changed" {
+        en: p("{n} file changed", "{n} files changed"),
+        fr: p("{n} fichier modifié", "{n} fichiers modifiés"),
+    }
+    CommitsCopyHash "commits.copy_hash" {
+        en: t("Copy hash"),
+        fr: t("Copier le hash"),
+    }
+    CommitsCopySubject "commits.copy_subject" {
+        en: t("Copy subject"),
+        fr: t("Copier le titre"),
+    }
+    CommitsOnlyBranch "commits.only_branch" {
+        en: t("Show only this branch"),
+        fr: t("Afficher seulement cette branche"),
+    }
+    CommitsLoading "commits.loading" {
+        en: t("Loading commits\u{2026}"),
+        fr: t("Chargement des commits\u{2026}"),
+    }
+    CommitsMoreFailed "commits.more_failed" {
+        en: t("Could not load more commits."),
+        fr: t("Impossible de charger plus de commits."),
+    }
+    CommitsCapped "commits.capped" {
+        en: t("Showing the first 100,000 commits. Filter by branch or file to see older ones."),
+        fr: t("Seuls les 100\u{202f}000 premiers commits sont affichés. Filtrez par branche ou par fichier pour voir les plus anciens."),
+    }
+    CommitsNoMatch "commits.no_match" {
+        en: t("No commits match."),
+        fr: t("Aucun commit ne correspond."),
+    }
+    CommitsClearFilters "commits.clear_filters" {
+        en: t("Clear filters"),
+        fr: t("Retirer les filtres"),
+    }
+    CommitsNotRepo "commits.not_repo" {
+        en: t("{folder} is not a git repository."),
+        fr: t("{folder} n\u{2019}est pas un dépôt git."),
+    }
+    CommitsEmpty "commits.empty" {
+        en: t("No commits yet."),
+        fr: t("Aucun commit pour l\u{2019}instant."),
+    }
+    CommitsTimedOut "commits.timed_out" {
+        en: t("Git took longer than {seconds} s to read the history."),
+        fr: t("Git a mis plus de {seconds}\u{a0}s à lire l\u{2019}historique."),
+    }
+    CommitsFailed "commits.failed" {
+        en: t("Could not read the history. {message}"),
+        fr: t("Impossible de lire l\u{2019}historique. {message}"),
+    }
+    CmdGoToFile "cmd.go_to_file" {
+        en: t("Go to file\u{2026}"),
+        fr: t("Aller au fichier\u{2026}"),
+    }
+    CmdFilesFolder "cmd.files_folder" {
+        en: t("Show files of folder\u{2026}"),
+        fr: t("Afficher les fichiers du dossier\u{2026}"),
+    }
+    CmdCommitsFolder "cmd.commits_folder" {
+        en: t("Show commits of folder\u{2026}"),
+        fr: t("Afficher les commits du dossier\u{2026}"),
+    }
+    CmdFilesIgnoredHide "cmd.files_ignored_hide" {
+        en: t("Hide ignored files"),
+        fr: t("Masquer les fichiers ignorés"),
+    }
+    CmdFilesAll "cmd.files_all" {
+        en: t("Show all files"),
+        fr: t("Afficher tous les fichiers"),
+    }
+    CmdFilesCollapse "cmd.files_collapse" {
+        en: t("Collapse all folders"),
+        fr: t("Replier tous les dossiers"),
+    }
+    CmdFilesRefresh "cmd.files_refresh" {
+        en: t("Refresh files"),
+        fr: t("Actualiser les fichiers"),
+    }
+    CmdCommitsBranch "cmd.commits_branch" {
+        en: t("Filter commits by branch\u{2026}"),
+        fr: t("Filtrer les commits par branche\u{2026}"),
+    }
+    CmdCommitsAll "cmd.commits_all" {
+        en: t("Show all branches"),
+        fr: t("Afficher toutes les branches"),
+    }
+    CmdCommitsHead "cmd.commits_head" {
+        en: t("Go to current commit"),
+        fr: t("Aller au commit courant"),
+    }
+    CmdCommitsCopyHash "cmd.commits_copy_hash" {
+        en: t("Copy commit hash"),
+        fr: t("Copier le hash du commit"),
+    }
+    CmdViewerFind "cmd.viewer_find" {
+        en: t("Find in file"),
+        fr: t("Rechercher dans le fichier"),
+    }
+    CmdViewerSource "cmd.viewer_source" {
+        en: t("Show source"),
+        fr: t("Afficher la source"),
+    }
+    CmdViewerRendered "cmd.viewer_rendered" {
+        en: t("Show rendered"),
+        fr: t("Afficher le rendu"),
+    }
+    CmdDiffNextFile "cmd.diff_next_file" {
+        en: t("Next changed file"),
+        fr: t("Fichier modifié suivant"),
+    }
+    CmdDiffPrevFile "cmd.diff_prev_file" {
+        en: t("Previous changed file"),
+        fr: t("Fichier modifié précédent"),
+    }
+    FilesLinkOutside "files.link_outside" {
+        en: t("Link to outside the folder."),
+        fr: t("Lien vers l\u{2019}extérieur du dossier."),
+    }
+    DiffNotDownloaded "diff.not_downloaded" {
+        en: t("Not downloaded in this clone."),
+        fr: t("Non téléchargé dans ce clone."),
+    }
+    FoldersOpenVscode "folders.open_vscode" {
+        en: t("Open in VS Code"),
+        fr: t("Ouvrir dans VS Code"),
+    }
+    FoldersVscodeFailed "folders.vscode_failed" {
+        en: t("VS Code could not be started."),
+        fr: t("VS Code n\u{2019}a pas pu être lancé."),
+    }
 }

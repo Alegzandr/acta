@@ -167,7 +167,7 @@ On a file or folder (Files, the viewer) or a commit (Commits): `Shift+Enter`, th
 
 ### 5.R.9 Tokens and contrast
 
-Two new colour tokens, pending: they join 2.1 and `theme.rs` in the commit that builds the diff (2.1 is parsed by tests; adding the rows before the code would fail them).
+Two colour tokens, in color.md 2.1 and 2.2 and `theme.rs` since the diff was built (branch `gpui-engineer/files-commits-ui`).
 
 | Token | Dark | Light | Used for |
 |---|---|---|---|
