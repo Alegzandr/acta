@@ -278,6 +278,70 @@ fn highlight_within(
     runs
 }
 
+/// Highlighting a file a line at a time from a saved state, for the file
+/// viewer's checkpoints (components-repo.md 5.R.4, Large files). Clone it
+/// to keep a checkpoint. Only on a thread with a large stack (see
+/// [`worker`]): the syntax set loads and the parser runs here.
+#[derive(Clone)]
+pub struct LineHighlighter {
+    state: ParseState,
+    stack: ScopeStack,
+}
+
+impl LineHighlighter {
+    /// The state at the start of a file in `lang`, `None` for a language
+    /// without a syntax (and `diff`, drawn plain in the viewer).
+    pub fn new(lang: &str) -> Option<Self> {
+        let syntaxes = SYNTAXES.get_or_init(load);
+        let by_name = || {
+            syntaxes
+                .syntaxes()
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(lang))
+        };
+        let syntax = syntaxes.find_syntax_by_token(lang).or_else(by_name)?;
+        Some(Self {
+            state: ParseState::new(syntax),
+            stack: ScopeStack::new(),
+        })
+    }
+
+    /// The runs of one line (without its newline), advancing the state.
+    /// A parser error leaves the line plain and the state as it was.
+    pub fn line(&mut self, line: &str) -> Vec<(Range<usize>, Role)> {
+        let Some(syntaxes) = SYNTAXES.get() else {
+            return Vec::new();
+        };
+        let roles = RoleScopes::get();
+        let with_newline = format!("{line}\n");
+        let (state, stack) = (self.state.clone(), self.stack.clone());
+        let Ok(ops) = self.state.parse_line(&with_newline, syntaxes) else {
+            (self.state, self.stack) = (state, stack);
+            return Vec::new();
+        };
+        let mut runs = Vec::new();
+        let mut at = 0;
+        for (pos, op) in ops {
+            push(
+                &mut runs,
+                at.min(line.len())..pos.min(line.len()),
+                roles.role(&self.stack),
+            );
+            at = pos;
+            if self.stack.apply(&op).is_err() {
+                (self.state, self.stack) = (state, stack);
+                return Vec::new();
+            }
+        }
+        push(
+            &mut runs,
+            at.min(line.len())..line.len(),
+            roles.role(&self.stack),
+        );
+        runs
+    }
+}
+
 fn push(runs: &mut Vec<(Range<usize>, Role)>, range: Range<usize>, role: Option<Role>) {
     let Some(role) = role else { return };
     if range.is_empty() {

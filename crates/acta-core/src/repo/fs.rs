@@ -17,11 +17,6 @@ pub const SEARCH_CAP: usize = 100_000;
 pub const SEARCH_LIMIT: Duration = Duration::from_secs(3);
 /// Results the filter lists at most.
 pub const MATCHES_SHOWN: usize = 200;
-/// Text shown at most (5.R.4, Large text).
-pub const TEXT_BYTES: usize = 1024 * 1024;
-/// An image shown at most: bytes and pixels (5.R.4, Image).
-pub const IMAGE_BYTES: u64 = 50 * 1024 * 1024;
-pub const IMAGE_PIXELS: u64 = 100_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryKind {
@@ -351,27 +346,26 @@ fn subsequence(s: &str, q: &[char]) -> Option<Vec<usize>> {
     want.peek().is_none().then_some(out)
 }
 
-/// What the viewer shows of a file (5.R.4).
+/// What the viewer shows of a file (5.R.4). Nothing is read whole here:
+/// the viewer reads the lines it draws ([`super::text`]) and decodes the
+/// image at the size it draws it ([`super::picture`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileContent {
-    /// UTF-8 with no NUL in the first 8 KB, a BOM dropped; the first
-    /// [`TEXT_BYTES`] when larger (`truncated`).
-    Text {
-        text: String,
-        size: u64,
-        truncated: bool,
-    },
-    /// One of the five image formats, within the limits, in memory.
+    /// No NUL in the first 8 KB, which are UTF-8; at most
+    /// [`super::text::TEXT_MAX`]. `path` is resolved (links followed).
+    Text { path: PathBuf, size: u64, bom: bool },
+    /// One of the five image formats, within the limits.
     Image {
-        bytes: Vec<u8>,
-        width: u32,
-        height: u32,
+        path: PathBuf,
+        size: u64,
+        picture: super::picture::Picture,
     },
     /// A NUL byte in the first 8 KB, or an image that does not decode.
     Binary { size: u64 },
     /// No NUL, but not UTF-8.
     NotUtf8 { size: u64 },
-    /// An image over the limits.
+    /// Over the limits: a text over 2 GB, an image the viewer cannot
+    /// decode within its memory cap.
     TooLarge { size: u64 },
     /// A link whose target is outside the boundary: nothing is read.
     LinkOutside,
@@ -379,10 +373,9 @@ pub enum FileContent {
     NotAFile,
 }
 
-/// Reads `folder`/`rel` for the viewer: never more than [`TEXT_BYTES`] of
-/// text or [`IMAGE_BYTES`] of image; the first 8 KB decide the kind. A
-/// link is followed only to a target inside [`boundary`]; anything but a
-/// regular file is refused before it is opened.
+/// Looks at `folder`/`rel` for the viewer: its first 8 KB decide the
+/// kind. A link is followed only to a target inside [`boundary`];
+/// anything but a regular file is refused before it is opened.
 pub fn read_file(folder: &Path, rel: &str) -> io::Result<FileContent> {
     let path = join_rel(folder, rel);
     // Every link on the way resolved: the file must stay inside.
@@ -394,66 +387,41 @@ pub fn read_file(folder: &Path, rel: &str) -> io::Result<FileContent> {
     if !fs::metadata(&path)?.is_file() {
         return Ok(FileContent::NotAFile);
     }
-    let mut f = fs::File::open(&path)?;
+    let f = fs::File::open(&path)?;
     let meta = f.metadata()?;
     if !meta.is_file() {
         return Ok(FileContent::NotAFile);
     }
     let size = meta.len();
     let mut head = Vec::with_capacity(crate::files::SNIFF_BYTES);
-    (&mut f)
-        .take(crate::files::SNIFF_BYTES as u64)
+    f.take(crate::files::SNIFF_BYTES as u64)
         .read_to_end(&mut head)?;
     let media = crate::files::sniff(&head);
     if media.starts_with("image/") {
-        if size > IMAGE_BYTES {
+        if size > super::picture::IMAGE_MAX_BYTES {
             return Ok(FileContent::TooLarge { size });
         }
-        let mut bytes = head;
-        (&mut f).take(IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > IMAGE_BYTES {
-            return Ok(FileContent::TooLarge {
-                size: bytes.len() as u64,
-            });
-        }
-        let dims = image::ImageReader::new(io::Cursor::new(&bytes))
-            .with_guessed_format()
-            .ok()
-            .and_then(|r| r.into_dimensions().ok());
-        return Ok(match dims {
-            Some((w, h)) if u64::from(w) * u64::from(h) > IMAGE_PIXELS => {
-                FileContent::TooLarge { size }
-            }
-            Some((width, height)) => FileContent::Image {
-                bytes,
-                width,
-                height,
+        return Ok(match super::picture::Picture::probe(&path) {
+            Some(picture) if !picture.fits() => FileContent::TooLarge { size },
+            Some(picture) => FileContent::Image {
+                path,
+                size,
+                picture,
             },
             None => FileContent::Binary { size },
         });
     }
+    let (bom, text) = super::text::sniff_text(&head);
     if head.contains(&0) {
         return Ok(FileContent::Binary { size });
     }
-    let mut bytes = head;
-    (&mut f)
-        .take((TEXT_BYTES - bytes.len().min(TEXT_BYTES)) as u64)
-        .read_to_end(&mut bytes)?;
-    let truncated = size > bytes.len() as u64;
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(t) => t,
-        // Cut inside a character by the cap: keep what is whole.
-        Err(e) if truncated && e.error_len().is_none() => {
-            std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap_or_default()
-        }
-        Err(_) => return Ok(FileContent::NotUtf8 { size }),
-    };
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text).to_owned();
-    Ok(FileContent::Text {
-        text,
-        size,
-        truncated,
-    })
+    if !text {
+        return Ok(FileContent::NotUtf8 { size });
+    }
+    if size > super::text::TEXT_MAX {
+        return Ok(FileContent::TooLarge { size });
+    }
+    Ok(FileContent::Text { path, size, bom })
 }
 
 /// `PATHEXT` when it is not set.

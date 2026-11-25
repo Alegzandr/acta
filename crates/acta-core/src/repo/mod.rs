@@ -18,7 +18,9 @@ mod details;
 pub mod fs;
 pub mod graph;
 mod log;
+pub mod picture;
 mod status;
+pub mod text;
 
 #[cfg(test)]
 mod tests;

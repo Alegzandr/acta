@@ -234,6 +234,14 @@ impl Shell {
                 self.show_history(folder.clone(), rel.clone(), window, cx)
             }
             ViewerEvent::Retitled => cx.notify(),
+            ViewerEvent::Toast(message) => {
+                if let Some(bench) = self.bench() {
+                    let message = message.clone();
+                    bench
+                        .ws
+                        .update(cx, |ws, cx| ws.toast(message, ToastKind::Error, cx));
+                }
+            }
         }
     }
 

@@ -883,12 +883,6 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
         .into_any_element()
 }
 
-/// The runs of a code block or a file's text, `None` while the worker is
-/// on them (the file viewer, components-repo.md 5.R.4).
-pub(crate) fn highlight_runs(code: &str, lang: &str) -> Option<highlight::Runs> {
-    highlight::runs(code, lang)
-}
-
 /// [`role_style`] for the file viewer.
 pub(crate) fn code_role_style(role: Role, t: &Tokens) -> HighlightStyle {
     role_style(role, t)

@@ -92,6 +92,8 @@ mod update;
 mod update_source;
 mod updater_window;
 mod user_path;
+mod viewer_image;
+mod viewer_text;
 mod voice;
 mod voice_worker;
 #[cfg(any(windows, target_os = "linux"))]

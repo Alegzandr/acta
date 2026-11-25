@@ -838,7 +838,7 @@ impl Shell {
         let sessions = cx.new(|cx| crate::sessions_view::SessionsView::new(ws.clone(), cx));
         let files_view = cx.new(|cx| crate::files_view::FilesView::new(window, cx));
         let commits_view = cx.new(|cx| crate::commits_view::CommitsView::new(window, cx));
-        let viewer = cx.new(crate::file_viewer::FileViewer::new);
+        let viewer = cx.new(|cx| crate::file_viewer::FileViewer::new(window, cx));
         crate::repo_ui::detect_vscode();
         let me = cx.entity().downgrade();
         cx.set_global(crate::markdown_view::PathOpener(std::sync::Arc::new(

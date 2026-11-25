@@ -5509,10 +5509,6 @@ catalogue! {
         en: t("{size} is too large to show here."),
         fr: t("Trop volumineux pour être affiché ici\u{a0}: {size}."),
     }
-    ViewerTruncated "viewer.truncated" {
-        en: t("Showing the first 1 MB."),
-        fr: t("Seul le premier Mo est affiché."),
-    }
     ViewerGone "viewer.gone" {
         en: t("This file was deleted or moved."),
         fr: t("Ce fichier a été supprimé ou déplacé."),
@@ -5764,5 +5760,37 @@ catalogue! {
     FoldersVscodeFailed "folders.vscode_failed" {
         en: t("VS Code could not be started."),
         fr: t("VS Code n\u{2019}a pas pu être lancé."),
+    }
+    ViewerIndexing "viewer.indexing" {
+        en: p("Indexing\u{2026} {n} line so far", "Indexing\u{2026} {n} lines so far"),
+        fr: p("Indexation\u{2026} {n} ligne pour l\u{2019}instant", "Indexation\u{2026} {n} lignes pour l\u{2019}instant"),
+    }
+    ViewerLineCut "viewer.line_cut" {
+        en: t("Line cut"),
+        fr: t("Ligne coupée"),
+    }
+    ViewerGoToLine "viewer.go_to_line" {
+        en: t("Go to line"),
+        fr: t("Aller à la ligne"),
+    }
+    ViewerCopyTooLarge "viewer.copy_too_large" {
+        en: t("This file is too large to copy ({size})."),
+        fr: t("Ce fichier est trop volumineux pour être copié ({size})."),
+    }
+    ViewerLargeMarkdown "viewer.large_markdown" {
+        en: t("A large Markdown file: shown as source."),
+        fr: t("Un gros fichier Markdown\u{a0}: affiché en source."),
+    }
+    ViewerShowRendered "viewer.show_rendered" {
+        en: t("Show rendered (may be slow)"),
+        fr: t("Afficher le rendu (peut être lent)"),
+    }
+    ViewerImageFailed "viewer.image_failed" {
+        en: t("This image could not be decoded."),
+        fr: t("Cette image n\u{2019}a pas pu être décodée."),
+    }
+    DiffOpenFile "diff.open_file" {
+        en: t("Open the file"),
+        fr: t("Ouvrir le fichier"),
     }
 }

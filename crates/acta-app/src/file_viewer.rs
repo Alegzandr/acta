@@ -1,22 +1,32 @@
 //! The file viewer tab (docs/design/components-repo.md 5.R.4 and 5.R.7):
 //! a file of a folder (text with line numbers and Monokai highlighting,
 //! Markdown rendered, an image) or one file's diff, in one reused
-//! page-area tab. Read-only; every read off the UI thread.
+//! page-area tab. Read-only; every read off the UI thread. Text of any
+//! size is drawn a screen at a time ([`crate::viewer_text`]), images are
+//! decoded at the size they are drawn ([`crate::viewer_image`]).
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use acta_core::repo::fs::FileContent;
+use acta_core::repo::picture::Picture;
 use acta_core::repo::{ChangeKind, ChangedFile, Diff, GitError, LineKind, Mark, Repo};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    Image, ImageFormat, ImageSource, InteractiveElement, IntoElement, ListHorizontalSizingBehavior,
-    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    StyledImage, StyledText, Task, UniformListScrollHandle, Window, div, img, uniform_list,
+    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, HighlightStyle, Image, ImageFormat, ImageSource, InteractiveElement,
+    IntoElement, KeyDownEvent, ListHorizontalSizingBehavior, ObjectFit, ParentElement, Render,
+    RenderImage, ScrollHandle, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, StyledText, Task, UniformListScrollHandle, Window, canvas, div, img, uniform_list,
 };
+
+use crate::viewer_image::{self, Area, Decoded};
+use crate::viewer_text::Doc;
 
 use crate::files_view::FileRef;
 use crate::i18n::{Arg, Key, text, tr};
@@ -47,6 +57,8 @@ pub enum ViewerEvent {
     History { folder: PathBuf, rel: String },
     /// The title changed (the tab bar redraws).
     Retitled,
+    /// Something to say in a toast (copying a file too large to copy).
+    Toast(String),
 }
 
 enum Load<T> {
@@ -55,46 +67,12 @@ enum Load<T> {
     Failed(String),
 }
 
-struct TextLines {
-    text: String,
-    /// Byte ranges of the lines, line endings left out.
-    lines: Vec<Range<usize>>,
-    /// The longest line, for the list's width.
-    widest: usize,
-    lang: Option<String>,
-}
-
-impl TextLines {
-    fn new(text: String, lang: Option<String>) -> Self {
-        let text = crate::markdown_view::expand_tabs(&text);
-        let mut lines = Vec::new();
-        let mut start = 0;
-        for line in text.split_inclusive('\n') {
-            let body = line.trim_end_matches(['\n', '\r']);
-            lines.push(start..start + body.len());
-            start += line.len();
-        }
-        if lines.is_empty() {
-            lines.push(0..0);
-        }
-        let widest = lines
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, r)| r.len())
-            .map_or(0, |(i, _)| i);
-        Self {
-            text,
-            lines,
-            widest,
-            lang,
-        }
-    }
-}
-
 enum Body {
-    Text(Arc<TextLines>),
+    Text(Arc<Doc>),
     Markdown(SharedString),
-    Image {
+    Picture(Box<PictureState>),
+    /// A GIF small enough for GPUI to decode whole: it stays animated.
+    Gif {
         image: Arc<Image>,
         width: u32,
         height: u32,
@@ -103,13 +81,31 @@ enum Body {
     Empty(String),
 }
 
+/// An image, decoded at the size it is drawn.
+struct PictureState {
+    path: PathBuf,
+    stamp: Option<(u64, SystemTime)>,
+    picture: Picture,
+    /// 100% rather than fitted.
+    actual: bool,
+    fit: Option<Decoded>,
+    /// At 100%: the whole picture, or the region on screen of a large one.
+    region: Option<Decoded>,
+    /// What is being decoded now.
+    decoding: Option<Area>,
+    failed: bool,
+}
+
 struct FileState {
     file: FileRef,
     body: Load<Body>,
     size: u64,
-    truncated: bool,
     /// Markdown shown as its source.
     source: bool,
+    /// Markdown shown as source because it is large.
+    large: bool,
+    /// "Show rendered" was chosen on a large Markdown file.
+    render_large: bool,
     stamp: Option<(u64, SystemTime)>,
     gone: bool,
 }
@@ -144,6 +140,21 @@ pub struct FileViewer {
     drawn_at: Option<Instant>,
     /// Resume (interaction.md 6.6): the text's scroll across launches.
     keep: crate::page_keep::Keep,
+    /// The kept scroll, put back once the index is done.
+    restore: Option<crate::resume::PageState>,
+    /// The body's size in window pixels, measured as it is drawn.
+    view: Rc<Cell<(f32, f32)>>,
+    /// The scroll of an image at 100%.
+    picture_scroll: ScrollHandle,
+    /// "Go to line" (`Mod+G`).
+    go_to: Entity<InputState>,
+    go_to_open: bool,
+    /// `Mod+A`: the whole file is selected (for `Mod+C`).
+    all: bool,
+    /// Redraws as the text's index and blocks land.
+    _poll: Task<()>,
+    /// Images replaced: freed from the GPU on the next frame.
+    dropped: Vec<Arc<RenderImage>>,
     _ticker: Task<()>,
 }
 
@@ -158,9 +169,17 @@ impl Focusable for FileViewer {
 /// How often the file shown is checked for a change while drawn.
 const CHECK: Duration = Duration::from_secs(2);
 const LINE: f32 = 20.;
+/// Markdown is rendered up to this size; above, its source is shown with
+/// "Show rendered", which renders up to [`MD_RENDER_MAX`].
+const MD_RENDER: u64 = 2 * 1024 * 1024;
+const MD_RENDER_MAX: u64 = 32 * 1024 * 1024;
+/// `Mod+A`, `Mod+C` copies a file up to this size.
+const COPY_MAX: u64 = 16 * 1024 * 1024;
+/// A GIF up to this size is decoded whole by GPUI (animated).
+const GIF_MAX: u64 = 50 * 1024 * 1024;
 
 impl FileViewer {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ticker = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(CHECK).await;
@@ -171,12 +190,39 @@ impl FileViewer {
         });
         let scroll = UniformListScrollHandle::new();
         let base = scroll.0.borrow().base_handle.clone();
+        let go_to = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(text(settings::locale(cx), Key::ViewerGoToLine))
+        });
+        cx.subscribe_in(
+            &go_to,
+            window,
+            |v, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => v.go_to_line(window, cx),
+                InputEvent::Blur => {
+                    v.go_to_open = false;
+                    cx.notify();
+                }
+                _ => {}
+            },
+        )
+        .detach();
+        let mut keep =
+            crate::page_keep::Keep::with_scroll(crate::route::Route::Viewer.key(), base, cx);
+        let restore = keep.take();
         Self {
             showing: Showing::Nothing,
             scroll,
             focus: cx.focus_handle(),
             drawn_at: None,
-            keep: crate::page_keep::Keep::with_scroll(crate::route::Route::Viewer.key(), base, cx),
+            keep,
+            restore,
+            view: Rc::new(Cell::new((0., 0.))),
+            picture_scroll: ScrollHandle::new(),
+            go_to,
+            go_to_open: false,
+            all: false,
+            _poll: Task::ready(()),
+            dropped: Vec::new(),
             _ticker: ticker,
         }
     }
@@ -216,22 +262,26 @@ impl FileViewer {
 
     pub fn show_file(&mut self, file: FileRef, cx: &mut Context<Self>) {
         let markdown = repo_ui::is_markdown(&file.rel);
+        self.leave();
         self.showing = Showing::File(FileState {
             file,
             body: Load::Loading,
             size: 0,
-            truncated: false,
             source: !markdown,
+            large: false,
+            render_large: false,
             stamp: None,
             gone: false,
         });
         self.scroll = UniformListScrollHandle::new();
+        self.picture_scroll = ScrollHandle::new();
         self.read_file(cx);
         cx.emit(ViewerEvent::Retitled);
         cx.notify();
     }
 
     pub fn show_diff(&mut self, r: DiffRef, cx: &mut Context<Self>) {
+        self.leave();
         self.showing = Showing::Diff(DiffState {
             r: r.clone(),
             diff: Load::Loading,
@@ -268,18 +318,54 @@ impl FileViewer {
         cx.notify();
     }
 
+    /// What was shown stops: its text's indexer and queued reads.
+    fn leave(&mut self) {
+        if let Showing::File(FileState {
+            body: Load::Ready(Body::Text(doc)),
+            ..
+        }) = &self.showing
+        {
+            doc.close();
+        }
+        self.all = false;
+        self.go_to_open = false;
+    }
+
     fn read_file(&mut self, cx: &mut Context<Self>) {
         let Showing::File(f) = &self.showing else {
             return;
         };
         let (folder, rel) = (f.file.folder.clone(), f.file.rel.clone());
+        let rendered = repo_ui::is_markdown(&rel) && !f.source;
+        let md_max = if f.render_large {
+            MD_RENDER_MAX
+        } else {
+            MD_RENDER
+        };
         let task = cx.background_executor().spawn(async move {
             let stamp = acta_core::repo::fs::stamp(&folder.join(&rel));
-            (acta_core::repo::fs::read_file(&folder, &rel), stamp)
+            let read = acta_core::repo::fs::read_file(&folder, &rel);
+            let extra = match &read {
+                Ok(FileContent::Text { path, size, .. }) if rendered && *size <= md_max => {
+                    acta_core::repo::text::read_text(path, md_max)
+                        .ok()
+                        .flatten()
+                        .map(Extra::Markdown)
+                }
+                Ok(FileContent::Image {
+                    path,
+                    size,
+                    picture,
+                }) if picture.format == image::ImageFormat::Gif && *size <= GIF_MAX => {
+                    std::fs::read(path).ok().map(Extra::Gif)
+                }
+                _ => None,
+            };
+            (read, stamp, extra)
         });
         cx.spawn(async move |this, cx| {
-            let (read, stamp) = task.await;
-            let _ = this.update(cx, |v, cx| v.file_read(read, stamp, cx));
+            let (read, stamp, extra) = task.await;
+            let _ = this.update(cx, |v, cx| v.file_read(read, stamp, extra, cx));
         })
         .detach();
     }
@@ -288,6 +374,7 @@ impl FileViewer {
         &mut self,
         read: std::io::Result<FileContent>,
         stamp: Option<(u64, SystemTime)>,
+        extra: Option<Extra>,
         cx: &mut Context<Self>,
     ) {
         let locale = settings::locale(cx);
@@ -296,41 +383,62 @@ impl FileViewer {
         };
         f.stamp = stamp;
         let size_label = |size: u64| crate::attach::size_label(locale, size);
+        // A text read again (it changed): its old index stops.
+        if let (Ok(_), Load::Ready(Body::Text(old))) = (&read, &f.body) {
+            old.close();
+        }
+        let mut new_doc = false;
         f.body = match read {
-            Ok(FileContent::Text {
-                text,
-                size,
-                truncated,
-            }) => {
+            Ok(FileContent::Text { path, size, bom }) => {
                 f.size = size;
-                f.truncated = truncated;
-                if repo_ui::is_markdown(&f.file.rel) && !f.source {
-                    Load::Ready(Body::Markdown(text.into()))
-                } else {
-                    let body = Load::Ready(Body::Text(Arc::new(TextLines::new(
-                        text,
-                        repo_ui::language_of(&f.file.rel),
-                    ))));
-                    // The first file of a launch: the kept scroll.
-                    if let Some(kept) = self.keep.take() {
-                        self.keep.apply_scroll(&kept);
+                match extra {
+                    Some(Extra::Markdown(md)) => Load::Ready(Body::Markdown(md.into())),
+                    _ => {
+                        if repo_ui::is_markdown(&f.file.rel) && !f.source {
+                            // Too large to render by default (5.R.4).
+                            f.source = true;
+                            f.large = true;
+                        }
+                        new_doc = true;
+                        Load::Ready(Body::Text(Doc::open(
+                            path,
+                            size,
+                            bom,
+                            repo_ui::language_of(&f.file.rel),
+                        )))
                     }
-                    body
                 }
             }
             Ok(FileContent::Image {
-                bytes,
-                width,
-                height,
+                path,
+                size,
+                picture,
             }) => {
-                f.size = bytes.len() as u64;
-                let media = acta_core::files::sniff(&bytes);
-                let format = ImageFormat::from_mime_type(media).unwrap_or(ImageFormat::Png);
-                Load::Ready(Body::Image {
-                    image: Arc::new(Image::from_bytes(format, bytes)),
-                    width,
-                    height,
-                })
+                f.size = size;
+                match extra {
+                    Some(Extra::Gif(bytes)) => Load::Ready(Body::Gif {
+                        image: Arc::new(Image::from_bytes(ImageFormat::Gif, bytes)),
+                        width: picture.width,
+                        height: picture.height,
+                    }),
+                    _ => {
+                        // Kept at the same zoom when read again.
+                        let actual = matches!(
+                            &f.body,
+                            Load::Ready(Body::Picture(p)) if p.actual
+                        );
+                        Load::Ready(Body::Picture(Box::new(PictureState {
+                            path,
+                            stamp,
+                            picture,
+                            actual,
+                            fit: None,
+                            region: None,
+                            decoding: None,
+                            failed: false,
+                        })))
+                    }
+                }
             }
             Ok(FileContent::Binary { size }) => {
                 f.size = size;
@@ -370,7 +478,351 @@ impl FileViewer {
             )),
         };
         f.gone = false;
+        if new_doc {
+            self.poll(cx);
+        }
         cx.notify();
+    }
+
+    /// The text shown, when it is one.
+    fn doc(&self) -> Option<&Arc<Doc>> {
+        match &self.showing {
+            Showing::File(FileState {
+                body: Load::Ready(Body::Text(doc)),
+                ..
+            }) => Some(doc),
+            _ => None,
+        }
+    }
+
+    /// While a text is shown: a redraw whenever more of it can be drawn,
+    /// and the kept scroll put back once its index is done.
+    fn poll(&mut self, cx: &mut Context<Self>) {
+        self._poll = cx.spawn(async move |this, cx| {
+            let mut seen = u64::MAX;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let go_on = this
+                    .update(cx, |v, cx| {
+                        let Some(doc) = v.doc() else { return false };
+                        let generation = doc.generation();
+                        let done = doc.progress().1;
+                        if generation != seen {
+                            seen = generation;
+                            cx.notify();
+                        }
+                        if done && let Some(kept) = v.restore.take() {
+                            v.keep.apply_scroll(&kept);
+                            cx.notify();
+                        }
+                        true
+                    })
+                    .unwrap_or(false);
+                if !go_on {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// `Mod+G`: the line typed, scrolled to.
+    fn go_to_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.go_to.read(cx).value().trim().to_string();
+        let count = self.doc().map_or(0, |d| d.progress().0);
+        if let Ok(n) = typed.parse::<usize>()
+            && count > 0
+        {
+            self.scroll
+                .scroll_to_item(n.clamp(1, count) - 1, ScrollStrategy::Top);
+        }
+        self.go_to_open = false;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let ks = &event.keystroke;
+        let m = &ks.modifiers;
+        let primary = if cfg!(target_os = "macos") {
+            m.platform
+        } else {
+            m.control
+        };
+        match ks.key.as_str() {
+            "g" if primary && self.doc().is_some() => {
+                self.go_to_open = true;
+                self.go_to.update(cx, |input, cx| {
+                    input.set_value("", window, cx);
+                    input.focus(window, cx);
+                });
+                cx.stop_propagation();
+                cx.notify();
+            }
+            "a" if primary && self.doc().is_some() => {
+                self.all = true;
+                cx.stop_propagation();
+                cx.notify();
+            }
+            "c" if primary && self.all => {
+                self.copy_all(cx);
+                cx.stop_propagation();
+            }
+            // Fit / Actual size (5.R.4, Image).
+            "0" if !primary && !m.alt && self.picture_zoom().is_some() => {
+                let actual = self.picture_zoom().unwrap_or(false);
+                self.set_actual(!actual, cx);
+            }
+            "escape" if self.all => {
+                self.all = false;
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// `Mod+C` with everything selected: the file, unless too large.
+    fn copy_all(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc().cloned() else {
+            return;
+        };
+        if doc.size() > COPY_MAX {
+            let locale = settings::locale(cx);
+            let size = crate::attach::size_label(locale, doc.size());
+            cx.emit(ViewerEvent::Toast(tr(
+                locale,
+                Key::ViewerCopyTooLarge,
+                &[("size", Arg::Text(&size))],
+            )));
+            return;
+        }
+        let task = cx
+            .background_executor()
+            .spawn(async move { doc.whole(COPY_MAX) });
+        cx.spawn(async move |_, cx| {
+            if let Some(text) = task.await {
+                cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(text)));
+            }
+        })
+        .detach();
+    }
+
+    /// "Show rendered" on a large Markdown file (it may be slow).
+    fn render_large(&mut self, cx: &mut Context<Self>) {
+        if let Showing::File(f) = &mut self.showing {
+            f.render_large = true;
+            f.large = false;
+            f.source = false;
+        }
+        self.read_file(cx);
+    }
+
+    /// "Open the file" on a cut diff: the file in the viewer.
+    fn open_diff_file(&mut self, cx: &mut Context<Self>) {
+        let Showing::Diff(d) = &self.showing else {
+            return;
+        };
+        let r = d.r.clone();
+        let task = cx.background_executor().spawn(async move {
+            let repo = Repo::open(&r.folder).ok()?;
+            let path = repo.root().join(&r.file.path);
+            let rel = repo_ui::relative_to(&r.folder, &path)?;
+            Some(FileRef {
+                folder: r.folder,
+                folder_name: r.folder_name,
+                rel,
+                mark: None,
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            if let Some(file) = task.await {
+                let _ = this.update(cx, |v, cx| v.show_file(file, cx));
+            }
+        })
+        .detach();
+    }
+
+    // ---- images ----
+
+    /// The decodes the picture needs at the current size and scroll, one
+    /// at a time, off the UI thread.
+    fn want_pictures(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let (vw, vh) = self.view.get();
+        if vw < 1. || vh < 1. {
+            return;
+        }
+        let scale = window.scale_factor();
+        let offset = self.picture_scroll.offset();
+        let Showing::File(FileState {
+            body: Load::Ready(Body::Picture(p)),
+            ..
+        }) = &mut self.showing
+        else {
+            return;
+        };
+        if p.decoding.is_some() || p.failed {
+            return;
+        }
+        let (tw, th) = ((vw * scale).ceil() as u32, (vh * scale).ceil() as u32);
+        let (pw, ph) = (p.picture.width, p.picture.height);
+        let want = acta_core::repo::picture::fit(pw, ph, tw, th);
+        let fit_ok = p.fit.as_ref().is_some_and(|d| {
+            d.width as f32 >= want.0 as f32 * 0.9 || d.height as f32 >= want.1 as f32 * 0.9
+        });
+        let area = if !fit_ok {
+            Some(Area::Fit(tw, th))
+        } else if p.actual {
+            let whole = p.picture.pixels() <= viewer_image::REGION_PIXELS
+                && p.picture.pixels() * 4 <= acta_core::repo::picture::FULL_DECODE_BYTES;
+            if whole {
+                p.region.is_none().then_some(Area::Region(0, 0, pw, ph))
+            } else {
+                let (x, y) = (-f32::from(offset.x) * scale, -f32::from(offset.y) * scale);
+                let (w, h) = (vw * scale, vh * scale);
+                let covered = p.region.as_ref().is_some_and(|d| match d.area {
+                    Area::Region(rx, ry, rw, rh) => {
+                        x >= rx as f32
+                            && y >= ry as f32
+                            && (x + w).min(pw as f32) <= (rx + rw) as f32
+                            && (y + h).min(ph as f32) <= (ry + rh) as f32
+                    }
+                    Area::Fit(..) => false,
+                });
+                (!covered).then(|| {
+                    let (rx, ry, rw, rh) = viewer_image::region_around(pw, ph, x, y, w, h);
+                    Area::Region(rx, ry, rw, rh)
+                })
+            }
+        } else {
+            None
+        };
+        let Some(area) = area else { return };
+        p.decoding = Some(area.clone());
+        let (path, stamp, picture) = (p.path.clone(), p.stamp, p.picture);
+        let task = cx.background_executor().spawn({
+            let path = path.clone();
+            async move { viewer_image::decode(&path, stamp, &picture, area) }
+        });
+        cx.spawn(async move |this, cx| {
+            let decoded = task.await;
+            let _ = this.update(cx, |v, cx| {
+                let mut old = None;
+                if let Showing::File(FileState {
+                    body: Load::Ready(Body::Picture(p)),
+                    ..
+                }) = &mut v.showing
+                    && p.path == path
+                {
+                    p.decoding = None;
+                    match decoded {
+                        Ok(d) => {
+                            old = match d.area {
+                                Area::Fit(..) => p.fit.replace(d),
+                                Area::Region(..) => p.region.replace(d),
+                            };
+                        }
+                        Err(_) => p.failed = true,
+                    }
+                }
+                v.dropped.extend(old.map(|d| d.image));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Whether the picture shown is at 100%, when one is.
+    fn picture_zoom(&self) -> Option<bool> {
+        match &self.showing {
+            Showing::File(FileState {
+                body: Load::Ready(Body::Picture(p)),
+                ..
+            }) => Some(p.actual),
+            _ => None,
+        }
+    }
+
+    fn set_actual(&mut self, actual: bool, cx: &mut Context<Self>) {
+        if let Showing::File(FileState {
+            body: Load::Ready(Body::Picture(p)),
+            ..
+        }) = &mut self.showing
+        {
+            p.actual = actual;
+            if !actual && let Some(region) = p.region.take() {
+                self.dropped.push(region.image);
+            }
+            self.picture_scroll = ScrollHandle::new();
+        }
+        cx.notify();
+    }
+
+    fn picture_body(&self, p: &PictureState, t: &Tokens, window: &Window) -> AnyElement {
+        let scale = window.scale_factor();
+        let (vw, vh) = self.view.get();
+        let (pw, ph) = (p.picture.width, p.picture.height);
+        let raw = gpui_kit::px;
+        if !p.actual {
+            let (dw, dh) = acta_core::repo::picture::fit(
+                pw,
+                ph,
+                ((vw - 32.).max(1.) * scale) as u32,
+                ((vh - 32.).max(1.) * scale) as u32,
+            );
+            let (lw, lh) = (dw as f32 / scale, dh as f32 / scale);
+            // While it decodes, a bg.sunken box of its final size
+            // (components-editor.md: no spinner).
+            let shown = match &p.fit {
+                Some(d) => img(ImageSource::Render(d.image.clone()))
+                    .w(raw(lw))
+                    .h(raw(lh))
+                    .object_fit(ObjectFit::Fill)
+                    .into_any_element(),
+                None => div().w(raw(lw)).h(raw(lh)).bg(t.bg_base).into_any_element(),
+            };
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(shown)
+                .into_any_element();
+        }
+        let (lw, lh) = (pw as f32 / scale, ph as f32 / scale);
+        let mut canvas_el = div().relative().w(raw(lw)).h(raw(lh)).flex_none();
+        // The fit, stretched, under the region until it lands.
+        if let Some(d) = &p.fit {
+            canvas_el = canvas_el.child(
+                img(ImageSource::Render(d.image.clone()))
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(raw(lw))
+                    .h(raw(lh))
+                    .object_fit(ObjectFit::Fill),
+            );
+        }
+        if let Some(d) = &p.region
+            && let Area::Region(x, y, w, h) = d.area
+        {
+            canvas_el = canvas_el.child(
+                img(ImageSource::Render(d.image.clone()))
+                    .absolute()
+                    .left(raw(x as f32 / scale))
+                    .top(raw(y as f32 / scale))
+                    .w(raw(w as f32 / scale))
+                    .h(raw(h as f32 / scale))
+                    .object_fit(ObjectFit::Fill),
+            );
+        }
+        div()
+            .id("viewer-picture")
+            .size_full()
+            .overflow_scroll()
+            .track_scroll(&self.picture_scroll)
+            .child(canvas_el)
+            .into_any_element()
     }
 
     /// Every 2 s while drawn: the file again when its size or time changed.
@@ -402,6 +854,11 @@ impl FileViewer {
 
     fn toggle_source(&mut self, cx: &mut Context<Self>) {
         if let Showing::File(f) = &mut self.showing {
+            if f.large && f.source {
+                // A large file: rendering it is "Show rendered".
+                self.render_large(cx);
+                return;
+            }
             f.source = !f.source;
         }
         self.read_file(cx);
@@ -460,24 +917,50 @@ impl FileViewer {
             Showing::Nothing => base.into_any_element(),
             Showing::File(f) => {
                 let fact = match &f.body {
-                    Load::Ready(Body::Text(lines)) => Some(format!(
-                        "{} \u{b7} {}",
-                        tr(
-                            locale,
-                            Key::ViewerLines,
-                            &[("n", Arg::Count(lines.lines.len() as u64))]
-                        ),
-                        crate::attach::size_label(locale, f.size)
-                    )),
+                    Load::Ready(Body::Text(doc)) => {
+                        let (lines, done, _) = doc.progress();
+                        Some(if done {
+                            format!(
+                                "{} \u{b7} {}",
+                                tr(locale, Key::ViewerLines, &[("n", Arg::Count(lines as u64))]),
+                                crate::attach::size_label(locale, f.size)
+                            )
+                        } else {
+                            crate::attach::size_label(locale, f.size)
+                        })
+                    }
                     Load::Ready(Body::Markdown(_)) => {
                         Some(crate::attach::size_label(locale, f.size))
                     }
-                    Load::Ready(Body::Image { width, height, .. }) => Some(format!(
+                    Load::Ready(Body::Gif { width, height, .. }) => Some(format!(
                         "{width} x {height} \u{b7} {}",
+                        crate::attach::size_label(locale, f.size)
+                    )),
+                    Load::Ready(Body::Picture(p)) => Some(format!(
+                        "{} x {} \u{b7} {}",
+                        p.picture.width,
+                        p.picture.height,
                         crate::attach::size_label(locale, f.size)
                     )),
                     _ => None,
                 };
+                let zoom = match &f.body {
+                    Load::Ready(Body::Picture(p)) => Some(p.actual),
+                    _ => None,
+                };
+                let go_to = (self.go_to_open && self.doc().is_some()).then(|| {
+                    div()
+                        .w(px(120.))
+                        .h(px(24.))
+                        .px(px(6.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(t.focus_ring)
+                        .bg(t.bg_base)
+                        .child(Input::new(&self.go_to).appearance(false))
+                });
                 let changes = f.file.mark.map(|m| {
                     let file = f.file.clone();
                     div()
@@ -512,6 +995,30 @@ impl FileViewer {
                     .children(fact.map(facts))
                     .children(changes)
                     .child(div().flex_1())
+                    .children(go_to)
+                    .when_some(zoom, |this, actual| {
+                        this.child(
+                            ui::segmented(t)
+                                .child(
+                                    ui::segment(
+                                        "viewer-fit",
+                                        text(locale, Key::AttachFit),
+                                        !actual,
+                                        t,
+                                    )
+                                    .on_click(cx.listener(|v, _, _, cx| v.set_actual(false, cx))),
+                                )
+                                .child(
+                                    ui::segment(
+                                        "viewer-actual",
+                                        text(locale, Key::AttachActual),
+                                        actual,
+                                        t,
+                                    )
+                                    .on_click(cx.listener(|v, _, _, cx| v.set_actual(true, cx))),
+                                ),
+                        )
+                    })
                     .when(markdown, |this| {
                         this.child(
                             ui::segmented(t)
@@ -599,57 +1106,68 @@ impl FileViewer {
         }
     }
 
-    fn text_body(&self, lines: &Arc<TextLines>, t: &Tokens) -> AnyElement {
-        let digits = lines.lines.len().to_string().len() as f32;
+    fn text_body(&self, doc: &Arc<Doc>, t: &Tokens, cx: &App) -> AnyElement {
+        let locale = settings::locale(cx);
+        let (count, _, widest) = doc.progress();
+        let digits = count.max(1).to_string().len() as f32;
         // JetBrains Mono's advance is 0.6 em.
         let gutter = digits * type_scale::CODE.size * 0.6 + 28.;
-        let runs = lines
-            .lang
-            .as_deref()
-            .and_then(|lang| crate::markdown_view::highlight_runs(&lines.text, lang));
-        let lines = lines.clone();
+        let doc = doc.clone();
         let t = t.clone();
-        let count = lines.lines.len();
-        let widest = lines.widest;
+        let all = self.all;
+        let cut_label: SharedString = text(locale, Key::ViewerLineCut).into();
         uniform_list("viewer-lines", count, move |range: Range<usize>, _, _| {
+            let rows = doc.lines(range.clone());
             range
-                .map(|i| {
-                    let span = lines.lines[i].clone();
-                    let highlights: Vec<(Range<usize>, HighlightStyle)> = runs
-                        .as_deref()
-                        .map(|runs| {
-                            runs.iter()
-                                .filter(|(r, _)| r.start < span.end && r.end > span.start)
-                                .map(|(r, role)| {
-                                    let s = r.start.max(span.start) - span.start;
-                                    let e = r.end.min(span.end) - span.start;
-                                    (s..e, crate::markdown_view::code_role_style(*role, &t))
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let body = lines.text[span].to_string();
-                    div()
+                .zip(rows)
+                .map(|(i, row)| {
+                    let number = div()
+                        .flex_none()
+                        .w(px(gutter))
+                        .pr(px(12.))
+                        .text_right()
+                        .font_features(type_scale::tabular())
+                        .text_color(t.text_tertiary)
+                        .child((i + 1).to_string());
+                    let base = div()
                         .h(px(LINE))
+                        .min_w_full()
                         .flex()
                         .flex_row()
                         .whitespace_nowrap()
-                        .child(
+                        .when(all, |this| this.bg(t.selection))
+                        .child(number);
+                    // Not read yet: the number alone, the line follows.
+                    let Some((block, at)) = row else {
+                        return base;
+                    };
+                    let line = &block[at];
+                    let highlights: Vec<(Range<usize>, HighlightStyle)> = line
+                        .runs
+                        .iter()
+                        .map(|(r, role)| {
+                            (r.clone(), crate::markdown_view::code_role_style(*role, &t))
+                        })
+                        .collect();
+                    base.child(
+                        div()
+                            .pl(px(4.))
+                            .text_color(t.text_primary)
+                            .child(StyledText::new(line.text.clone()).with_highlights(highlights)),
+                    )
+                    .when(line.cut, |this| {
+                        this.child(
                             div()
-                                .flex_none()
-                                .w(px(gutter))
-                                .pr(px(12.))
-                                .text_right()
-                                .font_features(type_scale::tabular())
+                                .ml(px(8.))
+                                .px(px(4.))
+                                .rounded(px(2.))
+                                .bg(t.bg_sunken)
+                                .font_family(type_scale::SMALL.family())
+                                .text_size(px(type_scale::SMALL.size))
                                 .text_color(t.text_tertiary)
-                                .child((i + 1).to_string()),
+                                .child(cut_label.clone()),
                         )
-                        .child(
-                            div()
-                                .pl(px(4.))
-                                .text_color(t.text_primary)
-                                .child(StyledText::new(body).with_highlights(highlights)),
-                        )
+                    })
                 })
                 .collect::<Vec<_>>()
         })
@@ -839,6 +1357,35 @@ impl FileViewer {
             .into_any_element()
     }
 
+    /// A notice with one action on its right.
+    fn notice_with(
+        icon_kind: Icon,
+        label: String,
+        action: gpui_kit::Stateful<gpui_kit::Div>,
+        t: &Tokens,
+    ) -> AnyElement {
+        div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.))
+            .px(px(12.))
+            .py(px(4.))
+            .bg(t.bg_sunken)
+            .child(icon(icon_kind, 14., t.text_tertiary))
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(t.text_secondary)
+                    .child(label),
+            )
+            .child(action.h(px(24.)))
+            .into_any_element()
+    }
+
     fn notice(icon_kind: Icon, color: gpui_kit::Hsla, label: String, t: &Tokens) -> AnyElement {
         div()
             .flex_none()
@@ -858,6 +1405,14 @@ impl FileViewer {
             )
             .into_any_element()
     }
+}
+
+/// What a read brings besides the file's kind.
+enum Extra {
+    /// The whole text of a Markdown file rendered.
+    Markdown(String),
+    /// The bytes of a small GIF.
+    Gif(Vec<u8>),
 }
 
 fn file_name(rel: &str) -> &str {
@@ -902,16 +1457,34 @@ pub fn worktree_change(file: &FileRef) -> Option<DiffRef> {
 }
 
 impl Render for FileViewer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn_at = Some(Instant::now());
         crate::markdown_view::listen_for_highlights(cx);
+        for image in self.dropped.drain(..) {
+            let _ = window.drop_image(image);
+        }
+        self.want_pictures(window, cx);
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let strip = self.strip(&t, cx);
         let root = div()
             .id("file-viewer")
             .track_focus(&self.focus)
-            .on_scroll(cx.listener(|v, _, _, cx| v.keep.scrolled(cx)))
+            .on_key_down(cx.listener(Self::on_key))
+            .on_mouse_down(
+                gpui_kit::MouseButton::Left,
+                cx.listener(|v, _, _, cx| {
+                    if v.all {
+                        v.all = false;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_scroll(cx.listener(|v, _, _, cx| {
+                v.keep.scrolled(cx);
+                // At 100%, the region follows the scroll.
+                cx.notify();
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -940,7 +1513,7 @@ impl Render for FileViewer {
                     Load::Ready(Body::Empty(why)) => {
                         self.empty_state(&name, why.clone(), Some(path), &t, cx)
                     }
-                    Load::Ready(Body::Text(lines)) => self.text_body(lines, &t),
+                    Load::Ready(Body::Text(doc)) => self.text_body(doc, &t, cx),
                     Load::Ready(Body::Markdown(md)) => div()
                         .id("viewer-md")
                         .flex_1()
@@ -958,7 +1531,7 @@ impl Render for FileViewer {
                             &t,
                         )))
                         .into_any_element(),
-                    Load::Ready(Body::Image { image, .. }) => div()
+                    Load::Ready(Body::Gif { image, .. }) => div()
                         .flex_1()
                         .min_h_0()
                         .w_full()
@@ -974,15 +1547,96 @@ impl Render for FileViewer {
                                 .object_fit(ObjectFit::ScaleDown),
                         )
                         .into_any_element(),
-                };
-                column = column.child(div().flex_1().min_h_0().flex().flex_col().child(inner));
-                if f.truncated {
-                    column = column.child(Self::notice(
-                        Icon::Info,
-                        t.text_tertiary,
-                        text(locale, Key::ViewerTruncated),
+                    Load::Ready(Body::Picture(p)) if p.failed => self.empty_state(
+                        &name,
+                        text(locale, Key::ViewerImageFailed),
+                        Some(path),
                         &t,
-                    ));
+                        cx,
+                    ),
+                    Load::Ready(Body::Picture(p)) => {
+                        let view = self.view.clone();
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .bg(t.bg_sunken)
+                            // The body's size, for the decode of the next
+                            // frame.
+                            .child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        view.set((
+                                            f32::from(bounds.size.width),
+                                            f32::from(bounds.size.height),
+                                        ))
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .size_full(),
+                            )
+                            .child(self.picture_body(p, &t, window))
+                            .into_any_element()
+                    }
+                };
+                if f.large && f.source {
+                    let big = f.size <= MD_RENDER_MAX;
+                    column = column.child(if big {
+                        Self::notice_with(
+                            Icon::Info,
+                            text(locale, Key::ViewerLargeMarkdown),
+                            ui::button(
+                                "viewer-render-large",
+                                text(locale, Key::ViewerShowRendered),
+                                ui::Variant::Ghost,
+                                false,
+                                &t,
+                            )
+                            .on_click(cx.listener(|v, _, _, cx| v.render_large(cx))),
+                            &t,
+                        )
+                    } else {
+                        Self::notice(
+                            Icon::Info,
+                            t.text_tertiary,
+                            text(locale, Key::ViewerLargeMarkdown),
+                            &t,
+                        )
+                    });
+                }
+                column = column.child(div().flex_1().min_h_0().flex().flex_col().child(inner));
+                // The quiet footer while a text is indexed (5.R.4).
+                if let Load::Ready(Body::Text(doc)) = &f.body {
+                    let (lines, done, _) = doc.progress();
+                    if doc.failed() {
+                        column = column.child(Self::notice(
+                            Icon::TriangleAlert,
+                            t.warning,
+                            tr(
+                                locale,
+                                Key::ViewerReadFailed,
+                                &[("name", Arg::Text(&name)), ("reason", Arg::Text(""))],
+                            ),
+                            &t,
+                        ));
+                    } else if !done {
+                        column = column.child(
+                            type_scale::SMALL
+                                .el()
+                                .flex_none()
+                                .px(px(12.))
+                                .py(px(4.))
+                                .font_features(type_scale::tabular())
+                                .text_color(t.text_tertiary)
+                                .child(tr(
+                                    locale,
+                                    Key::ViewerIndexing,
+                                    &[("n", Arg::Count(lines as u64))],
+                                )),
+                        );
+                    }
                 }
                 column.into_any_element()
             }
@@ -1019,12 +1673,30 @@ impl Render for FileViewer {
                             );
                         }
                         if diff.truncated {
-                            column = column.child(Self::notice(
-                                Icon::Info,
-                                t.text_tertiary,
-                                text(locale, Key::DiffTruncated),
-                                &t,
-                            ));
+                            // Too large to show whole: the file itself
+                            // (5.R.7), unless it is gone from the tree.
+                            column = column.child(if d.r.file.kind == ChangeKind::Deleted {
+                                Self::notice(
+                                    Icon::Info,
+                                    t.text_tertiary,
+                                    text(locale, Key::DiffTruncated),
+                                    &t,
+                                )
+                            } else {
+                                Self::notice_with(
+                                    Icon::Info,
+                                    text(locale, Key::DiffTruncated),
+                                    ui::button(
+                                        "viewer-diff-open",
+                                        text(locale, Key::DiffOpenFile),
+                                        ui::Variant::Ghost,
+                                        false,
+                                        &t,
+                                    )
+                                    .on_click(cx.listener(|v, _, _, cx| v.open_diff_file(cx))),
+                                    &t,
+                                )
+                            });
                         }
                         column.into_any_element()
                     }
@@ -1038,18 +1710,6 @@ impl Render for FileViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn lines_drop_their_endings_and_find_the_widest() {
-        let l = TextLines::new("a\r\nlonger line\n\n".into(), None);
-        let lines: Vec<&str> = l.lines.iter().map(|r| &l.text[r.clone()]).collect();
-        assert_eq!(lines, ["a", "longer line", ""]);
-        assert_eq!(l.widest, 1);
-        assert_eq!(TextLines::new(String::new(), None).lines.len(), 1);
-        // Tabs are four columns.
-        let t = TextLines::new("\tx".into(), None);
-        assert_eq!(&t.text[t.lines[0].clone()], "    x");
-    }
 
     #[test]
     fn a_diff_reads_as_hunk_headers_then_lines() {

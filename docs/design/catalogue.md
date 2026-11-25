@@ -1386,7 +1386,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `viewer.binary` | This file is not text Acta can show. | Ce fichier n'est pas du texte qu'Acta peut afficher. |
 | `viewer.not_utf8` | This file is not UTF-8 text. | Ce fichier n'est pas du texte UTF-8. |
 | `viewer.too_large` | {size} is too large to show here. | Trop volumineux pour être affiché ici : {size}. |
-| `viewer.truncated` | Showing the first 1 MB. | Seul le premier Mo est affiché. |
 | `viewer.gone` | This file was deleted or moved. | Ce fichier a été supprimé ou déplacé. |
 | `viewer.read_failed` | Could not read {name}. {reason} | Impossible de lire {name}. {reason} |
 | `viewer.rendered` | Rendered | Rendu |
@@ -1450,6 +1449,14 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `diff.not_downloaded` | Not downloaded in this clone. | Non téléchargé dans ce clone. |
 | `folders.open_vscode` | Open in VS Code | Ouvrir dans VS Code |
 | `folders.vscode_failed` | VS Code could not be started. | VS Code n'a pas pu être lancé. |
+| `viewer.indexing` | Indexing… {n} line so far · Indexing… {n} lines so far | Indexation… {n} ligne pour l'instant · Indexation… {n} lignes pour l'instant |
+| `viewer.line_cut` | Line cut | Ligne coupée |
+| `viewer.go_to_line` | Go to line | Aller à la ligne |
+| `viewer.copy_too_large` | This file is too large to copy ({size}). | Ce fichier est trop volumineux pour être copié ({size}). |
+| `viewer.large_markdown` | A large Markdown file: shown as source. | Un gros fichier Markdown : affiché en source. |
+| `viewer.show_rendered` | Show rendered (may be slow) | Afficher le rendu (peut être lent) |
+| `viewer.image_failed` | This image could not be decoded. | Cette image n'a pas pu être décodée. |
+| `diff.open_file` | Open the file | Ouvrir le fichier |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
