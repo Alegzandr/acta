@@ -4,7 +4,7 @@
 //! page-area tab. Read-only; every read off the UI thread.
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -478,36 +478,32 @@ impl FileViewer {
                     )),
                     _ => None,
                 };
-                let changes = f
-                    .file
-                    .mark
-                    .filter(|m| *m != Mark::Untracked || true)
-                    .map(|m| {
-                        let file = f.file.clone();
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(facts(
-                                text(locale, repo_ui::mark_key(m)).replace("{path}", ""),
-                            ))
-                            .child(
-                                ui::button(
-                                    "viewer-changes",
-                                    text(locale, Key::FilesShowChanges),
-                                    ui::Variant::Ghost,
-                                    false,
-                                    t,
-                                )
-                                .h(px(24.))
-                                .on_click(cx.listener(
-                                    move |_, _, _, cx| {
-                                        cx.emit(ViewerEvent::ShowChanges(file.clone()))
-                                    },
-                                )),
+                let changes = f.file.mark.map(|m| {
+                    let file = f.file.clone();
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.))
+                        // A rename's word names the old path, which the
+                        // status does not keep here: the diff shows it.
+                        .children(
+                            (m != Mark::Renamed).then(|| facts(text(locale, repo_ui::mark_key(m)))),
+                        )
+                        .child(
+                            ui::button(
+                                "viewer-changes",
+                                text(locale, Key::FilesShowChanges),
+                                ui::Variant::Ghost,
+                                false,
+                                t,
                             )
-                    });
+                            .h(px(24.))
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| cx.emit(ViewerEvent::ShowChanges(file.clone())),
+                            )),
+                        )
+                });
                 let markdown = repo_ui::is_markdown(&f.file.rel);
                 let source = f.source;
                 let history_folder = f.file.folder.clone();
@@ -660,7 +656,9 @@ impl FileViewer {
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .with_width_from_item(Some(widest))
         .track_scroll(&self.scroll)
-        .size_full()
+        .flex_1()
+        .min_h_0()
+        .w_full()
         .font_family(FONT_MONO)
         .text_size(px(type_scale::CODE.size))
         .line_height(px(LINE))
@@ -683,8 +681,10 @@ impl FileViewer {
         uniform_list("viewer-diff", count, move |range: Range<usize>, _, _| {
             range
                 .map(|i| match &rows[i] {
+                    // One height for every row (a uniform list).
                     DiffRow::Hunk(header) => div()
-                        .h(px(28.))
+                        .h(px(LINE))
+                        .min_w_full()
                         .flex()
                         .items_center()
                         .px(px(8.))
@@ -716,6 +716,7 @@ impl FileViewer {
                         };
                         div()
                             .h(px(LINE))
+                            .min_w_full()
                             .flex()
                             .flex_row()
                             .whitespace_nowrap()
@@ -749,7 +750,9 @@ impl FileViewer {
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .with_width_from_item(Some(widest))
         .track_scroll(&self.scroll)
-        .size_full()
+        .flex_1()
+        .min_h_0()
+        .w_full()
         .font_family(FONT_MONO)
         .text_size(px(type_scale::CODE.size))
         .line_height(px(LINE))
@@ -769,7 +772,9 @@ impl FileViewer {
         let open = path.clone();
         let reveal = path.clone();
         div()
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .flex()
             .flex_col()
             .items_center()
@@ -896,8 +901,6 @@ pub fn worktree_change(file: &FileRef) -> Option<DiffRef> {
     })
 }
 
-fn _unused(_: &Path) {}
-
 impl Render for FileViewer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn_at = Some(Instant::now());
@@ -940,7 +943,9 @@ impl Render for FileViewer {
                     Load::Ready(Body::Text(lines)) => self.text_body(lines, &t),
                     Load::Ready(Body::Markdown(md)) => div()
                         .id("viewer-md")
-                        .size_full()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
                         .overflow_y_scroll()
                         .flex()
                         .flex_col()
@@ -954,7 +959,9 @@ impl Render for FileViewer {
                         )))
                         .into_any_element(),
                     Load::Ready(Body::Image { image, .. }) => div()
-                        .size_full()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
                         .flex()
                         .items_center()
                         .justify_center()
@@ -968,7 +975,7 @@ impl Render for FileViewer {
                         )
                         .into_any_element(),
                 };
-                column = column.child(div().flex_1().min_h_0().child(inner));
+                column = column.child(div().flex_1().min_h_0().flex().flex_col().child(inner));
                 if f.truncated {
                     column = column.child(Self::notice(
                         Icon::Info,
@@ -1002,8 +1009,14 @@ impl Render for FileViewer {
                                 &t,
                             ));
                         } else {
-                            column = column
-                                .child(div().flex_1().min_h_0().child(self.diff_body(rows, &t)));
+                            column = column.child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(self.diff_body(rows, &t)),
+                            );
                         }
                         if diff.truncated {
                             column = column.child(Self::notice(
@@ -1018,7 +1031,7 @@ impl Render for FileViewer {
                 }
             }
         };
-        root.child(div().flex_1().min_h_0().child(body))
+        root.child(div().flex_1().min_h_0().flex().flex_col().child(body))
     }
 }
 

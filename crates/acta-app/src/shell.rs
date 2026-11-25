@@ -1351,6 +1351,22 @@ impl Shell {
                 })
                 .detach();
             }
+            // Files and Commits (components-repo.md 5), once the page has
+            // loaded: both shown; `repo-file` opens `ACTA_DEV_REPO_FILE` in
+            // the viewer, `repo-details` selects the second commit,
+            // `repo-diff` also opens its first file's diff.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("repo" | "repo-file" | "repo-details" | "repo-diff")) => {
+                let which = which.to_owned();
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ =
+                        shell.update_in(cx, |shell, window, cx| shell.dev_repo(&which, window, cx));
+                })
+                .detach();
+            }
             // Working folders (screens.md 8.11), once the page has loaded:
             // the list unfolded, the switcher open, the settings form of
             // the active folder, the branch selector.

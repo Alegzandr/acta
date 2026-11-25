@@ -407,3 +407,26 @@ impl Shell {
         panel
     }
 }
+
+#[cfg(debug_assertions)]
+impl Shell {
+    /// `ACTA_DEV_OVERLAY=repo*` (see `dev_overlay`).
+    pub(super) fn dev_repo(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.view_action(ViewId::Files, ViewAction::Show, window, cx);
+        self.view_action(ViewId::Commits, ViewAction::Show, window, cx);
+        match which {
+            "repo-file" => {
+                if let Ok(rel) = std::env::var("ACTA_DEV_REPO_FILE") {
+                    self.open_named_path(&rel, window, cx);
+                }
+            }
+            "repo-details" | "repo-diff" => {
+                if let Some(bench) = self.bench() {
+                    let commits = bench.commits_view.clone();
+                    commits.update(cx, |v, cx| v.dev_select(1, which == "repo-diff", cx));
+                }
+            }
+            _ => {}
+        }
+    }
+}

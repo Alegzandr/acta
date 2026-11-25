@@ -488,6 +488,42 @@ impl CommitsView {
         }
     }
 
+    /// Debug builds, for captures: the `i`th row selected, and with
+    /// `diff` its first file's diff opened once the details are read.
+    #[cfg(debug_assertions)]
+    pub fn dev_select(&mut self, i: usize, diff: bool, cx: &mut Context<Self>) {
+        self.select(i, cx);
+        self.want_details(cx);
+        if !diff {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            for _ in 0..50 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let done = this
+                    .update(cx, |view, cx| {
+                        let Some(Pick::Commit(id)) = view.cursor.clone() else {
+                            return true;
+                        };
+                        let Some(Load::Ready(d)) = view.details.get(&id) else {
+                            return false;
+                        };
+                        if let Some(file) = d.files.iter().find(|f| !f.is_dir).cloned() {
+                            view.open_diff(Some(id), file, cx);
+                        }
+                        true
+                    })
+                    .unwrap_or(true);
+                if done {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// The details of the commit under the cursor, read once.
     fn want_details(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else {
