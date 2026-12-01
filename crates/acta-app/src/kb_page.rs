@@ -9,7 +9,9 @@ use acta_core::model::{
 use acta_core::store::{
     KbEdit, KbFilter, KbRevisionSummary, KbStates, KbUpdate, SearchKind, SearchQuery,
 };
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+
+use crate::md_editor::MdEditor;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -1367,7 +1369,7 @@ pub struct DocPage {
     mode: Mode,
     title: Option<Entity<InputState>>,
     summary: Option<Entity<InputState>>,
-    body: Option<Entity<TextareaState>>,
+    body: Option<Entity<MdEditor>>,
     history: Vec<KbRevisionSummary>,
     /// The selected revision, with its text and the text before it.
     selected: Option<(i64, String, String)>,
@@ -1763,12 +1765,16 @@ impl DocPage {
                 .placeholder(text(locale, summary_placeholder))
                 .default_value(summary)
         });
+        let scroll = self.scroll.clone();
         let body_state = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            MdEditor::new(window, cx)
+                .document(scroll)
                 .auto_grow(12, 400)
                 .default_value(body)
         });
-        crate::editors::track(&body_state, crate::editors::Class::Correction);
+        crate::editors::track_md(&body_state, crate::editors::Class::Correction);
+        let ws = self.ws.clone();
+        body_state.update(cx, |e, _| e.set_workspace(&ws));
         crate::voice::attach(&body_state, window, cx);
         // Editing an entry starts in its body; a new one needs a title first.
         if self.entry.is_some() {
@@ -2685,13 +2691,9 @@ impl Render for DocPage {
                         )
                         .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
                         .child(
-                            // The editor's own padding (10 x 8) is taken back, so
-                            // the text sits where the reading view puts it.
-                            type_scale::DOCUMENT
-                                .el()
-                                .mt(px(16.))
-                                .mx(px(-10.))
-                                .child(Textarea::new(body).appearance(false)),
+                            // The page is the editor: the text sits where the
+                            // reading view puts it.
+                            type_scale::DOCUMENT.el().mt(px(16.)).child(body.clone()),
                         );
             }
         } else if let Some(entry) = &entry {

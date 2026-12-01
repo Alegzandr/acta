@@ -18,9 +18,7 @@ use acta_core::model::{
     ProjectTree, QuestionId, Record, Status, TopicId,
 };
 use acta_core::store::NewTopic;
-use gpui_kit::component::input::{
-    Escape, Input, InputEvent, InputState, MoveDown, MoveUp, Textarea, TextareaState,
-};
+use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, InteractiveElement,
@@ -333,7 +331,7 @@ pub struct InboxPage {
     /// notes are loaded.
     keep: Option<crate::page_keep::Keep>,
     loaded: bool,
-    capture: Entity<TextareaState>,
+    capture: Entity<crate::md_editor::MdEditor>,
     /// The capture's files (components-attachments.md 5).
     capture_tray: Entity<Tray>,
     /// The files of the listed notes, and those filing moved away from
@@ -357,7 +355,7 @@ pub struct InboxPage {
     filter_rows: std::rc::Rc<std::cell::RefCell<Vec<Option<acta_core::model::ContactId>>>>,
     filter_anchor: crate::menu::AnchorBounds,
     /// A note being edited in place, with its editor and its files.
-    editing: Option<(NoteId, Entity<TextareaState>, Entity<Tray>)>,
+    editing: Option<(NoteId, Entity<crate::md_editor::MdEditor>, Entity<Tray>)>,
     /// Shown as the Inbox view (workbench.md 4.8.3): no title, no meta
     /// line, the narrow form, following the active project.
     as_view: bool,
@@ -443,11 +441,11 @@ impl InboxPage {
             &[("project", Arg::Text(&project_title))],
         );
         let capture = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            crate::md_editor::MdEditor::new(window, cx)
                 .auto_grow(3, 16)
                 .placeholder(placeholder)
         });
-        crate::editors::track(&capture, crate::editors::Class::Note);
+        crate::editors::track_md(&capture, crate::editors::Class::Note);
         crate::voice::attach(&capture, window, cx);
         let place = acta_core::model::Place {
             project,
@@ -888,11 +886,11 @@ impl InboxPage {
     fn edit(&mut self, note: &Note, window: &mut Window, cx: &mut Context<Self>) {
         let id = note.id;
         let state = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            crate::md_editor::MdEditor::new(window, cx)
                 .auto_grow(3, 16)
                 .default_value(note.text.clone())
         });
-        crate::editors::track(&state, crate::editors::Class::Note);
+        crate::editors::track_md(&state, crate::editors::Class::Note);
         state.update(cx, |state, cx| state.focus(window, cx));
         crate::voice::attach(&state, window, cx);
         let tray = {
@@ -1276,18 +1274,12 @@ impl InboxPage {
         match editing {
             Some((editor, tray)) => {
                 let strip = tray.update(cx, |tray, cx| tray.render_strip(cx));
+                let hook = attach_ui::on_paste(&tray);
+                editor.update(cx, |e, _| e.on_paste(hook));
                 let editor_el = type_scale::READING
                     .el()
-                    .mx(px(-10.))
-                    .my(px(-8.))
                     .on_action(cx.listener(|page, _: &Escape, _, cx| page.cancel_edit(cx)))
-                    .child(
-                        Textarea::new(&editor)
-                            .appearance(false)
-                            .on_paste(attach_ui::on_paste(&tray))
-                            .text_size(px(type_scale::READING.size()))
-                            .line_height(px(type_scale::READING.line())),
-                    );
+                    .child(editor.clone());
                 let zone = attach_ui::drop_zone(
                     &format!("note-edit-{}", id.0),
                     &tray,
@@ -1500,24 +1492,20 @@ impl Render for InboxPage {
             .border_color(t.border_strong)
             .px(px(16.))
             .py(px(12.))
-            .capture_action(cx.listener(
-                |page, _: &gpui_kit::component::input::IndentInline, window, cx| {
+            .capture_action(
+                cx.listener(|page, _: &crate::md_editor::IndentItem, window, cx| {
                     // In capture, Tab moves to Report to (it does not indent).
                     if page.capture.read(cx).focus_handle(cx).is_focused(window) {
                         page.report.update(cx, |p, cx| p.focus(window, cx));
                         cx.stop_propagation();
                     }
-                },
-            ))
-            .child(
-                type_scale::READING.el().mx(px(-10.)).my(px(-8.)).child(
-                    Textarea::new(&self.capture)
-                        .appearance(false)
-                        .on_paste(attach_ui::on_paste(&self.capture_tray))
-                        .text_size(px(type_scale::READING.size()))
-                        .line_height(px(type_scale::READING.line())),
-                ),
+                }),
             )
+            .child({
+                let hook = attach_ui::on_paste(&self.capture_tray);
+                self.capture.update(cx, |e, _| e.on_paste(hook));
+                type_scale::READING.el().child(self.capture.clone())
+            })
             .children(capture_strip.map(|s| div().mt(px(16.)).child(s)))
             .child(
                 div()

@@ -51,6 +51,9 @@ pub struct Draft {
     /// The edits since the oldest parse still running: the generation they
     /// made, the range they replaced and the length written.
     log: Vec<(u64, Range<usize>, usize)>,
+    /// The edits since [`Draft::take_changes`] was last called: what the
+    /// editor tells dictation and the drafts about.
+    changes: Vec<(Range<usize>, usize)>,
 }
 
 /// Texts up to this size are parsed whole when first used; longer ones
@@ -97,7 +100,14 @@ impl Draft {
             near: None,
             generation: 0,
             log: Vec::new(),
+            changes: Vec::new(),
         }
+    }
+
+    /// The edits made since the last call, in order: the range each
+    /// replaced (in the text as it was then) and the length it wrote.
+    pub fn take_changes(&mut self) -> Vec<(Range<usize>, usize)> {
+        std::mem::take(&mut self.changes)
     }
 
     pub fn text(&self) -> &str {
@@ -280,7 +290,8 @@ impl Draft {
         if self.log.len() >= LOG_MAX {
             self.log.clear();
         }
-        self.log.push((self.generation, range, new_len));
+        self.log.push((self.generation, range.clone(), new_len));
+        self.changes.push((range, new_len));
     }
 
     /// Applies a change and records it for undo.
@@ -410,6 +421,55 @@ impl Draft {
         result
     }
 
+    /// The destination of the link around the selection, if any (the link
+    /// popover on an existing link).
+    pub fn link_at(&mut self) -> Option<String> {
+        let range = self.selection.range();
+        let ctx = self.ctx();
+        let link = ctx
+            .outline
+            .innermost_over(range, |k| k == crate::outline::Kind::Link)?;
+        let src = &ctx.text[ctx.outline.range(link)];
+        Some(link_destination(src))
+    }
+
+    /// The formats the whole selection has (the bubble shows them
+    /// selected; pressing one removes it).
+    pub fn formats(&mut self) -> Formats {
+        use crate::outline::Kind;
+        let range = self.selection.range();
+        let ctx = self.ctx();
+        let o = ctx.outline;
+        let over = |kind: Kind| o.innermost_over(range.clone(), |k| k == kind).is_some();
+        let heading = o
+            .innermost_over(range.clone(), |k| matches!(k, Kind::Heading { .. }))
+            .and_then(|h| match o.kind(h) {
+                Kind::Heading { depth, .. } => Some(depth),
+                _ => None,
+            })
+            .unwrap_or(0);
+        let item = o.innermost_over(range.clone(), |k| matches!(k, Kind::ListItem { .. }));
+        let (bullets, tasks, numbers) = match item.map(|i| (o.kind(i), o.spans[i].parent)) {
+            Some((Kind::ListItem { checked }, Some(list))) => match o.kind(list) {
+                Kind::List { ordered: true } => (false, false, true),
+                _ => (checked.is_none(), checked.is_some(), false),
+            },
+            _ => (false, false, false),
+        };
+        Formats {
+            bold: over(Kind::Strong),
+            italic: over(Kind::Emphasis),
+            code: over(Kind::InlineCode),
+            strike: over(Kind::Delete),
+            link: over(Kind::Link),
+            heading,
+            bullets,
+            numbers,
+            tasks,
+            quote: over(Kind::Blockquote),
+        }
+    }
+
     /// Pastes the clipboard's text (one undo step).
     pub fn paste(&mut self, clip: Clipboard, plain_only: bool, now_ms: u64) -> PasteOutcome {
         let ctx = self.ctx();
@@ -452,6 +512,40 @@ impl Draft {
     pub fn can_redo(&self) -> bool {
         self.history.can_redo()
     }
+}
+
+/// What formats a selection has, all over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Formats {
+    pub bold: bool,
+    pub italic: bool,
+    pub code: bool,
+    pub strike: bool,
+    pub link: bool,
+    /// 0 when not in a heading.
+    pub heading: u8,
+    pub bullets: bool,
+    pub numbers: bool,
+    pub tasks: bool,
+    pub quote: bool,
+}
+
+/// A link's destination from its source: `[text](dest "title")`, `<dest>`,
+/// or a bare address.
+fn link_destination(src: &str) -> String {
+    let dest = match src.rfind("](") {
+        Some(i) if src.ends_with(')') => {
+            let inner = &src[i + 2..src.len() - 1];
+            let inner = inner.trim();
+            if let Some(rest) = inner.strip_prefix('<') {
+                rest.split('>').next().unwrap_or("")
+            } else {
+                inner.split_whitespace().next().unwrap_or("")
+            }
+        }
+        _ => src.trim_start_matches('<').trim_end_matches('>'),
+    };
+    dest.to_string()
 }
 
 fn opt(change: Option<Change>) -> KeyResult {

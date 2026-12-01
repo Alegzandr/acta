@@ -360,3 +360,49 @@ mod tests {
         assert_eq!(t, "# abcfg");
     }
 }
+
+/// Whether `gap` (the text between the end of one block's last line and
+/// the start of the next block) holds a blank line: one with nothing but
+/// spaces, tabs and blockquote markers.
+pub fn has_blank_line(gap: &str) -> bool {
+    let mut lines = gap.split(['\n', '\r']).peekable();
+    let mut breaks = 0;
+    let mut prev_cr = false;
+    for c in gap.chars() {
+        match c {
+            '\r' => {
+                breaks += 1;
+                prev_cr = true;
+            }
+            '\n' if prev_cr => prev_cr = false,
+            '\n' => breaks += 1,
+            _ => prev_cr = false,
+        }
+    }
+    if breaks < 2 {
+        return false;
+    }
+    // The first piece ends the previous line and the last starts the next
+    // one: a blank line is one in between.
+    lines.next();
+    let middle: Vec<&str> = lines.collect();
+    middle[..middle.len().saturating_sub(1)]
+        .iter()
+        .any(|l| l.chars().all(|c| matches!(c, ' ' | '\t' | '>')))
+}
+
+#[cfg(test)]
+mod gap_tests {
+    use super::has_blank_line;
+
+    #[test]
+    fn blank_lines_between_blocks() {
+        assert!(!has_blank_line("\n"));
+        assert!(!has_blank_line("\r\n  "));
+        assert!(has_blank_line("\n\n"));
+        assert!(has_blank_line("\r\n\r\n"));
+        assert!(has_blank_line("\n  \n  "));
+        assert!(has_blank_line("\n>\n> "));
+        assert!(has_blank_line("\r\r"));
+    }
+}

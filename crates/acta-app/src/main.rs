@@ -54,6 +54,7 @@ mod layout;
 mod layout_frame;
 mod log;
 mod markdown_view;
+mod md_editor;
 mod menu;
 mod open_with;
 mod open_with_ui;
@@ -399,6 +400,7 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             voice::init(cx);
             due::start(cx);
             shell::bind_keys(cx);
+            md_editor::init(cx);
             // App-level quit asks first while an install runs (ADR 0013).
             cx.on_action(|_: &shell::QuitActa, cx| shell::request_quit(cx));
             if cfg!(target_os = "macos") {

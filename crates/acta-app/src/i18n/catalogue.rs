@@ -5381,6 +5381,82 @@ catalogue! {
         en: t("Not opened: Acta opens only web and e-mail links."),
         fr: t("Non ouvert\u{a0}: Acta n\u{2019}ouvre que les liens web et e-mail."),
     }
+    MdLinkPlaceholder "md.link_placeholder" {
+        en: t("Paste or type a link"),
+        fr: t("Collez ou saisissez un lien"),
+    }
+    MdLinkText "md.link_text" {
+        en: t("Text"),
+        fr: t("Texte"),
+    }
+    MdLinkOpen "md.link_open" {
+        en: t("Open"),
+        fr: t("Ouvrir"),
+    }
+    MdLinkRemove "md.link_remove" {
+        en: t("Remove link"),
+        fr: t("Retirer le lien"),
+    }
+    MdLinkInvalid "md.link_invalid" {
+        en: t("Only web and e-mail links open from Acta."),
+        fr: t("Seuls les liens web et e-mail s\u{2019}ouvrent depuis Acta."),
+    }
+    MdPasteImagesDropped "md.paste_images_dropped" {
+        en: t("Images in the pasted text were left out. Paste or drop them as files."),
+        fr: t("Les images du texte collé ont été laissées de côté. Collez-les ou déposez-les comme fichiers."),
+    }
+    MdTurnInto "md.turn_into" {
+        en: t("Turn into"),
+        fr: t("Transformer en"),
+    }
+    MdCut "md.cut" {
+        en: t("Cut"),
+        fr: t("Couper"),
+    }
+    MdCopy "md.copy" {
+        en: t("Copy"),
+        fr: t("Copier"),
+    }
+    MdPaste "md.paste" {
+        en: t("Paste"),
+        fr: t("Coller"),
+    }
+    SlashText "slash.text" {
+        en: t("Text"),
+        fr: t("Texte"),
+    }
+    CmdMdBold "cmd.md_bold" {
+        en: t("Bold"),
+        fr: t("Gras"),
+    }
+    CmdMdItalic "cmd.md_italic" {
+        en: t("Italic"),
+        fr: t("Italique"),
+    }
+    CmdMdCode "cmd.md_code" {
+        en: t("Inline code"),
+        fr: t("Code en ligne"),
+    }
+    CmdMdStrike "cmd.md_strike" {
+        en: t("Strikethrough"),
+        fr: t("Barré"),
+    }
+    CmdMdLink "cmd.md_link" {
+        en: t("Link\u{2026}"),
+        fr: t("Lien\u{2026}"),
+    }
+    CmdMdPastePlain "cmd.md_paste_plain" {
+        en: t("Paste as plain text"),
+        fr: t("Coller en texte brut"),
+    }
+    CmdMdSourceShow "cmd.md_source_show" {
+        en: t("Show Markdown source"),
+        fr: t("Afficher la source Markdown"),
+    }
+    CmdMdSourceHide "cmd.md_source_hide" {
+        en: t("Show formatted text"),
+        fr: t("Afficher le texte mis en forme"),
+    }
     ViewFiles "view.files" {
         en: t("Files"),
         fr: t("Fichiers"),

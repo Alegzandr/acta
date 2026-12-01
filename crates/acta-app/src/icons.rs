@@ -124,6 +124,13 @@ icons! {
     ArrowUp => "arrow-up",
     ArrowDown => "arrow-down",
     History => "history",
+    Bold => "bold",
+    Italic => "italic",
+    Link => "link",
+    Heading => "heading",
+    List => "list",
+    ListChecks => "list-checks",
+    TextQuote => "text-quote",
 }
 
 /// The app mark, shown in the updater window only (docs/design/components-app.md 5).

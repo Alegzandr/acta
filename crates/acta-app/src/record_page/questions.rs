@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use acta_core::model::{Question, QuestionId, QuestionStatus};
-use gpui_kit::component::input::Enter;
+use gpui_kit::component::input::{Enter, Textarea, TextareaState};
 
 use super::*;
 use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
@@ -51,7 +51,7 @@ pub(super) struct Composer {
 /// correction: an answer is otherwise a note, Who writes what).
 pub(super) struct AnswerEdit {
     id: QuestionId,
-    editor: Entity<TextareaState>,
+    editor: Entity<crate::md_editor::MdEditor>,
     _sub: Subscription,
 }
 
@@ -515,11 +515,11 @@ impl RecordPage {
             return;
         }
         let editor = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            crate::md_editor::MdEditor::new(window, cx)
                 .auto_grow(3, 12)
                 .default_value(q.answer.clone().unwrap_or_default())
         });
-        crate::editors::track(&editor, crate::editors::Class::Correction);
+        crate::editors::track_md(&editor, crate::editors::Class::Correction);
         editor.update(cx, |s, cx| s.focus(window, cx));
         crate::voice::attach(&editor, window, cx);
         let sub = cx.subscribe_in(

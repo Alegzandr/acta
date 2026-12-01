@@ -269,3 +269,22 @@ fn list_and_tab_keys_through_the_draft() {
     assert!(d.undo());
     assert_eq!(d.text(), "- one\n  - two");
 }
+
+#[test]
+fn the_link_and_formats_around_the_selection() {
+    let mut d = Draft::open(
+        "See **[ADR 0003](https://example.org/adr-3 \"t\")** and <https://e.org>.\n\n- [ ] Alexandre\n",
+    );
+    d.set_selection(Selection::caret(10));
+    assert_eq!(d.link_at().as_deref(), Some("https://example.org/adr-3"));
+    let f = d.formats();
+    assert!(f.bold && f.link && !f.italic);
+    let at = d.text().find("e.org>").unwrap();
+    d.set_selection(Selection::caret(at));
+    assert_eq!(d.link_at().as_deref(), Some("https://e.org"));
+    let at = d.text().find("Alexandre").unwrap();
+    d.set_selection(Selection::new(at, at + 4));
+    let f = d.formats();
+    assert!(f.tasks && !f.bullets && !f.bold);
+    assert_eq!(d.link_at(), None);
+}

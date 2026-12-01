@@ -69,7 +69,7 @@ pub enum KeyResult {
 }
 
 /// An inline format with a key or a menu entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
     Bold,
     Italic,
@@ -444,7 +444,7 @@ fn set_setext(ctx: &Ctx, h: usize, level: u8) -> Option<Change> {
 }
 
 /// The list kinds of `Mod+Shift+7` / `8` / `9`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ListKind {
     Numbered,
     Bulleted,

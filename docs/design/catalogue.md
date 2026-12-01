@@ -1354,6 +1354,25 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `md.image` | Image | Image |
 | `md.image_blocked` | Not shown: only files attached in Acta are displayed. | Non affichée : seuls les fichiers joints dans Acta sont affichés. |
 | `md.link_blocked` | Not opened: Acta opens only web and e-mail links. | Non ouvert : Acta n'ouvre que les liens web et e-mail. |
+| `md.link_placeholder` | Paste or type a link | Collez ou saisissez un lien |
+| `md.link_text` | Text | Texte |
+| `md.link_open` | Open | Ouvrir |
+| `md.link_remove` | Remove link | Retirer le lien |
+| `md.link_invalid` | Only web and e-mail links open from Acta. | Seuls les liens web et e-mail s'ouvrent depuis Acta. |
+| `md.paste_images_dropped` | Images in the pasted text were left out. Paste or drop them as files. | Les images du texte collé ont été laissées de côté. Collez-les ou déposez-les comme fichiers. |
+| `md.turn_into` | Turn into | Transformer en |
+| `md.cut` | Cut | Couper |
+| `md.copy` | Copy | Copier |
+| `md.paste` | Paste | Coller |
+| `slash.text` | Text | Texte |
+| `cmd.md_bold` | Bold | Gras |
+| `cmd.md_italic` | Italic | Italique |
+| `cmd.md_code` | Inline code | Code en ligne |
+| `cmd.md_strike` | Strikethrough | Barré |
+| `cmd.md_link` | Link... | Lien... |
+| `cmd.md_paste_plain` | Paste as plain text | Coller en texte brut |
+| `cmd.md_source_show` | Show Markdown source | Afficher la source Markdown |
+| `cmd.md_source_hide` | Show formatted text | Afficher le texte mis en forme |
 | `view.files` | Files | Fichiers |
 | `view.commits` | Commits | Commits |
 | `cmd.toggle_files` | Toggle files | Afficher ou masquer les fichiers |
@@ -1728,7 +1747,7 @@ The git letters M, A, U, D, R, C, ref names, hashes, paths, file names and git's
 
 ### 10.4.21 Keys of Markdown rendering and the editor
 
-From the user's request of 2026-11-22 (components-editor.md 5). The keys the renderer uses (`md.alert.*`, `md.copy_code`, `md.link_blocked`, `md.link_mismatch`, `md.link_open_host`, `md.image`, `md.image_blocked`) moved into 10.4 with the renderer (branch `gpui-engineer/markdown-render`); the rest is pending until implemented; numbered high so that sections added meanwhile by other work keep their numbers. The heading and list commands reuse `slash.h1` to `slash.h3`, `slash.bullets`, `slash.numbers`, `slash.tasks` and `slash.quote` as their palette, bubble and context-menu labels; "Copied" is `common.copied`. `{mod}` is the `Ctrl` / `Cmd` key name of 6.1 (`KeyName::Mod`), `{host}` a host name, `{slug}` a heading anchor and `{item}` a task's text as written (at most 60 characters, then "…"), none of them translated. The alert words name GitHub's alert kinds and are translated like any label; what follows them is content and is not.
+From the user's request of 2026-11-22 (components-editor.md 5). The keys the renderer uses (`md.alert.*`, `md.copy_code`, `md.link_blocked`, `md.link_mismatch`, `md.link_open_host`, `md.image`, `md.image_blocked`) moved into 10.4 with the renderer (branch `gpui-engineer/markdown-render`), and the editor's (the link popover's, `md.paste_images_dropped`, the context menu's, `slash.text` and the `cmd.md_*` commands) with the editor UI (branch `gpui-engineer/editor-ui`), after `md.link_blocked`; the rest is pending until implemented; numbered high so that sections added meanwhile by other work keep their numbers. The heading and list commands reuse `slash.h1` to `slash.h3`, `slash.bullets`, `slash.numbers`, `slash.tasks` and `slash.quote` as their palette, bubble and context-menu labels; "Copied" is `common.copied`. `{mod}` is the `Ctrl` / `Cmd` key name of 6.1 (`KeyName::Mod`), `{host}` a host name, `{slug}` a heading anchor and `{item}` a task's text as written (at most 60 characters, then "…"), none of them translated. The alert words name GitHub's alert kinds and are translated like any label; what follows them is content and is not.
 
 | Key | English | French |
 |---|---|---|
@@ -1741,25 +1760,6 @@ From the user's request of 2026-11-22 (components-editor.md 5). The keys the ren
 | `md.image_undecodable` | This file cannot be shown as an image. | Ce fichier ne peut pas être affiché comme image. |
 | `md.footnote_back` | Back to the text | Retour au texte |
 | `md.toggle_stale` | Not changed: Claude Code rewrote this list a moment ago. | Non modifié : Claude Code vient de réécrire cette liste. |
-| `md.link_placeholder` | Paste or type a link | Collez ou saisissez un lien |
-| `md.link_text` | Text | Texte |
-| `md.link_open` | Open | Ouvrir |
-| `md.link_remove` | Remove link | Retirer le lien |
-| `md.link_invalid` | Only web and e-mail links open from Acta. | Seuls les liens web et e-mail s'ouvrent depuis Acta. |
-| `md.paste_images_dropped` | Images in the pasted text were left out. Paste or drop them as files. | Les images du texte collé ont été laissées de côté. Collez-les ou déposez-les comme fichiers. |
-| `md.turn_into` | Turn into | Transformer en |
-| `md.cut` | Cut | Couper |
-| `md.copy` | Copy | Copier |
-| `md.paste` | Paste | Coller |
-| `slash.text` | Text | Texte |
-| `cmd.md_bold` | Bold | Gras |
-| `cmd.md_italic` | Italic | Italique |
-| `cmd.md_code` | Inline code | Code en ligne |
-| `cmd.md_strike` | Strikethrough | Barré |
-| `cmd.md_link` | Link... | Lien... |
-| `cmd.md_paste_plain` | Paste as plain text | Coller en texte brut |
-| `cmd.md_source_show` | Show Markdown source | Afficher la source Markdown |
-| `cmd.md_source_hide` | Show formatted text | Afficher le texte mis en forme |
 | `kb.rev_checked` | Checked “{item}” | « {item} » coché |
 | `kb.rev_unchecked` | Unchecked “{item}” | « {item} » décoché |
 

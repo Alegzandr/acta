@@ -344,6 +344,12 @@ impl Chunks {
         join_defs(&all)
     }
 
+    /// The text's reference and footnote definitions, as appended to each
+    /// part parsed on its own (the renderer of a block appends them too).
+    pub fn defs(&self) -> &str {
+        &self.defs
+    }
+
     /// Whether every chunk is parsed from the text as it is.
     pub fn is_fresh(&self) -> bool {
         !self.defs_dirty && self.list.iter().all(|c| !c.stale)

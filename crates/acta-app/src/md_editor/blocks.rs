@@ -1,0 +1,769 @@
+//! What the editor draws, block by block (components-editor.md 5, What the
+//! caret's block looks like): the blocks of the draft's chunks, in order;
+//! each one rendered as reading draws it (parsed on its own by
+//! `markdown_view`'s kit, cached by its text) or, when the caret or the
+//! selection touches it, shown as its source with its syntax in
+//! `text.tertiary`. A chunk not parsed yet shows its lines as plain text.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use acta_editor::chunks::{Chunks, Parsed};
+use acta_editor::outline::{Block, BlockKind, Kind};
+use acta_editor::text::{line_end, line_start, next_line_start};
+use acta_editor::view::{self, Shown, Style};
+use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
+use gpui_kit::{Hsla, Pixels};
+
+use crate::markdown_view::{Facts, Kit};
+
+/// One block as drawn.
+#[derive(Clone, Debug)]
+pub(crate) struct ViewBlock {
+    /// Its source, in the whole text.
+    pub range: Range<usize>,
+    pub kind: BlockKind,
+    /// Not parsed (a chunk not parsed yet, a text the guard refuses, the
+    /// caret's blank line): its lines as plain text.
+    pub plain: bool,
+    /// How many lists hold it, past the first: its indent.
+    pub depth: u8,
+    pub quote: u8,
+    /// A list item right after another of its list, no blank line between.
+    pub tight: bool,
+    /// A task item's `[`, in the whole text.
+    pub task: Option<usize>,
+    /// Its outline, for the source styles: the chunk and the block in it.
+    pub chunk: usize,
+    pub local: Option<Block>,
+    pub hash: u64,
+    pub lines: u32,
+    /// Its height when rendered, at a width (shared with the chunk's cache).
+    pub height: Rc<Cell<Option<(u32, f32)>>>,
+}
+
+/// A chunk's blocks, kept while the chunk's parse is the same (offsets
+/// from the chunk's start).
+struct ChunkView {
+    parsed: Arc<Parsed>,
+    len: usize,
+    blocks: Rc<Vec<ViewBlock>>,
+}
+
+/// A block parsed for rendering, kept by its text.
+pub(crate) struct Rendered {
+    /// `None`: the guard refused it; drawn as plain text.
+    pub nodes: Option<(Vec<BlockNode>, Facts)>,
+    /// For each text leaf, in tree order: where its characters come from,
+    /// offsets from the block's start.
+    pub leaves: Vec<Rc<Vec<(usize, usize)>>>,
+}
+
+/// What a frame laid out, for hit testing, the caret and the input method.
+#[derive(Default)]
+pub(crate) struct Frame {
+    pub blocks: Vec<FrameBlock>,
+    pub leaves: HashMap<u64, FrameLeaf>,
+    /// The caret: top left, height, and the source offset it shows.
+    pub caret: Option<(gpui_kit::Point<Pixels>, Pixels)>,
+    /// The text generation it was laid out for.
+    pub generation: u64,
+    pub bounds: gpui_kit::Bounds<Pixels>,
+    pub width: f32,
+}
+
+pub(crate) struct FrameBlock {
+    pub range: Range<usize>,
+    pub bounds: gpui_kit::Bounds<Pixels>,
+    pub leaves: Vec<u64>,
+    pub active: bool,
+    pub task: Option<usize>,
+    pub indent: Pixels,
+}
+
+pub(crate) struct FrameLeaf {
+    pub geometry: gpui_kit::base::text::editor_host::LeafGeometry,
+    pub map: LeafMap,
+}
+
+/// How a leaf's offsets map to the source.
+pub(crate) enum LeafMap {
+    /// An active block's source; with a composition spliced in at a shown
+    /// offset, its length.
+    Shown(Rc<Shown>, Option<(usize, usize)>),
+    /// A rendered leaf: (leaf offset, source offset) points.
+    Rendered(Rc<Vec<(usize, usize)>>, usize),
+}
+
+impl LeafMap {
+    pub fn to_source(&self, at: usize) -> usize {
+        match self {
+            LeafMap::Shown(shown, comp) => {
+                let at = match comp {
+                    Some((c, len)) if at >= c + len => at - len,
+                    Some((c, _)) if at > *c => *c,
+                    _ => at,
+                };
+                shown.to_source(at)
+            }
+            LeafMap::Rendered(points, base) => base + view::rendered_to_source(points, at),
+        }
+    }
+
+    pub fn to_leaf(&self, at: usize) -> usize {
+        match self {
+            LeafMap::Shown(shown, comp) => {
+                let shown_at = shown.to_shown(at);
+                match comp {
+                    Some((c, len)) if shown_at >= *c => shown_at + len,
+                    _ => shown_at,
+                }
+            }
+            LeafMap::Rendered(points, base) => {
+                view::source_to_rendered(points, at.saturating_sub(*base))
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct View {
+    chunks: Vec<ChunkView>,
+    pub list: Vec<ViewBlock>,
+    /// The draft generation and chunk count the list was built for.
+    built: Option<(u64, usize, usize)>,
+    rendered: HashMap<u64, Rc<Rendered>>,
+    /// What `rendered` was made with (theme, text size, definitions).
+    rendered_for: u64,
+    /// Heights of active blocks by text, active, width.
+    active_heights: HashMap<(u64, u32), f32>,
+    pub frame: Frame,
+    pub defs: String,
+}
+
+fn hash_of(s: &str, salt: u64) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    salt.hash(&mut h);
+    h.finish()
+}
+
+impl View {
+    pub fn reset(&mut self) {
+        *self = View::default();
+    }
+
+    /// The block list for the draft's chunks as they are.
+    pub fn sync(&mut self, text: &str, chunks: &Chunks, generation: u64) {
+        let ptrs: usize = chunks
+            .list
+            .iter()
+            .map(|c| Arc::as_ptr(&c.parsed) as usize)
+            .fold(0usize, |a, p| a.wrapping_mul(31).wrapping_add(p));
+        let key = (generation, chunks.list.len(), ptrs);
+        if self.built == Some(key) {
+            return;
+        }
+        self.built = Some(key);
+        if self.defs != chunks.defs() {
+            self.defs = chunks.defs().to_string();
+            self.rendered.clear();
+        }
+        let mut next: Vec<ChunkView> = Vec::with_capacity(chunks.list.len());
+        let mut old: HashMap<usize, ChunkView> = self
+            .chunks
+            .drain(..)
+            .map(|c| (Arc::as_ptr(&c.parsed) as usize, c))
+            .collect();
+        for (k, c) in chunks.list.iter().enumerate() {
+            let ptr = Arc::as_ptr(&c.parsed) as usize;
+            let reuse = old.remove(&ptr).filter(|v| v.len == c.len);
+            let view = match reuse {
+                Some(v) => v,
+                None => ChunkView {
+                    parsed: c.parsed.clone(),
+                    len: c.len,
+                    blocks: Rc::new(chunk_blocks(&text[c.range()], &c.parsed, k)),
+                },
+            };
+            next.push(view);
+        }
+        self.chunks = next;
+        self.list.clear();
+        for (k, (cv, c)) in self.chunks.iter().zip(&chunks.list).enumerate() {
+            for b in cv.blocks.iter() {
+                let mut b = b.clone();
+                b.range = b.range.start + c.start..b.range.end + c.start;
+                b.task = b.task.map(|t| t + c.start);
+                b.chunk = k;
+                self.list.push(b);
+            }
+        }
+    }
+
+    /// The indices of the blocks a selection touches (ends included); with
+    /// none (a caret on a blank line), a plain block for its line is put in
+    /// the list first.
+    pub fn active(&mut self, text: &str, selection: Range<usize>) -> Range<usize> {
+        let first = self.list.partition_point(|b| b.range.end < selection.start);
+        let mut last = first;
+        while last < self.list.len() && self.list[last].range.start <= selection.end {
+            last += 1;
+        }
+        if first < last {
+            return first..last;
+        }
+        // The caret's line, not in any block (a blank line, the empty text).
+        let at = selection.start.min(text.len());
+        let range = line_start(text, at)..line_end(text, at);
+        self.list.insert(first, plain_block(text, range));
+        first..first + 1
+    }
+
+    /// `at` moved off a list item's hidden indentation.
+    pub fn snap(&self, text: &str, at: usize) -> usize {
+        match self.item_at(at) {
+            Some(b) => Shown::of(text, b.range.clone(), true).snap(at),
+            None => at,
+        }
+    }
+
+    /// Moving left onto a hidden indentation goes on to the line before.
+    pub fn snap_back(&self, text: &str, at: usize) -> usize {
+        match self.item_at(at) {
+            Some(b) => {
+                let shown = Shown::of(text, b.range.clone(), true);
+                if shown.snap(at) != at {
+                    let ls = line_start(text, at);
+                    if ls == 0 {
+                        return shown.snap(at);
+                    }
+                    let prev = if text[..ls].ends_with("\r\n") {
+                        ls - 2
+                    } else {
+                        ls - 1
+                    };
+                    prev.max(b.range.start.min(prev))
+                } else {
+                    at
+                }
+            }
+            None => at,
+        }
+    }
+
+    fn item_at(&self, at: usize) -> Option<&ViewBlock> {
+        let i = self.list.partition_point(|b| b.range.end < at);
+        self.list
+            .get(i)
+            .filter(|b| b.kind == BlockKind::ListItem && !b.plain && b.range.start <= at)
+    }
+
+    /// The rendered form of block `b`, parsed now if not cached.
+    pub fn rendered(
+        &mut self,
+        text: &str,
+        b: &ViewBlock,
+        kit: &Kit,
+        style_key: u64,
+    ) -> Rc<Rendered> {
+        if self.rendered_for != style_key {
+            self.rendered.clear();
+            self.rendered_for = style_key;
+        }
+        if let Some(r) = self.rendered.get(&b.hash) {
+            return r.clone();
+        }
+        if self.rendered.len() > 4096 {
+            self.rendered.clear();
+        }
+        let source = &text[b.range.clone()];
+        let mut parse_text = if b.kind == BlockKind::ListItem {
+            dedent_item(source)
+        } else {
+            source.to_string()
+        };
+        if !self.defs.is_empty() && parse_text.contains('[') {
+            parse_text.push_str("\n\n");
+            parse_text.push_str(&self.defs);
+        }
+        let nodes = if b.plain {
+            None
+        } else {
+            kit.parse(&parse_text)
+        };
+        let leaves = match &nodes {
+            Some((nodes, _)) => leaf_points(nodes, source),
+            None => Vec::new(),
+        };
+        let r = Rc::new(Rendered { nodes, leaves });
+        self.rendered.insert(b.hash, r.clone());
+        r
+    }
+
+    pub fn active_height(&self, b: &ViewBlock, width: u32) -> Option<f32> {
+        self.active_heights.get(&(b.hash, width)).copied()
+    }
+
+    pub fn set_active_height(&mut self, b: &ViewBlock, width: u32, h: f32) {
+        if self.active_heights.len() > 1024 {
+            self.active_heights.clear();
+        }
+        self.active_heights.insert((b.hash, width), h);
+    }
+}
+
+/// A number for each kind of block (the cache keys hold it).
+fn kind_code(kind: BlockKind) -> u64 {
+    match kind {
+        BlockKind::Paragraph => 2,
+        BlockKind::Heading(level) => 10 + u64::from(level),
+        BlockKind::ThematicBreak => 3,
+        BlockKind::ListItem => 4,
+        BlockKind::Code => 5,
+        BlockKind::Math => 6,
+        BlockKind::Html => 7,
+        BlockKind::Table => 8,
+        BlockKind::Definition => 9,
+        BlockKind::FootnoteDefinition => 20,
+        BlockKind::FrontMatter => 21,
+        BlockKind::Other => 22,
+    }
+}
+
+/// A plain block over `range`.
+pub(crate) fn plain_block(text: &str, range: Range<usize>) -> ViewBlock {
+    let src = &text[range.clone()];
+    ViewBlock {
+        hash: hash_of(src, 1),
+        lines: src.lines().count().max(1) as u32,
+        range,
+        kind: BlockKind::Paragraph,
+        plain: true,
+        depth: 0,
+        quote: 0,
+        tight: false,
+        task: None,
+        chunk: 0,
+        local: None,
+        height: Rc::default(),
+    }
+}
+
+/// The blocks of one chunk (`text` is the chunk's), offsets from its start.
+fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
+    let outline = &parsed.outline;
+    if parsed.blocks.is_empty() {
+        // Not parsed yet, or refused: paragraphs of plain lines.
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < text.len() {
+            let mut end = at;
+            let mut lines = 0;
+            loop {
+                let le = line_end(text, end);
+                lines += 1;
+                match next_line_start(text, end) {
+                    Some(n) if !acta_editor::text::is_blank_line(text, n) && lines < 64 => end = n,
+                    _ => {
+                        end = le;
+                        break;
+                    }
+                }
+            }
+            if !text[at..end].trim().is_empty() {
+                out.push(plain_block(text, at..end));
+            }
+            at = match next_line_start(text, end) {
+                Some(n) => n,
+                None => break,
+            };
+        }
+        for b in &mut out {
+            b.chunk = chunk;
+        }
+        return out;
+    }
+    let mut out = Vec::with_capacity(parsed.blocks.len());
+    let mut prev: Option<Range<usize>> = None;
+    for b in &parsed.blocks {
+        let lists = outline
+            .ancestors(b.span)
+            .filter(|&a| matches!(outline.kind(a), Kind::List { .. }))
+            .count();
+        let items = outline
+            .ancestors(b.span)
+            .filter(|&a| matches!(outline.kind(a), Kind::ListItem { .. }))
+            .count();
+        let depth = if b.kind == BlockKind::ListItem {
+            lists.saturating_sub(1)
+        } else {
+            items
+        };
+        // A list item right under another one (its sibling, its parent or
+        // a nested item), no blank line between: the list's tight spacing.
+        let tight = b.kind == BlockKind::ListItem
+            && prev
+                .as_ref()
+                .is_some_and(|r| !acta_editor::text::has_blank_line(&text[r.end..b.range.start]));
+        let task = match outline.kind(b.span) {
+            Kind::ListItem { checked: Some(_) } => {
+                acta_editor::lex::marker_at(text, line_start(text, b.range.start))
+                    .and_then(|m| m.task.map(|t| t.0))
+            }
+            _ => None,
+        };
+        let src = &text[b.range.clone()];
+        out.push(ViewBlock {
+            range: b.range.clone(),
+            kind: b.kind,
+            plain: false,
+            depth: depth.min(16) as u8,
+            quote: outline.quote_depth(b.span).min(16) as u8,
+            tight,
+            task,
+            chunk,
+            local: Some(b.clone()),
+            hash: hash_of(src, kind_code(b.kind) * 131 + depth as u64),
+            lines: src.lines().count().max(1) as u32,
+            height: Rc::default(),
+        });
+        prev = (b.kind == BlockKind::ListItem).then(|| b.range.clone());
+    }
+    out
+}
+
+/// A list item's lines without the indentation its first line has, so it
+/// parses alone as the list item it is.
+fn dedent_item(source: &str) -> String {
+    let indent = source.bytes().take_while(|&c| c == b' ').count();
+    if indent == 0 {
+        return source.to_string();
+    }
+    let mut out = String::with_capacity(source.len());
+    for line in source.split_inclusive('\n') {
+        let ws = line.bytes().take_while(|&c| c == b' ').count();
+        out.push_str(&line[ws.min(indent)..]);
+    }
+    out
+}
+
+/// The text of each paragraph leaf of `nodes`, in tree order, aligned on
+/// the block's source.
+fn leaf_points(nodes: &[BlockNode], source: &str) -> Vec<Rc<Vec<(usize, usize)>>> {
+    let mut texts = Vec::new();
+    for node in nodes {
+        walk(node, &mut |p: &Paragraph| texts.push(leaf_text(p)));
+    }
+    let mut cursor = 0;
+    texts
+        .into_iter()
+        .map(|t| {
+            let points = view::align_rendered(&t, &source[cursor..], cursor);
+            cursor = points.last().map_or(cursor, |p| p.1).min(source.len());
+            Rc::new(points)
+        })
+        .collect()
+}
+
+/// A paragraph's text as its leaf lays it out: an image or a custom node
+/// is one U+FFFC.
+fn leaf_text(p: &Paragraph) -> String {
+    let mut s = String::new();
+    for run in p.children() {
+        if run.as_image().is_some() || run.as_custom().is_some() {
+            s.push('\u{fffc}');
+        } else {
+            s.push_str(run.text());
+        }
+    }
+    s
+}
+
+/// Every paragraph of a block tree, in order.
+fn walk(node: &BlockNode, f: &mut dyn FnMut(&Paragraph)) {
+    match node {
+        BlockNode::Paragraph(p) => f(p),
+        BlockNode::Heading { children, .. } => f(children),
+        BlockNode::Root { children, .. }
+        | BlockNode::Blockquote { children, .. }
+        | BlockNode::Surface { children, .. }
+        | BlockNode::List { children, .. }
+        | BlockNode::ListItem { children, .. } => {
+            for c in children {
+                walk(c, f);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The same tree with each paragraph keyed, in the order of [`walk`]; the
+/// keys come from `next`.
+pub(crate) fn keyed(node: &BlockNode, next: &mut dyn FnMut() -> u64) -> BlockNode {
+    match node {
+        BlockNode::Paragraph(p) => BlockNode::Paragraph(p.clone().with_leaf_key(next())),
+        BlockNode::Heading {
+            level,
+            children,
+            span,
+        } => BlockNode::Heading {
+            level: *level,
+            children: children.clone().with_leaf_key(next()),
+            span: *span,
+        },
+        BlockNode::Root { children, span } => BlockNode::Root {
+            children: children.iter().map(|c| keyed(c, next)).collect(),
+            span: *span,
+        },
+        BlockNode::Blockquote { children, span } => BlockNode::Blockquote {
+            children: children.iter().map(|c| keyed(c, next)).collect(),
+            span: *span,
+        },
+        BlockNode::Surface {
+            name,
+            children,
+            span,
+        } => BlockNode::Surface {
+            name: name.clone(),
+            children: children.iter().map(|c| keyed(c, next)).collect(),
+            span: *span,
+        },
+        BlockNode::List {
+            children,
+            ordered,
+            start,
+            span,
+        } => BlockNode::List {
+            children: children.iter().map(|c| keyed(c, next)).collect(),
+            ordered: *ordered,
+            start: *start,
+            span: *span,
+        },
+        BlockNode::ListItem {
+            children,
+            spread,
+            checked,
+            task_marker,
+            span,
+        } => BlockNode::ListItem {
+            children: children.iter().map(|c| keyed(c, next)).collect(),
+            spread: *spread,
+            checked: *checked,
+            task_marker: *task_marker,
+            span: *span,
+        },
+        other => other.clone(),
+    }
+}
+
+/// An active block's paragraph: its shown source with the content styles
+/// as marks, and the foreground ranges (syntax `text.tertiary`, link text
+/// `accent`, quoted text `text.secondary`, a composition underlined).
+pub(crate) struct SourceLeaf {
+    pub paragraph: Paragraph,
+    pub foreground: Vec<(Range<usize>, Hsla)>,
+    pub shown: Rc<Shown>,
+    pub composition: Option<(usize, usize)>,
+}
+
+pub(crate) struct Colors {
+    pub syntax: Hsla,
+    pub link: Hsla,
+    pub quote: Hsla,
+}
+
+pub(crate) fn source_leaf(
+    text: &str,
+    chunks: &Chunks,
+    b: &ViewBlock,
+    composition: Option<(usize, &str)>,
+    colors: &Colors,
+) -> SourceLeaf {
+    let shown = Rc::new(Shown::of(
+        text,
+        b.range.clone(),
+        b.kind == BlockKind::ListItem && !b.plain,
+    ));
+    let mut styles: Vec<(Range<usize>, Style)> = Vec::new();
+    if let (Some(local), Some(chunk)) = (&b.local, chunks.list.get(b.chunk)) {
+        let chunk_text = &text[chunk.range()];
+        if local.range.end <= chunk_text.len() && local.span < chunk.parsed.outline.spans.len() {
+            styles = view::source_styles(chunk_text, &chunk.parsed.outline, local)
+                .into_iter()
+                .map(|(r, s)| (r.start + chunk.start..r.end + chunk.start, s))
+                .collect();
+        }
+    }
+    let mut shown_text = shown.text.clone();
+    let comp = composition.map(|(at, s)| (shown.to_shown(at), s.len()));
+    let shift = |at: usize| match comp {
+        Some((c, len)) if at >= c => at + len,
+        _ => at,
+    };
+    if let (Some((c, _)), Some((_, s))) = (comp, composition) {
+        shown_text.insert_str(c, s);
+    }
+    let mut marks: Vec<(Range<usize>, TextMark)> = Vec::new();
+    let mut foreground: Vec<(Range<usize>, Hsla)> = Vec::new();
+    if b.quote > 0 {
+        foreground.push((0..shown_text.len(), colors.quote));
+    }
+    for (r, s) in styles {
+        let a = shift(shown.to_shown(r.start));
+        let z = shift(shown.to_shown(r.end));
+        if a >= z {
+            continue;
+        }
+        match s {
+            Style::Syntax => foreground.push((a..z, colors.syntax)),
+            Style::LinkText => foreground.push((a..z, colors.link)),
+            Style::Strong => marks.push((a..z, TextMark::default().bold())),
+            Style::Emphasis => marks.push((a..z, TextMark::default().italic())),
+            Style::Strike => marks.push((a..z, TextMark::default().strikethrough())),
+            Style::Code => marks.push((a..z, TextMark::default().code())),
+        }
+    }
+    if let Some((c, len)) = comp {
+        marks.push((c..c + len, TextMark::default().underline()));
+    }
+    // gpui-base takes the marks in order, without overlaps: cut them into
+    // runs, each with the union of its marks.
+    let marks = flatten_marks(marks, shown_text.len());
+    let mut paragraph = Paragraph::default();
+    paragraph.push(InlineNode::new(shown_text).marks(marks));
+    SourceLeaf {
+        paragraph,
+        foreground,
+        shown,
+        composition: comp,
+    }
+}
+
+/// Overlapping marks cut into consecutive runs, each with the merge of the
+/// marks over it.
+fn flatten_marks(
+    marks: Vec<(Range<usize>, TextMark)>,
+    len: usize,
+) -> Vec<(Range<usize>, TextMark)> {
+    if marks.is_empty() {
+        return marks;
+    }
+    let mut cuts: Vec<usize> = marks.iter().flat_map(|(r, _)| [r.start, r.end]).collect();
+    cuts.push(0);
+    cuts.push(len);
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::new();
+    for w in cuts.windows(2) {
+        let (a, z) = (w[0], w[1]);
+        let mut mark = TextMark::default();
+        let mut any = false;
+        for (r, m) in &marks {
+            if r.start <= a && z <= r.end {
+                mark.merge(m.clone());
+                any = true;
+            }
+        }
+        if any && a < z {
+            out.push((a..z, mark));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nested_item_parses_alone_without_its_indent() {
+        assert_eq!(dedent_item("      - deep\n        more"), "- deep\n  more");
+        assert_eq!(dedent_item("- top"), "- top");
+    }
+
+    #[test]
+    fn marks_are_cut_into_runs() {
+        let runs = flatten_marks(
+            vec![
+                (0..6, TextMark::default().bold()),
+                (2..4, TextMark::default().italic()),
+            ],
+            8,
+        );
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[1].0, 2..4);
+        assert!(runs[1].1.bold && runs[1].1.italic);
+        assert!(runs[2].1.bold && !runs[2].1.italic);
+    }
+
+    #[test]
+    fn blocks_of_a_chunk_know_their_lists() {
+        let text = "- a\n- b\n  - c\n\n- d\n\n> q\n";
+        let chunks = Chunks::build(text);
+        let mut view = View::default();
+        view.sync(text, &chunks, 0);
+        let got: Vec<_> = view
+            .list
+            .iter()
+            .map(|b| (&text[b.range.clone()], b.depth, b.tight, b.quote))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("- a", 0, false, 0),
+                ("- b", 0, true, 0),
+                ("  - c", 1, true, 0),
+                ("- d", 0, false, 0),
+                ("> q", 0, false, 1),
+            ]
+        );
+        // The caret on the blank line gets a block of its own.
+        let active = view.active(text, 14..14);
+        assert!(view.list[active.start].plain);
+    }
+
+    #[test]
+    fn hidden_indentation_is_skipped() {
+        let text = "- a\n  - b\n";
+        let chunks = Chunks::build(text);
+        let mut view = View::default();
+        view.sync(text, &chunks, 0);
+        // Inside the nested item's two spaces: onto its marker.
+        assert_eq!(view.snap(text, 5), 6);
+        // Left from the marker goes to the end of the line before.
+        assert_eq!(view.snap_back(text, 5), 3);
+    }
+
+    #[test]
+    fn a_composition_is_underlined_inside_the_source() {
+        let text = "Some **bold** text";
+        let chunks = Chunks::build(text);
+        let mut view = View::default();
+        view.sync(text, &chunks, 0);
+        let colors = Colors {
+            syntax: Hsla::default(),
+            link: Hsla::default(),
+            quote: Hsla::default(),
+        };
+        let leaf = source_leaf(text, &chunks, &view.list[0], Some((5, "ab")), &colors);
+        let shown: String = leaf
+            .paragraph
+            .children()
+            .iter()
+            .map(|r| r.text().to_string())
+            .collect();
+        assert_eq!(shown, "Some ab**bold** text");
+        let map = LeafMap::Shown(leaf.shown.clone(), leaf.composition);
+        assert_eq!(map.to_leaf(7), 9);
+        assert_eq!(map.to_source(9), 7);
+        assert_eq!(map.to_source(6), 5);
+        let marks = leaf.paragraph.children()[0].mark_runs();
+        assert!(marks.iter().any(|(r, m)| *r == (5..7) && m.underline));
+        assert!(marks.iter().any(|(r, m)| *r == (9..13) && m.bold));
+    }
+}

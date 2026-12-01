@@ -22,7 +22,7 @@ pub mod undo;
 pub mod view;
 
 pub use commands::{Ctx, KeyResult, ListKind, Mark};
-pub use draft::{Command, Draft};
+pub use draft::{Command, Draft, Formats};
 pub use map::{InlineMap, inline_map};
 pub use outline::{Block, BlockKind, Outline, active_blocks, blocks};
 pub use paste::{Clipboard, PasteOutcome};

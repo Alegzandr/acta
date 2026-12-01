@@ -5,7 +5,9 @@
 
 use crate::zoom::px;
 use acta_core::model::{AttachOwner, Place, ProjectId, QuestionId};
-use gpui_kit::component::input::{Escape, IndentInline, InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{Escape, InputEvent};
+
+use crate::md_editor::MdEditor;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext, Context, Entity, EventEmitter, Focusable, InteractiveElement, IntoElement,
@@ -49,7 +51,7 @@ pub struct Capture {
     /// "Mark answered" opened it (components-records.md 5, Who writes
     /// what): the note answers this question, shown as a chip.
     answers: Option<QuestionId>,
-    editor: Entity<TextareaState>,
+    editor: Entity<MdEditor>,
     /// Report to (components-questions.md 5, Notes): empty each time.
     report: Entity<ContactPicker>,
     /// The files pasted, dropped or chosen (components-attachments.md 5).
@@ -89,12 +91,16 @@ impl Capture {
             &[("project", Arg::Text(&project_title))],
         );
         let editor = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            MdEditor::new(window, cx)
                 .auto_grow(3, 12)
                 .placeholder(placeholder)
                 .default_value(draft)
         });
-        crate::editors::track(&editor, crate::editors::Class::Note);
+        crate::editors::track_md(&editor, crate::editors::Class::Note);
+        editor.update(cx, |e, _| {
+            e.set_workspace(&ws);
+            e.on_paste(attach_ui::on_paste(&tray));
+        });
         editor.update(cx, |state, cx| state.focus(window, cx));
         crate::voice::attach(&editor, window, cx);
         let place = Place {
@@ -305,13 +311,15 @@ impl Render for Capture {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|capture, _: &IndentInline, window, cx| {
-                // In capture, Tab moves to Report to (it does not indent).
-                if capture.editor.read(cx).focus_handle(cx).is_focused(window) {
-                    capture.report.update(cx, |p, cx| p.focus(window, cx));
-                    cx.stop_propagation();
-                }
-            }))
+            .capture_action(
+                cx.listener(|capture, _: &crate::md_editor::IndentItem, window, cx| {
+                    // In capture, Tab moves to Report to (it does not indent).
+                    if capture.editor.read(cx).focus_handle(cx).is_focused(window) {
+                        capture.report.update(cx, |p, cx| p.focus(window, cx));
+                        cx.stop_propagation();
+                    }
+                }),
+            )
             .child(
                 div()
                     .flex()
@@ -329,15 +337,7 @@ impl Render for Capture {
                         )
                     })),
             )
-            .child(
-                type_scale::READING.el().mx(px(-10.)).my(px(-8.)).child(
-                    Textarea::new(&self.editor)
-                        .appearance(false)
-                        .on_paste(attach_ui::on_paste(&self.tray))
-                        .text_size(px(type_scale::READING.size()))
-                        .line_height(px(type_scale::READING.line())),
-                ),
-            )
+            .child(type_scale::READING.el().child(self.editor.clone()))
             .children(strip)
             .child(
                 // The editor's footer (components.md 5, Multi-line editor):
