@@ -177,6 +177,9 @@ pub struct TranscriptPage {
     seen_revision: u64,
     _load: Task<()>,
     _text: Task<()>,
+    _title_sub: Option<Subscription>,
+    _date_sub: Option<Subscription>,
+    _people_sub: Option<Subscription>,
     _subs: Vec<Subscription>,
 }
 
@@ -219,6 +222,9 @@ impl TranscriptPage {
             seen_revision: 0,
             _load: Task::ready(()),
             _text: Task::ready(()),
+            _title_sub: None,
+            _date_sub: None,
+            _people_sub: None,
             _subs: subs,
         };
         let scroll_page = cx.entity().downgrade();
@@ -351,7 +357,7 @@ impl TranscriptPage {
                 _ => {}
             },
         );
-        self._subs.push(sub);
+        self._title_sub = Some(sub);
         self.title_edit = Some(input);
         cx.notify();
     }
@@ -412,7 +418,7 @@ impl TranscriptPage {
                 cx.notify();
             },
         );
-        self._subs.push(sub);
+        self._date_sub = Some(sub);
         self.date_picker = Some(picker);
         cx.notify();
     }
@@ -484,7 +490,7 @@ impl TranscriptPage {
                 _ => {}
             },
         );
-        self._subs.push(sub);
+        self._people_sub = Some(sub);
         self.people = Some(picker);
         cx.notify();
     }
@@ -531,12 +537,9 @@ impl TranscriptPage {
         self.menu = None;
         match item {
             MenuItem::MarkNotProcessed => {
-                let id = self.id;
-                self.ws.update(cx, |ws, cx| {
-                    ws.write_detached(cx, Key::ErrorSave, move |store| {
-                        store.clear_transcript_processed(id, Author::Human)
-                    })
-                });
+                let (id, project) = (self.id, self.project());
+                self.ws
+                    .update(cx, |ws, cx| ws.clear_transcript_mark(id, project, cx));
             }
             MenuItem::Delete => self.delete(cx),
         }
@@ -573,6 +576,45 @@ impl TranscriptPage {
         self.ws.update(cx, |ws, cx| {
             ws.toast(text(locale, Key::CommonCopied), ToastKind::Done, cx)
         });
+    }
+
+    /// The palette's commands on this page (interaction.md 6.1).
+    pub fn run(
+        &mut self,
+        command: crate::commands::TranscriptCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::commands::TranscriptCommand as R;
+        match command {
+            R::Rename => self.edit_title(window, cx),
+            R::Date => self.open_date_picker(window, cx),
+            R::AddPerson => self.open_people(window, cx),
+            R::CopyCommand => self.copy_command(cx),
+            R::MarkNotProcessed => self.choose(MenuItem::MarkNotProcessed, cx),
+            R::Delete => self.delete(cx),
+        }
+    }
+
+    /// Whether the open transcript is processed (`None` until loaded).
+    pub fn processed(&self) -> Option<bool> {
+        self.data.as_ref().map(|d| d.transcript.is_processed())
+    }
+
+    /// The text scrolls from the keyboard: a line, a page, the ends.
+    fn scroll_key(&mut self, key: &str, window: &Window) {
+        let line = px(type_scale::READING.line());
+        let page = (window.viewport_size().height - line * 4.).max(line);
+        match key {
+            "up" => self.list.scroll_by(-line),
+            "down" => self.list.scroll_by(line),
+            "pageup" => self.list.scroll_by(-page),
+            "pagedown" => self.list.scroll_by(page),
+            "home" => self.list.scroll_to(ListOffset::default()),
+            _ => self
+                .list
+                .scroll_to_reveal_item(self.list.item_count().saturating_sub(1)),
+        }
     }
 
     // ---- rendering ----
@@ -831,7 +873,7 @@ impl TranscriptPage {
                     true,
                     t,
                 )
-                .tooltip(ui::tip(text(locale, Key::TranscriptPeople)))
+                .tooltip(ui::tip(text(locale, Key::TranscriptAddPerson)))
                 .on_click(cx.listener(|page, _, window, cx| page.open_people(window, cx))),
             );
         }
@@ -907,6 +949,7 @@ impl TranscriptPage {
                                 true,
                                 t,
                             )
+                            .tooltip(ui::tip(text(locale, Key::ReadyCopyCommand)))
                             .on_click(cx.listener(|page, _, _, cx| page.copy_command(cx))),
                         ),
                 )
@@ -1134,6 +1177,14 @@ impl Render for TranscriptPage {
                         page.edit_title(window, cx)
                     }
                     "d" if !k.modifiers.modified() => page.open_date_picker(window, cx),
+                    "p" if !k.modifiers.modified() => page.open_people(window, cx),
+                    "c" if !k.modifiers.modified() => page.copy_command(cx),
+                    "delete" if !k.modifiers.modified() => page.delete(cx),
+                    key @ ("up" | "down" | "pageup" | "pagedown" | "home" | "end")
+                        if !k.modifiers.modified() =>
+                    {
+                        page.scroll_key(key, window)
+                    }
                     "f10" if k.modifiers.shift => page.menu = Some(0),
                     "menu" => page.menu = Some(0),
                     _ => return,

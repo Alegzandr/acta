@@ -3183,6 +3183,10 @@ impl Shell {
             attach: crate::attach_ui::target_tray(cx).is_some(),
             attachment: crate::attach_ui::focused_file(window, cx).is_some(),
             on_contact: matches!(bench.page, PageView::Contact(_)),
+            transcript: match &bench.page {
+                PageView::Transcript(page) => Some(page.read(cx).processed().unwrap_or(false)),
+                _ => None,
+            },
             dictate: crate::voice::get(cx).is_some_and(|d| {
                 let d = d.read(cx);
                 d.target()
@@ -3598,6 +3602,13 @@ impl Shell {
             | Command::KbReplace(_) => self.kb_command(command, window, cx),
             Command::QuestionNew => {
                 self.with_record(cx, |page, window, cx| page.new_question(window, cx), window)
+            }
+            Command::Transcript(r) => {
+                if let Some(bench) = self.bench()
+                    && let PageView::Transcript(page) = &bench.page
+                {
+                    page.clone().update(cx, |page, cx| page.run(r, window, cx));
+                }
             }
             Command::TranscriptAdd => {
                 let owner = match self.bench().and_then(|b| b.history.current()) {

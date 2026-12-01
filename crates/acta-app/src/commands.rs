@@ -76,6 +76,8 @@ pub enum Command {
     ContactNew,
     /// On the open contact page.
     Contact(ContactCommand),
+    /// The open transcript (components-transcripts.md 5).
+    Transcript(TranscriptCommand),
     ProfileName,
     ProfileJobTitle,
     Back,
@@ -244,6 +246,17 @@ pub enum ContactCommand {
     Delete,
 }
 
+/// What the palette does to the open transcript.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TranscriptCommand {
+    Rename,
+    Date,
+    AddPerson,
+    CopyCommand,
+    MarkNotProcessed,
+    Delete,
+}
+
 /// The focused question row: open, and whether it has an answer date.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FocusedQuestion {
@@ -320,6 +333,8 @@ pub struct Context {
     pub attachment: bool,
     /// A contact page is open.
     pub on_contact: bool,
+    /// A transcript page is open: whether it is processed.
+    pub transcript: Option<bool>,
     /// An editor that offers dictation has, or last had, the focus.
     pub dictate: bool,
     /// The page-bound tools (layout.md 4.5.1).
@@ -551,6 +566,16 @@ impl Command {
                 ]
                 .map(Command::Contact),
             );
+        }
+        if let Some(processed) = ctx.transcript {
+            use TranscriptCommand as R;
+            out.extend([R::Rename, R::Date, R::AddPerson].map(Command::Transcript));
+            if processed {
+                out.push(Command::Transcript(R::MarkNotProcessed));
+            } else {
+                out.push(Command::Transcript(R::CopyCommand));
+            }
+            out.push(Command::Transcript(R::Delete));
         }
         out.extend([Command::ProfileName, Command::ProfileJobTitle]);
         if ctx.dictate {
@@ -940,6 +965,14 @@ impl Command {
                 ContactCommand::Merge => Key::CmdContactMerge,
                 ContactCommand::Delete => Key::CmdContactDelete,
             },
+            Command::Transcript(r) => match r {
+                TranscriptCommand::Rename => Key::CmdTranscriptRename,
+                TranscriptCommand::Date => Key::CmdTranscriptDate,
+                TranscriptCommand::AddPerson => Key::CmdTranscriptPerson,
+                TranscriptCommand::CopyCommand => Key::ReadyCopyCommand,
+                TranscriptCommand::MarkNotProcessed => Key::TranscriptMarkNotProcessed,
+                TranscriptCommand::Delete => Key::TranscriptDelete,
+            },
             Command::ProfileName => Key::CmdProfileName,
             Command::ProfileJobTitle => Key::CmdProfileJobTitle,
             Command::Theme(setting) => {
@@ -1057,6 +1090,13 @@ impl Command {
             Command::Attach => vec![m, shift, "A"],
             Command::Contact(ContactCommand::Rename) => vec!["F2"],
             Command::Contact(ContactCommand::Move) => vec!["M"],
+            Command::Transcript(TranscriptCommand::Rename) => vec!["F2"],
+            Command::Transcript(TranscriptCommand::Date) => vec!["D"],
+            Command::Transcript(TranscriptCommand::AddPerson) => vec!["P"],
+            Command::Transcript(TranscriptCommand::CopyCommand) => vec!["C"],
+            Command::Transcript(TranscriptCommand::Delete) => {
+                vec![KeyName::Delete.label(locale, macos)]
+            }
             _ => vec![],
         }
     }
@@ -1346,6 +1386,33 @@ mod tests {
         assert!(on(true).contains(&Command::TranscriptAdd));
         assert!(!on(false).contains(&Command::TranscriptAdd));
         assert_eq!(Command::TranscriptAdd.label(Locale::En), "Add a transcript");
+    }
+
+    #[test]
+    fn a_transcript_page_offers_its_commands_with_their_keys() {
+        use TranscriptCommand as R;
+        let on = |processed| {
+            Command::available(Context {
+                has_project: true,
+                transcript: Some(processed),
+                ..Context::default()
+            })
+        };
+        let open = on(false);
+        for r in [R::Rename, R::Date, R::AddPerson, R::CopyCommand, R::Delete] {
+            assert!(open.contains(&Command::Transcript(r)), "{r:?}");
+        }
+        assert!(!open.contains(&Command::Transcript(R::MarkNotProcessed)));
+        assert!(on(true).contains(&Command::Transcript(R::MarkNotProcessed)));
+        assert!(!Command::available(Context::default()).contains(&Command::Transcript(R::Rename)));
+        for r in [R::Rename, R::Date, R::AddPerson, R::CopyCommand, R::Delete] {
+            assert!(
+                !Command::Transcript(r)
+                    .shortcut(Locale::En, false)
+                    .is_empty(),
+                "{r:?}"
+            );
+        }
     }
 
     #[test]
