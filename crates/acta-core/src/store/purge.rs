@@ -201,6 +201,10 @@ impl Store {
         let kb = set(&rows, "kb_entries");
         let contacts = set(&rows, "contacts");
         let dependents = [
+            format!(
+                "DELETE FROM attachment_versions WHERE attachment_id IN ({})",
+                set(&rows, "attachments")
+            ),
             format!("DELETE FROM kb_revisions WHERE entry_id IN ({kb})"),
             format!("DELETE FROM kb_links WHERE entry_id IN ({kb})"),
             format!("DELETE FROM kb_pairs WHERE a IN ({kb}) OR b IN ({kb})"),

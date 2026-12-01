@@ -1042,6 +1042,9 @@ pub enum ToastAction {
     /// "Show" after "Find duplicate memories": the knowledge base page with
     /// the chip "To check".
     ShowToCheck(ProjectId),
+    /// "{file} saved to the note. Done?": Done and Keep editing for the
+    /// copy of this key (components-attachments.md 5).
+    EditDone(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1060,6 +1063,9 @@ pub enum ToastKind {
     /// A move that would land out of sight: the one action that makes room
     /// and moves; gone after 6 s.
     LayoutNoRoom,
+    /// Back from another app that saved a copy: "Done?" with Done and
+    /// Keep editing; gone after 6 s.
+    EditDone,
 }
 
 pub enum WorkspaceEvent {

@@ -14,6 +14,10 @@
 //! batches). [`Store::purge_attachments`] deletes rows whose 30 days are
 //! over, then every blob no row names, and returns the pages to the file
 //! system with `PRAGMA incremental_vacuum`.
+//!
+//! A change of content ([`Store::replace_attachment_content`], a save in
+//! another app) keeps the content the attachment had as a version: its
+//! blob stays until the attachment itself is purged.
 
 use super::{STAMP_COLS, Store, new_uuid, stamp};
 use crate::error::{Error, Result};
@@ -40,6 +44,10 @@ pub const LARGE_FILE_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_FILES_PER_OWNER: i64 = 20;
 /// Longest stored file name, in characters.
 pub const NAME_MAX: usize = 255;
+/// Versions kept per file whatever their age, and how long every version
+/// is kept.
+pub const VERSIONS_KEPT: i64 = 10;
+pub const VERSIONS_KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// A blob still being written, or just looked up, by another process is
 /// left alone this long.
 const PENDING_GRACE_MS: i64 = 60 * 60 * 1000;
@@ -84,6 +92,28 @@ pub struct Purged {
     pub rows: i64,
     pub blobs: i64,
     pub bytes: i64,
+}
+
+/// A working copy written for another app, as recorded in the database.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenCopy {
+    /// The copy's random folder name under `<data dir>/open`.
+    pub dir: String,
+    pub attachment: AttachmentId,
+    pub version: Option<i64>,
+    pub read_only: bool,
+    /// Its last save back was refused: kept for the human.
+    pub refused: bool,
+}
+
+/// Content an attachment had before a change (the newest first in
+/// [`Store::attachment_versions`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttachmentVersion {
+    pub id: i64,
+    pub size: i64,
+    pub replaced_at: i64,
+    pub replaced_by: Author,
 }
 
 /// The columns [`attachment_row`] reads, on the alias `a` joined to the
@@ -357,6 +387,38 @@ pub(crate) fn put_blob(conn: &Connection, bytes: &[u8]) -> Result<i64> {
         )?;
     }
     Ok(blob)
+}
+
+/// The blob a staged file's row names, in the caller's transaction: the
+/// stored content with its hash if there is one (a pending blob of this
+/// staging is then dropped), else the pending blob, completed here; gone
+/// (purged after an hour unsaved) is [`Error::StagedGone`].
+fn settle_staged(tx: &Connection, staged: &Staged) -> Result<i64> {
+    let ours = match staged.blob {
+        Some(b) => tx
+            .query_row(
+                "SELECT id FROM attachment_blobs WHERE id = ?1 AND complete = 0",
+                [b],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?,
+        None => None,
+    };
+    Ok(match (complete_blob(tx, &staged.hash)?, ours) {
+        (Some(theirs), Some(ours)) => {
+            drop_blob(tx, ours)?;
+            theirs
+        }
+        (Some(theirs), None) => theirs,
+        (None, Some(ours)) => {
+            tx.execute(
+                "UPDATE attachment_blobs SET hash = ?2, complete = 1 WHERE id = ?1",
+                params![ours, staged.hash],
+            )?;
+            ours
+        }
+        (None, None) => return Err(Error::StagedGone),
+    })
 }
 
 /// Inserts an attachment row at the end of its owner's strip.
@@ -662,31 +724,7 @@ impl Store {
                 limit: MAX_FILES_PER_OWNER,
             });
         }
-        let ours = match staged.blob {
-            Some(b) => tx
-                .query_row(
-                    "SELECT id FROM attachment_blobs WHERE id = ?1 AND complete = 0",
-                    [b],
-                    |r| r.get::<_, i64>(0),
-                )
-                .optional()?,
-            None => None,
-        };
-        let blob = match (complete_blob(&tx, &staged.hash)?, ours) {
-            (Some(theirs), Some(ours)) => {
-                drop_blob(&tx, ours)?;
-                theirs
-            }
-            (Some(theirs), None) => theirs,
-            (None, Some(ours)) => {
-                tx.execute(
-                    "UPDATE attachment_blobs SET hash = ?2, complete = 1 WHERE id = ?1",
-                    params![ours, staged.hash],
-                )?;
-                ours
-            }
-            (None, None) => return Err(Error::StagedGone),
-        };
+        let blob = settle_staged(&tx, staged)?;
         let id = insert_row(&tx, owner, project, blob, &name, author)?;
         let a = read_attachment_row(&tx, id)?;
         tx.commit()?;
@@ -694,6 +732,50 @@ impl Store {
             self.held.remove(&b);
         }
         Ok(a)
+    }
+
+    /// Gives a live attachment the content of a staged file (a save of its
+    /// copy in another app, ADR 0012 amendment 2026-11-25), in one
+    /// transaction: the content it had is kept as a version. The same
+    /// content as now changes nothing and returns `false`. A file in the
+    /// trash takes it too (it comes back with it on restore); a purged one
+    /// is [`Error::NotFound`]. Never called by the agent layer or the
+    /// command line: the human's app only.
+    pub fn replace_attachment_content(
+        &mut self,
+        id: AttachmentId,
+        staged: &Staged,
+        author: Author,
+    ) -> Result<bool> {
+        self.check_writable()?;
+        let tx = self.write()?;
+        let current: i64 = tx
+            .query_row(
+                "SELECT blob_id FROM attachments WHERE id = ?1",
+                [id.0],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound(id.to_string()))?;
+        let blob = settle_staged(&tx, staged)?;
+        let changed = blob != current;
+        if changed {
+            let now = now_ms();
+            tx.execute(
+                "INSERT INTO attachment_versions (attachment_id, blob_id, replaced_at, replaced_by)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![id.0, current, now, author],
+            )?;
+            tx.execute(
+                "UPDATE attachments SET blob_id = ?2, updated_at = ?3, updated_by = ?4 WHERE id = ?1",
+                params![id.0, blob, now, author],
+            )?;
+        }
+        tx.commit()?;
+        if let Some(b) = staged.blob {
+            self.held.remove(&b);
+        }
+        Ok(changed)
     }
 
     /// Drops the pending blob of a staged file that will not be saved (the
@@ -990,6 +1072,23 @@ impl Store {
         read_attachment_row(&self.conn, id)
     }
 
+    /// An attachment live or in the trash, without its content (a working
+    /// copy saved back at the next start, whatever happened to its file).
+    pub fn attachment_any(&self, id: AttachmentId) -> Result<Attachment> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {COLS}, {} FROM attachments a JOIN attachment_blobs b ON b.id = a.blob_id
+                     WHERE a.id = ?1",
+                    prefixed_stamp()
+                ),
+                [id.0],
+                attachment_row,
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound(id.to_string()))
+    }
+
     /// An owner's live attachments, in the order they were added.
     pub fn attachments(&self, owner: AttachOwner) -> Result<Vec<Attachment>> {
         let (col, id) = owner_column(owner);
@@ -1089,6 +1188,59 @@ impl Store {
         })
     }
 
+    /// The contents a live attachment had before its changes, the newest
+    /// first.
+    pub fn attachment_versions(&self, id: AttachmentId) -> Result<Vec<AttachmentVersion>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT v.id, b.size, v.replaced_at, v.replaced_by
+             FROM attachment_versions v JOIN attachment_blobs b ON b.id = v.blob_id
+             JOIN attachments a ON a.id = v.attachment_id
+             WHERE v.attachment_id = ?1 AND a.deleted_at IS NULL
+             ORDER BY v.replaced_at DESC, v.id DESC",
+        )?;
+        let list = stmt
+            .query_map([id.0], |r| {
+                Ok(AttachmentVersion {
+                    id: r.get(0)?,
+                    size: r.get(1)?,
+                    replaced_at: r.get(2)?,
+                    replaced_by: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(list)
+    }
+
+    /// A reader over one version of a live attachment (opened read-only in
+    /// another app).
+    pub fn read_attachment_version(
+        &self,
+        id: AttachmentId,
+        version: i64,
+    ) -> Result<AttachmentReader<'_>> {
+        let (blob, size): (i64, i64) = self
+            .conn
+            .query_row(
+                "SELECT b.id, b.size FROM attachment_versions v
+                 JOIN attachments a ON a.id = v.attachment_id
+                 JOIN attachment_blobs b ON b.id = v.blob_id
+                 WHERE v.id = ?1 AND v.attachment_id = ?2 AND a.deleted_at IS NULL
+                   AND b.complete = 1",
+                [version, id.0],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound(id.to_string()))?;
+        Ok(AttachmentReader {
+            conn: &self.conn,
+            blob,
+            next: 0,
+            buf: Vec::new(),
+            pos: 0,
+            left: size as u64,
+        })
+    }
+
     /// At most the first `max` bytes of an attachment (the text viewer's
     /// first 1 MB; the agent's reads).
     pub fn attachment_prefix(&self, id: AttachmentId, max: usize) -> Result<Vec<u8>> {
@@ -1130,6 +1282,79 @@ impl Store {
         Ok(FileTotals { bytes, files })
     }
 
+    /// Settings' total (data.md 11): every attachment, and the bytes of
+    /// every content kept, versions included (each blob counted once).
+    pub fn stored_attachment_totals(&self) -> Result<FileTotals> {
+        let (bytes, files) = self.conn.query_row(
+            "SELECT coalesce((SELECT sum(size) FROM attachment_blobs WHERE id IN
+                        (SELECT blob_id FROM attachments
+                         UNION SELECT blob_id FROM attachment_versions)), 0),
+                    (SELECT count(*) FROM attachments)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(FileTotals { bytes, files })
+    }
+
+    /// Records a working copy the app is about to write into
+    /// `<data dir>/open/<dir>` (ADR 0012, amendment 2026-11-25).
+    pub fn add_open_copy(
+        &mut self,
+        dir: &str,
+        attachment: AttachmentId,
+        version: Option<i64>,
+        read_only: bool,
+    ) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "INSERT INTO open_copies (dir, attachment_id, version_id, read_only, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![dir, attachment.0, version, read_only, now_ms()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Marks a copy whose save back was refused (kept for the human), or
+    /// clears the mark after a save back.
+    pub fn set_open_copy_refused(&mut self, dir: &str, refused: bool) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "UPDATE open_copies SET refused = ?2 WHERE dir = ?1",
+            params![dir, refused],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Forgets a copy once its folder is deleted.
+    pub fn remove_open_copy(&mut self, dir: &str) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute("DELETE FROM open_copies WHERE dir = ?1", [dir])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The copies the app wrote and has not deleted yet, oldest first.
+    pub fn open_copies(&self) -> Result<Vec<OpenCopy>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT dir, attachment_id, version_id, read_only, refused FROM open_copies
+             ORDER BY created_at, id",
+        )?;
+        let list = stmt
+            .query_map([], |r| {
+                Ok(OpenCopy {
+                    dir: r.get(0)?,
+                    attachment: AttachmentId(r.get(1)?),
+                    version: r.get(2)?,
+                    read_only: r.get(3)?,
+                    refused: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(list)
+    }
+
     /// Deletes trashed attachment rows older than the trash retention,
     /// then every blob no row names (live or in the trash) and blobs left
     /// half-written for over an hour, in one transaction; then returns the
@@ -1138,6 +1363,22 @@ impl Store {
         let cutoff = now - super::TRASH_RETENTION_MS;
         let held = self.held.clone();
         let tx = self.write()?;
+        tx.execute(
+            "DELETE FROM attachment_versions WHERE attachment_id IN
+                (SELECT id FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at <= ?1)",
+            [cutoff],
+        )?;
+        // Versions are local history: the last ten of each file, and every
+        // one younger than 30 days.
+        tx.execute(
+            "DELETE FROM attachment_versions WHERE id IN (
+                SELECT id FROM (
+                    SELECT id, replaced_at, row_number() OVER (
+                        PARTITION BY attachment_id ORDER BY replaced_at DESC, id DESC) AS rank
+                    FROM attachment_versions)
+                WHERE rank > ?2 AND replaced_at < ?1)",
+            params![now - VERSIONS_KEPT_MS, VERSIONS_KEPT],
+        )?;
         let rows = tx.execute(
             "DELETE FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at <= ?1",
             [cutoff],
@@ -1158,8 +1399,8 @@ impl Store {
     }
 }
 
-/// Deletes every blob no attachment row names (live or in the trash), and
-/// its chunks; returns how many and their size. Blobs younger than the
+/// Deletes every blob no attachment row (live or in the trash) and no
+/// version names, and its chunks; returns how many and their size. Blobs younger than the
 /// pending grace stay, complete or not: one may be between its lookup and
 /// its row in another process. Blobs an open editor of this process holds
 /// (`held`) stay too.
@@ -1177,6 +1418,7 @@ pub(super) fn sweep_blobs(
     let orphans = format!(
         "SELECT id FROM attachment_blobs b
          WHERE NOT EXISTS (SELECT 1 FROM attachments a WHERE a.blob_id = b.id)
+           AND NOT EXISTS (SELECT 1 FROM attachment_versions v WHERE v.blob_id = b.id)
            AND b.created_at <= ?1{held}"
     );
     let grace = now - PENDING_GRACE_MS;

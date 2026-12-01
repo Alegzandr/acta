@@ -1292,13 +1292,17 @@ fn programs_are_never_opened() {
     assert!(w("setup.EXE") && w("run.cmd") && w("x.ps1") && w("a.lnk") && w("go.url"));
     assert!(w("trick.exe.") && w("trick.exe "));
     assert!(w("tool.jar") && w("panel.cpl") && w("old.pif"));
+    assert!(w("help.CHM") && w("app.appref-ms") && w("disk.iso") && w("disk.vhdx"));
+    assert!(w("x.settingcontent-ms") && w("pkg.msix") && w("pkg.appinstaller") && w("a.xll"));
     assert!(!w("notes.md") && !w("Makefile") && !w("photo.png"));
     let m = |n: &str, x: bool| runs_as_program(n, x, Os::MacOs, "");
     assert!(m("Acta.app", false) && m("go.command", false) && m("tool", true));
     assert!(m("Disk.tool", false) && !m("notes.md", false));
+    assert!(m("x.fileloc", false) && m("a.jar", false) && m("i.mpkg", false));
+    assert!(m("Do.workflow", false));
     let l = |n: &str, x: bool| runs_as_program(n, x, Os::Linux, "");
     assert!(l("acta.desktop", false) && l("Acta.AppImage", false) && l("run.sh", true));
-    assert!(!l("run.sh", false));
+    assert!(!l("run.sh", false) && l("tool.jar", false));
 }
 
 #[test]

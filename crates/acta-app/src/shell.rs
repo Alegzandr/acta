@@ -770,6 +770,8 @@ impl Shell {
                 // ADR 0008, "Live files": focus is the fallback for a
                 // change the folder monitor could not prove on its own.
                 bench.ws.update(cx, |ws, cx| ws.check_folders_again(cx));
+                // Back from another app that saved a copy: "Done?".
+                bench.files.update(cx, |files, cx| files.returned(cx));
             }
         });
         Self {
@@ -794,6 +796,8 @@ impl Shell {
             let mut opened = db::open(config);
             if let Opened::Ready(store) = &mut opened {
                 seed_if_asked(store);
+                // Copies another app had when Acta last stopped.
+                crate::open_with_ui::recover_at_start(store);
             }
             opened
         });
@@ -878,6 +882,21 @@ impl Shell {
             cx.subscribe_in(&commits_view, window, Self::on_commits_view),
             cx.subscribe_in(&viewer, window, Self::on_viewer),
             cx.subscribe_in(&files, window, Self::on_files),
+            // The status bar's files being edited; a "Done?" bar whose
+            // copy is gone goes with it.
+            cx.observe(&files, |shell, files, cx| {
+                let open: Vec<u64> = files.read(cx).editing().iter().map(|s| s.key).collect();
+                if let Some(bench) = shell.bench()
+                    && let Some(Toast {
+                        action: Some(crate::workspace::ToastAction::EditDone(key)),
+                        ..
+                    }) = &bench.toast
+                    && !open.contains(key)
+                {
+                    bench.toast = None;
+                }
+                cx.notify();
+            }),
             cx.subscribe_in(
                 &settings_page,
                 window,
@@ -955,6 +974,11 @@ impl Shell {
             _page_sub: Some(first_run_sub),
         };
         self.content = Content::Workbench(Box::new(bench));
+        // Copies the last run could not save back: listed again.
+        if let Some(bench) = self.bench() {
+            let files = bench.files.clone();
+            files.update(cx, |files, cx| files.resume_copies(cx));
+        }
         // layout.md 4.5.1, Resources: idle web views close after 10 minutes.
         #[cfg(windows)]
         cx.spawn(async move |shell, cx| {
@@ -1011,6 +1035,22 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         use crate::attach_ui::{FileMenu, FilesEvent, OverlayEvent, Viewer};
+        let event = match event {
+            FilesEvent::ConfirmOpen(file) => {
+                self.confirm_open_with(file.clone(), window, cx);
+                return;
+            }
+            #[cfg(debug_assertions)]
+            FilesEvent::EditingMenu => {
+                let at = point(
+                    window.viewport_size().width - px(240.),
+                    window.viewport_size().height - px(STATUS_BAR_HEIGHT),
+                );
+                self.open_editing_menu(at, window, cx);
+                return;
+            }
+            FilesEvent::View(..) | FilesEvent::Menu(..) => event,
+        };
         let return_focus = window.focused(cx);
         let Some(bench) = self.bench() else { return };
         // A menu's View hands over to the viewer: focus still goes back to
@@ -1029,6 +1069,9 @@ impl Shell {
                     });
                 (Overlay::Viewer(viewer), sub)
             }
+            FilesEvent::ConfirmOpen(_) => return,
+            #[cfg(debug_assertions)]
+            FilesEvent::EditingMenu => return,
             FilesEvent::Menu(target, at) => {
                 let (target, at) = (target.clone(), *at);
                 let menu = cx.new(|cx| FileMenu::new(target, at, window, cx));
@@ -1053,6 +1096,52 @@ impl Shell {
         bench._subs.push(sub);
         bench.overlay = Some(overlay);
         cx.notify();
+    }
+
+    /// The first "Open in another app" (components-attachments.md 5): its
+    /// sentence once per installation, Cancel and Open.
+    fn confirm_open_with(
+        &mut self,
+        file: acta_core::model::Attachment,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let locale = settings::locale(cx);
+        let Some(bench) = self.bench() else { return };
+        let files = bench.files.downgrade();
+        let confirm = crate::dialogs::Confirm {
+            title: text(locale, Key::AttachOpenTitle),
+            body: text(locale, Key::AttachOpenNotice),
+            confirm: text(locale, Key::CommonOpen),
+            on_confirm: crate::palette::OnPick::new(move |_, _, cx| {
+                let file = file.clone();
+                let _ = files.update(cx, |files, cx| files.open_confirmed(file, cx));
+            }),
+        };
+        self.open_dialog(DialogKind::Confirm(confirm), window, cx);
+    }
+
+    /// The status bar's "{n} files being edited": the list above it, with
+    /// "Done with {file}" for each copy.
+    fn open_editing_menu(
+        &mut self,
+        at: gpui_kit::Point<gpui_kit::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let list = bench.files.read(cx).editing().to_vec();
+        if list.is_empty() {
+            return;
+        }
+        let files = bench.files.clone();
+        files.update(cx, |_, cx| {
+            cx.emit(crate::attach_ui::FilesEvent::Menu(
+                crate::attach_ui::MenuTarget::Editing(list),
+                at,
+            ))
+        });
+        let _ = window;
     }
 
     /// The first reload opens the first page; later ones keep the page and
@@ -3182,6 +3271,8 @@ impl Shell {
             },
             attach: crate::attach_ui::target_tray(cx).is_some(),
             attachment: crate::attach_ui::focused_file(window, cx).is_some(),
+            attachment_openable: crate::attach_ui::focused_file(window, cx)
+                .is_some_and(|f| crate::open_with_ui::openable(&f)),
             on_contact: matches!(bench.page, PageView::Contact(_)),
             transcript: match &bench.page {
                 PageView::Transcript(page) => Some(page.read(cx).processed().unwrap_or(false)),
@@ -3671,6 +3762,7 @@ impl Shell {
             ),
             Command::Attach => crate::attach_ui::attach_to_target(window, cx),
             Command::AttachmentSave => crate::attach_ui::save_focused(window, cx),
+            Command::AttachmentOpen => crate::attach_ui::open_focused(window, cx),
             Command::ContactsOpen => self.navigate(Route::Contacts, true, window, cx),
             Command::ContactGo => self.pick_contact(window, cx),
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
@@ -5880,6 +5972,30 @@ impl Shell {
                 ))
                 .on_click(|_, _, cx| settings::set_zoom(zoom::DEFAULT, cx))
         });
+        // components-attachments.md 5, Open in another app: the copies
+        // open in other apps, the list on click (above the bar).
+        let editing = self
+            .bench()
+            .map(|b| b.files.read(cx).editing().len())
+            .unwrap_or(0);
+        let editing_item = (editing > 0).then(|| {
+            ui::bar_item("status-editing", &tokens)
+                .child(icon(Icon::Pencil, 14., tokens.text_secondary))
+                .child(type_scale::SMALL.el().child(tr(
+                    locale,
+                    Key::AttachEditing,
+                    &[("n", Arg::Count(editing as u64))],
+                )))
+                .on_click(
+                    cx.listener(|shell, event: &gpui_kit::ClickEvent, window, cx| {
+                        let at = point(
+                            event.position().x,
+                            window.viewport_size().height - px(STATUS_BAR_HEIGHT),
+                        );
+                        shell.open_editing_menu(at, window, cx)
+                    }),
+                )
+        });
         div()
             .flex()
             .flex_row()
@@ -5913,6 +6029,7 @@ impl Shell {
                     .flex()
                     .flex_row()
                     .h_full()
+                    .children(editing_item)
                     .children(zoom_item)
                     .when(settings::updated_this_session(cx), |this| {
                         // components.md 5, Update indicator: "Updated to
@@ -6497,6 +6614,9 @@ impl Shell {
         ) {
             return Some(self.layout_toast_element(toast, &t, locale, cx));
         }
+        if let Some(crate::workspace::ToastAction::EditDone(key)) = toast.action {
+            return Some(self.edit_done_element(toast.message.clone(), key, &t, locale, cx));
+        }
         let glyph = match toast.kind {
             ToastKind::Error => Some(icon(Icon::TriangleAlert, 16., t.danger)),
             ToastKind::Done => Some(icon(Icon::Check, 16., t.success)),
@@ -6536,6 +6656,8 @@ impl Shell {
                 )
                 .children(toast.action.clone().map(|action| {
                     match action {
+                        // Drawn by `edit_done_element`.
+                        crate::workspace::ToastAction::EditDone(_) => div().into_any_element(),
                         crate::workspace::ToastAction::Reveal(path) => ui::button(
                             "toast-reveal",
                             text(locale, Key::AttachShowInFolder),
@@ -6610,6 +6732,91 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// "{file} saved to the note. Done?" (components-attachments.md 5):
+    /// laid out as the move toast, the message on its line, then Done,
+    /// Keep editing and the `x`. Left alone it goes after 6 s; the status
+    /// bar keeps "{n} files being edited".
+    fn edit_done_element(
+        &mut self,
+        message: String,
+        key: u64,
+        t: &Tokens,
+        locale: Locale,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let dismiss = |shell: &mut Shell, cx: &mut Context<Shell>| {
+            if let Some(bench) = shell.bench() {
+                bench.toast = None;
+            }
+            cx.notify();
+        };
+        div()
+            .id("edit-toast")
+            .occlude()
+            .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.hover_toast(*hovered, cx)))
+            .absolute()
+            .left(px(16.))
+            .bottom(px(16.))
+            .max_w(px(360.))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .px(px(12.))
+            .py(px(8.))
+            .bg(t.bg_overlay)
+            .border(px(1.))
+            .border_color(t.border_default)
+            .rounded(px(RADIUS_LG))
+            .shadow(vec![t.shadow_overlay()])
+            .child(
+                type_scale::UI
+                    .el()
+                    .min_w_0()
+                    .text_color(t.text_primary)
+                    .line_clamp(2)
+                    .child(message),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        ui::button(
+                            "toast-edit-done",
+                            text(locale, Key::AttachEditDone),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            dismiss(shell, cx);
+                            if let Some(bench) = shell.bench() {
+                                let files = bench.files.clone();
+                                files.update(cx, |files, cx| files.done_editing(key, cx));
+                            }
+                        })),
+                    )
+                    .child(
+                        ui::button(
+                            "toast-edit-keep",
+                            text(locale, Key::AttachEditKeep),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(move |shell, _, _, cx| dismiss(shell, cx))),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        ui::ghost_icon_button("toast-close", Icon::X, 24., false, false, true, t)
+                            .on_click(cx.listener(move |shell, _, _, cx| dismiss(shell, cx))),
+                    ),
+            )
+            .into_any_element()
     }
 
     /// The move toast (4.8.11): the message on its own line, wrapping to

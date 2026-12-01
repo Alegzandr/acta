@@ -54,6 +54,8 @@ mod layout_frame;
 mod log;
 mod markdown_view;
 mod menu;
+mod open_with;
+mod open_with_ui;
 mod page_keep;
 mod palette;
 mod palette_model;

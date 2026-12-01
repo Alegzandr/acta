@@ -317,6 +317,53 @@ pub fn session_settings(wanted: CommitSettings, file: Option<CommitSettings>) ->
     Value::Object(doc)
 }
 
+/// The working copies Acta writes for other apps (`<data dir>/open`, ADR
+/// 0012 amendment 2026-11-25) are never Claude Code's: reading, editing
+/// and writing there are denied in every session Acta starts.
+pub fn copies_denied(data_dir: &Path) -> Vec<String> {
+    let path = rule_path(&data_dir.join(crate::paths::OPEN_COPIES));
+    ["Read", "Edit", "Write"]
+        .iter()
+        .map(|tool| format!("{tool}({path}/**)"))
+        .collect()
+}
+
+/// An absolute path as Claude Code's permission rules write one: `//`
+/// then the path with `/`, a Windows drive as `/c` (Claude Code matches
+/// Windows paths in that POSIX form).
+fn rule_path(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let text = text
+        .strip_prefix("//?/")
+        .unwrap_or(&text)
+        .trim_end_matches('/');
+    let bytes = text.as_bytes();
+    let text = if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        format!("/{}{}", (bytes[0] as char).to_ascii_lowercase(), &text[2..])
+    } else {
+        text.to_owned()
+    };
+    format!("/{text}")
+}
+
+fn deny_copies(doc: &mut Value, data_dir: &Path) {
+    let Some(doc) = doc.as_object_mut() else {
+        return;
+    };
+    let permissions = doc
+        .entry("permissions")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(permissions) = permissions.as_object_mut() else {
+        return;
+    };
+    let deny = permissions
+        .entry("deny")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Some(deny) = deny.as_array_mut() {
+        deny.extend(copies_denied(data_dir).into_iter().map(Value::from));
+    }
+}
+
 fn sessions_dir(store: &Store) -> PathBuf {
     store.data_dir().join(SESSIONS_DIR)
 }
@@ -338,7 +385,8 @@ pub fn begin_session(
     let path = stored_form(folder);
     let wanted = effective(store, owner, &path)?.settings;
     let file_grants = read_ledger(store, Path::new(&path))?.and_then(|l| l.commit);
-    let doc = session_settings(wanted, file_grants);
+    let mut doc = session_settings(wanted, file_grants);
+    deny_copies(&mut doc, store.data_dir());
     let mut file = None;
     if doc.as_object().is_some_and(|o| !o.is_empty()) {
         let dir = sessions_dir(store);
@@ -451,7 +499,9 @@ pub fn restrict_detached_sessions(store: &mut Store) -> Result<usize> {
             continue;
         }
         if let Some(name) = &r.file {
-            let text = serde_json::to_string_pretty(&strict_settings()).expect("json");
+            let mut doc = strict_settings();
+            deny_copies(&mut doc, store.data_dir());
+            let text = serde_json::to_string_pretty(&doc).expect("json");
             let _ = super::write_atomic(&sessions_dir(store).join(name), &text);
         }
         r.strict = true;

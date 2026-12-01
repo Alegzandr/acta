@@ -953,6 +953,70 @@ catalogue! {
         en: t("The file was removed while the editor was open; add it again."),
         fr: t("Le fichier a été retiré pendant que l\u{2019}éditeur était ouvert\u{202f}; ajoutez-le de nouveau."),
     }
+    AttachOpen "attach.open" {
+        en: t("Open in another app"),
+        fr: t("Ouvrir dans une autre application"),
+    }
+    AttachOpenTitle "attach.open_title" {
+        en: t("Open in another app?"),
+        fr: t("Ouvrir dans une autre application\u{202f}?"),
+    }
+    AttachOpenNotice "attach.open_notice" {
+        en: t("Acta keeps a decrypted copy while the other app has it open, saves your changes back and then deletes it."),
+        fr: t("Acta garde une copie déchiffrée tant que l\u{2019}autre application l\u{2019}utilise, enregistre vos modifications dans Acta, puis la supprime."),
+    }
+    AttachOpenProgram "attach.open_program" {
+        en: t("{name} would run as a program, so Acta does not open it. Use Save as instead."),
+        fr: t("{name} s\u{2019}exécuterait comme un programme\u{a0}: Acta ne l\u{2019}ouvre pas. Utilisez Enregistrer sous."),
+    }
+    AttachOpenFailed "attach.open_failed" {
+        en: t("Could not open {name}. {reason}"),
+        fr: t("Impossible d\u{2019}ouvrir {name}. {reason}"),
+    }
+    AttachSavedBack "attach.saved_back" {
+        en: t("Saved back to “{note}”."),
+        fr: t("Modifications enregistrées dans «\u{202f}{note}\u{202f}»."),
+    }
+    AttachSyncFailed "attach.sync_failed" {
+        en: t("Could not save {name} back to Acta. {reason}"),
+        fr: t("Impossible d\u{2019}enregistrer {name} dans Acta. {reason}"),
+    }
+    AttachEditPrompt "attach.edit_prompt" {
+        en: t("{file} saved to the note. Done?"),
+        fr: t("{file} enregistré dans la note. Terminé\u{202f}?"),
+    }
+    AttachEditDone "attach.edit_done" {
+        en: t("Done"),
+        fr: t("Terminé"),
+    }
+    AttachEditKeep "attach.edit_keep" {
+        en: t("Keep editing"),
+        fr: t("Continuer à modifier"),
+    }
+    AttachEditing "attach.editing" {
+        en: p("{n} file being edited", "{n} files being edited"),
+        fr: p("{n} fichier en cours de modification", "{n} fichiers en cours de modification"),
+    }
+    AttachEditingDone "attach.editing_done" {
+        en: t("Done with {file}"),
+        fr: t("Terminer {file}"),
+    }
+    AttachEditBusy "attach.edit_busy" {
+        en: t("{file} is still open in another app. Close it there, then choose Done."),
+        fr: t("{file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé."),
+    }
+    AttachEditingShow "attach.editing_show" {
+        en: t("Show {file} (not saved back)"),
+        fr: t("Afficher {file} (non enregistré)"),
+    }
+    AttachEditingDiscard "attach.editing_discard" {
+        en: t("Delete the copy of {file}"),
+        fr: t("Supprimer la copie de {file}"),
+    }
+    AttachRecoverKept "attach.recover_kept" {
+        en: p("A file edited in another app was not saved back to Acta. It is listed in the status bar.", "{n} files edited in another app were not saved back to Acta. They are listed in the status bar."),
+        fr: p("Un fichier modifié dans une autre application n\u{2019}a pas été enregistré dans Acta. Il figure dans la barre d\u{2019}état.", "{n} fichiers modifiés dans une autre application n\u{2019}ont pas été enregistrés dans Acta. Ils figurent dans la barre d\u{2019}état."),
+    }
     VoiceButton "voice.button" {
         en: t("Dictate"),
         fr: t("Dicter"),
@@ -3536,6 +3600,10 @@ catalogue! {
     CmdAttachmentSave "cmd.attachment_save" {
         en: t("Save file as\u{2026}"),
         fr: t("Enregistrer le fichier sous\u{2026}"),
+    }
+    CmdAttachmentOpen "cmd.attachment_open" {
+        en: t("Open file in another app"),
+        fr: t("Ouvrir le fichier dans une autre application"),
     }
     CmdExport "cmd.export" {
         en: t("Back up\u{2026}"),

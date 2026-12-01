@@ -25,8 +25,9 @@ mod transcripts;
 mod trash;
 
 pub use attachments::{
-    AttachSource, AttachmentReader, CHUNK_BYTES, FileTotals, LARGE_FILE_BYTES, MAX_FILE_BYTES,
-    MAX_FILES_PER_OWNER, NAME_MAX, Purged, Staged, clean_name, stage_with,
+    AttachSource, AttachmentReader, AttachmentVersion, CHUNK_BYTES, FileTotals, LARGE_FILE_BYTES,
+    MAX_FILE_BYTES, MAX_FILES_PER_OWNER, NAME_MAX, OpenCopy, Purged, Staged, VERSIONS_KEPT,
+    VERSIONS_KEPT_MS, clean_name, stage_with,
 };
 pub use backup::{
     BACKUP_EXTENSION, MIN_PASSPHRASE_CHARS, Passphrase, Strength, check_backup_file, is_backup,
@@ -165,6 +166,13 @@ impl Store {
     /// `false` when a newer Acta raised the minimum compatible schema.
     pub fn is_writable(&self) -> bool {
         self.writable
+    }
+
+    /// Behaves from now on as a database a newer Acta made read-only: for
+    /// tests in other crates of what happens then.
+    #[doc(hidden)]
+    pub fn force_read_only(&mut self) {
+        self.writable = false;
     }
 
     pub fn data_dir(&self) -> &Path {

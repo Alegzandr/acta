@@ -246,6 +246,22 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `attach.actual` | Actual size | Taille réelle |
 | `attach.truncated` | First 1 MB shown. Save the file to see all of it. | Premier Mo affiché. Enregistrez le fichier pour le voir en entier. |
 | `attach.gone` | The file was removed while the editor was open; add it again. | Le fichier a été retiré pendant que l'éditeur était ouvert ; ajoutez-le de nouveau. |
+| `attach.open` | Open in another app | Ouvrir dans une autre application |
+| `attach.open_title` | Open in another app? | Ouvrir dans une autre application ? |
+| `attach.open_notice` | Acta keeps a decrypted copy while the other app has it open, saves your changes back and then deletes it. | Acta garde une copie déchiffrée tant que l'autre application l'utilise, enregistre vos modifications dans Acta, puis la supprime. |
+| `attach.open_program` | {name} would run as a program, so Acta does not open it. Use Save as instead. | {name} s'exécuterait comme un programme : Acta ne l'ouvre pas. Utilisez Enregistrer sous. |
+| `attach.open_failed` | Could not open {name}. {reason} | Impossible d'ouvrir {name}. {reason} |
+| `attach.saved_back` | Saved back to “{note}”. | Modifications enregistrées dans « {note} ». |
+| `attach.sync_failed` | Could not save {name} back to Acta. {reason} | Impossible d'enregistrer {name} dans Acta. {reason} |
+| `attach.edit_prompt` | {file} saved to the note. Done? | {file} enregistré dans la note. Terminé ? |
+| `attach.edit_done` | Done | Terminé |
+| `attach.edit_keep` | Keep editing | Continuer à modifier |
+| `attach.editing` | {n} file being edited · {n} files being edited | {n} fichier en cours de modification · {n} fichiers en cours de modification |
+| `attach.editing_done` | Done with {file} | Terminer {file} |
+| `attach.edit_busy` | {file} is still open in another app. Close it there, then choose Done. | {file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé. |
+| `attach.editing_show` | Show {file} (not saved back) | Afficher {file} (non enregistré) |
+| `attach.editing_discard` | Delete the copy of {file} | Supprimer la copie de {file} |
+| `attach.recover_kept` | A file edited in another app was not saved back to Acta. It is listed in the status bar. · {n} files edited in another app were not saved back to Acta. They are listed in the status bar. | Un fichier modifié dans une autre application n'a pas été enregistré dans Acta. Il figure dans la barre d'état. · {n} fichiers modifiés dans une autre application n'ont pas été enregistrés dans Acta. Ils figurent dans la barre d'état. |
 | `voice.button` | Dictate | Dicter |
 | `voice.button_setup` | Dictate... | Dicter... |
 | `voice.button_downloading` | Dictation is downloading its model: {percent} | La dictée télécharge son modèle : {percent} |
@@ -892,6 +908,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.save_file` | Save as file... | Enregistrer comme fichier... |
 | `cmd.attach` | Attach files... | Joindre des fichiers... |
 | `cmd.attachment_save` | Save file as... | Enregistrer le fichier sous... |
+| `cmd.attachment_open` | Open file in another app | Ouvrir le fichier dans une autre application |
 | `cmd.export` | Back up... | Sauvegarder... |
 | `cmd.import` | Import... | Importer... |
 | `cmd.trash` | Open trash | Ouvrir la corbeille |
@@ -1535,7 +1552,7 @@ New with questions and Report to (2026-11-21; components-questions.md 5, data.md
 
 New with attachments (2026-11-21; components-attachments.md 5, ADR 0012, data.md 11 request 20). Moved into 10.4 and `catalogue.rs` when attachments were implemented (branch `gpui-engineer/attachments-ui`): the `attach.*` family after the `inbox.*` keys, `settings.attachments` after `settings.database`, `export.include_files` and `export.too_large` (the ADR 0012 amendment's copy) after `export.warning`, `import.files_missing` after `import.network_folders`, `cmd.attach` and `cmd.attachment_save` after `cmd.save_file`. Added with the implementation, for review: `attach.saved` and `attach.show_in_folder` (the Save as toast and its action, components-attachments.md 5; the French of `attach.saved` was not in the spec), and `attach.gone` (the error toast when a file an editor stored ahead of its row was purged before the record was saved, from the review of 2026-11-22). In French the word is *fichier* (masculine): "Fichier retiré". `{size}` is the size format of components-attachments.md 5 ("2.1 MB" / "2,1 Mo"); `{name}` a file name, never translated; `{folder}` the folder's path as the system gives it.
 
-`{date}` and `{time}` in `attach.pasted_name` are `2026-11-21` and `14.05` in both languages: a file name is not localised (10.2). The units B / KB / MB and o / Ko / Mo are formats, not keys; "25 Mo" and "10 Mo" inside the French sentences take U+202F before the unit (10.1). `attach.moved_to` is plural in French because it heads a list of files. ("Open in another app" was rejected by the user, ADR 0012, 8: its three keys are gone.) Agent-facing text (`· files: A-4 plan.pdf 2.1M`) is protocol, English only, and not in this catalogue (10).
+`{date}` and `{time}` in `attach.pasted_name` are `2026-11-21` and `14.05` in both languages: a file name is not localised (10.2). The units B / KB / MB and o / Ko / Mo are formats, not keys; "25 Mo" and "10 Mo" inside the French sentences take U+202F before the unit (10.1). `attach.moved_to` is plural in French because it heads a list of files. "Open in another app" came back with the amendment of 2026-11-25 to ADR 0012 (edit and save back, like FileZilla): `attach.open` to `attach.recover_kept`, and `cmd.attachment_open` after `cmd.attachment_save`, were added with its implementation (branch `gpui-engineer/attach-open-with`), for review; `attach.editing` is plural on `{n}`, `{file}` and `{name}` are file names, `{note}` the first line of the note (or the title of the topic or epic) the file is on, `{reason}` the error as the system says it. Agent-facing text (`· files: A-4 plan.pdf 2.1M`) is protocol, English only, and not in this catalogue (10).
 
 ### 10.4.8 Keys of Ready for Claude Code (ADR 0013)
 

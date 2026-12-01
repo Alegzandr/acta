@@ -528,10 +528,36 @@ fn sessions_of_a_running_app_are_kept() {
         SessionPage::Unknown
     );
     assert!(!theirs.exists());
-    assert!(
-        mine.is_none(),
-        "a Manual page on a Manual folder needs no file"
-    );
+    // A Manual page on a Manual folder: only the working copies denied.
+    let doc = settings_file(&mine);
+    assert_eq!(doc.as_object().unwrap().len(), 1);
+    assert_eq!(doc["permissions"].as_object().unwrap().len(), 1);
+    assert_eq!(doc["permissions"]["deny"].as_array().unwrap().len(), 3);
+}
+
+/// ADR 0012, amendment 2026-11-25: the copies for other apps are denied to
+/// every session Acta starts, as absolute rules in Claude Code's form.
+#[test]
+fn the_copies_for_other_apps_are_denied_to_sessions() {
+    let rules = copies_denied(Path::new(r"C:\Users\Alexandre\AppData\Local\ActaData"));
+    if cfg!(windows) {
+        assert_eq!(
+            rules,
+            [
+                "Read(//c/Users/Alexandre/AppData/Local/ActaData/open/**)",
+                "Edit(//c/Users/Alexandre/AppData/Local/ActaData/open/**)",
+                "Write(//c/Users/Alexandre/AppData/Local/ActaData/open/**)",
+            ]
+        );
+    }
+    let unix = copies_denied(Path::new("/home/alexandre/.local/share/acta"));
+    assert_eq!(unix[0], "Read(//home/alexandre/.local/share/acta/open/**)");
+    let mut w = world();
+    let file = begin_session(&mut w.t.store, T1, Owner::Topic(w.c), &w.repo, None)
+        .unwrap()
+        .unwrap();
+    let deny = settings_file(&Some(file))["permissions"]["deny"].to_string();
+    assert!(deny.contains("/open/**)") && deny.contains("Edit("));
 }
 
 /// Choices go with a folder or page purged for good, not with the trash.
