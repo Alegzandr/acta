@@ -373,6 +373,38 @@ pub fn split_line(line: &str) -> (Option<&str>, Option<&str>, &str) {
     (time, None, rest)
 }
 
+/// Every line of a normalised text taken apart as [`split_line`] does,
+/// and more: a `Name: ` prefix that does not read as a name (a Teams
+/// "(Guest)", an e-mail address, a user name in lower case) is a speaker
+/// when it opens at least two lines, as the parsers wrote it.
+pub fn split_lines(text: &str) -> Vec<(Option<&str>, Option<&str>, &str)> {
+    let lines: Vec<(Option<&str>, Option<&str>, &str)> = text.lines().map(split_line).collect();
+    let prefix = |rest: &str| -> Option<usize> {
+        let (name, _) = rest.split_once(": ")?;
+        (!name.contains(':') && clean_name(name).as_deref() == Some(name)).then_some(name.len())
+    };
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (_, speaker, rest) in &lines {
+        if speaker.is_none()
+            && let Some(n) = prefix(rest)
+        {
+            *counts.entry(&rest[..n]).or_default() += 1;
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(time, speaker, rest)| {
+            if speaker.is_none()
+                && let Some(n) = prefix(rest)
+                && counts.get(&rest[..n]).is_some_and(|c| *c >= 2)
+            {
+                return (time, Some(&rest[..n]), &rest[n + 2..]);
+            }
+            (time, speaker, rest)
+        })
+        .collect()
+}
+
 fn render_line(c: &Cue) -> String {
     let mut s = String::new();
     if let Some(t) = c.time {
