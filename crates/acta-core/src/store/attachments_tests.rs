@@ -825,3 +825,218 @@ fn staging_through_a_lock_takes_it_once_per_step() {
     // across the whole file.
     assert_eq!(taken.get(), 3 + 3);
 }
+
+fn stage_bytes(s: &mut Store, data: &[u8]) -> Staged {
+    s.stage(&AttachSource::Bytes(data.to_vec()), &mut |_, _| {})
+        .unwrap()
+}
+
+fn versions(s: &Store) -> i64 {
+    count(s, "SELECT count(*) FROM attachment_versions")
+}
+
+/// ADR 0012, amendment 2026-11-25: a save in another app is a new
+/// version; the content it replaces is kept, and the search follows.
+#[test]
+fn new_content_keeps_the_old_as_a_version_and_the_same_content_changes_nothing() {
+    let (mut ts, p, _) = setup();
+    let s = &mut ts.store;
+    let n = s.add_note(p, "Plan from Alexandre", H).unwrap();
+    let a = add(
+        s,
+        AttachOwner::Note(n),
+        "plan.txt",
+        b"draft agenda by Alexandre".to_vec(),
+    );
+    let matches = |s: &Store, word: &str| {
+        s.conn
+            .query_row(
+                "SELECT count(*) FROM attachments_fts WHERE attachments_fts MATCH ?1",
+                [word],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(matches(s, "draft"), 1);
+
+    let staged = stage_bytes(s, b"final agenda by Alexandre");
+    assert!(s.replace_attachment_content(a.id, &staged, H).unwrap());
+    assert_eq!(content(s, &a), b"final agenda by Alexandre");
+    assert_eq!(s.attachment(a.id).unwrap().size, 25);
+    let list = s.attachment_versions(a.id).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].size, 25);
+    let mut old = Vec::new();
+    s.read_attachment_version(a.id, list[0].id)
+        .unwrap()
+        .read_to_end(&mut old)
+        .unwrap();
+    assert_eq!(old, b"draft agenda by Alexandre");
+    assert_eq!((matches(s, "final"), matches(s, "draft")), (1, 0));
+
+    // The same bytes again: nothing changes, no version.
+    let same = stage_bytes(s, b"final agenda by Alexandre");
+    assert!(!s.replace_attachment_content(a.id, &same, H).unwrap());
+    assert_eq!(versions(s), 1);
+    // A version of another attachment is not read through this one.
+    let b = add(s, AttachOwner::Note(n), "other.bin", bytes(5, 10));
+    assert!(s.read_attachment_version(b.id, list[0].id).is_err());
+    // A file in the trash takes the content too, and brings it back with
+    // a restore.
+    s.delete(Record::Attachment(a.id), H).unwrap();
+    let again = stage_bytes(s, b"third");
+    assert!(s.replace_attachment_content(a.id, &again, H).unwrap());
+    s.restore(Record::Attachment(a.id), H).unwrap();
+    assert_eq!(content(s, &a), b"third");
+    // A purged one is gone.
+    s.conn
+        .execute(
+            "DELETE FROM attachment_versions WHERE attachment_id = ?1",
+            [a.id.0],
+        )
+        .unwrap();
+    s.conn
+        .execute("DELETE FROM attachments WHERE id = ?1", [a.id.0])
+        .unwrap();
+    let fourth = stage_bytes(s, b"fourth");
+    assert!(matches!(
+        s.replace_attachment_content(a.id, &fourth, H),
+        Err(Error::NotFound(_))
+    ));
+}
+
+/// Versions are local history: the last ten of each file and every one of
+/// the last 30 days stay; Settings counts their bytes.
+#[test]
+fn maintenance_keeps_ten_versions_or_thirty_days() {
+    let (mut ts, p, _) = setup();
+    let s = &mut ts.store;
+    let n = s.add_note(p, "History", H).unwrap();
+    let a = add(s, AttachOwner::Note(n), "a.bin", bytes(1, 500));
+    for seed in 2..=14u8 {
+        let staged = stage_bytes(s, &bytes(seed, 500 + seed as usize));
+        assert!(s.replace_attachment_content(a.id, &staged, H).unwrap());
+    }
+    assert_eq!(versions(s), 13);
+    let totals = s.stored_attachment_totals().unwrap();
+    assert_eq!(totals.files, 1);
+    assert!(totals.bytes > 14 * 500);
+    assert!(
+        s.attachment_totals(None).unwrap().bytes < 600,
+        "the export counts no versions"
+    );
+    s.conn
+        .execute("UPDATE attachment_blobs SET created_at = 0", [])
+        .unwrap();
+    let now = crate::time::now_ms();
+    // All younger than 30 days: kept.
+    s.purge_attachments(now).unwrap();
+    assert_eq!(versions(s), 13);
+    // Older: the ten newest stay, the three oldest go with their content.
+    let purged = s.purge_attachments(now + VERSIONS_KEPT_MS + 1).unwrap();
+    assert_eq!(versions(s), 10);
+    assert_eq!(purged.blobs, 3);
+    let kept = s.attachment_versions(a.id).unwrap();
+    assert_eq!(
+        kept.last().unwrap().size,
+        500 + 4,
+        "the oldest kept replaced seed 4"
+    );
+}
+
+#[test]
+fn open_copies_are_recorded_marked_and_forgotten() {
+    let (mut ts, p, _) = setup();
+    let s = &mut ts.store;
+    let n = s.add_note(p, "Copies", H).unwrap();
+    let a = add(s, AttachOwner::Note(n), "a.txt", b"a".to_vec());
+    s.add_open_copy("0123abcd", a.id, None, false).unwrap();
+    s.add_open_copy("4567ef01", a.id, Some(9), true).unwrap();
+    assert!(s.add_open_copy("0123abcd", a.id, None, false).is_err());
+    s.set_open_copy_refused("0123abcd", true).unwrap();
+    let list = s.open_copies().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list[0].refused && !list[0].read_only && list[0].version.is_none());
+    assert!(list[1].read_only && list[1].version == Some(9));
+    s.remove_open_copy("0123abcd").unwrap();
+    assert_eq!(s.open_copies().unwrap().len(), 1);
+}
+
+#[test]
+fn purges_keep_the_versions_blobs_until_their_file_goes() {
+    let (mut ts, p, _) = setup();
+    let s = &mut ts.store;
+    let n = s.add_note(p, "Versions", H).unwrap();
+    let a = add(s, AttachOwner::Note(n), "a.bin", bytes(3, 2000));
+    let b = add(s, AttachOwner::Note(n), "b.bin", bytes(4, 2000));
+    for (file, seed) in [(&a, 13), (&b, 14)] {
+        let staged = stage_bytes(s, &bytes(seed, 3000));
+        assert!(s.replace_attachment_content(file.id, &staged, H).unwrap());
+    }
+    s.conn
+        .execute("UPDATE attachment_blobs SET created_at = 0", [])
+        .unwrap();
+    let now = crate::time::now_ms();
+    assert_eq!(s.purge_attachments(now).unwrap(), Purged::default());
+    assert_eq!(count(s, "SELECT count(*) FROM attachment_blobs"), 4);
+
+    // `a` expires from the trash: its version and both its blobs go.
+    s.delete(Record::Attachment(a.id), H).unwrap();
+    s.conn
+        .execute(
+            "UPDATE attachments SET deleted_at = ?1 WHERE id = ?2",
+            rusqlite::params![now - TRASH_RETENTION_MS - 1, a.id.0],
+        )
+        .unwrap();
+    let purged = s.purge_attachments(now).unwrap();
+    assert_eq!((purged.rows, purged.blobs), (1, 2));
+    assert_eq!(versions(s), 1);
+
+    // `b` purged from the Trash page: the same.
+    s.delete(Record::Attachment(b.id), H).unwrap();
+    let report = s.trash_purge(&[Record::Attachment(b.id)]).unwrap();
+    assert_eq!(report.blobs, 2);
+    assert_eq!(versions(s), 0);
+    assert_eq!(count(s, "SELECT count(*) FROM attachment_blobs"), 0);
+}
+
+/// The change of a file's content is the human's app only (ADR 0012,
+/// amendment 2026-11-25, "Never reachable by an agent"): neither the agent
+/// layer (MCP tools, the agent CLI) nor the `acta` command line calls it
+/// or reads versions.
+#[test]
+fn nothing_the_agent_reaches_changes_a_files_content_or_reads_its_versions() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut stack = vec![
+        crates.join("acta-core").join("src").join("agent"),
+        crates.join("acta-cli").join("src"),
+    ];
+    // Spelled in parts so this file does not match itself.
+    let calls = [
+        ["replace_attachment", "_content"].concat(),
+        ["attachment", "_versions"].concat(),
+        ["read_attachment", "_version"].concat(),
+        ["open", "_with"].concat(),
+        ["open", "_cop"].concat(),
+    ];
+    let mut checked = 0;
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("a source dir") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source file");
+                for call in &calls {
+                    assert!(
+                        !text.contains(call.as_str()),
+                        "{} calls {call}",
+                        path.display()
+                    );
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 5);
+}

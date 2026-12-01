@@ -428,9 +428,12 @@ pub fn read_file(folder: &Path, rel: &str) -> io::Result<FileContent> {
 const DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
 
 /// Whether the system opener would run this file as a program (5.R.3,
-/// Never run a program): "Open in default app" is then disabled. `name` is
-/// the file name, `executable` its execute bit (Unix), `pathext` Windows'
-/// `PATHEXT`.
+/// Never run a program): "Open in default app" is then disabled, and an
+/// attachment is never opened in another app (ADR 0012, amendment
+/// 2026-11-25). Besides programs, what installs, mounts or runs on opening:
+/// installers and packages, help and shortcut formats, disk images. `name`
+/// is the file name, `executable` its execute bit (Unix), `pathext`
+/// Windows' `PATHEXT`.
 pub fn runs_as_program(name: &str, executable: bool, os: Os, pathext: &str) -> bool {
     let ext = |name: &str| {
         name.rsplit_once('.')
@@ -448,19 +451,60 @@ pub fn runs_as_program(name: &str, executable: bool, os: Os, pathext: &str) -> b
                 .filter(|p| !p.is_empty())
                 .any(|p| p == e)
                 || [
-                    ".msi", ".lnk", ".scr", ".ps1", ".vbs", ".wsf", ".hta", ".reg", ".url", ".jar",
-                    ".cpl", ".pif",
+                    ".msi",
+                    ".lnk",
+                    ".scr",
+                    ".ps1",
+                    ".vbs",
+                    ".wsf",
+                    ".hta",
+                    ".reg",
+                    ".url",
+                    ".jar",
+                    ".cpl",
+                    ".pif",
+                    ".chm",
+                    ".msp",
+                    ".appref-ms",
+                    ".application",
+                    ".settingcontent-ms",
+                    ".library-ms",
+                    ".search-ms",
+                    ".scf",
+                    ".website",
+                    ".xll",
+                    ".diagcab",
+                    ".appx",
+                    ".msix",
+                    ".appinstaller",
+                    ".iso",
+                    ".img",
+                    ".vhd",
+                    ".vhdx",
                 ]
                 .contains(&e.as_str())
         }
         Os::MacOs => {
             executable
                 || ext(name).is_some_and(|e| {
-                    [".app", ".command", ".pkg", ".terminal", ".tool"].contains(&e.as_str())
+                    [
+                        ".app",
+                        ".command",
+                        ".pkg",
+                        ".terminal",
+                        ".tool",
+                        ".fileloc",
+                        ".jar",
+                        ".mpkg",
+                        ".workflow",
+                    ]
+                    .contains(&e.as_str())
                 })
         }
         Os::Linux => {
-            executable || ext(name).is_some_and(|e| [".desktop", ".appimage"].contains(&e.as_str()))
+            executable
+                || ext(name)
+                    .is_some_and(|e| [".desktop", ".appimage", ".jar"].contains(&e.as_str()))
         }
     }
 }
@@ -482,8 +526,18 @@ pub fn is_program(path: &Path) -> bool {
     };
     #[cfg(not(unix))]
     let executable = false;
-    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| DEFAULT_PATHEXT.to_owned());
-    runs_as_program(&name, executable, Os::CURRENT, &pathext)
+    runs_as_program(&name, executable, Os::CURRENT, &pathext())
+}
+
+/// [`runs_as_program`] for a file of that name not yet written, with no
+/// execute bit (a decrypted copy of an attachment, ADR 0012 amendment
+/// 2026-11-25): what its extension makes of it on this computer.
+pub fn name_runs_as_program(name: &str) -> bool {
+    runs_as_program(name, false, Os::CURRENT, &pathext())
+}
+
+fn pathext() -> String {
+    std::env::var("PATHEXT").unwrap_or_else(|_| DEFAULT_PATHEXT.to_owned())
 }
 
 /// A file's size and modification time, checked every 2 s by the viewer

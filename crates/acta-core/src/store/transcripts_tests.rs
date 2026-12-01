@@ -556,7 +556,7 @@ fn migration_to_schema_9_keeps_sources_and_snapshots() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 9);
+    assert_eq!(v, crate::schema::SCHEMA_VERSION);
     let links = s.kb_links(k).unwrap();
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].target, KbLinkTarget::Text("abcdef1".into()));
@@ -575,7 +575,7 @@ fn migration_to_schema_9_keeps_sources_and_snapshots() {
             |r| r.get(0),
         )
         .ok();
-    assert_eq!(min.as_deref(), Some("9"));
+    assert_eq!(min.as_deref(), Some("10"));
 }
 
 #[test]

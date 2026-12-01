@@ -86,6 +86,10 @@ pub fn exported_cli_name(os: Os) -> &'static str {
     }
 }
 
+/// The working copies of attachments opened in another app, inside the
+/// data directory (ADR 0012, amendment 2026-11-25).
+pub const OPEN_COPIES: &str = "open";
+
 /// Where the encrypted database, its key file and its snapshots live
 /// (ADR 0003), with `preferences.json` (settings only, docs/design/layout.md 4.7) and,
 /// on Windows, the diagnostic log. Uninstall never deletes it, and the
