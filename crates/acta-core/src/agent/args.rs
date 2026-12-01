@@ -185,7 +185,7 @@ pub struct KbWriteArgs {
     pub heading: Option<String>,
     /// K ids it replaces.
     pub supersedes: Option<String>,
-    /// Max 3: T-12#14, Q-3, commit:sha, a path.
+    /// Max 3: T-12#14, Q-3, R-2, commit:sha, a path.
     pub refs: Option<String>,
 }
 
@@ -198,6 +198,16 @@ pub struct AttachmentArgs {
     pub pages: Option<String>,
     /// Image: full.
     pub size: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+pub struct TranscriptArgs {
+    /// R-n to read; T-n or E-n to list.
+    pub id: Option<String>,
+    /// e.g. 1-150.
+    pub lines: Option<String>,
+    /// Marks id done: what you filed (T-12#14, Q-3) or "".
+    pub processed: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]

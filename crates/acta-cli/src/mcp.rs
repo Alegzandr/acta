@@ -445,6 +445,14 @@ impl ActaServer {
     }
 
     #[tool(
+        name = "transcript",
+        description = "Meeting transcripts (R-n) of a topic or epic: list, read by lines, then mark processed with what you filed."
+    )]
+    fn transcript(&self, Parameters(a): Parameters<TranscriptArgs>) -> CallToolResult {
+        self.run(|ag| ag.transcript(a))
+    }
+
+    #[tool(
         name = "hook",
         description = "Internal: called by Acta's hooks. Never call it yourself.",
         annotations(read_only_hint = false, idempotent_hint = false)

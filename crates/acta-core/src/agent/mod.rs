@@ -13,6 +13,7 @@ pub mod questions;
 pub mod render;
 pub mod session;
 pub mod tools;
+pub mod transcripts;
 
 pub use attach::{Answer, AttachReply, Step, set_pdf_worker};
 pub use session::{Launch, Session, parse_owner};

@@ -16,6 +16,7 @@ mod open;
 mod ready;
 mod setup;
 mod statusline;
+mod transcript;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -321,6 +322,12 @@ enum Command {
         /// asking on the terminal
         #[arg(long)]
         passphrase_stdin: bool,
+    },
+    /// Meeting transcripts: list, read, mark processed; add, edit and
+    /// delete are yours only
+    Transcript {
+        #[command(subcommand)]
+        action: transcript::TranscriptAction,
     },
     /// The Claude Code sessions running now in linked folders, and what they do
     Sessions,
@@ -902,6 +909,11 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
             passphrase_stdin,
         } => return import(store, &path, dry_run, passphrase_stdin),
         Command::Snapshot { action } => return snapshot(store, action),
+        Command::Transcript { action } => {
+            return transcript::run(store, &mut session, action, || {
+                read_text(&TextSource::default())
+            });
+        }
         Command::Sessions => {
             return acta_core::agent::presence::render_sessions(store, acta_core::time::now_ms())
                 .map_err(|e| e.to_string());
@@ -1202,6 +1214,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
         | Command::Import { .. }
         | Command::Snapshot { .. }
         | Command::Sessions
+        | Command::Transcript { .. }
         | Command::PdfText { .. }
         | Command::Statusline => Err("handled elsewhere".into()),
     }
