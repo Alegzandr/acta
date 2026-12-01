@@ -25,6 +25,7 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("make-log") => make_log(path, args[3].parse().unwrap_or(1024)),
         Some("make-png") => make_png(path, args[3].parse().unwrap_or(20_000)),
+        Some("make-line") => make_line(path, args[3].parse().unwrap_or(1024)),
         Some("text") => bench_text(path),
         Some("png") => bench_png(path),
         _ => eprintln!("make-log | make-png | text | png"),
@@ -48,6 +49,18 @@ fn make_log(path: &Path, megabytes: u64) {
         i += 1;
     }
     println!("{i} lines, {written} bytes");
+}
+
+/// One line of `megabytes` MB, no newline.
+fn make_line(path: &Path, megabytes: u64) {
+    let mut out = BufWriter::new(File::create(path).unwrap());
+    let piece = b"{\"user\":\"Alexandre\",\"n\":12345},";
+    let mut written = 0u64;
+    while written < megabytes * 1024 * 1024 {
+        out.write_all(piece).unwrap();
+        written += piece.len() as u64;
+    }
+    println!("1 line, {written} bytes");
 }
 
 fn make_png(path: &Path, side: u32) {
@@ -87,12 +100,13 @@ fn bench_text(path: &Path) {
     // The first screen: the core's indexer, one chunk, then 60 lines read.
     let mut index = LineIndex::new(size, bom);
     let mut buf = vec![0; CHUNK];
-    let n = text::next_chunk(&mut file, &index, &mut buf).unwrap();
+    let n = text::next_chunk(&mut file, index.scanned(), index.size(), &mut buf).unwrap();
     index.feed(&buf[..n]);
-    let first = text::read_lines(&mut File::open(path).unwrap(), index.cursor(0), 0..60).unwrap();
+    let first =
+        text::read_lines(&mut File::open(path).unwrap(), &index.cursor(0..60), 0..60).unwrap();
     println!("first screen: {} ({} lines)", ms(start), first.len());
     while !index.done() {
-        match text::next_chunk(&mut file, &index, &mut buf).unwrap() {
+        match text::next_chunk(&mut file, index.scanned(), index.size(), &mut buf).unwrap() {
             0 => index.finish(),
             n => index.feed(&buf[..n]),
         }
@@ -106,10 +120,11 @@ fn bench_text(path: &Path) {
     );
     let at = Instant::now();
     let last = index.lines();
+    let from = last.saturating_sub(60);
     let end = text::read_lines(
         &mut File::open(path).unwrap(),
-        index.cursor(last - 60),
-        last - 60..last,
+        &index.cursor(from..last),
+        from..last,
     )
     .unwrap();
     println!("last screen: {} ({} lines)", ms(at), end.len());
@@ -117,7 +132,7 @@ fn bench_text(path: &Path) {
     let middle = last / 2 + 77;
     let mid = text::read_lines(
         &mut File::open(path).unwrap(),
-        index.cursor(middle),
+        &index.cursor(middle..middle + 60),
         middle..middle + 60,
     )
     .unwrap();

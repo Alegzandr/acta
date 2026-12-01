@@ -7,7 +7,7 @@
 
 use std::cell::Cell;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -96,6 +96,8 @@ struct PictureState {
     /// What is being decoded now.
     decoding: Option<Area>,
     failed: bool,
+    /// The file would run as a program: a broken one offers no opener.
+    program: bool,
 }
 
 struct FileState {
@@ -164,6 +166,9 @@ pub struct FileViewer {
     seq: u64,
     /// The one image decode in flight; replaced, it is dropped.
     _decode: Task<()>,
+    /// Set when that decode is no longer wanted: a whole decode waiting
+    /// for its turn gives up.
+    decode_cancel: Arc<std::sync::atomic::AtomicBool>,
     /// Images replaced: freed from the GPU on the next frame.
     dropped: Vec<Arc<RenderImage>>,
     _ticker: Task<()>,
@@ -236,6 +241,7 @@ impl FileViewer {
             polling: false,
             seq: 0,
             _decode: Task::ready(()),
+            decode_cancel: Arc::default(),
             dropped: Vec::new(),
             _ticker: ticker,
         }
@@ -356,7 +362,7 @@ impl FileViewer {
                 next.close();
             }
         }
-        self._decode = Task::ready(());
+        self.drop_decode();
         self.all = false;
         self.go_to_open = false;
     }
@@ -372,7 +378,11 @@ impl FileViewer {
         } else {
             MD_RENDER
         };
+        // Every read counts (a change, Source, Show rendered): an earlier
+        // one landing late is dropped.
+        self.seq += 1;
         let seq = self.seq;
+        let shown = self.doc().cloned();
         let task = cx.background_executor().spawn(async move {
             let stamp = acta_core::repo::fs::stamp(&folder.join(&rel));
             let program = acta_core::repo::fs::is_program(&folder.join(&rel));
@@ -398,14 +408,22 @@ impl FileViewer {
                 }
                 _ => None,
             };
-            (read, stamp, extra, program)
+            // The text shown, only appended to (checked here, off the UI
+            // thread): it is kept and indexes on.
+            let appended = match (&read, &shown) {
+                (Ok(FileContent::Text { path, size, .. }), Some(doc)) if *path == doc.path() => {
+                    doc.appended(*size)
+                }
+                _ => false,
+            };
+            (read, stamp, extra, Facts { program, appended })
         });
         cx.spawn(async move |this, cx| {
-            let (read, stamp, extra, program) = task.await;
+            let (read, stamp, extra, facts) = task.await;
             let _ = this.update(cx, |v, cx| {
                 // A read for a file no longer shown is dropped.
                 if v.seq == seq {
-                    v.file_read(read, stamp, extra, program, cx)
+                    v.file_read(read, stamp, extra, facts, cx)
                 }
             });
         })
@@ -417,16 +435,20 @@ impl FileViewer {
         read: std::io::Result<FileContent>,
         stamp: Option<(u64, SystemTime)>,
         extra: Option<Extra>,
-        program: bool,
+        facts: Facts,
         cx: &mut Context<Self>,
     ) {
+        let Facts { program, appended } = facts;
         let locale = settings::locale(cx);
         let Showing::File(f) = &mut self.showing else {
             return;
         };
         f.stamp = stamp;
         let size_label = |size: u64| crate::attach::size_label(locale, size);
-        let open = Some((f.file.folder.join(&f.file.rel), program));
+        let open = read
+            .as_ref()
+            .ok()
+            .and_then(|content| opener_of(content, &f.file.folder.join(&f.file.rel), program));
         // A text read again after a change (5.R.4, Staying current): one
         // that only grew keeps its document, which indexes on; another
         // one is read anew and replaces it once past the screen.
@@ -436,7 +458,7 @@ impl FileViewer {
         {
             f.size = *size;
             f.gone = false;
-            if !old.grow(*size) {
+            if !(appended && old.grow(*size)) {
                 if let Some(next) = f.next.take() {
                     next.close();
                 }
@@ -500,6 +522,7 @@ impl FileViewer {
                             region: None,
                             decoding: None,
                             failed: false,
+                            program,
                         })))
                     }
                 }
@@ -525,10 +548,10 @@ impl FileViewer {
             }
             // Nothing is handed to the system for these (5.R.4).
             Ok(FileContent::LinkOutside) => {
-                Load::Ready(Body::Empty(text(locale, Key::FilesLinkOutside), None))
+                Load::Ready(Body::Empty(text(locale, Key::FilesLinkOutside), open))
             }
             Ok(FileContent::NotAFile) => {
-                Load::Ready(Body::Empty(text(locale, Key::ViewerBinary), None))
+                Load::Ready(Body::Empty(text(locale, Key::ViewerBinary), open))
             }
             Err(e)
                 if e.kind() == std::io::ErrorKind::NotFound && matches!(f.body, Load::Ready(_)) =>
@@ -548,7 +571,7 @@ impl FileViewer {
             )),
         };
         f.gone = false;
-        self._decode = Task::ready(());
+        self.drop_decode();
         cx.notify();
     }
 
@@ -833,7 +856,8 @@ impl FileViewer {
         let (path, stamp, picture) = (p.path.clone(), p.stamp, p.picture);
         let task = cx.background_executor().spawn({
             let path = path.clone();
-            async move { viewer_image::decode(&path, stamp, &picture, area) }
+            let cancel = self.new_decode();
+            async move { viewer_image::decode(&path, stamp, &picture, area, &cancel) }
         });
         let seq = self.seq;
         self._decode = cx.spawn(async move |this, cx| {
@@ -863,6 +887,20 @@ impl FileViewer {
                 cx.notify();
             });
         });
+    }
+
+    /// The decode in flight is no longer wanted.
+    fn drop_decode(&mut self) {
+        self.decode_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self._decode = Task::ready(());
+    }
+
+    /// The flag of a new decode; the one before it is dropped.
+    fn new_decode(&mut self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.drop_decode();
+        self.decode_cancel = Arc::default();
+        self.decode_cancel.clone()
     }
 
     /// Debug builds, for captures: the image at actual size.
@@ -1556,6 +1594,24 @@ impl FileViewer {
     }
 }
 
+/// What "Open in default app" may hand on for a file read as `content`:
+/// never a link leading out of the folder or something that is not a
+/// file; a program is offered disabled.
+fn opener_of(content: &FileContent, path: &Path, program: bool) -> Option<(PathBuf, bool)> {
+    match content {
+        FileContent::LinkOutside | FileContent::NotAFile => None,
+        _ => Some((path.to_path_buf(), program)),
+    }
+}
+
+/// What a read learns off the UI thread besides the content.
+struct Facts {
+    /// The file would run as a program ("Open in default app" disabled).
+    program: bool,
+    /// The text shown was only appended to.
+    appended: bool,
+}
+
 /// What a read brings besides the file's kind.
 enum Extra {
     /// The whole text of a Markdown file rendered.
@@ -1717,7 +1773,7 @@ impl Render for FileViewer {
                     Load::Ready(Body::Picture(p)) if p.failed => self.empty_state(
                         &name,
                         text(locale, Key::ViewerImageFailed),
-                        Some((path, false)),
+                        Some((path, p.program)),
                         &t,
                         cx,
                     ),
@@ -1878,6 +1934,81 @@ impl Render for FileViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("acta-opener-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// What `read_file` reads, then what the empty state may open: a link
+    /// leading out of the folder and a folder get no opener at all.
+    #[test]
+    fn links_out_and_non_files_get_no_opener() {
+        let dir = scratch("out");
+        let folder = dir.join("acta");
+        let away = dir.join("away");
+        std::fs::create_dir_all(folder.join("sub")).unwrap();
+        std::fs::create_dir_all(&away).unwrap();
+        std::fs::write(away.join("secret.txt"), "Alexandre").unwrap();
+        let link = folder.join("away");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&away, &link).unwrap();
+        #[cfg(windows)]
+        {
+            let out = std::process::Command::new("cmd")
+                .arg("/c")
+                .arg("mklink")
+                .arg("/J")
+                .arg(&link)
+                .arg(&away)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "mklink: {out:?}");
+        }
+        let open = |rel: &str| {
+            let content = acta_core::repo::fs::read_file(&folder, rel).unwrap();
+            let path = folder.join(rel);
+            let program = acta_core::repo::fs::is_program(&path);
+            (content.clone(), opener_of(&content, &path, program))
+        };
+        let (content, opener) = open("away/secret.txt");
+        assert_eq!(content, FileContent::LinkOutside);
+        assert_eq!(opener, None);
+        let (content, opener) = open("sub");
+        assert_eq!(content, FileContent::NotAFile);
+        assert_eq!(opener, None);
+        #[cfg(windows)]
+        std::fs::remove_dir(&link).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A program that starts like a PNG and does not decode: offered only
+    /// disabled, as any program.
+    #[test]
+    fn a_program_dressed_as_an_image_is_never_opened() {
+        let dir = scratch("program");
+        let name = if cfg!(windows) {
+            "photo.hta"
+        } else {
+            "photo.png"
+        };
+        let path = dir.join(name);
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n<script>Alexandre</script>").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let content = acta_core::repo::fs::read_file(&dir, name).unwrap();
+        let program = acta_core::repo::fs::is_program(&path);
+        assert!(program);
+        assert_eq!(
+            opener_of(&content, &path, program),
+            Some((path.clone(), true))
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_diff_reads_as_hunk_headers_then_lines() {

@@ -4,6 +4,7 @@
 //! decodes kept within a byte budget.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -58,6 +59,7 @@ pub fn decode(
     stamp: Option<(u64, SystemTime)>,
     picture: &Picture,
     area: Area,
+    cancel: &AtomicBool,
 ) -> std::io::Result<Decoded> {
     let key = Key {
         path: path.to_path_buf(),
@@ -74,6 +76,10 @@ pub fn decode(
         }
     }
     let _whole = (!picture.streamed).then(|| WHOLE.lock().unwrap_or_else(|e| e.into_inner()));
+    // Its turn came after the viewer moved on: nothing is decoded.
+    if cancel.load(Ordering::Relaxed) {
+        return Err(std::io::Error::other("no longer wanted"));
+    }
     let rgba = match area {
         Area::Fit(w, h) => picture::decode_fit(path, picture, w, h)?,
         Area::Region(x, y, w, h) => picture::decode_region(path, picture, x, y, w, h)?,

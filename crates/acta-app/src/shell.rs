@@ -634,6 +634,8 @@ struct Bench {
     viewer: Entity<crate::file_viewer::FileViewer>,
     /// The page Files and Commits follow, and its folders' last read.
     followed: Option<Owner>,
+    /// The last page's breadcrumb, kept while the viewer is current.
+    last_crumbs: Vec<Crumb>,
     _followed: Task<()>,
     #[cfg(windows)]
     chat: Entity<ChatPanel>,
@@ -937,6 +939,7 @@ impl Shell {
             commits_view,
             viewer,
             followed: None,
+            last_crumbs: Vec::new(),
             _followed: Task::ready(()),
             #[cfg(windows)]
             chat,
@@ -5791,8 +5794,27 @@ impl Shell {
     }
 
     /// The breadcrumb (layout.md 4.3): project and epic as links, then the
-    /// page itself.
+    /// page itself. The file viewer has none of its own: the last page's
+    /// stays (components-repo.md 5.R.4).
     fn breadcrumb(&mut self, cx: &mut Context<Self>) -> Vec<Crumb> {
+        let viewer = matches!(
+            self.bench().and_then(|b| b.history.current()),
+            Some(Route::Viewer)
+        );
+        if viewer {
+            return self
+                .bench()
+                .map(|b| b.last_crumbs.clone())
+                .unwrap_or_default();
+        }
+        let crumbs = self.page_breadcrumb(cx);
+        if let Some(bench) = self.bench() {
+            bench.last_crumbs = crumbs.clone();
+        }
+        crumbs
+    }
+
+    fn page_breadcrumb(&mut self, cx: &mut Context<Self>) -> Vec<Crumb> {
         let locale = settings::locale(cx);
         let Some(bench) = self.bench() else {
             return vec![Crumb {
@@ -5897,10 +5919,7 @@ impl Shell {
                     .chain([crumb(text(locale, Key::SectionQuestions), None)])
                     .collect()
             }
-            (Some(Route::Viewer), _) => {
-                let (_, title) = bench.viewer.read(cx).title(cx);
-                vec![crumb(title, None)]
-            }
+            (Some(Route::Viewer), _) => Vec::new(),
             (Some(Route::Contacts), _) | (Some(Route::Contact(_)), _) => vec![crumb(
                 text(locale, Key::ContactsTitle),
                 Some(Route::Contacts),

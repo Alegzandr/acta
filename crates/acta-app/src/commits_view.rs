@@ -86,7 +86,9 @@ pub struct CommitsView {
     refs: Option<RefsSnapshot>,
     uncommitted: usize,
     cursor: Option<Pick>,
-    details: HashMap<String, Load<CommitDetails>>,
+    /// Details by (repository folder, commit id): a read for a folder
+    /// left meanwhile never shows under another.
+    details: HashMap<(PathBuf, String), Load<CommitDetails>>,
     changes: Load<Vec<ChangedFile>>,
     /// Narrow layout: the details replace the list.
     narrow_details: bool,
@@ -512,7 +514,7 @@ impl CommitsView {
                         let Some(Pick::Commit(id)) = view.cursor.clone() else {
                             return true;
                         };
-                        let Some(Load::Ready(d)) = view.details.get(&id) else {
+                        let Some(Load::Ready(d)) = view.details.get(&view.details_key(&id)) else {
                             return false;
                         };
                         if let Some(file) = d.files.iter().find(|f| !f.is_dir).cloned() {
@@ -529,14 +531,20 @@ impl CommitsView {
         .detach();
     }
 
+    /// The key of a commit's details in the folder shown.
+    fn details_key(&self, id: &str) -> (PathBuf, String) {
+        (self.root.clone().unwrap_or_default(), id.to_string())
+    }
+
     /// The details of the commit under the cursor, read once.
     fn want_details(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
         match self.cursor.clone() {
-            Some(Pick::Commit(id)) if !self.details.contains_key(&id) => {
-                self.details.insert(id.clone(), Load::Loading);
+            Some(Pick::Commit(id)) if !self.details.contains_key(&self.details_key(&id)) => {
+                let key = self.details_key(&id);
+                self.details.insert(key.clone(), Load::Loading);
                 let task = cx.background_executor().spawn({
                     let id = id.clone();
                     async move { repo.commit_details(&id) }
@@ -545,7 +553,7 @@ impl CommitsView {
                     let details = task.await;
                     let _ = this.update(cx, |view, cx| {
                         view.details.insert(
-                            id,
+                            key,
                             match details {
                                 Ok(d) => Load::Ready(d),
                                 Err(e) => Load::Failed(e.to_string()),
@@ -1053,7 +1061,7 @@ impl CommitsView {
                 pane.child(body).into_any_element()
             }
             Some(Pick::Commit(id)) => {
-                let body = match self.details.get(&id) {
+                let body = match self.details.get(&self.details_key(&id)) {
                     Some(Load::Ready(d)) => {
                         let d = d.clone();
                         self.commit_body(d, t, cx)

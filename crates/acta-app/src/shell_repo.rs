@@ -280,12 +280,24 @@ impl Shell {
         let Some(bench) = self.bench() else { return };
         let folder = folder.or_else(|| bench.files_view.read(cx).folder().map(|f| f.path.clone()));
         let Some(folder) = folder else { return };
-        if code.launch(&folder).is_err() {
-            let message = text(settings::locale(cx), Key::FoldersVscodeFailed);
-            bench
-                .ws
-                .update(cx, |ws, cx| ws.toast(message, ToastKind::Error, cx));
-        }
+        // Started off the UI thread; a failure comes back as a toast.
+        let launch = cx
+            .background_executor()
+            .spawn(async move { code.launch(&folder).is_ok() });
+        cx.spawn(async move |shell, cx| {
+            if launch.await {
+                return;
+            }
+            let _ = shell.update(cx, |shell, cx| {
+                let message = text(settings::locale(cx), Key::FoldersVscodeFailed);
+                if let Some(bench) = shell.bench() {
+                    bench
+                        .ws
+                        .update(cx, |ws, cx| ws.toast(message, ToastKind::Error, cx));
+                }
+            });
+        })
+        .detach();
     }
 
     /// A path named in a text (a relative link, `` `src/main.rs` ``): the

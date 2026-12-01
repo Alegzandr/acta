@@ -52,6 +52,8 @@ const ROW: f32 = 28.;
 const REREAD: Duration = Duration::from_secs(2);
 /// The git marks at most this often.
 const MARKS: Duration = Duration::from_secs(5);
+/// A folder still loading shows "Loading..." only after this long.
+const LOADING_SHOWN: Duration = Duration::from_millis(400);
 
 pub struct FilesView {
     page: Option<PageFolders>,
@@ -84,6 +86,9 @@ pub struct FilesView {
     menu_program: Option<bool>,
     /// The folder shown, counted: a read for an earlier one is dropped.
     epoch: u64,
+    /// When each folder started loading: its "Loading..." row shows only
+    /// after [`LOADING_SHOWN`].
+    loading_since: HashMap<String, Instant>,
     drawn_at: Option<Instant>,
     marks_at: Option<Instant>,
     _ticker: Task<()>,
@@ -142,6 +147,7 @@ impl FilesView {
             menu_dir: false,
             menu_program: None,
             epoch: 0,
+            loading_since: HashMap::new(),
             drawn_at: None,
             marks_at: None,
             _ticker: ticker,
@@ -268,7 +274,14 @@ impl FilesView {
             return;
         };
         self.dirs.entry(rel.clone()).or_insert(Dir::Loading);
+        self.loading_since.insert(rel.clone(), Instant::now());
         self.relayout();
+        // A redraw when a slow folder's "Loading..." is due.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOADING_SHOWN).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
         let show_ignored = self.show_ignored;
         let task = cx.background_executor().spawn({
             let rel = rel.clone();
@@ -675,9 +688,17 @@ impl FilesView {
                 ignored,
                 expanded,
             } => (*kind, *ignored, *expanded),
+            // "Loading..." only past 400 ms (checklist: loading states).
             RowKind::Loading => {
+                let dir = row.rel.trim_end_matches('/');
+                let slow = self
+                    .loading_since
+                    .get(dir)
+                    .is_some_and(|at| at.elapsed() >= LOADING_SHOWN);
                 return base
-                    .child(note(Key::FilesLoading, t.text_tertiary))
+                    .when(slow, |this| {
+                        this.child(note(Key::FilesLoading, t.text_tertiary))
+                    })
                     .into_any_element();
             }
             RowKind::Empty => {
@@ -735,7 +756,9 @@ impl FilesView {
             None => row.rel.clone(),
         };
         let (hover, sel) = (t.fill_hover, t.fill_selected);
+        let primary = t.text_primary;
         base.rounded(px(RADIUS_SM))
+            .group("files-row")
             .when(selected, |this| this.bg(sel))
             .hover(move |s| s.bg(hover))
             .child(div().flex_none().w(px(16.)).children(chevron))
@@ -749,6 +772,11 @@ impl FilesView {
                     .min_w_0()
                     .truncate()
                     .text_color(name_color)
+                    // `text.primary` on hover (5.R.3, Tree row), an
+                    // ignored file staying tertiary.
+                    .when(!ignored, |this| {
+                        this.group_hover("files-row", move |s| s.text_color(primary))
+                    })
                     .child(row.name.clone()),
             )
             .children(

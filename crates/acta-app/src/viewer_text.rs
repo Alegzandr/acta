@@ -68,6 +68,9 @@ pub struct Doc {
     size: AtomicU64,
     widest: AtomicU64,
     indexing: AtomicBool,
+    /// The file's identity when the indexer opened it (see
+    /// [`Doc::appended`]).
+    identity: OnceLock<Option<(u64, u128)>>,
     /// Bumped whenever something new can be drawn.
     generation: AtomicU64,
     closed: AtomicBool,
@@ -88,6 +91,7 @@ impl Doc {
             size: AtomicU64::new(size),
             widest: AtomicU64::new(0),
             indexing: AtomicBool::new(false),
+            identity: OnceLock::new(),
             generation: AtomicU64::new(0),
             closed: AtomicBool::new(false),
         });
@@ -158,10 +162,36 @@ impl Doc {
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// The file grew to `size` (appended to): the index goes on from where
-    /// it stopped and the open last block is read again. False when it did
-    /// not grow (the caller opens it again).
+    /// Whether the file at this path, now `size` bytes, is this one
+    /// appended to: the same file (identity, where the system gives one),
+    /// larger, its first and last indexed bytes unchanged. Blocking: off
+    /// the UI thread. False while it is still being indexed.
+    pub fn appended(&self, size: u64) -> bool {
+        if !self.done.load(Ordering::Relaxed) || size <= self.size() {
+            return false;
+        }
+        let Ok(mut file) = File::open(&self.path) else {
+            return false;
+        };
+        let known = self.identity.get().copied().flatten();
+        if let (Some(known), Some(now)) = (known, core_text::file_identity(&file))
+            && known != now
+        {
+            return false;
+        }
+        let index = self.read_index();
+        index.appended(&mut file).unwrap_or(false)
+    }
+
+    /// The file was appended to (see [`Doc::appended`]) and is `size`
+    /// bytes: the index goes on from where it stopped and the open last
+    /// block is read again. False when it is still indexing or did not
+    /// grow (the caller opens it again).
     pub fn grow(self: &Arc<Self>, size: u64) -> bool {
+        // Checked without the lock: the indexer holds it while feeding.
+        if !self.done.load(Ordering::Relaxed) {
+            return false;
+        }
         let lines = {
             let mut index = self.index.write().unwrap_or_else(|e| e.into_inner());
             if !index.done() || !index.grow(size) {
@@ -237,9 +267,9 @@ impl Doc {
 
     /// Lines `range`, read through the index (on the worker).
     fn read(&self, range: Range<usize>) -> std::io::Result<Vec<core_text::Line>> {
-        let cursor = self.read_index().cursor(range.start);
+        let cursor = self.read_index().cursor(range.clone());
         let mut file = File::open(&self.path)?;
-        core_text::read_lines(&mut file, cursor, range)
+        core_text::read_lines(&mut file, &cursor, range)
     }
 
     /// Reads and highlights block `k` (on the worker).
@@ -397,18 +427,26 @@ fn index(doc: Weak<Doc>) {
         return;
     };
     let file = File::open(&path);
+    if let (Some(doc), Ok(file)) = (doc.upgrade(), &file) {
+        let _ = doc.identity.set(core_text::file_identity(file));
+    }
     let mut buf = vec![0; CHUNK];
     loop {
         let Some(doc) = doc.upgrade() else { return };
-        let stop = |doc: &Doc| doc.indexing.store(false, Ordering::Release);
         if doc.closed.load(Ordering::Relaxed) {
-            return stop(&doc);
+            doc.indexing.store(false, Ordering::Release);
+            return;
         }
+        // Where to read, copied under the lock; the read is done without
+        // it.
+        let (scanned, size) = {
+            let index = doc.read_index();
+            (index.scanned(), index.size())
+        };
         let read = match &file {
             Ok(file) => {
                 let mut file: &File = file;
-                let index = doc.read_index();
-                core_text::next_chunk(&mut file, &index, &mut buf)
+                core_text::next_chunk(&mut file, scanned, size, &mut buf)
             }
             Err(_) => Err(std::io::Error::other("unreadable")),
         };
@@ -421,11 +459,15 @@ fn index(doc: Weak<Doc>) {
                 doc.lock().failed = true;
             }
         }
-        doc.publish(&index);
         if index.done() {
-            drop(index);
-            return stop(&doc);
+            // Cleared under the lock, before `done` is published: a grow
+            // that sees the index done finds no indexer running and
+            // starts one.
+            doc.indexing.store(false, Ordering::Release);
+            doc.publish(&index);
+            return;
         }
+        doc.publish(&index);
     }
 }
 
@@ -609,12 +651,66 @@ mod tests {
         let lines = wait_for(&doc, 0..2);
         assert_eq!(lines[1].0[lines[1].1].text, "two, Alexandre");
         std::fs::write(&path, "one\ntwo, Alexandre\nthree\n").unwrap();
+        assert!(doc.appended(25));
         assert!(doc.grow(25));
         wait_indexed(&doc);
         assert_eq!(doc.progress().0, 3);
         let lines = wait_for(&doc, 0..3);
         assert_eq!(lines[2].0[lines[2].1].text, "three");
         assert!(!doc.grow(10), "a file that shrank is opened again");
+        doc.close();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An edit that makes the file larger is not an append: the doc says
+    /// so and the viewer opens the file again, whose lines match.
+    #[test]
+    fn an_edit_in_the_middle_is_no_append() {
+        let lines: String = (0..3000).map(|i| format!("Alexandre {i}\n")).collect();
+        let (dir, path) = write("edited.log", &lines);
+        let doc = Doc::open(path.clone(), lines.len() as u64, false, None);
+        wait_indexed(&doc);
+        let edited = lines.replacen("Alexandre 1500\n", "Alexandre 1500\ninserted\n", 1);
+        std::fs::write(&path, &edited).unwrap();
+        assert!(!doc.appended(edited.len() as u64));
+        let again = Doc::open(path.clone(), edited.len() as u64, false, None);
+        wait_indexed(&again);
+        let got = wait_for(&again, 1500..1503);
+        let texts: Vec<&str> = got.iter().map(|(b, i)| b[*i].text.as_str()).collect();
+        assert_eq!(texts, ["Alexandre 1500", "inserted", "Alexandre 1501"]);
+        // Truncated, then grown past its old size.
+        let renewed = format!(
+            "{}{}",
+            lines.replace("Alexandre", "Someone"),
+            "tail\n".repeat(2000)
+        );
+        std::fs::write(&path, &renewed).unwrap();
+        assert!(renewed.len() > lines.len());
+        assert!(!doc.appended(renewed.len() as u64));
+        doc.close();
+        again.close();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A grow the moment the indexer finishes always finds an indexer:
+    /// many appends in a row, each grown as soon as the index is done.
+    #[test]
+    fn a_grow_right_after_indexing_is_never_lost() {
+        let (dir, path) = write("race.log", "start\n");
+        let doc = Doc::open(path.clone(), 6, false, None);
+        let mut text = String::from("start\n");
+        for i in 0..200 {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !doc.progress().1 {
+                assert!(Instant::now() < deadline, "indexing stalled at {i}");
+                std::thread::yield_now();
+            }
+            text.push_str(&format!("Alexandre {i}\n"));
+            std::fs::write(&path, &text).unwrap();
+            assert!(doc.grow(text.len() as u64), "grow {i}");
+        }
+        wait_indexed(&doc);
+        assert_eq!(doc.progress().0, 201);
         doc.close();
         std::fs::remove_dir_all(&dir).unwrap();
     }

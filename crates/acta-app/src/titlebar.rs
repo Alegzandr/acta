@@ -223,6 +223,7 @@ fn control_button(control: Control, tokens: &Tokens, rest: Hsla) -> Stateful<gpu
 }
 
 /// One part of the breadcrumb: a project or epic link, or the page itself.
+#[derive(Clone)]
 pub struct Crumb {
     pub label: SharedString,
     pub route: Option<Route>,
