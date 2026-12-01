@@ -5793,4 +5793,180 @@ catalogue! {
         en: t("Open the file"),
         fr: t("Ouvrir le fichier"),
     }
+    TranscriptSection "transcript.section" {
+        en: t("Transcripts"),
+        fr: t("Transcriptions"),
+    }
+    CountTranscripts "count.transcripts" {
+        en: p("{n} transcript", "{n} transcripts"),
+        fr: p("{n} transcription", "{n} transcriptions"),
+    }
+    TranscriptAdd "transcript.add" {
+        en: t("Add a transcript"),
+        fr: t("Ajouter une transcription"),
+    }
+    CmdTranscriptAdd "cmd.transcript_add" {
+        en: t("Add a transcript"),
+        fr: t("Ajouter une transcription"),
+    }
+    TranscriptDropHint "transcript.drop_hint" {
+        en: t("Paste the transcript here, or drop a file"),
+        fr: t("Collez la transcription ici, ou déposez un fichier"),
+    }
+    TranscriptChooseFile "transcript.choose_file" {
+        en: t("Choose a file\u{2026}"),
+        fr: t("Choisir un fichier\u{2026}"),
+    }
+    TranscriptReplace "transcript.replace" {
+        en: t("Replace"),
+        fr: t("Remplacer"),
+    }
+    TranscriptLines "transcript.lines" {
+        en: p("{n} line", "{n} lines"),
+        fr: p("{n} ligne", "{n} lignes"),
+    }
+    TranscriptTitle "transcript.title" {
+        en: t("Title"),
+        fr: t("Titre"),
+    }
+    TranscriptDate "transcript.date" {
+        en: t("Date"),
+        fr: t("Date"),
+    }
+    TranscriptPeople "transcript.people" {
+        en: t("People"),
+        fr: t("Participants"),
+    }
+    TranscriptDefaultTitle "transcript.default_title" {
+        en: t("Meeting {date}"),
+        fr: t("Réunion du {date}"),
+    }
+    TranscriptSpeakersFound "transcript.speakers_found" {
+        en: t("In the transcript: {names}"),
+        fr: t("Dans la transcription\u{a0}: {names}"),
+    }
+    TranscriptNotAContact "transcript.not_a_contact" {
+        en: t("Not a contact yet"),
+        fr: t("Pas encore un contact"),
+    }
+    TranscriptAddButton "transcript.add_button" {
+        en: t("Add"),
+        fr: t("Ajouter"),
+    }
+    TranscriptErrType "transcript.err_type" {
+        en: t("This kind of file can\u{2019}t be read. Use a .vtt, .srt, .txt, .md or .docx file."),
+        fr: t("Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx."),
+    }
+    TranscriptErrLarge "transcript.err_large" {
+        en: t("This file is too large: {size}. The limit is {limit}."),
+        fr: t("Ce fichier est trop volumineux\u{a0}: {size}. La limite est de {limit}."),
+    }
+    TranscriptErrLines "transcript.err_lines" {
+        en: t("This transcript has {n} lines. The limit is {limit}."),
+        fr: t("Cette transcription compte {n} lignes. La limite est de {limit}."),
+    }
+    TranscriptErrLong "transcript.err_long" {
+        en: t("This transcript is too long to keep in one piece. Split it in two."),
+        fr: t("Cette transcription est trop longue pour être gardée d\u{2019}un seul tenant. Coupez-la en deux."),
+    }
+    TranscriptErrEmpty "transcript.err_empty" {
+        en: t("There is no text in it."),
+        fr: t("Il n\u{2019}y a pas de texte dedans."),
+    }
+    TranscriptErrUnpacked "transcript.err_unpacked" {
+        en: t("This document\u{2019}s text is too large once unpacked. The limit is {limit}."),
+        fr: t("Le texte de ce document est trop volumineux une fois décompressé. La limite est de {limit}."),
+    }
+    TranscriptErrDocx "transcript.err_docx" {
+        en: t("This Word document can\u{2019}t be read."),
+        fr: t("Ce document Word ne peut pas être lu."),
+    }
+    TranscriptFromFile "transcript.from_file" {
+        en: t("From {name}"),
+        fr: t("Depuis {name}"),
+    }
+    TranscriptPasted "transcript.pasted" {
+        en: t("Pasted"),
+        fr: t("Collée"),
+    }
+    TranscriptAdded "transcript.added" {
+        en: t("Added {when} by you"),
+        fr: t("Ajoutée {when} par vous"),
+    }
+    TranscriptNotProcessed "transcript.not_processed" {
+        en: t("Not processed yet"),
+        fr: t("Pas encore traitée"),
+    }
+    TranscriptAskClaude "transcript.ask_claude" {
+        en: t("Ask Claude Code to process it: {command}"),
+        fr: t("Demandez à Claude Code de la traiter\u{a0}: {command}"),
+    }
+    TranscriptProcessed "transcript.processed" {
+        en: t("Processed {when} by Claude Code"),
+        fr: t("Traitée {when} par Claude Code"),
+    }
+    TranscriptProcessedByYou "transcript.processed_by_you" {
+        en: t("Marked processed {when} by you"),
+        fr: t("Marquée traitée {when} par vous"),
+    }
+    TranscriptNothingFiled "transcript.nothing_filed" {
+        en: t("Nothing was filed from it."),
+        fr: t("Rien n\u{2019}en a été tiré."),
+    }
+    TranscriptOutputDeleted "transcript.output_deleted" {
+        en: t("Deleted"),
+        fr: t("Élément supprimé"),
+    }
+    TranscriptChipToProcess "transcript.chip_to_process" {
+        en: t("To process"),
+        fr: t("À traiter"),
+    }
+    TranscriptChipProcessed "transcript.chip_processed" {
+        en: t("Processed"),
+        fr: t("Traitée"),
+    }
+    TranscriptMarkNotProcessed "transcript.mark_not_processed" {
+        en: t("Mark as not processed"),
+        fr: t("Marquer comme non traitée"),
+    }
+    TranscriptDelete "transcript.delete" {
+        en: t("Delete transcript"),
+        fr: t("Supprimer la transcription"),
+    }
+    TranscriptDeleted "transcript.deleted" {
+        en: t("Transcript deleted"),
+        fr: t("Transcription supprimée"),
+    }
+    TrashKindTranscript "trash.kind_transcript" {
+        en: t("Transcript"),
+        fr: t("Transcription"),
+    }
+    ContactUseParticipant "contact.use_participant" {
+        en: t("Took part"),
+        fr: t("A participé"),
+    }
+    ContactInTranscripts "contact.in_transcripts" {
+        en: t("In transcripts"),
+        fr: t("Dans des transcriptions"),
+    }
+    TranscriptErrRead "transcript.err_read" {
+        en: t("This file can\u{2019}t be read. Check that it is still there and try again."),
+        fr: t("Ce fichier ne peut pas être lu. Vérifiez qu\u{2019}il est toujours là et réessayez."),
+    }
+    TranscriptAddPerson "transcript.add_person" {
+        en: t("Add a person"),
+        fr: t("Ajouter un participant"),
+    }
+    CmdTranscriptRename "cmd.transcript_rename" {
+        en: t("Rename transcript"),
+        fr: t("Renommer la transcription"),
+    }
+    CmdTranscriptDate "cmd.transcript_date" {
+        en: t("Set meeting date\u{2026}"),
+        fr: t("Définir la date de la réunion\u{2026}"),
+    }
+    CmdTranscriptPerson "cmd.transcript_person" {
+        en: t("Add a person\u{2026}"),
+        fr: t("Ajouter un participant\u{2026}"),
+    }
 }

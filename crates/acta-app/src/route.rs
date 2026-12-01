@@ -4,7 +4,7 @@
 //! A route's key is what `preferences.json` may hold (docs/design/layout.md
 //! 4.7): a record id or a fixed page key with its project id, never a title.
 
-use acta_core::model::{ContactId, EpicId, KbId, Owner, ProjectId, TopicId};
+use acta_core::model::{ContactId, EpicId, KbId, Owner, ProjectId, TopicId, TranscriptId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Route {
@@ -25,6 +25,8 @@ pub enum Route {
     /// The Contacts page and a contact's page (components-contacts.md 5).
     Contacts,
     Contact(ContactId),
+    /// A meeting transcript's page (components-transcripts.md 5).
+    Transcript(TranscriptId),
     /// The file viewer tab (components-repo.md 5.R.4): one, reused, never
     /// saved (its key does not parse back).
     Viewer,
@@ -47,6 +49,7 @@ impl Route {
             Route::Questions(owner) => format!("questions:{owner}"),
             Route::Contacts => "contacts".into(),
             Route::Contact(id) => id.to_string(),
+            Route::Transcript(id) => id.to_string(),
             Route::Viewer => "viewer".into(),
         }
     }
@@ -84,6 +87,7 @@ impl Route {
             "T" => TopicId::parse(key).map(Route::Topic),
             "K" => KbId::parse(key).map(Route::Kb),
             "C" => ContactId::parse(key).map(Route::Contact),
+            "R" => TranscriptId::parse(key).map(Route::Transcript),
             _ => None,
         }
     }
@@ -194,12 +198,14 @@ mod tests {
             Route::Questions(Owner::Project(ProjectId(1))),
             Route::Contacts,
             Route::Contact(ContactId(3)),
+            Route::Transcript(TranscriptId(3)),
         ];
         for route in routes {
             assert_eq!(Route::parse(&route.key()), Some(route), "{route:?}");
         }
         assert_eq!(Route::Topic(TopicId(42)).key(), "T-42");
         assert_eq!(Route::Inbox(ProjectId(2)).key(), "inbox:P-2");
+        assert_eq!(Route::Transcript(TranscriptId(3)).key(), "R-3");
     }
 
     #[test]
@@ -217,6 +223,8 @@ mod tests {
             "questions:",
             "questions:Q-1",
             "questions:3",
+            "R-",
+            "R-0",
         ] {
             assert_eq!(Route::parse(key), None, "{key}");
         }

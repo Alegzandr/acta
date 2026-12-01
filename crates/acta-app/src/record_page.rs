@@ -100,6 +100,9 @@ pub enum PageEvent {
     Browse(acta_core::model::FolderId, bool),
     /// "Open in VS Code" on a folder row.
     OpenInVsCode(String),
+    /// "Add a transcript" on a topic or an epic, with a file dropped on
+    /// the page (components-transcripts.md 5).
+    AddTranscript(Owner, Option<std::path::PathBuf>),
 }
 
 gpui_kit::actions!(
@@ -2524,6 +2527,143 @@ impl RecordPage {
             .into_any_element()
     }
 
+    /// "Add a transcript" on this topic or epic (components-transcripts.md
+    /// 5): the shell opens the dialog.
+    pub fn add_transcript(&mut self, file: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
+        if matches!(self.owner, Owner::Topic(_) | Owner::Epic(_)) {
+            cx.emit(PageEvent::AddTranscript(self.owner, file));
+        }
+    }
+
+    /// The Transcripts section of a topic or an epic (components-
+    /// transcripts.md 5): its bar with the count and `plus`, then a row
+    /// per transcript, an epic's own first.
+    fn render_transcripts(
+        &self,
+        data: &Loaded,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if matches!(self.owner, Owner::Project(_)) {
+            return None;
+        }
+        let rows = &data.transcripts;
+        let folded = self.folded(fold::Section::Transcripts, cx);
+        let toggle = self.fold_toggle(
+            fold::Section::Transcripts,
+            Key::TranscriptSection,
+            (!rows.is_empty()).then(|| number(locale, rows.len() as u64)),
+            locale,
+            t,
+            cx,
+        );
+        let mut section = div().flex().flex_col().mt(px(32.)).child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.))
+                .h(px(28.))
+                .child(toggle)
+                .child(div().flex_1())
+                .child(
+                    ui::ghost_icon_button("transcript-new", Icon::Plus, 24., false, false, true, t)
+                        .tooltip(ui::tip(text(locale, Key::TranscriptAdd)))
+                        .on_click(cx.listener(|page, _, _, cx| page.add_transcript(None, cx))),
+                ),
+        );
+        if folded {
+            return Some(section.into_any_element());
+        }
+        for (i, (tr_, topic)) in rows.iter().enumerate() {
+            let id = tr_.id;
+            let processed = tr_.is_processed();
+            let chip = type_scale::SMALL
+                .el()
+                .flex_shrink_0()
+                .h(px(20.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .rounded(px(crate::theme::RADIUS_SM))
+                .when(!processed, |c| {
+                    c.bg(t.accent_subtle).text_color(t.text_primary)
+                })
+                .when(processed, |c| c.text_color(t.text_tertiary))
+                .child(text(
+                    locale,
+                    if processed {
+                        Key::TranscriptChipProcessed
+                    } else {
+                        Key::TranscriptChipToProcess
+                    },
+                ));
+            let hover = t.fill_hover;
+            let row = ui::focusable(
+                div()
+                    .id(("transcript-row", i))
+                    .h(px(32.))
+                    .px(px(8.))
+                    .mx(px(-8.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(crate::theme::RADIUS_SM))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover)),
+                t,
+                false,
+            )
+            .on_click(
+                cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Transcript(id)))),
+            )
+            .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
+                    cx.emit(PageEvent::Open(Route::Transcript(id)));
+                    cx.stop_propagation();
+                }
+            }))
+            .child(icon(Icon::FileText, 16., t.text_secondary))
+            .child(
+                type_scale::UI
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(t.text_primary)
+                            .child(tr_.title.clone()),
+                    )
+                    .children(topic.clone().map(|name| {
+                        div()
+                            .min_w_0()
+                            .flex_shrink_1()
+                            .truncate()
+                            .text_color(t.text_tertiary)
+                            .child(name)
+                    })),
+            )
+            .children(tr_.met_on.map(|day| {
+                type_scale::SMALL
+                    .el()
+                    .flex_shrink_0()
+                    .text_color(t.text_tertiary)
+                    .font_features(type_scale::tabular())
+                    .child(crate::due::date(locale, day))
+            }))
+            .child(chip);
+            section = section.child(row);
+        }
+        Some(section.into_any_element())
+    }
+
     fn render_knowledge(
         &self,
         data: &Loaded,
@@ -4644,6 +4784,7 @@ impl Render for RecordPage {
             let questions = self.render_questions(&data, locale, &t, window, cx);
             column = column
                 .child(questions)
+                .children(self.render_transcripts(&data, locale, &t, cx))
                 .child(self.render_knowledge(&data, locale, &t, cx));
             if self.topic().is_some() {
                 column = column.child(self.render_timeline(&data, locale, &t, cx));
@@ -4652,6 +4793,18 @@ impl Render for RecordPage {
             }
         }
         ui::page_scroll("record-page")
+            // A file dropped anywhere on a topic or an epic (outside an
+            // editor, which attaches it): "Add a transcript" with it.
+            .when(
+                matches!(self.owner, Owner::Topic(_) | Owner::Epic(_)),
+                |el| {
+                    el.on_drop(cx.listener(|page, paths: &gpui_kit::ExternalPaths, _, cx| {
+                        if let Some(path) = paths.paths().first().cloned() {
+                            page.add_transcript(Some(path), cx);
+                        }
+                    }))
+                },
+            )
             .track_scroll(&self.scroll)
             // Scrolling away from a title being renamed saves it, as a
             // click elsewhere does (QA 2026-11-22).

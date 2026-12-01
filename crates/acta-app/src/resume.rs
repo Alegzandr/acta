@@ -84,10 +84,11 @@ pub fn focus_block(key: &str) -> Option<Block> {
     })
 }
 
-const SECTIONS: [(Section, &str); 9] = [
+const SECTIONS: [(Section, &str); 10] = [
     (Section::Overview, "overview"),
     (Section::Description, "description"),
     (Section::Questions, "questions"),
+    (Section::Transcripts, "transcripts"),
     (Section::Knowledge, "knowledge"),
     (Section::Timeline, "timeline"),
     (Section::Topics, "topics"),

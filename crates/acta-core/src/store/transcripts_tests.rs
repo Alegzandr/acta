@@ -650,3 +650,83 @@ fn a_source_kind_from_a_newer_build_reads_as_unknown() {
     let mut b = open();
     b.store.import(&file, false).unwrap();
 }
+
+#[test]
+fn a_mark_taken_away_is_restored_as_it_was() {
+    let mut f = fixture();
+    let id = add(&mut f, false, "Weekly sync");
+    let s = &mut f.t.store;
+    s.mark_transcript_processed(id, &[Record::Topic(f.topic)], C)
+        .unwrap();
+    let before = s.transcript(id).unwrap();
+    s.clear_transcript_processed(id, H).unwrap();
+    assert!(!s.transcript(id).unwrap().is_processed());
+    // Claude Code never restores; the human does, as it was.
+    assert!(
+        s.restore_transcript_processed(id, 1, C, &before.outputs, C)
+            .is_err()
+    );
+    s.restore_transcript_processed(
+        id,
+        before.processed_at.unwrap(),
+        before.processed_by.unwrap(),
+        &before.outputs,
+        H,
+    )
+    .unwrap();
+    let after = s.transcript(id).unwrap();
+    assert_eq!(after.processed_at, before.processed_at);
+    assert_eq!(after.processed_by, Some(C));
+    assert_eq!(after.outputs, before.outputs);
+}
+
+#[test]
+fn a_participant_in_the_trash_stays_named_while_others_are_added() {
+    let mut f = fixture();
+    let id = add(&mut f, false, "Weekly sync");
+    let other = add(&mut f, true, "Planning");
+    let s = &mut f.t.store;
+    let lea = s
+        .create_contact("Alexandre Lefevre", ContactLevel::Project(f.project), H)
+        .unwrap();
+    // Marie goes to the trash while named (the purge keeps her).
+    s.delete(Record::Contact(f.marie), H).unwrap();
+    s.edit_transcript(
+        id,
+        TranscriptPatch {
+            participants: Some(vec![f.alexandre, f.marie, lea]),
+            ..TranscriptPatch::default()
+        },
+        H,
+    )
+    .unwrap();
+    let people: Vec<ContactId> = s
+        .transcript(id)
+        .unwrap()
+        .participants
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(people, [f.alexandre, f.marie, lea]);
+    // A contact in the trash is never newly named.
+    s.edit_transcript(
+        other,
+        TranscriptPatch {
+            participants: Some(vec![f.alexandre]),
+            ..TranscriptPatch::default()
+        },
+        H,
+    )
+    .unwrap();
+    assert!(
+        s.edit_transcript(
+            other,
+            TranscriptPatch {
+                participants: Some(vec![f.alexandre, f.marie]),
+                ..TranscriptPatch::default()
+            },
+            H,
+        )
+        .is_err()
+    );
+}

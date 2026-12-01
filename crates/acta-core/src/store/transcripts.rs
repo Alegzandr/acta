@@ -285,6 +285,14 @@ fn write_people(
         )));
     }
     let place = owner_place(tx, owner)?;
+    // Already named: kept as they are (a contact since put in the trash
+    // stays named); only a newly added one must be live and visible.
+    let named: Vec<i64> = {
+        let mut stmt =
+            tx.prepare("SELECT contact_id FROM transcript_people WHERE transcript_id = ?1")?;
+        let rows = stmt.query_map([id.0], |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
     tx.execute(
         "DELETE FROM transcript_people WHERE transcript_id = ?1",
         [id.0],
@@ -295,7 +303,9 @@ fn write_people(
         if seen.contains(&c) {
             continue;
         }
-        check_ref(tx, c, place, &id.to_string())?;
+        if !named.contains(&c.0) {
+            check_ref(tx, c, place, &id.to_string())?;
+        }
         tx.execute(
             "INSERT INTO transcript_people (transcript_id, contact_id, position) VALUES (?1, ?2, ?3)",
             params![id.0, c.0, i as i64],
@@ -563,6 +573,43 @@ impl Store {
             "UPDATE transcripts SET processed_at = NULL, processed_by = NULL,
                     updated_at = ?2, updated_by = ?3 WHERE id = ?1",
             params![id.0, now_ms(), author],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Puts back a processed mark the human took away (the app's undo of
+    /// "Mark as not processed"): the time, who made it and its outputs, as
+    /// they were read before. The human's only, like every write here but
+    /// the mark itself.
+    pub fn restore_transcript_processed(
+        &mut self,
+        id: TranscriptId,
+        processed_at: i64,
+        processed_by: Author,
+        outputs: &[TranscriptOutput],
+        author: Author,
+    ) -> Result<()> {
+        human_only(author, "restores the mark of")?;
+        if outputs.len() > TRANSCRIPT_OUTPUTS_MAX {
+            return Err(Error::Invalid(format!(
+                "a processed mark names at most {TRANSCRIPT_OUTPUTS_MAX} records"
+            )));
+        }
+        let list: Vec<StoredOutput> = outputs
+            .iter()
+            .map(|o| StoredOutput {
+                kind: o.kind.clone(),
+                uuid: o.uuid.clone(),
+            })
+            .collect();
+        let json = serde_json::to_string(&list)?;
+        let tx = self.write()?;
+        read_transcript(&tx, id)?;
+        tx.execute(
+            "UPDATE transcripts SET processed_at = ?2, processed_by = ?3, outputs = ?4,
+                    updated_at = ?5, updated_by = ?6 WHERE id = ?1",
+            params![id.0, processed_at, processed_by, json, now_ms(), author],
         )?;
         tx.commit()?;
         Ok(())

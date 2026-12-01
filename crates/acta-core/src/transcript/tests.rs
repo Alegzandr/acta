@@ -383,3 +383,62 @@ fn caps_refuse_as_soon_as_they_are_passed() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_written_line_splits_back_into_time_speaker_and_words() {
+    assert_eq!(
+        split_line("[00:01:02] Alexandre Martin: Good morning: all."),
+        (
+            Some("00:01:02"),
+            Some("Alexandre Martin"),
+            "Good morning: all."
+        )
+    );
+    assert_eq!(
+        split_line("Alexandre: Hello."),
+        (None, Some("Alexandre"), "Hello.")
+    );
+    assert_eq!(
+        split_line("[01:00:00] just words"),
+        (Some("01:00:00"), None, "just words")
+    );
+    // Prose with a colon is not a speaker; a bad time is words.
+    assert_eq!(
+        split_line("note: ship on the 15th"),
+        (None, None, "note: ship on the 15th")
+    );
+    assert_eq!(split_line("[0:01] x"), (None, None, "[0:01] x"));
+    // Every parsed line splits to what it was written from.
+    let parsed = parse_pasted("Alexandre: One.\nMarie Dubois: Two.").unwrap();
+    let speakers: Vec<_> = parsed.text.lines().map(|l| split_line(l).1).collect();
+    assert_eq!(speakers, [Some("Alexandre"), Some("Marie Dubois")]);
+}
+
+#[test]
+fn speakers_that_do_not_read_as_names_split_back_when_they_recur() {
+    let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Alexandre Martin (Guest)>Hello.</v>\n\n\
+               00:00:03.000 --> 00:00:04.000\n<v Marie Dubois>Hi.</v>\n\n\
+               00:00:05.000 --> 00:00:06.000\n<v Alexandre Martin (Guest)>Shall we start?</v>\n";
+    let parsed = parse_file("a.vtt", vtt.as_bytes()).unwrap();
+    let speakers: Vec<_> = split_lines(&parsed.text).iter().map(|l| l.1).collect();
+    assert_eq!(
+        speakers,
+        [
+            Some("Alexandre Martin (Guest)"),
+            Some("Marie Dubois"),
+            Some("Alexandre Martin (Guest)")
+        ]
+    );
+    let text = "alexandre@example.com: One.\nalexandre: Two.\nalexandre@example.com: Three.\nalexandre: Four.\nnote: once only";
+    let got: Vec<_> = split_lines(text).iter().map(|l| (l.1, l.2)).collect();
+    assert_eq!(
+        got,
+        [
+            (Some("alexandre@example.com"), "One."),
+            (Some("alexandre"), "Two."),
+            (Some("alexandre@example.com"), "Three."),
+            (Some("alexandre"), "Four."),
+            (None, "note: once only"),
+        ]
+    );
+}

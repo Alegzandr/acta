@@ -22,6 +22,8 @@ pub enum Section {
     Overview,
     Description,
     Questions,
+    /// Meeting transcripts (components-transcripts.md 5).
+    Transcripts,
     Knowledge,
     Timeline,
     Topics,
@@ -39,8 +41,8 @@ impl Kind {
     pub fn sections(self) -> &'static [Section] {
         use Section::*;
         match self {
-            Kind::Topic => &[Description, Questions, Knowledge, Timeline],
-            Kind::Epic => &[Description, Questions, Knowledge, Topics],
+            Kind::Topic => &[Description, Questions, Transcripts, Knowledge, Timeline],
+            Kind::Epic => &[Description, Questions, Transcripts, Knowledge, Topics],
             Kind::Project => &[Overview, Description, Questions, Knowledge, Topics],
             Kind::Contact => &[Address, Asked, Report],
         }
@@ -62,6 +64,7 @@ impl Section {
             Section::Overview => "overview",
             Section::Description => "description",
             Section::Questions => "questions",
+            Section::Transcripts => "transcripts",
             Section::Knowledge => "knowledge",
             Section::Timeline => "timeline",
             Section::Topics => "topics",
@@ -218,12 +221,15 @@ mod tests {
         assert_eq!(key(Kind::Topic, Section::Topics), None);
         assert_eq!(key(Kind::Epic, Section::Overview), None);
         assert_eq!(key(Kind::Epic, Section::Timeline), None);
-        // The sixteen keys of components-records.md 5, Memory.
+        // The sixteen keys of components-records.md 5, Memory, and the
+        // Transcripts section of topics and epics (components-transcripts.md 5).
         let all: Vec<String> = known().collect();
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 18);
         for k in [
             "topic.description",
             "topic.questions",
+            "topic.transcripts",
+            "epic.transcripts",
             "topic.knowledge",
             "topic.timeline",
             "epic.description",

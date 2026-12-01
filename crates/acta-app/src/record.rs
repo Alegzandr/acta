@@ -190,6 +190,9 @@ pub struct Loaded {
     /// The files of the description (topics and epics) and of the
     /// entries shown (components-attachments.md 5).
     pub files: HashMap<acta_core::model::AttachOwner, Vec<acta_core::model::Attachment>>,
+    /// Topic and epic pages: the Transcripts section's rows, an epic's own
+    /// first, then its topics' with their titles (components-transcripts.md 5).
+    pub transcripts: Vec<(acta_core::model::Transcript, Option<String>)>,
 }
 
 /// What the Questions section and the topic table's two columns need.
@@ -314,6 +317,12 @@ impl Loaded {
                 .iter()
                 .filter(|t| claude(t.updated_by))
                 .map(|t| (t.id.0, t.updated_at))
+                .collect(),
+            S::Transcripts => self
+                .transcripts
+                .iter()
+                .filter(|(t, _)| claude(t.stamp.updated_by))
+                .map(|(t, _)| (t.id.0, t.stamp.updated_at))
                 .collect(),
             _ => Vec::new(),
         }
@@ -528,6 +537,11 @@ pub fn load(
                     )
                     .collect();
             Ok(Loaded {
+                transcripts: store
+                    .transcripts_of(owner)?
+                    .into_iter()
+                    .map(|t| (t, None))
+                    .collect(),
                 files: store.attachments_of(&owners)?,
                 event_names,
                 questions: questions(store, owner, topic.project, today)?,
@@ -573,7 +587,13 @@ pub fn load(
                 .total;
             let own = kb.own.len() as i64;
             let (figures, chip) = overview(store, Scope::Epic(id), today, chip)?;
+            let transcripts = crate::transcripts_model::section_rows(
+                owner,
+                store.transcripts_under(owner)?,
+                |t| topics.iter().find(|x| x.id == t).map(|x| x.title.clone()),
+            );
             Ok(Loaded {
+                transcripts,
                 files: store.attachments_of(&[acta_core::model::AttachOwner::Epic(id)])?,
                 event_names: HashMap::new(),
                 questions: questions(store, owner, epic.project, today)?,
@@ -613,6 +633,7 @@ pub fn load(
             let own = kb.own.len() as i64;
             let (figures, chip) = overview(store, Scope::Project(id), today, chip)?;
             Ok(Loaded {
+                transcripts: Vec::new(),
                 files: HashMap::new(),
                 event_names: HashMap::new(),
                 questions: questions(store, owner, id, today)?,

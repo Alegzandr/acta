@@ -60,6 +60,7 @@ pub enum Found {
     Question,
     Contact,
     File,
+    Transcript,
 }
 
 impl Found {
