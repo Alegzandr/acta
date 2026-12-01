@@ -13,6 +13,9 @@ use gpui_kit::RenderImage;
 /// Above this many pixels, 100% shows the region on screen, decoded again
 /// as it scrolls; below, the whole picture at full size.
 pub const REGION_PIXELS: u64 = 100_000_000;
+/// 100% decodes the whole picture only when neither side is longer; else
+/// the region on screen.
+pub const WHOLE_SIDE: u32 = 8192;
 /// The decodes kept, and the bytes they may take together.
 const KEPT: usize = 2;
 const KEPT_BYTES: usize = 768 * 1024 * 1024;
@@ -44,6 +47,9 @@ pub struct Decoded {
 }
 
 static CACHE: Mutex<Vec<(Key, Decoded)>> = Mutex::new(Vec::new());
+/// Decodes that hold the whole picture (every format but a plain PNG)
+/// run one at a time across the app: each may take 512 MB.
+static WHOLE: Mutex<()> = Mutex::new(());
 
 /// Decodes `area` of the picture at `path` (blocking: on a background
 /// thread), or gives the kept decode of it.
@@ -67,6 +73,7 @@ pub fn decode(
             return Ok(decoded);
         }
     }
+    let _whole = (!picture.streamed).then(|| WHOLE.lock().unwrap_or_else(|e| e.into_inner()));
     let rgba = match area {
         Area::Fit(w, h) => picture::decode_fit(path, picture, w, h)?,
         Area::Region(x, y, w, h) => picture::decode_region(path, picture, x, y, w, h)?,

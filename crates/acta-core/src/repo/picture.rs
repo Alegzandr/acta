@@ -17,6 +17,14 @@ pub const IMAGE_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const FULL_DECODE_BYTES: u64 = 512 * 1024 * 1024;
 /// The most pixels a row-by-row PNG may have.
 pub const STREAM_PIXELS: u64 = 4_000_000_000;
+/// The longest side shown: a row of RGBA is then at most 4 MB, whatever a
+/// header declares.
+pub const MAX_SIDE: u32 = 1 << 20;
+/// What the PNG decoder may allocate besides the rows it hands out.
+const PNG_LIMIT: usize = 256 * 1024 * 1024;
+/// A GIF stays animated (GPUI decodes every frame whole) only while its
+/// frames take at most this much as RGBA; else its first frame is shown.
+pub const GIF_ANIMATED_BYTES: u64 = 256 * 1024 * 1024;
 
 /// RGBA pixels, 8 bits a channel, row after row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +71,9 @@ impl Picture {
 
     /// Whether the viewer can show it at all.
     pub fn fits(&self) -> bool {
+        if self.width == 0 || self.height == 0 || self.width > MAX_SIDE || self.height > MAX_SIDE {
+            return false;
+        }
         if self.streamed {
             self.pixels() <= STREAM_PIXELS
         } else {
@@ -72,7 +83,10 @@ impl Picture {
 }
 
 fn png_interlaced(path: &Path) -> io::Result<bool> {
-    let decoder = png::Decoder::new(BufReader::new(File::open(path)?));
+    let decoder = png::Decoder::new_with_limits(
+        BufReader::new(File::open(path)?),
+        png::Limits { bytes: PNG_LIMIT },
+    );
     let reader = decoder.read_info().map_err(io::Error::other)?;
     Ok(reader.info().interlaced)
 }
@@ -93,7 +107,13 @@ pub fn fit(width: u32, height: u32, max_w: u32, max_h: u32) -> (u32, u32) {
 
 /// The picture scaled down to fit `max_w` x `max_h`.
 pub fn decode_fit(path: &Path, picture: &Picture, max_w: u32, max_h: u32) -> io::Result<Rgba> {
-    let (w, h) = fit(picture.width, picture.height, max_w, max_h);
+    refuse_unfit(picture)?;
+    let (w, h) = fit(
+        picture.width,
+        picture.height,
+        max_w.min(MAX_SIDE),
+        max_h.min(MAX_SIDE),
+    );
     if picture.streamed {
         return stream_png(path, picture, Target::Scaled(w, h));
     }
@@ -115,10 +135,14 @@ pub fn decode_region(
     width: u32,
     height: u32,
 ) -> io::Result<Rgba> {
+    refuse_unfit(picture)?;
     let x = x.min(picture.width.saturating_sub(1));
     let y = y.min(picture.height.saturating_sub(1));
     let width = width.clamp(1, picture.width - x);
     let height = height.clamp(1, picture.height - y);
+    if u64::from(width) * u64::from(height) * 4 > FULL_DECODE_BYTES {
+        return Err(io::Error::other("region too large"));
+    }
     if picture.streamed {
         return stream_png(
             path,
@@ -133,6 +157,64 @@ pub fn decode_region(
     }
     let image = decode_whole(path, picture)?;
     Ok(to_rgba(image.crop_imm(x, y, width, height)))
+}
+
+/// A picture over the limits is never decoded, whatever the caller.
+fn refuse_unfit(picture: &Picture) -> io::Result<()> {
+    if picture.fits() {
+        Ok(())
+    } else {
+        Err(io::Error::other("image over the limits"))
+    }
+}
+
+/// Frames and canvas of a GIF, from its blocks alone (no frame decoded):
+/// `None` when it is not a well-formed GIF up to its first frame.
+pub fn gif_frames(bytes: &[u8]) -> Option<(u64, u32, u32)> {
+    if bytes.len() < 13 || !(bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) {
+        return None;
+    }
+    let width = u32::from(u16::from_le_bytes([bytes[6], bytes[7]]));
+    let height = u32::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+    let table = |flags: u8| {
+        if flags & 0x80 != 0 {
+            3usize << ((flags & 7) + 1)
+        } else {
+            0
+        }
+    };
+    let mut at = 13 + table(bytes[10]);
+    // Data sub-blocks: a length byte then that many bytes, ended by 0.
+    let skip_blocks = |mut at: usize| -> Option<usize> {
+        loop {
+            let len = usize::from(*bytes.get(at)?);
+            at += 1 + len;
+            if len == 0 {
+                return Some(at);
+            }
+        }
+    };
+    let mut frames = 0u64;
+    while let Some(&kind) = bytes.get(at) {
+        match kind {
+            0x21 => at = skip_blocks(at + 2)?,
+            0x2C => {
+                let flags = *bytes.get(at + 9)?;
+                at = skip_blocks(at + 10 + table(flags) + 1)?;
+                frames += 1;
+            }
+            0x3B => break,
+            _ => break,
+        }
+    }
+    (frames > 0).then_some((frames, width, height))
+}
+
+/// Whether a GIF may be handed to GPUI whole and animated.
+pub fn gif_animates(bytes: &[u8]) -> bool {
+    gif_frames(bytes).is_some_and(|(frames, w, h)| {
+        frames.saturating_mul(u64::from(w) * u64::from(h) * 4) <= GIF_ANIMATED_BYTES
+    })
 }
 
 fn decode_whole(path: &Path, picture: &Picture) -> io::Result<DynamicImage> {
@@ -173,7 +255,7 @@ enum Target {
 fn stream_png(path: &Path, picture: &Picture, target: Target) -> io::Result<Rgba> {
     let mut decoder = png::Decoder::new_with_limits(
         BufReader::with_capacity(1 << 20, File::open(path)?),
-        png::Limits { bytes: usize::MAX },
+        png::Limits { bytes: PNG_LIMIT },
     );
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(io::Error::other)?;
@@ -328,6 +410,99 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("acta-picture-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for b in data {
+            crc ^= u32::from(*b);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc32(&body).to_be_bytes());
+    }
+
+    /// A header that declares 2,000,000,000 x 2 pixels is never decoded:
+    /// nothing is allocated for its rows.
+    #[test]
+    fn a_png_header_bomb_is_refused() {
+        let dir = scratch("bomb");
+        let path = dir.join("bomb.png");
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&2_000_000_000u32.to_be_bytes());
+        ihdr.extend_from_slice(&2u32.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        chunk(&mut png, b"IHDR", &ihdr);
+        chunk(
+            &mut png,
+            b"IDAT",
+            &[0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01],
+        );
+        chunk(&mut png, b"IEND", &[]);
+        std::fs::write(&path, &png).unwrap();
+        let picture = Picture::probe(&path).unwrap_or(Picture {
+            format: ImageFormat::Png,
+            width: 2_000_000_000,
+            height: 2,
+            streamed: true,
+        });
+        assert!(!picture.fits());
+        assert!(decode_fit(&path, &picture, 100, 100).is_err());
+        assert!(decode_region(&path, &picture, 0, 0, 10, 2).is_err());
+        let forced = Picture {
+            streamed: true,
+            ..picture
+        };
+        assert!(decode_fit(&path, &forced, 100, 100).is_err());
+        assert!(matches!(
+            super::super::fs::read_file(&dir, "bomb.png").unwrap(),
+            super::super::fs::FileContent::TooLarge { .. }
+                | super::super::fs::FileContent::Binary { .. }
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A GIF of 3,000 frames on a 4096 x 4096 canvas: counted from its
+    /// blocks, too many to animate; a small one animates.
+    #[test]
+    fn many_frame_gifs_are_not_animated() {
+        let gif = |frames: usize, side: u16| {
+            let mut out = b"GIF89a".to_vec();
+            out.extend_from_slice(&side.to_le_bytes());
+            out.extend_from_slice(&side.to_le_bytes());
+            // A global table of two colours.
+            out.extend_from_slice(&[0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+            for _ in 0..frames {
+                // A graphic control extension, then a 1 x 1 frame.
+                out.extend_from_slice(&[0x21, 0xF9, 4, 0, 1, 0, 0, 0]);
+                out.extend_from_slice(&[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
+                out.extend_from_slice(&[2, 2, 0x44, 0x01, 0]);
+            }
+            out.push(0x3B);
+            out
+        };
+        let many = gif(3000, 4096);
+        assert_eq!(gif_frames(&many), Some((3000, 4096, 4096)));
+        assert!(!gif_animates(&many));
+        let small = gif(10, 64);
+        assert_eq!(gif_frames(&small), Some((10, 64, 64)));
+        assert!(gif_animates(&small));
+        assert_eq!(gif_frames(b"GIF89a"), None);
+        assert_eq!(gif_frames(&many[..20]), None, "cut before any frame");
     }
 
     #[test]

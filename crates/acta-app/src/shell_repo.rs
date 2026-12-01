@@ -289,36 +289,66 @@ impl Shell {
     }
 
     /// A path named in a text (a relative link, `` `src/main.rs` ``): the
-    /// file of the folder Files shows opens in the viewer and is revealed
-    /// in Files (PLAN, Deliverables in the folder).
+    /// file opens in the viewer and is revealed in Files (PLAN,
+    /// Deliverables in the folder). From a timeline, it is a file of the
+    /// folder Files shows; from a file in the viewer (`base`, its
+    /// directory), a file of that file's folder. It must be a file inside
+    /// the folder once links are resolved, checked off the UI thread.
     pub(crate) fn open_named_path(
         &mut self,
         dest: &str,
+        base: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(bench) = self.bench() else { return };
-        let Some(folder) = bench.files_view.read(cx).folder().cloned() else {
+        let shown = bench
+            .files_view
+            .read(cx)
+            .folder()
+            .map(|f| (f.path.clone(), f.name.clone()));
+        let folder = match base {
+            Some(_) => bench
+                .viewer
+                .read(cx)
+                .file()
+                .map(|f| (f.folder.clone(), f.folder_name.clone())),
+            None => shown.clone(),
+        };
+        let Some((folder, name)) = folder else {
             return;
         };
-        let Some(rel) = crate::repo_ui::named_path(&folder.path, dest) else {
+        let Some(rel) = crate::repo_ui::named_path(&folder, base.unwrap_or(""), dest) else {
             return;
         };
-        if !folder.path.join(&rel).is_file() {
-            return;
-        }
-        let files = bench.files_view.clone();
-        files.update(cx, |v, cx| v.reveal(&rel, cx));
-        self.show_file(
-            FileRef {
-                folder: folder.path.clone(),
-                folder_name: folder.name.clone(),
-                rel,
-                mark: None,
-            },
-            window,
-            cx,
-        );
+        let check = cx.background_executor().spawn({
+            let (folder, rel) = (folder.clone(), rel.clone());
+            async move { crate::repo_ui::file_inside(&folder, &rel) }
+        });
+        cx.spawn_in(window, async move |shell, cx| {
+            if !check.await {
+                return;
+            }
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                if let Some(bench) = shell.bench()
+                    && shown.as_ref().is_some_and(|(p, _)| *p == folder)
+                {
+                    let files = bench.files_view.clone();
+                    files.update(cx, |v, cx| v.reveal(&rel, cx));
+                }
+                shell.show_file(
+                    FileRef {
+                        folder,
+                        folder_name: name,
+                        rel,
+                        mark: None,
+                    },
+                    window,
+                    cx,
+                );
+            });
+        })
+        .detach();
     }
 }
 
@@ -425,7 +455,7 @@ impl Shell {
         match which {
             "repo-file" => {
                 if let Ok(rel) = std::env::var("ACTA_DEV_REPO_FILE") {
-                    self.open_named_path(&rel, window, cx);
+                    self.open_named_path(&rel, None, window, cx);
                 }
                 // `ACTA_DEV_REPO_ACTUAL=1`: an image at actual size, once
                 // it is read.

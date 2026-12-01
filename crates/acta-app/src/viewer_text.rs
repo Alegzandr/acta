@@ -1,15 +1,14 @@
 //! A text file in the viewer, however large (components-repo.md 5.R.4,
-//! Large files): its line index built in the background, its lines read
-//! a block at a time as they are drawn, and highlighted from parser
-//! checkpoints kept every [`BLOCK`] lines. Nothing here runs on the UI
-//! thread but the lookups of what is ready.
+//! Large files): its line index built in the background by the core's
+//! indexer, its lines read a block at a time as they are drawn, and
+//! highlighted from parser checkpoints kept every [`BLOCK`] lines. The UI
+//! thread only reads atomics and the blocks that are ready.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock, Weak};
 
 use acta_core::repo::text::{self as core_text, CHUNK, LineIndex};
@@ -23,8 +22,9 @@ pub const BLOCK: usize = 1000;
 pub const HIGHLIGHT_MAX: u64 = 50 * 1024 * 1024;
 /// A line longer than this is drawn plain (and skipped by the parser).
 pub const HIGHLIGHT_LINE: usize = 8 * 1024;
-/// Blocks of text kept in memory per file.
+/// Blocks of text kept in memory per file, and the bytes they may take.
 const BLOCKS_KEPT: usize = 32;
+const BLOCK_BYTES: usize = 128 * 1024 * 1024;
 
 /// One line as drawn: tabs expanded, cut at [`core_text::LINE_CUT`].
 pub struct ShownLine {
@@ -39,6 +39,7 @@ struct Block {
     /// read; else it is read again once the index has more.
     complete: bool,
     known_at_read: usize,
+    bytes: usize,
     used: u64,
 }
 
@@ -57,11 +58,16 @@ struct State {
 /// One open text file.
 pub struct Doc {
     path: PathBuf,
-    bom: bool,
-    size: u64,
     lang: Option<String>,
     index: RwLock<LineIndex>,
     state: Mutex<State>,
+    /// What the UI thread reads: lines known, index done, the size, the
+    /// widest line in bytes.
+    lines: AtomicUsize,
+    done: AtomicBool,
+    size: AtomicU64,
+    widest: AtomicU64,
+    indexing: AtomicBool,
     /// Bumped whenever something new can be drawn.
     generation: AtomicU64,
     closed: AtomicBool,
@@ -71,35 +77,62 @@ impl Doc {
     /// Opens `path` (`size` bytes, a BOM or not) and starts indexing it.
     /// `lang` highlights it unless the file is over [`HIGHLIGHT_MAX`].
     pub fn open(path: PathBuf, size: u64, bom: bool, lang: Option<String>) -> Arc<Doc> {
+        let index = LineIndex::new(size, bom);
         let doc = Arc::new(Doc {
             path,
-            bom,
-            size,
             lang: lang.filter(|_| size <= HIGHLIGHT_MAX),
-            index: RwLock::new(LineIndex::new(size, bom)),
+            done: AtomicBool::new(index.done()),
+            index: RwLock::new(index),
             state: Mutex::new(State::default()),
+            lines: AtomicUsize::new(0),
+            size: AtomicU64::new(size),
+            widest: AtomicU64::new(0),
+            indexing: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             closed: AtomicBool::new(false),
         });
-        let weak = Arc::downgrade(&doc);
-        let _ = std::thread::Builder::new()
-            .name("acta-viewer-index".into())
-            .spawn(move || index(weak));
+        doc.publish(&doc.read_index());
+        start_indexer(&doc);
         doc
     }
 
-    pub fn size(&self) -> u64 {
-        self.size
+    fn read_index(&self) -> std::sync::RwLockReadGuard<'_, LineIndex> {
+        self.index.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Lines known so far, whether the index is done, the widest line.
-    pub fn progress(&self) -> (usize, bool, usize) {
-        let index = self.index.read().unwrap_or_else(|e| e.into_inner());
-        (index.lines(), index.done(), index.widest().0)
+    fn publish(&self, index: &LineIndex) {
+        self.lines.store(index.lines(), Ordering::Relaxed);
+        self.widest.store(index.widest(), Ordering::Relaxed);
+        self.done.store(index.done(), Ordering::Relaxed);
+        self.size.store(index.size(), Ordering::Relaxed);
+        self.bump();
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size.load(Ordering::Relaxed)
+    }
+
+    /// Lines known so far, whether the index is done, and the widest line
+    /// in bytes. No lock: the UI thread calls it every frame.
+    pub fn progress(&self) -> (usize, bool, u64) {
+        (
+            self.lines.load(Ordering::Relaxed),
+            self.done.load(Ordering::Relaxed),
+            self.widest.load(Ordering::Relaxed),
+        )
     }
 
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::Relaxed)
+    }
+
+    /// Indexing, or blocks being read: worth polling for.
+    pub fn busy(&self) -> bool {
+        !self.done.load(Ordering::Relaxed) || !self.lock().pending.is_empty()
     }
 
     /// Whether highlighting is on for this file.
@@ -125,49 +158,76 @@ impl Doc {
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// The lines `range` is drawn with, one entry per line: `None` for a
-    /// line not read yet (its block is asked for, with the next one).
-    pub fn lines(
-        self: &Arc<Self>,
-        range: Range<usize>,
-    ) -> Vec<Option<(Arc<Vec<ShownLine>>, usize)>> {
+    /// The file grew to `size` (appended to): the index goes on from where
+    /// it stopped and the open last block is read again. False when it did
+    /// not grow (the caller opens it again).
+    pub fn grow(self: &Arc<Self>, size: u64) -> bool {
+        let lines = {
+            let mut index = self.index.write().unwrap_or_else(|e| e.into_inner());
+            if !index.done() || !index.grow(size) {
+                return false;
+            }
+            self.publish(&index);
+            index.lines()
+        };
+        {
+            let mut state = self.lock();
+            let last = lines.saturating_sub(1) / BLOCK;
+            state.blocks.retain(|k, _| *k < last);
+            state.checkpoints.truncate(last + 1);
+        }
+        start_indexer(self);
+        true
+    }
+
+    /// The lines of `range` that are read, one entry per line (`None`:
+    /// not read yet). Asks for nothing: see [`Doc::want`].
+    pub fn peek(&self, range: Range<usize>) -> Vec<Option<(Arc<Vec<ShownLine>>, usize)>> {
+        let state = self.lock();
+        range
+            .map(|i| {
+                let k = i / BLOCK;
+                state.blocks.get(&k).and_then(|b| {
+                    let at = i - k * BLOCK;
+                    (at < b.lines.len()).then(|| (b.lines.clone(), at))
+                })
+            })
+            .collect()
+    }
+
+    /// The lines on screen: their blocks (and the next one) are read if
+    /// they are not, and work queued for blocks off screen is dropped.
+    pub fn want(self: &Arc<Self>, range: Range<usize>) {
         let known = self.progress().0;
         let first = range.start / BLOCK;
         let last = range.end.saturating_sub(1) / BLOCK;
-        let mut missing = Vec::new();
-        let out = {
+        let missing: Vec<usize> = {
             let mut state = self.lock();
             state.wanted = first.saturating_sub(1)..last + 2;
             state.tick += 1;
             let tick = state.tick;
-            let mut out = Vec::with_capacity(range.len());
-            for i in range {
-                let k = i / BLOCK;
-                let found = state.blocks.get_mut(&k).and_then(|b| {
-                    b.used = tick;
-                    let stale = !b.complete && known > b.known_at_read;
-                    if stale && !missing.contains(&k) {
-                        missing.push(k);
+            let mut missing = Vec::new();
+            for k in first..=last + 1 {
+                if k * BLOCK >= known {
+                    break;
+                }
+                let fresh = match state.blocks.get_mut(&k) {
+                    Some(b) => {
+                        b.used = tick;
+                        b.complete || known <= b.known_at_read
                     }
-                    let at = i - k * BLOCK;
-                    (at < b.lines.len()).then(|| (b.lines.clone(), at))
-                });
-                if found.is_none() && !missing.contains(&k) {
+                    None => false,
+                };
+                if !fresh {
                     missing.push(k);
                 }
-                out.push(found);
-            }
-            // Ahead of the screen: the next block.
-            if !state.blocks.contains_key(&(last + 1)) && (last + 1) * BLOCK < known {
-                missing.push(last + 1);
             }
             missing.retain(|k| state.pending.insert(*k));
-            out
+            missing
         };
         for k in missing {
             queue(Arc::downgrade(self), k);
         }
-        out
     }
 
     /// The whole text when it is at most `max` bytes (copy).
@@ -175,16 +235,17 @@ impl Doc {
         core_text::read_text(&self.path, max).ok().flatten()
     }
 
+    /// Lines `range`, read through the index (on the worker).
+    fn read(&self, range: Range<usize>) -> std::io::Result<Vec<core_text::Line>> {
+        let cursor = self.read_index().cursor(range.start);
+        let mut file = File::open(&self.path)?;
+        core_text::read_lines(&mut file, cursor, range)
+    }
+
     /// Reads and highlights block `k` (on the worker).
     fn load(&self, k: usize) {
-        let spans = {
-            let index = self.index.read().unwrap_or_else(|e| e.into_inner());
-            index.spans(k * BLOCK..(k + 1) * BLOCK)
-        };
         let (known, done, _) = self.progress();
-        let full = spans.len() == BLOCK || done;
-        let mut complete = full;
-        let read = File::open(&self.path).and_then(|mut f| core_text::read_lines(&mut f, &spans));
+        let read = self.read(k * BLOCK..(k + 1) * BLOCK);
         let Ok(lines) = read else {
             let mut state = self.lock();
             state.pending.remove(&k);
@@ -193,6 +254,8 @@ impl Doc {
             self.bump();
             return;
         };
+        let full = lines.len() == BLOCK || done;
+        let mut complete = full;
         let mut shown: Vec<ShownLine> = lines
             .into_iter()
             .map(|l| ShownLine {
@@ -223,6 +286,10 @@ impl Doc {
                 None => {}
             }
         }
+        let bytes = shown
+            .iter()
+            .map(|l| l.text.len() + l.runs.len() * 24 + 64)
+            .sum();
         let mut state = self.lock();
         state.pending.remove(&k);
         state.tick += 1;
@@ -233,15 +300,23 @@ impl Doc {
                 lines: Arc::new(shown),
                 complete,
                 known_at_read: known,
+                bytes,
                 used,
             },
         );
-        while state.blocks.len() > BLOCKS_KEPT {
+        loop {
+            let total: usize = state.blocks.values().map(|b| b.bytes).sum();
+            if state.blocks.len() <= 1
+                || (state.blocks.len() <= BLOCKS_KEPT && total <= BLOCK_BYTES)
+            {
+                break;
+            }
             let Some(oldest) = state
                 .blocks
                 .iter()
+                .filter(|(key, _)| **key != k)
                 .min_by_key(|(_, b)| b.used)
-                .map(|(k, _)| *k)
+                .map(|(key, _)| *key)
             else {
                 break;
             };
@@ -275,17 +350,11 @@ impl Doc {
             if self.closed.load(Ordering::Relaxed) {
                 return None;
             }
-            let spans = {
-                let index = self.index.read().unwrap_or_else(|e| e.into_inner());
-                index.spans(at * BLOCK..(at + 1) * BLOCK)
-            };
-            if spans.len() < BLOCK {
+            let lines = self.read(at * BLOCK..(at + 1) * BLOCK).ok()?;
+            if lines.len() < BLOCK {
                 // Not indexed that far yet.
                 return None;
             }
-            let lines = File::open(&self.path)
-                .and_then(|mut f| core_text::read_lines(&mut f, &spans))
-                .ok()?;
             for line in lines {
                 let text = crate::markdown_view::expand_tabs(&line.text);
                 if text.len() <= HIGHLIGHT_LINE && !line.cut {
@@ -305,57 +374,57 @@ impl Doc {
     }
 }
 
-/// The indexer of one file: a chunk at a time, published as it goes.
-fn index(doc: Weak<Doc>) {
-    let Some((path, size, bom)) = doc.upgrade().map(|d| (d.path.clone(), d.size, d.bom)) else {
-        return;
-    };
-    let Ok(mut file) = File::open(&path) else {
-        if let Some(doc) = doc.upgrade() {
-            doc.lock().failed = true;
-            doc.index
-                .write()
-                .unwrap_or_else(|e| e.into_inner())
-                .finish();
-            doc.bump();
-        }
-        return;
-    };
-    let start = if bom { 3 } else { 0 };
-    if file.seek(SeekFrom::Start(start)).is_err() {
+/// Starts the indexer unless one runs.
+fn start_indexer(doc: &Arc<Doc>) {
+    if doc.done.load(Ordering::Relaxed) || doc.indexing.swap(true, Ordering::AcqRel) {
         return;
     }
+    let weak = Arc::downgrade(doc);
+    if std::thread::Builder::new()
+        .name("acta-viewer-index".into())
+        .spawn(move || index(weak))
+        .is_err()
+    {
+        doc.indexing.store(false, Ordering::Release);
+    }
+}
+
+/// The indexer of one file, with the core's index: a chunk at a time,
+/// read without the lock and fed under it (a few milliseconds), then
+/// published to the atomics the UI reads.
+fn index(doc: Weak<Doc>) {
+    let Some(path) = doc.upgrade().map(|d| d.path.clone()) else {
+        return;
+    };
+    let file = File::open(&path);
     let mut buf = vec![0; CHUNK];
-    let size = size.min(core_text::TEXT_MAX);
-    let mut scanned = start;
     loop {
         let Some(doc) = doc.upgrade() else { return };
+        let stop = |doc: &Doc| doc.indexing.store(false, Ordering::Release);
         if doc.closed.load(Ordering::Relaxed) {
-            return;
+            return stop(&doc);
         }
-        let want = (size - scanned.min(size)).min(CHUNK as u64) as usize;
-        let n = if want == 0 {
-            0
-        } else {
-            file.read(&mut buf[..want]).unwrap_or(0)
+        let read = match &file {
+            Ok(file) => {
+                let mut file: &File = file;
+                let index = doc.read_index();
+                core_text::next_chunk(&mut file, &index, &mut buf)
+            }
+            Err(_) => Err(std::io::Error::other("unreadable")),
         };
-        {
-            let mut index = doc.index.write().unwrap_or_else(|e| e.into_inner());
-            if n == 0 {
+        let mut index = doc.index.write().unwrap_or_else(|e| e.into_inner());
+        match read {
+            Ok(0) => index.finish(),
+            Ok(n) => index.feed(&buf[..n]),
+            Err(_) => {
                 index.finish();
-            } else {
-                index.feed(&buf[..n]);
+                doc.lock().failed = true;
             }
         }
-        scanned += n as u64;
-        doc.bump();
-        if n == 0 || scanned >= size {
-            doc.index
-                .write()
-                .unwrap_or_else(|e| e.into_inner())
-                .finish();
-            doc.bump();
-            return;
+        doc.publish(&index);
+        if index.done() {
+            drop(index);
+            return stop(&doc);
         }
     }
 }
@@ -428,7 +497,8 @@ mod tests {
     fn wait_for(doc: &Arc<Doc>, range: Range<usize>) -> Vec<(Arc<Vec<ShownLine>>, usize)> {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            let lines = doc.lines(range.clone());
+            doc.want(range.clone());
+            let lines = doc.peek(range.clone());
             if lines.iter().all(Option::is_some) {
                 return lines.into_iter().flatten().collect();
             }
@@ -498,6 +568,11 @@ mod tests {
         let runs = |i: usize| lines[i].0[lines[i].1].runs.len();
         assert!(runs(0) > 0 && runs(2) > 0);
         assert_eq!(runs(1), 0, "the long line is plain");
+        assert_eq!(
+            doc.progress().2,
+            long.len() as u64,
+            "the widest line, in bytes"
+        );
         let big = Doc::open(path, HIGHLIGHT_MAX + 1, false, Some("rust".into()));
         assert!(!big.highlighted());
         doc.close();
@@ -518,8 +593,43 @@ mod tests {
         wait_indexed(&doc);
         assert_eq!(doc.progress().0, 3 * BLOCK);
         let last = wait_for(&doc, 3 * BLOCK - 1..3 * BLOCK);
-        let want = crate::markdown_view::expand_tabs(&format!("line {}	Alexandre", 3 * BLOCK - 1));
+        let want = crate::markdown_view::expand_tabs(&format!("line {}\tAlexandre", 3 * BLOCK - 1));
         assert_eq!(last[0].0[last[0].1].text, want);
+        doc.close();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A log that is appended to keeps its document: the index goes on
+    /// and the last block is read again with the new lines.
+    #[test]
+    fn an_appended_file_keeps_its_doc() {
+        let (dir, path) = write("app.log", "one\ntwo, Alexandre\n");
+        let doc = Doc::open(path.clone(), 19, false, None);
+        wait_indexed(&doc);
+        let lines = wait_for(&doc, 0..2);
+        assert_eq!(lines[1].0[lines[1].1].text, "two, Alexandre");
+        std::fs::write(&path, "one\ntwo, Alexandre\nthree\n").unwrap();
+        assert!(doc.grow(25));
+        wait_indexed(&doc);
+        assert_eq!(doc.progress().0, 3);
+        let lines = wait_for(&doc, 0..3);
+        assert_eq!(lines[2].0[lines[2].1].text, "three");
+        assert!(!doc.grow(10), "a file that shrank is opened again");
+        doc.close();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Peeking asks for nothing: no block is read for a row that is only
+    /// measured.
+    #[test]
+    fn peeking_reads_nothing() {
+        let (dir, path) = write("peek.txt", "a\nb\n");
+        let doc = Doc::open(path, 4, false, None);
+        wait_indexed(&doc);
+        assert!(doc.peek(0..2).iter().all(Option::is_none));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(doc.peek(0..2).iter().all(Option::is_none));
+        assert!(!doc.busy());
         doc.close();
         std::fs::remove_dir_all(&dir).unwrap();
     }

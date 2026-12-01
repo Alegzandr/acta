@@ -77,7 +77,13 @@ pub struct FilesView {
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     chooser: Option<Point<Pixels>>,
+    /// The row menu: its row, where, whether a folder, and whether the
+    /// file is a program (read off the UI thread; disabled until known).
     menu: Option<(String, Point<Pixels>)>,
+    menu_dir: bool,
+    menu_program: Option<bool>,
+    /// The folder shown, counted: a read for an earlier one is dropped.
+    epoch: u64,
     drawn_at: Option<Instant>,
     marks_at: Option<Instant>,
     _ticker: Task<()>,
@@ -133,6 +139,9 @@ impl FilesView {
             focus: cx.focus_handle(),
             chooser: None,
             menu: None,
+            menu_dir: false,
+            menu_program: None,
+            epoch: 0,
             drawn_at: None,
             marks_at: None,
             _ticker: ticker,
@@ -225,10 +234,27 @@ impl FilesView {
         self.rows.clear();
         self.search = None;
         self.results.clear();
-        self.repo = self.root.as_deref().is_some_and(|r| Repo::open(r).is_ok());
-        if self.root.is_some() {
+        self.epoch += 1;
+        self.repo = false;
+        if let Some(root) = self.root.clone() {
             self.load(String::new(), cx);
-            self.read_marks(cx);
+            // Whether it is a repository, off the UI thread; the marks
+            // follow.
+            let epoch = self.epoch;
+            let task = cx
+                .background_executor()
+                .spawn(async move { Repo::open(&root).is_ok() });
+            cx.spawn(async move |this, cx| {
+                let repo = task.await;
+                let _ = this.update(cx, |view, cx| {
+                    if view.epoch == epoch && repo {
+                        view.repo = true;
+                        view.read_marks(cx);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
     }
 
@@ -248,9 +274,13 @@ impl FilesView {
             let rel = rel.clone();
             async move { read_dir(&root, &rel, show_ignored) }
         });
+        let epoch = self.epoch;
         cx.spawn(async move |this, cx| {
             let dir = task.await;
             let _ = this.update(cx, |view, cx| {
+                if view.epoch != epoch {
+                    return;
+                }
                 view.dirs.insert(rel, dir);
                 view.relayout();
                 cx.notify();
@@ -276,9 +306,13 @@ impl FilesView {
                 })
                 .collect::<Vec<_>>()
         });
+        let epoch = self.epoch;
         cx.spawn(async move |this, cx| {
             let read = task.await;
             let _ = this.update(cx, |view, cx| {
+                if view.epoch != epoch {
+                    return;
+                }
                 let mut changed = false;
                 for (rel, dir) in read {
                     if view.dirs.get(&rel) != Some(&dir) {
@@ -311,10 +345,12 @@ impl FilesView {
             let status = repo.status().ok()?;
             Some(status.marks_under(repo.prefix()))
         });
+        let epoch = self.epoch;
         cx.spawn(async move |this, cx| {
             let marks = task.await;
             let _ = this.update(cx, |view, cx| {
-                if let Some(marks) = marks
+                if view.epoch == epoch
+                    && let Some(marks) = marks
                     && marks != view.marks
                 {
                     view.marks = marks;
@@ -728,8 +764,7 @@ impl FilesView {
                 MouseButton::Right,
                 cx.listener(move |view, event: &MouseDownEvent, _, cx| {
                     view.cursor = Some(menu_rel.clone());
-                    view.menu = Some((menu_rel.clone(), event.position));
-                    cx.notify();
+                    view.open_menu(menu_rel.clone(), kind.is_dir(), event.position, cx);
                 }),
             )
             .into_any_element()
@@ -796,14 +831,39 @@ impl FilesView {
             .into_any_element()
     }
 
+    /// The row menu of `rel`; whether the file is a program is read off
+    /// the UI thread ("Open in default app" waits for it, disabled).
+    fn open_menu(&mut self, rel: String, dir: bool, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.menu = Some((rel.clone(), at));
+        self.menu_dir = dir;
+        self.menu_program = None;
+        if let Some(f) = self.folder() {
+            let path = f.path.join(&rel);
+            let task = cx
+                .background_executor()
+                .spawn(async move { acta_core::repo::fs::is_program(&path) });
+            cx.spawn(async move |this, cx| {
+                let program = task.await;
+                let _ = this.update(cx, |view, cx| {
+                    if view.menu.as_ref().is_some_and(|(r, _)| *r == rel) {
+                        view.menu_program = Some(program);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     fn menu_element(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (rel, at) = self.menu.clone()?;
         let f = self.folder()?.clone();
         let locale = settings::locale(cx);
         let path = f.path.join(&rel);
-        let is_dir = path.is_dir();
+        let is_dir = self.menu_dir;
         let mark = self.marks.get(&rel).copied();
-        let program = acta_core::repo::fs::is_program(&path);
+        let program = self.menu_program.unwrap_or(true);
         let item = |id: &'static str, key: Key| menu_item(id, text(locale, key), t);
         let mut panel = crate::menu::panel("files-row-menu", t).on_mouse_down_out(cx.listener(
             |view, _, _, cx| {

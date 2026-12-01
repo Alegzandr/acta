@@ -244,12 +244,17 @@ impl CommitsView {
         let Some(root) = self.root.clone() else {
             return;
         };
-        let task = cx
-            .background_executor()
-            .spawn(async move { Repo::open(&root) });
+        let task = cx.background_executor().spawn({
+            let root = root.clone();
+            async move { Repo::open(&root) }
+        });
         cx.spawn(async move |this, cx| {
             let repo = task.await;
             let _ = this.update(cx, |view, cx| {
+                // Another folder was chosen meanwhile: this one is dropped.
+                if view.root.as_ref() != Some(&root) {
+                    return;
+                }
                 match repo {
                     Ok(repo) => {
                         // A subfolder of its repository: its own history
@@ -553,12 +558,16 @@ impl CommitsView {
             }
             Some(Pick::Uncommitted) if matches!(self.changes, Load::Loading) => {
                 self.changes = Load::Failed(String::new());
+                let root = self.root.clone();
                 let task = cx
                     .background_executor()
                     .spawn(async move { repo.uncommitted_files() });
                 cx.spawn(async move |this, cx| {
                     let files = task.await;
                     let _ = this.update(cx, |view, cx| {
+                        if view.root != root {
+                            return;
+                        }
                         view.changes = match files {
                             Ok(f) => Load::Ready(f),
                             Err(e) => Load::Failed(e.to_string()),

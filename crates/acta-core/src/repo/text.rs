@@ -1,9 +1,9 @@
 //! Large text for the file viewer (components-repo.md 5.R.4, Large
-//! files): a line index built in chunks, and ranged reads of lines. A file
-//! is never held whole: the viewer asks for the lines it draws.
+//! files): a sparse line index built in chunks, and ranged reads of lines.
+//! A file is never held whole: the viewer asks for the lines it draws.
 
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
@@ -15,20 +15,41 @@ pub const CHUNK: usize = 4 * 1024 * 1024;
 /// A line is cut for display past this many characters ("Line cut").
 pub const LINE_CUT: usize = 10_000;
 /// The bytes read of a line at most: enough for [`LINE_CUT`] characters.
-const CUT_BYTES: u64 = (LINE_CUT * 4) as u64;
-/// One read covers a range of lines up to this size; above, line by line.
-const SPAN_BYTES: u64 = 8 * 1024 * 1024;
+const CUT_BYTES: usize = LINE_CUT * 4;
+/// The index keeps the start of one line in this many; a read scans from
+/// the nearest kept start. A 2 GB file of empty lines keeps 64 MB.
+pub const MARK_EVERY: usize = 128;
+/// The kept starts live in segments of this many, allocated whole, so
+/// feeding the index never moves a large buffer.
+const SEGMENT: usize = 1 << 16;
 
-/// Where each line starts, as far as the file has been scanned. Offsets
-/// fit 32 bits since a text is at most [`TEXT_MAX`].
+/// Where lines start, as far as the file has been scanned: one start in
+/// [`MARK_EVERY`]. Offsets fit 32 bits since a text is at most
+/// [`TEXT_MAX`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LineIndex {
-    starts: Vec<u32>,
+    marks: Vec<Vec<u32>>,
+    /// Starts seen, line 0 included.
+    starts: usize,
+    /// The start of the last line seen.
+    last_start: u64,
     scanned: u64,
     size: u64,
     done: bool,
-    /// The longest line seen: (index, bytes).
-    widest: (usize, u64),
+    /// The longest line closed, in bytes, its newline excluded.
+    widest: u64,
+}
+
+/// Where a read of lines begins: a kept start at or before the first line
+/// wanted, and how far the index knows the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    offset: u64,
+    line: usize,
+    /// Lines known ([`LineIndex::lines`]).
+    lines: usize,
+    /// The end of what may be read.
+    end: u64,
 }
 
 impl LineIndex {
@@ -37,34 +58,46 @@ impl LineIndex {
     pub fn new(size: u64, bom: bool) -> Self {
         let first = if bom { 3 } else { 0 };
         let size = size.min(TEXT_MAX);
-        Self {
-            starts: vec![first],
-            scanned: u64::from(first),
+        let mut index = Self {
+            marks: Vec::new(),
+            starts: 0,
+            last_start: first,
+            scanned: first,
             size,
-            done: size <= u64::from(first),
-            widest: (0, 0),
+            done: size <= first,
+            widest: 0,
+        };
+        index.start_line(first);
+        index
+    }
+
+    fn start_line(&mut self, at: u64) {
+        if self.starts.is_multiple_of(MARK_EVERY) {
+            if self.marks.last().is_none_or(|s| s.len() == SEGMENT) {
+                self.marks.push(Vec::with_capacity(SEGMENT));
+            }
+            if let Some(segment) = self.marks.last_mut() {
+                segment.push(at as u32);
+            }
         }
+        self.starts += 1;
+        self.last_start = at;
     }
 
     /// The next bytes of the file, in order from where the scan is.
     pub fn feed(&mut self, chunk: &[u8]) {
+        let chunk = &chunk[..chunk
+            .len()
+            .min((self.size - self.scanned.min(self.size)) as usize)];
         let base = self.scanned;
         for at in memchr::memchr_iter(b'\n', chunk) {
-            let next = base + at as u64 + 1;
-            self.close_line(next);
-            self.starts.push(next as u32);
+            let newline = base + at as u64;
+            self.widest = self.widest.max(newline - self.last_start);
+            self.start_line(newline + 1);
         }
         self.scanned += chunk.len() as u64;
         if self.scanned >= self.size {
             self.finish();
-        }
-    }
-
-    fn close_line(&mut self, next: u64) {
-        let i = self.starts.len() - 1;
-        let len = next - 1 - u64::from(self.starts[i]);
-        if len > self.widest.1 {
-            self.widest = (i, len);
         }
     }
 
@@ -73,8 +106,20 @@ impl LineIndex {
         if !self.done {
             self.done = true;
             self.size = self.scanned;
-            self.close_line(self.size + 1);
+            self.widest = self.widest.max(self.size - self.last_start.min(self.size));
         }
+    }
+
+    /// The file grew to `size` (appended to): the scan goes on from where
+    /// it stopped. False when it did not grow.
+    pub fn grow(&mut self, size: u64) -> bool {
+        let size = size.min(TEXT_MAX);
+        if size <= self.size {
+            return false;
+        }
+        self.size = size;
+        self.done = false;
+        true
     }
 
     pub fn done(&self) -> bool {
@@ -94,37 +139,56 @@ impl LineIndex {
     /// once the scan is done (a final newline ends the last line, as
     /// `str::lines` counts).
     pub fn lines(&self) -> usize {
-        let n = self.starts.len();
-        if !self.done {
-            return n - 1;
+        if self.done && self.last_start < self.size {
+            self.starts
+        } else {
+            self.starts - 1
         }
-        let last = u64::from(self.starts[n - 1]);
-        if last >= self.size { n - 1 } else { n }
     }
 
-    /// The longest line so far (to size the horizontal scroll).
-    pub fn widest(&self) -> (usize, u64) {
+    /// The longest line so far, in bytes (to size the horizontal scroll).
+    pub fn widest(&self) -> u64 {
         self.widest
     }
 
-    /// The bytes of line `i`, its newline excluded (a `\r` before it is
-    /// dropped when read).
-    pub fn span(&self, i: usize) -> Option<Range<u64>> {
-        if i >= self.lines() {
-            return None;
-        }
-        let start = u64::from(self.starts[i]);
-        let end = match self.starts.get(i + 1) {
-            Some(next) => u64::from(*next) - 1,
-            None => self.size,
-        };
-        Some(start..end.max(start))
+    /// The bytes the index holds.
+    pub fn memory(&self) -> usize {
+        self.marks.len() * SEGMENT * 4
     }
 
-    /// [`LineIndex::span`] of each line in `range` that is known.
-    pub fn spans(&self, range: Range<usize>) -> Vec<Range<u64>> {
-        range.map_while(|i| self.span(i)).collect()
+    /// Where to read from to reach line `line`.
+    pub fn cursor(&self, line: usize) -> Cursor {
+        let k = (line / MARK_EVERY).min((self.starts - 1) / MARK_EVERY);
+        Cursor {
+            offset: u64::from(self.marks[k / SEGMENT][k % SEGMENT]),
+            line: k * MARK_EVERY,
+            lines: self.lines(),
+            end: self.scanned.min(self.size),
+        }
     }
+}
+
+/// The next bytes for `index` from `file`, at most [`CHUNK`] and never
+/// past its size: 0 at the end.
+pub fn next_chunk<F: Read + Seek>(
+    file: &mut F,
+    index: &LineIndex,
+    buf: &mut [u8],
+) -> io::Result<usize> {
+    let want = (index.size().saturating_sub(index.scanned()) as usize).min(buf.len());
+    if want == 0 {
+        return Ok(0);
+    }
+    file.seek(SeekFrom::Start(index.scanned()))?;
+    let mut n = 0;
+    while n < want {
+        let read = file.read(&mut buf[n..want])?;
+        if read == 0 {
+            break;
+        }
+        n += read;
+    }
+    Ok(n)
 }
 
 /// Builds the index of `file` chunk by chunk, calling `step` after each
@@ -136,17 +200,11 @@ pub fn index_file(
     mut step: impl FnMut(&LineIndex) -> bool,
 ) -> io::Result<LineIndex> {
     let mut index = LineIndex::new(size, bom);
-    file.seek(SeekFrom::Start(index.scanned))?;
     let mut buf = vec![0; CHUNK];
-    while !index.done {
-        // Never past the size at open: a file that grows meanwhile is
-        // read again by the viewer's change check.
-        let want = (index.size - index.scanned).min(CHUNK as u64) as usize;
-        let n = file.read(&mut buf[..want])?;
-        if n == 0 {
-            index.finish();
-        } else {
-            index.feed(&buf[..n]);
+    while !index.done() {
+        match next_chunk(&mut file, &index, &mut buf)? {
+            0 => index.finish(),
+            n => index.feed(&buf[..n]),
         }
         if !step(&index) {
             break;
@@ -188,32 +246,51 @@ pub fn read_range(file: &mut File, range: Range<u64>) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-/// The lines at `spans` (from [`LineIndex::spans`], consecutive): one
-/// read when they are small together, else line by line with each cut at
-/// what [`LINE_CUT`] needs.
-pub fn read_lines(file: &mut File, spans: &[Range<u64>]) -> io::Result<Vec<Line>> {
-    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+/// The known lines of `range`, read from `at` (from
+/// [`LineIndex::cursor`] of `range.start`): the lines before it are
+/// skipped, each line kept up to what [`LINE_CUT`] needs.
+pub fn read_lines(file: &mut File, at: Cursor, range: Range<usize>) -> io::Result<Vec<Line>> {
+    let last = range.end.min(at.lines);
+    if range.start >= last || at.line > range.start {
         return Ok(Vec::new());
-    };
-    if last.end - first.start <= SPAN_BYTES {
-        let bytes = read_range(file, first.start..last.end)?;
-        return Ok(spans
-            .iter()
-            .map(|s| {
-                let a = ((s.start - first.start) as usize).min(bytes.len());
-                let b = ((s.end - first.start) as usize).min(bytes.len());
-                Line::from_bytes(&bytes[a..b], true)
-            })
-            .collect());
     }
-    spans
-        .iter()
-        .map(|s| {
-            let end = s.end.min(s.start + CUT_BYTES);
-            let bytes = read_range(file, s.start..end)?;
-            Ok(Line::from_bytes(&bytes, end == s.end))
-        })
-        .collect()
+    file.seek(SeekFrom::Start(at.offset))?;
+    let mut reader = BufReader::with_capacity(64 * 1024, file.take(at.end - at.offset));
+    let mut line = at.line;
+    let mut out = Vec::with_capacity(last - range.start);
+    let mut current: Vec<u8> = Vec::new();
+    let mut over = false;
+    while line < last {
+        let buf = reader.fill_buf()?;
+        if buf.is_empty() {
+            // The end of the file ends the last line.
+            if line >= range.start {
+                out.push(Line::from_bytes(&current, !over));
+            }
+            break;
+        }
+        let newline = memchr::memchr(b'\n', buf);
+        let part = &buf[..newline.unwrap_or(buf.len())];
+        if line >= range.start {
+            let room = CUT_BYTES - current.len().min(CUT_BYTES);
+            if part.len() > room {
+                current.extend_from_slice(&part[..room]);
+                over = true;
+            } else {
+                current.extend_from_slice(part);
+            }
+        }
+        let used = newline.map_or(buf.len(), |i| i + 1);
+        reader.consume(used);
+        if newline.is_some() {
+            if line >= range.start {
+                out.push(Line::from_bytes(&std::mem::take(&mut current), !over));
+                over = false;
+            }
+            line += 1;
+        }
+    }
+    Ok(out)
 }
 
 /// The start of a text file: whether it has a BOM, and whether its first
@@ -262,13 +339,22 @@ mod tests {
         index
     }
 
-    fn texts(path: &Path, index: &LineIndex) -> Vec<String> {
+    fn read(path: &Path, index: &LineIndex, range: Range<usize>) -> Vec<Line> {
         let mut f = File::open(path).unwrap();
-        read_lines(&mut f, &index.spans(0..index.lines()))
-            .unwrap()
+        read_lines(&mut f, index.cursor(range.start), range).unwrap()
+    }
+
+    fn texts(path: &Path, index: &LineIndex, range: Range<usize>) -> Vec<String> {
+        read(path, index, range)
             .into_iter()
             .map(|l| l.text)
             .collect()
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("acta-text-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
@@ -288,6 +374,7 @@ mod tests {
                 assert_eq!(index.lines(), text.lines().count(), "{text:?} by {chunk}");
             }
         }
+        assert_eq!(index_of(b"\xEF\xBB\xBF", 1).lines(), 0, "a BOM alone");
     }
 
     #[test]
@@ -301,15 +388,12 @@ mod tests {
         index.feed(b"e");
         assert!(index.done());
         assert_eq!(index.lines(), 3);
-        assert_eq!(index.span(2), Some(8..12));
-        assert_eq!(index.span(3), None);
-        assert_eq!(index.widest(), (2, 4));
+        assert_eq!(index.widest(), 4);
     }
 
     #[test]
     fn ranged_reads_give_the_lines_without_their_endings() {
-        let dir = std::env::temp_dir().join(format!("acta-text-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = scratch("ranged");
         let path = dir.join("log.txt");
         let text = "\u{feff}first\r\nsecond\n\nfourth, Alexandre\nlast";
         std::fs::write(&path, text).unwrap();
@@ -318,42 +402,95 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            texts(&path, &index),
+            texts(&path, &index, 0..index.lines()),
             ["first", "second", "", "fourth, Alexandre", "last"]
         );
+        assert_eq!(texts(&path, &index, 1..3), ["second", ""]);
+        assert_eq!(texts(&path, &index, 4..9), ["last"], "only the known lines");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Lines between two kept starts are found by scanning from the one
+    /// before, in any chunking, and the index stays small.
+    #[test]
+    fn a_sparse_index_finds_every_line() {
+        let dir = scratch("sparse");
+        let path = dir.join("many.txt");
+        let n = 3 * MARK_EVERY + 17;
+        let text: String = (0..n)
+            .map(|i| format!("line {i} for Alexandre\n"))
+            .collect();
+        std::fs::write(&path, &text).unwrap();
+        for chunk in [7, 4096] {
+            let index = index_of(text.as_bytes(), chunk);
+            assert_eq!(index.lines(), n);
+            for i in [0, 1, MARK_EVERY - 1, MARK_EVERY, 2 * MARK_EVERY + 5, n - 1] {
+                assert_eq!(
+                    texts(&path, &index, i..i + 1),
+                    [format!("line {i} for Alexandre")]
+                );
+            }
+            let across = texts(&path, &index, MARK_EVERY - 2..MARK_EVERY + 2);
+            assert_eq!(across.len(), 4);
+            assert_eq!(across[3], format!("line {} for Alexandre", MARK_EVERY + 1));
+            assert_eq!(index.memory(), SEGMENT * 4, "one segment of starts");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A 2 GB file of empty lines keeps at most 64 MB of starts.
+    #[test]
+    fn the_index_is_bounded() {
+        let worst = (TEXT_MAX as usize / MARK_EVERY).div_ceil(SEGMENT) * SEGMENT * 4;
+        assert!(worst <= 64 * 1024 * 1024 + SEGMENT * 4, "{worst}");
+    }
+
+    #[test]
+    fn an_appended_file_is_indexed_on_from_where_it_stopped() {
+        let dir = scratch("grow");
+        let path = dir.join("app.log");
+        std::fs::write(&path, "one\ntwo").unwrap();
+        let mut index = index_file(File::open(&path).unwrap(), 7, false, |_| true).unwrap();
+        assert_eq!(index.lines(), 2);
+        std::fs::write(&path, "one\ntwo, Alexandre\nthree\n").unwrap();
+        assert!(index.grow(25));
+        assert!(!index.grow(25));
+        assert_eq!(index.lines(), 1, "the last line is open again");
         let mut f = File::open(&path).unwrap();
-        let middle = read_lines(&mut f, &index.spans(1..3)).unwrap();
-        assert_eq!(middle[0].text, "second");
-        assert_eq!(middle[1].text, "");
-        assert_eq!(index.spans(4..9).len(), 1, "only the known lines");
+        let mut buf = vec![0; 16];
+        while !index.done() {
+            match next_chunk(&mut f, &index, &mut buf).unwrap() {
+                0 => index.finish(),
+                n => index.feed(&buf[..n]),
+            }
+        }
+        assert_eq!(
+            texts(&path, &index, 0..index.lines()),
+            ["one", "two, Alexandre", "three"]
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_very_long_line_is_cut_and_read_in_part() {
-        let dir = std::env::temp_dir().join(format!("acta-text-cut-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = scratch("cut");
         let path = dir.join("wide.txt");
         let long = "é".repeat(LINE_CUT + 50);
         let mut text = String::new();
-        // Enough lines for line-by-line reads (over SPAN_BYTES together).
-        for _ in 0..450 {
+        for _ in 0..3 {
             text.push_str(&long);
             text.push('\n');
         }
         text.push_str("short");
         std::fs::write(&path, &text).unwrap();
         let index = index_of(text.as_bytes(), CHUNK);
-        assert_eq!(index.widest().1, long.len() as u64);
-        let mut f = File::open(&path).unwrap();
-        let all = read_lines(&mut f, &index.spans(0..index.lines())).unwrap();
-        assert_eq!(all.len(), 451);
+        assert_eq!(index.widest(), long.len() as u64);
+        let all = read(&path, &index, 0..index.lines());
+        assert_eq!(all.len(), 4);
         assert!(all[0].cut);
         assert_eq!(all[0].text.chars().count(), LINE_CUT);
-        assert!(!all[450].cut);
-        assert_eq!(all[450].text, "short");
-        let few = read_lines(&mut f, &index.spans(0..2)).unwrap();
-        assert!(few[1].cut, "cut in a single read too");
+        assert!(!all[3].cut);
+        assert_eq!(all[3].text, "short");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

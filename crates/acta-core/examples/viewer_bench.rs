@@ -84,36 +84,44 @@ fn bench_text(path: &Path) {
     let n = file.read(&mut head).unwrap();
     let (bom, is_text) = text::sniff_text(&head[..n]);
     assert!(is_text);
-    // The first screen: one chunk indexed, 60 lines read.
+    // The first screen: the core's indexer, one chunk, then 60 lines read.
     let mut index = LineIndex::new(size, bom);
-    let mut file = File::open(path).unwrap();
     let mut buf = vec![0; CHUNK];
-    let n = file.read(&mut buf).unwrap();
+    let n = text::next_chunk(&mut file, &index, &mut buf).unwrap();
     index.feed(&buf[..n]);
-    let first = text::read_lines(&mut File::open(path).unwrap(), &index.spans(0..60)).unwrap();
+    let first = text::read_lines(&mut File::open(path).unwrap(), index.cursor(0), 0..60).unwrap();
     println!("first screen: {} ({} lines)", ms(start), first.len());
     while !index.done() {
-        let n = file.read(&mut buf).unwrap();
-        if n == 0 {
-            index.finish();
-        } else {
-            index.feed(&buf[..n]);
+        match text::next_chunk(&mut file, &index, &mut buf).unwrap() {
+            0 => index.finish(),
+            n => index.feed(&buf[..n]),
         }
     }
     println!(
-        "index done: {} ({} lines, {} bytes)",
+        "index done: {} ({} lines, {} bytes, index {} KB)",
         ms(start),
         index.lines(),
-        size
+        size,
+        index.memory() / 1024
     );
     let at = Instant::now();
     let last = index.lines();
     let end = text::read_lines(
         &mut File::open(path).unwrap(),
-        &index.spans(last - 60..last),
+        index.cursor(last - 60),
+        last - 60..last,
     )
     .unwrap();
     println!("last screen: {} ({} lines)", ms(at), end.len());
+    let at = Instant::now();
+    let middle = last / 2 + 77;
+    let mid = text::read_lines(
+        &mut File::open(path).unwrap(),
+        index.cursor(middle),
+        middle..middle + 60,
+    )
+    .unwrap();
+    println!("a screen in the middle: {} ({} lines)", ms(at), mid.len());
 }
 
 fn bench_png(path: &Path) {

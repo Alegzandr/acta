@@ -218,22 +218,51 @@ pub fn relative_to(folder: &Path, path: &Path) -> Option<String> {
 /// A path named in a timeline entry (`src/main.rs`, `./docs/plan.md`,
 /// `docs/plan.md#L10`) as a path relative to the folder: `None` for an
 /// absolute path outside it, a URL or a parent escape.
-pub fn named_path(folder: &Path, dest: &str) -> Option<String> {
+pub fn named_path(folder: &Path, base: &str, dest: &str) -> Option<String> {
     let dest = dest.trim();
     let dest = dest.split(['#', '?']).next().unwrap_or(dest);
-    let dest = dest.strip_prefix("./").unwrap_or(dest);
     if dest.is_empty() || dest.contains("://") {
         return None;
     }
     let path = Path::new(dest);
-    if path.is_absolute() {
-        return relative_to(folder, path);
+    let mut parts: Vec<&str> = Vec::new();
+    let named: Vec<String> = if path.is_absolute() {
+        // Only the folder's own files, by their path inside it.
+        let rel = path.strip_prefix(folder).ok()?;
+        rel.components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect()
+    } else {
+        // Relative to the text's own place in the folder.
+        parts.extend(base.split('/').filter(|p| !p.is_empty()));
+        dest.split(['/', '\\']).map(str::to_owned).collect()
+    };
+    let mut out: Vec<String> = parts.into_iter().map(str::to_owned).collect();
+    for part in named {
+        match part.as_str() {
+            "" | "." => {}
+            // `..` may climb back up, never out of the folder.
+            ".." => {
+                out.pop()?;
+            }
+            // A drive, a stream (`a.txt:secret`) or a device: never.
+            p if p.contains(':') => return None,
+            p => out.push(p.to_owned()),
+        }
     }
-    let parts: Vec<&str> = dest.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
-    if parts.iter().any(|p| *p == ".." || *p == ".") || parts.is_empty() {
-        return None;
-    }
-    Some(parts.join("/"))
+    (!out.is_empty()).then(|| out.join("/"))
+}
+
+/// Whether `rel` names an existing file of `folder` once every link is
+/// resolved (blocking: off the UI thread).
+pub fn file_inside(folder: &Path, rel: &str) -> bool {
+    let (Ok(folder), Ok(file)) = (
+        std::fs::canonicalize(folder),
+        std::fs::canonicalize(folder.join(rel)),
+    ) else {
+        return false;
+    };
+    file.starts_with(&folder) && file.is_file()
 }
 
 /// VS Code on this computer, looked for once per session (PLAN, Open a
@@ -405,26 +434,64 @@ mod tests {
         } else {
             "/w/acta"
         });
-        assert_eq!(
-            named_path(folder, "docs/plan.md").as_deref(),
-            Some("docs/plan.md")
-        );
-        assert_eq!(
-            named_path(folder, "./src/main.rs#L10").as_deref(),
-            Some("src/main.rs")
-        );
-        assert_eq!(named_path(folder, "../other/x.md"), None);
-        assert_eq!(named_path(folder, "https://example.com/a"), None);
+        let named = |dest: &str| named_path(folder, "", dest);
+        assert_eq!(named("docs/plan.md").as_deref(), Some("docs/plan.md"));
+        assert_eq!(named("./src/main.rs#L10").as_deref(), Some("src/main.rs"));
+        assert_eq!(named("../other/x.md"), None);
+        assert_eq!(named("https://example.com/a"), None);
+        assert_eq!(named("src/a.txt:secret"), None, "an alternate stream");
+        assert_eq!(named("C:x.md"), None, "a drive-relative path");
+        assert_eq!(named("."), None);
         let inside = folder.join("src").join("lib.rs");
         assert_eq!(
-            named_path(folder, &inside.to_string_lossy()).as_deref(),
+            named(&inside.to_string_lossy()).as_deref(),
             Some("src/lib.rs")
+        );
+        let climbing = folder.join("src").join("..").join("..").join("secret.md");
+        assert_eq!(
+            named(&climbing.to_string_lossy()),
+            None,
+            "`..` out of an absolute path"
+        );
+        let back_in = folder.join("src").join("..").join("README.md");
+        assert_eq!(
+            named(&back_in.to_string_lossy()).as_deref(),
+            Some("README.md")
         );
         let outside = if cfg!(windows) {
             "C:\\elsewhere\\x.md"
         } else {
             "/elsewhere/x.md"
         };
-        assert_eq!(named_path(folder, outside), None);
+        assert_eq!(named(outside), None);
+    }
+
+    /// A Markdown file's links are read from its own directory; `..` may
+    /// go up while it stays inside the folder.
+    #[test]
+    fn relative_links_start_from_the_text_s_directory() {
+        let folder = Path::new("/w/acta");
+        let at = |dest: &str| named_path(folder, "docs/design", dest);
+        assert_eq!(at("color.md").as_deref(), Some("docs/design/color.md"));
+        assert_eq!(
+            at("../plan-history.md").as_deref(),
+            Some("docs/plan-history.md")
+        );
+        assert_eq!(at("../../PLAN.md").as_deref(), Some("PLAN.md"));
+        assert_eq!(at("../../../outside.md"), None);
+    }
+
+    #[test]
+    fn only_files_inside_the_folder_after_links_count() {
+        let dir = std::env::temp_dir().join(format!("acta-inside-{}", std::process::id()));
+        let folder = dir.join("acta");
+        std::fs::create_dir_all(folder.join("docs")).unwrap();
+        std::fs::write(folder.join("docs").join("plan.md"), "Alexandre").unwrap();
+        std::fs::write(dir.join("secret.md"), "x").unwrap();
+        assert!(file_inside(&folder, "docs/plan.md"));
+        assert!(!file_inside(&folder, "docs"), "a folder is not a file");
+        assert!(!file_inside(&folder, "missing.md"));
+        assert!(!file_inside(&folder, "../secret.md"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

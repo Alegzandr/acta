@@ -67,6 +67,7 @@ pub fn short(
         text: text.into(),
         tokens: tokens.clone(),
         document: false,
+        base: None,
     }
 }
 
@@ -83,6 +84,7 @@ pub fn document(
         text: text.into(),
         tokens: tokens.clone(),
         document: true,
+        base: None,
     }
 }
 
@@ -93,6 +95,18 @@ pub struct MarkdownView {
     text: SharedString,
     tokens: Tokens,
     document: bool,
+    /// The text's own directory in its folder (a file in the viewer):
+    /// relative links start there. `None` for a timeline text.
+    base: Option<SharedString>,
+}
+
+impl MarkdownView {
+    /// Relative links of this text start from `dir` (a file of a folder,
+    /// shown in the viewer).
+    pub fn base(mut self, dir: impl Into<SharedString>) -> Self {
+        self.base = Some(dir.into());
+        self
+    }
 }
 
 /// A view's state, kept while the view is drawn in consecutive frames
@@ -112,6 +126,7 @@ struct Links {
     state: WeakEntity<ViewState>,
     prep: Arc<Prepared>,
     ready: bool,
+    base: Option<SharedString>,
 }
 
 /// What the renderers need from the view.
@@ -376,7 +391,7 @@ fn activate(links: &Links, url: &str, event: &ClickEvent, window: &mut Window, c
                 cx.notify();
             });
         }
-        Action::Path(path) => open_path(&path, window, cx),
+        Action::Path(path) => open_path(&path, links.base.as_deref(), window, cx),
         Action::Nothing => {}
     }
 }
@@ -597,6 +612,7 @@ impl RenderOnce for MarkdownView {
                 state: state.downgrade(),
                 prep: prep.clone(),
                 ready,
+                base: self.base.clone(),
             },
         });
         let notes = notes(&self.id, &prep, &env);
@@ -632,7 +648,11 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
             })),
             plain_link: Some(Arc::new(|node, _, _, _| render_plain_link(node))),
             path_code: Some(Arc::new(move |node, _, _, _| {
-                Some(InlineElement::new(path_code(node, &path_env.tokens)))
+                Some(InlineElement::new(path_code(
+                    node,
+                    &path_env.tokens,
+                    path_env.links.base.clone(),
+                )))
             })),
         },
         nested,
@@ -894,18 +914,19 @@ pub(crate) fn expand_tabs(code: &str) -> String {
 }
 
 /// Opens a path named in a text (a relative link, `` `src/main.rs` ``)
-/// from the folder of the followed page: the file viewer and the Files
-/// view (PLAN, Deliverables in the folder). Set by the workbench.
-pub(crate) type OpenPath = dyn Fn(&str, &mut Window, &mut App);
+/// from the folder of the followed page, or from the directory of the file
+/// it is in (`Some(base)`, a file in the viewer): the file viewer and the
+/// Files view (PLAN, Deliverables in the folder). Set by the workbench.
+pub(crate) type OpenPath = dyn Fn(&str, Option<&str>, &mut Window, &mut App);
 
 pub(crate) struct PathOpener(pub Arc<OpenPath>);
 
 impl gpui_kit::Global for PathOpener {}
 
-fn open_path(path: &str, window: &mut Window, cx: &mut App) {
+fn open_path(path: &str, base: Option<&str>, window: &mut Window, cx: &mut App) {
     if let Some(opener) = cx.try_global::<PathOpener>() {
         let opener = opener.0.clone();
-        opener(path, window, cx);
+        opener(path, base, window, cx);
     }
 }
 
@@ -962,7 +983,11 @@ fn code_span(code: &str, t: &Tokens) -> Div {
 
 /// Inline code naming a file of the folder: the inline code's look, a
 /// pointer, and a click opens it in the file viewer.
-fn path_code(node: &MarkdownNode, t: &Tokens) -> gpui_kit::Stateful<Div> {
+fn path_code(
+    node: &MarkdownNode,
+    t: &Tokens,
+    base: Option<SharedString>,
+) -> gpui_kit::Stateful<Div> {
     let path = node.as_text().to_string();
     let start = node.source_range().map_or(0, |r| r.start);
     let accent = t.accent;
@@ -976,7 +1001,7 @@ fn path_code(node: &MarkdownNode, t: &Tokens) -> gpui_kit::Stateful<Div> {
             {
                 return;
             }
-            open_path(&path, window, cx)
+            open_path(&path, base.as_deref(), window, cx)
         })
 }
 

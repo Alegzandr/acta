@@ -842,9 +842,12 @@ impl Shell {
         crate::repo_ui::detect_vscode();
         let me = cx.entity().downgrade();
         cx.set_global(crate::markdown_view::PathOpener(std::sync::Arc::new(
-            move |path, window, cx| {
+            move |path, base, window, cx| {
                 let path = path.to_string();
-                let _ = me.update(cx, |shell, cx| shell.open_named_path(&path, window, cx));
+                let base = base.map(str::to_owned);
+                let _ = me.update(cx, |shell, cx| {
+                    shell.open_named_path(&path, base.as_deref(), window, cx)
+                });
             },
         )));
         #[cfg(windows)]
