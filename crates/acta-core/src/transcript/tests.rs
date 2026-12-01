@@ -308,12 +308,14 @@ fn within<T>(max: std::time::Duration, f: impl FnOnce() -> T) -> T {
 
 #[test]
 fn hostile_inputs_parse_in_linear_time() {
-    let two = std::time::Duration::from_secs(2);
+    // Linear work takes well under a second here; the quadratic version took minutes.
+    // The bound leaves room for slow shared CI runners.
+    let bound = std::time::Duration::from_secs(15);
     let head = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n";
     for c in ['<', '&'] {
         let mut text = String::from(head);
         text.extend(std::iter::repeat_n(c, MAX_TEXT_BYTES - head.len()));
-        let r = within(two, || parse_pasted(&text));
+        let r = within(bound, || parse_pasted(&text));
         assert!(matches!(r, Err(ParseError::TooLong { .. })), "{c}: {r:?}");
     }
     // A cue of `<v` openings that never close, and entities that never end.
@@ -321,7 +323,7 @@ fn hostile_inputs_parse_in_linear_time() {
     while text.len() < MAX_TEXT_BYTES - 8 {
         text.push_str("<v A &x ");
     }
-    let r = within(two, || parse_pasted(&text));
+    let r = within(bound, || parse_pasted(&text));
     assert!(r.is_err());
     // A small Word file that unpacks to millions of `&`.
     let mut xml = String::from("<w:document><w:body><w:p><w:r><w:t>");
@@ -329,12 +331,12 @@ fn hostile_inputs_parse_in_linear_time() {
     xml.push_str("</w:t></w:r></w:p></w:body></w:document>");
     let file = zip(&[("word/document.xml", xml.as_bytes())], true);
     assert!(file.len() < 100_000, "{}", file.len());
-    let r = within(two, || parse_file("a.docx", &file));
+    let r = within(bound, || parse_file("a.docx", &file));
     assert!(matches!(r, Err(ParseError::TooLong { .. })), "{r:?}");
     // Over the unpacked cap: its own refusal.
     let big = format!("<w:t>{}</w:t>", "x".repeat(MAX_TEXT_BYTES + 1_000_000));
     let file = zip(&[("word/document.xml", big.as_bytes())], true);
-    let r = within(two, || parse_file("a.docx", &file));
+    let r = within(bound, || parse_file("a.docx", &file));
     assert_eq!(
         r,
         Err(ParseError::TooLargeUnpacked {
