@@ -1722,3 +1722,48 @@ The palette lists the `cmd.md_*` commands, the heading and list commands and Quo
 ### 10.4.22 Keys of backups and reset
 
 From the user's decisions of 2026-11-22 (ADR 0006 amendment; components-app.md 5, Back up dialog, Import and Reset). Moved into 10.4 and `catalogue.rs` with the implementation (branch `integration-engineer/passphrase-backup`). A backup is the only export and is always encrypted, so "export" becomes "back up" / *sauvegarder* in what the human reads: `cmd.export`, `settings.export.last`, `settings.export.never`, `export.title`, `export.too_large`, `export.choose`, `export.done`, `export.suggest`, `import.meta`, `import.files_missing`, `import.not_acta`, `import.too_large`, `keyloss.import` and `keyloss.limit` changed; `export.passphrase` is now the field's placeholder. Retired: `export.warning` (no plaintext file is written any more; the row in 10.4.10 above is history). New after `export.passphrase`: `export.passphrase.repeat`, `.short`, `.weak`, `.fair`, `.strong`, `.mismatch`; after `import.wrong_passphrase`: `import.damaged`, `import.open`, then the `reset.*` keys (with `reset.anyway` and `reset.unreachable` for unreachable folders); `count.files` and `count.contacts` after `count.memories` (the reset's counts); after `settings.export.never`: `settings.reset.label` and `settings.reset`. In French *sauvegarde* is feminine ("Une sauvegarde est votre copie"); the strength words agree with *phrase* (« Moyenne », « Solide »). `{n}` in `export.passphrase.short` is always 8. `{word}` in `reset.type` is `reset.word`, the word the human types, which is the language's own (« réinitialiser »), matched in either case.
+
+### 10.4.23 Keys of meeting transcripts (ADR 0016)
+
+New with ADR 0016 (components-transcripts.md 5). Pending until the UI branch moves them into 10.4 and `catalogue.rs`.
+
+| Key | English | French |
+|---|---|---|
+| `transcript.section` | Transcripts | Transcriptions |
+| `count.transcripts` | {n} transcript · {n} transcripts | {n} transcription · {n} transcriptions |
+| `transcript.add` | Add a transcript | Ajouter une transcription |
+| `cmd.transcript_add` | Add a transcript | Ajouter une transcription |
+| `transcript.drop_hint` | Paste the transcript here, or drop a file | Collez la transcription ici, ou déposez un fichier |
+| `transcript.choose_file` | Choose a file... | Choisir un fichier... |
+| `transcript.replace` | Replace | Remplacer |
+| `transcript.lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
+| `transcript.title` | Title | Titre |
+| `transcript.date` | Date | Date |
+| `transcript.people` | People | Participants |
+| `transcript.default_title` | Meeting {date} | Réunion du {date} |
+| `transcript.speakers_found` | In the transcript: {names} | Dans la transcription : {names} |
+| `transcript.not_a_contact` | Not a contact yet | Pas encore un contact |
+| `transcript.add_button` | Add | Ajouter |
+| `transcript.err_type` | This kind of file can't be read. Use a .vtt, .srt, .txt, .md or .docx file. | Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx. |
+| `transcript.err_large` | This file is too large: {size}. The limit is {limit}. | Ce fichier est trop volumineux : {size}. La limite est de {limit}. |
+| `transcript.err_lines` | This transcript has {n} lines. The limit is {limit}. | Cette transcription compte {n} lignes. La limite est de {limit}. |
+| `transcript.err_long` | This transcript is too long to keep in one piece. Split it in two. | Cette transcription est trop longue pour être gardée d'un seul tenant. Coupez-la en deux. |
+| `transcript.err_empty` | There is no text in it. | Il n'y a pas de texte dedans. |
+| `transcript.err_docx` | This Word document can't be read. | Ce document Word ne peut pas être lu. |
+| `transcript.from_file` | From {name} | Depuis {name} |
+| `transcript.pasted` | Pasted | Collée |
+| `transcript.added` | Added {when} by you | Ajoutée {when} par vous |
+| `transcript.not_processed` | Not processed yet | Pas encore traitée |
+| `transcript.ask_claude` | Ask Claude Code to process it: {command} | Demandez à Claude Code de la traiter : {command} |
+| `transcript.processed` | Processed {when} by Claude Code | Traitée {when} par Claude Code |
+| `transcript.processed_by_you` | Marked processed {when} by you | Marquée traitée {when} par vous |
+| `transcript.nothing_filed` | Nothing was filed from it. | Rien n'en a été tiré. |
+| `transcript.output_deleted` | Deleted | Supprimé |
+| `transcript.chip_to_process` | To process | À traiter |
+| `transcript.chip_processed` | Processed | Traitée |
+| `transcript.mark_not_processed` | Mark as not processed | Marquer comme non traitée |
+| `transcript.delete` | Delete transcript | Supprimer la transcription |
+| `transcript.deleted` | Transcript deleted | Transcription supprimée |
+| `trash.kind_transcript` | Transcript | Transcription |
+| `contact.use_participant` | Took part | A participé |
+| `contact.in_transcripts` | In transcripts | Dans des transcriptions |
