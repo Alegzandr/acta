@@ -187,6 +187,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "acta-editor"
+version = "0.6.0"
+dependencies = [
+ "html5ever 0.27.0",
+ "markdown",
+ "serde_json",
+]
+
+[[package]]
 name = "acta-terminal"
 version = "0.6.0"
 dependencies = [
