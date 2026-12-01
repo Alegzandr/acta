@@ -22,19 +22,23 @@ use crate::type_scale;
 use crate::ui;
 use crate::workspace::Workspace;
 
+/// The question a capture's note answers, with its project.
+pub type Link = (QuestionId, ProjectId);
+
 pub enum CaptureEvent {
     /// Closed; the draft (possibly empty), its files, if any, and the
     /// question it answers are kept by the shell.
-    Close(String, Option<Entity<Tray>>, Option<QuestionId>),
-    /// After closing: the store refused the note's contact (it moved out
-    /// of the project meanwhile). The shell opens the capture again with
-    /// the text, the files and the picker's inline error
+    Close(String, Option<Entity<Tray>>, Option<Link>),
+    /// After closing: the note was not saved. The shell keeps the text,
+    /// the files and the link as the draft and opens the capture again;
+    /// `refused` names the contact the store refused (it moved out of the
+    /// project meanwhile), shown as the picker's inline error
     /// (components-contacts.md 5, Errors).
-    Refused {
+    Failed {
         body: String,
-        name: String,
+        refused: Option<String>,
         tray: Entity<Tray>,
-        answers: Option<QuestionId>,
+        answers: Option<Link>,
     },
 }
 
@@ -165,6 +169,7 @@ impl Capture {
         let person_name = person.name().to_owned();
         let kept = body.clone();
         let answers = self.answers;
+        let link = answers.map(|q| (q, project));
         let task = self.ws.update(cx, |ws, cx| {
             ws.write_picked(cx, move |store| {
                 crate::inbox_page::add_note_with(store, project, &body, person, answers)
@@ -183,20 +188,31 @@ impl Capture {
                     tray.commit(AttachOwner::Note(note), project, cx)
                 });
             }
-            Err(crate::workspace::WriteError::OutOfScope) => {
+            // Never lost: any failure gives the text back as the draft.
+            Err(e) => {
+                let refused = (e == crate::workspace::WriteError::OutOfScope).then_some(name);
                 this.update(cx, |_, cx| {
-                    cx.emit(CaptureEvent::Refused {
+                    cx.emit(CaptureEvent::Failed {
                         body,
-                        name,
+                        refused,
                         tray,
-                        answers,
+                        answers: link,
                     })
                 });
             }
-            Err(_) => {}
         })
         .detach();
         cx.emit(CaptureEvent::Close(String::new(), None, None));
+    }
+
+    /// A note that could not be saved while this capture was open again:
+    /// its text comes back before what was typed since.
+    pub fn take_back(&mut self, body: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.editor.read(cx).value().to_string();
+        let text = draft_after_failure(body, &typed);
+        self.editor
+            .update(cx, |s, cx| s.set_value(text, window, cx));
+        self.write_draft(cx);
     }
 
     /// Opened again after a refusal: the picker shows the inline error.
@@ -250,7 +266,8 @@ impl Capture {
         // text; a draft keeps its question.
         let answers = self
             .answers
-            .filter(|_| draft_of(&draft).is_some() || tray.is_some());
+            .filter(|_| draft_of(&draft).is_some() || tray.is_some())
+            .map(|q| (q, self.project));
         cx.emit(CaptureEvent::Close(draft, tray, answers));
     }
 }
@@ -391,7 +408,53 @@ fn chip(label: String, t: &Tokens) -> impl IntoElement {
         .child(label)
 }
 
+/// A note that could not be saved comes back as the draft; text typed
+/// since (the capture was opened again meanwhile) is kept after it.
+pub fn draft_after_failure(failed: &str, kept: &str) -> String {
+    if kept.trim().is_empty() {
+        failed.to_owned()
+    } else {
+        format!(
+            "{failed}
+
+{kept}"
+        )
+    }
+}
+
+/// The kept link of quick capture's draft (`CAPTURE_ANSWERS_KEY`):
+/// `12 1` for Q-12 of P-1.
+pub fn encode_link((q, p): Link) -> String {
+    format!("{} {}", q.0, p.0)
+}
+
+pub fn decode_link(value: &str) -> Option<Link> {
+    let (q, p) = value.trim().split_once(' ')?;
+    Some((QuestionId(q.parse().ok()?), ProjectId(p.parse().ok()?)))
+}
+
 /// Quick capture's draft as kept: none for an empty text.
 pub fn draft_of(text: &str) -> Option<String> {
     (!text.trim().is_empty()).then(|| text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_save_keeps_the_draft_and_its_link() {
+        let failed = "Marie called back: v1 until March.";
+        assert_eq!(draft_after_failure(failed, ""), failed);
+        assert_eq!(
+            draft_after_failure(failed, "Alexandre: book the room"),
+            "Marie called back: v1 until March.
+
+Alexandre: book the room"
+        );
+        let link = (QuestionId(12), ProjectId(1));
+        assert_eq!(decode_link(&encode_link(link)), Some(link));
+        assert_eq!(decode_link("12"), None);
+        assert_eq!(decode_link("x 1"), None);
+    }
 }

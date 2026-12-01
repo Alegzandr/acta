@@ -327,7 +327,9 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) {
         let Some(editing) = self.question_by_id(QuestionId(id)) else {
-            self.discard_field(DraftField::Question, cx);
+            // The question is gone: what was typed becomes a note.
+            let value = resume::encode_item(id, &text);
+            self.draft_to_note(DraftField::Question, &value, cx);
             return;
         };
         self.open_composer(&editing, window, cx);
@@ -2374,14 +2376,15 @@ impl RecordPage {
     }
 }
 
-/// "Mark answered" as one undo step: the question answered with no text
-/// (the note quick capture saves is its own write, request 26).
+/// "Mark answered" as one undo step: the question answered, keeping an
+/// answer text it already has (a reopened question's), else with none (the
+/// note quick capture saves is its own write, request 26).
 pub(crate) fn mark_answered(
     store: &mut acta_core::Store,
     id: QuestionId,
 ) -> acta_core::Result<Undo> {
     let back = store.question(id)?;
-    store.answer(id, None, false, Author::Human)?;
+    store.answer(id, back.answer.as_deref(), false, Author::Human)?;
     Ok(Undo::Question {
         back: Box::new(back),
         expect: Box::new(store.question(id)?),
@@ -2448,5 +2451,15 @@ mod tests {
         s.answer(q, Some("Yes"), false, Author::Claude).unwrap();
         assert!(undo.apply(s).unwrap().is_none());
         assert_eq!(s.question(q).unwrap().answer.as_deref(), Some("Yes"));
+        // Reopened, then marked answered again: the text written stays.
+        s.reopen_question(q, Author::Human).unwrap();
+        let undo = mark_answered(s, q).unwrap();
+        let again = s.question(q).unwrap();
+        assert_eq!(
+            (again.status, again.answer.as_deref()),
+            (QuestionStatus::Answered, Some("Yes"))
+        );
+        assert!(undo.apply(s).unwrap().is_some());
+        assert!(s.question(q).unwrap().is_open());
     }
 }

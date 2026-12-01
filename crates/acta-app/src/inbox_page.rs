@@ -282,6 +282,9 @@ pub fn add_note_with(
     use crate::contact_picker::Value;
     store.atomically(|store| {
         let id = store.add_note(project, body, Author::Human)?;
+        // A question gone or of another project meanwhile: the note is
+        // saved without the link rather than lost.
+        let answers = answers.filter(|q| store.question(*q).is_ok_and(|x| x.project == project));
         if answers.is_some() {
             store.set_note_answers(id, answers, Author::Human)?;
         }
@@ -547,7 +550,10 @@ impl InboxPage {
                     let title = match n.fate() {
                         NoteFate::Topic(t) => store.topic(t).ok().map(|t| t.title),
                         NoteFate::Epic(e) => store.epic(e).ok().map(|e| e.title),
-                        NoteFate::Open | NoteFate::Dismissed => None,
+                        NoteFate::Open
+                        | NoteFate::Dismissed
+                        | NoteFate::Answered(_)
+                        | NoteFate::Asked(_) => None,
                     };
                     (n, title)
                 })
@@ -579,7 +585,10 @@ impl InboxPage {
                 .items
                 .iter()
                 .filter_map(|n| n.answers)
-                .filter_map(|q| store.question(q).ok().map(|x| (q, x.text)))
+                .filter_map(|q| store.question(q).ok())
+                // Only a question of this project is ever offered.
+                .filter(|x| x.project == project)
+                .map(|x| (x.id, x.text))
                 .collect();
             Ok((open, filed, files, moved, answered))
         });
@@ -1081,7 +1090,9 @@ impl InboxPage {
         let target = match fate {
             NoteFate::Topic(t) => Some((t.to_string(), Route::Topic(t))),
             NoteFate::Epic(e) => Some((e.to_string(), Route::Epic(e))),
-            NoteFate::Open | NoteFate::Dismissed => None,
+            NoteFate::Open | NoteFate::Dismissed | NoteFate::Answered(_) | NoteFate::Asked(_) => {
+                None
+            }
         };
         if let Some((label, route)) = target {
             let label = match target_title {
@@ -1109,12 +1120,26 @@ impl InboxPage {
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))))
                         .child(label),
                 );
-        } else if fate == NoteFate::Dismissed {
+        } else if fate != NoteFate::Open {
+            // A project's question has no page of its own to link to.
+            let line = match fate {
+                NoteFate::Answered(q) => tr(
+                    locale,
+                    Key::InboxAnswered,
+                    &[("id", Arg::Text(&q.to_string()))],
+                ),
+                NoteFate::Asked(q) => tr(
+                    locale,
+                    Key::InboxAsked,
+                    &[("id", Arg::Text(&q.to_string()))],
+                ),
+                _ => text(locale, Key::InboxDismissed),
+            };
             meta = meta.child(
                 type_scale::SMALL
                     .el()
                     .text_color(t.text_tertiary)
-                    .child(text(locale, Key::InboxDismissed)),
+                    .child(line),
             );
         }
         if let Some(c) = &note.report_to {
@@ -1378,7 +1403,9 @@ impl InboxPage {
         let (label, route) = match note.fate() {
             NoteFate::Topic(t) => (t.to_string(), Route::Topic(t)),
             NoteFate::Epic(e) => (e.to_string(), Route::Epic(e)),
-            NoteFate::Open | NoteFate::Dismissed => return None,
+            NoteFate::Open | NoteFate::Dismissed | NoteFate::Answered(_) | NoteFate::Asked(_) => {
+                return None;
+            }
         };
         let text = tr(locale, Key::AttachMovedTo, &[("id", Arg::Text(&label))]);
         let (before, _) = text.split_once(&label).unwrap_or((&text, ""));
@@ -1753,6 +1780,40 @@ mod tests {
             ("Keep v1?", "Answer to Q-12")
         );
         assert_eq!(rows.len(), 8);
+    }
+
+    #[test]
+    fn a_note_whose_question_is_gone_or_elsewhere_is_saved_without_the_link() {
+        let (mut temp, p, _, t, _) = inbox();
+        let s = &mut temp.store;
+        let ask = |s: &mut Store, owner| {
+            s.ask(
+                acta_core::store::NewQuestion {
+                    owner,
+                    text: "Per project?".into(),
+                    asked_to: None,
+                    expected_on: None,
+                },
+                Author::Claude,
+            )
+            .unwrap()
+        };
+        let other = s.create_project("Other", "", Author::Human).unwrap();
+        let foreign = ask(s, Owner::Project(other));
+        let gone = ask(s, Owner::Topic(t));
+        s.delete(Record::Question(gone), Author::Human).unwrap();
+        for q in [foreign, gone] {
+            let n = add_note_with(
+                s,
+                p,
+                "Alexandre: yes",
+                crate::contact_picker::Value::None,
+                Some(q),
+            )
+            .unwrap();
+            let note = s.note(n).unwrap();
+            assert_eq!((note.text.as_str(), note.answers), ("Alexandre: yes", None));
+        }
     }
 
     #[test]

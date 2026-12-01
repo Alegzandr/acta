@@ -1190,3 +1190,93 @@ fn a_note_becomes_an_open_question_asked_of_its_person() {
     assert_eq!(s.question(q).unwrap().text, "Budget for 2027?");
     assert!(!s.note(k).unwrap().is_open());
 }
+
+#[test]
+fn a_purged_question_clears_the_notes_that_name_it_and_its_id_cannot_cross_projects() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(s, Owner::Topic(f.topic), "Which cipher?", None, None);
+    let n = s.add_note(f.project, "Alexandre: AES", H).unwrap();
+    s.set_note_answers(n, Some(q), H).unwrap();
+    let m = s.add_note(f.project, "Ask about keys", H).unwrap();
+    let asked = s.note_to_question(m, Owner::Project(f.project), H).unwrap();
+    assert_eq!(s.note(m).unwrap().fate(), NoteFate::Asked(asked));
+    for id in [q, asked] {
+        s.delete(Record::Question(id), H).unwrap();
+        s.trash_purge(&[Record::Question(id)]).unwrap();
+    }
+    assert_eq!(
+        s.note(n).unwrap().answers,
+        None,
+        "the purge clears the link"
+    );
+    assert_eq!(s.note(m).unwrap().filed_question, None);
+    // A question of another project that takes the freed id is not linked.
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let reused = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    assert_eq!(s.note(n).unwrap().answers, None);
+    // The trigger alone (a schema 10 build purging) clears it too.
+    s.conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [n.0, reused.0],
+        )
+        .unwrap();
+    s.conn
+        .execute("DELETE FROM questions WHERE id = ?1", [reused.0])
+        .unwrap();
+    assert_eq!(s.note(n).unwrap().answers, None);
+}
+
+#[test]
+fn a_note_never_answers_a_question_of_another_project() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let foreign = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    let n = s.add_note(f.project, "Alexandre: yes", H).unwrap();
+    // Forged past the store's own check: filing still refuses it.
+    s.conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [n.0, foreign.0],
+        )
+        .unwrap();
+    assert!(matches!(
+        s.note_to_answer(n, None, false, H),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.question(foreign).unwrap().is_open());
+    assert!(s.note(n).unwrap().is_open());
+    assert!(matches!(
+        s.note_to_question(n, Owner::Project(elsewhere), H),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.questions_of(Owner::Project(elsewhere)).unwrap().len() == 1);
+    // Filed as the answer to a project's question: answered, not dismissed.
+    let q = ask(s, Owner::Project(f.project), "Budget?", None, None);
+    s.set_note_answers(n, Some(q), H).unwrap();
+    s.note_to_answer(n, None, false, H).unwrap();
+    assert_eq!(s.note(n).unwrap().fate(), NoteFate::Answered(q));
+}
+
+#[test]
+fn an_import_keeps_a_notes_question_links() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(s, Owner::Topic(f.topic), "Which cipher?", None, None);
+    let n = s.add_note(f.project, "Alexandre: AES", H).unwrap();
+    s.set_note_answers(n, Some(q), H).unwrap();
+    let file = s.export(None).unwrap();
+    let mut other = open();
+    other.store.import(&file, false).unwrap();
+    let p = other.store.projects().unwrap()[0].id;
+    let note = other.store.inbox(p, PageReq::first(10)).unwrap();
+    let note = note
+        .items
+        .iter()
+        .find(|x| x.text == "Alexandre: AES")
+        .unwrap();
+    let linked = other.store.question(note.answers.unwrap()).unwrap();
+    assert_eq!(linked.text, "Which cipher?");
+}

@@ -220,6 +220,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `file.as_question` | Question for {path} | Question pour {path} |
 | `file.as_answer` | Answer to {id} | Réponse à {id} |
 | `inbox.answers` | answers {id} | répond à {id} |
+| `inbox.answered` | Answered {id} | A répondu à {id} |
+| `inbox.asked` | Asked {id} | Question {id} posée |
 | `inbox.empty` | Inbox is empty. Captured notes wait here until they are filed. | La boîte de réception est vide. Les notes saisies attendent ici d'être classées. |
 | `inbox.filed_empty` | No filed notes yet. | Aucune note classée pour l'instant. |
 | `attach.button` | Attach files... | Joindre des fichiers... |
@@ -1680,7 +1682,7 @@ New with the user's request of 2026-11-22 (components-app.md 5, Agent browser). 
 
 ### 10.4.16 Keys of "who writes what"
 
-From the user's rule of 2026-11-22 (components-records.md 5, Who writes what; data.md 11, request 26). **Moved into 10.4** (branch `gpui-engineer/who-writes-what`): `state.empty` after `state.updated`, `capture.answer_chip` after `composer.hint`, `file.as_question`, `file.as_answer` and `inbox.answers` after `inbox.pick.as_entry`. Removed from 10.4: `state.placeholder`, `description.placeholder` (with its `.epic` and `.project` forms), `question.placeholder`, `question.answer_placeholder`, `question.log_decision`, `question.save_answer`, `questions.new`, `cmd.question_new`, `kb.new_document`, `kb.new_memory`, and the palette commands for New document and New memory.
+From the user's rule of 2026-11-22 (components-records.md 5, Who writes what; data.md 11, request 26). **Moved into 10.4** (branch `gpui-engineer/who-writes-what`): `state.empty` after `state.updated`, `capture.answer_chip` after `composer.hint`, `file.as_question`, `file.as_answer`, `inbox.answers`, `inbox.answered` and `inbox.asked` after `inbox.pick.as_entry` (the last two: the Filed list's line for a note filed on a project's question, which has no topic or epic to link to). Removed from 10.4: `state.placeholder`, `description.placeholder` (with its `.epic` and `.project` forms), `question.placeholder`, `question.answer_placeholder`, `question.log_decision`, `question.save_answer`, `questions.new`, `cmd.question_new`, `kb.new_document`, `kb.new_memory`, and the palette commands for New document and New memory.
 
 ### 10.4.17 Keys of page-bound tools and Claude Code (no project)
 

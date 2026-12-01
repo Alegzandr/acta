@@ -3250,4 +3250,51 @@ fn a_note_that_answers_is_listed_with_its_question_and_answered_by_triage() {
         ..Default::default()
     });
     assert_eq!(r.unwrap_err(), format!("{n} is no longer in the inbox"));
+    // A second note on the same question: the ack says the answer was
+    // replaced.
+    let again = a.store.add_note(p, "Marie: v2 only after all", h).unwrap();
+    a.store.set_note_answers(again, Some(q), h).unwrap();
+    let ack = ok(
+        a.update(UpdateArgs {
+            id: again.to_string(),
+            answer: Some("No: v2 only.".into()),
+            ..Default::default()
+        }),
+        budget::ACK,
+    );
+    assert_eq!(
+        ack,
+        format!("ok {q} replaced the answer from {again} · {again} filed in {t}")
+    );
+    // A link forged to another project's question is refused.
+    let elsewhere = a.store.create_project("Other", "", h).unwrap();
+    let foreign = a
+        .store
+        .ask(
+            crate::store::NewQuestion {
+                owner: Owner::Project(elsewhere),
+                text: "Elsewhere?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            Author::Claude,
+        )
+        .unwrap();
+    let forged = a.store.add_note(p, "Yes", h).unwrap();
+    a.store
+        .conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [forged.0, foreign.0],
+        )
+        .unwrap();
+    let r = a.update(UpdateArgs {
+        id: forged.to_string(),
+        answer: Some("Yes".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        r.unwrap_err(),
+        format!("{foreign} belongs to another project than {forged}")
+    );
 }

@@ -159,7 +159,9 @@ impl Store {
         }
 
         // References surviving rows hold to purged ones.
-        let nulls: [(&str, &str, &str); 14] = [
+        let nulls: [(&str, &str, &str); 16] = [
+            ("notes", "answers", "questions"),
+            ("notes", "filed_question_id", "questions"),
             ("notes", "filed_topic_id", "topics"),
             ("notes", "filed_epic_id", "epics"),
             ("notes", "filed_entry_id", "entries"),

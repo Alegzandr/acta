@@ -191,6 +191,8 @@ pub fn read_sessions(stored: Vec<String>) -> Vec<String> {
 
 /// Where quick capture's draft is kept (one, like the overlay).
 pub const CAPTURE_DRAFT_KEY: &str = "draft.capture";
+/// The question that draft answers, with its project (`capture::encode_link`).
+pub const CAPTURE_ANSWERS_KEY: &str = "draft.capture.answers";
 
 /// The record a kept id names (`T-42`, `E-3`, `P-1`).
 pub fn parse_owner(id: &str) -> Option<Owner> {

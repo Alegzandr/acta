@@ -334,6 +334,9 @@ pub struct XNote {
     /// so older readers and files need no new version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
+    /// The UUID of the question the note was filed into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filed_question: Option<String>,
 }
 
 /// Version 3: a question (data.md request 18). Its owner is the topic,
@@ -808,10 +811,11 @@ impl Store {
         let notes = collect(
             conn,
             &format!(
-                "SELECT {STAMP_SQL}, p.uuid, x.text, x.author, t.uuid, x.filed_at, e.uuid, x.filed_by, c.uuid, fe.uuid, aq.uuid
+                "SELECT {STAMP_SQL}, p.uuid, x.text, x.author, t.uuid, x.filed_at, e.uuid, x.filed_by, c.uuid, fe.uuid, aq.uuid, fq.uuid
                  FROM notes x LEFT JOIN contacts c ON c.id = x.report_contact_id JOIN projects p ON p.id = x.project_id LEFT JOIN topics t ON t.id = x.filed_topic_id
                  LEFT JOIN epics e ON e.id = x.filed_epic_id LEFT JOIN entries fe ON fe.id = x.filed_entry_id
                  LEFT JOIN questions aq ON aq.id = x.answers
+                 LEFT JOIN questions fq ON fq.id = x.filed_question_id
                  WHERE 1 = 1{} ORDER BY x.uuid",
                 only("x.project_id")
             ),
@@ -828,6 +832,7 @@ impl Store {
                     report_to: r.get(13)?,
                     filed_entry: r.get(14)?,
                     answers: r.get(15)?,
+                    filed_question: r.get(16)?,
                 })
             },
         )?;
@@ -1597,6 +1602,8 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         }
     }
 
+    // The notes this import wrote, for their questions once those are in.
+    let mut notes_written: Vec<(&XNote, i64)> = Vec::new();
     for x in &f.notes {
         let s = &x.stamp;
         let action = decide(tx, "notes", s)?;
@@ -1628,6 +1635,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                     ],
                 )?;
                 let id = tx.last_insert_rowid();
+                notes_written.push((x, id));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -1643,6 +1651,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             filed_epic_id = ?9, filed_by = ?10 WHERE id = ?1",
                     params![l.id, x.text, filed, x.filed_at, s.updated_at, s.updated_by, d, db, filed_epic, x.filed_by],
                 )?;
+                notes_written.push((x, l.id));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -1872,6 +1881,26 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                 seen_marker(tx, "question", l.id, s.updated_at)?;
             }
             Action::Skip => {}
+        }
+    }
+
+    // A note's questions (request 26), only on the notes written here and
+    // only a question of the note's own project.
+    for (x, id) in notes_written {
+        for (col, uuid) in [
+            ("answers", &x.answers),
+            ("filed_question_id", &x.filed_question),
+        ] {
+            // A file without the link (an older one) leaves it as it is.
+            let Some(uuid) = uuid else { continue };
+            tx.execute(
+                &format!(
+                    "UPDATE notes SET {col} = (SELECT q.id FROM questions q
+                         WHERE q.uuid = ?2 AND q.project_id = notes.project_id)
+                     WHERE id = ?1"
+                ),
+                params![id, uuid],
+            )?;
         }
     }
 
@@ -2116,12 +2145,6 @@ fn merge_attachments(
 ) -> Result<()> {
     use base64::Engine as _;
     for x in &f.notes {
-        if let Some(q) = &x.answers {
-            tx.execute(
-                "UPDATE notes SET answers = (SELECT id FROM questions WHERE uuid = ?2) WHERE uuid = ?1",
-                params![x.stamp.uuid, q],
-            )?;
-        }
         let Some(e) = &x.filed_entry else { continue };
         let entry: Option<i64> = tx
             .query_row("SELECT id FROM entries WHERE uuid = ?1", [e], |r| r.get(0))

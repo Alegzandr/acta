@@ -1029,6 +1029,11 @@ impl Agent<'_> {
                 match note.fate() {
                     NoteFate::Open => {}
                     NoteFate::Dismissed => return Err(format!("{n} is already dismissed")),
+                    NoteFate::Answered(q) | NoteFate::Asked(q) => {
+                        return Err(format!(
+                            "{n} is filed with {q}; put it back in the inbox first (status=\"open\")"
+                        ));
+                    }
                     NoteFate::Topic(t) => {
                         return Err(format!(
                             "{n} is filed in {t}; put it back in the inbox first (status=\"open\")"
@@ -1189,6 +1194,13 @@ impl Agent<'_> {
             return Err(format!("{id} is no longer in the inbox"));
         }
         let question = self.store.question(qid).map_err(err)?;
+        if question.project != note.project {
+            return Err(format!("{qid} belongs to another project than {id}"));
+        }
+        let replaces = question
+            .answer
+            .as_deref()
+            .is_some_and(|a| !a.trim().is_empty());
         let answer = a.answer.as_deref().unwrap_or_default().trim().to_owned();
         if answer.is_empty() {
             return Err("answer is empty; write what the note says the answer is".into());
@@ -1206,7 +1218,11 @@ impl Agent<'_> {
             .store
             .note_to_answer(id, Some(&answer), log, author)
             .map_err(err)?;
-        let mut parts = vec![format!("ok {qid} answered from {id}")];
+        let mut parts = vec![if replaces {
+            format!("ok {qid} replaced the answer from {id}")
+        } else {
+            format!("ok {qid} answered from {id}")
+        }];
         if let Some(e) = &entry {
             parts.push(format!(
                 "logged {}#{} decision",
@@ -1891,6 +1907,8 @@ impl Agent<'_> {
             NoteFate::Open => None,
             NoteFate::Topic(t) => Some(format!("filed in {t}")),
             NoteFate::Epic(e) => Some(format!("filed as {e}")),
+            NoteFate::Answered(q) => Some(format!("filed as the answer to {q}")),
+            NoteFate::Asked(q) => Some(format!("filed as {q}")),
             NoteFate::Dismissed => Some("dismissed".to_owned()),
         };
         if let Some(gone) = gone {

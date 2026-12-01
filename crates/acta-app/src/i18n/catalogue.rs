@@ -849,6 +849,14 @@ catalogue! {
         en: t("answers {id}"),
         fr: t("répond à {id}"),
     }
+    InboxAnswered "inbox.answered" {
+        en: t("Answered {id}"),
+        fr: t("A répondu à {id}"),
+    }
+    InboxAsked "inbox.asked" {
+        en: t("Asked {id}"),
+        fr: t("Question {id} posée"),
+    }
     InboxEmpty "inbox.empty" {
         en: t("Inbox is empty. Captured notes wait here until they are filed."),
         fr: t("La boîte de réception est vide. Les notes saisies attendent ici d\u{2019}être classées."),

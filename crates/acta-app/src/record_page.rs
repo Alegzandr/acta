@@ -1279,13 +1279,40 @@ impl RecordPage {
                         _ => false,
                     };
                     if orphan {
-                        page.discard_field(field, cx);
+                        page.draft_to_note(field, &value, cx);
                     } else if keep {
                         page.pending_drafts.push((field, value));
                     }
                 }
                 cx.notify();
             });
+        })
+        .detach();
+    }
+
+    /// A kept draft of an editor that no longer exists (written before Who
+    /// writes what) becomes an inbox note with its text, as the human's,
+    /// then goes: nothing typed is lost. A draft with no text just goes.
+    pub(super) fn draft_to_note(
+        &mut self,
+        field: resume::DraftField,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let text = orphan_text(field, value);
+        let (Some(text), Some(project)) = (text, self.project_id()) else {
+            self.discard_field(field, cx);
+            return;
+        };
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_picked(cx, move |store| {
+                store.add_note(project, &text, Author::Human)
+            })
+        });
+        cx.spawn(async move |page, cx| {
+            if task.await.is_ok() {
+                let _ = page.update(cx, |page, cx| page.discard_field(field, cx));
+            }
         })
         .detach();
     }
@@ -4839,6 +4866,16 @@ pub fn add_band(chips: Option<AnyElement>, label_width: f32) -> gpui_kit::Div {
 /// The height of the add chips' band.
 pub const ADD_BAND: f32 = 24.;
 
+/// The text of a kept draft turned into a note: a question's is stored
+/// with its id (`resume::encode_item`). `None` when it has no text.
+fn orphan_text(field: resume::DraftField, value: &str) -> Option<String> {
+    let text = match field {
+        resume::DraftField::Question => resume::decode_item(value)?.1,
+        _ => value.to_owned(),
+    };
+    editable(&text).then(|| text.trim().to_owned())
+}
+
 /// Whether a state or description has text to correct (components-records.md
 /// 5, Who writes what): only then is it editable, and a description drawn.
 fn editable(text: &str) -> bool {
@@ -4848,6 +4885,34 @@ fn editable(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_of_an_editor_gone_keeps_its_text_as_a_note() {
+        use resume::DraftField as F;
+        assert_eq!(
+            orphan_text(
+                F::State,
+                " Waiting on Marie
+"
+            )
+            .as_deref(),
+            Some("Waiting on Marie")
+        );
+        assert_eq!(
+            orphan_text(
+                F::Description,
+                "  
+"
+            ),
+            None
+        );
+        let question = resume::encode_item(0, "Who signs the export policy?");
+        assert_eq!(
+            orphan_text(F::Question, &question).as_deref(),
+            Some("Who signs the export policy?")
+        );
+        assert_eq!(orphan_text(F::Question, "not json"), None);
+    }
 
     #[test]
     fn deleted_records_are_restored_as_the_same_record() {

@@ -621,7 +621,10 @@ struct Bench {
     /// Quick capture's files, kept with its draft when it closes.
     capture_tray: Option<Entity<crate::attach_ui::Tray>>,
     /// The question quick capture's draft answers ("Mark answered").
-    capture_answers: Option<acta_core::model::QuestionId>,
+    capture_answers: Option<crate::capture::Link>,
+    /// "Mark answered" while an overlay was open: its capture opens once
+    /// that overlay closes.
+    queued_answer: Option<crate::capture::Link>,
     /// Strips, menus, the viewer and Save as (components-attachments.md 5).
     files: Entity<crate::attach_ui::Files>,
     /// The Questions page opened next starts on this segment (the
@@ -953,6 +956,7 @@ impl Shell {
             capture_draft: String::new(),
             capture_tray: None,
             capture_answers: None,
+            queued_answer: None,
             files,
             questions_filter: None,
             toast: None,
@@ -3013,17 +3017,23 @@ impl Shell {
             .filter_map(|id| crate::resume::parse_owner(id))
             .collect();
         let Some(bench) = self.bench() else { return };
-        // Quick capture's draft of the last launch.
+        // Quick capture's draft of the last launch, with its link.
         let task = bench.ws.read(cx).db.run(cx, |store| {
-            store.local_value(crate::resume::CAPTURE_DRAFT_KEY)
+            Ok((
+                store.local_value(crate::resume::CAPTURE_DRAFT_KEY)?,
+                store.local_value(crate::resume::CAPTURE_ANSWERS_KEY)?,
+            ))
         });
         cx.spawn(async move |shell, cx| {
-            let Ok(Some(draft)) = task.await else { return };
+            let Ok((Some(draft), link)) = task.await else {
+                return;
+            };
             let _ = shell.update(cx, |shell, _| {
                 if let Some(bench) = shell.bench()
                     && bench.capture_draft.is_empty()
                 {
                     bench.capture_draft = draft;
+                    bench.capture_answers = link.as_deref().and_then(crate::capture::decode_link);
                 }
             });
         })
@@ -3438,10 +3448,14 @@ impl Shell {
         }
         let Some(bench) = self.bench() else { return };
         bench.overlay = None;
+        let queued = bench.queued_answer.take();
         if let Some(handle) = bench.return_focus.take() {
             window.focus(&handle, cx);
         } else {
             self.focus_page(window, cx);
+        }
+        if let Some(link) = queued {
+            self.capture_answer(link, window, cx);
         }
         cx.notify();
     }
@@ -3975,36 +3989,114 @@ impl Shell {
     }
 
     /// "Mark answered" (components-records.md 5, Who writes what): quick
-    /// capture with the chip "Answer to Q-12". A kept draft comes with it
-    /// (nothing typed is lost) and becomes the answer.
+    /// capture on the question's project with the chip "Answer to Q-12".
+    /// A kept draft without a link comes with it and becomes the answer; a
+    /// kept draft that answers another question is saved as its own note
+    /// first, so both are kept. With an overlay open, it waits until that
+    /// overlay closes.
     pub(crate) fn capture_answer(
         &mut self,
-        (question, project): (acta_core::model::QuestionId, ProjectId),
+        link: crate::capture::Link,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(bench) = self.bench() else { return };
         if bench.overlay.is_some() {
+            bench.queued_answer = Some(link);
             return;
         }
-        // The note goes to the active project's inbox: the question must
-        // be of that project (the store refuses a link across projects).
-        if bench.active_project == Some(project) {
-            bench.capture_answers = Some(question);
+        if let Some(other) = bench.capture_answers.filter(|o| o.0 != link.0)
+            && crate::capture::draft_of(&bench.capture_draft).is_some()
+        {
+            let body = std::mem::take(&mut bench.capture_draft);
+            let tray = bench.capture_tray.take();
+            self.save_kept_draft(body, tray, other, cx);
         }
-        self.open_capture(window, cx);
+        let Some(bench) = self.bench() else { return };
+        bench.capture_answers = Some(link);
+        self.keep_capture(cx);
+        self.open_capture_on(link.1, window, cx);
     }
 
+    /// A kept draft linked to a question, saved as its note (its files
+    /// with it); if the store refuses, it is the draft again.
+    fn save_kept_draft(
+        &mut self,
+        body: String,
+        tray: Option<Entity<crate::attach_ui::Tray>>,
+        (question, project): crate::capture::Link,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let kept = body.clone();
+        let task = bench.ws.update(cx, |ws, cx| {
+            ws.write_picked(cx, move |store| {
+                crate::inbox_page::add_note_with(
+                    store,
+                    project,
+                    &body,
+                    crate::contact_picker::Value::None,
+                    Some(question),
+                )
+            })
+        });
+        cx.spawn(async move |shell, cx| match task.await {
+            Ok(note) => {
+                if let Some(tray) = tray {
+                    tray.update(cx, |tray, cx| {
+                        tray.commit(acta_core::model::AttachOwner::Note(note), project, cx)
+                    });
+                }
+            }
+            Err(_) => {
+                let _ = shell.update(cx, |shell, cx| {
+                    if let Some(bench) = shell.bench() {
+                        bench.capture_draft =
+                            crate::capture::draft_after_failure(&kept, &bench.capture_draft);
+                    }
+                    shell.keep_capture(cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Quick capture's draft and its link, written now to the encrypted
+    /// database (interaction.md 6.6).
+    fn keep_capture(&mut self, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let db = bench.ws.read(cx).db.clone();
+        let draft = crate::capture::draft_of(&bench.capture_draft);
+        let link = bench.capture_answers.map(crate::capture::encode_link);
+        crate::drafts::write_now(&db, crate::resume::CAPTURE_DRAFT_KEY.into(), draft, cx).detach();
+        crate::drafts::write_now(&db, crate::resume::CAPTURE_ANSWERS_KEY.into(), link, cx).detach();
+    }
+
+    /// `Mod+N`: quick capture on the active project. A kept draft linked
+    /// to a question of another project keeps its text, not its link.
     fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let Some(project) = bench.active_project else {
             return;
         };
+        if bench.capture_answers.is_some_and(|(_, p)| p != project) {
+            bench.capture_answers = None;
+            self.keep_capture(cx);
+        }
+        self.open_capture_on(project, window, cx);
+    }
+
+    fn open_capture_on(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
         bench.return_focus = window.focused(cx);
         let ws = bench.ws.clone();
         let draft = std::mem::take(&mut bench.capture_draft);
         let tray = bench.capture_tray.take();
-        let answers = bench.capture_answers.take();
+        let answers = bench
+            .capture_answers
+            .take()
+            .filter(|(_, p)| *p == project)
+            .map(|(q, _)| q);
         let capture = cx.new(|cx| Capture::new(ws, project, draft, tray, answers, window, cx));
         let sub = cx.subscribe_in(
             &capture,
@@ -4015,39 +4107,47 @@ impl Shell {
                         bench.capture_draft = draft.clone();
                         bench.capture_tray = tray.clone();
                         bench.capture_answers = *answers;
-                        let db = bench.ws.read(cx).db.clone();
-                        crate::drafts::write_now(
-                            &db,
-                            crate::resume::CAPTURE_DRAFT_KEY.into(),
-                            crate::capture::draft_of(draft),
-                            cx,
-                        )
-                        .detach();
                     }
+                    shell.keep_capture(cx);
                     shell.close_overlay(window, cx);
                 }
-                // The note was refused for its contact: the capture comes
-                // back with the text and the files, unless another overlay
-                // took the screen meanwhile (the draft then waits).
-                CaptureEvent::Refused {
+                // The note was not saved: the capture comes back with the
+                // text, the files and the link (and the picker's error when
+                // its contact was refused). A capture open again meanwhile
+                // takes the text back before its own; another overlay
+                // leaves it as the kept draft.
+                CaptureEvent::Failed {
                     body,
-                    name,
+                    refused,
                     tray,
                     answers,
                 } => {
                     let Some(bench) = shell.bench() else { return };
-                    bench.capture_draft = body.clone();
-                    bench.capture_tray = Some(tray.clone());
-                    bench.capture_answers = *answers;
-                    if bench.overlay.is_some() {
+                    if let Some(Overlay::Capture(open)) = &bench.overlay {
+                        let open = open.clone();
+                        open.update(cx, |c, cx| c.take_back(body, window, cx));
                         return;
                     }
-                    shell.open_capture(window, cx);
+                    bench.capture_draft =
+                        crate::capture::draft_after_failure(body, &bench.capture_draft);
+                    if bench.capture_tray.is_none() {
+                        bench.capture_tray = Some(tray.clone());
+                    }
+                    if bench.capture_answers.is_none() {
+                        bench.capture_answers = *answers;
+                    }
+                    let reopen = bench.overlay.is_none();
+                    let project = answers.map(|(_, p)| p).or(bench.active_project);
+                    shell.keep_capture(cx);
+                    let (true, Some(project)) = (reopen, project) else {
+                        return;
+                    };
+                    shell.open_capture_on(project, window, cx);
                     let capture = shell.bench().and_then(|b| match &b.overlay {
                         Some(Overlay::Capture(c)) => Some(c.clone()),
                         _ => None,
                     });
-                    if let Some(capture) = capture {
+                    if let (Some(capture), Some(name)) = (capture, refused) {
                         capture.update(cx, |c, cx| c.refused(name, window, cx));
                     }
                 }
