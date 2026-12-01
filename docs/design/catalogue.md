@@ -1487,7 +1487,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `transcript.processed` | Processed {when} by Claude Code | Traitée {when} par Claude Code |
 | `transcript.processed_by_you` | Marked processed {when} by you | Marquée traitée {when} par vous |
 | `transcript.nothing_filed` | Nothing was filed from it. | Rien n'en a été tiré. |
-| `transcript.output_deleted` | Deleted | Supprimé |
+| `transcript.output_deleted` | Deleted | Élément supprimé |
 | `transcript.chip_to_process` | To process | À traiter |
 | `transcript.chip_processed` | Processed | Traitée |
 | `transcript.mark_not_processed` | Mark as not processed | Marquer comme non traitée |
@@ -1496,6 +1496,11 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `trash.kind_transcript` | Transcript | Transcription |
 | `contact.use_participant` | Took part | A participé |
 | `contact.in_transcripts` | In transcripts | Dans des transcriptions |
+| `transcript.err_read` | This file can't be read. Check that it is still there and try again. | Ce fichier ne peut pas être lu. Vérifiez qu'il est toujours là et réessayez. |
+| `transcript.add_person` | Add a person | Ajouter un participant |
+| `cmd.transcript_rename` | Rename transcript | Renommer la transcription |
+| `cmd.transcript_date` | Set meeting date... | Définir la date de la réunion... |
+| `cmd.transcript_person` | Add a person... | Ajouter un participant... |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -1764,4 +1769,4 @@ From the user's decisions of 2026-11-22 (ADR 0006 amendment; components-app.md 5
 
 ### 10.4.23 Keys of meeting transcripts (ADR 0016)
 
-New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/transcripts-ui`), after `diff.open_file`: the `transcript.*` keys, `count.transcripts`, `cmd.transcript_add`, `trash.kind_transcript`, `contact.use_participant` and `contact.in_transcripts`.
+New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/transcripts-ui`), after `diff.open_file`: the `transcript.*` keys, `count.transcripts`, `cmd.transcript_add`, `trash.kind_transcript`, `contact.use_participant` and `contact.in_transcripts`; after them, from the review of the UI branch: `transcript.err_read` (a file that cannot be opened or read), `transcript.add_person` (the `plus` tooltip) and the page's palette commands `cmd.transcript_rename`, `cmd.transcript_date`, `cmd.transcript_person` ("Copy command" is `ready.copy_command`, Mark as not processed and Delete transcript reuse their menu rows). `transcript.output_deleted` reads « Élément supprimé » in French: the deleted record may be of any kind.

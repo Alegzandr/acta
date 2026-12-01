@@ -5915,7 +5915,7 @@ catalogue! {
     }
     TranscriptOutputDeleted "transcript.output_deleted" {
         en: t("Deleted"),
-        fr: t("Supprimé"),
+        fr: t("Élément supprimé"),
     }
     TranscriptChipToProcess "transcript.chip_to_process" {
         en: t("To process"),
@@ -5948,5 +5948,25 @@ catalogue! {
     ContactInTranscripts "contact.in_transcripts" {
         en: t("In transcripts"),
         fr: t("Dans des transcriptions"),
+    }
+    TranscriptErrRead "transcript.err_read" {
+        en: t("This file can\u{2019}t be read. Check that it is still there and try again."),
+        fr: t("Ce fichier ne peut pas être lu. Vérifiez qu\u{2019}il est toujours là et réessayez."),
+    }
+    TranscriptAddPerson "transcript.add_person" {
+        en: t("Add a person"),
+        fr: t("Ajouter un participant"),
+    }
+    CmdTranscriptRename "cmd.transcript_rename" {
+        en: t("Rename transcript"),
+        fr: t("Renommer la transcription"),
+    }
+    CmdTranscriptDate "cmd.transcript_date" {
+        en: t("Set meeting date\u{2026}"),
+        fr: t("Définir la date de la réunion\u{2026}"),
+    }
+    CmdTranscriptPerson "cmd.transcript_person" {
+        en: t("Add a person\u{2026}"),
+        fr: t("Ajouter un participant\u{2026}"),
     }
 }
