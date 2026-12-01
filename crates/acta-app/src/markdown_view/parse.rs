@@ -127,7 +127,9 @@ fn block(node: &Node, cx: &MarkdownParseContext<'_>, prep: &Arc<Prepared>) -> Op
             // Each nested list parses its own nested lists: a bounded number
             // of levels, past which the stock path draws them.
             let depth = NESTING.with(Cell::get);
-            if depth >= policy::MAX_DEPTH {
+            // The list's own source parses on its own: guarded like every
+            // text handed to markdown-rs (policy::parse_check).
+            if depth >= policy::MAX_DEPTH || !policy::parse_check(&source_text) {
                 return None;
             }
             NESTING.with(|n| n.set(depth + 1));

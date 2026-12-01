@@ -309,8 +309,64 @@ pub fn too_deep(text: &str) -> bool {
     })
 }
 
+/// Texts up to this size are checked on the UI thread when first drawn;
+/// a longer one is checked in the background and drawn as plain text until
+/// then.
+pub const SYNC_CHECK_BYTES: usize = 32 * 1024;
+
+fn text_key(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether markdown-rs parsed each text recently checked without
+/// panicking, by text hash. Shared by the UI thread and the background
+/// reads.
+static PARSES: std::sync::LazyLock<std::sync::Mutex<HashMap<u64, bool>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn remember_parse(text: &str, ok: bool) {
+    if let Ok(mut cache) = PARSES.lock() {
+        if cache.len() >= 1024 {
+            cache.clear();
+        }
+        cache.insert(text_key(text), ok);
+    }
+}
+
+/// What is known of `text`'s parse, if it was checked.
+pub fn parse_known(text: &str) -> Option<bool> {
+    PARSES.lock().ok()?.get(&text_key(text)).copied()
+}
+
+/// Whether `text` can be handed to markdown-rs (and so to gpui-base's
+/// `TextView`): markdown-rs 1.0.0 panics on some list texts a person can
+/// type, such as an unclosed fence in a list item followed by an item of
+/// the other kind. Parsed once, guarded (the panic is caught and kept off
+/// the panic hook), and cached. A text that fails draws as plain text, as
+/// a text nested too deep does.
+pub fn parse_check(text: &str) -> bool {
+    if let Some(ok) = parse_known(text) {
+        return ok;
+    }
+    let ok = acta_editor::outline::parses(text);
+    remember_parse(text, ok);
+    ok
+}
+
+/// Whether `text` draws as plain text (checked now, whatever its size).
+#[cfg(test)]
+pub fn plain_fallback(text: &str) -> bool {
+    too_deep(text) || !parse_check(text)
+}
+
 /// The parse options of the rendering contract: GFM, front matter, math
 /// recognised; the same as gpui-base's with `frontmatter()`.
+/// The app parses through `acta_editor::outline` (the same options, guarded);
+/// the tests read the tree directly.
+#[cfg(test)]
 pub fn parse_options() -> markdown::ParseOptions {
     let mut options = markdown::ParseOptions::gfm();
     options.constructs.frontmatter = true;
@@ -361,7 +417,10 @@ fn prepare_at(text: &str, depth: usize) -> Prepared {
     if !text.contains('[') || too_deep(text) {
         return prepared;
     }
-    let Ok(root) = markdown::to_mdast(text, &parse_options()) else {
+    // Guarded: markdown-rs 1.0.0 can panic (see [`parse_check`]).
+    let root = acta_editor::outline::to_mdast(text);
+    remember_parse(text, root.is_some());
+    let Some(root) = root else {
         return prepared;
     };
     let mut references = Vec::new();
@@ -528,6 +587,36 @@ pub fn nested_list_source(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Texts markdown-rs 1.0.0 panics on: an unclosed fence in a list item
+    /// followed by an item of the other kind.
+    const PANICS: [&str; 2] = ["- ```\n1. a\n", "1. ~~~\n- a\n"];
+
+    #[test]
+    fn texts_the_parser_panics_on_draw_as_plain_text() {
+        for text in PANICS {
+            assert!(plain_fallback(text), "{text:?}");
+            assert_eq!(parse_known(text), Some(false), "cached");
+            // Reading its facts does not panic either.
+            assert_eq!(prepare(&format!("{text}[^1]\n\n[^1]: n\n")).notes.len(), 0);
+        }
+        assert!(!plain_fallback("- a\n1. b\n\n```\ncode\n```\n"));
+        assert_eq!(parse_known("- a\n1. b\n\n```\ncode\n```\n"), Some(true));
+    }
+
+    #[test]
+    fn the_parse_guard_holds_on_a_small_stack() {
+        let checked = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(|| {
+                // Fresh texts, not cached by another test.
+                PANICS
+                    .iter()
+                    .all(|t| plain_fallback(&format!("Alexandre\n\n{t}")))
+            })
+            .expect("thread");
+        assert!(checked.join().expect("no panic escapes"));
+    }
 
     #[test]
     fn web_and_mail_open_everything_else_does_not() {

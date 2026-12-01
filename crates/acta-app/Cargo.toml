@@ -15,6 +15,9 @@ path = "src/main.rs"
 [dependencies]
 acta-core = { workspace = true, features = ["voice-download"] }
 acta-terminal = { path = "../acta-terminal" }
+# The parse guard of markdown_view (markdown-rs 1.0.0 can panic on some
+# list texts): the editor core's guarded parse.
+acta-editor = { path = "../acta-editor" }
 # Local UTC offset for the time forms of docs/design/copy.md 10.2.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Images decoded in memory for the file viewer and thumbnails (ADR 0012), and a

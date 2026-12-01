@@ -116,6 +116,8 @@ impl MarkdownView {
 struct ViewState {
     prepared: Option<(u64, Arc<Prepared>)>,
     preparing: Option<u64>,
+    /// The text whose parse is being checked in the background.
+    checking: Option<u64>,
     warning: Option<Warning>,
 }
 
@@ -307,6 +309,39 @@ fn facts(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> (Arc<P
         .detach();
     }
     (Arc::default(), false)
+}
+
+/// Whether `text` may be handed to `TextView` now ([`policy::parse_check`]):
+/// known, or checked here when short; a long text is checked in the
+/// background (where its facts are read) and draws as plain text until the
+/// answer lands.
+fn parse_guard(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> bool {
+    if let Some(ok) = policy::parse_known(text) {
+        return ok;
+    }
+    if text.len() <= policy::SYNC_CHECK_BYTES {
+        return policy::parse_check(text);
+    }
+    let key = text_hash(text);
+    if state.read(cx).checking != Some(key) {
+        state.update(cx, |s, _| s.checking = Some(key));
+        let owned = text.to_string();
+        let task = cx
+            .background_executor()
+            .spawn(async move { policy::parse_check(&owned) });
+        let weak = state.downgrade();
+        cx.spawn(async move |cx| {
+            task.await;
+            let _ = weak.update(cx, |s, cx| {
+                if s.checking == Some(key) {
+                    s.checking = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    false
 }
 
 /// A link that does not go where its text says (components-editor.md 5,
@@ -594,15 +629,17 @@ impl RenderOnce for MarkdownView {
             .text_size(px(role.size()))
             .line_height(px(role.line()))
             .text_color(tokens.text_primary);
-        // Too deeply nested to parse safely: the text as it is.
-        if policy::too_deep(&self.text) {
+        let key = ElementId::NamedInteger("md-view".into(), text_hash(&format!("{:?}", self.id)));
+        let state = window.use_keyed_state(key, cx, |_, _| ViewState::default());
+        // Too deeply nested to parse safely, or a text markdown-rs panics
+        // on (or not checked yet): the text as it is. The check runs
+        // before `TextView` parses anything.
+        if policy::too_deep(&self.text) || !parse_guard(&self.text, &state, cx) {
             return root
                 .flex()
                 .flex_col()
                 .children(self.text.lines().map(|line| div().child(line.to_string())));
         }
-        let key = ElementId::NamedInteger("md-view".into(), text_hash(&format!("{:?}", self.id)));
-        let state = window.use_keyed_state(key, cx, |_, _| ViewState::default());
         let (prep, ready) = facts(&self.text, &state, cx);
         let env = Arc::new(Env {
             tokens: tokens.clone(),
