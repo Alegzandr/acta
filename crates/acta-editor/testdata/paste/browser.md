@@ -32,6 +32,6 @@ Released 2024. Read the notes or the docs.
 
 ---
 
-1\. Not a list: 2 \*stars\*, snake\_case, \[brackets\], \<div> and # hash.
+1\. Not a list: 2 \*stars\*, snake\_case, &#91;brackets&#93;, \<div> and # hash.
 
 Spaced out text here.

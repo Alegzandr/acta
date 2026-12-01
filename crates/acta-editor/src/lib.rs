@@ -10,6 +10,7 @@
 
 pub mod commands;
 pub mod draft;
+pub mod guard;
 pub mod html;
 pub mod lex;
 pub mod map;

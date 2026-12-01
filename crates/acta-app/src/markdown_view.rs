@@ -117,7 +117,10 @@ struct ViewState {
     prepared: Option<(u64, Arc<Prepared>)>,
     preparing: Option<u64>,
     /// The text whose parse is being checked in the background.
-    checking: Option<u64>,
+    checking: Option<(usize, u64)>,
+    /// The parse verdict of the text drawn ([`policy::parse_check`]), with
+    /// its key, as `prepared` keeps its facts.
+    verdict: Option<((usize, u64), bool)>,
     warning: Option<Warning>,
 }
 
@@ -312,17 +315,22 @@ fn facts(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> (Arc<P
 }
 
 /// Whether `text` may be handed to `TextView` now ([`policy::parse_check`]):
-/// known, or checked here when short; a long text is checked in the
-/// background (where its facts are read) and draws as plain text until the
-/// answer lands.
+/// the view's own verdict, else the shared cache, else checked here when
+/// short (up to [`policy::SYNC_CHECK_BYTES`]); a long text is checked in the
+/// background and draws as plain text until the answer lands.
 fn parse_guard(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> bool {
-    if let Some(ok) = policy::parse_known(text) {
+    let key = policy::text_key(text);
+    if let Some((k, ok)) = state.read(cx).verdict
+        && k == key
+    {
         return ok;
     }
-    if text.len() <= policy::SYNC_CHECK_BYTES {
-        return policy::parse_check(text);
+    let now = policy::parse_known(text)
+        .or_else(|| (text.len() <= policy::SYNC_CHECK_BYTES).then(|| policy::parse_check(text)));
+    if let Some(ok) = now {
+        state.update(cx, |s, _| s.verdict = Some((key, ok)));
+        return ok;
     }
-    let key = text_hash(text);
     if state.read(cx).checking != Some(key) {
         state.update(cx, |s, _| s.checking = Some(key));
         let owned = text.to_string();
@@ -331,10 +339,11 @@ fn parse_guard(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> 
             .spawn(async move { policy::parse_check(&owned) });
         let weak = state.downgrade();
         cx.spawn(async move |cx| {
-            task.await;
+            let ok = task.await;
             let _ = weak.update(cx, |s, cx| {
                 if s.checking == Some(key) {
                     s.checking = None;
+                    s.verdict = Some((key, ok));
                     cx.notify();
                 }
             });
@@ -1185,12 +1194,21 @@ fn notes(owner: &ElementId, prep: &Arc<Prepared>, env: &Arc<Env>) -> Option<Div>
                         .text_color(t.text_tertiary)
                         .child(format!("{}.", note.number)),
                 )
-                .child(div().flex_1().min_w_0().child(text_view(
-                    id,
-                    note.markdown.clone().into(),
-                    &note_prep,
-                    &note_env,
-                ))),
+                .child(div().flex_1().min_w_0().map(|body| {
+                    // A note markdown-rs cannot parse safely draws as text.
+                    if note.parses {
+                        body.child(text_view(
+                            id,
+                            note.markdown.clone().into(),
+                            &note_prep,
+                            &note_env,
+                        ))
+                    } else {
+                        body.flex()
+                            .flex_col()
+                            .children(note.markdown.lines().map(|l| div().child(l.to_string())))
+                    }
+                })),
         );
     }
     Some(

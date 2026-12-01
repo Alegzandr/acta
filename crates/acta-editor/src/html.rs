@@ -12,13 +12,17 @@ use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{
     BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
+use markdown::mdast::Node;
 
 /// HTML over this many bytes pastes as plain text.
 pub const MAX_HTML: usize = 1 << 20;
 /// Open elements tracked; deeper start tags are ignored (their text stays).
 const MAX_DEPTH: usize = 512;
 /// Nested lists and quotes written; deeper ones flow into the last level.
-const MAX_NEST: usize = 32;
+/// Well under the guard's depth (`guard::MAX_DEPTH`, which counts two
+/// columns of indent as a level), so the result is never refused as too
+/// deep; wider markers than these levels allow fall back to plain text.
+const MAX_NEST: usize = 8;
 /// A conversion that grows past this pastes as plain text instead.
 const MAX_OUTPUT: usize = 4 << 20;
 /// Columns of a table kept.
@@ -49,33 +53,89 @@ pub fn strip_clipboard_header(html: &str) -> &str {
 
 /// Converts a clipboard's HTML to Markdown.
 pub fn html_to_markdown(html: &str) -> Converted {
+    match convert(html) {
+        Ok((text, images_dropped, links)) if inert(&text, &links) => Converted::Markdown {
+            text,
+            images_dropped,
+        },
+        Ok(_) => Converted::Nothing,
+        Err(other) => other,
+    }
+}
+
+/// The conversion before the backstop: the Markdown, whether images were
+/// left out, and the addresses of the links written.
+fn convert(html: &str) -> Result<(String, bool, Vec<String>), Converted> {
     let html = strip_clipboard_header(html);
     if html.len() > MAX_HTML {
-        return Converted::Nothing;
+        return Err(Converted::Nothing);
     }
-    let events = tokenize(html);
+    // Line endings as HTML has them (a Windows clipboard holds CRLF).
+    let html = html.replace("\r\n", "\n").replace('\r', "\n");
+    let events = tokenize(&html);
     let mut c = Converter::default();
     for ev in events {
         c.event(ev);
-        if c.out.md.len() > MAX_OUTPUT {
-            return Converted::Nothing;
+        if c.failed || c.out.full {
+            return Err(Converted::Nothing);
         }
     }
     c.finish();
-    if c.out.md.len() > MAX_OUTPUT {
-        return Converted::Nothing;
+    if c.failed || c.out.full {
+        return Err(Converted::Nothing);
     }
     if c.other_chars == 0 && c.mono_chars > 0 {
-        return Converted::Preformatted;
+        return Err(Converted::Preformatted);
     }
     let text = c.out.md.trim_end().to_string();
     if text.trim().is_empty() {
-        return Converted::Nothing;
+        return Err(Converted::Nothing);
     }
-    Converted::Markdown {
-        text,
-        images_dropped: c.images_dropped,
+    Ok((text, c.images_dropped, c.links))
+}
+
+/// The backstop behind the escaping: the Markdown written is parsed (with
+/// the guard) and refused, for the plain text instead, if it holds any
+/// link other than the web and e-mail links the HTML's `<a>` asked for, or
+/// any image, reference, definition, HTML other than `<br>`, or math.
+fn inert(markdown: &str, links: &[String]) -> bool {
+    let Some(root) = crate::guard::to_mdast(markdown) else {
+        return false;
+    };
+    let mut ok = true;
+    let mut stack = vec![&root];
+    while let Some(node) = stack.pop() {
+        ok = match node {
+            Node::Link(l) => {
+                let lower = l.url.to_ascii_lowercase();
+                (lower.starts_with("https://")
+                    || lower.starts_with("http://")
+                    || lower.starts_with("mailto:"))
+                    && links.contains(&l.url)
+            }
+            Node::Html(h) => {
+                let tag = h.value.trim().to_ascii_lowercase();
+                matches!(tag.as_str(), "<br>" | "<br/>" | "<br />")
+            }
+            Node::Image(_)
+            | Node::ImageReference(_)
+            | Node::LinkReference(_)
+            | Node::Definition(_)
+            | Node::FootnoteReference(_)
+            | Node::FootnoteDefinition(_)
+            | Node::Math(_)
+            | Node::InlineMath(_) => false,
+            _ => true,
+        };
+        if !ok {
+            break;
+        }
+        if let Some(children) = node.children() {
+            stack.extend(children.iter());
+        }
     }
+    crate::guard::drop_tree(root);
+    ok
 }
 
 // ---------------------------------------------------------------- tokens
@@ -356,6 +416,8 @@ struct Out {
     tight: bool,
     /// The kind and depth of a list that just ended after a block.
     just_closed: Option<(bool, usize)>,
+    /// The output reached [`MAX_OUTPUT`]: the conversion is abandoned.
+    full: bool,
 }
 
 impl Out {
@@ -448,6 +510,12 @@ impl Out {
                     }
                     ContainerKind::List { .. } => {}
                 }
+            }
+            // The budget is checked per line, so the output never grows
+            // more than one line past it (prefixes repeat on every line).
+            if self.md.len() + prefix.len() + line.len() > MAX_OUTPUT {
+                self.full = true;
+                return;
             }
             if line.is_empty() {
                 self.md.push_str(prefix.trim_end());
@@ -606,12 +674,19 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
                     line_start = false;
                 }
                 if style.code {
+                    // In a table cell a pipe ends the cell even inside a code
+                    // span: GFM takes `\|` there and shows `|`.
+                    let run = if mode == Mode::Cell {
+                        run.replace('|', "\\|")
+                    } else {
+                        run
+                    };
                     let (o, c) = crate::commands::code_fence(&run);
                     out.push_str(&o);
                     out.push_str(&run);
                     out.push_str(&c);
                 } else {
-                    escape_into(&mut out, &run, line_start, mode == Mode::Cell);
+                    escape_into(&mut out, &run, line_start, mode);
                 }
                 line_start = false;
             }
@@ -621,19 +696,44 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
     out
 }
 
-/// Escapes text that would otherwise turn into Markdown.
-fn escape_into(out: &mut String, run: &str, line_start: bool, cell: bool) {
+/// Escapes text so that it stays text: nothing in it may turn into
+/// Markdown, least of all a link, an image, HTML or math the HTML did not
+/// ask for. Brackets are written as character references, which no
+/// autolink can swallow the way it can a backslash; addresses in the text
+/// are broken (`\:` before `//`, `www\.`, `\@`) so they do not become
+/// autolinks.
+fn escape_into(out: &mut String, run: &str, line_start: bool, mode: Mode) {
     let chars: Vec<char> = run.chars().collect();
     // `1.` or `1)` at a line start would start a list.
     let digits = chars.iter().take_while(|d| d.is_ascii_digit()).count();
     let list_delim = (line_start && digits > 0 && matches!(chars.get(digits), Some('.' | ')')))
         .then_some(digits);
     for (k, &c) in chars.iter().enumerate() {
-        let next = chars.get(k + 1).copied();
+        match c {
+            '[' => {
+                out.push_str("&#91;");
+                continue;
+            }
+            ']' => {
+                out.push_str("&#93;");
+                continue;
+            }
+            _ => {}
+        }
         let escape = match c {
-            '*' | '_' | '`' | '[' | ']' | '<' | '~' => true,
-            '\\' => next.is_some_and(|n| n.is_ascii_punctuation()),
-            '|' => cell,
+            '*' | '_' | '`' | '<' | '~' | '\\' | '!' | '$' | '|' | '@' => true,
+            '#' => mode == Mode::Heading || (line_start && k == 0),
+            ':' => chars.get(k + 1) == Some(&'/') && chars.get(k + 2) == Some(&'/'),
+            '.' => {
+                // `www.` starting a word.
+                list_delim == Some(k)
+                    || (k >= 3
+                        && chars[k - 3..k]
+                            .iter()
+                            .collect::<String>()
+                            .eq_ignore_ascii_case("www")
+                        && (k == 3 || !chars[k - 4].is_alphanumeric()))
+            }
             '&' => {
                 let rest: String = chars[k + 1..].iter().take(33).collect();
                 rest.find(';').is_some_and(|semi| {
@@ -643,7 +743,7 @@ fn escape_into(out: &mut String, run: &str, line_start: bool, cell: bool) {
                             .all(|ch| ch.is_ascii_alphanumeric() || ch == '#')
                 })
             }
-            '#' | '-' | '+' | '>' | '=' => line_start && k == 0,
+            '-' | '+' | '>' | '=' => line_start && k == 0,
             _ => list_delim == Some(k),
         };
         if escape {
@@ -684,9 +784,11 @@ impl TableBuild {
         }
     }
 
-    fn lines(mut self) -> Vec<String> {
+    /// The table's lines, or `None` when they would pass [`MAX_OUTPUT`]
+    /// (padding short rows multiplies a table's size).
+    fn lines(mut self) -> Option<Vec<String>> {
         if self.rows.is_empty() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let columns = self
             .rows
@@ -695,6 +797,14 @@ impl TableBuild {
             .max()
             .unwrap_or(0)
             .clamp(1, MAX_COLUMNS);
+        let size: usize = self
+            .rows
+            .iter()
+            .map(|r| r.iter().map(|c| c.len() + 3).sum::<usize>() + 3 * columns + 2)
+            .sum();
+        if size > MAX_OUTPUT {
+            return None;
+        }
         for row in &mut self.rows {
             row.resize(columns, String::new());
         }
@@ -712,7 +822,7 @@ impl TableBuild {
         for row in &self.rows[1..] {
             out.push(line(row));
         }
-        out
+        Some(out)
     }
 }
 
@@ -735,6 +845,11 @@ struct Converter {
     images_dropped: bool,
     mono_chars: usize,
     other_chars: usize,
+    /// Some non-blank text was added to `inline` since it was last empty.
+    inline_text: bool,
+    /// Past a limit: the conversion is abandoned and the plain text pasted
+    /// (it fails closed rather than lose track of what is dropped).
+    failed: bool,
 }
 
 impl Converter {
@@ -795,13 +910,21 @@ impl Converter {
         {
             return;
         }
+        if self.inline.is_empty() {
+            self.inline_text = false;
+        }
+        self.inline_text |= visible > 0;
         self.inline.push(Inline::Text(t.to_string(), state.style));
     }
 
     fn start(&mut self, name: String, attrs: &[(String, String)], self_closing: bool) {
         let parent = self.state();
         if parent.drop {
-            if !VOID.contains(&name.as_str()) && !self_closing && self.frames.len() < MAX_DEPTH {
+            if !VOID.contains(&name.as_str()) && !self_closing {
+                if self.frames.len() >= MAX_DEPTH {
+                    self.failed = true;
+                    return;
+                }
                 self.frames.push(Frame {
                     name,
                     state: parent,
@@ -855,6 +978,10 @@ impl Converter {
             _ => {}
         }
         if self.frames.len() >= MAX_DEPTH {
+            // Fail closed: past the limit an element could not be tracked,
+            // so what it would drop (a script, a template, a hidden span)
+            // would show.
+            self.failed = true;
             return;
         }
         let mut state = parent.clone();
@@ -974,16 +1101,16 @@ impl Converter {
         if self.table.as_ref().is_some_and(|t| !t.in_cell) {
             return;
         }
+        if self.inline.is_empty() {
+            self.inline_text = false;
+        }
         self.inline.push(Inline::Break);
     }
 
     /// A task box before an item's text.
     fn checkbox(&mut self, checked: bool) {
-        if !self
-            .inline
-            .iter()
-            .all(|i| matches!(i, Inline::Text(t, _) if t.trim().is_empty()))
-        {
+        // A running flag, not a scan: a page of checkboxes stays linear.
+        if !self.inline.is_empty() && self.inline_text {
             return;
         }
         if let Some(Container {
@@ -1021,6 +1148,10 @@ impl Converter {
         };
         let text = render_inline(&items, &self.links, mode);
         if text.is_empty() {
+            return;
+        }
+        if text.len() > MAX_OUTPUT {
+            self.failed = true;
             return;
         }
         let text = match self.heading {
@@ -1158,7 +1289,8 @@ impl Converter {
         let same_as_closed = !*word && closed == Some((*ordered, depth));
         let marker = if *ordered {
             let m = format!("{next}. ");
-            *next += 1;
+            // Nine digits at most: a longer number is no list marker.
+            *next = (*next + 1).min(999_999_999);
             m
         } else {
             "- ".to_string()
@@ -1217,9 +1349,12 @@ impl Converter {
                 }
                 "table" => {
                     table.end_row(&mut self.inline, &self.links);
-                    let lines = self.table.take().map(TableBuild::lines).unwrap_or_default();
+                    match self.table.take().map(TableBuild::lines) {
+                        Some(Some(lines)) => self.out.block(&lines),
+                        Some(None) => self.failed = true,
+                        None => {}
+                    }
                     self.inline.clear();
-                    self.out.block(&lines);
                 }
                 _ => self.flush(),
             }
@@ -1415,7 +1550,10 @@ impl Converter {
         if let Some(mut table) = self.table.take() {
             table.end_row(&mut self.inline, &self.links);
             self.inline.clear();
-            self.out.block(&table.lines());
+            match table.lines() {
+                Some(lines) => self.out.block(&lines),
+                None => self.failed = true,
+            }
         }
         self.flush();
     }
@@ -1451,6 +1589,11 @@ fn allowed_link(href: &str) -> Option<String> {
             ')' => out.push_str("%29"),
             '<' => out.push_str("%3C"),
             '>' => out.push_str("%3E"),
+            // A backslash would escape, a pipe end a table cell, a backtick
+            // open a code span that outranks the link.
+            '\\' => out.push_str("%5C"),
+            '|' => out.push_str("%7C"),
+            '`' => out.push_str("%60"),
             c => out.push(c),
         }
     }

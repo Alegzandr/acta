@@ -100,7 +100,7 @@ pub fn inline_map(text: &str, outline: &Outline, block: &Block) -> InlineMap {
         // span's after its backticks.
         let skip = match span.kind {
             Kind::Code { fenced: true } | Kind::Math | Kind::FrontMatter => {
-                src.find('\n').map_or(src.len(), |n| n + 1)
+                crate::text::next_line_start(src, 0).unwrap_or(src.len())
             }
             Kind::InlineCode | Kind::InlineMath => {
                 src.bytes().take_while(|&c| c == b'`' || c == b'$').count()
@@ -122,7 +122,8 @@ pub fn inline_map(text: &str, outline: &Outline, block: &Block) -> InlineMap {
 /// entity) are passed over.
 fn align(map: &mut InlineMap, src: &str, base: usize, skip: usize, value: &str, soft_breaks: bool) {
     let mut cursor = skip.min(src.len());
-    for c in value.chars() {
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
         let pos = loop {
             let rest = &src[cursor..];
             let Some(first) = rest.chars().next() else {
@@ -155,9 +156,11 @@ fn align(map: &mut InlineMap, src: &str, base: usize, skip: usize, value: &str, 
             }
             cursor += first.len_utf8();
         };
-        if c == '\r' {
+        // A CRLF shows as its LF; a lone CR is a line ending too.
+        if c == '\r' && chars.peek() == Some(&'\n') {
             continue;
         }
+        let c = if c == '\r' { '\n' } else { c };
         let shown = if soft_breaks && c == '\n' { ' ' } else { c };
         map.points.push((map.rendered.len(), base + pos));
         map.rendered.push(shown);

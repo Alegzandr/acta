@@ -51,6 +51,43 @@ fn corpus() -> Vec<(String, String)> {
         })
         .collect();
     texts.extend(crlf);
+    // Texts as they come from elsewhere: a BOM, NUL bytes, lone CRs, mixed
+    // line endings (on a part of the corpus, and a few written for it).
+    let odd: Vec<_> = texts
+        .iter()
+        .enumerate()
+        .filter(|(i, (_, t))| i % 5 == 0 && t.contains('\n'))
+        .flat_map(|(i, (n, t))| {
+            let lf = t.replace("\r\n", "\n");
+            let mut k = 0;
+            let mixed: String = lf
+                .split_inclusive('\n')
+                .map(|line| {
+                    k += 1;
+                    match (k + i) % 3 {
+                        0 => line.replace('\n', "\r\n"),
+                        1 => line.replace('\n', "\r"),
+                        _ => line.to_string(),
+                    }
+                })
+                .collect();
+            [
+                (format!("{n} (BOM)"), format!("\u{feff}{t}")),
+                (format!("{n} (CR)"), lf.replace('\n', "\r")),
+                (format!("{n} (mixed)"), mixed),
+                (format!("{n} (NUL)"), lf.replacen(' ', "\0", 2)),
+            ]
+        })
+        .collect();
+    texts.extend(odd);
+    for (n, t) in [
+        ("lone CR list", "- a\r- b\r  - c\r\r> q\r"),
+        ("mixed", "# T\r\n\r\n- a\n- b\r1. c\r\n\r```\rx\r```\r"),
+        ("NUL", "a\0b\n\n- \0\n\n`\0`\n"),
+        ("BOM", "\u{feff}- [ ] Alexandre\n"),
+    ] {
+        texts.push((n.to_string(), t.to_string()));
+    }
     assert!(
         texts.len() > 1300,
         "the corpus is missing: {} texts",
@@ -186,96 +223,101 @@ fn scope(
 
 #[test]
 fn edits_leave_the_bytes_outside_their_range_identical() {
-    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
     let mut changed = 0usize;
-    for (name, text) in corpus() {
-        let mut draft = Draft::open(text.clone());
-        for step in 0..12 {
-            let before = draft.text().to_string();
-            let outline = Outline::parse(&before);
-            let a = rng.offset(&before);
-            let b = if rng.below(3) == 0 {
-                a
-            } else {
-                rng.offset(&before)
-            };
-            draft.set_selection(Selection::new(a, b));
-            let selection = draft.selection();
-            let now = (step as u64) * 2_000;
-            let mut task_at = None;
-            let change = match rng.below(5) {
-                0 => {
-                    let s = ["x", "*", "_", "`", "~", "é", "\n"][rng.below(7)];
-                    draft.type_text(s, now);
-                    None
-                }
-                1 => {
-                    let html = "<p>Hi <b>Alexandre</b></p><ul><li>one</li></ul>";
-                    let plain = "Hi Alexandre\n- one";
-                    let clip = Clipboard {
-                        plain: Some(plain),
-                        html: (rng.below(2) == 0).then_some(html),
-                    };
-                    draft.paste(clip, rng.below(4) == 0, now).change
-                }
-                2 => {
-                    draft.backspace(now);
-                    None
-                }
-                _ => {
-                    let cmd = random_command(&mut rng, &before);
-                    if let Command::ToggleTask(at) = cmd {
-                        task_at = Some(at);
+    let texts = corpus();
+    for seed in [0x2545_f491_4f6c_dd1d_u64, 0x9e37_79b9_7f4a_7c15] {
+        let mut rng = Rng(seed);
+        for (name, text) in texts.iter() {
+            let mut draft = Draft::open(text.clone());
+            for step in 0..16 {
+                let before = draft.text().to_string();
+                let outline = Outline::parse(&before);
+                let a = rng.offset(&before);
+                let b = if rng.below(3) == 0 {
+                    a
+                } else {
+                    rng.offset(&before)
+                };
+                draft.set_selection(Selection::new(a, b));
+                let selection = draft.selection();
+                let now = (step as u64) * 2_000;
+                let mut task_at = None;
+                let change = match rng.below(5) {
+                    0 => {
+                        let s = ["x", "*", "_", "`", "~", "é", "\n"][rng.below(7)];
+                        draft.type_text(s, now);
+                        None
                     }
-                    match draft.command(cmd, now) {
-                        KeyResult::Changed(c) => Some(c),
-                        _ => None,
+                    1 => {
+                        let html = "<p>Hi <b>Alexandre</b></p><ul><li>one</li></ul>";
+                        let plain = "Hi Alexandre\n- one";
+                        let clip = Clipboard {
+                            plain: Some(plain),
+                            html: (rng.below(2) == 0).then_some(html),
+                        };
+                        draft.paste(clip, rng.below(4) == 0, now).change
                     }
+                    2 => {
+                        draft.backspace(now);
+                        None
+                    }
+                    _ => {
+                        let cmd = random_command(&mut rng, &before);
+                        if let Command::ToggleTask(at) = cmd {
+                            task_at = Some(at);
+                        }
+                        match draft.command(cmd, now) {
+                            KeyResult::Changed(c) => Some(c),
+                            _ => None,
+                        }
+                    }
+                };
+                let after = draft.text().to_string();
+                if let Some(c) = &change {
+                    // The reported edit is exactly what changed.
+                    assert_eq!(
+                        &after[..c.edit.range.start],
+                        &before[..c.edit.range.start],
+                        "{name}"
+                    );
+                    assert_eq!(
+                        &after[after.len() - (before.len() - c.edit.range.end)..],
+                        &before[c.edit.range.end..],
+                        "{name}"
+                    );
                 }
-            };
-            let after = draft.text().to_string();
-            if let Some(c) = &change {
-                // The reported edit is exactly what changed.
-                assert_eq!(
-                    &after[..c.edit.range.start],
-                    &before[..c.edit.range.start],
-                    "{name}"
-                );
-                assert_eq!(
-                    &after[after.len() - (before.len() - c.edit.range.end)..],
-                    &before[c.edit.range.end..],
-                    "{name}"
-                );
-            }
-            if after != before {
-                changed += 1;
-                // The bytes outside the selection's blocks are identical.
-                let (lo, hi) = scope(&before, &outline, selection, task_at);
-                // A backspace at a block's start reaches the line before.
-                let lo = lo.saturating_sub(2);
-                let (b, a) = (before.as_bytes(), after.as_bytes());
-                let tail = b.len() - hi;
+                if after != before {
+                    changed += 1;
+                    // The bytes outside the selection's blocks are identical.
+                    let (lo, hi) = scope(&before, &outline, selection, task_at);
+                    // A backspace at a block's start reaches the line before.
+                    let lo = lo.saturating_sub(2);
+                    let (b, a) = (before.as_bytes(), after.as_bytes());
+                    let tail = b.len() - hi;
+                    assert!(
+                        a.len() >= lo.max(tail)
+                            && a[..lo] == b[..lo]
+                            && a[a.len() - tail..] == b[hi..],
+                        "{name}: changed outside {lo}..{hi}\n{before:?}\n{after:?}"
+                    );
+                }
+                let sel = draft.selection();
                 assert!(
-                    a.len() >= lo.max(tail) && a[..lo] == b[..lo] && a[a.len() - tail..] == b[hi..],
-                    "{name}: changed outside {lo}..{hi}\n{before:?}\n{after:?}"
+                    sel.anchor <= after.len() && sel.head <= after.len(),
+                    "{name}"
                 );
+                assert!(after.is_char_boundary(sel.anchor) && after.is_char_boundary(sel.head));
             }
-            let sel = draft.selection();
-            assert!(
-                sel.anchor <= after.len() && sel.head <= after.len(),
-                "{name}"
-            );
-            assert!(after.is_char_boundary(sel.anchor) && after.is_char_boundary(sel.head));
+            // Undo walks back through every state to the opened bytes.
+            let last = draft.text().to_string();
+            while draft.undo() {}
+            assert_eq!(draft.text().as_bytes(), text.as_bytes(), "{name}: undo all");
+            assert_eq!(draft.save(), None, "{name}");
+            while draft.redo() {}
+            assert_eq!(draft.text(), last, "{name}: redo all");
         }
-        // Undo walks back through every state to the opened bytes.
-        let last = draft.text().to_string();
-        while draft.undo() {}
-        assert_eq!(draft.text().as_bytes(), text.as_bytes(), "{name}: undo all");
-        assert_eq!(draft.save(), None, "{name}");
-        while draft.redo() {}
-        assert_eq!(draft.text(), last, "{name}: redo all");
     }
-    assert!(changed > 5_000, "too few edits exercised: {changed}");
+    assert!(changed > 20_000, "too few edits exercised: {changed}");
 }
 
 #[test]

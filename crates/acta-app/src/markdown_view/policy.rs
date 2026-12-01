@@ -239,119 +239,73 @@ pub fn is_br(tag: &str) -> bool {
     inner.eq_ignore_ascii_case("br")
 }
 
-/// The deepest nesting of containers (quotes, list items) drawn as
-/// Markdown; a deeper text draws as plain text. gpui-base parses a short
-/// text on the UI thread, recursively: a debug build survives 32 levels on
-/// a 1 MB stack (the test below parses this many on one), and the UI
-/// thread has 8 MB on every system (build.rs raises it on Windows).
-pub const MAX_DEPTH: usize = 16;
+/// The depth limit and its check live with the guarded parse in
+/// acta-editor (`guard::too_deep`): one rule for the renderer and the editor.
+pub use acta_editor::guard::{MAX_DEPTH, too_deep};
 
-/// Whether some line of `text` opens more nested containers than
-/// [`MAX_DEPTH`]: each `>` and list marker counts one, and so do two
-/// columns of indent before them.
-pub fn too_deep(text: &str) -> bool {
-    // Lines inside a fenced code block nest nothing.
-    let mut fence: Option<(u8, usize)> = None;
-    text.lines().any(|line| {
-        let trimmed = line.trim_start_matches(' ');
-        let run = |c: u8| trimmed.bytes().take_while(|b| *b == c).count();
-        match fence {
-            Some((c, n)) => {
-                if run(c) >= n
-                    && trimmed
-                        .bytes()
-                        .skip(run(c))
-                        .all(|b| b == b' ' || b == b'\t')
-                {
-                    fence = None;
-                }
-                return false;
-            }
-            None => {
-                for c in *b"`~" {
-                    if run(c) >= 3 && line.len() - trimmed.len() < 4 {
-                        fence = Some((c, run(c)));
-                        return false;
-                    }
-                }
-            }
-        }
-        let bytes = line.as_bytes();
-        // A marker counts when a space, a tab or the line's end follows.
-        let ends_marker = |at: usize| bytes.get(at).is_none_or(|b| *b == b' ' || *b == b'\t');
-        let (mut depth, mut i, mut spaces) = (0usize, 0usize, 0usize);
-        while i < bytes.len() {
-            match bytes[i] {
-                // Only the indent before the first marker stands for the
-                // levels above; spaces between markers belong to them.
-                b' ' | b'\t' if depth > 0 => {}
-                b' ' => spaces += 1,
-                b'\t' => spaces += 4,
-                b'>' => depth += 1,
-                b'-' | b'*' | b'+' if ends_marker(i + 1) => depth += 1,
-                b'0'..=b'9' => {
-                    let digits = bytes[i..].iter().take_while(|b| b.is_ascii_digit()).count();
-                    match bytes.get(i + digits) {
-                        Some(b'.' | b')') if digits <= 9 && ends_marker(i + digits + 1) => {
-                            depth += 1;
-                            i += digits;
-                        }
-                        _ => break,
-                    }
-                }
-                _ => break,
-            }
-            i += 1;
-        }
-        // Indent alone nests nothing; before a marker it stands for the
-        // levels above it.
-        depth > 0 && depth + spaces / 2 > MAX_DEPTH
-    })
-}
+/// Texts up to this size are checked on the UI thread when first drawn (a
+/// note, a description: well under a millisecond); a longer one is checked
+/// in the background and drawn as plain text until the answer lands.
+pub const SYNC_CHECK_BYTES: usize = 8 * 1024;
 
-/// Texts up to this size are checked on the UI thread when first drawn;
-/// a longer one is checked in the background and drawn as plain text until
-/// then.
-pub const SYNC_CHECK_BYTES: usize = 32 * 1024;
-
-fn text_key(text: &str) -> u64 {
+/// A text's cache key: its length and hash, so a hash collision would also
+/// need the same length.
+pub fn text_key(text: &str) -> (usize, u64) {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut hasher);
-    hasher.finish()
+    (text.len(), hasher.finish())
 }
 
+/// Texts kept in the verdict cache.
+const PARSES_KEPT: usize = 1024;
+
 /// Whether markdown-rs parsed each text recently checked without
-/// panicking, by text hash. Shared by the UI thread and the background
-/// reads.
-static PARSES: std::sync::LazyLock<std::sync::Mutex<HashMap<u64, bool>>> =
+/// panicking, with the use that last touched it (least recently used goes
+/// first). Shared by the UI thread and the background reads.
+static PARSES: std::sync::LazyLock<std::sync::Mutex<Verdicts>> =
     std::sync::LazyLock::new(Default::default);
 
+#[derive(Default)]
+struct Verdicts {
+    map: HashMap<(usize, u64), (bool, u64)>,
+    tick: u64,
+}
+
 fn remember_parse(text: &str, ok: bool) {
-    if let Ok(mut cache) = PARSES.lock() {
-        if cache.len() >= 1024 {
-            cache.clear();
+    if let Ok(mut v) = PARSES.lock() {
+        v.tick += 1;
+        let tick = v.tick;
+        if v.map.len() >= PARSES_KEPT {
+            // Least recently used out.
+            if let Some(oldest) = v.map.iter().min_by_key(|(_, (_, t))| *t).map(|(k, _)| *k) {
+                v.map.remove(&oldest);
+            }
         }
-        cache.insert(text_key(text), ok);
+        v.map.insert(text_key(text), (ok, tick));
     }
 }
 
 /// What is known of `text`'s parse, if it was checked.
 pub fn parse_known(text: &str) -> Option<bool> {
-    PARSES.lock().ok()?.get(&text_key(text)).copied()
+    let mut v = PARSES.lock().ok()?;
+    v.tick += 1;
+    let tick = v.tick;
+    let entry = v.map.get_mut(&text_key(text))?;
+    entry.1 = tick;
+    Some(entry.0)
 }
 
 /// Whether `text` can be handed to markdown-rs (and so to gpui-base's
-/// `TextView`): markdown-rs 1.0.0 panics on some list texts a person can
-/// type, such as an unclosed fence in a list item followed by an item of
-/// the other kind. Parsed once, guarded (the panic is caught and kept off
-/// the panic hook), and cached. A text that fails draws as plain text, as
-/// a text nested too deep does.
+/// `TextView`): not nested too deep, and parsed without a panic
+/// (`acta_editor::guard::parses`: markdown-rs 1.0.0 panics on some list
+/// texts a person can type; the panic is caught and kept off the panic
+/// hook). Cached. A text that fails draws as plain text.
 pub fn parse_check(text: &str) -> bool {
     if let Some(ok) = parse_known(text) {
         return ok;
     }
-    let ok = acta_editor::outline::parses(text);
+    let ok = acta_editor::guard::parses(text);
     remember_parse(text, ok);
     ok
 }
@@ -359,7 +313,7 @@ pub fn parse_check(text: &str) -> bool {
 /// Whether `text` draws as plain text (checked now, whatever its size).
 #[cfg(test)]
 pub fn plain_fallback(text: &str) -> bool {
-    too_deep(text) || !parse_check(text)
+    !parse_check(text)
 }
 
 /// The parse options of the rendering contract: GFM, front matter, math
@@ -381,6 +335,9 @@ pub struct Note {
     pub number: u32,
     /// Its Markdown, the `[^x]:` label and continuation indent removed.
     pub markdown: String,
+    /// Whether its Markdown may be handed to `TextView` ([`parse_check`]);
+    /// otherwise it draws as plain text.
+    pub parses: bool,
     /// The facts of its own Markdown (its links), prepared with the text.
     pub prepared: Box<Prepared>,
 }
@@ -418,9 +375,7 @@ fn prepare_at(text: &str, depth: usize) -> Prepared {
         return prepared;
     }
     // Guarded: markdown-rs 1.0.0 can panic (see [`parse_check`]).
-    let root = acta_editor::outline::to_mdast(text);
-    remember_parse(text, root.is_some());
-    let Some(root) = root else {
+    let Some(root) = acta_editor::guard::to_mdast(text) else {
         return prepared;
     };
     let mut references = Vec::new();
@@ -445,6 +400,8 @@ fn prepare_at(text: &str, depth: usize) -> Prepared {
         }
         _ => {}
     });
+    // A deep tree's own drop recurses once per level.
+    acta_editor::guard::drop_tree(root);
     for (text, id) in shown_refs {
         if let Some(url) = prepared.links.get(&id) {
             shown.push((text, url.clone()));
@@ -479,6 +436,9 @@ fn prepare_at(text: &str, depth: usize) -> Prepared {
         };
         prepared.notes.push(Note {
             number,
+            // Checked here, off the UI thread: a note is drawn by its own
+            // `TextView`.
+            parses: parse_check(&markdown),
             markdown,
             prepared: Box::new(note),
         });
@@ -602,6 +562,11 @@ mod tests {
         }
         assert!(!plain_fallback("- a\n1. b\n\n```\ncode\n```\n"));
         assert_eq!(parse_known("- a\n1. b\n\n```\ncode\n```\n"), Some(true));
+        // Footnote bodies are checked with the text's facts.
+        let prep = prepare("Alexandre[^1]\n\n[^1]: A note.\n");
+        assert!(prep.notes[0].parses);
+        // Too deep is part of the same check.
+        assert!(plain_fallback(&"> ".repeat(100)));
     }
 
     #[test]

@@ -93,15 +93,23 @@ pub struct Outline {
 
 impl Outline {
     /// Parses `text`. A text markdown-rs refuses (it refuses only MDX, which
-    /// is off), or on which it panics (see [`to_mdast`]), gives an outline
-    /// with a root and no blocks.
+    /// is off), one nested too deep, or one on which it panics (see
+    /// [`to_mdast`]), gives an outline with a root and no blocks.
     pub fn parse(text: &str) -> Self {
         let root = to_mdast(text);
+        let spans = Self::flatten(text, root.as_ref());
+        if let Some(root) = root {
+            crate::guard::drop_tree(root);
+        }
+        Self { spans }
+    }
+
+    fn flatten(text: &str, root: Option<&Node>) -> Vec<Span> {
         let mut spans = Vec::new();
         match root {
             Some(root) => {
                 // Iterative walk: a deeply nested text never grows the stack.
-                let mut stack: Vec<(&Node, Option<usize>, usize)> = vec![(&root, None, 0)];
+                let mut stack: Vec<(&Node, Option<usize>, usize)> = vec![(root, None, 0)];
                 while let Some((node, parent, depth)) = stack.pop() {
                     let range = node
                         .position()
@@ -131,7 +139,7 @@ impl Outline {
                 value: None,
             }),
         }
-        Self { spans }
+        spans
     }
 
     /// The children of span `i`, in order.
@@ -177,7 +185,8 @@ impl Outline {
     ) -> Option<usize> {
         let mut best: Option<usize> = None;
         for (i, s) in self.spans.iter().enumerate() {
-            let at_line_start = s.range.end == 0 || text.as_bytes()[s.range.end - 1] == b'\n';
+            let at_line_start =
+                s.range.end == 0 || matches!(text.as_bytes()[s.range.end - 1], b'\n' | b'\r');
             let end = if at_line_start {
                 s.range.end
             } else {
@@ -230,45 +239,7 @@ impl Outline {
     }
 }
 
-/// markdown-rs's parse, with its panics caught: 1.0.0 hits an
-/// `unreachable!` ("mismatched (non-jsx): ListOrdered / ListUnordered") on
-/// some list texts a person can type (`parse_does_not_panic` below). A text
-/// being edited or drawn must never take the app down; it then has no
-/// outline. Needs `panic = "unwind"`, the workspace's setting (Cargo.toml).
-pub fn to_mdast(text: &str) -> Option<Node> {
-    guarded(|| markdown::to_mdast(text, &parse_options()).ok()).flatten()
-}
-
-/// Whether markdown-rs parses `text` without panicking, with the rendering
-/// contract's options.
-pub fn parses(text: &str) -> bool {
-    guarded(|| markdown::to_mdast(text, &parse_options()).is_ok()).unwrap_or(false)
-}
-
-thread_local! {
-    /// Set while a guarded parse runs on this thread: its panic is expected
-    /// and caught, so the panic hook stays quiet for it.
-    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Runs `f`, catching a panic, with the panic hook silent for this thread
-/// only while it runs. The hook in place is wrapped once, not replaced:
-/// every other panic, on any thread, still reaches it.
-fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
-    static WRAP: std::sync::Once = std::sync::Once::new();
-    WRAP.call_once(|| {
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            if !QUIET.try_with(std::cell::Cell::get).unwrap_or(false) {
-                previous(info);
-            }
-        }));
-    });
-    let was = QUIET.with(|q| q.replace(true));
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    QUIET.with(|q| q.set(was));
-    result.ok()
-}
+pub use crate::guard::{MAX_DEPTH, parses, to_mdast, too_deep};
 
 fn kind_of(node: &Node, text: &str, range: &Range<usize>) -> (Kind, Option<String>) {
     let kind = match node {
@@ -556,39 +527,6 @@ mod tests {
                 (BlockKind::Table, "| a | b |\n|---|---|\n| 1 | 2 |"),
             ]
         );
-    }
-
-    #[test]
-    fn parse_does_not_panic() {
-        // markdown-rs 1.0.0 panics on an unclosed fence in a list item
-        // followed by an item of the other kind: an outline with no blocks.
-        for text in PANICS {
-            let outline = Outline::parse(text);
-            assert_eq!(outline.spans.len(), 1, "{text:?}");
-            assert!(blocks(text, &outline).is_empty());
-            assert!(!parses(text));
-        }
-        assert!(parses("- a\n1. b\n"));
-    }
-
-    const PANICS: [&str; 3] = ["- ```\n1. a\n", "1. ~~~\n- a\n", "- ~~~o~~~\n1. _o_ne_.\n"];
-
-    #[test]
-    fn the_guard_is_quiet_for_its_own_panic_only() {
-        // A guarded panic leaves the flag as it was, and a panic outside
-        // the guard still reaches the hook (caught here by the test).
-        assert!(!parses(PANICS[0]));
-        assert!(!QUIET.with(std::cell::Cell::get));
-        assert!(std::panic::catch_unwind(|| panic!("not guarded")).is_err());
-    }
-
-    #[test]
-    fn the_guard_works_on_a_small_stack() {
-        let t = std::thread::Builder::new()
-            .stack_size(1 << 20)
-            .spawn(|| PANICS.iter().all(|t| !parses(t)))
-            .unwrap();
-        assert!(t.join().unwrap());
     }
 
     #[test]

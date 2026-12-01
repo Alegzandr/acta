@@ -170,29 +170,31 @@ pub fn floor_boundary(text: &str, at: usize) -> usize {
     at
 }
 
-/// The start of the line holding `at`.
+/// The start of the line holding `at`. Lines end at LF, CRLF or a lone CR,
+/// as for markdown-rs.
 pub fn line_start(text: &str, at: usize) -> usize {
-    text[..at].rfind('\n').map_or(0, |i| i + 1)
+    match text[..at].rfind(['\n', '\r']) {
+        // Between the CR and the LF of a CRLF: the line the CR ends.
+        Some(i) if text.as_bytes()[i] == b'\r' && i + 1 == at && text[at..].starts_with('\n') => {
+            line_start(text, i)
+        }
+        Some(i) => i + 1,
+        None => 0,
+    }
 }
 
 /// The end of the line holding `at`, before its line ending.
 pub fn line_end(text: &str, at: usize) -> usize {
-    match text[at..].find('\n') {
-        Some(i) => {
-            let nl = at + i;
-            if nl > 0 && text.as_bytes()[nl - 1] == b'\r' && nl > at {
-                nl - 1
-            } else {
-                nl
-            }
-        }
-        None => text.len(),
-    }
+    text[at..].find(['\n', '\r']).map_or(text.len(), |i| at + i)
 }
 
 /// The start of the line after the one holding `at`, or `None` on the last line.
 pub fn next_line_start(text: &str, at: usize) -> Option<usize> {
-    text[at..].find('\n').map(|i| at + i + 1)
+    let end = line_end(text, at);
+    match text.as_bytes().get(end)? {
+        b'\r' if text.as_bytes().get(end + 1) == Some(&b'\n') => Some(end + 2),
+        _ => Some(end + 1),
+    }
 }
 
 /// The starts of every line that `range` touches, in order.
@@ -333,6 +335,15 @@ mod tests {
         assert_eq!(line_starts(t, 0..9), vec![0, 4, 7]);
         assert_eq!(line_starts(t, 0..4), vec![0]);
         assert_eq!(line_starts(t, 4..4), vec![4]);
+        // A lone CR ends a line too.
+        let t = "ab\rcd\r\nef\r";
+        assert_eq!(line_start(t, 4), 3);
+        assert_eq!(line_end(t, 0), 2);
+        assert_eq!(line_end(t, 3), 5);
+        assert_eq!(line_start(t, 6), 3, "between the CR and the LF");
+        assert_eq!(line_starts(t, 0..t.len()), vec![0, 3, 7]);
+        assert_eq!(next_line_start(t, 7), Some(10));
+        assert!(is_blank_line(t, 10));
     }
 
     #[test]

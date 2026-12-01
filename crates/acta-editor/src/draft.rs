@@ -45,6 +45,7 @@ pub struct Draft {
 impl Draft {
     /// Opens `text` as is: nothing is normalised.
     pub fn open(text: impl Into<String>) -> Self {
+        crate::guard::install_panic_guard();
         let text = text.into();
         Self {
             line_ending: LineEnding::dominant(&text),

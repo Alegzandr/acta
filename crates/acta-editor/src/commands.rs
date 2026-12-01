@@ -1006,6 +1006,8 @@ fn escape_destination(url: &str) -> String {
             ')' => out.push_str("%29"),
             '<' => out.push_str("%3C"),
             '>' => out.push_str("%3E"),
+            '\\' => out.push_str("%5C"),
+            '`' => out.push_str("%60"),
             c => out.push(c),
         }
     }

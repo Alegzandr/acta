@@ -190,6 +190,9 @@ fn main() {
     // SAFETY: first thing in `main` after the worker check, before any
     // thread exists.
     unsafe { acta_terminal::launch::scrub_claude_session() };
+    // The Markdown parse guard's panic hook wrapper, set once before any
+    // other thread could panic (acta_editor::guard).
+    acta_editor::guard::install_panic_guard();
     let launched = Instant::now();
     log::rotate();
     let restarted_by_updater = velopack_bootstrap();
