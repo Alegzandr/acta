@@ -446,7 +446,7 @@ impl ActaServer {
 
     #[tool(
         name = "transcript",
-        description = "Meeting transcripts (R-n) of a topic or epic: list, read by lines, then mark processed with what you filed."
+        description = "Meeting transcripts (R-n) of a topic or epic: list, read by lines, mark processed."
     )]
     fn transcript(&self, Parameters(a): Parameters<TranscriptArgs>) -> CallToolResult {
         self.run(|ag| ag.transcript(a))

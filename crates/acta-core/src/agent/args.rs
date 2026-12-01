@@ -206,7 +206,7 @@ pub struct TranscriptArgs {
     pub id: Option<String>,
     /// e.g. 1-150.
     pub lines: Option<String>,
-    /// Marks id done: what you filed (T-12#14, Q-3) or "".
+    /// Mark id processed: ids filed from it (T-12#14, Q-3), or "".
     pub processed: Option<String>,
 }
 

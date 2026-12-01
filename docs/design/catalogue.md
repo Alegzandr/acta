@@ -1749,6 +1749,7 @@ New with ADR 0016 (components-transcripts.md 5). Pending until the UI branch mov
 | `transcript.err_lines` | This transcript has {n} lines. The limit is {limit}. | Cette transcription compte {n} lignes. La limite est de {limit}. |
 | `transcript.err_long` | This transcript is too long to keep in one piece. Split it in two. | Cette transcription est trop longue pour être gardée d'un seul tenant. Coupez-la en deux. |
 | `transcript.err_empty` | There is no text in it. | Il n'y a pas de texte dedans. |
+| `transcript.err_unpacked` | This document's text is too large once unpacked. The limit is {limit}. | Le texte de ce document est trop volumineux une fois décompressé. La limite est de {limit}. |
 | `transcript.err_docx` | This Word document can't be read. | Ce document Word ne peut pas être lu. |
 | `transcript.from_file` | From {name} | Depuis {name} |
 | `transcript.pasted` | Pasted | Collée |

@@ -1462,7 +1462,7 @@ fn table_of(kind: KbLinkKind) -> Option<&'static str> {
         KbLinkKind::Note => "notes",
         KbLinkKind::Kb => "kb_entries",
         KbLinkKind::Transcript => "transcripts",
-        KbLinkKind::Commit | KbLinkKind::File => return None,
+        KbLinkKind::Commit | KbLinkKind::File | KbLinkKind::Unknown => return None,
     })
 }
 
@@ -1474,7 +1474,7 @@ fn to_record(kind: KbLinkKind, id: i64) -> Option<Record> {
         KbLinkKind::Note => Record::Note(NoteId(id)),
         KbLinkKind::Kb => Record::Kb(KbId(id)),
         KbLinkKind::Transcript => Record::Transcript(TranscriptId(id)),
-        KbLinkKind::Commit | KbLinkKind::File => return None,
+        KbLinkKind::Commit | KbLinkKind::File | KbLinkKind::Unknown => return None,
     })
 }
 
@@ -1646,7 +1646,8 @@ fn copy_link(
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    let Some((uuid, text)) = source else {
+    // A kind from a newer build cannot be written back by this one.
+    let Some((uuid, text)) = source.filter(|_| link.kind != KbLinkKind::Unknown) else {
         return Ok(None);
     };
     let folder = link.folder.map(|f| f.0);

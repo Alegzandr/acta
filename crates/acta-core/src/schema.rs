@@ -699,7 +699,8 @@ INSERT INTO attachments_fts(rowid, name, body)
 ///
 /// - `transcripts`: on a topic or an epic (`project_id` always set), the
 ///   title, the meeting day, the source (the imported file's name, `''`
-///   when pasted), the normalised text with its line count, who added it,
+///   when pasted), the normalised text with its line and character counts
+///   (so lists never read the text), who added it,
 ///   when and by whom it was marked processed, and what came out of it
 ///   (`outputs`: a JSON array of `{"kind", "uuid"}`, kinds as in
 ///   `kb_links`; records are named by UUID so the list survives export
@@ -707,10 +708,13 @@ INSERT INTO attachments_fts(rowid, name, body)
 /// - `transcript_people`: the contacts who took part, in order.
 /// - `transcripts_fts` (title, text), kept in sync by triggers.
 /// - `kb_links` is rebuilt with `transcript` among its kinds (a CHECK
-///   cannot be altered in place); same columns, rows and index. A
-///   schema 8 build still opens the database; it does not know the
-///   transcripts and fails to read a knowledge entry citing one.
+///   cannot be altered in place); same columns, rows and index.
+/// - `meta.min_compatible_version` is raised to 9: a schema 8 build would
+///   trash a topic without its transcripts, fail a purge on them and fail
+///   to read a memory citing one, so it opens this database read-only.
 const V9: &str = r#"
+INSERT INTO meta (key, value) VALUES ('min_compatible_version', '9')
+    ON CONFLICT (key) DO UPDATE SET value = CAST(max(CAST(value AS INTEGER), 9) AS TEXT);
 CREATE TABLE transcripts (
     id INTEGER PRIMARY KEY,
     uuid TEXT NOT NULL UNIQUE,
@@ -723,6 +727,7 @@ CREATE TABLE transcripts (
     source TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL,
     lines INTEGER NOT NULL,
+    chars INTEGER NOT NULL,
     processed_at INTEGER,
     processed_by TEXT,
     outputs TEXT NOT NULL DEFAULT '[]',

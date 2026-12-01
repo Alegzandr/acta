@@ -17,7 +17,7 @@ Opened from a topic's or an epic's Transcripts section (`plus` "Add a transcript
 - **Once read**, the zone becomes a preview: the first 8 lines in `type.code` `text.secondary`, then "412 lines" (`type.small` `text.tertiary`, `tnum`), and a ghost "Replace" button. A file shows its name above the preview.
 - **Fields under it**: Title (prefilled with the file name without its extension, or "Meeting {date}" for pasted text); Date (the date picker of components-records.md 5, today by default); People (the contact picker of components-contacts.md 5, several; the speakers found are offered first as "In the transcript: Alexandre Martin, Marie Dubois", each matched to a contact by name; a speaker with no contact is shown greyed with "Not a contact yet", never created silently).
 - **Buttons**: "Add" (primary, disabled until there is text and a title) and "Cancel". `Mod+Enter` adds.
-- **Refusals**, one line under the zone with `triangle-alert` 14 in `danger`, the text kept for a retry: unsupported type, too large, too many lines, no text, unreadable Word document (catalogue rows). Audio and video files get the unsupported line.
+- **Refusals**, one line under the zone with `triangle-alert` 14 in `danger`, the text kept for a retry: unsupported type, too large, too many lines, no text, unreadable Word document (catalogue rows; a small Word file whose text is too large once unpacked has its own row). Audio and video files get the unsupported line.
 - **After adding**: the dialog closes and the transcript page opens in the same tab group. Undo (`Mod+Z`) removes it.
 
 ### Transcript page

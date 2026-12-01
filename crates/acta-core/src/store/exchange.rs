@@ -1962,9 +1962,10 @@ fn merge_transcripts(
             Action::Insert => {
                 tx.execute(
                     "INSERT INTO transcripts (uuid, project_id, epic_id, topic_id, title, met_on, source, text, lines,
-                                              processed_at, processed_by, outputs, created_by,
+                                              chars, processed_at, processed_by, outputs, created_by,
                                               created_at, updated_at, updated_by, deleted_at, deleted_by)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, length(?8), ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                             ?17, ?18)",
                     params![s.uuid, project, epic, topic, x.title, met_on, x.source, x.text, lines,
                             x.processed_at, x.processed_by, outputs, x.created_by,
                             s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
@@ -1975,7 +1976,7 @@ fn merge_transcripts(
                 let (d, db) = merged_deleted(&l, s);
                 tx.execute(
                     "UPDATE transcripts SET project_id = ?2, epic_id = ?3, topic_id = ?4, title = ?5, met_on = ?6,
-                            source = ?7, text = ?8, lines = ?9, processed_at = ?10, processed_by = ?11,
+                            source = ?7, text = ?8, lines = ?9, chars = length(?8), processed_at = ?10, processed_by = ?11,
                             outputs = ?12, updated_at = ?13, updated_by = ?14, deleted_at = ?15, deleted_by = ?16,
                             deleted_batch = CASE WHEN deleted_at IS ?15 THEN deleted_batch ELSE NULL END
                      WHERE id = ?1",
@@ -2048,7 +2049,11 @@ fn merge_kb_quality(
                 [&l.uuid],
                 |r| r.get(0),
             )?;
-            if known || l.target_uuid.is_some() == l.target_text.is_some() {
+            // A kind this build does not know cannot pass the table's check.
+            if known
+                || l.kind == KbLinkKind::Unknown
+                || l.target_uuid.is_some() == l.target_text.is_some()
+            {
                 continue;
             }
             let folder = find("folders", &l.folder)?;

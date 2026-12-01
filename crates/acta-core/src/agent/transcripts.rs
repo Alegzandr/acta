@@ -125,11 +125,9 @@ impl Agent<'_> {
     }
 
     fn transcript_list(&self, owner: Owner) -> Reply {
-        let mut all = self.store.transcripts_under(owner).map_err(err)?;
-        // Not processed first; each group keeps the store's order (the
-        // newest meeting first).
-        all.sort_by_key(|t| t.is_processed());
-        let open = all.iter().filter(|t| !t.is_processed()).count();
+        // Not processed first, then the newest meeting; only the rows shown
+        // are read.
+        let (all, total, open) = self.store.transcripts_page(owner, LIST_MAX).map_err(err)?;
         if all.is_empty() {
             return Ok(format!(
                 "No transcripts in {owner}. The user adds them in Acta (Add a transcript)."
@@ -137,12 +135,11 @@ impl Agent<'_> {
         }
         let head = format!(
             "{} in {owner} · {open} not processed",
-            super::tools::plural(all.len() as i64, "transcript", "transcripts")
+            super::tools::plural(total, "transcript", "transcripts")
         );
-        let foot = if all.len() > LIST_MAX {
+        let foot = if total > all.len() as i64 {
             format!(
-                "{} of {} shown. Read one with transcript(id=\"R-n\").",
-                LIST_MAX,
+                "{} of {total} shown. Read one with transcript(id=\"R-n\").",
                 all.len()
             )
         } else {
@@ -151,7 +148,7 @@ impl Agent<'_> {
         let mut out = Text::new(budget::FIND.saturating_sub(render::chars(&foot) + 1));
         out.line(head);
         out.open_fence(&Fence::new());
-        for t in all.iter().take(LIST_MAX) {
+        for t in &all {
             let where_ = if t.owner == owner {
                 String::new()
             } else {

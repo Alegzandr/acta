@@ -296,3 +296,88 @@ fn times_parse_and_print() {
     assert_eq!(cue_times("00:00:01.000 --> 00:00:02.000 line:0"), Some(1));
     assert_eq!(cue_times("this --> that"), None);
 }
+
+/// Runs `f` and asserts it took under `max` (a debug build).
+fn within<T>(max: std::time::Duration, f: impl FnOnce() -> T) -> T {
+    let start = std::time::Instant::now();
+    let v = f();
+    let took = start.elapsed();
+    assert!(took < max, "took {took:?}");
+    v
+}
+
+#[test]
+fn hostile_inputs_parse_in_linear_time() {
+    let two = std::time::Duration::from_secs(2);
+    let head = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n";
+    for c in ['<', '&'] {
+        let mut text = String::from(head);
+        text.extend(std::iter::repeat_n(c, MAX_TEXT_BYTES - head.len()));
+        let r = within(two, || parse_pasted(&text));
+        assert!(matches!(r, Err(ParseError::TooLong { .. })), "{c}: {r:?}");
+    }
+    // A cue of `<v` openings that never close, and entities that never end.
+    let mut text = String::from(head);
+    while text.len() < MAX_TEXT_BYTES - 8 {
+        text.push_str("<v A &x ");
+    }
+    let r = within(two, || parse_pasted(&text));
+    assert!(r.is_err());
+    // A small Word file that unpacks to millions of `&`.
+    let mut xml = String::from("<w:document><w:body><w:p><w:r><w:t>");
+    xml.extend(std::iter::repeat_n('&', 4_000_000));
+    xml.push_str("</w:t></w:r></w:p></w:body></w:document>");
+    let file = zip(&[("word/document.xml", xml.as_bytes())], true);
+    assert!(file.len() < 100_000, "{}", file.len());
+    let r = within(two, || parse_file("a.docx", &file));
+    assert!(matches!(r, Err(ParseError::TooLong { .. })), "{r:?}");
+    // Over the unpacked cap: its own refusal.
+    let big = format!("<w:t>{}</w:t>", "x".repeat(MAX_TEXT_BYTES + 1_000_000));
+    let file = zip(&[("word/document.xml", big.as_bytes())], true);
+    let r = within(two, || parse_file("a.docx", &file));
+    assert_eq!(
+        r,
+        Err(ParseError::TooLargeUnpacked {
+            limit: MAX_TEXT_BYTES
+        })
+    );
+}
+
+#[test]
+fn blank_looking_lines_and_bare_time_lines_separate_cues() {
+    let text = "WEBVTT\n \n1\n00:00:01.000 --> 00:00:02.000\nAlexandre: One.\n\t\n2\n00:00:03.000 --> 00:00:04.000\nMarie: Two.\n3\n00:00:05.000 --> 00:00:06.000\nAlexandre: Three.\n00:00:07.000 --> 00:00:08.000\nMarie: Four.\n";
+    let p = parse_pasted(text).unwrap();
+    assert_eq!(
+        p.text,
+        "[00:00:01] Alexandre: One.\n[00:00:03] Marie: Two.\n[00:00:05] Alexandre: Three.\n[00:00:07] Marie: Four."
+    );
+    let srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\nAlexandre: One.\r\n \r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nMarie: Two.\r\n";
+    assert_eq!(
+        parse_file("a.srt", srt.as_bytes()).unwrap().text,
+        "[00:00:01] Alexandre: One.\n[00:00:03] Marie: Two."
+    );
+}
+
+#[test]
+fn caps_refuse_as_soon_as_they_are_passed() {
+    // Three times the line cap: refused at the first line over it.
+    let many: String = (0..MAX_LINES * 3).map(|i| format!("l{i}\n")).collect();
+    assert_eq!(
+        parse_pasted(&many),
+        Err(ParseError::TooManyLines {
+            lines: MAX_LINES + 1,
+            limit: MAX_LINES
+        })
+    );
+    // Characters: the count stops within one line of the cap.
+    let long: String = (0..2_000)
+        .map(|i| format!("{i} {}\n", "w".repeat(1_500)))
+        .collect();
+    match parse_pasted(&long) {
+        Err(ParseError::TooLong { chars, limit }) => {
+            assert_eq!(limit, MAX_CHARS);
+            assert!(chars <= MAX_CHARS + 1_600, "{chars}");
+        }
+        other => panic!("{other:?}"),
+    }
+}

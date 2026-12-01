@@ -566,7 +566,7 @@ fn migration_to_schema_9_keeps_sources_and_snapshots() {
             .iter()
             .any(|x| x.kind == crate::snapshots::SnapshotKind::Migration)
     );
-    // A schema 8 build still opens it writable (no minimum raised).
+    // A schema 8 build opens it read-only: the minimum is raised to 9.
     let min: Option<String> = s
         .conn
         .query_row(
@@ -575,5 +575,78 @@ fn migration_to_schema_9_keeps_sources_and_snapshots() {
             |r| r.get(0),
         )
         .ok();
-    assert_eq!(min.as_deref(), Some("7"));
+    assert_eq!(min.as_deref(), Some("9"));
+}
+
+#[test]
+fn a_contact_cannot_move_out_of_sight_of_a_transcript_it_took_part_in() {
+    let mut f = fixture();
+    let id = add(&mut f, false, "Weekly sync");
+    let s = &mut f.t.store;
+    let later = s.create_epic(f.project, "Later", "", H).unwrap();
+    // Alexandre (project level) took part in a transcript of the first
+    // epic's topic: he cannot move down into another epic.
+    match s.move_contact(f.alexandre, ContactLevel::Epic(f.project, later), H) {
+        Err(crate::error::Error::ContactInUse { places, .. }) => {
+            assert_eq!(places, [(id.to_string(), "participant")]);
+        }
+        other => panic!("{other:?}"),
+    }
+    // Into the transcript's own epic is fine.
+    s.move_contact(f.alexandre, ContactLevel::Epic(f.project, f.epic), H)
+        .unwrap();
+}
+
+#[test]
+fn lists_read_no_text_and_the_briefing_ids_come_from_one_query() {
+    let mut f = fixture();
+    let a = add(&mut f, false, "One");
+    let b = add(&mut f, true, "Two");
+    let s = &mut f.t.store;
+    s.mark_transcript_processed(a, &[], C).unwrap();
+    let (items, total, open) = s.transcripts_page(Owner::Epic(f.epic), 1).unwrap();
+    assert_eq!((total, open), (2, 1));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, b);
+    assert_eq!(items[0].chars as usize, TEXT.chars().count());
+    assert_eq!(
+        s.unprocessed_transcript_ids(Owner::Epic(f.epic)).unwrap(),
+        [b]
+    );
+    assert!(
+        s.unprocessed_transcript_ids(Owner::Topic(f.topic))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_source_kind_from_a_newer_build_reads_as_unknown() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let k = s
+        .kb_create(
+            NewKb {
+                owner: Owner::Topic(f.topic),
+                kind: KbKind::Memory,
+                title: "Export ships on the 15th".into(),
+                summary: "Release date".into(),
+                body: "Agreed.".into(),
+                from_file: false,
+            },
+            C,
+        )
+        .unwrap();
+    s.kb_add_links(k, &[KbSource::Commit("abcdef1".into())], C)
+        .unwrap();
+    // As a newer build might write it (the check bypassed for the test).
+    s.conn
+        .execute_batch("PRAGMA ignore_check_constraints = ON; UPDATE kb_links SET kind = 'video'; PRAGMA ignore_check_constraints = OFF;")
+        .unwrap();
+    let links = s.kb_links(k).unwrap();
+    assert_eq!(links[0].kind, KbLinkKind::Unknown);
+    // The backup still round-trips; the unknown source is left out.
+    let file = s.export(Some(f.project)).unwrap();
+    let mut b = open();
+    b.store.import(&file, false).unwrap();
 }

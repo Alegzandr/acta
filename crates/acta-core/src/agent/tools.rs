@@ -257,11 +257,10 @@ impl Agent<'_> {
     fn pending_transcripts(&self, o: Owner) -> String {
         let ids: Vec<String> = self
             .store
-            .transcripts_under(o)
+            .unprocessed_transcript_ids(o)
             .unwrap_or_default()
             .into_iter()
-            .filter(|t| !t.is_processed())
-            .map(|t| t.id.to_string())
+            .map(|t| t.to_string())
             .collect();
         match ids.len() {
             0 => String::new(),

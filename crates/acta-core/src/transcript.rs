@@ -96,6 +96,11 @@ pub enum ParseError {
         chars: usize,
         limit: usize,
     },
+    /// A `.docx` whose text, once unpacked, is over [`MAX_TEXT_BYTES`]
+    /// (a small file can hold a very large text).
+    TooLargeUnpacked {
+        limit: usize,
+    },
     /// No text once normalised.
     Empty,
     /// A `.docx` that is not a readable Word document.
@@ -126,6 +131,11 @@ impl fmt::Display for ParseError {
                     "the transcript has {chars} characters; the limit is {limit}"
                 )
             }
+            ParseError::TooLargeUnpacked { limit } => write!(
+                f,
+                "the document's text is too large once unpacked; the limit is {} KB",
+                limit / 1024
+            ),
             ParseError::Empty => write!(f, "there is no text in it"),
             ParseError::BadDocx => write!(f, "this is not a readable Word document"),
         }
@@ -231,6 +241,10 @@ struct Cue {
 struct Out {
     lines: Vec<Cue>,
     speakers: Vec<String>,
+    /// Characters of the rendered text so far, newlines included.
+    chars: usize,
+    /// Set once a cap is passed: parsing stops there.
+    over: Option<ParseError>,
 }
 
 impl Out {
@@ -238,10 +252,20 @@ impl Out {
         Out {
             lines: Vec::new(),
             speakers: Vec::new(),
+            chars: 0,
+            over: None,
         }
     }
 
+    /// Whether a cap was passed; the callers stop reading then.
+    fn full(&self) -> bool {
+        self.over.is_some()
+    }
+
     fn push(&mut self, cue: Cue) {
+        if self.full() {
+            return;
+        }
         let text = collapse(&cue.text);
         if text.is_empty() {
             return;
@@ -262,16 +286,40 @@ impl Out {
             if last.time.is_none() {
                 last.time = cue.time;
             }
+            self.chars += 1 + text.chars().count();
+            self.check();
             return;
         }
-        self.lines.push(Cue {
+        let cue = Cue {
             time: cue.time,
             speaker: cue.speaker,
             text,
-        });
+        };
+        self.chars += render_line(&cue).chars().count() + usize::from(!self.lines.is_empty());
+        self.lines.push(cue);
+        self.check();
+    }
+
+    /// Refuses as soon as a cap is passed, so a huge input never builds
+    /// a huge output first.
+    fn check(&mut self) {
+        if self.lines.len() > MAX_LINES {
+            self.over = Some(ParseError::TooManyLines {
+                lines: self.lines.len(),
+                limit: MAX_LINES,
+            });
+        } else if self.chars > MAX_CHARS {
+            self.over = Some(ParseError::TooLong {
+                chars: self.chars,
+                limit: MAX_CHARS,
+            });
+        }
     }
 
     fn finish(self) -> Result<Parsed, ParseError> {
+        if let Some(e) = self.over {
+            return Err(e);
+        }
         if self.lines.len() > MAX_LINES {
             return Err(ParseError::TooManyLines {
                 lines: self.lines.len(),
@@ -374,33 +422,59 @@ fn parse_time(t: &str) -> Option<u32> {
 /// is a cue, its following lines the payload. Header, `NOTE`, `STYLE` and
 /// `REGION` blocks have none and are skipped.
 fn cues(text: &str, out: &mut Out) {
-    for block in text.split("\n\n") {
-        let mut lines = block.lines().map(str::trim).filter(|l| !l.is_empty());
-        let mut time = None;
-        for l in lines.by_ref() {
-            if let Some(t) = cue_times(l) {
-                time = Some(t);
-                break;
-            }
+    let mut time: Option<u32> = None;
+    let mut payload: Vec<&str> = Vec::new();
+    for raw in text.lines() {
+        if out.full() {
+            return;
         }
-        let Some(time) = time else {
+        let l = raw.trim();
+        // A line blank once trimmed (spaces, tabs) ends a block.
+        if l.is_empty() {
+            cue(time.take(), &mut payload, out);
             continue;
-        };
-        let payload: Vec<&str> = lines.collect();
-        for (speaker, text) in voices(&payload.join("\n")) {
-            let (speaker, text) = match speaker {
-                Some(s) => (Some(s), text),
-                None => match speaker_prefix(&text) {
-                    Some((s, rest)) => (Some(s), rest.to_owned()),
-                    None => (None, text),
-                },
-            };
-            out.push(Cue {
-                time: Some(time),
-                speaker,
-                text,
-            });
         }
+        // A time line starts a cue, even with no blank line before it;
+        // a number just before it is the next cue's, not this one's text.
+        if let Some(t) = cue_times(l) {
+            if payload
+                .last()
+                .is_some_and(|p| p.chars().all(|c| c.is_ascii_digit()))
+            {
+                payload.pop();
+            }
+            cue(time.take(), &mut payload, out);
+            time = Some(t);
+            continue;
+        }
+        // Outside a cue: the header, NOTE, STYLE and REGION blocks, cue ids.
+        if time.is_some() {
+            payload.push(l);
+        }
+    }
+    cue(time, &mut payload, out);
+}
+
+/// One cue's payload into `out`, by voice; clears the payload.
+fn cue(time: Option<u32>, payload: &mut Vec<&str>, out: &mut Out) {
+    let text = payload.join("\n");
+    payload.clear();
+    let Some(time) = time else {
+        return;
+    };
+    for (speaker, text) in voices(&text) {
+        let (speaker, text) = match speaker {
+            Some(s) => (Some(s), text),
+            None => match speaker_prefix(&text) {
+                Some((s, rest)) => (Some(s), rest.to_owned()),
+                None => (None, text),
+            },
+        };
+        out.push(Cue {
+            time: Some(time),
+            speaker,
+            text,
+        });
     }
 }
 
@@ -419,10 +493,13 @@ fn voices(payload: &str) -> Vec<(Option<String>, String)> {
             .push_str(&rest[..open]);
         let after = &rest[open + 1..];
         let Some(close) = after.find('>') else {
-            // A lone `<` is text.
-            parts.last_mut().expect("never empty").1.push('<');
-            rest = after;
-            continue;
+            // No tag closes after this `<`: the rest is text. (Searching
+            // again from the next `<` would be quadratic.)
+            let last = &mut parts.last_mut().expect("never empty").1;
+            last.push('<');
+            last.push_str(after);
+            rest = "";
+            break;
         };
         let tag = &after[..close];
         rest = &after[close + 1..];
@@ -456,7 +533,9 @@ fn unescape(text: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         let after = &rest[i + 1..];
-        let end = after.find(';').filter(|&e| e <= 10);
+        // The longest entity is 10 bytes before its `;`; looking further
+        // would make a text of `&` quadratic.
+        let end = after.as_bytes().iter().take(11).position(|&b| b == b';');
         let decoded = end.and_then(|e| {
             let name = &after[..e];
             let c = match name {
@@ -606,6 +685,9 @@ fn plain(text: &str, markdown: bool, out: &mut Out) {
     let mut current: Option<(String, Option<u32>)> = None;
     let mut time: Option<u32> = None;
     for raw in text.lines() {
+        if out.full() {
+            return;
+        }
         let line = if markdown {
             strip_md(raw)
         } else {
@@ -704,8 +786,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, ParseError> {
             _ => {}
         }
         if out.len() > MAX_TEXT_BYTES {
-            return Err(ParseError::TooLarge {
-                bytes: out.len(),
+            return Err(ParseError::TooLargeUnpacked {
                 limit: MAX_TEXT_BYTES,
             });
         }
@@ -761,10 +842,7 @@ fn zip_entry(b: &[u8], wanted: &str, limit: usize) -> Result<Vec<u8>, ParseError
             return Err(bad());
         }
         if usize_ > limit {
-            return Err(ParseError::TooLarge {
-                bytes: usize_,
-                limit,
-            });
+            return Err(ParseError::TooLargeUnpacked { limit });
         }
         if b.get(local..local + 4) != Some(&LOC[..]) {
             return Err(bad());
@@ -779,10 +857,9 @@ fn zip_entry(b: &[u8], wanted: &str, limit: usize) -> Result<Vec<u8>, ParseError
                 miniz_oxide::inflate::decompress_to_vec_with_limit(data, limit).map_err(|e| match e
                     .status
                 {
-                    miniz_oxide::inflate::TINFLStatus::HasMoreOutput => ParseError::TooLarge {
-                        bytes: limit + 1,
-                        limit,
-                    },
+                    miniz_oxide::inflate::TINFLStatus::HasMoreOutput => {
+                        ParseError::TooLargeUnpacked { limit }
+                    }
                     _ => bad(),
                 })
             }

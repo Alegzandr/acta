@@ -132,7 +132,7 @@ text_enum!(KbLinkKind {
     Commit => "commit",
     File => "file",
     Transcript => "transcript",
-});
+} else Unknown);
 
 /// A due day is stored as its ISO text (schema V4 checks the shape).
 impl ToSql for crate::date::Date {

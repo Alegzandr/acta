@@ -368,6 +368,9 @@ pub enum KbLinkKind {
     File,
     /// A meeting transcript (ADR 0016).
     Transcript,
+    /// A kind written by a newer build: kept, never shown as a record.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Fields every record carries (ADR 0003, 0006; requests 9 and 11).

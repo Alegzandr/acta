@@ -52,7 +52,7 @@ pub struct TranscriptPatch {
 
 /// The columns [`transcript_row`] reads, on the alias `x`.
 const COLS: &str = "x.id, x.project_id, x.epic_id, x.topic_id, x.title, x.met_on, x.source,
-    x.lines, length(x.text), x.processed_at, x.processed_by, x.outputs, x.created_by,
+    x.lines, x.chars, x.processed_at, x.processed_by, x.outputs, x.created_by,
     x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by";
 
 fn transcript_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Transcript, String)> {
@@ -75,6 +75,24 @@ fn transcript_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Transcript, String
         },
         r.get(11)?,
     ))
+}
+
+/// A live transcript under a live topic or epic (with the joins `t`, `e`).
+const LIVE: &str = "x.deleted_at IS NULL AND t.deleted_at IS NULL AND e.deleted_at IS NULL";
+/// Newest meeting first, undated last.
+const ORDER: &str = "x.met_on IS NULL, x.met_on DESC, x.created_at DESC, x.id DESC";
+
+/// The transcripts an agent at `owner` sees: a topic's own; an epic's own
+/// and its topics'; all of a project's.
+fn under(owner: Owner) -> String {
+    match owner {
+        Owner::Topic(t) => format!("x.topic_id = {}", t.0),
+        Owner::Epic(e) => format!(
+            "(x.epic_id = {e} OR x.topic_id IN (SELECT id FROM topics WHERE epic_id = {e} AND deleted_at IS NULL))",
+            e = e.0
+        ),
+        Owner::Project(p) => format!("x.project_id = {}", p.0),
+    }
 }
 
 /// The kinds a processed mark may name, with their tables.
@@ -322,8 +340,8 @@ impl Store {
         let now = now_ms();
         tx.execute(
             "INSERT INTO transcripts (uuid, project_id, epic_id, topic_id, title, met_on, source, text, lines,
-                                      created_by, created_at, updated_at, updated_by)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?10)",
+                                      chars, created_by, created_at, updated_at, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, length(?8), ?10, ?11, ?11, ?10)",
             params![new_uuid(), project, epic, topic, title, new.met_on, source, text, lines, author, now],
         )?;
         let id = TranscriptId(tx.last_insert_rowid());
@@ -364,24 +382,56 @@ impl Store {
     /// The live transcripts an agent working at `owner` sees: a topic's
     /// own; an epic's own and its topics'; a project's, all of them.
     pub fn transcripts_under(&self, owner: Owner) -> Result<Vec<Transcript>> {
-        let cond = match owner {
-            Owner::Topic(t) => format!("x.topic_id = {}", t.0),
-            Owner::Epic(e) => format!(
-                "(x.epic_id = {e} OR x.topic_id IN (SELECT id FROM topics WHERE epic_id = {e} AND deleted_at IS NULL))",
-                e = e.0
+        self.transcripts_where(&under(owner))
+    }
+
+    /// The agent's list: at most `limit` of the transcripts under `owner`
+    /// (not processed first, then the newest meeting), with how many there
+    /// are and how many are not processed. Reads no text.
+    pub fn transcripts_page(
+        &self,
+        owner: Owner,
+        limit: usize,
+    ) -> Result<(Vec<Transcript>, i64, i64)> {
+        let cond = under(owner);
+        let (total, open): (i64, i64) = self.conn.query_row(
+            &format!(
+                "SELECT count(*), coalesce(sum(x.processed_at IS NULL), 0) FROM transcripts x
+                 LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
+                 WHERE {cond} AND {LIVE}"
             ),
-            Owner::Project(p) => format!("x.project_id = {}", p.0),
-        };
-        self.transcripts_where(&cond)
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let items = self.select(&format!(
+            "{cond} AND {LIVE} ORDER BY x.processed_at IS NOT NULL, {ORDER} LIMIT {limit}"
+        ))?;
+        Ok((items, total, open))
+    }
+
+    /// The ids of the transcripts under `owner` not processed yet, oldest
+    /// first: the briefing's line, in one query.
+    pub fn unprocessed_transcript_ids(&self, owner: Owner) -> Result<Vec<TranscriptId>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT x.id FROM transcripts x
+             LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
+             WHERE {} AND {LIVE} AND x.processed_at IS NULL ORDER BY x.id",
+            under(owner)
+        ))?;
+        let rows = stmt.query_map([], |r| Ok(TranscriptId(r.get(0)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     fn transcripts_where(&self, cond: &str) -> Result<Vec<Transcript>> {
+        self.select(&format!("{cond} AND {LIVE} ORDER BY {ORDER}"))
+    }
+
+    /// Transcripts matching `tail` (a condition and its ordering).
+    fn select(&self, tail: &str) -> Result<Vec<Transcript>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {COLS} FROM transcripts x
              LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
-             WHERE {cond} AND x.deleted_at IS NULL
-               AND t.deleted_at IS NULL AND e.deleted_at IS NULL
-             ORDER BY x.met_on IS NULL, x.met_on DESC, x.created_at DESC, x.id DESC"
+             WHERE {tail}"
         ))?;
         let rows = stmt
             .query_map([], transcript_row)?
