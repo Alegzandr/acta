@@ -200,6 +200,13 @@ pub enum Undo {
         back: TranscriptFields,
         expect: TranscriptFields,
     },
+    /// A transcript's processed mark taken away ("Mark as not processed")
+    /// or put back (`None`: not processed).
+    TranscriptMark {
+        id: acta_core::model::TranscriptId,
+        back: Option<TranscriptMark>,
+        expect: Option<TranscriptMark>,
+    },
     /// A merge of `from` into `before.id`: take it back, while the
     /// contact it went into still holds what the merge left (`after`).
     Unmerge {
@@ -287,6 +294,20 @@ pub type ReportState = (Option<ContactId>, bool);
 
 /// A contact's name, job title, company and address note.
 pub type ContactFields = (String, Option<String>, Option<String>, Option<String>);
+
+/// A transcript's processed mark: when, by whom, and what came out of it.
+pub type TranscriptMark = (i64, Author, Vec<acta_core::model::TranscriptOutput>);
+
+pub fn transcript_mark(
+    store: &Store,
+    id: acta_core::model::TranscriptId,
+) -> acta_core::Result<Option<TranscriptMark>> {
+    let t = store.transcript(id)?;
+    Ok(match (t.processed_at, t.processed_by) {
+        (Some(at), Some(by)) => Some((at, by, t.outputs)),
+        _ => None,
+    })
+}
 
 /// A transcript's title, meeting day and people, as an undo step holds them.
 pub type TranscriptFields = (String, Option<acta_core::date::Date>, Vec<ContactId>);
@@ -449,6 +470,7 @@ impl Undo {
             Undo::ContactLevel { id, expect, .. } => store.contact(*id)?.level == *expect,
             Undo::ContactFields { id, expect, .. } => contact_fields(store, *id)? == *expect,
             Undo::TranscriptFields { id, expect, .. } => transcript_fields(store, *id)? == *expect,
+            Undo::TranscriptMark { id, expect, .. } => transcript_mark(store, *id)? == *expect,
             Undo::Unmerge {
                 from,
                 before,
@@ -787,6 +809,19 @@ impl Undo {
                     id: *id,
                     back: expect.clone(),
                     expect: transcript_fields(store, *id)?,
+                }
+            }
+            Undo::TranscriptMark { id, back, expect } => {
+                match back {
+                    Some((at, by, outputs)) => {
+                        store.restore_transcript_processed(*id, *at, *by, outputs, me)?
+                    }
+                    None => store.clear_transcript_processed(*id, me)?,
+                }
+                Undo::TranscriptMark {
+                    id: *id,
+                    back: expect.clone(),
+                    expect: transcript_mark(store, *id)?,
                 }
             }
             Undo::Unmerge {
@@ -1702,6 +1737,28 @@ impl Workspace {
                     id,
                     back,
                     expect: transcript_fields(store, id)?,
+                },
+                (),
+            ))
+        });
+    }
+
+    /// "Mark as not processed": the mark goes, one undo step puts it
+    /// back as it was (ADR 0016).
+    pub fn clear_transcript_mark(
+        &mut self,
+        id: acta_core::model::TranscriptId,
+        project: Option<ProjectId>,
+        cx: &mut Context<Self>,
+    ) {
+        self.undoable(cx, project, None, move |store| {
+            let back = transcript_mark(store, id)?;
+            store.clear_transcript_processed(id, Author::Human)?;
+            Ok((
+                Undo::TranscriptMark {
+                    id,
+                    back,
+                    expect: transcript_mark(store, id)?,
                 },
                 (),
             ))
@@ -2804,6 +2861,44 @@ mod tests {
             )
             .unwrap();
         assert!(step.apply(store).unwrap().is_none());
+
+        // Mark as not processed, undone: the mark as Claude Code left it.
+        store
+            .mark_transcript_processed(id, &[Record::Topic(topic_id)], Author::Claude)
+            .unwrap();
+        let back = transcript_mark(store, id).unwrap();
+        store.clear_transcript_processed(id, Author::Human).unwrap();
+        let step = Undo::TranscriptMark {
+            id,
+            back: back.clone(),
+            expect: None,
+        };
+        let redo = step.apply(store).unwrap().expect("undone");
+        assert_eq!(transcript_mark(store, id).unwrap(), back);
+        assert!(redo.apply(store).unwrap().is_some());
+        assert_eq!(transcript_mark(store, id).unwrap(), None);
+        // A participant put in the trash does not block the undo of an
+        // edit that kept them.
+        let back = transcript_fields(store, id).unwrap();
+        store
+            .edit_transcript(
+                id,
+                TranscriptPatch {
+                    title: Some("With Alexandre".into()),
+                    ..TranscriptPatch::default()
+                },
+                Author::Human,
+            )
+            .unwrap();
+        let step = Undo::TranscriptFields {
+            id,
+            back,
+            expect: transcript_fields(store, id).unwrap(),
+        };
+        store
+            .delete(Record::Contact(alexandre), Author::Human)
+            .unwrap();
+        assert!(step.apply(store).unwrap().is_some());
     }
 
     #[test]
