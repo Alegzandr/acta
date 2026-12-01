@@ -7,7 +7,7 @@
 use acta_core::date::Date;
 use acta_core::model::{ContactId, Owner, TopicId, Transcript};
 use acta_core::store::ContactSummary;
-use acta_core::transcript::ParseError;
+use acta_core::transcript::{self, ParseError, Parsed};
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
 
@@ -38,8 +38,55 @@ pub fn default_title(locale: Locale, file: Option<&str>, day: Date) -> String {
         .collect()
 }
 
+/// Why the dialog cannot take a transcript: the parsers' refusal, or a
+/// file that cannot be opened or read (gone, a folder, locked).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Parse(ParseError),
+    Unreadable,
+}
+
+/// Reads a dropped or chosen file: refused by its name first (another
+/// kind is never opened), then by its size, then read up to one byte over
+/// the limit and parsed. Runs off the UI thread.
+pub fn read_file(path: &std::path::Path) -> Result<Parsed, Refusal> {
+    use std::io::Read as _;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if transcript::Format::from_name(&name).is_none() {
+        return Err(Refusal::Parse(ParseError::Unsupported));
+    }
+    let file = std::fs::File::open(path).map_err(|_| Refusal::Unreadable)?;
+    let meta = file.metadata().map_err(|_| Refusal::Unreadable)?;
+    if !meta.is_file() {
+        return Err(Refusal::Unreadable);
+    }
+    let limit = transcript::MAX_FILE_BYTES;
+    let too_large = |bytes: usize| Refusal::Parse(ParseError::TooLarge { bytes, limit });
+    if meta.len() > limit as u64 {
+        return Err(too_large(meta.len() as usize));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Refusal::Unreadable)?;
+    if bytes.len() > limit {
+        return Err(too_large(bytes.len()));
+    }
+    transcript::parse_file(&name, &bytes).map_err(Refusal::Parse)
+}
+
 /// The dialog's line for a transcript it cannot take.
-pub fn refusal(locale: Locale, err: &ParseError) -> String {
+pub fn refusal(locale: Locale, refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::Parse(err) => parse_refusal(locale, err),
+        Refusal::Unreadable => text(locale, Key::TranscriptErrRead),
+    }
+}
+
+fn parse_refusal(locale: Locale, err: &ParseError) -> String {
     let size = |bytes: usize| crate::dialogs::size_mb(locale, bytes as u64);
     match err {
         ParseError::Unsupported => text(locale, Key::TranscriptErrType),
@@ -89,8 +136,7 @@ pub fn rows(text: &str) -> (Vec<Row>, bool) {
     let mut out = Vec::new();
     let mut last: Option<&str> = None;
     let mut timed = false;
-    for line in text.lines() {
-        let (time, speaker, words) = acta_core::transcript::split_line(line);
+    for (time, speaker, words) in acta_core::transcript::split_lines(text) {
         timed |= time.is_some();
         let shown = match speaker {
             Some(s) if last != Some(s) => Some(s.to_owned()),
@@ -108,13 +154,10 @@ pub fn rows(text: &str) -> (Vec<Row>, bool) {
     (out, timed)
 }
 
-/// A name as compared: case, accents of the common Latin letters and
-/// spacing do not count.
+/// A name as compared: case, accents and spacing do not count (the
+/// store's own key for a person).
 fn name_key(name: &str) -> String {
-    name.split_whitespace()
-        .map(|w| w.to_lowercase())
-        .collect::<Vec<_>>()
-        .join(" ")
+    acta_core::person::person_key(name)
 }
 
 /// The speakers found, each with the contact of the same name the record
@@ -240,11 +283,44 @@ mod tests {
             ),
         ];
         for (err, expected) in cases {
+            let err = Refusal::Parse(err);
             let line = refusal(en, &err);
             assert!(line.contains(expected), "{err:?}: {line}");
             assert!(!line.contains('{'), "{line}");
             assert!(!refusal(Locale::Fr, &err).contains('{'));
         }
+        assert!(refusal(en, &Refusal::Unreadable).starts_with("This file can\u{2019}t be read."));
+    }
+
+    #[test]
+    fn files_are_refused_by_name_size_and_read_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        // By extension, never opened: the path does not even exist.
+        assert_eq!(
+            read_file(&dir.path().join("Weekly sync.mp4")),
+            Err(Refusal::Parse(ParseError::Unsupported))
+        );
+        // By size, from the file's length (sparse: nothing is written).
+        let big = dir.path().join("big.vtt");
+        let f = std::fs::File::create(&big).unwrap();
+        f.set_len(transcript::MAX_FILE_BYTES as u64 + 1).unwrap();
+        drop(f);
+        assert!(matches!(
+            read_file(&big),
+            Err(Refusal::Parse(ParseError::TooLarge { .. }))
+        ));
+        // Gone, or a folder with a transcript's name: cannot be read.
+        assert_eq!(
+            read_file(&dir.path().join("missing.vtt")),
+            Err(Refusal::Unreadable)
+        );
+        let folder = dir.path().join("folder.vtt");
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(read_file(&folder), Err(Refusal::Unreadable));
+        // A good one reads.
+        let good = dir.path().join("Weekly sync.txt");
+        std::fs::write(&good, "Alexandre: Hello.\nMarie: Hi.").unwrap();
+        assert_eq!(read_file(&good).unwrap().lines, 2);
     }
 
     #[test]
@@ -309,12 +385,14 @@ mod tests {
             contact(1, "Alexandre Martin", false),
             contact(2, "alexandre  martin", false),
             contact(3, "Marie Dubois", true),
+            contact(4, "Hélène Lefèvre", false),
         ];
         let found = match_speakers(
             &[
                 "Alexandre Martin".into(),
                 "Marie Dubois".into(),
                 "Alexandre".into(),
+                "helene lefevre".into(),
             ],
             &visible,
         );
@@ -322,6 +400,8 @@ mod tests {
         // In the trash: never offered; a first name alone is not a match.
         assert_eq!(found[1].1, None);
         assert_eq!(found[2].1, None);
+        // Accents and case fold.
+        assert_eq!(found[3].1, Some((ContactId(4), "Hélène Lefèvre".into())));
     }
 
     fn transcript(id: i64, owner: Owner) -> Transcript {

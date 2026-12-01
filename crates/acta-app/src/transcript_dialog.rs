@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use acta_core::date::Date;
 use acta_core::model::{ContactId, Owner, Place, Record, TranscriptId};
 use acta_core::store::{ContactSummary, NewTranscript};
-use acta_core::transcript::{self, ParseError, Parsed};
+use acta_core::transcript::{self, Parsed};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -27,7 +27,7 @@ use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
 use crate::settings;
 use crate::theme::{RADIUS_MD, RADIUS_SM, RADIUS_XL, Tokens};
-use crate::transcripts_model as model;
+use crate::transcripts_model::{self as model, Refusal};
 use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::workspace::{Undo, Workspace};
@@ -52,7 +52,7 @@ pub struct TranscriptDialog {
     place: Place,
     focus: FocusHandle,
     read: Option<Read>,
-    error: Option<ParseError>,
+    error: Option<Refusal>,
     title: Entity<InputState>,
     /// The human typed a title: a new text does not replace it.
     title_typed: bool,
@@ -61,12 +61,17 @@ pub struct TranscriptDialog {
     date_picker: Option<Entity<DuePicker>>,
     date_anchor: AnchorBounds,
     date_focus: FocusHandle,
-    people: Vec<(ContactId, String)>,
+    /// The people chosen: a contact, or `None` for a new contact the
+    /// picker's "New contact" named, created when Add writes.
+    people: Vec<(Option<ContactId>, String)>,
+    /// The people the speakers proposed: "Replace" takes them back.
+    offered: Vec<ContactId>,
     picker: Entity<ContactPicker>,
     visible: Vec<ContactSummary>,
     adding: bool,
     _parse: Task<()>,
     _load: Task<()>,
+    _date_sub: Option<Subscription>,
     _subs: Vec<Subscription>,
 }
 
@@ -76,27 +81,6 @@ impl Focusable for TranscriptDialog {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
-}
-
-/// Reads a file for the dialog: by its name first (an unsupported kind or
-/// a file over the limit is refused without reading it), then parsed.
-pub fn read_file(path: &std::path::Path) -> Result<Parsed, ParseError> {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if transcript::Format::from_name(&name).is_none() {
-        return Err(ParseError::Unsupported);
-    }
-    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) as usize;
-    if len > transcript::MAX_FILE_BYTES {
-        return Err(ParseError::TooLarge {
-            bytes: len,
-            limit: transcript::MAX_FILE_BYTES,
-        });
-    }
-    let bytes = std::fs::read(path).map_err(|_| ParseError::Empty)?;
-    transcript::parse_file(&name, &bytes)
 }
 
 impl TranscriptDialog {
@@ -111,7 +95,7 @@ impl TranscriptDialog {
         let picker = cx.new(|cx| {
             ContactPicker::new(ws.clone(), place, Value::None, Mode::Popover, window, cx)
         });
-        let mut subs = vec![
+        let subs = vec![
             cx.subscribe_in(
                 &title,
                 window,
@@ -139,14 +123,16 @@ impl TranscriptDialog {
                 window,
                 |d: &mut Self, picker, event: &PickerEvent, window, cx| match event {
                     PickerEvent::Taken(Value::Contact(id, name), _) => {
-                        d.take_person(*id, name.clone());
+                        d.take_person(Some(*id), name.clone());
                         picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
                         cx.notify();
                     }
-                    PickerEvent::Taken(Value::New(_), _) => {
-                        // Speakers and people are never created from here
-                        // (components-transcripts.md 5): the field clears.
+                    PickerEvent::Taken(Value::New(name), _) => {
+                        // Chosen by the human: created when Add writes, in
+                        // the same undo step; a speaker never is.
+                        d.take_person(None, name.clone());
                         picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
+                        cx.notify();
                     }
                     PickerEvent::Submit => d.add(cx),
                     PickerEvent::Cancel => d.close(cx),
@@ -162,11 +148,17 @@ impl TranscriptDialog {
             if let Ok(visible) = task.await {
                 let _ = d.update(cx, |d, cx| {
                     d.visible = visible;
+                    // The text was read before the contacts: offer now.
+                    if d.people.is_empty()
+                        && let Some(read) = d.read.as_ref()
+                    {
+                        let parsed = read.parsed.clone();
+                        d.offer_speakers(&parsed);
+                    }
                     cx.notify();
                 });
             }
         });
-        subs.shrink_to_fit();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
@@ -184,11 +176,13 @@ impl TranscriptDialog {
             date_anchor: AnchorBounds::default(),
             date_focus: cx.focus_handle(),
             people: Vec::new(),
+            offered: Vec::new(),
             picker,
             visible: Vec::new(),
             adding: false,
             _parse: Task::ready(()),
             _load: load,
+            _date_sub: None,
             _subs: subs,
         }
     }
@@ -197,10 +191,12 @@ impl TranscriptDialog {
         cx.emit(TranscriptDialogEvent::Close);
     }
 
-    fn take_person(&mut self, id: ContactId, name: String) {
-        if !self.people.iter().any(|(p, _)| *p == id)
-            && self.people.len() < acta_core::store::TRANSCRIPT_PEOPLE_MAX
-        {
+    fn take_person(&mut self, id: Option<ContactId>, name: String) {
+        let known = match id {
+            Some(id) => self.people.iter().any(|(p, _)| *p == Some(id)),
+            None => self.people.iter().any(|(p, n)| p.is_none() && *n == name),
+        };
+        if !known && self.people.len() < acta_core::store::TRANSCRIPT_PEOPLE_MAX {
             self.people.push((id, name));
         }
     }
@@ -209,7 +205,7 @@ impl TranscriptDialog {
     pub fn paste_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let task = cx
             .background_executor()
-            .spawn(async move { transcript::parse_pasted(&text) });
+            .spawn(async move { transcript::parse_pasted(&text).map_err(Refusal::Parse) });
         self.parsing(task, None, window, cx);
     }
 
@@ -221,13 +217,13 @@ impl TranscriptDialog {
             .unwrap_or_default();
         let task = cx
             .background_executor()
-            .spawn(async move { read_file(&path) });
+            .spawn(async move { model::read_file(&path) });
         self.parsing(task, Some(name), window, cx);
     }
 
     fn parsing(
         &mut self,
-        task: Task<Result<Parsed, ParseError>>,
+        task: Task<Result<Parsed, Refusal>>,
         file: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -240,6 +236,10 @@ impl TranscriptDialog {
                     Err(err) => d.error = Some(err),
                     Ok(parsed) => {
                         d.error = None;
+                        // A new text: the people the last one proposed go.
+                        let offered = std::mem::take(&mut d.offered);
+                        d.people
+                            .retain(|(p, _)| !p.is_some_and(|p| offered.contains(&p)));
                         d.offer_speakers(&parsed);
                         if !d.title_typed {
                             let locale = settings::locale(cx);
@@ -260,8 +260,11 @@ impl TranscriptDialog {
     /// The speakers matched to contacts are proposed as people.
     fn offer_speakers(&mut self, parsed: &Parsed) {
         for (_, found) in model::match_speakers(&parsed.speakers, &self.visible) {
-            if let Some((id, name)) = found {
-                self.take_person(id, name);
+            if let Some((id, name)) = found
+                && !self.people.iter().any(|(p, _)| *p == Some(id))
+            {
+                self.take_person(Some(id), name);
+                self.offered.push(id);
             }
         }
     }
@@ -315,19 +318,43 @@ impl TranscriptDialog {
         }
         let Some(read) = &self.read else { return };
         self.adding = true;
-        let new = NewTranscript {
+        let mut new = NewTranscript {
             owner: self.owner,
             title: self.title.read(cx).value().trim().to_owned(),
             met_on: self.date,
-            participants: self.people.iter().map(|(id, _)| *id).collect(),
+            participants: Vec::new(),
             source: read.file.clone().unwrap_or_default(),
             text: read.parsed.text.clone(),
         };
+        let people = self.people.clone();
         let project = Some(self.place.project);
+        let level = crate::contacts_model::default_level(self.place.project);
         let task = self.ws.update(cx, |ws, cx| {
             ws.write_undoable(cx, project, None, move |store| {
-                let id = store.add_transcript(new, acta_core::model::Author::Human)?;
-                Ok((Undo::Delete(Record::Transcript(id)), id))
+                let me = acta_core::model::Author::Human;
+                // "New contact" people first, then the transcript naming
+                // them; the undo takes the transcript, then them, back.
+                let mut made = Vec::new();
+                for (id, name) in people {
+                    let id = match id {
+                        Some(id) => id,
+                        None => {
+                            let id = store.create_contact(&name, level, me)?;
+                            made.push(id);
+                            id
+                        }
+                    };
+                    new.participants.push(id);
+                }
+                let id = store.add_transcript(new, me)?;
+                let mut steps = vec![Undo::Delete(Record::Transcript(id))];
+                steps.extend(made.into_iter().map(|c| Undo::Delete(Record::Contact(c))));
+                let undo = if steps.len() == 1 {
+                    steps.remove(0)
+                } else {
+                    Undo::Many(steps)
+                };
+                Ok((undo, id))
             })
         });
         cx.spawn(async move |d, cx| {
@@ -359,7 +386,7 @@ impl TranscriptDialog {
                 cx.notify();
             },
         );
-        self._subs.push(sub);
+        self._date_sub = Some(sub);
         self.date_picker = Some(picker);
         cx.notify();
     }
@@ -561,7 +588,7 @@ impl TranscriptDialog {
                 match contact {
                     // Taken: already a chip under People, named here
                     // plainly; taken off: a chip that names them again.
-                    Some((id, name)) if self.people.iter().any(|(p, _)| p == id) => {
+                    Some((id, name)) if self.people.iter().any(|(p, _)| *p == Some(*id)) => {
                         line = line.child(
                             type_scale::SMALL
                                 .el()
@@ -589,7 +616,7 @@ impl TranscriptDialog {
                                 .text_color(t.text_primary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |d, _, _, cx| {
-                                    d.take_person(id, name2.clone());
+                                    d.take_person(Some(id), name2.clone());
                                     cx.notify();
                                 }))
                                 .child(format!("{name}{comma}")),
@@ -622,7 +649,7 @@ impl TranscriptDialog {
             .items_center()
             .gap(px(4.));
         for (i, (id, name)) in self.people.iter().enumerate() {
-            let id = *id;
+            let (id, name2) = (*id, name.clone());
             chips = chips.child(crate::transcript_page::person_chip(
                 ("transcript-dialog-person", i),
                 name,
@@ -630,7 +657,8 @@ impl TranscriptDialog {
                 t,
                 |_, _, _| {},
                 Some(cx.listener(move |d, _, _, cx| {
-                    d.people.retain(|(p, _)| *p != id);
+                    d.people
+                        .retain(|(p, n)| !(*p == id && (id.is_some() || *n == name2)));
                     cx.notify();
                 })),
             ));
@@ -714,7 +742,9 @@ impl Render for TranscriptDialog {
                     .on_key_down(cx.listener(|d, event: &KeyDownEvent, window, cx| {
                         let k = &event.keystroke;
                         let secondary = k.modifiers.secondary(cx);
-                        if k.key == "v" && secondary && d.focus.is_focused(window) {
+                        let in_field = d.title.read(cx).focus_handle(cx).is_focused(window)
+                            || d.picker.focus_handle(cx).is_focused(window);
+                        if k.key == "v" && secondary && !in_field {
                             d.paste(window, cx);
                             cx.stop_propagation();
                         } else if k.key == "enter" && secondary {
