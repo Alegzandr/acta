@@ -3,8 +3,9 @@
 
 use std::ops::Range;
 
+use crate::chunks::{Budget, Chunks};
 use crate::commands::{self, Ctx, KeyResult, ListKind, Mark};
-use crate::outline::{Block, Outline, active_blocks, blocks};
+use crate::outline::{Block, Outline, active_blocks};
 use crate::paste::{self, Clipboard, PasteOutcome};
 use crate::text::{Change, Edit, LineEnding, Selection, floor_boundary};
 use crate::undo::{EditKind, History};
@@ -39,7 +40,46 @@ pub struct Draft {
     selection: Selection,
     line_ending: LineEnding,
     history: History,
-    outline: Option<Outline>,
+    /// The outline, per chunk (`chunks.rs`); built on first use.
+    chunks: Option<Chunks>,
+    /// The outline commands read: the chunks around the selection, merged,
+    /// until the text or the selection changes.
+    near: Option<Outline>,
+    /// Counts the text's changes: a parse made off the UI thread applies to
+    /// the text of its generation, then to the edits made since ([`log`]).
+    generation: u64,
+    /// The edits since the oldest parse still running: the generation they
+    /// made, the range they replaced and the length written.
+    log: Vec<(u64, Range<usize>, usize)>,
+}
+
+/// Texts up to this size are parsed whole when first used; longer ones
+/// parse their start and leave the rest to [`Draft::parse_job`].
+pub const SYNC_OPEN_BYTES: usize = 16 * 1024;
+
+/// The most edits kept for a parse running off the UI thread; past it, the
+/// parse is dropped when it lands and another one starts.
+const LOG_MAX: usize = 4096;
+
+/// A parse of the whole text to run off the UI thread.
+pub struct ParseJob {
+    generation: u64,
+    text: String,
+}
+
+impl ParseJob {
+    pub fn run(self) -> Parsed {
+        Parsed {
+            generation: self.generation,
+            chunks: Chunks::build(&self.text),
+        }
+    }
+}
+
+/// What a [`ParseJob`] gives back to [`Draft::accept`].
+pub struct Parsed {
+    generation: u64,
+    chunks: Chunks,
 }
 
 impl Draft {
@@ -53,7 +93,10 @@ impl Draft {
             text,
             selection: Selection::default(),
             history: History::new(),
-            outline: None,
+            chunks: None,
+            near: None,
+            generation: 0,
+            log: Vec::new(),
         }
     }
 
@@ -80,20 +123,110 @@ impl Draft {
         let selection = selection.clamped(&self.text);
         if selection != self.selection {
             self.history.break_group();
+            self.near = None;
         }
         self.selection = selection;
     }
 
-    pub fn outline(&mut self) -> &Outline {
-        self.outline
-            .get_or_insert_with(|| Outline::parse(&self.text))
+    /// The chunks, built on first use: whole for a short text, the start
+    /// only for a long one (the rest comes from [`Draft::parse_job`]).
+    pub fn chunks(&mut self) -> &Chunks {
+        self.chunks_mut()
+    }
+
+    fn chunks_mut(&mut self) -> &mut Chunks {
+        self.with_chunks(|chunks, _| chunks)
+    }
+
+    /// The chunks (built on first use) and the text, borrowed together.
+    fn with_chunks<'a, R: 'a>(&'a mut self, f: impl FnOnce(&'a mut Chunks, &'a str) -> R) -> R {
+        let text = &self.text;
+        let chunks = self.chunks.get_or_insert_with(|| {
+            if text.len() <= SYNC_OPEN_BYTES {
+                Chunks::build(text)
+            } else {
+                Chunks::build_prefix(text, SYNC_OPEN_BYTES)
+            }
+        });
+        f(chunks, text)
+    }
+
+    /// The chunks as they are, if built.
+    pub fn chunks_now(&self) -> Option<&Chunks> {
+        self.chunks.as_ref()
+    }
+
+    /// Parses again, on this thread, the stale chunks around the selection
+    /// (where the last edit was) that `budget` allows; true when no chunk
+    /// is left stale anywhere (no [`Draft::parse_job`] needed).
+    pub fn refresh(&mut self, budget: Budget) -> bool {
+        let range = self.selection.range();
+        self.with_chunks(|chunks, text| {
+            chunks.parse_near(text, range, budget);
+            chunks.is_fresh()
+        })
+    }
+
+    /// The text's generation: it changes with every edit.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// A parse of the whole text to run off the UI thread, when the chunks
+    /// are not all fresh.
+    pub fn parse_job(&mut self) -> Option<ParseJob> {
+        if !self.chunks_mut().needs_build() {
+            return None;
+        }
+        Some(ParseJob {
+            generation: self.generation,
+            text: self.text.clone(),
+        })
+    }
+
+    /// A parse made off the UI thread lands: it replaces the chunks, with
+    /// the edits made since it started shifted onto it (their chunks stale
+    /// again). Dropped when those edits are no longer known.
+    pub fn accept(&mut self, parsed: Parsed) -> bool {
+        let mut chunks = parsed.chunks;
+        if parsed.generation != self.generation {
+            let since: Vec<_> = self
+                .log
+                .iter()
+                .filter(|(g, _, _)| *g > parsed.generation)
+                .collect();
+            let known = self
+                .log
+                .first()
+                .is_some_and(|(g, _, _)| *g <= parsed.generation + 1);
+            if !known || since.len() as u64 != self.generation - parsed.generation {
+                return false;
+            }
+            for (_, range, len) in since {
+                chunks.edited(range.clone(), *len, None);
+            }
+        }
+        self.log.retain(|(g, _, _)| *g > parsed.generation);
+        self.chunks = Some(chunks);
+        self.near = None;
+        true
+    }
+
+    /// The whole outline and every block, its spans indexing into it
+    /// (everything parsed first, on this thread).
+    pub fn whole(&mut self) -> (Outline, Vec<Block>) {
+        self.with_chunks(|chunks, text| {
+            chunks.parse_all(text, Budget::UNLIMITED);
+            chunks.whole(text.len())
+        })
+    }
+
+    pub fn outline(&mut self) -> Outline {
+        self.whole().0
     }
 
     pub fn blocks(&mut self) -> Vec<Block> {
-        let outline = self
-            .outline
-            .get_or_insert_with(|| Outline::parse(&self.text));
-        blocks(&self.text, outline)
+        self.whole().1
     }
 
     /// The blocks that show their source: those the selection touches.
@@ -103,16 +236,51 @@ impl Draft {
         (b, active)
     }
 
+    /// The blocks the selection touches, from the chunks around it, parsed
+    /// within the UI budget (a stale chunk gives its shifted blocks).
+    pub fn active_blocks_fresh(&mut self) -> Vec<Block> {
+        let range = self.selection.range();
+        let near: Vec<Block> = self.with_chunks(|chunks, text| {
+            chunks.parse_near(text, range.clone(), Budget::UI);
+            let first = chunks.index_at(range.start);
+            let last = chunks.index_at(range.end);
+            chunks.list[first..=last]
+                .iter()
+                .flat_map(|c| c.blocks())
+                .collect()
+        });
+        let active = active_blocks(&near, self.selection);
+        near[active].to_vec()
+    }
+
     fn ctx(&mut self) -> Ctx<'_> {
-        let outline = self
-            .outline
-            .get_or_insert_with(|| Outline::parse(&self.text));
+        if self.near.is_none() {
+            let range = self.selection.range();
+            let outline = self.with_chunks(|chunks, text| {
+                chunks.parse_near(text, range.clone(), Budget::UI);
+                chunks.outline_around(range, text.len())
+            });
+            self.near = Some(outline);
+        }
         Ctx {
             text: &self.text,
-            outline,
+            outline: self.near.as_ref().expect("set above"),
             selection: self.selection,
             line_ending: self.line_ending,
         }
+    }
+
+    /// The text changed: `range` became `new_len` bytes.
+    fn changed(&mut self, range: Range<usize>, new_len: usize) {
+        self.generation += 1;
+        if let Some(chunks) = &mut self.chunks {
+            chunks.edited(range.clone(), new_len, Some(&self.text));
+        }
+        self.near = None;
+        if self.log.len() >= LOG_MAX {
+            self.log.clear();
+        }
+        self.log.push((self.generation, range, new_len));
     }
 
     /// Applies a change and records it for undo.
@@ -126,7 +294,7 @@ impl Draft {
             return;
         }
         let inverse = edit.apply(&mut self.text);
-        self.outline = None;
+        self.changed(edit.range.clone(), edit.text.len());
         self.selection = change.selection.clamped(&self.text);
         self.history
             .record(kind, edit, inverse, before, self.selection, now_ms);
@@ -204,6 +372,19 @@ impl Draft {
 
     /// Runs a command; `KeyResult::Pass` leaves the key to the focus order.
     pub fn command(&mut self, command: Command, now_ms: u64) -> KeyResult {
+        if let Command::ToggleTask(at) = command {
+            // The box may be far from the caret: the outline around it.
+            let outline = self.with_chunks(|chunks, text| {
+                chunks.parse_near(text, at..at, Budget::UI);
+                chunks.outline_around(at..at, text.len())
+            });
+            let change = commands::toggle_task(&self.text, &outline, at, self.selection);
+            let result = opt(change);
+            if let KeyResult::Changed(change) = &result {
+                self.apply(change.clone(), EditKind::Command, now_ms);
+            }
+            return result;
+        }
         let ctx = self.ctx();
         let result = match &command {
             Command::Mark(m) => opt(commands::toggle_mark(&ctx, *m)),
@@ -259,8 +440,8 @@ impl Draft {
     fn replay(&mut self, edits: Vec<Edit>, selection: Selection) {
         for edit in edits {
             edit.apply(&mut self.text);
+            self.changed(edit.range.clone(), edit.text.len());
         }
-        self.outline = None;
         self.selection = selection.clamped(&self.text);
     }
 

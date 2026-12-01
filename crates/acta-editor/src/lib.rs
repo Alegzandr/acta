@@ -8,6 +8,7 @@
 //! The round-trip rule holds by construction: nothing here rewrites the
 //! text except an [`Edit`], and an edit replaces one byte range.
 
+pub mod chunks;
 pub mod commands;
 pub mod draft;
 pub mod guard;
@@ -18,6 +19,7 @@ pub mod outline;
 pub mod paste;
 pub mod text;
 pub mod undo;
+pub mod view;
 
 pub use commands::{Ctx, KeyResult, ListKind, Mark};
 pub use draft::{Command, Draft};
