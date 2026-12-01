@@ -112,7 +112,8 @@ fn the_migration_backfills_the_verified_date_from_the_last_update() {
     };
     let s = Store::open(&config).unwrap();
     // A 0.6 build (schema 6) now opens it read-only: the minimum it
-    // compares its own schema with is 7.
+    // compares its own schema with is 7, raised to 9 by the transcripts
+    // step (ADR 0016) that this open also runs.
     let min: String = s
         .conn
         .query_row(
@@ -121,7 +122,7 @@ fn the_migration_backfills_the_verified_date_from_the_last_update() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(min, "7");
+    assert_eq!(min, "9");
     let e = s.kb_entry(k).unwrap();
     assert_eq!((e.verified_at, e.verified_by), (updated, H));
     assert_eq!(e.state, KbState::Live);
