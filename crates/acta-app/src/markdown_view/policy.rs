@@ -161,6 +161,43 @@ pub fn middle_truncate(text: &str, max: usize) -> String {
     format!("{start}\u{2026}{end}")
 }
 
+/// Whether inline code names a file of the folder (`src/main.rs`,
+/// `README.md`): drawn as code that opens in the file viewer (PLAN,
+/// Deliverables in the folder). One word of path characters, with a `/`
+/// between non-empty parts or a file extension of letters and digits.
+pub fn looks_like_path(code: &str) -> bool {
+    let code = code.trim();
+    if code.len() < 3
+        || code.len() > 300
+        || code.contains("://")
+        || code.starts_with('-')
+        || !code
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '@' | '+' | '~'))
+    {
+        return false;
+    }
+    let last = code
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let has_ext = last.rsplit_once('.').is_some_and(|(name, ext)| {
+        !name.is_empty()
+            && (1..=10).contains(&ext.len())
+            && ext.chars().all(|c| c.is_ascii_alphanumeric())
+            && ext.chars().any(|c| c.is_ascii_alphabetic())
+    });
+    let parts: Vec<&str> = code.trim_end_matches('/').split('/').collect();
+    let nested = parts.len() >= 2
+        && parts
+            .iter()
+            .enumerate()
+            .all(|(i, p)| !p.is_empty() || (i == 0 && code.starts_with('/')))
+        && parts.iter().any(|p| p.chars().any(char::is_alphabetic));
+    has_ext || nested
+}
+
 /// What an image destination draws (components-editor.md 5, Images).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImageSource {
@@ -679,6 +716,32 @@ mod tests {
         assert_eq!(p.links["r"], "https://evil.example/");
         let p = prepare("[www.example.com][r]\n\n[r]: https://evil.example/\n");
         assert!(p.deceptive.contains_key("https://evil.example/"));
+    }
+
+    #[test]
+    fn inline_code_that_names_a_file() {
+        for path in [
+            "src/main.rs",
+            "README.md",
+            "docs/plan.md",
+            "crates/acta-app/",
+            "a.toml",
+        ] {
+            assert!(looks_like_path(path), "{path}");
+        }
+        for not in [
+            "cargo test",
+            "x",
+            "1.2.3",
+            "foo.bar()",
+            "https://example.com/a",
+            "-D",
+            "Ctrl+K",
+            "a.",
+            "//",
+        ] {
+            assert!(!looks_like_path(not), "{not}");
+        }
     }
 
     #[test]

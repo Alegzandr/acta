@@ -40,9 +40,12 @@ pub fn owner_of(route: Route, kb_owner: Option<Owner>) -> Option<Owner> {
         Route::Topic(id) => Some(Owner::Topic(id)),
         Route::Questions(owner) => Some(owner),
         Route::Kb(_) => kb_owner,
-        Route::Trash | Route::Settings | Route::Shortcuts | Route::Contacts | Route::Contact(_) => {
-            None
-        }
+        Route::Trash
+        | Route::Settings
+        | Route::Shortcuts
+        | Route::Contacts
+        | Route::Contact(_)
+        | Route::Viewer => None,
     }
 }
 

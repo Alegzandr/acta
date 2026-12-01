@@ -39,7 +39,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] `Esc` goes one level out and never navigates; no shortcut steals a shell key while the terminal is focused.
 
 **Layout and recovery** (4.8.11, run after moving each view to each area and back)
-- [ ] Every view has a toggle in the titlebar that is visible while the view is hidden, in a hidden area or in a folded group, and it brings the view back to its last place and its area's remembered size; the Layout menu and "{view}: Show" do the same.
+- [ ] Every view has a toggle in the titlebar that is visible while the view is hidden, in a hidden area or in a folded group, and it brings the view back to its last place and its area's remembered size; the Layout menu and "{view}: Show" do the same. Exception: Files and Commits have no titlebar toggle (components-repo.md 5.R.2, lead decision of 2026-11-22); their key (`Mod+Shift+E`, `Mod+Shift+G`), the palette and the Layout menu (always in the titlebar, with a `check` on each visible view) bring them back to their last place.
 - [ ] Reset layout is one click from the Layout menu, the move toast and Settings, is in the palette, and is undoable; it keeps tabs, sessions and the chat's sign-in.
 - [ ] Every layout change (move, hide, show, resize, split, join, tab move, reset) is one step of `Mod+Z` and of "Undo layout change"; moves and hides from a view menu toast with Undo and Reset layout.
 - [ ] During a drag the preview shows the exact landing bounds before release; a drop lands exactly there; `Esc`, a drop outside every zone or on the view's own place changes nothing and toasts nothing.

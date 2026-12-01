@@ -90,6 +90,10 @@ pub struct Preferences {
     /// answered (components-questions.md 5: remembered per installation;
     /// checked by default).
     pub skip_decision: bool,
+    /// "Show ignored files" in the Files view (components-repo.md 5.R.3).
+    pub files_show_ignored: bool,
+    /// The width of the Commits view's details pane (5.R.5), when resized.
+    pub commits_details: Option<u16>,
     /// The version that last ran ("0.4.1"): a launch on another version
     /// shows "Updated to ..." in the status bar for that session.
     pub last_version: Option<String>,
@@ -182,6 +186,10 @@ struct Stored {
     hide_usage: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     skip_decision: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    files_show_ignored: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    commits_details: Option<u16>,
     #[serde(default, skip_serializing)]
     sidebar_width: Option<u16>,
     #[serde(default, skip_serializing)]
@@ -401,6 +409,8 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
         flash_waiting: stored.flash_waiting,
         hide_usage: stored.hide_usage,
         skip_decision: stored.skip_decision,
+        files_show_ignored: stored.files_show_ignored,
+        commits_details: stored.commits_details.filter(|w| (300..=520).contains(w)),
         last_version: stored.last_version.filter(|v| is_version(v)),
         layout,
         voice: crate::voice::VoicePrefs::from_stored(
@@ -492,6 +502,8 @@ pub fn serialize(prefs: &Preferences) -> String {
         flash_waiting: prefs.flash_waiting,
         hide_usage: prefs.hide_usage,
         skip_decision: prefs.skip_decision,
+        files_show_ignored: prefs.files_show_ignored,
+        commits_details: prefs.commits_details,
         sidebar_width: None,
         terminal_width: None,
         chat_width: None,
@@ -765,6 +777,8 @@ mod tests {
             flash_waiting: true,
             hide_usage: true,
             skip_decision: true,
+            files_show_ignored: true,
+            commits_details: Some(360),
             last_version: Some("0.3.0".into()),
             layout: Some(migrate(&Old {
                 tabs: vec!["T-42".into(), "settings".into()],

@@ -25,6 +25,9 @@ pub enum Route {
     /// The Contacts page and a contact's page (components-contacts.md 5).
     Contacts,
     Contact(ContactId),
+    /// The file viewer tab (components-repo.md 5.R.4): one, reused, never
+    /// saved (its key does not parse back).
+    Viewer,
 }
 
 impl Route {
@@ -44,6 +47,7 @@ impl Route {
             Route::Questions(owner) => format!("questions:{owner}"),
             Route::Contacts => "contacts".into(),
             Route::Contact(id) => id.to_string(),
+            Route::Viewer => "viewer".into(),
         }
     }
 
@@ -68,6 +72,9 @@ impl Route {
             "settings" => return Some(Route::Settings),
             "shortcuts" => return Some(Route::Shortcuts),
             "contacts" => return Some(Route::Contacts),
+            // The viewer tab comes back with Resume; what it showed is
+            // kept in the encrypted database, never here.
+            "viewer" => return Some(Route::Viewer),
             _ => {}
         }
         let (prefix, _) = key.split_once('-')?;

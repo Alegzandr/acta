@@ -513,15 +513,24 @@ fn hunk_range(h: &str) -> (u32, u32, u32, u32) {
 /// binary diff.
 fn added_from_disk(root: &Path, rel: &str) -> Diff {
     let read = super::fs::read_file(root, rel);
-    let Ok(super::fs::FileContent::Text {
-        text, truncated, ..
-    }) = read
-    else {
+    let Ok(super::fs::FileContent::Text { path, size, .. }) = read else {
         return Diff {
             binary: true,
             ..Diff::default()
         };
     };
+    // The first DIFF_BYTES at most.
+    let head = std::fs::File::open(&path)
+        .and_then(|mut f| super::text::read_range(&mut f, 0..size.min(DIFF_BYTES as u64)));
+    let Ok(head) = head else {
+        return Diff {
+            binary: true,
+            ..Diff::default()
+        };
+    };
+    let truncated = size > head.len() as u64;
+    let text = String::from_utf8_lossy(&head);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let mut d = Diff {
         truncated,
         ..Diff::default()

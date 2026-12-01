@@ -84,6 +84,18 @@ pub enum Command {
     ToggleRight,
     ToggleBottom,
     ToggleTerminal,
+    /// The Files and Commits views (components-repo.md 5.R.11).
+    ToggleFiles,
+    ToggleCommits,
+    /// "Go to file...": the Files view's filter.
+    GoToFile,
+    /// "Show ignored files" / "Hide ignored files": whether they are
+    /// shown now.
+    FilesIgnored(bool),
+    FilesRefresh,
+    FilesCollapse,
+    /// "Open in VS Code" on the folder the Files view shows.
+    OpenInVsCode,
     // The chat panel exists on Windows only (ADR 0009); elsewhere the one
     // chat command opens claude.ai in the browser.
     #[cfg(windows)]
@@ -321,6 +333,11 @@ pub struct Context {
     pub kb: Option<FocusedKb>,
     /// "Find duplicate memories" is running.
     pub kb_scanning: bool,
+    /// The Files view shows a folder: (ignored files shown, a git
+    /// repository).
+    pub files: Option<(bool, bool)>,
+    /// VS Code was found on this computer.
+    pub vscode: bool,
 }
 
 /// The knowledge entry under the keyboard (a focused row), else the open
@@ -639,7 +656,22 @@ impl Command {
             Command::ToggleSidebar,
             Command::ToggleRight,
             Command::ToggleBottom,
+            Command::ToggleFiles,
+            Command::ToggleCommits,
         ]);
+        if let Some((_, repo)) = ctx.files {
+            out.extend([
+                Command::GoToFile,
+                Command::FilesRefresh,
+                Command::FilesCollapse,
+            ]);
+            if repo {
+                out.push(Command::FilesIgnored(ctx.files.is_some_and(|f| f.0)));
+            }
+            if ctx.vscode {
+                out.push(Command::OpenInVsCode);
+            }
+        }
         for view in ViewId::ALL {
             if Some(view) != ctx.focused_view
                 && let Some(state) = ctx.views[view as usize]
@@ -755,6 +787,14 @@ impl Command {
             Command::ToggleRight => Key::CmdToggleRight,
             Command::ToggleBottom => Key::CmdToggleBottom,
             Command::ToggleTerminal => Key::CmdToggleTerminal,
+            Command::ToggleFiles => Key::CmdToggleFiles,
+            Command::ToggleCommits => Key::CmdToggleCommits,
+            Command::GoToFile => Key::CmdGoToFile,
+            Command::FilesIgnored(false) => Key::FilesShowIgnored,
+            Command::FilesIgnored(true) => Key::CmdFilesIgnoredHide,
+            Command::FilesRefresh => Key::CmdFilesRefresh,
+            Command::FilesCollapse => Key::CmdFilesCollapse,
+            Command::OpenInVsCode => Key::FoldersOpenVscode,
             #[cfg(windows)]
             Command::ToggleChat => Key::CmdToggleChat,
             Command::SplitRight => Key::CmdSplitRight,
@@ -954,6 +994,8 @@ impl Command {
             Command::PreviousArea => vec![shift, "F6"],
             Command::Zoom => vec![m, shift, KeyName::Enter.label(locale, macos)],
             Command::ToggleTerminal => vec![KeyName::Ctrl.label(locale, macos), "`"],
+            Command::ToggleFiles => vec![m, shift, "E"],
+            Command::ToggleCommits => vec![m, shift, "G"],
             #[cfg(windows)]
             Command::ToggleChat => vec![m, shift, "H"],
             // macOS and Linux: Mod+Shift+H opens claude.ai in the browser.

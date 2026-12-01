@@ -49,6 +49,8 @@ All values are sRGB hex. Alpha tokens are composited by the renderer (GPUI `hsla
 | `syntax.monokai.parameter` | `#FD971F` | `#A55A01` | Parameters (italic) |
 | `syntax.monokai.comment` | `#75715E` | `#75715E` | Comments; diff hunk headers |
 | `syntax.monokai.line-number` | `#90908A` | `#6F6F69` | Line numbers, where shown |
+| `diff.added` | `success` @ 12% | same rule | Added lines in a diff, sign column and text (components-repo.md 5.R.9) |
+| `diff.removed` | `danger` @ 12% | same rule | Removed lines in a diff, sign column and text |
 
 Elevation is tone, lightest on top in dark and in light: `sunken < base < raised <= overlay`. In light, `raised` and `overlay` are both white; an overlay is told apart by its outline and shadow, which it always has. A surface never sits on a surface more than one step lighter than itself except overlays.
 
@@ -78,6 +80,10 @@ Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice o
 | `syntax.monokai.parameter` on `syntax.monokai.bg` | 6.81 | 4.66 | 4.5 |
 | `syntax.monokai.comment` on `syntax.monokai.bg` | 3.03 | 4.42 | 3.0 |
 | `syntax.monokai.line-number` on `syntax.monokai.bg` | 4.63 | 4.56 | 4.5 |
+| `text.primary` on `diff.added` over `bg.base` | 10.10 | 10.88 | 4.5 |
+| `text.primary` on `diff.removed` over `bg.base` | 10.51 | 10.82 | 4.5 |
+| `success` sign on `diff.added` over `bg.base` | 5.54 | 5.02 | 4.5 (a character) |
+| `danger` sign on `diff.removed` over `bg.base` | 4.61 | 4.66 | 4.5 (a character) |
 | `text.on-accent` on `accent` / `.hover` / `.pressed` | 7.10 / 8.47 / 5.48 | 5.67 / 7.20 / 9.06 | 4.5 |
 | `text.on-accent` on `danger` | 5.76 | 5.54 | 4.5 |
 | `text.primary` on `fill.selected` over `sunken` / `base` / `overlay` | 10.73 / 9.93 / 8.08 | 10.28 / 10.91 / 11.37 | 4.5 |

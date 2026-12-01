@@ -436,7 +436,8 @@ impl Folds {
             | Route::Shortcuts
             | Route::Questions(_)
             | Route::Contacts
-            | Route::Contact(_) => None,
+            | Route::Contact(_)
+            | Route::Viewer => None,
         };
         let Some(location) = location else { return };
         if let Some((project, _)) = location.project {

@@ -14,7 +14,7 @@
 //! through [`activate`]. The per-text facts ([`Prepared`]) are read off
 //! the UI thread; until they land, no web link opens.
 
-mod highlight;
+pub(crate) mod highlight;
 mod parse;
 mod policy;
 
@@ -67,6 +67,7 @@ pub fn short(
         text: text.into(),
         tokens: tokens.clone(),
         document: false,
+        base: None,
     }
 }
 
@@ -83,6 +84,7 @@ pub fn document(
         text: text.into(),
         tokens: tokens.clone(),
         document: true,
+        base: None,
     }
 }
 
@@ -93,6 +95,18 @@ pub struct MarkdownView {
     text: SharedString,
     tokens: Tokens,
     document: bool,
+    /// The text's own directory in its folder (a file in the viewer):
+    /// relative links start there. `None` for a timeline text.
+    base: Option<SharedString>,
+}
+
+impl MarkdownView {
+    /// Relative links of this text start from `dir` (a file of a folder,
+    /// shown in the viewer).
+    pub fn base(mut self, dir: impl Into<SharedString>) -> Self {
+        self.base = Some(dir.into());
+        self
+    }
 }
 
 /// A view's state, kept while the view is drawn in consecutive frames
@@ -112,6 +126,7 @@ struct Links {
     state: WeakEntity<ViewState>,
     prep: Arc<Prepared>,
     ready: bool,
+    base: Option<SharedString>,
 }
 
 /// What the renderers need from the view.
@@ -236,7 +251,7 @@ fn remember(key: u64, prep: Arc<Prepared>) {
 
 /// The highlighting worker refreshes the windows when a block's colours
 /// land, instead of the view polling for them.
-fn listen_for_highlights(cx: &mut App) {
+pub(crate) fn listen_for_highlights(cx: &mut App) {
     if LISTENING.with(|l| l.replace(true)) {
         return;
     }
@@ -273,7 +288,9 @@ fn facts(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> (Arc<P
     if state.read(cx).preparing != Some(key) {
         state.update(cx, |s, _| s.preparing = Some(key));
         let owned = text.to_string();
-        let task = cx.background_spawn(async move { policy::prepare(&owned) });
+        let task = cx
+            .background_executor()
+            .spawn(async move { policy::prepare(&owned) });
         let weak = state.downgrade();
         cx.spawn(async move |cx| {
             let prep = Arc::new(task.await);
@@ -313,6 +330,8 @@ enum Action {
         url: String,
         host: String,
     },
+    /// A path of the folder (a relative link): the file viewer.
+    Path(String),
     Nothing,
 }
 
@@ -337,9 +356,11 @@ fn decide(url: &str, left_or_key: bool, prep: &Prepared, ready: bool) -> Action 
             }
         }
         LinkTarget::Mail(mail) => Action::Open(mail),
+        // A relative path opens from the page's folder, read-only.
+        LinkTarget::Inert => Action::Path(url.to_string()),
         // `#slug` scrolling needs the page's scroll handle, which this
-        // view is not given yet; paths and other schemes go nowhere.
-        LinkTarget::Anchor(_) | LinkTarget::Inert | LinkTarget::Blocked => Action::Nothing,
+        // view is not given yet; other schemes go nowhere.
+        LinkTarget::Anchor(_) | LinkTarget::Blocked => Action::Nothing,
     }
 }
 
@@ -370,6 +391,7 @@ fn activate(links: &Links, url: &str, event: &ClickEvent, window: &mut Window, c
                 cx.notify();
             });
         }
+        Action::Path(path) => open_path(&path, links.base.as_deref(), window, cx),
         Action::Nothing => {}
     }
 }
@@ -528,9 +550,10 @@ fn text_view(id: ElementId, text: SharedString, prep: &Arc<Prepared>, env: &Arc<
         .style(env.style.clone())
         .markdown_extensions(extensions(prep, env, false).parser_revision(revision))
         .link(|link, _| {
-            policy::classify_link(&link.url)
-                .is_link()
-                .then(|| link.clone())
+            // Web, mail, anchors, and paths of the folder (they open in
+            // the file viewer); other schemes draw as plain text.
+            let target = policy::classify_link(&link.url);
+            (target.is_link() || target == LinkTarget::Inert).then(|| link.clone())
         })
         .on_link_click(move |url, event, window, cx| activate(&links, url, event, window, cx))
         .link_tooltip(|url, _, cx| destination_tip(None, &link_destination(url), cx))
@@ -589,6 +612,7 @@ impl RenderOnce for MarkdownView {
                 state: state.downgrade(),
                 prep: prep.clone(),
                 ready,
+                base: self.base.clone(),
             },
         });
         let notes = notes(&self.id, &prep, &env);
@@ -606,6 +630,7 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
     let fnref_env = env.clone();
     let fnref_prep = prep.clone();
     let span_env = env.clone();
+    let path_env = env.clone();
     let mut ext = parse::extensions(
         prep,
         parse::Renderers {
@@ -622,6 +647,13 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
                 )))
             })),
             plain_link: Some(Arc::new(|node, _, _, _| render_plain_link(node))),
+            path_code: Some(Arc::new(move |node, _, _, _| {
+                Some(InlineElement::new(path_code(
+                    node,
+                    &path_env.tokens,
+                    path_env.links.base.clone(),
+                )))
+            })),
         },
         nested,
     );
@@ -871,6 +903,33 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
         .into_any_element()
 }
 
+/// [`role_style`] for the file viewer.
+pub(crate) fn code_role_style(role: Role, t: &Tokens) -> HighlightStyle {
+    role_style(role, t)
+}
+
+/// Tabs to spaces at 4-column stops.
+pub(crate) fn expand_tabs(code: &str) -> String {
+    highlight::expand_tabs(code)
+}
+
+/// Opens a path named in a text (a relative link, `` `src/main.rs` ``)
+/// from the folder of the followed page, or from the directory of the file
+/// it is in (`Some(base)`, a file in the viewer): the file viewer and the
+/// Files view (PLAN, Deliverables in the folder). Set by the workbench.
+pub(crate) type OpenPath = dyn Fn(&str, Option<&str>, &mut Window, &mut App);
+
+pub(crate) struct PathOpener(pub Arc<OpenPath>);
+
+impl gpui_kit::Global for PathOpener {}
+
+fn open_path(path: &str, base: Option<&str>, window: &mut Window, cx: &mut App) {
+    if let Some(opener) = cx.try_global::<PathOpener>() {
+        let opener = opener.0.clone();
+        opener(path, base, window, cx);
+    }
+}
+
 /// The Monokai colour of a role; storage and support types and
 /// parameters in the bundled JetBrains Mono NL Italic, as classic Monokai
 /// sets them; never bold (components-editor.md 5, Code).
@@ -920,6 +979,30 @@ fn code_span(code: &str, t: &Tokens) -> Div {
         .px(px(4.))
         .rounded(px(RADIUS_XS))
         .child(code.to_string())
+}
+
+/// Inline code naming a file of the folder: the inline code's look, a
+/// pointer, and a click opens it in the file viewer.
+fn path_code(
+    node: &MarkdownNode,
+    t: &Tokens,
+    base: Option<SharedString>,
+) -> gpui_kit::Stateful<Div> {
+    let path = node.as_text().to_string();
+    let start = node.source_range().map_or(0, |r| r.start);
+    let accent = t.accent;
+    code_span(&path, t)
+        .id(("md-path", start))
+        .cursor_pointer()
+        .hover(move |s| s.text_color(accent))
+        .on_click(move |event, window, cx| {
+            if let ClickEvent::Mouse(click) = event
+                && click.up.button != MouseButton::Left
+            {
+                return;
+            }
+            open_path(&path, base.as_deref(), window, cx)
+        })
 }
 
 /// A link of a nested list that does not open: its text, with its

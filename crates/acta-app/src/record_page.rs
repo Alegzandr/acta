@@ -95,6 +95,11 @@ pub enum PageEvent {
     /// "Logged as a decision": the topic opens with that entry focused
     /// (components-questions.md 5, Meta line).
     OpenEntry(TopicId, EntryId),
+    /// "Browse files" (false) or "Show commits" (true) on a folder row
+    /// (components-folders.md 5): that view shows the folder.
+    Browse(acta_core::model::FolderId, bool),
+    /// "Open in VS Code" on a folder row.
+    OpenInVsCode(String),
 }
 
 gpui_kit::actions!(

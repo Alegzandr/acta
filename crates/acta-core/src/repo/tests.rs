@@ -741,7 +741,9 @@ fn binary_files_and_their_blobs() {
     assert!(repo.blob(&first, "missing.png").is_err());
     g.check();
     match read_file(&r.dir, "logo.png").unwrap() {
-        FileContent::Image { width, height, .. } => assert_eq!((width, height), (8, 6)),
+        FileContent::Image { picture, .. } => {
+            assert_eq!((picture.width, picture.height), (8, 6))
+        }
         other => panic!("not an image: {other:?}"),
     }
 }
@@ -1251,11 +1253,10 @@ fn the_viewer_reads_text_binary_and_large_files() {
     let p = |n: &str| tmp.path().join(n);
     fs::write(p("bom.txt"), "\u{feff}Alexandre\r\nline 2\n").unwrap();
     match read_file(tmp.path(), "bom.txt").unwrap() {
-        FileContent::Text {
-            text, truncated, ..
-        } => {
-            assert_eq!(text, "Alexandre\r\nline 2\n");
-            assert!(!truncated);
+        FileContent::Text { path, size, bom } => {
+            assert!(bom);
+            assert_eq!(size, 21);
+            assert!(path.ends_with("bom.txt"));
         }
         other => panic!("{other:?}"),
     }
@@ -1269,20 +1270,15 @@ fn the_viewer_reads_text_binary_and_large_files() {
         read_file(tmp.path(), "latin.txt").unwrap(),
         FileContent::NotUtf8 { size: 5 }
     );
-    // 3 MB of text, a two-byte character across the 1 MB cut.
-    let mut big = "a".repeat(super::fs::TEXT_BYTES - 1);
+    // A two-byte character cut by the end of the sniffed head: text.
+    let mut big = "a".repeat(crate::files::SNIFF_BYTES - 1);
     big.push('\u{e9}');
-    big.push_str(&"b".repeat(2 * 1024 * 1024));
+    big.push_str(&"b".repeat(3 * 1024 * 1024));
     fs::write(p("big.txt"), &big).unwrap();
     match read_file(tmp.path(), "big.txt").unwrap() {
-        FileContent::Text {
-            text,
-            size,
-            truncated,
-        } => {
-            assert!(truncated);
+        FileContent::Text { size, bom, .. } => {
+            assert!(!bom);
             assert_eq!(size, big.len() as u64);
-            assert_eq!(text.len(), super::fs::TEXT_BYTES - 1);
         }
         other => panic!("{other:?}"),
     }

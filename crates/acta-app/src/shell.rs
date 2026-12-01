@@ -71,6 +71,8 @@ use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 
 #[path = "shell_layout.rs"]
 mod layout_ui;
+#[path = "shell_repo.rs"]
+mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
 
@@ -159,6 +161,10 @@ actions!(
         GoToHeading,
         /// ``Ctrl+` `` or `Mod+Shift+J`.
         ToggleTerminal,
+        /// `Mod+Shift+E`: the Files view (components-repo.md 5.R.11).
+        ToggleFiles,
+        /// `Mod+Shift+G`: the Commits view.
+        ToggleCommits,
         /// ``Ctrl+Shift+` ``: a new Claude Code session on the current page
         /// (layout.md 4.5.1).
         StartClaudeHere,
@@ -372,6 +378,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-2", "ctrl-2"), FocusPage, None),
         KeyBinding::new(m("cmd-3", "ctrl-3"), FocusTerminal, None),
         KeyBinding::new(m("cmd-shift-h", "ctrl-shift-h"), ToggleChat, None),
+        KeyBinding::new(m("cmd-shift-e", "ctrl-shift-e"), ToggleFiles, None),
+        KeyBinding::new(m("cmd-shift-g", "ctrl-shift-g"), ToggleCommits, None),
         KeyBinding::new("s", OpenStatusMenu, Some("RecordPage && !Input")),
         KeyBinding::new("d", OpenDuePicker, Some("RecordPage && !Input")),
         KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
@@ -454,6 +462,9 @@ enum PageView {
     Questions(Entity<crate::questions_page::QuestionsPage>),
     Contacts(Entity<crate::contacts_page::ContactsPage>),
     Contact(Entity<crate::contact_page::ContactPage>),
+    /// The file viewer tab (components-repo.md 5.R.4): the one of the
+    /// workbench, shown in whichever tab holds `Route::Viewer`.
+    Viewer(Entity<crate::file_viewer::FileViewer>),
 }
 
 impl PageView {
@@ -471,6 +482,7 @@ impl PageView {
             PageView::Questions(p) => p.read(cx).kept_state(window, cx),
             PageView::Contacts(p) => p.read(cx).kept_state(window, cx),
             PageView::Contact(p) => p.read(cx).kept_state(window, cx),
+            PageView::Viewer(p) => p.read(cx).kept_state(),
             _ => None,
         }
     }
@@ -488,6 +500,7 @@ impl PageView {
             PageView::Questions(v) => v.clone().into(),
             PageView::Contacts(v) => v.clone().into(),
             PageView::Contact(v) => v.clone().into(),
+            PageView::Viewer(v) => v.clone().into(),
         }
     }
 }
@@ -615,6 +628,15 @@ struct Bench {
     /// Claude Code (no project) (layout.md 4.5.1).
     free_dock: Entity<TerminalDock>,
     sessions: Entity<crate::sessions_view::SessionsView>,
+    /// Files, Commits and the file viewer (components-repo.md 5).
+    files_view: Entity<crate::files_view::FilesView>,
+    commits_view: Entity<crate::commits_view::CommitsView>,
+    viewer: Entity<crate::file_viewer::FileViewer>,
+    /// The page Files and Commits follow, and its folders' last read.
+    followed: Option<Owner>,
+    /// The last page's breadcrumb, kept while the viewer is current.
+    last_crumbs: Vec<Crumb>,
+    _followed: Task<()>,
     #[cfg(windows)]
     chat: Entity<ChatPanel>,
     #[cfg(windows)]
@@ -816,6 +838,20 @@ impl Shell {
         let dock = cx.new(|cx| TerminalDock::new(ws.clone(), false, cx));
         let free_dock = cx.new(|cx| TerminalDock::new(ws.clone(), true, cx));
         let sessions = cx.new(|cx| crate::sessions_view::SessionsView::new(ws.clone(), cx));
+        let files_view = cx.new(|cx| crate::files_view::FilesView::new(window, cx));
+        let commits_view = cx.new(|cx| crate::commits_view::CommitsView::new(window, cx));
+        let viewer = cx.new(|cx| crate::file_viewer::FileViewer::new(window, cx));
+        crate::repo_ui::detect_vscode();
+        let me = cx.entity().downgrade();
+        cx.set_global(crate::markdown_view::PathOpener(std::sync::Arc::new(
+            move |path, base, window, cx| {
+                let path = path.to_string();
+                let base = base.map(str::to_owned);
+                let _ = me.update(cx, |shell, cx| {
+                    shell.open_named_path(&path, base.as_deref(), window, cx)
+                });
+            },
+        )));
         #[cfg(windows)]
         let chat = cx.new(|cx| ChatPanel::new(chat_db, window, cx));
         let prefs = settings::current(cx).clone();
@@ -832,6 +868,9 @@ impl Shell {
             cx.subscribe_in(&dock, window, Self::on_dock),
             cx.subscribe_in(&free_dock, window, Self::on_dock),
             cx.subscribe_in(&sessions, window, Self::on_sessions),
+            cx.subscribe_in(&files_view, window, Self::on_files_view),
+            cx.subscribe_in(&commits_view, window, Self::on_commits_view),
+            cx.subscribe_in(&viewer, window, Self::on_viewer),
             cx.subscribe_in(&files, window, Self::on_files),
             cx.subscribe_in(
                 &settings_page,
@@ -896,6 +935,12 @@ impl Shell {
             dock,
             free_dock,
             sessions,
+            files_view,
+            commits_view,
+            viewer,
+            followed: None,
+            last_crumbs: Vec::new(),
+            _followed: Task::ready(()),
             #[cfg(windows)]
             chat,
             #[cfg(windows)]
@@ -943,7 +988,10 @@ impl Shell {
     ) {
         match event {
             WorkspaceEvent::Toast(toast) => self.show_toast(toast.clone(), cx),
-            WorkspaceEvent::Reloaded => self.after_reload(window, cx),
+            WorkspaceEvent::Reloaded => {
+                self.after_reload(window, cx);
+                self.sync_followed(true, cx);
+            }
         }
     }
 
@@ -1306,6 +1354,22 @@ impl Shell {
                         .await;
                     let _ =
                         shell.update_in(cx, |shell, window, cx| shell.dev_due(&which, window, cx));
+                })
+                .detach();
+            }
+            // Files and Commits (components-repo.md 5), once the page has
+            // loaded: both shown; `repo-file` opens `ACTA_DEV_REPO_FILE` in
+            // the viewer, `repo-details` selects the second commit,
+            // `repo-diff` also opens its first file's diff.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("repo" | "repo-file" | "repo-details" | "repo-diff")) => {
+                let which = which.to_owned();
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ =
+                        shell.update_in(cx, |shell, window, cx| shell.dev_repo(&which, window, cx));
                 })
                 .detach();
             }
@@ -1991,6 +2055,15 @@ impl Shell {
                 let sub = Self::page_events(&page, tab, window, cx);
                 (PageView::Contact(page), Some(sub))
             }
+            Route::Viewer => {
+                let viewer = bench.viewer.clone();
+                // Resume: the tab came back empty; what it showed is in
+                // the database.
+                if viewer.read(cx).is_empty() {
+                    self.restore_viewer(cx);
+                }
+                (PageView::Viewer(viewer), None)
+            }
         }
     }
 
@@ -2066,7 +2139,8 @@ impl Shell {
             | Route::Settings
             | Route::Shortcuts
             | Route::Contacts
-            | Route::Contact(_) => None,
+            | Route::Contact(_)
+            | Route::Viewer => None,
         };
         if let Some(project) = project {
             bench.active_project = Some(project);
@@ -2082,6 +2156,7 @@ impl Shell {
             bench.recent.truncate(5);
         }
         self.sync_tool_owner(window, cx);
+        self.sync_followed(false, cx);
         // Opening a page by any route reveals its row (layout.md 4.2.1).
         self.reveal_in_tree(false, cx);
         self.sync_page_kind_views(window, cx);
@@ -2155,6 +2230,10 @@ impl Shell {
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
+            PageEvent::Browse(folder, commits) => self.browse_folder(*folder, *commits, window, cx),
+            PageEvent::OpenInVsCode(path) => {
+                self.open_in_vscode(Some(std::path::PathBuf::from(path)), cx)
+            }
         }
     }
 
@@ -2633,6 +2712,10 @@ impl Shell {
                 text(locale, Key::SectionQuestions),
             ),
             Route::Contacts => (Icon::Users, None, text(locale, Key::ContactsTitle)),
+            Route::Viewer => {
+                let (icon, title) = bench.viewer.read(cx).title(cx);
+                (icon, None, title)
+            }
             Route::Contact(id) => {
                 let name = |view: &PageView| match view {
                     PageView::Contact(page) => page.read(cx).title(),
@@ -2667,6 +2750,7 @@ impl Shell {
             PageView::Doc(page) if page.read(cx).editing() => return,
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
+            PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
@@ -2982,6 +3066,13 @@ impl Shell {
             },
             kb: self.kb_target(window, cx),
             kb_scanning: bench.ws.read(cx).kb_scanning,
+            files: {
+                let files = bench.files_view.read(cx);
+                files
+                    .folder()
+                    .map(|_| (files.show_ignored(), files.is_repo()))
+            },
+            vscode: crate::repo_ui::vscode().is_some(),
         }
     }
 
@@ -3461,6 +3552,13 @@ impl Shell {
             Command::ToggleRight => self.toggle_area(Side::Right, window, cx),
             Command::ToggleBottom => self.toggle_area(Side::Bottom, window, cx),
             Command::ToggleTerminal => self.toggle_terminal(window, cx),
+            Command::ToggleFiles => self.toggle_view(ViewId::Files, window, cx),
+            Command::ToggleCommits => self.toggle_view(ViewId::Commits, window, cx),
+            Command::GoToFile => self.go_to_file(window, cx),
+            Command::FilesIgnored(_) => self.with_files(cx, |v, cx| v.toggle_ignored(cx)),
+            Command::FilesRefresh => self.with_files(cx, |v, cx| v.refresh(cx)),
+            Command::FilesCollapse => self.with_files(cx, |v, cx| v.collapse_all(cx)),
+            Command::OpenInVsCode => self.open_in_vscode(None, cx),
             #[cfg(windows)]
             Command::ToggleChat => self.toggle_chat(window, cx),
             Command::View(action, view) => self.view_action(view, action, window, cx),
@@ -5696,8 +5794,27 @@ impl Shell {
     }
 
     /// The breadcrumb (layout.md 4.3): project and epic as links, then the
-    /// page itself.
+    /// page itself. The file viewer has none of its own: the last page's
+    /// stays (components-repo.md 5.R.4).
     fn breadcrumb(&mut self, cx: &mut Context<Self>) -> Vec<Crumb> {
+        let viewer = matches!(
+            self.bench().and_then(|b| b.history.current()),
+            Some(Route::Viewer)
+        );
+        if viewer {
+            return self
+                .bench()
+                .map(|b| b.last_crumbs.clone())
+                .unwrap_or_default();
+        }
+        let crumbs = self.page_breadcrumb(cx);
+        if let Some(bench) = self.bench() {
+            bench.last_crumbs = crumbs.clone();
+        }
+        crumbs
+    }
+
+    fn page_breadcrumb(&mut self, cx: &mut Context<Self>) -> Vec<Crumb> {
         let locale = settings::locale(cx);
         let Some(bench) = self.bench() else {
             return vec![Crumb {
@@ -5802,6 +5919,7 @@ impl Shell {
                     .chain([crumb(text(locale, Key::SectionQuestions), None)])
                     .collect()
             }
+            (Some(Route::Viewer), _) => Vec::new(),
             (Some(Route::Contacts), _) | (Some(Route::Contact(_)), _) => vec![crumb(
                 text(locale, Key::ContactsTitle),
                 Some(Route::Contacts),
@@ -6979,6 +7097,10 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &ResetData, w, cx| s.open_reset(w, cx)))
             .on_action(cx.listener(|s, _: &OpenTrash, w, cx| s.navigate(Route::Trash, true, w, cx)))
             .on_action(cx.listener(|s, _: &ToggleTerminal, w, cx| s.toggle_terminal(w, cx)))
+            .on_action(cx.listener(|s, _: &ToggleFiles, w, cx| s.toggle_view(ViewId::Files, w, cx)))
+            .on_action(
+                cx.listener(|s, _: &ToggleCommits, w, cx| s.toggle_view(ViewId::Commits, w, cx)),
+            )
             .on_action(cx.listener(|s, _: &StartClaudeHere, w, cx| {
                 if s.is_workbench() {
                     s.start_claude_here(w, cx)

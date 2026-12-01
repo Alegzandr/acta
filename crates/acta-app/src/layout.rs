@@ -27,12 +27,23 @@ pub enum ViewId {
     /// Claude Code (no project): plain Claude Code in the home folder
     /// (layout.md 4.5.1).
     FreeClaude,
+    /// The folder of the followed page (components-repo.md 5.R.3).
+    Files,
+    /// Its history (components-repo.md 5.R.5).
+    Commits,
 }
 
 impl ViewId {
+    /// Files and Commits, which have no titlebar toggle (components-repo
+    /// .md 5.R.2).
+    pub fn is_repo(self) -> bool {
+        matches!(self, ViewId::Files | ViewId::Commits)
+    }
+
     /// In the order of 4.8.3 (the titlebar's view toggles).
-    pub const ALL: [ViewId; 8] = [
+    pub const ALL: [ViewId; 10] = [
         ViewId::Projects,
+        ViewId::Files,
         ViewId::Inbox,
         ViewId::Knowledge,
         ViewId::Terminal,
@@ -40,6 +51,7 @@ impl ViewId {
         ViewId::AgentBrowser,
         ViewId::Sessions,
         ViewId::FreeClaude,
+        ViewId::Commits,
     ];
 
     pub fn key(self) -> &'static str {
@@ -51,6 +63,8 @@ impl ViewId {
             ViewId::Chat => "chat",
             ViewId::AgentBrowser => "agent_browser",
             ViewId::Sessions => "sessions",
+            ViewId::Files => "files",
+            ViewId::Commits => "commits",
             ViewId::FreeClaude => "free_claude",
         }
     }
@@ -67,6 +81,9 @@ impl ViewId {
             ViewId::Terminal | ViewId::FreeClaude => (400., 160.),
             ViewId::Chat | ViewId::AgentBrowser => (400., 240.),
             ViewId::Sessions => (280., 120.),
+            // components-repo.md 5.R.2.
+            ViewId::Files => (200., 160.),
+            ViewId::Commits => (400., 160.),
         }
     }
 
@@ -1075,6 +1092,10 @@ fn default_spot(view: ViewId) -> Option<Spot> {
         // Hidden on a new install; shown in the bottom panel (4.8.13).
         ViewId::Sessions => (Place::Side(Side::Bottom), 1),
         ViewId::FreeClaude => (Place::Side(Side::Bottom), 0),
+        // Hidden on a new install (components-repo.md 5.R.2): Files after
+        // Projects, Commits in the bottom panel.
+        ViewId::Files => (Place::Side(Side::Left), 1),
+        ViewId::Commits => (Place::Side(Side::Bottom), 2),
         ViewId::Inbox | ViewId::Knowledge => return None,
     };
     Some(Spot {
@@ -1929,9 +1950,11 @@ mod tests {
     #[test]
     fn hide_and_show_never_lose_a_view_whatever_the_order() {
         // Every view hidden and shown in several orders, with moves between.
-        let orders: [[ViewId; 8]; 3] = [
+        let orders: [[ViewId; 10]; 3] = [
             ViewId::ALL,
             [
+                ViewId::Commits,
+                ViewId::Files,
                 ViewId::FreeClaude,
                 ViewId::Chat,
                 ViewId::Sessions,
@@ -1943,7 +1966,9 @@ mod tests {
             ],
             [
                 ViewId::Terminal,
+                ViewId::Files,
                 ViewId::Chat,
+                ViewId::Commits,
                 ViewId::Knowledge,
                 ViewId::Projects,
                 ViewId::AgentBrowser,

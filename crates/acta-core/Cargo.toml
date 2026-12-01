@@ -52,8 +52,13 @@ ignore = "0.4.34"
 # image, decoded in memory only. The formats GPUI shows.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 keyring = "4.2.0"
+# The file viewer's large text and images (components-repo.md 5.R.4): the
+# line index's newline search, and PNG decoded a row at a time. Both are
+# already in the tree through ignore and image.
+memchr = "2.8"
 # Attachments (ADR 0012, 10): the text of a PDF for the agent. Pure Rust, MIT.
 pdf-extract = "0.12.1"
+png = "0.18.1"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: the settings writer keeps the user's key order.

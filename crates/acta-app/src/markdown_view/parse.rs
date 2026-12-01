@@ -41,6 +41,7 @@ pub const IMAGE: &str = "acta.image";
 pub const FNREF: &str = "acta.fnref";
 pub const CODE_SPAN: &str = "acta.code-span";
 pub const PLAIN_LINK: &str = "acta.plain-link";
+pub const PATH_CODE: &str = "acta.path";
 
 /// The five GitHub alert kinds (components-editor.md 5, GitHub alert).
 pub const ALERTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
@@ -266,6 +267,36 @@ impl MarkdownPlugin for CodeSpan {
     }
 }
 
+/// Inline code naming a file of the folder: code that opens it.
+struct PathCode {
+    render: Option<InlineRender>,
+}
+
+impl MarkdownPlugin for PathCode {
+    fn name(&self) -> &str {
+        PATH_CODE
+    }
+
+    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        match node {
+            Node::InlineCode(c) if policy::looks_like_path(&c.value) => {
+                Some(MarkdownNode::new(PATH_CODE, ()).text(c.value.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    fn render_inline(
+        &self,
+        node: &MarkdownNode,
+        context: &InlineRenderContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<InlineElement> {
+        self.render.as_ref()?(node, context, window, cx)
+    }
+}
+
 /// A link whose destination does not open in Acta: its text, plain.
 struct PlainLink {
     prep: Arc<Prepared>,
@@ -283,7 +314,8 @@ impl MarkdownPlugin for PlainLink {
             Node::LinkReference(l) => self.prep.links.get(&l.identifier)?.clone(),
             _ => return None,
         };
-        if policy::classify_link(&dest).is_link() {
+        let target = policy::classify_link(&dest);
+        if target.is_link() || target == policy::LinkTarget::Inert {
             return None;
         }
         Some(MarkdownNode::new(PLAIN_LINK, PlainLinkData { dest }).text(policy::plain_text(node)))
@@ -336,6 +368,7 @@ pub struct Renderers {
     pub fnref: Option<InlineRender>,
     pub code_span: Option<InlineRender>,
     pub plain_link: Option<InlineRender>,
+    pub path_code: Option<InlineRender>,
 }
 
 /// The extensions of the rendering contract with the given inline
@@ -353,6 +386,9 @@ pub fn extensions(prep: &Arc<Prepared>, renderers: Renderers, nested: bool) -> M
         })
         .plugin(CodeSpan {
             render: renderers.code_span,
+        })
+        .plugin(PathCode {
+            render: renderers.path_code,
         })
         .plugin(FootnoteRef {
             prep: prep.clone(),
