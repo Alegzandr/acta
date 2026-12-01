@@ -88,6 +88,7 @@ version = "0.6.0"
 dependencies = [
  "acta-browser",
  "acta-core",
+ "acta-editor",
  "acta-terminal",
  "async-channel",
  "block2 0.6.2",
@@ -184,6 +185,15 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "acta-editor"
+version = "0.6.0"
+dependencies = [
+ "html5ever 0.27.0",
+ "markdown",
+ "serde_json",
 ]
 
 [[package]]

@@ -116,6 +116,11 @@ impl MarkdownView {
 struct ViewState {
     prepared: Option<(u64, Arc<Prepared>)>,
     preparing: Option<u64>,
+    /// The text whose parse is being checked in the background.
+    checking: Option<(usize, u64)>,
+    /// The parse verdict of the text drawn ([`policy::parse_check`]), with
+    /// its key, as `prepared` keeps its facts.
+    verdict: Option<((usize, u64), bool)>,
     warning: Option<Warning>,
 }
 
@@ -307,6 +312,45 @@ fn facts(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> (Arc<P
         .detach();
     }
     (Arc::default(), false)
+}
+
+/// Whether `text` may be handed to `TextView` now ([`policy::parse_check`]):
+/// the view's own verdict, else the shared cache, else checked here when
+/// short (up to [`policy::SYNC_CHECK_BYTES`]); a long text is checked in the
+/// background and draws as plain text until the answer lands.
+fn parse_guard(text: &SharedString, state: &Entity<ViewState>, cx: &mut App) -> bool {
+    let key = policy::text_key(text);
+    if let Some((k, ok)) = state.read(cx).verdict
+        && k == key
+    {
+        return ok;
+    }
+    let now = policy::parse_known(text)
+        .or_else(|| (text.len() <= policy::SYNC_CHECK_BYTES).then(|| policy::parse_check(text)));
+    if let Some(ok) = now {
+        state.update(cx, |s, _| s.verdict = Some((key, ok)));
+        return ok;
+    }
+    if state.read(cx).checking != Some(key) {
+        state.update(cx, |s, _| s.checking = Some(key));
+        let owned = text.to_string();
+        let task = cx
+            .background_executor()
+            .spawn(async move { policy::parse_check(&owned) });
+        let weak = state.downgrade();
+        cx.spawn(async move |cx| {
+            let ok = task.await;
+            let _ = weak.update(cx, |s, cx| {
+                if s.checking == Some(key) {
+                    s.checking = None;
+                    s.verdict = Some((key, ok));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    false
 }
 
 /// A link that does not go where its text says (components-editor.md 5,
@@ -594,15 +638,17 @@ impl RenderOnce for MarkdownView {
             .text_size(px(role.size()))
             .line_height(px(role.line()))
             .text_color(tokens.text_primary);
-        // Too deeply nested to parse safely: the text as it is.
-        if policy::too_deep(&self.text) {
+        let key = ElementId::NamedInteger("md-view".into(), text_hash(&format!("{:?}", self.id)));
+        let state = window.use_keyed_state(key, cx, |_, _| ViewState::default());
+        // Too deeply nested to parse safely, or a text markdown-rs panics
+        // on (or not checked yet): the text as it is. The check runs
+        // before `TextView` parses anything.
+        if policy::too_deep(&self.text) || !parse_guard(&self.text, &state, cx) {
             return root
                 .flex()
                 .flex_col()
                 .children(self.text.lines().map(|line| div().child(line.to_string())));
         }
-        let key = ElementId::NamedInteger("md-view".into(), text_hash(&format!("{:?}", self.id)));
-        let state = window.use_keyed_state(key, cx, |_, _| ViewState::default());
         let (prep, ready) = facts(&self.text, &state, cx);
         let env = Arc::new(Env {
             tokens: tokens.clone(),
@@ -1148,12 +1194,21 @@ fn notes(owner: &ElementId, prep: &Arc<Prepared>, env: &Arc<Env>) -> Option<Div>
                         .text_color(t.text_tertiary)
                         .child(format!("{}.", note.number)),
                 )
-                .child(div().flex_1().min_w_0().child(text_view(
-                    id,
-                    note.markdown.clone().into(),
-                    &note_prep,
-                    &note_env,
-                ))),
+                .child(div().flex_1().min_w_0().map(|body| {
+                    // A note markdown-rs cannot parse safely draws as text.
+                    if note.parses {
+                        body.child(text_view(
+                            id,
+                            note.markdown.clone().into(),
+                            &note_prep,
+                            &note_env,
+                        ))
+                    } else {
+                        body.flex()
+                            .flex_col()
+                            .children(note.markdown.lines().map(|l| div().child(l.to_string())))
+                    }
+                })),
         );
     }
     Some(
