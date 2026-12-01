@@ -1,8 +1,10 @@
 //! A project's notes inbox (docs/design/screens.md 8.2): the capture editor
 //! (focused when the inbox opens), the Open / Filed filter, and the notes,
 //! newest first. Filing a note by hand is here: "Make topic" in one click,
-//! or "File..." to choose where it goes (a new topic or epic, a topic of
-//! an epic, an entry of a topic); Claude Code files them through the agent
+//! or "File..." to choose where it goes (the answer to the question it
+//! answers, a new topic or epic, a topic of an epic, an entry of a topic,
+//! a question of the project, an epic or a topic); Claude Code files them
+//! through the agent
 //! tools (`create` with `from_notes`). Filed
 //! notes link to where they went, say who filed them, and go back to the
 //! inbox with one click.
@@ -12,8 +14,8 @@ use std::collections::HashMap;
 
 use crate::zoom::px;
 use acta_core::model::{
-    AttachOwner, Attachment, Author, EpicId, Note, NoteFate, NoteId, PageReq, ProjectId,
-    ProjectTree, Record, Status, TopicId,
+    AttachOwner, Attachment, Author, EpicId, Note, NoteFate, NoteId, Owner, PageReq, ProjectId,
+    ProjectTree, QuestionId, Record, Status, TopicId,
 };
 use acta_core::store::NewTopic;
 use gpui_kit::component::input::{
@@ -59,6 +61,9 @@ pub fn title_from_note(text: &str) -> String {
 /// Where "File..." can send a note (the rows of its picker, in order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
+    /// The answer to the question the note answers (request 26): the
+    /// note's words become the answer text.
+    Answer(QuestionId),
     /// A Draft topic of the project, titled from the note.
     NewTopic,
     /// An epic of the project, titled from the note.
@@ -67,13 +72,41 @@ pub enum Destination {
     InEpic(EpicId),
     /// A Discussion entry of this topic, keeping the note's words.
     Entry(TopicId),
+    /// An open question of this record, from the note's first 300
+    /// characters (components-records.md 5, Question for).
+    Question(Owner),
 }
 
-/// The picker of "File...": the two new records, then each epic, then
-/// each topic (loose first, then by epic), with what choosing it does.
-pub fn destinations(tree: &ProjectTree, locale: Locale) -> Vec<(Destination, Choice)> {
+/// The picker of "File...": the answer when the note answers a question
+/// (`answers`: its id and text), the two new records, then each epic, then
+/// each topic (loose first, then by epic), then a question of the project,
+/// of each epic and of each topic, with what choosing it does.
+pub fn destinations(
+    tree: &ProjectTree,
+    answers: Option<(QuestionId, &str)>,
+    locale: Locale,
+) -> Vec<(Destination, Choice)> {
     let project = &tree.project.title;
-    let mut out = vec![
+    let mut out: Vec<(Destination, Choice)> = answers
+        .map(|(id, question)| {
+            (
+                Destination::Answer(id),
+                Choice {
+                    title: question.to_owned(),
+                    detail: tr(
+                        locale,
+                        Key::FileAsAnswer,
+                        &[("id", Arg::Text(&id.to_string()))],
+                    ),
+                    lead: Lead::Icon(Icon::CircleQuestionMark),
+                    trailing: String::new(),
+                    refusal: None,
+                },
+            )
+        })
+        .into_iter()
+        .collect();
+    out.extend([
         (
             Destination::NewTopic,
             Choice {
@@ -94,7 +127,7 @@ pub fn destinations(tree: &ProjectTree, locale: Locale) -> Vec<(Destination, Cho
                 refusal: None,
             },
         ),
-    ];
+    ]);
     for (epic, _) in &tree.epics {
         let path = format!("{project} / {}", epic.title);
         out.push((
@@ -114,16 +147,50 @@ pub fn destinations(tree: &ProjectTree, locale: Locale) -> Vec<(Destination, Cho
             .iter()
             .map(move |t| (t, format!("{project} / {}", e.title)))
     });
-    for (topic, path) in loose.chain(in_epics) {
+    let topics: Vec<_> = loose.chain(in_epics).collect();
+    for (topic, path) in &topics {
         out.push((
             Destination::Entry(topic.id),
             Choice {
                 title: topic.title.clone(),
-                detail: tr(locale, Key::InboxPickAsEntry, &[("path", Arg::Text(&path))]),
+                detail: tr(locale, Key::InboxPickAsEntry, &[("path", Arg::Text(path))]),
                 lead: Lead::Status(topic.status),
                 trailing: String::new(),
                 refusal: None,
             },
+        ));
+    }
+    // "Question for Acta / Terminal / Embed the terminal": the path names
+    // the record itself.
+    let question = |owner: Owner, title: &str, path: String| {
+        (
+            Destination::Question(owner),
+            Choice {
+                title: title.to_owned(),
+                detail: tr(locale, Key::FileAsQuestion, &[("path", Arg::Text(&path))]),
+                lead: Lead::Icon(Icon::CircleQuestionMark),
+                trailing: String::new(),
+                refusal: None,
+            },
+        )
+    };
+    out.push(question(
+        Owner::Project(tree.project.id),
+        project,
+        project.clone(),
+    ));
+    for (epic, _) in &tree.epics {
+        out.push(question(
+            Owner::Epic(epic.id),
+            &epic.title,
+            format!("{project} / {}", epic.title),
+        ));
+    }
+    for (topic, path) in &topics {
+        out.push(question(
+            Owner::Topic(topic.id),
+            &topic.title,
+            format!("{path} / {}", topic.title),
         ));
     }
     out
@@ -176,6 +243,24 @@ pub fn file_note(
                 let entry = store.note_to_entry(note, topic, me)?;
                 (Record::Entry(entry.id), None)
             }
+            Destination::Question(owner) => {
+                let q = store.note_to_question(note, owner, me)?;
+                (Record::Question(q), None)
+            }
+            Destination::Answer(q) => {
+                // The question as it was (answered with no text after Mark
+                // answered) comes back with the note.
+                let back = store.question(q)?;
+                store.note_to_answer(note, None, false, me)?;
+                let undo = Undo::Many(vec![
+                    Undo::Unfile(note),
+                    Undo::Question {
+                        back: Box::new(back),
+                        expect: Box::new(store.question(q)?),
+                    },
+                ]);
+                return Ok((undo, None));
+            }
         };
         Ok((
             Undo::Many(vec![Undo::Unfile(note), Undo::Delete(created)]),
@@ -192,10 +277,14 @@ pub fn add_note_with(
     project: ProjectId,
     body: &str,
     report: crate::contact_picker::Value,
+    answers: Option<QuestionId>,
 ) -> acta_core::Result<NoteId> {
     use crate::contact_picker::Value;
     store.atomically(|store| {
         let id = store.add_note(project, body, Author::Human)?;
+        if answers.is_some() {
+            store.set_note_answers(id, answers, Author::Human)?;
+        }
         let contact = match report {
             Value::None => None,
             Value::Contact(c, _) => Some(c),
@@ -248,6 +337,9 @@ pub struct InboxPage {
     /// filed notes ("Moved to T-51").
     files: HashMap<NoteId, Vec<Attachment>>,
     moved: HashMap<NoteId, Vec<Attachment>>,
+    /// The text of each question an open note answers (request 26); a
+    /// question gone is absent.
+    answered: HashMap<QuestionId, String>,
     /// The drop target of each open note card at rest.
     card_trays: HashMap<NoteId, Entity<Tray>>,
     /// The capture's Report to (empty each time).
@@ -352,6 +444,7 @@ impl InboxPage {
                 .auto_grow(3, 16)
                 .placeholder(placeholder)
         });
+        crate::editors::track(&capture, crate::editors::Class::Note);
         crate::voice::attach(&capture, window, cx);
         let place = acta_core::model::Place {
             project,
@@ -419,6 +512,7 @@ impl InboxPage {
             capture_tray,
             files: HashMap::new(),
             moved: HashMap::new(),
+            answered: HashMap::new(),
             card_trays: HashMap::new(),
             report,
             report_filter: None,
@@ -481,12 +575,19 @@ impl InboxPage {
                     moved.insert(n.id, list);
                 }
             }
-            Ok((open, filed, files, moved))
+            let answered: HashMap<QuestionId, String> = open
+                .items
+                .iter()
+                .filter_map(|n| n.answers)
+                .filter_map(|q| store.question(q).ok().map(|x| (q, x.text)))
+                .collect();
+            Ok((open, filed, files, moved, answered))
         });
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok((open, filed, files, moved)) = loaded {
+                if let Ok((open, filed, files, moved, answered)) = loaded {
+                    page.answered = answered;
                     page.loaded = true;
                     page.total_open = open.total;
                     page.notes = open.items;
@@ -536,7 +637,7 @@ impl InboxPage {
         });
         let task = self.ws.update(cx, |ws, cx| {
             ws.write_picked(cx, move |store| {
-                add_note_with(store, project, &body, person)
+                add_note_with(store, project, &body, person, None)
             })
         });
         let tray = self.capture_tray.clone();
@@ -782,6 +883,7 @@ impl InboxPage {
                 .auto_grow(3, 16)
                 .default_value(note.text.clone())
         });
+        crate::editors::track(&state, crate::editors::Class::Note);
         state.update(cx, |state, cx| state.focus(window, cx));
         crate::voice::attach(&state, window, cx);
         let tray = {
@@ -915,8 +1017,14 @@ impl InboxPage {
         else {
             return;
         };
+        let answers = self
+            .notes
+            .iter()
+            .find(|n| n.id == id)
+            .and_then(|n| n.answers)
+            .and_then(|q| self.answered.get(&q).map(|text| (q, text.as_str())));
         let (dests, choices): (Vec<Destination>, Vec<Choice>) =
-            destinations(tree, locale).into_iter().unzip();
+            destinations(tree, answers, locale).into_iter().unzip();
         let page = cx.entity().downgrade();
         let on_pick = OnPick::new(move |i, _, cx| {
             if let Some(to) = dests.get(i).copied() {
@@ -957,7 +1065,19 @@ impl InboxPage {
                     .font_features(type_scale::tabular())
                     .text_color(t.text_tertiary)
                     .child(when::long_alone(locale, note.stamp.created_at)),
-            );
+            )
+            // "answers Q-12" (request 26): Mark answered wrote this note.
+            .children(note.answers.map(|q| {
+                type_scale::SMALL
+                    .el()
+                    .flex_none()
+                    .text_color(t.text_tertiary)
+                    .child(tr(
+                        locale,
+                        Key::InboxAnswers,
+                        &[("id", Arg::Text(&q.to_string()))],
+                    ))
+            }));
         let target = match fate {
             NoteFate::Topic(t) => Some((t.to_string(), Route::Topic(t))),
             NoteFate::Epic(e) => Some((e.to_string(), Route::Epic(e))),
@@ -1600,10 +1720,10 @@ mod tests {
     }
 
     #[test]
-    fn the_picker_lists_new_records_then_epics_then_topics() {
+    fn the_picker_lists_new_records_then_epics_then_topics_then_questions() {
         let (temp, p, e, t, _) = inbox();
         let tree = temp.store.tree(p).unwrap();
-        let rows = destinations(&tree, Locale::En);
+        let rows = destinations(&tree, None, Locale::En);
         let dests: Vec<_> = rows.iter().map(|(d, _)| *d).collect();
         assert_eq!(
             dests,
@@ -1611,11 +1731,72 @@ mod tests {
                 Destination::NewTopic,
                 Destination::NewEpic,
                 Destination::InEpic(e),
-                Destination::Entry(t)
+                Destination::Entry(t),
+                Destination::Question(Owner::Project(p)),
+                Destination::Question(Owner::Epic(e)),
+                Destination::Question(Owner::Topic(t)),
             ]
         );
         assert_eq!(rows[2].1.detail, "New topic in Acta / Terminal");
         assert_eq!(rows[3].1.detail, "Entry in Acta / Terminal");
+        assert_eq!(rows[4].1.detail, "Question for Acta");
+        assert_eq!(rows[5].1.detail, "Question for Acta / Terminal");
+        let last = &rows[6].1;
+        assert_eq!(last.detail, "Question for Acta / Terminal / Scrollback");
+        assert_eq!(last.title, "Scrollback");
+        // A note that answers a question lists its answer first.
+        let q = acta_core::model::QuestionId(12);
+        let rows = destinations(&tree, Some((q, "Keep v1?")), Locale::En);
+        assert_eq!(rows[0].0, Destination::Answer(q));
+        assert_eq!(
+            (rows[0].1.title.as_str(), rows[0].1.detail.as_str()),
+            ("Keep v1?", "Answer to Q-12")
+        );
+        assert_eq!(rows.len(), 8);
+    }
+
+    #[test]
+    fn filing_as_a_question_or_as_the_answer_undoes_as_one_step() {
+        let (mut temp, p, _, t, n) = inbox();
+        let s = &mut temp.store;
+        let (undo, route) = file_note(s, p, n, Destination::Question(Owner::Topic(t))).unwrap();
+        assert_eq!(route, None, "the inbox stays");
+        let asked = s.questions_of(Owner::Topic(t)).unwrap();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].text, "Alexandre: keep the width per project");
+        assert!(undo.apply(s).unwrap().is_some());
+        assert!(s.note(n).unwrap().is_open());
+        assert!(s.questions_of(Owner::Topic(t)).unwrap().is_empty());
+
+        // Mark answered, then the note with its question filed by hand.
+        let q = s
+            .ask(
+                acta_core::store::NewQuestion {
+                    owner: Owner::Topic(t),
+                    text: "Per project or per window?".into(),
+                    asked_to: None,
+                    expected_on: None,
+                },
+                Author::Claude,
+            )
+            .unwrap();
+        s.answer(q, None, false, Author::Human).unwrap();
+        s.set_note_answers(n, Some(q), Author::Human).unwrap();
+        let (undo, route) = file_note(s, p, n, Destination::Answer(q)).unwrap();
+        assert_eq!(route, None);
+        assert_eq!(
+            s.question(q).unwrap().answer.as_deref(),
+            Some("Alexandre: keep the width per project")
+        );
+        assert_eq!(s.note(n).unwrap().fate(), NoteFate::Topic(t));
+        assert!(undo.apply(s).unwrap().is_some());
+        let back = s.question(q).unwrap();
+        assert_eq!(
+            (back.status, back.answer),
+            (acta_core::model::QuestionStatus::Answered, None),
+            "answered with no text, as Mark answered left it"
+        );
+        assert!(s.note(n).unwrap().is_open());
     }
 
     #[test]

@@ -1,15 +1,16 @@
 //! The Questions section and the Report to row of a record page
 //! (docs/design/components-questions.md 5; screens.md 8.21): the rows, the
-//! composer with its contact picker and answer date, the answer editor
-//! with the decision offer, the row menu and keys, the roll-up row; the
-//! Report to row, its popover and its menu. Every change is one undo step
-//! with no toast but delete; a contact made inline is created in the same
-//! step as the write that names it.
+//! editor of an existing question with its contact picker and answer date,
+//! Mark answered (quick capture with the question, components-records.md
+//! 5, Who writes what), the editor of an answer already written, the row
+//! menu and keys, the roll-up row; the Report to row, its popover and its
+//! menu. Every change is one undo step with no toast but delete; a contact
+//! made inline is created in the same step as the write that names it. No
+//! question is created by hand: Claude Code asks, or a note is filed as one.
 
 use std::collections::HashSet;
 
 use acta_core::model::{Question, QuestionId, QuestionStatus};
-use acta_core::store::NewQuestion as Ask;
 use gpui_kit::component::input::Enter;
 
 use super::*;
@@ -22,8 +23,6 @@ use crate::workspace::{ReportState, WriteError, put_report, report_state, with_l
 gpui_kit::actions!(
     acta_questions,
     [
-        /// `Q`: a new question on the page (below the focused one).
-        NewQuestion,
         /// `R`: the Report to popover.
         OpenReportTo,
     ]
@@ -32,17 +31,13 @@ gpui_kit::actions!(
 /// The keys of the section (bound in the shell with the page's own).
 pub fn bindings() -> Vec<gpui_kit::KeyBinding> {
     let page = Some("RecordPage && !Input");
-    vec![
-        gpui_kit::KeyBinding::new("q", NewQuestion, page),
-        gpui_kit::KeyBinding::new("r", OpenReportTo, page),
-    ]
+    vec![gpui_kit::KeyBinding::new("r", OpenReportTo, page)]
 }
 
-/// The question composer: new (`editing: None`) or editing in place.
+/// The editor of an existing question, in place (`E`): its text, Asked
+/// and Answer by.
 pub(super) struct Composer {
-    editing: Option<QuestionId>,
-    /// `Q` on a focused row: the new question goes below it.
-    below: Option<usize>,
+    editing: QuestionId,
     text: Entity<TextareaState>,
     picker: Entity<ContactPicker>,
     date: Option<Date>,
@@ -52,12 +47,11 @@ pub(super) struct Composer {
     _subs: Vec<Subscription>,
 }
 
-/// The answer editor under a row.
+/// The editor of an answer already written, under its row (a
+/// correction: an answer is otherwise a note, Who writes what).
 pub(super) struct AnswerEdit {
     id: QuestionId,
     editor: Entity<TextareaState>,
-    /// The decision checkbox is offered (an unlogged question on a topic).
-    offer: bool,
     _sub: Subscription,
 }
 
@@ -91,11 +85,18 @@ fn menu_items(q: &Question) -> Vec<QItem> {
         }
         out.extend([QItem::Drop, QItem::Move, QItem::Delete]);
         out
-    } else if q.status == QuestionStatus::Answered {
+    } else if answer_written(q) {
         vec![QItem::Reopen, QItem::EditAnswer, QItem::Delete]
     } else {
         vec![QItem::Reopen, QItem::Delete]
     }
+}
+
+/// An answered question whose answer has text: only that text has an
+/// editor (a correction; Who writes what).
+fn answer_written(q: &Question) -> bool {
+    q.status == QuestionStatus::Answered
+        && q.answer.as_deref().is_some_and(|a| !a.trim().is_empty())
 }
 
 /// The Report to row's menu items.
@@ -222,35 +223,23 @@ impl RecordPage {
 
     // ---- the composer ----
 
-    /// `Q`, the header's `plus`, "New question": the composer as the last
-    /// open row (below the focused row when `Q` came from one).
-    pub fn new_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let below = self.focused_question(window).map(|(row, _)| row);
-        self.open_composer(None, below, window, cx);
-    }
-
-    fn open_composer(
-        &mut self,
-        editing: Option<&Question>,
-        below: Option<usize>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// `E`, `Enter` or Edit on an open question: its editor in place.
+    fn open_composer(&mut self, editing: &Question, window: &mut Window, cx: &mut Context<Self>) {
         let Some(place) = self.q_place() else { return };
-        // Reveal: a folded Questions section unfolds for its composer.
+        // Reveal: a folded Questions section unfolds for its editor.
         self.reveal_section(crate::fold::Section::Questions, cx);
-        let locale = settings::locale(cx);
         let text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, 4)
                 .submit_on_enter(true)
-                .placeholder(text(locale, Key::QuestionPlaceholder))
-                .default_value(editing.map(|q| q.text.clone()).unwrap_or_default())
+                .default_value(editing.text.clone())
         });
+        crate::editors::track(&text, crate::editors::Class::Correction);
         text.update(cx, |s, cx| s.focus(window, cx));
         crate::voice::attach(&text, window, cx);
         let value = editing
-            .and_then(|q| q.asked_to.as_ref())
+            .asked_to
+            .as_ref()
             .map(|c| Value::Contact(c.id, c.name.clone()))
             .unwrap_or_default();
         let ws = self.ws.clone();
@@ -296,11 +285,10 @@ impl RecordPage {
             ),
         ];
         self.q.composer = Some(Composer {
-            editing: editing.map(|q| q.id),
-            below,
+            editing: editing.id,
             text,
             picker,
-            date: editing.and_then(|q| q.expected_on),
+            date: editing.expected_on,
             date_picker: None,
             date_anchor: AnchorBounds::default(),
             date_focus: cx.focus_handle(),
@@ -310,17 +298,16 @@ impl RecordPage {
         cx.notify();
     }
 
-    /// The composer's text is kept as the page's draft (interaction.md
-    /// 6.6): a new question's text, or an edit that differs.
+    /// The editor's text is kept as the page's draft (interaction.md 6.6)
+    /// when it differs from the question's.
     fn write_composer_draft(&mut self, cx: &mut Context<Self>) {
         let Some(c) = &self.q.composer else { return };
         let typed = c.text.read(cx).value().to_string();
-        let stored = c
-            .editing
-            .and_then(|id| self.question_by_id(id))
+        let stored = self
+            .question_by_id(c.editing)
             .map(|q| q.text)
             .unwrap_or_default();
-        let id = c.editing.map_or(0, |id| id.0);
+        let id = c.editing.0;
         let value = resume::draft_value(&typed, &stored).map(|t| resume::encode_item(id, &t));
         self.write_field(DraftField::Question, value, cx);
     }
@@ -330,8 +317,8 @@ impl RecordPage {
         s.open.iter().chain(&s.closed).find(|q| q.id == id).cloned()
     }
 
-    /// A kept composer draft: the composer opens again on it, for the
-    /// question it edited if that still exists, else as a new one.
+    /// A kept editor draft: the editor opens again on it, for the question
+    /// it edited if that still exists (else the draft goes).
     pub(super) fn reopen_composer(
         &mut self,
         id: i64,
@@ -339,10 +326,11 @@ impl RecordPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let editing = (id > 0)
-            .then(|| self.question_by_id(QuestionId(id)))
-            .flatten();
-        self.open_composer(editing.as_ref(), None, window, cx);
+        let Some(editing) = self.question_by_id(QuestionId(id)) else {
+            self.discard_field(DraftField::Question, cx);
+            return;
+        };
+        self.open_composer(&editing, window, cx);
         if let Some(c) = &self.q.composer {
             c.text.update(cx, |s, cx| s.set_value(text, window, cx));
         }
@@ -355,8 +343,7 @@ impl RecordPage {
         cx.notify();
     }
 
-    /// `Enter` or `Mod+Enter`: save. A new question keeps the composer
-    /// open and empty for the next; an edit closes it. No text: close.
+    /// `Enter` or `Mod+Enter`: save and close. No text: close.
     fn save_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(c) = &self.q.composer else { return };
         let text = qm::clean_text(&c.text.read(cx).value());
@@ -365,8 +352,7 @@ impl RecordPage {
             return;
         }
         let value = c.picker.read(cx).value().clone();
-        let (date, editing, below) = (c.date, c.editing, c.below);
-        let owner = self.owner;
+        let (date, editing) = (c.date, c.editing);
         let project = self.q_project();
         let Some(place) = self.q_place() else { return };
         let refused = (text.clone(), value.name().to_owned());
@@ -387,31 +373,12 @@ impl RecordPage {
                         Some(id)
                     }
                 };
-                let first = match editing {
-                    None => {
-                        let id = store.ask(
-                            Ask {
-                                owner,
-                                text,
-                                asked_to: asked,
-                                expected_on: date,
-                            },
-                            me,
-                        )?;
-                        if let Some(row) = below {
-                            store.reorder_question(id, row + 1, me)?;
-                        }
-                        Undo::Delete(Record::Question(id))
-                    }
-                    Some(id) => {
-                        let back = store.question(id)?;
-                        store.edit_question(id, Some(&text), Some(asked), me)?;
-                        store.set_expected(id, date, me)?;
-                        Undo::Question {
-                            back: Box::new(back),
-                            expect: Box::new(store.question(id)?),
-                        }
-                    }
+                let back = store.question(editing)?;
+                store.edit_question(editing, Some(&text), Some(asked), me)?;
+                store.set_expected(editing, date, me)?;
+                let first = Undo::Question {
+                    back: Box::new(back),
+                    expect: Box::new(store.question(editing)?),
                 };
                 // The question goes back first, then the contact it named.
                 steps.insert(0, first);
@@ -428,57 +395,31 @@ impl RecordPage {
         cx.spawn_in(window, async move |page, cx| {
             if let Err(WriteError::OutOfScope) = task.await {
                 let _ = page.update_in(cx, |page, window, cx| {
-                    page.composer_refused(editing, below, refused, date, place, window, cx)
+                    page.composer_refused(editing, refused, date, place, window, cx)
                 });
             }
         })
         .detach();
-        match editing {
-            Some(_) => self.close_composer(window, cx),
-            None => {
-                // Five questions after a meeting are five Enters.
-                let Some(c) = &mut self.q.composer else {
-                    return;
-                };
-                c.text.update(cx, |s, cx| s.set_value("", window, cx));
-                c.picker
-                    .update(cx, |p, cx| p.set_value(Value::None, window, cx));
-                c.date = None;
-                c.below = c.below.map(|r| r + 1);
-                c.text.update(cx, |s, cx| s.focus(window, cx));
-                cx.notify();
-            }
-        }
+        self.close_composer(window, cx);
     }
 
-    /// The store refused the composer's contact (components-contacts.md 5,
-    /// Errors): the composer is open again on the same question with the
+    /// The store refused the editor's contact (components-contacts.md 5,
+    /// Errors): the editor is open again on the same question with the
     /// text and the date the human wrote, and the inline error under the
-    /// picker. A new question's composer that already holds a next draft
-    /// keeps it and only shows the error.
-    #[allow(clippy::too_many_arguments)]
+    /// picker.
     fn composer_refused(
         &mut self,
-        editing: Option<QuestionId>,
-        below: Option<usize>,
+        editing: QuestionId,
         (text, name): (String, String),
         date: Option<Date>,
         place: acta_core::model::Place,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let reusable = self
-            .q
-            .composer
-            .as_ref()
-            .is_some_and(|c| c.editing == editing && c.text.read(cx).value().trim().is_empty());
-        if !reusable {
-            let question = editing.and_then(|id| self.question(id, cx));
-            if editing.is_some() && question.is_none() {
-                return;
-            }
-            self.open_composer(question.as_ref(), below, window, cx);
-        }
+        let Some(question) = self.question(editing, cx) else {
+            return;
+        };
+        self.open_composer(&question, window, cx);
         let Some(c) = &mut self.q.composer else {
             return;
         };
@@ -520,18 +461,63 @@ impl RecordPage {
 
     // ---- answering ----
 
+    /// "Mark answered" (`A`): the question is answered, one undo step, and
+    /// quick capture opens with the chip "Answer to Q-12": what the person
+    /// heard is a note, which Claude Code's triage turns into the answer
+    /// (components-records.md 5, Who writes what; data.md 11, request 26).
+    fn mark_answered(&mut self, id: QuestionId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(q) = self.question(id, cx) else {
+            return;
+        };
+        if !q.is_open() {
+            return;
+        }
+        self.q.menu = None;
+        let project = q.project;
+        self.ws.update(cx, |ws, cx| {
+            ws.undoable(cx, Some(project), None, move |store| {
+                mark_answered(store, id).map(|undo| (undo, ()))
+            });
+        });
+        self.focus_after(id, window, cx);
+        cx.emit(PageEvent::Answered(id, project));
+        cx.notify();
+    }
+
+    /// The keyboard goes to the open question after `id`, else the page.
+    fn focus_after(&mut self, id: QuestionId, window: &mut Window, cx: &mut Context<Self>) {
+        let next = self
+            .data
+            .as_ref()
+            .map(|d| d.questions.section.open.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .skip_while(|q| q.id != id)
+            .nth(1)
+            .map(|q| q.id);
+        let rows = self.q.row_ids.borrow().clone();
+        let target = next.and_then(|n| rows.iter().position(|r| *r == n));
+        match target.and_then(|i| self.q.row_focus.get(i)) {
+            Some(h) => window.focus(h, cx),
+            None => window.focus(&self.focus, cx),
+        }
+    }
+
+    /// Edit answer (`E` on an answered question with text): the editor on
+    /// the text written, a correction.
     fn start_answer(&mut self, id: QuestionId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(q) = self.question(id, cx) else {
             return;
         };
-        let locale = settings::locale(cx);
-        let offer = matches!(q.owner, Owner::Topic(_)) && q.decision_entry.is_none();
+        if !answer_written(&q) {
+            return;
+        }
         let editor = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 12)
-                .placeholder(text(locale, Key::QuestionAnswerPlaceholder))
                 .default_value(q.answer.clone().unwrap_or_default())
         });
+        crate::editors::track(&editor, crate::editors::Class::Correction);
         editor.update(cx, |s, cx| s.focus(window, cx));
         crate::voice::attach(&editor, window, cx);
         let sub = cx.subscribe_in(
@@ -550,7 +536,6 @@ impl RecordPage {
         self.q.answer = Some(AnswerEdit {
             id,
             editor,
-            offer,
             _sub: sub,
         });
         cx.notify();
@@ -561,42 +546,21 @@ impl RecordPage {
             return;
         };
         let answer = edit.editor.read(cx).value().trim().to_owned();
-        let log = edit.offer && !settings::current(cx).skip_decision;
         let id = edit.id;
         let project = self.q_project();
-        // The keyboard goes to the next open question, else the header.
-        let next = self
-            .data
-            .as_ref()
-            .map(|d| d.questions.section.open.clone())
-            .unwrap_or_default()
-            .into_iter()
-            .skip_while(|q| q.id != id)
-            .nth(1)
-            .map(|q| q.id);
         self.ws.update(cx, |ws, cx| {
             ws.undoable(cx, project, None, move |store| {
                 let back = store.question(id)?;
                 let answer = (!answer.is_empty()).then_some(answer);
-                let entry = store.answer(id, answer.as_deref(), log, Author::Human)?;
+                store.answer(id, answer.as_deref(), false, Author::Human)?;
                 let step = Undo::Question {
                     back: Box::new(back),
                     expect: Box::new(store.question(id)?),
                 };
-                // Answer and its decision entry are one step.
-                let undo = match entry {
-                    Some(e) => Undo::Many(vec![step, Undo::Delete(Record::Entry(e.id))]),
-                    None => step,
-                };
-                Ok((undo, ()))
+                Ok((step, ()))
             });
         });
-        let rows = self.q.row_ids.borrow().clone();
-        let target = next.and_then(|n| rows.iter().position(|r| *r == n));
-        match target.and_then(|i| self.q.row_focus.get(i)) {
-            Some(h) => window.focus(h, cx),
-            None => window.focus(&self.focus, cx),
-        }
+        self.focus_after(id, window, cx);
         cx.notify();
     }
 
@@ -803,10 +767,11 @@ impl RecordPage {
     ) {
         self.q.menu = None;
         match item {
-            QItem::Answer | QItem::EditAnswer => self.start_answer(id, window, cx),
+            QItem::Answer => self.mark_answered(id, window, cx),
+            QItem::EditAnswer => self.start_answer(id, window, cx),
             QItem::Edit => {
                 if let Some(q) = self.question(id, cx) {
-                    self.open_composer(Some(&q), None, window, cx);
+                    self.open_composer(&q, window, cx);
                 }
             }
             QItem::SetDate => self.open_question_date(id, window, cx),
@@ -880,8 +845,8 @@ impl RecordPage {
             return false;
         };
         if q.is_open() {
-            self.open_composer(Some(&q), None, window, cx);
-        } else if q.status == QuestionStatus::Answered {
+            self.open_composer(&q, window, cx);
+        } else if answer_written(&q) {
             self.start_answer(id, window, cx);
         }
         true
@@ -923,11 +888,11 @@ impl RecordPage {
         let alt = k.modifiers.alt;
         let plain = !k.modifiers.modified();
         match k.key.as_str() {
-            "a" if plain && q.is_open() => self.start_answer(id, window, cx),
+            "a" if plain && q.is_open() => self.mark_answered(id, window, cx),
             "enter" if plain => {
                 if q.is_open() {
-                    self.open_composer(Some(&q), None, window, cx);
-                } else if q.status == QuestionStatus::Answered {
+                    self.open_composer(&q, window, cx);
+                } else if answer_written(&q) {
                     self.start_answer(id, window, cx);
                 }
             }
@@ -1124,13 +1089,12 @@ impl RecordPage {
             .into_any_element()
     }
 
-    /// `Enter` on the section's header: the first row, or the composer
-    /// when there is none.
+    /// `Enter` on the section's header: the first row (none: nothing; a
+    /// question is asked by Claude Code or filed from a note).
     pub(super) fn enter_questions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = !self.q.row_ids.borrow().is_empty();
-        match self.q.row_focus.first() {
-            Some(h) if first => window.focus(h, cx),
-            _ => self.open_composer(None, None, window, cx),
+        if let Some(h) = self.q.row_focus.first().filter(|_| first) {
+            window.focus(h, cx);
         }
     }
 
@@ -1390,28 +1354,27 @@ impl RecordPage {
         self.q
             .reveal_section
             .set(which.starts_with("q-") && which != "q-composer");
+        let first_q = first.and_then(|id| self.question(id, cx));
         match which {
+            // The editor of the first open question (`E`).
             "q-composer" => {
-                self.open_composer(None, None, window, cx);
-                if let Some(c) = &self.q.composer {
-                    let typed = "Who signs the export policy?";
-                    c.text.update(cx, |s, cx| s.set_value(typed, window, cx));
-                    if !query.is_empty() {
-                        c.picker.update(cx, |p, cx| {
-                            p.focus(window, cx);
-                            p.dev_type(query, window, cx)
-                        });
-                    }
+                if let Some(q) = &first_q {
+                    self.open_composer(q, window, cx);
+                }
+                if let Some(c) = &self.q.composer
+                    && !query.is_empty()
+                {
+                    c.picker.update(cx, |p, cx| {
+                        p.focus(window, cx);
+                        p.dev_type(query, window, cx)
+                    });
                 }
             }
-            "q-answer" => {
+            // Mark answered on the first open question: quick capture
+            // with its chip.
+            "q-answer" | "q-answer-save" => {
                 if let Some(id) = first {
-                    self.start_answer(id, window, cx);
-                    if let Some(a) = &self.q.answer {
-                        a.editor.update(cx, |s, cx| {
-                            s.set_value("Yes, until 31 March. After that only v2.", window, cx)
-                        });
-                    }
+                    self.mark_answered(id, window, cx);
                 }
             }
             "q-closed" => {
@@ -1444,11 +1407,11 @@ impl RecordPage {
             }
             // The composer after the store refused its contact.
             "q-refused" => {
-                self.open_composer(None, None, window, cx);
+                if let Some(q) = &first_q {
+                    self.open_composer(q, window, cx);
+                }
                 let place = self.q_place();
                 if let (Some(c), Some(place)) = (&self.q.composer, place) {
-                    let typed = "Who signs the export policy?";
-                    c.text.update(cx, |s, cx| s.set_value(typed, window, cx));
                     c.picker
                         .update(cx, |p, cx| p.refuse("Marie Dubois", place, window, cx));
                 }
@@ -1749,8 +1712,7 @@ impl RecordPage {
             t,
             cx,
         );
-        // Folded: the header alone, its `plus` hidden (components-records.md
-        // 5, Section fold).
+        // Folded: the header alone (components-records.md 5, Section fold).
         if self.folded(crate::fold::Section::Questions, cx) {
             return div()
                 .flex()
@@ -1771,15 +1733,7 @@ impl RecordPage {
             .px(px(8.))
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
-            .child(toggle)
-            .child(div().flex_1())
-            .child(
-                ui::ghost_icon_button("q-new", Icon::Plus, 24., false, false, true, t)
-                    .tooltip(ui::tip_keys(text(locale, Key::QuestionsNew), vec!["Q"]))
-                    .on_click(cx.listener(|page, _, window, cx| {
-                        page.open_composer(None, None, window, cx)
-                    })),
-            );
+            .child(toggle);
         let header = self.block_el(record::Block::Questions, header, t);
         let reveal = std::rc::Rc::clone(&self.q.reveal_section);
         let scroll = self.scroll.clone();
@@ -1818,13 +1772,7 @@ impl RecordPage {
                     .child(text(locale, Key::QuestionsEmpty)),
             );
         }
-        let editing = self.q.composer.as_ref().and_then(|c| c.editing);
-        let new_at = self
-            .q
-            .composer
-            .as_ref()
-            .filter(|c| c.editing.is_none())
-            .map(|c| c.below.map(|r| r + 1).unwrap_or(usize::MAX));
+        let editing = self.q.composer.as_ref().map(|c| c.editing);
         // Dragging: where the line goes, and each open row's place.
         let gap = self.q_drop_gap().filter(|g| {
             self.q
@@ -1837,9 +1785,6 @@ impl RecordPage {
             b.resize(s.open.len(), (0., 0.));
         }
         for (i, q) in s.open.iter().enumerate() {
-            if new_at == Some(i) {
-                section = section.child(self.render_composer(locale, t, window, cx));
-            }
             if editing == Some(q.id) {
                 section = section.child(self.render_composer(locale, t, window, cx));
                 continue;
@@ -1872,9 +1817,6 @@ impl RecordPage {
         }
         if gap.is_some_and(|g| g >= s.open.len()) {
             section = section.child(Self::q_line(t));
-        }
-        if new_at.is_some_and(|at| at >= s.open.len()) {
-            section = section.child(self.render_composer(locale, t, window, cx));
         }
         if let Some(n) = s.more() {
             let scope = self.owner;
@@ -2182,27 +2124,6 @@ impl RecordPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let checked = !settings::current(cx).skip_decision;
-        let offer = a.offer.then(|| {
-            ui::focusable(div().id("q-log-decision"), t, false)
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .h(px(28.))
-                .cursor_pointer()
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    settings::change(cx, |p| p.skip_decision = checked);
-                    cx.notify();
-                }))
-                .child(ui::checkbox(checked, t))
-                .child(
-                    type_scale::UI
-                        .el()
-                        .text_color(t.text_primary)
-                        .child(text(locale, Key::QuestionLogDecision)),
-                )
-        });
         div()
             .pl(px(24.))
             .mt(px(8.))
@@ -2216,7 +2137,6 @@ impl RecordPage {
                     .flex_row()
                     .items_center()
                     .gap(px(8.))
-                    .children(offer)
                     .child(div().flex_1())
                     .child(
                         ui::button(
@@ -2233,7 +2153,7 @@ impl RecordPage {
                     .child(
                         ui::button(
                             "q-answer-save",
-                            text(locale, Key::QuestionSaveAnswer),
+                            text(locale, Key::CommonSave),
                             Variant::Primary,
                             false,
                             t,
@@ -2451,5 +2371,82 @@ impl RecordPage {
                 }
             }))
             .into_any_element()
+    }
+}
+
+/// "Mark answered" as one undo step: the question answered with no text
+/// (the note quick capture saves is its own write, request 26).
+pub(crate) fn mark_answered(
+    store: &mut acta_core::Store,
+    id: QuestionId,
+) -> acta_core::Result<Undo> {
+    let back = store.question(id)?;
+    store.answer(id, None, false, Author::Human)?;
+    Ok(Undo::Question {
+        back: Box::new(back),
+        expect: Box::new(store.question(id)?),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acta_core::model::Status;
+    use acta_core::store::NewTopic;
+
+    #[test]
+    fn mark_answered_is_one_undo_step_and_the_note_is_its_own() {
+        let mut temp = crate::db::test_support::temp_store();
+        let s = &mut temp.store;
+        let p = s.create_project("Acta", "", Author::Human).unwrap();
+        let t = s
+            .create_topic(
+                NewTopic {
+                    project: p,
+                    epic: None,
+                    title: "Export format".into(),
+                    description: String::new(),
+                    status: Status::Active,
+                },
+                Author::Human,
+            )
+            .unwrap();
+        let q = s
+            .ask(
+                acta_core::store::NewQuestion {
+                    owner: Owner::Topic(t),
+                    text: "Can the export leave the EU?".into(),
+                    asked_to: None,
+                    expected_on: None,
+                },
+                Author::Claude,
+            )
+            .unwrap();
+        let undo = mark_answered(s, q).unwrap();
+        let answered = s.question(q).unwrap();
+        assert_eq!(answered.status, QuestionStatus::Answered);
+        assert_eq!(answered.answer, None);
+        // Quick capture's note, saved with its question.
+        let n = crate::inbox_page::add_note_with(
+            s,
+            p,
+            "Alexandre: legal says yes",
+            Value::None,
+            Some(q),
+        )
+        .unwrap();
+        assert!(undo.apply(s).unwrap().is_some());
+        let back = s.question(q).unwrap();
+        assert!(back.is_open());
+        assert_eq!(back.resolved_at, None);
+        // The note stays: undoing the answer is not undoing what was heard.
+        let note = s.note(n).unwrap();
+        assert!(note.is_open());
+        assert_eq!(note.answers, Some(q));
+        // A question answered meanwhile by Claude Code is left as it is.
+        let undo = mark_answered(s, q).unwrap();
+        s.answer(q, Some("Yes"), false, Author::Claude).unwrap();
+        assert!(undo.apply(s).unwrap().is_none());
+        assert_eq!(s.question(q).unwrap().answer.as_deref(), Some("Yes"));
     }
 }

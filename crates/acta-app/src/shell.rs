@@ -50,7 +50,7 @@ use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::inbox_page::InboxPage;
 use crate::kb_model::Filters;
-use crate::kb_page::{DocPage, Draft, KnowledgePage};
+use crate::kb_page::{DocPage, KnowledgePage};
 use crate::layout::{Direction, Layout, Place, Side, Tab, TabId, ViewAction, ViewId};
 use crate::menu::Align;
 use crate::palette::{CreateKind, Palette, PaletteEvent, Setup};
@@ -69,6 +69,9 @@ use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 
+#[cfg(debug_assertions)]
+#[path = "shell_focus_walk.rs"]
+mod focus_walk;
 #[path = "shell_layout.rs"]
 mod layout_ui;
 #[path = "shell_repo.rs"]
@@ -145,10 +148,6 @@ actions!(
         GoInbox,
         /// `Mod+L`.
         GoKnowledge,
-        /// `Mod+Shift+D`.
-        NewDocument,
-        /// `Mod+Shift+M`.
-        NewMemory,
         /// `Alt+Left` / `Cmd+[`.
         Back,
         /// `Alt+Right` / `Cmd+]`.
@@ -359,8 +358,6 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-n", "ctrl-n"), CaptureNote, app),
         KeyBinding::new(m("cmd-i", "ctrl-i"), GoInbox, app),
         KeyBinding::new(m("cmd-l", "ctrl-l"), GoKnowledge, app),
-        KeyBinding::new(m("cmd-shift-d", "ctrl-shift-d"), NewDocument, app),
-        KeyBinding::new(m("cmd-shift-m", "ctrl-shift-m"), NewMemory, app),
         KeyBinding::new(m("cmd-z", "ctrl-z"), Undo, plain),
         KeyBinding::new(m("cmd-shift-z", "ctrl-shift-z"), Redo, plain),
         KeyBinding::new(m("cmd-shift-o", "ctrl-shift-o"), GoToHeading, app),
@@ -623,6 +620,8 @@ struct Bench {
     capture_draft: String,
     /// Quick capture's files, kept with its draft when it closes.
     capture_tray: Option<Entity<crate::attach_ui::Tray>>,
+    /// The question quick capture's draft answers ("Mark answered").
+    capture_answers: Option<acta_core::model::QuestionId>,
     /// Strips, menus, the viewer and Save as (components-attachments.md 5).
     files: Entity<crate::attach_ui::Files>,
     /// The Questions page opened next starts on this segment (the
@@ -953,6 +952,7 @@ impl Shell {
             return_focus: None,
             capture_draft: String::new(),
             capture_tray: None,
+            capture_answers: None,
             files,
             questions_filter: None,
             toast: None,
@@ -1644,6 +1644,10 @@ impl Shell {
             // terminal's screen goes to stderr at each step.
             #[cfg(debug_assertions)]
             Ok("triage-check") => self.dev_triage_check(window, cx),
+            // Who writes what: every page's blocks and focus order, with
+            // no blank multi-line editor but a note's (shell_focus_walk.rs).
+            #[cfg(debug_assertions)]
+            Ok("focus-walk") => self.dev_focus_walk(window, cx),
             // The same against a pending permission question: the prompt
             // in `ACTA_DEV_CHECK_PROMPT` is typed first; the triage must
             // then find Claude Code busy and type nothing; the question is
@@ -1686,10 +1690,34 @@ impl Shell {
             // unfolded, a contact's move refused.
             #[cfg(debug_assertions)]
             Ok(
-                which @ ("q-composer" | "q-answer" | "q-closed" | "q-menu" | "q-scroll"
-                | "report-popover" | "contact-move" | "q-drag" | "q-refused" | "blocks"),
+                which @ ("q-composer" | "q-answer" | "q-answer-save" | "q-closed" | "q-menu"
+                | "q-scroll" | "report-popover" | "contact-move" | "q-drag" | "q-refused"
+                | "blocks"),
             ) => {
                 let which = which.to_owned();
+                // `q-answer-save`: Mark answered, then the note typed into
+                // quick capture and saved (data for a triage check), then
+                // the app quits.
+                if which == "q-answer-save" {
+                    cx.spawn_in(window, async move |shell, cx| {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(3000))
+                            .await;
+                        let _ = shell.update_in(cx, |shell, window, cx| {
+                            if let Some(bench) = shell.bench()
+                                && let Some(Overlay::Capture(c)) = &bench.overlay
+                            {
+                                let c = c.clone();
+                                c.update(cx, |c, cx| c.dev_answer(window, cx));
+                            }
+                        });
+                        cx.background_executor()
+                            .timer(Duration::from_millis(2000))
+                            .await;
+                        let _ = shell.update(cx, |_, cx| cx.quit());
+                    })
+                    .detach();
+                }
                 cx.spawn_in(window, async move |shell, cx| {
                     cx.background_executor()
                         .timer(Duration::from_millis(1500))
@@ -2304,10 +2332,7 @@ impl Shell {
         // A page in another group: that group takes focus first.
         let current = self.bench().map(|b| b.current);
         if current != Some(tab)
-            && matches!(
-                event,
-                PageEvent::Open(_) | PageEvent::NewKb(_) | PageEvent::OpenEntry(..)
-            )
+            && matches!(event, PageEvent::Open(_) | PageEvent::OpenEntry(..))
             && let Some(bench) = self.bench()
             && let Some(spot) = bench.layout.locate(Tab::Page(tab))
         {
@@ -2317,18 +2342,7 @@ impl Shell {
         let current = self.bench().map(|b| b.current);
         match event {
             PageEvent::Open(route) => self.navigate(*route, true, window, cx),
-            PageEvent::Saved(route) => {
-                if let Some(bench) = self.bench() {
-                    if current == Some(tab) {
-                        bench.history.open(*route);
-                    } else if let Some(slot) = bench.slots.get_mut(&tab) {
-                        slot.history.open(*route);
-                    }
-                }
-                self.save_layout(cx);
-                cx.notify();
-            }
-            PageEvent::NewKb(draft) => self.new_kb_draft(*draft, window, cx),
+            PageEvent::Answered(q, p) => self.capture_answer((*q, *p), window, cx),
             PageEvent::Pick(picker, on_pick) => {
                 self.open_picker(picker.clone(), on_pick.clone(), window, cx)
             }
@@ -2546,18 +2560,6 @@ impl Shell {
             bench.page = PageView::Knowledge(page);
             bench._page_sub = Some(sub);
         }
-        cx.notify();
-    }
-
-    fn new_kb_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(bench) = self.bench() else { return };
-        let ws = bench.ws.clone();
-        let tab = bench.current;
-        let page = cx.new(|cx| DocPage::create(ws, draft, window, cx));
-        let sub = Self::page_events(&page, tab, window, cx);
-        let Some(bench) = self.bench() else { return };
-        bench.page = PageView::Doc(page);
-        bench._page_sub = Some(sub);
         cx.notify();
     }
 
@@ -2823,24 +2825,11 @@ impl Shell {
         }
     }
 
-    /// A tab's icon and title (layout.md 4.4). The active tab shows a
-    /// draft as "New document" or "New memory".
-    fn tab_label(
-        &self,
-        route: Route,
-        active: bool,
-        locale: Locale,
-        cx: &App,
-    ) -> (Icon, Option<Status>, String) {
+    /// A tab's icon and title (layout.md 4.4).
+    fn tab_label(&self, route: Route, locale: Locale, cx: &App) -> (Icon, Option<Status>, String) {
         let Content::Workbench(bench) = &self.content else {
             return (Icon::FileText, None, String::new());
         };
-        if active
-            && let PageView::Doc(page) = &bench.page
-            && let Some(kind) = page.read(cx).draft_kind()
-        {
-            return (Icon::FileText, None, draft_label(locale, kind));
-        }
         let projects = &bench.ws.read(cx).projects;
         match route {
             Route::Topic(id) => {
@@ -3628,12 +3617,6 @@ impl Shell {
                 }
                 cx.notify();
             }
-            Command::NewDocument => {
-                self.with_record(cx, |page, _, cx| page.new_kb(KbKind::Document, cx), window)
-            }
-            Command::NewMemory => {
-                self.with_record(cx, |page, _, cx| page.new_kb(KbKind::Memory, cx), window)
-            }
             Command::SetStatus(status) => {
                 if let Some(Route::Topic(id)) = self.bench().and_then(|b| b.history.current())
                     && let Some(bench) = self.bench()
@@ -3691,9 +3674,6 @@ impl Shell {
             | Command::KbMerge
             | Command::KbKeepBoth(..)
             | Command::KbReplace(_) => self.kb_command(command, window, cx),
-            Command::QuestionNew => {
-                self.with_record(cx, |page, window, cx| page.new_question(window, cx), window)
-            }
             Command::Transcript(r) => {
                 if let Some(bench) = self.bench()
                     && let PageView::Transcript(page) = &bench.page
@@ -3994,6 +3974,27 @@ impl Shell {
         self.navigate(make(project), true, window, cx);
     }
 
+    /// "Mark answered" (components-records.md 5, Who writes what): quick
+    /// capture with the chip "Answer to Q-12". A kept draft comes with it
+    /// (nothing typed is lost) and becomes the answer.
+    pub(crate) fn capture_answer(
+        &mut self,
+        (question, project): (acta_core::model::QuestionId, ProjectId),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        if bench.overlay.is_some() {
+            return;
+        }
+        // The note goes to the active project's inbox: the question must
+        // be of that project (the store refuses a link across projects).
+        if bench.active_project == Some(project) {
+            bench.capture_answers = Some(question);
+        }
+        self.open_capture(window, cx);
+    }
+
     fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let Some(project) = bench.active_project else {
@@ -4003,15 +4004,17 @@ impl Shell {
         let ws = bench.ws.clone();
         let draft = std::mem::take(&mut bench.capture_draft);
         let tray = bench.capture_tray.take();
-        let capture = cx.new(|cx| Capture::new(ws, project, draft, tray, window, cx));
+        let answers = bench.capture_answers.take();
+        let capture = cx.new(|cx| Capture::new(ws, project, draft, tray, answers, window, cx));
         let sub = cx.subscribe_in(
             &capture,
             window,
             |shell, _, event: &CaptureEvent, window, cx| match event {
-                CaptureEvent::Close(draft, tray) => {
+                CaptureEvent::Close(draft, tray, answers) => {
                     if let Some(bench) = shell.bench() {
                         bench.capture_draft = draft.clone();
                         bench.capture_tray = tray.clone();
+                        bench.capture_answers = *answers;
                         let db = bench.ws.read(cx).db.clone();
                         crate::drafts::write_now(
                             &db,
@@ -4026,10 +4029,16 @@ impl Shell {
                 // The note was refused for its contact: the capture comes
                 // back with the text and the files, unless another overlay
                 // took the screen meanwhile (the draft then waits).
-                CaptureEvent::Refused { body, name, tray } => {
+                CaptureEvent::Refused {
+                    body,
+                    name,
+                    tray,
+                    answers,
+                } => {
                     let Some(bench) = shell.bench() else { return };
                     bench.capture_draft = body.clone();
                     bench.capture_tray = Some(tray.clone());
+                    bench.capture_answers = *answers;
                     if bench.overlay.is_some() {
                         return;
                     }
@@ -6105,14 +6114,11 @@ impl Shell {
             (_, PageView::FirstRun(_)) | (None, _) => vec![crumb(acta_core::APP_NAME.into(), None)],
             // A document or memory: its owner's place as links, then the
             // entry itself (layout.md 4.3).
-            // A draft too, whose history step is still the page it was started
-            // from: "New document" ends it.
             (Some(_), PageView::Doc(page)) => {
                 let page = page.read(cx);
                 let Some((owner, title)) = page.located() else {
                     return Vec::new();
                 };
-                let title = title.or_else(|| page.draft_kind().map(|k| draft_label(locale, k)));
                 let mut out = Vec::new();
                 match owner {
                     Owner::Project(id) => out.extend(project_crumb(id)),
@@ -7090,18 +7096,6 @@ fn origin_of(projects: &[acta_core::model::ProjectTree], owner: Owner) -> Option
     })
 }
 
-/// "New document" / "New memory": a draft's place in the tab and the
-/// breadcrumb.
-fn draft_label(locale: Locale, kind: KbKind) -> String {
-    text(
-        locale,
-        match kind {
-            KbKind::Document => Key::KbNewDocument,
-            KbKind::Memory => Key::KbNewMemory,
-        },
-    )
-}
-
 /// The record a tree row renames.
 fn owner_of(row: &Row) -> Option<Owner> {
     match row {
@@ -7467,12 +7461,6 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &GoInbox, w, cx| s.toggle_view(ViewId::Inbox, w, cx)))
             .on_action(
                 cx.listener(|s, _: &GoKnowledge, w, cx| s.toggle_view(ViewId::Knowledge, w, cx)),
-            )
-            .on_action(
-                cx.listener(|s, _: &NewDocument, w, cx| s.run_command(Command::NewDocument, w, cx)),
-            )
-            .on_action(
-                cx.listener(|s, _: &NewMemory, w, cx| s.run_command(Command::NewMemory, w, cx)),
             )
             .on_action(cx.listener(|s, _: &Back, w, cx| s.back(w, cx)))
             .on_action(cx.listener(|s, _: &Forward, w, cx| s.forward(w, cx)))

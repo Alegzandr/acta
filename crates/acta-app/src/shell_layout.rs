@@ -2892,8 +2892,7 @@ impl Shell {
                 Tab::Page(id) => {
                     let route = self.route_of(id);
                     let Some(route) = route else { continue };
-                    let (glyph, status, title) =
-                        self.tab_label(route, self.is_current(id), locale, cx);
+                    let (glyph, status, title) = self.tab_label(route, locale, cx);
                     let leading = match status {
                         Some(status) => ui::status_glyph(status, 14., t).into_any_element(),
                         None => icon(glyph, 14., t.text_secondary).into_any_element(),
@@ -3052,11 +3051,6 @@ impl Shell {
         bar.into_any_element()
     }
 
-    /// Whether `tab` is the checked-out page tab.
-    fn is_current(&self, tab: TabId) -> bool {
-        matches!(&self.content, Content::Workbench(b) if b.current == tab)
-    }
-
     /// The route a page tab shows.
     pub(super) fn route_of(&self, tab: TabId) -> Option<Route> {
         let Content::Workbench(bench) = &self.content else {
@@ -3169,7 +3163,7 @@ impl Shell {
             Tab::View(v) => (view_icon(v), text(locale, view_name(v))),
             Tab::Page(id) => {
                 let route = self.route_of(id)?;
-                let (glyph, _, title) = self.tab_label(route, self.is_current(id), locale, cx);
+                let (glyph, _, title) = self.tab_label(route, locale, cx);
                 (glyph, title)
             }
         };
@@ -3512,9 +3506,7 @@ impl Shell {
                         let label = match *tab {
                             Tab::View(v) => text(locale, view_name(v)),
                             Tab::Page(id) => match self.route_of(id) {
-                                Some(route) => {
-                                    self.tab_label(route, self.is_current(id), locale, cx).2
-                                }
+                                Some(route) => self.tab_label(route, locale, cx).2,
                                 None => continue,
                             },
                         };
@@ -3670,7 +3662,7 @@ impl Shell {
         use crate::record_page::PageEvent;
         match event {
             PageEvent::Open(route) => self.navigate(*route, true, window, cx),
-            PageEvent::NewKb(draft) => self.new_kb_draft(*draft, window, cx),
+            PageEvent::Answered(q, p) => self.capture_answer((*q, *p), window, cx),
             PageEvent::ShowTerminal(owner) => self.show_page_sessions(*owner, window, cx),
             PageEvent::Pick(picker, on_pick) => {
                 self.open_picker(picker.clone(), on_pick.clone(), window, cx)
@@ -3692,7 +3684,7 @@ impl Shell {
             PageEvent::AddTranscript(owner, file) => {
                 self.open_transcript_dialog(*owner, file.clone(), window, cx)
             }
-            PageEvent::Saved(_) | PageEvent::Located(_) => cx.notify(),
+            PageEvent::Located(_) => cx.notify(),
         }
     }
 }

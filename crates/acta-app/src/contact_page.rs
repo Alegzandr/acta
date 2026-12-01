@@ -538,6 +538,7 @@ impl ContactPage {
                 .placeholder(text(locale, Key::ContactAddressPlaceholder))
                 .default_value(value)
         });
+        crate::editors::track(&editor, crate::editors::Class::Setting);
         editor.update(cx, |s, cx| s.focus(window, cx));
         self.open_address_editor(editor, window, cx);
     }
@@ -628,6 +629,7 @@ impl ContactPage {
                         .placeholder(text(locale, Key::ContactAddressPlaceholder))
                         .default_value(draft)
                 });
+                crate::editors::track(&editor, crate::editors::Class::Setting);
                 page.open_address_editor(editor, window, cx);
             });
         })

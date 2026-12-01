@@ -23,7 +23,7 @@ use acta_core::model::{
 };
 use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, Unread};
 use acta_core::{ChangeWatcher, Store};
-use gpui_kit::{App, Context, EventEmitter, Task};
+use gpui_kit::{Context, EventEmitter, Task};
 
 use crate::db::Db;
 use crate::i18n::{Arg, Key, text, tr};
@@ -2358,11 +2358,6 @@ pub fn missing_paths(paths: impl IntoIterator<Item = String>) -> std::collection
         .into_iter()
         .filter(|p| !folder_identity::is_dir(Path::new(p)))
         .collect()
-}
-
-/// The workspace of the app, for code that only has an `App`.
-pub fn project_of(ws: &gpui_kit::Entity<Workspace>, owner: Owner, cx: &App) -> Option<ProjectId> {
-    ws.read(cx).project_of(owner)
 }
 
 /// The active folder a page chose, `None` when it follows the default rule.

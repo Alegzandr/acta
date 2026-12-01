@@ -21,8 +21,6 @@ pub enum Command {
     Capture,
     GoInbox,
     GoKnowledge,
-    NewDocument,
-    NewMemory,
     ReviewMemories,
     /// The open document's "Go to heading...", "Save as file...",
     /// "Move to..." (components-knowledge.md 5).
@@ -59,7 +57,6 @@ pub enum Command {
     ShowInactive,
     KbFindDuplicates,
     /// Questions and Report to (interaction.md 6.1).
-    QuestionNew,
     /// "Add a transcript" on a topic or epic page (components-transcripts.md 5).
     TranscriptAdd,
     QuestionsOpen,
@@ -518,9 +515,6 @@ impl Command {
                 out.push(Command::KbMakeLive);
             }
         }
-        if ctx.on_record {
-            out.push(Command::QuestionNew);
-        }
         if ctx.transcript_add {
             out.push(Command::TranscriptAdd);
         }
@@ -600,12 +594,7 @@ impl Command {
             out.push(Command::SectionsExpand);
         }
         if ctx.on_record {
-            out.extend([
-                Command::NewDocument,
-                Command::NewMemory,
-                Command::ShowFolders,
-                Command::AddFolder,
-            ]);
+            out.extend([Command::ShowFolders, Command::AddFolder]);
             let f = ctx.folders;
             out.extend(
                 [
@@ -812,8 +801,6 @@ impl Command {
             Command::Capture => Key::CmdCapture,
             Command::GoInbox => Key::CmdGoInbox,
             Command::GoKnowledge => Key::CmdKbGo,
-            Command::NewDocument => Key::KbNewDocument,
-            Command::NewMemory => Key::KbNewMemory,
             Command::ReviewMemories => Key::CmdKbReview,
             Command::GoHeading => Key::CmdGoHeading,
             Command::SaveFile => Key::CmdSaveFile,
@@ -943,7 +930,6 @@ impl Command {
             Command::OverviewLess => Key::CmdOverviewLess,
             Command::SectionsCollapse => Key::CmdSectionsCollapse,
             Command::SectionsExpand => Key::CmdSectionsExpand,
-            Command::QuestionNew => Key::CmdQuestionNew,
             Command::TranscriptAdd => Key::CmdTranscriptAdd,
             Command::QuestionsOpen => Key::CmdQuestionsOpen,
             Command::ShowQuestionsLate => Key::CmdShowQuestionsLate,
@@ -1033,8 +1019,6 @@ impl Command {
             Command::Capture => vec![m, "N"],
             Command::GoInbox => vec![m, "I"],
             Command::GoKnowledge => vec![m, "L"],
-            Command::NewDocument => vec![m, shift, "D"],
-            Command::NewMemory => vec![m, shift, "M"],
             Command::ToggleSidebar => vec![m, "B"],
             Command::ToggleRight => vec![m, shift, "B"],
             Command::ToggleBottom => vec![m, "J"],
@@ -1077,7 +1061,6 @@ impl Command {
             Command::SetStatus(_) => vec!["S"],
             Command::KbVerify => vec!["V"],
             Command::SetDue => vec!["D"],
-            Command::QuestionNew => vec!["Q"],
             Command::ReportSet => vec!["R"],
             Command::Question(QuestionCommand::Answer) => vec!["A"],
             Command::Question(QuestionCommand::Edit) => vec!["E"],
@@ -1444,7 +1427,8 @@ mod tests {
             })
         };
         let plain = page(None, None, false);
-        assert!(plain.contains(&Command::QuestionNew));
+        // Who writes what: no hand-made question.
+        assert!(!plain.iter().any(|c| c.label(Locale::En) == "New question"));
         assert!(plain.contains(&Command::ContactGo));
         assert!(
             !plain.contains(&Command::ReportSet),
@@ -1484,10 +1468,7 @@ mod tests {
     #[test]
     fn shortcuts_name_the_platform_keys() {
         assert_eq!(Command::NewTopic.shortcut(Locale::En, false), ["Ctrl", "T"]);
-        assert_eq!(
-            Command::NewDocument.shortcut(Locale::Fr, false),
-            ["Ctrl", "Maj", "D"]
-        );
+        assert_eq!(Command::Capture.shortcut(Locale::Fr, false), ["Ctrl", "N"]);
         assert_eq!(Command::Back.shortcut(Locale::En, true), ["\u{2318}", "["]);
     }
 

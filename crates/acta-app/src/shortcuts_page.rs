@@ -72,8 +72,6 @@ pub fn groups(locale: Locale, macos: bool) -> Vec<(Key, Vec<Row>)> {
             Command::Capture,
             Command::GoInbox,
             Command::GoKnowledge,
-            Command::NewDocument,
-            Command::NewMemory,
             Command::GoHeading,
             Command::Back,
             Command::Forward,

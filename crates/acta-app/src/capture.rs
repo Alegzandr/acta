@@ -4,7 +4,7 @@
 //! keeps the draft. It never navigates away from what was being read.
 
 use crate::zoom::px;
-use acta_core::model::{AttachOwner, Place, ProjectId};
+use acta_core::model::{AttachOwner, Place, ProjectId, QuestionId};
 use gpui_kit::component::input::{Escape, IndentInline, InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -23,9 +23,9 @@ use crate::ui;
 use crate::workspace::Workspace;
 
 pub enum CaptureEvent {
-    /// Closed; the draft (possibly empty) and its files, if any, are kept
-    /// by the shell.
-    Close(String, Option<Entity<Tray>>),
+    /// Closed; the draft (possibly empty), its files, if any, and the
+    /// question it answers are kept by the shell.
+    Close(String, Option<Entity<Tray>>, Option<QuestionId>),
     /// After closing: the store refused the note's contact (it moved out
     /// of the project meanwhile). The shell opens the capture again with
     /// the text, the files and the picker's inline error
@@ -34,6 +34,7 @@ pub enum CaptureEvent {
         body: String,
         name: String,
         tray: Entity<Tray>,
+        answers: Option<QuestionId>,
     },
 }
 
@@ -41,6 +42,9 @@ pub struct Capture {
     ws: Entity<Workspace>,
     project: ProjectId,
     project_title: String,
+    /// "Mark answered" opened it (components-records.md 5, Who writes
+    /// what): the note answers this question, shown as a chip.
+    answers: Option<QuestionId>,
     editor: Entity<TextareaState>,
     /// Report to (components-questions.md 5, Notes): empty each time.
     report: Entity<ContactPicker>,
@@ -59,6 +63,7 @@ impl Capture {
         project: ProjectId,
         draft: String,
         tray: Option<Entity<Tray>>,
+        answers: Option<QuestionId>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -85,6 +90,7 @@ impl Capture {
                 .placeholder(placeholder)
                 .default_value(draft)
         });
+        crate::editors::track(&editor, crate::editors::Class::Note);
         editor.update(cx, |state, cx| state.focus(window, cx));
         crate::voice::attach(&editor, window, cx);
         let place = Place {
@@ -125,6 +131,7 @@ impl Capture {
             ws,
             project,
             project_title,
+            answers,
             editor,
             report,
             tray,
@@ -157,9 +164,10 @@ impl Capture {
         let person = self.report.read(cx).value().clone();
         let person_name = person.name().to_owned();
         let kept = body.clone();
+        let answers = self.answers;
         let task = self.ws.update(cx, |ws, cx| {
             ws.write_picked(cx, move |store| {
-                crate::inbox_page::add_note_with(store, project, &body, person)
+                crate::inbox_page::add_note_with(store, project, &body, person, answers)
             })
         });
         // The files get their rows once the note exists; saving does not
@@ -177,13 +185,18 @@ impl Capture {
             }
             Err(crate::workspace::WriteError::OutOfScope) => {
                 this.update(cx, |_, cx| {
-                    cx.emit(CaptureEvent::Refused { body, name, tray })
+                    cx.emit(CaptureEvent::Refused {
+                        body,
+                        name,
+                        tray,
+                        answers,
+                    })
                 });
             }
             Err(_) => {}
         })
         .detach();
-        cx.emit(CaptureEvent::Close(String::new(), None));
+        cx.emit(CaptureEvent::Close(String::new(), None, None));
     }
 
     /// Opened again after a refusal: the picker shows the inline error.
@@ -216,10 +229,29 @@ impl Capture {
         self.tray.update(cx, |tray, cx| tray.paste(clip, cx));
     }
 
+    /// Debug builds (`ACTA_DEV_OVERLAY=q-answer-save`): what was heard,
+    /// typed and saved.
+    #[cfg(debug_assertions)]
+    pub fn dev_answer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |s, cx| {
+            s.set_value(
+                "Marie called back: we keep the v1 export format until 31 March, then v2 only. Decided.",
+                window,
+                cx,
+            )
+        });
+        self.save(window, cx);
+    }
+
     pub fn close(&mut self, cx: &mut Context<Self>) {
         let draft = self.editor.read(cx).value().to_string();
         let tray = (!self.tray.read(cx).is_empty()).then(|| self.tray.clone());
-        cx.emit(CaptureEvent::Close(draft, tray));
+        // `Esc` on an empty answer leaves the question answered with no
+        // text; a draft keeps its question.
+        let answers = self
+            .answers
+            .filter(|_| draft_of(&draft).is_some() || tray.is_some());
+        cx.emit(CaptureEvent::Close(draft, tray, answers));
     }
 }
 
@@ -264,18 +296,21 @@ impl Render for Capture {
                 }
             }))
             .child(
-                div().flex().flex_row().child(
-                    type_scale::SMALL
-                        .el()
-                        .h(px(24.))
-                        .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(RADIUS_SM))
-                        .bg(t.accent_subtle)
-                        .text_color(t.text_primary)
-                        .child(self.project_title.clone()),
-                ),
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .child(chip(self.project_title.clone(), &t))
+                    .children(self.answers.map(|q| {
+                        chip(
+                            tr(
+                                locale,
+                                Key::CaptureAnswerChip,
+                                &[("id", Arg::Text(&q.to_string()))],
+                            ),
+                            &t,
+                        )
+                    })),
             )
             .child(
                 type_scale::READING.el().mx(px(-10.)).my(px(-8.)).child(
@@ -340,6 +375,20 @@ impl Render for Capture {
             .children(crate::voice::ui::line_for(&self.editor, cx));
         attach_ui::drop_zone("capture", &self.tray, RADIUS_XL, body, cx)
     }
+}
+
+/// A chip of the capture's header: the project, the question answered.
+fn chip(label: String, t: &Tokens) -> impl IntoElement {
+    type_scale::SMALL
+        .el()
+        .h(px(24.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .rounded(px(RADIUS_SM))
+        .bg(t.accent_subtle)
+        .text_color(t.text_primary)
+        .child(label)
 }
 
 /// Quick capture's draft as kept: none for an empty text.

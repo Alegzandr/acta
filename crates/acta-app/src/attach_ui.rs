@@ -1834,6 +1834,7 @@ impl Viewer {
                                 .soft_wrap(false)
                                 .default_value(body)
                         });
+                        crate::editors::track(&state, crate::editors::Class::Viewer);
                         Content::Text(state, cut)
                     }
                     None => Content::Failed,

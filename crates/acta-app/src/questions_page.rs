@@ -261,14 +261,13 @@ impl QuestionsPage {
     fn start_edit(&mut self, q: &Question, window: &mut Window, cx: &mut Context<Self>) {
         let Some(data) = &self.data else { return };
         let place = place_of(q, &data.epic_of);
-        let locale = settings::locale(cx);
         let text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, 4)
                 .submit_on_enter(true)
-                .placeholder(text(locale, Key::QuestionPlaceholder))
                 .default_value(q.text.clone())
         });
+        crate::editors::track(&text, crate::editors::Class::Correction);
         text.update(cx, |s, cx| s.focus(window, cx));
         crate::voice::attach(&text, window, cx);
         let value = q

@@ -545,21 +545,9 @@ catalogue! {
         en: t("Updated {when} by {author}"),
         fr: t("Modifié {when} par {author}"),
     }
-    StatePlaceholder "state.placeholder" {
-        en: t("Where does this stand? One or two sentences."),
-        fr: t("Où en est-on\u{202f}? Une ou deux phrases."),
-    }
-    DescriptionPlaceholder "description.placeholder" {
-        en: t("What is this topic about, and what does done look like?"),
-        fr: t("De quoi s\u{2019}agit-il, et à quoi verra-t-on que c\u{2019}est terminé\u{202f}?"),
-    }
-    DescriptionPlaceholderEpic "description.placeholder.epic" {
-        en: t("What is this epic about?"),
-        fr: t("De quoi parle cet epic\u{202f}?"),
-    }
-    DescriptionPlaceholderProject "description.placeholder.project" {
-        en: t("What is this project about?"),
-        fr: t("De quoi parle ce projet\u{202f}?"),
+    StateEmpty "state.empty" {
+        en: t("Claude Code writes where this stands as it works."),
+        fr: t("Claude Code indique ici où en est le travail, au fil de l\u{2019}avancement."),
     }
     TimelineAll "timeline.all" {
         en: t("All"),
@@ -584,6 +572,10 @@ catalogue! {
     ComposerHint "composer.hint" {
         en: t("{keys} to save"),
         fr: t("{keys} pour enregistrer"),
+    }
+    CaptureAnswerChip "capture.answer_chip" {
+        en: t("Answer to {id}"),
+        fr: t("Réponse à {id}"),
     }
     TimelineNew "timeline.new" {
         en: p("{n} new entry", "{n} new entries"),
@@ -844,6 +836,18 @@ catalogue! {
     InboxPickAsEntry "inbox.pick.as_entry" {
         en: t("Entry in {path}"),
         fr: t("Entrée dans {path}"),
+    }
+    FileAsQuestion "file.as_question" {
+        en: t("Question for {path}"),
+        fr: t("Question pour {path}"),
+    }
+    FileAsAnswer "file.as_answer" {
+        en: t("Answer to {id}"),
+        fr: t("Réponse à {id}"),
+    }
+    InboxAnswers "inbox.answers" {
+        en: t("answers {id}"),
+        fr: t("répond à {id}"),
     }
     InboxEmpty "inbox.empty" {
         en: t("Inbox is empty. Captured notes wait here until they are filed."),
@@ -1321,14 +1325,6 @@ catalogue! {
         en: t("Downloaded models: {size}."),
         fr: t("Modèles téléchargés\u{a0}: {size}."),
     }
-    KbNewDocument "kb.new_document" {
-        en: t("New document"),
-        fr: t("Nouveau document"),
-    }
-    KbNewMemory "kb.new_memory" {
-        en: t("New memory"),
-        fr: t("Nouvelle mémoire"),
-    }
     KbWrittenDocument "kb.written.document" {
         en: t("Written by {author} {when}"),
         fr: t("Écrit par {author} {when}"),
@@ -1733,10 +1729,6 @@ catalogue! {
         en: t("No possible duplicates found."),
         fr: t("Aucun doublon possible trouvé."),
     }
-    QuestionsNew "questions.new" {
-        en: t("New question"),
-        fr: t("Nouvelle question"),
-    }
     QuestionsClosed "questions.closed" {
         en: t("{n} closed"),
         fr: p("{n} close", "{n} closes"),
@@ -1825,10 +1817,6 @@ catalogue! {
         en: t("in {level}"),
         fr: t("dans : {level}"),
     }
-    QuestionPlaceholder "question.placeholder" {
-        en: t("What do you need to know?"),
-        fr: t("Que faut-il savoir ?"),
-    }
     QuestionFieldAsked "question.field.asked" {
         en: t("Asked"),
         fr: t("Posée à"),
@@ -1840,18 +1828,6 @@ catalogue! {
     QuestionMarkAnswered "question.mark_answered" {
         en: t("Mark answered"),
         fr: t("Marquer comme répondue"),
-    }
-    QuestionAnswerPlaceholder "question.answer_placeholder" {
-        en: t("What was the answer?"),
-        fr: t("Quelle a été la réponse ?"),
-    }
-    QuestionLogDecision "question.log_decision" {
-        en: t("Also log it as a decision"),
-        fr: t("La consigner aussi comme décision"),
-    }
-    QuestionSaveAnswer "question.save_answer" {
-        en: t("Save answer"),
-        fr: t("Enregistrer la réponse"),
     }
     QuestionEditAnswer "question.edit_answer" {
         en: t("Edit answer"),
@@ -3244,10 +3220,6 @@ catalogue! {
     CmdDueClear "cmd.due_clear" {
         en: t("Clear due date"),
         fr: t("Effacer l\u{2019}échéance"),
-    }
-    CmdQuestionNew "cmd.question_new" {
-        en: t("New question"),
-        fr: t("Nouvelle question"),
     }
     CmdQuestionsOpen "cmd.questions_open" {
         en: t("Go to questions"),

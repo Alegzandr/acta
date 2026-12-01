@@ -86,10 +86,6 @@ pub struct Preferences {
     /// The plan usage meters are not shown in the status bar (Settings,
     /// Claude Code; shown by default).
     pub hide_usage: bool,
-    /// "Also log it as a decision" left unchecked when a question was last
-    /// answered (components-questions.md 5: remembered per installation;
-    /// checked by default).
-    pub skip_decision: bool,
     /// "Show ignored files" in the Files view (components-repo.md 5.R.3).
     pub files_show_ignored: bool,
     /// The first "Open in another app" showed its sentence (once per
@@ -187,8 +183,6 @@ struct Stored {
     flash_waiting: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     hide_usage: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    skip_decision: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     files_show_ignored: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -413,7 +407,6 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
         new_conversations: stored.new_conversations,
         flash_waiting: stored.flash_waiting,
         hide_usage: stored.hide_usage,
-        skip_decision: stored.skip_decision,
         files_show_ignored: stored.files_show_ignored,
         open_notice_seen: stored.open_notice_seen,
         commits_details: stored.commits_details.filter(|w| (300..=520).contains(w)),
@@ -507,7 +500,6 @@ pub fn serialize(prefs: &Preferences) -> String {
         new_conversations: prefs.new_conversations,
         flash_waiting: prefs.flash_waiting,
         hide_usage: prefs.hide_usage,
-        skip_decision: prefs.skip_decision,
         files_show_ignored: prefs.files_show_ignored,
         open_notice_seen: prefs.open_notice_seen,
         commits_details: prefs.commits_details,
@@ -783,7 +775,6 @@ mod tests {
             new_conversations: true,
             flash_waiting: true,
             hide_usage: true,
-            skip_decision: true,
             files_show_ignored: true,
             open_notice_seen: true,
             commits_details: Some(360),
