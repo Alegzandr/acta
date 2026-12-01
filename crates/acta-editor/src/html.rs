@@ -7,6 +7,8 @@
 //! dropped and reported; scripts, styles, forms and frames are dropped with
 //! their content; only web and e-mail links stay links.
 
+use std::collections::HashSet;
+
 use html5ever::tendril::StrTendril;
 use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{
@@ -25,6 +27,11 @@ const MAX_DEPTH: usize = 512;
 const MAX_NEST: usize = 8;
 /// A conversion that grows past this pastes as plain text instead.
 const MAX_OUTPUT: usize = 4 << 20;
+/// Table Markdown written per paste. markdown-rs parses a text holding
+/// tables in time quadratic in its size (16 KB: about 50 ms, 64 KB: over
+/// 600 ms in a release build), and the backstop parses it: past this the
+/// plain text is pasted instead.
+const MAX_TABLE_BYTES: usize = 24 * 1024;
 /// Columns of a table kept.
 const MAX_COLUMNS: usize = 64;
 
@@ -51,21 +58,35 @@ pub fn strip_clipboard_header(html: &str) -> &str {
     html
 }
 
+/// Markdown longer than this is not checked by the backstop's parse (its
+/// cost grows with the text): the plain text is pasted instead.
+const MAX_CHECKED: usize = 256 * 1024;
+
 /// Converts a clipboard's HTML to Markdown.
 pub fn html_to_markdown(html: &str) -> Converted {
     match convert(html) {
-        Ok((text, images_dropped, links)) if inert(&text, &links) => Converted::Markdown {
-            text,
-            images_dropped,
-        },
+        Ok((text, images_dropped, links)) if checkable(&text) && inert(&text, &links) => {
+            Converted::Markdown {
+                text,
+                images_dropped,
+            }
+        }
         Ok(_) => Converted::Nothing,
         Err(other) => other,
     }
 }
 
+/// Whether the backstop may parse `text` at a bounded cost: not too long,
+/// and past a few kilobytes not mostly escapes (a page of punctuation,
+/// built to be expensive to parse).
+fn checkable(text: &str) -> bool {
+    let escapes = text.bytes().filter(|&b| b == b'\\').count();
+    text.len() <= MAX_CHECKED && (text.len() <= 16 * 1024 || escapes * 4 <= text.len())
+}
+
 /// The conversion before the backstop: the Markdown, whether images were
-/// left out, and the addresses of the links written.
-fn convert(html: &str) -> Result<(String, bool, Vec<String>), Converted> {
+/// left out, and the addresses the links written must parse back to.
+fn convert(html: &str) -> Result<(String, bool, HashSet<String>), Converted> {
     let html = strip_clipboard_header(html);
     if html.len() > MAX_HTML {
         return Err(Converted::Nothing);
@@ -91,14 +112,15 @@ fn convert(html: &str) -> Result<(String, bool, Vec<String>), Converted> {
     if text.trim().is_empty() {
         return Err(Converted::Nothing);
     }
-    Ok((text, c.images_dropped, c.links))
+    let urls = c.links.iter().map(|l| l.url.clone()).collect();
+    Ok((text, c.images_dropped, urls))
 }
 
 /// The backstop behind the escaping: the Markdown written is parsed (with
 /// the guard) and refused, for the plain text instead, if it holds any
 /// link other than the web and e-mail links the HTML's `<a>` asked for, or
 /// any image, reference, definition, HTML other than `<br>`, or math.
-fn inert(markdown: &str, links: &[String]) -> bool {
+fn inert(markdown: &str, links: &HashSet<String>) -> bool {
     let Some(root) = crate::guard::to_mdast(markdown) else {
         return false;
     };
@@ -546,7 +568,7 @@ enum Mode {
 }
 
 /// Renders a paragraph's (or heading's, or cell's) inline content.
-fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
+fn render_inline(items: &[Inline], links: &[LinkOut], mode: Mode) -> String {
     // Whitespace collapses as HTML does; a break is a token of its own.
     #[derive(Clone, Copy)]
     enum Tok {
@@ -611,6 +633,20 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
             toks[i] = Tok::Ch(' ', s);
         }
     }
+    // A link whose text is its own address is written as an autolink,
+    // `<https://…>`, so its text needs no escaping.
+    let mut shown: std::collections::HashMap<usize, String> = Default::default();
+    for t in &toks {
+        if let Tok::Ch(c, Style { link: Some(l), .. }) = t {
+            shown.entry(*l).or_default().push(*c);
+        }
+    }
+    let auto: HashSet<usize> = shown
+        .into_iter()
+        .filter(|(l, text)| links[*l].autolinks(text))
+        .map(|(l, _)| l)
+        .collect();
+    let mut last_auto: Option<usize> = None;
     // Runs of one style.
     let mut out = String::new();
     let mut open: Vec<&'static str> = Vec::new();
@@ -622,7 +658,7 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
         }
         if let Some(l) = link.take() {
             out.push_str("](");
-            out.push_str(&links[l]);
+            out.push_str(&links[l].written);
             out.push(')');
         }
     };
@@ -644,9 +680,26 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
                     run.push(*c);
                     i += 1;
                 }
+                if let Some(l) = style.link.filter(|l| auto.contains(l)) {
+                    close_all(&mut out, &mut open, &mut link);
+                    if last_auto != Some(l) {
+                        out.push('<');
+                        out.push_str(&links[l].url);
+                        out.push('>');
+                        last_auto = Some(l);
+                    }
+                    line_start = false;
+                    continue;
+                }
+                last_auto = None;
                 if style.link != link {
                     close_all(&mut out, &mut open, &mut link);
                     if let Some(l) = style.link {
+                        // A `!` just before would make the link an image.
+                        if ends_with_unescaped(&out, '!') {
+                            out.pop();
+                            out.push_str("\\!");
+                        }
                         out.push('[');
                         link = Some(l);
                         line_start = false;
@@ -696,12 +749,18 @@ fn render_inline(items: &[Inline], links: &[String], mode: Mode) -> String {
     out
 }
 
+/// Whether `out` ends with `c` not escaped (an even run of backslashes
+/// before it).
+fn ends_with_unescaped(out: &str, c: char) -> bool {
+    out.strip_suffix(c)
+        .is_some_and(|before| (before.len() - before.trim_end_matches('\\').len()) % 2 == 0)
+}
+
 /// Escapes text so that it stays text: nothing in it may turn into
 /// Markdown, least of all a link, an image, HTML or math the HTML did not
-/// ask for. Brackets are written as character references, which no
-/// autolink can swallow the way it can a backslash; addresses in the text
-/// are broken (`\:` before `//`, `www\.`, `\@`) so they do not become
-/// autolinks.
+/// ask for. Addresses in the text are broken (`\:` before `//`, `www\.`,
+/// `\@`) so they do not become autolinks, which would otherwise swallow
+/// the backslash of an escape after them.
 fn escape_into(out: &mut String, run: &str, line_start: bool, mode: Mode) {
     let chars: Vec<char> = run.chars().collect();
     // `1.` or `1)` at a line start would start a list.
@@ -709,19 +768,10 @@ fn escape_into(out: &mut String, run: &str, line_start: bool, mode: Mode) {
     let list_delim = (line_start && digits > 0 && matches!(chars.get(digits), Some('.' | ')')))
         .then_some(digits);
     for (k, &c) in chars.iter().enumerate() {
-        match c {
-            '[' => {
-                out.push_str("&#91;");
-                continue;
-            }
-            ']' => {
-                out.push_str("&#93;");
-                continue;
-            }
-            _ => {}
-        }
         let escape = match c {
-            '*' | '_' | '`' | '<' | '~' | '\\' | '!' | '$' | '|' | '@' => true,
+            '*' | '_' | '`' | '<' | '~' | '\\' | '$' | '|' | '@' | '[' | ']' => true,
+            // Only an image needs it.
+            '!' => chars.get(k + 1) == Some(&'['),
             '#' => mode == Mode::Heading || (line_start && k == 0),
             ':' => chars.get(k + 1) == Some(&'/') && chars.get(k + 2) == Some(&'/'),
             '.' => {
@@ -765,7 +815,7 @@ struct TableBuild {
 }
 
 impl TableBuild {
-    fn end_cell(&mut self, items: &mut Vec<Inline>, links: &[String]) {
+    fn end_cell(&mut self, items: &mut Vec<Inline>, links: &[LinkOut]) {
         if self.in_cell {
             let cell = render_inline(items, links, Mode::Cell);
             items.clear();
@@ -774,7 +824,7 @@ impl TableBuild {
         }
     }
 
-    fn end_row(&mut self, items: &mut Vec<Inline>, links: &[String]) {
+    fn end_row(&mut self, items: &mut Vec<Inline>, links: &[LinkOut]) {
         self.end_cell(items, links);
         if let Some(row) = self.row.take() {
             if self.in_head {
@@ -833,7 +883,7 @@ struct Converter {
     frames: Vec<Frame>,
     out: Out,
     inline: Vec<Inline>,
-    links: Vec<String>,
+    links: Vec<LinkOut>,
     heading: Option<u8>,
     pre: Option<(String, Option<String>)>,
     table: Option<TableBuild>,
@@ -847,6 +897,8 @@ struct Converter {
     other_chars: usize,
     /// Some non-blank text was added to `inline` since it was last empty.
     inline_text: bool,
+    /// Bytes of tables written so far.
+    table_bytes: usize,
     /// Past a limit: the conversion is abandoned and the plain text pasted
     /// (it fails closed rather than lose track of what is dropped).
     failed: bool,
@@ -1349,10 +1401,8 @@ impl Converter {
                 }
                 "table" => {
                     table.end_row(&mut self.inline, &self.links);
-                    match self.table.take().map(TableBuild::lines) {
-                        Some(Some(lines)) => self.out.block(&lines),
-                        Some(None) => self.failed = true,
-                        None => {}
+                    if let Some(table) = self.table.take() {
+                        self.emit_table(table);
                     }
                     self.inline.clear();
                 }
@@ -1366,6 +1416,21 @@ impl Converter {
         }
         if let Some(id) = frame.owns {
             self.out.pop_to(id);
+        }
+    }
+
+    /// Writes a table, within the tables' budget ([`MAX_TABLE_BYTES`]).
+    fn emit_table(&mut self, table: TableBuild) {
+        match table.lines() {
+            Some(lines) => {
+                self.table_bytes += lines.iter().map(|l| l.len() + 1).sum::<usize>();
+                if self.table_bytes > MAX_TABLE_BYTES {
+                    self.failed = true;
+                } else {
+                    self.out.block(&lines);
+                }
+            }
+            None => self.failed = true,
         }
     }
 
@@ -1550,10 +1615,7 @@ impl Converter {
         if let Some(mut table) = self.table.take() {
             table.end_row(&mut self.inline, &self.links);
             self.inline.clear();
-            match table.lines() {
-                Some(lines) => self.out.block(&lines),
-                None => self.failed = true,
-            }
+            self.emit_table(table);
         }
         self.flush();
     }
@@ -1569,7 +1631,7 @@ fn word_level(v: &str) -> Option<usize> {
 }
 
 /// Only web and e-mail links stay links.
-fn allowed_link(href: &str) -> Option<String> {
+fn allowed_link(href: &str) -> Option<LinkOut> {
     let href = href.trim();
     let lower = href.to_ascii_lowercase();
     if !(lower.starts_with("https://")
@@ -1597,7 +1659,34 @@ fn allowed_link(href: &str) -> Option<String> {
             c => out.push(c),
         }
     }
-    Some(out)
+    Some(LinkOut {
+        // An `&` could start a character reference in the destination.
+        written: out.replace('&', "\\&"),
+        href: href.to_string(),
+        url: out,
+    })
+}
+
+/// A link the converter writes.
+#[derive(Clone, Debug)]
+struct LinkOut {
+    /// The destination as written in the Markdown.
+    written: String,
+    /// What the parser reads it back as (the backstop's check).
+    url: String,
+    /// The `href` as the page gave it.
+    href: String,
+}
+
+impl LinkOut {
+    /// Whether a link showing `text` is better written as an autolink: its
+    /// text is its own address, and the address needs no escape (an
+    /// autolink takes no escapes and no character references).
+    fn autolinks(&self, text: &str) -> bool {
+        let text = text.trim();
+        let same = text == self.href || self.href.strip_prefix("mailto:") == Some(text);
+        same && self.url == self.href && !self.url.contains(['&', '\\'])
+    }
 }
 
 #[cfg(test)]

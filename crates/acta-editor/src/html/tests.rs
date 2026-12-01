@@ -122,8 +122,9 @@ fn elements_of_the_table() {
 fn text_is_escaped_where_it_would_turn_into_markdown() {
     assert_eq!(
         md("<p>2 * 3 = 6, a_b, `x`, [y]</p>"),
-        "2 \\* 3 = 6, a\\_b, \\`x\\`, &#91;y&#93;"
+        "2 \\* 3 = 6, a\\_b, \\`x\\`, \\[y\\]"
     );
+    assert_eq!(md("<p>Look! ![x]</p>"), "Look! \\!\\[x\\]");
     assert_eq!(md("<p># not a heading</p>"), "\\# not a heading");
     assert_eq!(
         md("<p>- not an item</p><p>12. nor this</p>"),
@@ -135,7 +136,7 @@ fn text_is_escaped_where_it_would_turn_into_markdown() {
         md("<p>C:\\Users\\Alexandre</p>"),
         "C:\\\\Users\\\\Alexandre"
     );
-    assert_eq!(md("<p>costs $5 and $10!</p>"), "costs \\$5 and \\$10\\!");
+    assert_eq!(md("<p>costs $5 and $10!</p>"), "costs \\$5 and \\$10!");
     assert_eq!(md("<h2>C#</h2>"), "## C\\#");
     assert_eq!(
         md("<p>see https://e.com, www.e.com and alexandre@e.com</p>"),
@@ -144,6 +145,42 @@ fn text_is_escaped_where_it_would_turn_into_markdown() {
     assert_eq!(
         md("<table><tr><td>x <code>a|b</code></td></tr></table>"),
         "| x `a\\|b` |\n| --- |"
+    );
+}
+
+/// The re-review's readability repro: escapes only where needed.
+#[test]
+fn pasted_prose_reads_close_to_the_original() {
+    assert_eq!(
+        md(
+            "<p>Hello Alexandre! Mail alexandre@example.com or see https://example.com/docs \
+            and www.example.org. Costs $5 | 10% off [beta] C:\\Users\\Alexandre.</p>"
+        ),
+        "Hello Alexandre! Mail alexandre\\@example.com or see https\\://example.com/docs \
+         and www\\.example.org. Costs \\$5 \\| 10% off \\[beta\\] C:\\\\Users\\\\Alexandre."
+    );
+    // A link whose text is its address: an autolink.
+    assert_eq!(
+        md(
+            "<p>See <a href=\"https://example.com/\">https://example.com/</a> or \
+            <a href=\"mailto:alexandre@example.com\">alexandre@example.com</a>.</p>"
+        ),
+        "See <https://example.com/> or <mailto:alexandre@example.com>."
+    );
+    // A `!` before a link written by the converter is escaped.
+    assert_eq!(
+        md("<p>Wow!<a href=\"https://e.com\">x</a></p>"),
+        "Wow\\![x](https://e.com)"
+    );
+}
+
+/// The re-review's repro: a character reference in an address keeps its
+/// link (the `&` is escaped in the destination).
+#[test]
+fn addresses_with_ampersands_keep_their_link() {
+    assert_eq!(
+        md("<p><a href=\"https://x.example/?a=1&amp;copy;=2\">q</a></p>"),
+        "[q](https://x.example/?a=1\\&copy;=2)"
     );
 }
 

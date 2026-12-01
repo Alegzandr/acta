@@ -178,6 +178,17 @@ pub fn too_deep(text: &str) -> bool {
                         _ => break,
                     }
                 }
+                // A footnote definition `[^x]:` holds its content as a
+                // container does.
+                b'[' if bytes.get(i + 1) == Some(&b'^') => {
+                    match bytes[i + 2..].windows(2).position(|w| w == b"]:") {
+                        Some(n) if n > 0 && !bytes[i + 2..i + 2 + n].contains(&b'[') => {
+                            depth += 1;
+                            i += 2 + n + 1;
+                        }
+                        _ => break,
+                    }
+                }
                 _ => break,
             }
             i += 1;
@@ -207,6 +218,8 @@ mod tests {
             assert!(!parses(text));
         }
         assert!(parses("- a\n1. b\n\ncosts $5 and *$10*\n"));
+        assert!(parses("Alexandre[^1]\n\n[^1]: - a note\n"));
+        assert!(!too_deep("[^1]: [link][x] and [^2] inline\n"));
     }
 
     #[test]
@@ -241,6 +254,9 @@ mod tests {
             (0..40)
                 .map(|i| format!("{}- x\r", "  ".repeat(i)))
                 .collect(),
+            // Footnote definitions nest as containers do.
+            format!("{}x\n", "[^a]: ".repeat(5_000)),
+            format!("{}x\n", "[^a]: > - ".repeat(2_000)),
         ];
         let empty = small_stack(Duration::from_secs(10), move || {
             deep.iter()
