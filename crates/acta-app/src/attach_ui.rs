@@ -3,7 +3,8 @@
 //! editor is adding ([`Tray`]); the file menu; the viewer; Save as. File
 //! content is decrypted in memory only: thumbnails and the viewer decode
 //! from bytes read off the store, and nothing is written to disk except
-//! where the human chooses with Save as.
+//! where the human chooses with Save as, and the working copy of "Open in
+//! another app" (`open_with_ui`, ADR 0012 amendment 2026-11-25).
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -123,6 +124,9 @@ pub enum MenuTarget {
     },
     /// A file an editor has not saved yet: Remove only.
     Draft { tray: WeakEntity<Tray>, key: u64 },
+    /// The status bar's files being edited in another app, `(key, name)`:
+    /// "Done with {file}" for each, opened above the bar.
+    Editing(Vec<crate::open_with_ui::Shown>),
 }
 
 pub enum FilesEvent {
@@ -130,6 +134,11 @@ pub enum FilesEvent {
     View(Vec<Attachment>, usize),
     /// Open the file menu at a window position.
     Menu(MenuTarget, Point<Pixels>),
+    /// The first "Open in another app": the dialog with its sentence.
+    ConfirmOpen(Attachment),
+    /// Debug hook: the status bar's list of files being edited.
+    #[cfg(debug_assertions)]
+    EditingMenu,
 }
 
 /// The window's file actions: the viewer and the menu (opened by the
@@ -144,6 +153,8 @@ pub struct Files {
     drawn: HashMap<AttachmentId, Attachment>,
     /// Where each file was last drawn (the menu opened from the keyboard).
     bounds: BoundsMap,
+    /// The copies open in other apps (`open_with_ui`).
+    pub(crate) editing: crate::open_with_ui::Editing,
 }
 
 impl EventEmitter<FilesEvent> for Files {}
@@ -156,6 +167,7 @@ impl Files {
             focus: HashMap::new(),
             drawn: HashMap::new(),
             bounds: Default::default(),
+            editing: Default::default(),
         }
     }
 
@@ -272,6 +284,20 @@ impl Files {
                     "attach-menu" => {
                         if let Some((list, f)) = pick(FileKind::Pdf, false) {
                             files.open_menu_here(&f, &list, cx);
+                        }
+                    }
+                    // The status bar's list as it is (copies kept by the
+                    // last run).
+                    "attach-editing-menu" => cx.emit(FilesEvent::EditingMenu),
+                    "attach-open-notice" => {
+                        if let Some((_, f)) = pick(FileKind::Pdf, false) {
+                            cx.emit(FilesEvent::ConfirmOpen(f));
+                        }
+                    }
+                    "attach-open-saved" | "attach-open-bar" | "attach-open-menu"
+                    | "attach-open-done" => {
+                        if let Some((_, f)) = pick(FileKind::Pdf, false) {
+                            files.dev_open_with(&which, f, cx);
                         }
                     }
                     // Save as without the dialog: to `ACTA_DEV_SAVE_TO`.
@@ -430,6 +456,16 @@ pub fn save_focused(window: &Window, cx: &mut App) {
         return;
     };
     hub.update(cx, |h, cx| h.save_as(&file, cx));
+}
+
+/// The palette's "Open file in another app" on the focused file.
+pub fn open_focused(window: &Window, cx: &mut App) {
+    // `open_with` refuses a program with its toast.
+    let Some(hub) = hub(cx) else { return };
+    let Some(file) = hub.read(cx).focused(window) else {
+        return;
+    };
+    hub.update(cx, |h, cx| h.open_with(&file, cx));
 }
 
 /// The editors that take files, each with its tray, so the palette's
@@ -1512,8 +1548,14 @@ impl Focusable for FileMenu {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MenuItem {
     View,
+    OpenWith,
     SaveAs,
     Remove,
+    /// "Done with {file}": the copy of this key.
+    Done(u64),
+    /// A copy not saved back: show it in its folder, or delete it.
+    ShowCopy(u64),
+    Discard(u64),
 }
 
 impl FileMenu {
@@ -1541,11 +1583,25 @@ impl FileMenu {
                 if attach::viewable(file) {
                     items.push(MenuItem::View);
                 }
+                // Never a program (5.R.3): Save as only.
+                if crate::open_with_ui::openable(file) {
+                    items.push(MenuItem::OpenWith);
+                }
                 items.push(MenuItem::SaveAs);
                 items.push(MenuItem::Remove);
                 items
             }
             MenuTarget::Draft { .. } => vec![MenuItem::Remove],
+            MenuTarget::Editing(list) => list
+                .iter()
+                .flat_map(|s| {
+                    if s.refused {
+                        vec![MenuItem::ShowCopy(s.key), MenuItem::Discard(s.key)]
+                    } else {
+                        vec![MenuItem::Done(s.key)]
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -1556,6 +1612,19 @@ impl FileMenu {
             (MenuTarget::Stored { file, siblings }, MenuItem::View) => {
                 let (list, at) = attach::viewer_list(siblings, file);
                 hub.update(cx, |_, cx| cx.emit(FilesEvent::View(list, at)));
+            }
+            (MenuTarget::Stored { file, .. }, MenuItem::OpenWith) => {
+                let file = file.clone();
+                hub.update(cx, |h, cx| h.open_with(&file, cx));
+            }
+            (MenuTarget::Editing(_), MenuItem::Done(key)) => {
+                hub.update(cx, |h, cx| h.done_editing(key, cx));
+            }
+            (MenuTarget::Editing(_), MenuItem::ShowCopy(key)) => {
+                hub.update(cx, |h, cx| h.show_copy(key, cx));
+            }
+            (MenuTarget::Editing(_), MenuItem::Discard(key)) => {
+                hub.update(cx, |h, cx| h.discard_copy(key, cx));
             }
             (MenuTarget::Stored { file, .. }, MenuItem::SaveAs) => {
                 let file = file.clone();
@@ -1601,6 +1670,32 @@ impl Render for FileMenu {
         for (i, item) in items.iter().copied().enumerate() {
             let (label, hint) = match item {
                 MenuItem::View => (text(locale, Key::AttachView), None),
+                MenuItem::OpenWith => (text(locale, Key::AttachOpen), None),
+                MenuItem::Done(key) | MenuItem::ShowCopy(key) | MenuItem::Discard(key) => {
+                    let name = match &self.target {
+                        MenuTarget::Editing(list) => list
+                            .iter()
+                            .find(|s| s.key == key)
+                            .map(|s| {
+                                // The longer rows of a copy not saved back
+                                // keep their words in the menu's width.
+                                let max = if s.refused {
+                                    18
+                                } else {
+                                    attach::CHIP_NAME_CHARS
+                                };
+                                attach::middle_name(&s.name, max)
+                            })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    let label = match item {
+                        MenuItem::ShowCopy(_) => Key::AttachEditingShow,
+                        MenuItem::Discard(_) => Key::AttachEditingDiscard,
+                        _ => Key::AttachEditingDone,
+                    };
+                    (tr(locale, label, &[("file", Arg::Text(&name))]), None)
+                }
                 MenuItem::SaveAs => (
                     text(locale, Key::AttachSaveAs),
                     Some(ui::kbd(&[KeyName::Mod.label(locale, macos), "S"], &t).into_any_element()),
@@ -1622,7 +1717,14 @@ impl Render for FileMenu {
                 .on_click(cx.listener(move |menu, _, _, cx| menu.choose(item, cx))),
             );
         }
+        // The status bar's list opens above it.
+        let anchor = if matches!(self.target, MenuTarget::Editing(_)) {
+            gpui_kit::Anchor::BottomLeft
+        } else {
+            gpui_kit::Anchor::TopLeft
+        };
         gpui_kit::anchored()
+            .anchor(anchor)
             .position(self.at)
             .snap_to_window_with_margin(px(8.))
             .child(panel)

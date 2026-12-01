@@ -154,6 +154,8 @@ pub enum Command {
     /// "Save file as..." on the focused file (components-attachments.md 5).
     Attach,
     AttachmentSave,
+    /// "Open file in another app" on the focused file.
+    AttachmentOpen,
     Export,
     Import,
     Trash,
@@ -331,6 +333,8 @@ pub struct Context {
     pub attach: bool,
     /// A file of a strip has the keyboard.
     pub attachment: bool,
+    /// ... and it is not a program: "Open file in another app".
+    pub attachment_openable: bool,
     /// A contact page is open.
     pub on_contact: bool,
     /// A transcript page is open: whether it is processed.
@@ -625,6 +629,9 @@ impl Command {
         if ctx.attachment {
             out.push(Command::AttachmentSave);
         }
+        if ctx.attachment_openable {
+            out.push(Command::AttachmentOpen);
+        }
         if ctx.has_project {
             out.extend([
                 Command::SetFolder,
@@ -890,6 +897,7 @@ impl Command {
             },
             Command::Attach => Key::CmdAttach,
             Command::AttachmentSave => Key::CmdAttachmentSave,
+            Command::AttachmentOpen => Key::CmdAttachmentOpen,
             Command::Export => Key::CmdExport,
             Command::Import => Key::CmdImport,
             Command::Trash => Key::CmdTrash,
@@ -1244,10 +1252,18 @@ mod tests {
         let both = Command::available(Context {
             attach: true,
             attachment: true,
+            attachment_openable: true,
             ..Context::default()
         });
+        let program = Command::available(Context {
+            attachment: true,
+            ..Context::default()
+        });
+        assert!(!program.contains(&Command::AttachmentOpen));
         assert!(both.contains(&Command::Attach));
         assert!(both.contains(&Command::AttachmentSave));
+        assert!(both.contains(&Command::AttachmentOpen));
+        assert!(!none.contains(&Command::AttachmentOpen));
         assert_eq!(Command::Attach.label(Locale::En), "Attach files\u{2026}");
         assert_eq!(
             Command::AttachmentSave.label(Locale::En),

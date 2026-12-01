@@ -770,7 +770,7 @@ pub fn load_facts(store: &acta_core::Store) -> acta_core::Result<DataFacts> {
         newest_snapshot: newest,
         trash,
         database: store.db_path().to_string_lossy().into_owned(),
-        files: store.attachment_totals(None)?,
+        files: store.stored_attachment_totals()?,
         missing,
         as_user_default: acta_core::claude_settings::as_user_default(store)?,
     })

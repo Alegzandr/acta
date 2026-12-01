@@ -64,6 +64,8 @@ pub fn init(cx: &mut App) {
     // this thread; it is a few bytes.
     cx.on_app_quit(|cx| {
         crate::shell::keep_all_for_quit(cx);
+        // Copies in other apps: a last save back, then deleted.
+        crate::open_with_ui::quit(cx);
         flush(cx);
         async {}
     })

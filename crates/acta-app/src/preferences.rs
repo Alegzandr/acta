@@ -92,6 +92,9 @@ pub struct Preferences {
     pub skip_decision: bool,
     /// "Show ignored files" in the Files view (components-repo.md 5.R.3).
     pub files_show_ignored: bool,
+    /// The first "Open in another app" showed its sentence (once per
+    /// installation, components-attachments.md 5).
+    pub open_notice_seen: bool,
     /// The width of the Commits view's details pane (5.R.5), when resized.
     pub commits_details: Option<u16>,
     /// The version that last ran ("0.4.1"): a launch on another version
@@ -188,6 +191,8 @@ struct Stored {
     skip_decision: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     files_show_ignored: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    open_notice_seen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     commits_details: Option<u16>,
     #[serde(default, skip_serializing)]
@@ -410,6 +415,7 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
         hide_usage: stored.hide_usage,
         skip_decision: stored.skip_decision,
         files_show_ignored: stored.files_show_ignored,
+        open_notice_seen: stored.open_notice_seen,
         commits_details: stored.commits_details.filter(|w| (300..=520).contains(w)),
         last_version: stored.last_version.filter(|v| is_version(v)),
         layout,
@@ -503,6 +509,7 @@ pub fn serialize(prefs: &Preferences) -> String {
         hide_usage: prefs.hide_usage,
         skip_decision: prefs.skip_decision,
         files_show_ignored: prefs.files_show_ignored,
+        open_notice_seen: prefs.open_notice_seen,
         commits_details: prefs.commits_details,
         sidebar_width: None,
         terminal_width: None,
@@ -778,6 +785,7 @@ mod tests {
             hide_usage: true,
             skip_decision: true,
             files_show_ignored: true,
+            open_notice_seen: true,
             commits_details: Some(360),
             last_version: Some("0.3.0".into()),
             layout: Some(migrate(&Old {
