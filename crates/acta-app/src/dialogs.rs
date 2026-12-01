@@ -412,6 +412,7 @@ pub fn report_into_empty(file: &ExportFile) -> ImportReport {
         contacts: created(file.contacts.len()),
         lifted: 0,
         attachments: created(file.attachments.len()),
+        transcripts: created(file.transcripts.len()),
         files_not_in_export: Vec::new(),
     }
 }

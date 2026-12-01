@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::model::{
     Author, Contact, ContactId, ContactLevel, ContactRef, ContactUse, EntryId, EpicId, EpicSummary,
     EventKind, Lift, Note, NoteId, Owner, Place, Profile, ProjectId, QuestionId, Record, TopicId,
-    TopicSummary, visible,
+    TopicSummary, TranscriptId, visible,
 };
 use crate::person::{clean, person_key};
 use crate::time::now_ms;
@@ -110,6 +110,10 @@ pub(crate) fn place_of(conn: &rusqlite::Connection, record: Record) -> Result<Pl
         Record::Question(q) => {
             let q = super::questions::read_question(conn, q)?;
             owner_place(conn, q.owner)?
+        }
+        Record::Transcript(t) => {
+            let t = super::transcripts::read_transcript(conn, t)?;
+            owner_place(conn, t.owner)?
         }
         other => return Err(Error::Invalid(format!("{other} names no contact"))),
     })
@@ -213,7 +217,11 @@ pub(crate) fn lift_for(
             "SELECT report_contact_id, 'topic', id FROM topics WHERE id = ?1 AND report_contact_id IS NOT NULL
              UNION ALL
              SELECT asked_contact_id, 'question', id FROM questions
-              WHERE topic_id = ?1 AND deleted_at IS NULL AND asked_contact_id IS NOT NULL"
+              WHERE topic_id = ?1 AND deleted_at IS NULL AND asked_contact_id IS NOT NULL
+             UNION ALL
+             SELECT p.contact_id, 'transcript', x.id FROM transcript_people p
+              JOIN transcripts x ON x.id = p.transcript_id
+              WHERE x.topic_id = ?1 AND x.deleted_at IS NULL"
         }
         Record::Question(_) => {
             "SELECT asked_contact_id, 'question', id FROM questions WHERE id = ?1 AND asked_contact_id IS NOT NULL"
@@ -232,10 +240,10 @@ pub(crate) fn lift_for(
     };
     let mut lifts = Vec::new();
     for (c, kind, id) in named {
-        let rec = if kind == "topic" {
-            Record::Topic(TopicId(id))
-        } else {
-            Record::Question(QuestionId(id))
+        let rec = match kind.as_str() {
+            "topic" => Record::Topic(TopicId(id)),
+            "transcript" => Record::Transcript(TranscriptId(id)),
+            _ => Record::Question(QuestionId(id)),
         };
         let place = place_of(tx, rec)?;
         lifts.extend(lift(tx, ContactId(c), place, rec, author, now)?);
@@ -287,8 +295,46 @@ pub(crate) fn repoint_merged(tx: &rusqlite::Connection) -> Result<()> {
                 params![id, to],
             )?;
         }
+        repoint_participants(tx, id, to)?;
     }
     Ok(())
+}
+
+/// Transcripts naming `from` name `to` instead; one naming both keeps
+/// one row (the earlier position). Returns the transcripts that named
+/// both, so an undone merge can give `from` back to them.
+pub(crate) fn repoint_participants(
+    tx: &rusqlite::Connection,
+    from: i64,
+    to: i64,
+) -> Result<Vec<TranscriptId>> {
+    let both: Vec<TranscriptId> = {
+        let mut stmt = tx.prepare(
+            "SELECT a.transcript_id FROM transcript_people a JOIN transcript_people b
+               ON b.transcript_id = a.transcript_id AND b.contact_id = ?2
+             WHERE a.contact_id = ?1",
+        )?;
+        stmt.query_map(params![from, to], |r| Ok(TranscriptId(r.get(0)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    tx.execute(
+        "UPDATE transcript_people SET position = min(position,
+             (SELECT o.position FROM transcript_people o
+              WHERE o.transcript_id = transcript_people.transcript_id AND o.contact_id = ?1))
+         WHERE contact_id = ?2 AND transcript_id IN
+             (SELECT transcript_id FROM transcript_people WHERE contact_id = ?1)",
+        params![from, to],
+    )?;
+    tx.execute(
+        "DELETE FROM transcript_people WHERE contact_id = ?1 AND transcript_id IN
+             (SELECT transcript_id FROM transcript_people WHERE contact_id = ?2)",
+        params![from, to],
+    )?;
+    tx.execute(
+        "UPDATE transcript_people SET contact_id = ?2 WHERE contact_id = ?1",
+        params![from, to],
+    )?;
+    Ok(both)
 }
 
 /// Lifts every contact named from outside its scope by a live record
@@ -308,7 +354,9 @@ pub(crate) fn lift_out_of_scope(
              UNION ALL SELECT 'epic', id, report_contact_id FROM epics
                WHERE deleted_at IS NULL AND report_contact_id IS NOT NULL
              UNION ALL SELECT 'note', id, report_contact_id FROM notes
-               WHERE deleted_at IS NULL AND report_contact_id IS NOT NULL",
+               WHERE deleted_at IS NULL AND report_contact_id IS NOT NULL
+             UNION ALL SELECT 'transcript', x.id, p.contact_id FROM transcript_people p
+               JOIN transcripts x ON x.id = p.transcript_id WHERE x.deleted_at IS NULL",
         )?;
         stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?
@@ -319,6 +367,7 @@ pub(crate) fn lift_out_of_scope(
             "question" => Record::Question(QuestionId(id)),
             "topic" => Record::Topic(TopicId(id)),
             "epic" => Record::Epic(EpicId(id)),
+            "transcript" => Record::Transcript(TranscriptId(id)),
             _ => Record::Note(NoteId(id)),
         };
         // A record whose parent is in the trash is not live here.
@@ -479,6 +528,9 @@ pub struct ContactSummary {
 pub struct MergeTrace {
     pub events: Vec<(EntryId, bool)>,
     pub distinct: Vec<(ContactId, ContactId)>,
+    /// Transcripts that named both contacts: an undone merge gives the
+    /// merged one back to them (ADR 0016).
+    pub both_participants: Vec<TranscriptId>,
 }
 
 /// What is still to be reported to one contact (`find(person=...)`).
@@ -497,7 +549,9 @@ const USES_SQL: &str = "
     SELECT 'question', id, 'asked', text FROM questions WHERE asked_contact_id = ?1 AND deleted_at IS NULL
     UNION ALL SELECT 'topic', id, 'report_to', title FROM topics WHERE report_contact_id = ?1 AND deleted_at IS NULL
     UNION ALL SELECT 'epic', id, 'report_to', title FROM epics WHERE report_contact_id = ?1 AND deleted_at IS NULL
-    UNION ALL SELECT 'note', id, 'report_to', text FROM notes WHERE report_contact_id = ?1 AND deleted_at IS NULL";
+    UNION ALL SELECT 'note', id, 'report_to', text FROM notes WHERE report_contact_id = ?1 AND deleted_at IS NULL
+    UNION ALL SELECT 'transcript', x.id, 'participant', x.title FROM transcript_people p
+        JOIN transcripts x ON x.id = p.transcript_id WHERE p.contact_id = ?1 AND x.deleted_at IS NULL";
 
 fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactUse>> {
     let rows: Vec<(String, i64, String, String)> = {
@@ -513,6 +567,7 @@ fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactU
             "question" => Record::Question(QuestionId(id)),
             "topic" => Record::Topic(TopicId(id)),
             "epic" => Record::Epic(EpicId(id)),
+            "transcript" => Record::Transcript(TranscriptId(id)),
             _ => Record::Note(NoteId(id)),
         };
         // A record whose parent went to the trash is not a live use.
@@ -523,10 +578,10 @@ fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactU
             record,
             place,
             title,
-            field: if field == "asked" {
-                "asked"
-            } else {
-                "report_to"
+            field: match field.as_str() {
+                "asked" => "asked",
+                "participant" => "participant",
+                _ => "report_to",
             },
         });
     }
@@ -773,7 +828,22 @@ impl Store {
                 params![from.0, into.0, now, author],
             )?;
         }
-        let mut trace = MergeTrace::default();
+        let named: Vec<i64> = {
+            let mut stmt =
+                tx.prepare("SELECT transcript_id FROM transcript_people WHERE contact_id = ?1")?;
+            stmt.query_map([from.0], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        let mut trace = MergeTrace {
+            both_participants: repoint_participants(&tx, from.0, into.0)?,
+            ..MergeTrace::default()
+        };
+        for t in named {
+            tx.execute(
+                "UPDATE transcripts SET updated_at = ?2, updated_by = ?3 WHERE id = ?1",
+                params![t, now, author],
+            )?;
+        }
         for (col, new) in [("old_value", false), ("new_value", true)] {
             let ids: Vec<i64> = {
                 let mut stmt = tx.prepare(&format!(
@@ -853,6 +923,23 @@ impl Store {
                 Record::Topic(t) => ("topics", "report_contact_id", t.0),
                 Record::Epic(e) => ("epics", "report_contact_id", e.0),
                 Record::Note(n) => ("notes", "report_contact_id", n.0),
+                Record::Transcript(t) => {
+                    if trace.both_participants.contains(&t) {
+                        tx.execute(
+                            "INSERT OR IGNORE INTO transcript_people (transcript_id, contact_id, position)
+                             SELECT ?1, ?2, coalesce(max(position), 0) + 1 FROM transcript_people
+                             WHERE transcript_id = ?1",
+                            params![t.0, from.0],
+                        )?;
+                    } else {
+                        tx.execute(
+                            "UPDATE transcript_people SET contact_id = ?2
+                             WHERE transcript_id = ?1 AND contact_id = ?3",
+                            params![t.0, from.0, before.id.0],
+                        )?;
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             tx.execute(

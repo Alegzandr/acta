@@ -170,6 +170,7 @@ dependencies = [
  "keyring",
  "libc",
  "memchr",
+ "miniz_oxide 0.9.1",
  "pdf-extract",
  "png 0.18.1",
  "rusqlite",

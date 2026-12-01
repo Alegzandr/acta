@@ -21,6 +21,7 @@ mod records;
 mod search;
 mod seen;
 mod timeline;
+mod transcripts;
 mod trash;
 
 pub use attachments::{
@@ -34,7 +35,8 @@ pub use backup::{
 pub use exchange::{
     ExportFile, FORMAT_NAME, FORMAT_VERSION, ImportCounts, ImportReport, MAX_IMPORT_BYTES,
     OLDEST_FORMAT_VERSION, XAttachment, XBlob, XContact, XEntry, XEpic, XFolder, XKb, XKbLink,
-    XKbPair, XNote, XProfile, XProject, XQuestion, XReport, XRevision, XStamp, XTopic,
+    XKbPair, XNote, XProfile, XProject, XQuestion, XReport, XRevision, XStamp, XTopic, XTranscript,
+    XTranscriptOutput,
 };
 pub use folders::{AUTO_MEMORY_PREFIX, FolderResolution, VisibleFolder, VisibleFolders};
 pub use kb::{
@@ -59,6 +61,10 @@ pub use records::{EpicPatch, NewTopic, ProjectPatch, TopicFilter, TopicPatch};
 pub use search::{SNIPPET_CLOSE, SNIPPET_OPEN, SearchHit, SearchKind, SearchQuery};
 pub use seen::Unread;
 pub use timeline::{EntryFilter, NewEntry};
+pub use transcripts::{
+    NewTranscript, TRANSCRIPT_OUTPUTS_MAX, TRANSCRIPT_PEOPLE_MAX, TRANSCRIPT_SOURCE_MAX,
+    TRANSCRIPT_TITLE_MAX, TranscriptPatch,
+};
 pub use trash::{TRASH_RETENTION_MS, TrashItem};
 
 use crate::db::{self, ChangeWatcher, Mode, Opened};
@@ -558,3 +564,5 @@ mod questions_tests;
 mod search_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transcripts_tests;

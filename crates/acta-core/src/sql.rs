@@ -131,6 +131,7 @@ text_enum!(KbLinkKind {
     Kb => "kb",
     Commit => "commit",
     File => "file",
+    Transcript => "transcript",
 });
 
 /// A due day is stored as its ISO text (schema V4 checks the shape).

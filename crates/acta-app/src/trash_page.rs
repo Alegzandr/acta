@@ -184,6 +184,8 @@ fn kind_icon(record: Record) -> Icon {
         Record::Question(_) => Icon::CircleQuestionMark,
         Record::Contact(_) => Icon::User,
         Record::Attachment(_) => Icon::Paperclip,
+        // ADR 0016; the transcript page's icon comes with its UI.
+        Record::Transcript(_) => Icon::FileText,
     }
 }
 

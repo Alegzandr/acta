@@ -1,8 +1,8 @@
 //! Full-text search (ADR 0003) over titles and content: projects, epics
 //! and topics (title, description, state), timeline entries, notes,
 //! questions and their answers, contacts (name, job title, company),
-//! live knowledge (title, summary, body) and attached files (name, and
-//! the text of a small text file). FTS5 with accents folded, joined to the
+//! live knowledge (title, summary, body), attached files (name, and
+//! the text of a small text file) and meeting transcripts (title, text). FTS5 with accents folded, joined to the
 //! base tables to drop trashed rows; short excerpts with `snippet()`;
 //! a match in the title ranks first, then bm25.
 //!
@@ -15,7 +15,7 @@ use super::Store;
 use crate::error::Result;
 use crate::model::{
     AttachmentId, ContactId, EntryId, EpicId, KbId, KbKind, NoteId, Owner, Page, PageReq,
-    ProjectId, QuestionId, Record, Status, TopicId,
+    ProjectId, QuestionId, Record, Status, TopicId, TranscriptId,
 };
 
 /// Marks the start and end of a matched term in [`SearchHit::snippet`].
@@ -38,6 +38,7 @@ pub enum SearchKind {
     Question,
     Contact,
     Attachment,
+    Transcript,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -258,6 +259,17 @@ impl Store {
                 titled("attachments_fts", "name")
             ));
         }
+        if wants(SearchKind::Transcript) && unfiled {
+            tables.push("transcripts_fts");
+            parts.push(format!(
+                "SELECT * FROM (SELECT 'transcript', x.id, x.project_id, x.topic_id, x.title,
+                        '', bm25(transcripts_fts), {}
+                 FROM transcripts_fts JOIN transcripts x ON x.id = transcripts_fts.rowid
+                 WHERE transcripts_fts MATCH ?1 AND x.deleted_at IS NULL{project}
+                 ORDER BY transcripts_fts.rowid DESC LIMIT {PER_KIND})",
+                titled("transcripts_fts", "title")
+            ));
+        }
         if parts.is_empty() {
             return Ok(Page {
                 items: Vec::new(),
@@ -285,6 +297,7 @@ impl Store {
                     "question" => Record::Question(QuestionId(id)),
                     "contact" => Record::Contact(ContactId(id)),
                     "attachment" => Record::Attachment(AttachmentId(id)),
+                    "transcript" => Record::Transcript(TranscriptId(id)),
                     _ => Record::Kb(KbId(id)),
                 };
                 let topic = match record {
@@ -340,6 +353,7 @@ impl Store {
                 Record::Question(_) => "questions_fts",
                 Record::Contact(_) => "contacts_fts",
                 Record::Attachment(_) => "attachments_fts",
+                Record::Transcript(_) => "transcripts_fts",
                 _ => "kb_fts",
             };
             let id = match hit.record {
@@ -351,6 +365,7 @@ impl Store {
                 | Record::Question(QuestionId(x))
                 | Record::Contact(ContactId(x))
                 | Record::Attachment(AttachmentId(x))
+                | Record::Transcript(TranscriptId(x))
                 | Record::Kb(KbId(x)) => x,
                 _ => continue,
             };

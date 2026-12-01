@@ -370,6 +370,7 @@ fn is_live(store: &Store, record: Record) -> acta_core::Result<bool> {
         Record::Question(id) => store.question(id).map(|_| ()),
         Record::Contact(id) => store.contact(id).map(|_| ()),
         Record::Attachment(id) => store.attachment(id).map(|_| ()),
+        Record::Transcript(id) => store.transcript(id).map(|_| ()),
     };
     match found {
         Ok(()) => Ok(true),
@@ -2124,7 +2125,8 @@ pub fn deleted_key(record: Record) -> Option<Key> {
         Record::Question(_) => Key::QuestionDeleted,
         Record::Contact(_) => Key::ContactDeleted,
         Record::Attachment(_) => Key::AttachRemoved,
-        Record::Folder(_) => return None,
+        // ADR 0016: the app deletes no transcript until its UI lands.
+        Record::Folder(_) | Record::Transcript(_) => return None,
     })
 }
 
@@ -2264,7 +2266,11 @@ fn restore_rank(record: Record) -> u8 {
         Record::Epic(_) => 1,
         Record::Topic(_) => 2,
         Record::Note(_) | Record::Contact(_) => 3,
-        Record::Entry(_) | Record::Kb(_) | Record::Folder(_) | Record::Question(_) => 4,
+        Record::Entry(_)
+        | Record::Kb(_)
+        | Record::Folder(_)
+        | Record::Question(_)
+        | Record::Transcript(_) => 4,
         Record::Attachment(_) => 5,
     }
 }

@@ -17,6 +17,7 @@ use crate::kb_quality::{self, Comparison, FlagFacts, KbFlag, Text, Verdict};
 use crate::model::{
     Author, ChangeKind, EntryId, FolderId, KbEntry, KbId, KbKind, KbLinkKind, KbLogEvent,
     KbPairKind, KbPairState, KbState, NoteId, Owner, QuestionId, Record, Status, TopicId,
+    TranscriptId,
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
@@ -1444,9 +1445,10 @@ fn record_target(r: Record) -> Result<(KbLinkKind, &'static str, i64)> {
         Record::Question(QuestionId(id)) => (KbLinkKind::Question, "questions", id),
         Record::Note(NoteId(id)) => (KbLinkKind::Note, "notes", id),
         Record::Kb(KbId(id)) => (KbLinkKind::Kb, "kb_entries", id),
+        Record::Transcript(TranscriptId(id)) => (KbLinkKind::Transcript, "transcripts", id),
         other => {
             return Err(Error::Invalid(format!(
-                "{other} cannot be a source (a topic, entry, question, note or K id can)"
+                "{other} cannot be a source (a topic, entry, question, note, transcript or K id can)"
             )));
         }
     })
@@ -1459,6 +1461,7 @@ fn table_of(kind: KbLinkKind) -> Option<&'static str> {
         KbLinkKind::Question => "questions",
         KbLinkKind::Note => "notes",
         KbLinkKind::Kb => "kb_entries",
+        KbLinkKind::Transcript => "transcripts",
         KbLinkKind::Commit | KbLinkKind::File => return None,
     })
 }
@@ -1470,6 +1473,7 @@ fn to_record(kind: KbLinkKind, id: i64) -> Option<Record> {
         KbLinkKind::Question => Record::Question(QuestionId(id)),
         KbLinkKind::Note => Record::Note(NoteId(id)),
         KbLinkKind::Kb => Record::Kb(KbId(id)),
+        KbLinkKind::Transcript => Record::Transcript(TranscriptId(id)),
         KbLinkKind::Commit | KbLinkKind::File => return None,
     })
 }

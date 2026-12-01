@@ -31,6 +31,7 @@ pub mod snapshots;
 mod sql;
 pub mod store;
 pub mod time;
+pub mod transcript;
 pub mod usage;
 pub mod voice;
 pub mod vscode;
