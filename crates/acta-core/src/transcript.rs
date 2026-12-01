@@ -346,6 +346,33 @@ impl Out {
     }
 }
 
+/// One normalised line taken apart for display (the app's speaker
+/// column): its `hh:mm:ss` when it has one, its speaker when it names one,
+/// and the words. The inverse of how lines are written.
+pub fn split_line(line: &str) -> (Option<&str>, Option<&str>, &str) {
+    let mut rest = line;
+    let mut time = None;
+    let b = line.as_bytes();
+    if b.len() >= 11
+        && b[0] == b'['
+        && b[9] == b']'
+        && b[10] == b' '
+        && b[3] == b':'
+        && b[6] == b':'
+        && [1, 2, 4, 5, 7, 8].iter().all(|i| b[*i].is_ascii_digit())
+    {
+        time = Some(&line[1..9]);
+        rest = &line[11..];
+    }
+    if let Some((name, words)) = rest.split_once(": ")
+        && looks_like_name(name)
+        && name.trim() == name
+    {
+        return (time, Some(name), words);
+    }
+    (time, None, rest)
+}
+
 fn render_line(c: &Cue) -> String {
     let mut s = String::new();
     if let Some(t) = c.time {

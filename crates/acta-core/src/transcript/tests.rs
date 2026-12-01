@@ -381,3 +381,33 @@ fn caps_refuse_as_soon_as_they_are_passed() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_written_line_splits_back_into_time_speaker_and_words() {
+    assert_eq!(
+        split_line("[00:01:02] Alexandre Martin: Good morning: all."),
+        (
+            Some("00:01:02"),
+            Some("Alexandre Martin"),
+            "Good morning: all."
+        )
+    );
+    assert_eq!(
+        split_line("Alexandre: Hello."),
+        (None, Some("Alexandre"), "Hello.")
+    );
+    assert_eq!(
+        split_line("[01:00:00] just words"),
+        (Some("01:00:00"), None, "just words")
+    );
+    // Prose with a colon is not a speaker; a bad time is words.
+    assert_eq!(
+        split_line("note: ship on the 15th"),
+        (None, None, "note: ship on the 15th")
+    );
+    assert_eq!(split_line("[0:01] x"), (None, None, "[0:01] x"));
+    // Every parsed line splits to what it was written from.
+    let parsed = parse_pasted("Alexandre: One.\nMarie Dubois: Two.").unwrap();
+    let speakers: Vec<_> = parsed.text.lines().map(|l| split_line(l).1).collect();
+    assert_eq!(speakers, [Some("Alexandre"), Some("Marie Dubois")]);
+}
