@@ -41,6 +41,10 @@ const SKILLS: &[(&str, &str)] = &[
     ),
     ("triage", include_str!("../plugin/skills/triage/SKILL.md")),
     ("wrap", include_str!("../plugin/skills/wrap/SKILL.md")),
+    (
+        "transcript",
+        include_str!("../plugin/skills/transcript/SKILL.md"),
+    ),
 ];
 
 /// Runs the `claude` CLI. Tests inject a fake; nothing in a test runs the
@@ -1032,11 +1036,12 @@ mod tests {
 
     /// ADR 0011, Consequences: the skill has its Commits section and stays
     /// short: under 80 lines, plus ADR 0015's memory quality block of at
-    /// most 10.
+    /// most 10 and ADR 0016's transcript block of 4.
     #[test]
     fn using_acta_stays_short_and_has_the_commit_rules() {
         let (_, text) = SKILLS.iter().find(|(n, _)| *n == "using-acta").unwrap();
-        assert!(text.lines().count() < 90, "{}", text.lines().count());
+        // ADR 0016 adds the transcript block (at most 4 lines).
+        assert!(text.lines().count() < 95, "{}", text.lines().count());
         assert!(text.contains("\n## Commits\n"));
         assert!(text.contains("exactly `git push`"));
         // Data.md requests 18 and 19: the two sections, short.
@@ -1053,6 +1058,9 @@ mod tests {
         assert_eq!(section("Reporting back"), 4);
         assert!(section("People") <= 6);
         assert!(section("Memory quality") <= 10);
+        // ADR 0016: the transcript section stays short.
+        assert!(section("Meeting transcripts") <= 3);
+        assert!(text.contains("processed=\""));
         assert!(text.contains("op=\"verify\""));
         assert!(text.contains("Never invent one"));
         assert!(text.contains("Asking never changes the topic's status"));

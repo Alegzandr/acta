@@ -565,7 +565,8 @@ Also: the script must run from the repository root.",
     }
 
     /// `refs` (ADR 0015, 5): at most three comma-separated items: an Acta
-    /// id (`T-12`, `T-12#14`, `Q-3`, `N-5`, `K-2`), `commit:<sha>` checked
+    /// id (`T-12`, `T-12#14`, `Q-3`, `N-5`, `K-2`, a transcript `R-4`),
+    /// `commit:<sha>` checked
     /// to exist, or a path relative to the repository root, checked to
     /// exist, with its blob id at `HEAD`.
     pub(crate) fn parse_refs(&mut self, refs: &str) -> Result<Vec<KbSource>, String> {
@@ -623,6 +624,10 @@ Also: the script must run from the repository root.",
                 crate::model::NoteId::parse(item).filter(|_| upper.starts_with("N-"))
             {
                 Some(Record::Note(n))
+            } else if let Some(r) =
+                crate::model::TranscriptId::parse(item).filter(|_| upper.starts_with("R-"))
+            {
+                Some(Record::Transcript(r))
             } else {
                 KbId::parse(item)
                     .filter(|_| upper.starts_with("K-"))

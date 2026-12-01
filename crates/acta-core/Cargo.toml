@@ -56,6 +56,9 @@ keyring = "4.2.0"
 # line index's newline search, and PNG decoded a row at a time. Both are
 # already in the tree through ignore and image.
 memchr = "2.8"
+# Meeting transcripts (ADR 0016): inflating a .docx's document.xml. Already
+# in the tree through flate2 (MIT, Zlib or Apache-2.0).
+miniz_oxide = "0.9"
 # Attachments (ADR 0012, 10): the text of a PDF for the agent. Pure Rust, MIT.
 pdf-extract = "0.12.1"
 png = "0.18.1"

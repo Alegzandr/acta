@@ -191,6 +191,7 @@ fn tools_list_and_instructions_fit_their_budgets() {
             "kb_read",
             "kb_write",
             "log",
+            "transcript",
             "update"
         ]
         .into_iter()
@@ -198,9 +199,10 @@ fn tools_list_and_instructions_fit_their_budgets() {
     );
     let list_size = init_again["result"].to_string().len();
     println!("tools/list: {list_size} chars");
-    // ADR 0015, 7: the memory quality fields were paid for by trims; the
-    // target after that change is 6,500.
-    assert!(list_size <= 6_500, "tools/list is {list_size} chars");
+    // ADR 0015, 7: the memory quality fields were paid for by trims (target
+    // 6,500); the transcript tool (ADR 0016) may take it to the 7,000
+    // ceiling of ADR 0005.
+    assert!(list_size <= 7_000, "tools/list is {list_size} chars");
     for t in tools {
         let always = t["_meta"]["anthropic/alwaysLoad"] == json!(true);
         assert_eq!(
@@ -2395,4 +2397,176 @@ fn a_branch_memory_is_hidden_on_another_branch() {
     git(&repo, &["switch", "-q", "feature/kb"]);
     let (_, list) = m.call("kb", json!({}));
     assert!(list.contains("?branch merged"), "{list}");
+}
+
+/// Meeting transcripts (ADR 0016): the user adds them with the CLI (a file
+/// or pasted text); Claude Code lists, reads and marks one processed over
+/// MCP, and is refused adding, editing or deleting.
+#[test]
+fn transcripts_over_stdio() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    assert!(cli(&data, &repo, &["link"], "").0);
+    let (ok, out, err) = cli(&data, &repo, &["create", "topic"], "Export format");
+    assert!(ok && out.starts_with("ok T-1"), "{out}{err}");
+    let (ok, out, err) = cli(&data, &repo, &["brief", "T-1", "--focus"], "");
+    assert!(ok, "{out}{err}");
+    let (ok, out, err) = cli(&data, &repo, &["create", "contact"], "Alexandre Martin");
+    assert!(ok && out.contains("C-1"), "{out}{err}");
+    let vtt = tmp.path().join("Weekly sync.vtt");
+    std::fs::write(
+        &vtt,
+        "WEBVTT\n\n1\n00:00:03.120 --> 00:00:05.480\n<v Alexandre Martin>We ship the export on the 15th.</v>\n\n\
+         2\n00:00:09.500 --> 00:00:14.200\n<v Marie Dubois>Legal must confirm the licence wording by Friday.</v>\n",
+    )
+    .unwrap();
+    let vtt_arg = vtt.to_string_lossy().into_owned();
+    let (ok, out, err) = cli(
+        &data,
+        &repo,
+        &[
+            "transcript",
+            "add",
+            "--file",
+            &vtt_arg,
+            "--date",
+            "2026-11-28",
+            "--participants",
+            "C-1",
+        ],
+        "",
+    );
+    assert!(ok, "{out}{err}");
+    assert_eq!(
+        out.trim(),
+        "ok R-1 · 2 lines · on T-1 · not processed\nspeakers: Alexandre Martin, Marie Dubois"
+    );
+    // Pasted, with its title on the first line.
+    let (ok, out, err) = cli(
+        &data,
+        &repo,
+        &["transcript", "add", "--title", "--date", "2026-11-20"],
+        "Kickoff\nAlexandre: We start with the export.\n",
+    );
+    assert!(ok && out.starts_with("ok R-2 · 1 lines"), "{out}{err}");
+
+    // Claude Code: never adds, edits or deletes.
+    let claude = |args: &[&str], stdin: &str| {
+        let mut c = base_cmd(&data);
+        c.args(args)
+            .current_dir(&repo)
+            .env("CLAUDECODE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = c.spawn().unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        let o = child.wait_with_output().unwrap();
+        (
+            o.status.success(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    for (args, stdin) in [
+        (&["transcript", "add"][..], "Alexandre: hi"),
+        (&["transcript", "edit", "R-1", "--title"][..], "New title"),
+        (&["transcript", "delete", "R-1"][..], ""),
+    ] {
+        let (ok, err) = claude(args, stdin);
+        assert!(!ok && err.contains("not Claude Code"), "{args:?}: {err}");
+    }
+    let (ok, err) = claude(&["transcript", "list"], "");
+    assert!(ok, "{err}");
+
+    let mut m = Mcp::start(&data, &repo, false);
+    let (err, text) = m.call("brief", json!({}));
+    assert!(
+        !err && text.contains("Transcripts to process: R-1, R-2 (transcript tool)"),
+        "{text}"
+    );
+    let (err, list) = m.call("transcript", json!({}));
+    assert!(!err, "{list}");
+    assert!(
+        list.starts_with("2 transcripts in T-1 · 2 not processed\n[acta data "),
+        "{list}"
+    );
+    assert!(
+        list.contains("R-1 · 2026-11-28 · not processed · 2 lines ~")
+            && list.contains(" · Weekly sync · with Alexandre Martin (C-1)"),
+        "{list}"
+    );
+    let (err, read) = m.call("transcript", json!({"id": "R-1"}));
+    assert!(!err, "{read}");
+    assert!(
+        read.starts_with("R-1 · on T-1 · 2026-11-28 · not processed · 2 lines"),
+        "{read}"
+    );
+    assert!(
+        read.contains("\n1 [00:00:03] Alexandre Martin: We ship the export on the 15th.\n"),
+        "{read}"
+    );
+    assert!(read.contains("From the file: Weekly sync.vtt"), "{read}");
+    // What Claude Code files, then the mark.
+    let (err, ack) = m.call(
+        "log",
+        json!({"type": "decision", "text": "Ship the export on the 15th (from R-1)."}),
+    );
+    assert!(!err, "{ack}");
+    let (err, ack) = m.call(
+        "create",
+        json!({"items": [{"kind": "question", "title": "Does legal accept the licence wording?",
+                           "asked_to": "C-1", "due": "2026-12-04"}]}),
+    );
+    assert!(!err && ack.contains("Q-1"), "{ack}");
+    let (err, ack) = m.call(
+        "kb_write",
+        json!({"kind": "memory", "title": "Export ships on the 15th",
+               "summary": "Release date agreed in the weekly sync",
+               "text": "Agreed in the weekly sync of 2026-11-28.", "refs": "R-1"}),
+    );
+    assert!(!err, "{ack}");
+    let (err, ack) = m.call(
+        "transcript",
+        json!({"id": "R-1", "processed": "T-1#1, Q-1, K-1"}),
+    );
+    assert!(!err, "{ack}");
+    assert_eq!(ack, "R-1 marked processed: T-1#1, Q-1, K-1.");
+    let (err, read) = m.call("transcript", json!({"id": "R-1", "lines": "2-2"}));
+    assert!(
+        !err && read.ends_with("Processed into T-1#1, Q-1, K-1."),
+        "{read}"
+    );
+    let (_, kb) = m.call("kb_read", json!({"id": "K-1"}));
+    assert!(kb.contains("from ") && kb.contains("R-1"), "{kb}");
+    let (err, text) = m.call("transcript", json!({"id": "R-9"}));
+    assert!(err && text.contains("R-9 not found"), "{text}");
+    m.close();
+
+    // The user's side: edit and delete.
+    let (ok, out, err) = cli(
+        &data,
+        &repo,
+        &["transcript", "edit", "R-2", "--title", "--date", ""],
+        "Kickoff with Alexandre",
+    );
+    assert!(ok && out.trim() == "ok R-2", "{out}{err}");
+    let (ok, out, _) = cli(&data, &repo, &["transcript", "read", "R-2"], "");
+    assert!(
+        ok && out.contains("Title: Kickoff with Alexandre") && out.contains("undated"),
+        "{out}"
+    );
+    let (ok, out, err) = cli(&data, &repo, &["transcript", "delete", "R-2"], "");
+    assert!(ok && out.trim() == "ok R-2 · in the trash", "{out}{err}");
+    let (ok, out, _) = cli(&data, &repo, &["transcript", "list"], "");
+    assert!(
+        ok && out.starts_with("1 transcript in T-1 · 0 not processed"),
+        "{out}"
+    );
 }

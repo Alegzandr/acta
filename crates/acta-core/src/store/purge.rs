@@ -38,7 +38,7 @@ impl PurgeReport {
 }
 
 /// The kind name of a table, in the order of [`PurgeReport::counts`].
-const KINDS: [(&str, &str); 10] = [
+const KINDS: [(&str, &str); 11] = [
     ("projects", "project"),
     ("epics", "epic"),
     ("topics", "topic"),
@@ -49,6 +49,7 @@ const KINDS: [(&str, &str); 10] = [
     ("questions", "question"),
     ("contacts", "contact"),
     ("attachments", "attachment"),
+    ("transcripts", "transcript"),
 ];
 
 /// `id IN (...)` for a set of row ids (integers only, so inlined).
@@ -113,11 +114,14 @@ impl Store {
                     "SELECT (SELECT count(*) FROM questions WHERE asked_contact_id = ?1 AND id NOT IN ({q}))
                           + (SELECT count(*) FROM topics WHERE report_contact_id = ?1 AND id NOT IN ({t}))
                           + (SELECT count(*) FROM epics WHERE report_contact_id = ?1 AND id NOT IN ({e}))
-                          + (SELECT count(*) FROM notes WHERE report_contact_id = ?1 AND id NOT IN ({n}))",
+                          + (SELECT count(*) FROM notes WHERE report_contact_id = ?1 AND id NOT IN ({n}))
+                          + (SELECT count(*) FROM transcript_people WHERE contact_id = ?1
+                               AND transcript_id NOT IN ({r}))",
                     q = set(&rows, "questions"),
                     t = set(&rows, "topics"),
                     e = set(&rows, "epics"),
                     n = set(&rows, "notes"),
+                    r = set(&rows, "transcripts"),
                 ),
                 [c],
                 |r| r.get(0),
@@ -201,6 +205,10 @@ impl Store {
             format!("DELETE FROM kb_links WHERE entry_id IN ({kb})"),
             format!("DELETE FROM kb_pairs WHERE a IN ({kb}) OR b IN ({kb})"),
             format!("DELETE FROM contact_distinct WHERE a IN ({contacts}) OR b IN ({contacts})"),
+            format!(
+                "DELETE FROM transcript_people WHERE transcript_id IN ({})",
+                set(&rows, "transcripts")
+            ),
             format!(
                 "DELETE FROM read_markers WHERE (kind = 'topic' AND record_id IN ({}))
                     OR (kind = 'kb' AND record_id IN ({kb}))",

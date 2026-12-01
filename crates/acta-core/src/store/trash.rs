@@ -14,7 +14,7 @@ use super::Store;
 use crate::error::{Error, Result};
 use crate::model::{
     AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, KbId, NoteId, Page,
-    PageReq, ProjectId, QuestionId, Record, TopicId,
+    PageReq, ProjectId, QuestionId, Record, TopicId, TranscriptId,
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
@@ -51,6 +51,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
             "questions",
             "contacts",
             "attachments",
+            "transcripts",
         ]
         .iter()
         .map(|t| {
@@ -83,6 +84,10 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
                 // An epic's contacts go with it (data.md request 22).
                 ("contacts", format!("epic_id = {id}")),
                 (
+                    "transcripts",
+                    format!("epic_id = {id} OR topic_id IN ({topics})"),
+                ),
+                (
                     "attachments",
                     format!(
                         "epic_id = {id} OR topic_id IN ({topics})
@@ -97,6 +102,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
             ("kb_entries", format!("topic_id = {id}")),
             ("folders", format!("topic_id = {id}")),
             ("questions", format!("topic_id = {id}")),
+            ("transcripts", format!("topic_id = {id}")),
             (
                 "attachments",
                 format!(
@@ -117,6 +123,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
         Record::Question(QuestionId(id)) => vec![("questions", format!("id = {id}"))],
         Record::Contact(ContactId(id)) => vec![("contacts", format!("id = {id}"))],
         Record::Attachment(AttachmentId(id)) => vec![("attachments", format!("id = {id}"))],
+        Record::Transcript(TranscriptId(id)) => vec![("transcripts", format!("id = {id}"))],
     }
 }
 
@@ -132,6 +139,7 @@ pub(super) fn table_of(record: Record) -> (&'static str, i64) {
         Record::Question(id) => ("questions", id.0),
         Record::Contact(id) => ("contacts", id.0),
         Record::Attachment(id) => ("attachments", id.0),
+        Record::Transcript(id) => ("transcripts", id.0),
     }
 }
 
@@ -195,6 +203,10 @@ fn parent_of(
             "SELECT project_id, epic_id, NULL FROM contacts WHERE id = ?1",
             id.0,
         )?,
+        Record::Transcript(id) => one(
+            "SELECT project_id, epic_id, topic_id FROM transcripts WHERE id = ?1",
+            id.0,
+        )?,
     };
     Ok(match (p, e, t) {
         (_, _, Some(t)) => Some(("topics", t, TopicId(t).to_string())),
@@ -207,6 +219,10 @@ fn parent_of(
 impl Store {
     /// Moves a record and everything under it to the trash.
     pub fn delete(&mut self, record: Record, author: Author) -> Result<()> {
+        // ADR 0016, 4: only the user deletes a transcript.
+        if matches!(record, Record::Transcript(_)) && author == Author::Claude {
+            return Err(Error::Invalid("only the user deletes a transcript".into()));
+        }
         let (table, id) = table_of(record);
         let tx = self.write()?;
         let live: Option<i64> = tx
@@ -368,6 +384,12 @@ impl Store {
                    WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
+            UNION ALL
+            SELECT 'transcript', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM transcripts x
+             LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
+             WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
+                   ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
+                   IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             ORDER BY 5 DESC, 1, 2 DESC";
         let mut stmt = self.conn.prepare(sql)?;
         let all: Vec<TrashItem> = stmt
@@ -384,6 +406,7 @@ impl Store {
                     "question" => Record::Question(QuestionId(id)),
                     "contact" => Record::Contact(ContactId(id)),
                     "attachment" => Record::Attachment(AttachmentId(id)),
+                    "transcript" => Record::Transcript(TranscriptId(id)),
                     _ => Record::Folder(FolderId(id)),
                 };
                 let deleted_at: i64 = r.get(4)?;

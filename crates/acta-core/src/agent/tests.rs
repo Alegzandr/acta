@@ -3146,3 +3146,5 @@ fn questions_and_contacts_are_resolved_answered_and_refused_exactly() {
 mod attach_tests;
 #[cfg(test)]
 mod kbq_tests;
+#[cfg(test)]
+mod transcript_tests;

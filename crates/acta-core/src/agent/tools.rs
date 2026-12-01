@@ -180,7 +180,7 @@ impl Agent<'_> {
         }
     }
 
-    fn owner_project(&self, owner: Owner) -> Result<ProjectId, String> {
+    pub(super) fn owner_project(&self, owner: Owner) -> Result<ProjectId, String> {
         let p = match owner {
             Owner::Project(p) => self.store.project(p).map(|p| p.id),
             Owner::Epic(e) => self.store.epic(e).map(|e| e.project),
@@ -218,7 +218,7 @@ impl Agent<'_> {
 
     /// The scope an agent works in: the given owner, else the focus, else
     /// the project.
-    fn scope(&self, given: Option<&str>) -> Result<Owner, String> {
+    pub(super) fn scope(&self, given: Option<&str>) -> Result<Owner, String> {
         match given {
             Some(id) => {
                 let o = parse_owner(id).ok_or("id must be T-n, E-n or P-n")?;
@@ -249,6 +249,31 @@ impl Agent<'_> {
         };
         let body = self.render_brief(target, budget::BRIEF - render::FENCE_COST)?;
         Ok(fenced_reply(None, &body, None, budget::BRIEF))
+    }
+
+    /// `Transcripts to process: R-3, R-4 (transcript tool)`, or empty: the
+    /// owner's own (and an epic's topics') transcripts not processed yet
+    /// (ADR 0016). Ids only, so outside the fence.
+    fn pending_transcripts(&self, o: Owner) -> String {
+        let ids: Vec<String> = self
+            .store
+            .unprocessed_transcript_ids(o)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| t.to_string())
+            .collect();
+        match ids.len() {
+            0 => String::new(),
+            n if n > 4 => format!(
+                "Transcripts to process: {} +{} (transcript tool)",
+                ids[..4].join(", "),
+                n - 4
+            ),
+            _ => format!(
+                "Transcripts to process: {} (transcript tool)",
+                ids.join(", ")
+            ),
+        }
     }
 
     fn focus_mark(&self, o: Owner) -> &'static str {
@@ -439,8 +464,14 @@ impl Agent<'_> {
                     let who = t.state_updated_by.map(render::author_word).unwrap_or("");
                     format!("State ({when}, {who}): {}", render::one_line(&t.state))
                 };
-                let room = out.left().saturating_sub(reserve + qroom + 2 * 60);
+                let pending = self.pending_transcripts(o);
+                let room = out
+                    .left()
+                    .saturating_sub(reserve + qroom + 2 * 60 + render::chars(&pending));
                 out.line(render::defuse(&render::clip(&state, room.max(160))));
+                if !pending.is_empty() {
+                    out.line(&pending);
+                }
                 if let Some(c) = &qcount {
                     out.line(c);
                     for l in &qlines {
@@ -501,6 +532,10 @@ impl Agent<'_> {
                 ));
                 if let Some(line) = self.attention(Scope::Epic(id), due::ATTENTION_EPIC)? {
                     out.line(line);
+                }
+                let pending = self.pending_transcripts(o);
+                if !pending.is_empty() {
+                    out.line(&pending);
                 }
                 if !e.state.trim().is_empty() {
                     out.line(format!(
@@ -3661,7 +3696,7 @@ fn id_list(notes: &[NoteId]) -> String {
         .join(" ")
 }
 
-fn plural(n: i64, one: &str, many: &str) -> String {
+pub(super) fn plural(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 

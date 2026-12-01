@@ -33,7 +33,10 @@
 //! Code session ids are local and never exported, nor is the quality log.
 //! Import checks each blob's hash, links content this database already
 //! holds, and leaves out attachment rows whose content is neither here nor
-//! in the file (named as "not in the export").
+//! in the file (named as "not in the export"). Version 6 adds meeting
+//! transcripts (ADR 0016: details, text, processed mark, outputs by UUID,
+//! participants by contact UUID); a version 5 payload still reads, with
+//! none.
 
 use super::Store;
 use crate::date::Date;
@@ -49,7 +52,7 @@ use serde::{Deserialize, Serialize};
 /// The format name written in every file.
 pub const FORMAT_NAME: &str = "acta";
 /// The payload version this build writes and the newest it reads.
-pub const FORMAT_VERSION: i64 = 5;
+pub const FORMAT_VERSION: i64 = 6;
 /// The oldest payload version this build reads: the first one a backup
 /// held. Older versions only existed as plaintext files.
 pub const OLDEST_FORMAT_VERSION: i64 = 5;
@@ -86,6 +89,40 @@ pub struct ExportFile {
     /// Version 5: duplicate and conflict pairs (ADR 0015).
     #[serde(default)]
     pub kb_pairs: Vec<XKbPair>,
+    /// Version 6: meeting transcripts (ADR 0016).
+    #[serde(default)]
+    pub transcripts: Vec<XTranscript>,
+}
+
+/// Version 6: a meeting transcript (ADR 0016), on a topic or an epic.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct XTranscript {
+    #[serde(flatten)]
+    pub stamp: XStamp,
+    pub project: String,
+    pub epic: Option<String>,
+    pub topic: Option<String>,
+    pub title: String,
+    pub met_on: Option<String>,
+    pub source: String,
+    pub text: String,
+    /// Contact UUIDs, in order.
+    #[serde(default)]
+    pub participants: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processed_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processed_by: Option<Author>,
+    /// What came out of it: `{"kind", "uuid"}` objects, as stored.
+    #[serde(default)]
+    pub outputs: Vec<XTranscriptOutput>,
+    pub created_by: Author,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct XTranscriptOutput {
+    pub kind: String,
+    pub uuid: String,
 }
 
 /// Version 5: a source a knowledge entry names: a record (`target_uuid`),
@@ -486,6 +523,7 @@ pub struct ImportReport {
     /// Contacts widened so every imported reference stays in scope.
     pub lifted: i64,
     pub attachments: ImportCounts,
+    pub transcripts: ImportCounts,
     /// Names of attachments whose content was in neither the file nor
     /// this database (an export without files): left out.
     pub files_not_in_export: Vec<String>,
@@ -505,6 +543,7 @@ impl ImportReport {
             self.questions,
             self.contacts,
             self.attachments,
+            self.transcripts,
         ];
         all.iter()
             .fold(ImportCounts::default(), |a, c| ImportCounts {
@@ -963,7 +1002,9 @@ impl Store {
                         SELECT asked_contact_id FROM questions WHERE project_id = {p}
                         UNION SELECT report_contact_id FROM topics WHERE project_id = {p}
                         UNION SELECT report_contact_id FROM epics WHERE project_id = {p}
-                        UNION SELECT report_contact_id FROM notes WHERE project_id = {p})))"
+                        UNION SELECT report_contact_id FROM notes WHERE project_id = {p}
+                        UNION SELECT tp.contact_id FROM transcript_people tp
+                          JOIN transcripts tr ON tr.id = tp.transcript_id WHERE tr.project_id = {p})))"
                 )
             }
         };
@@ -1030,6 +1071,39 @@ impl Store {
                 })
             },
         )?;
+        let transcripts = collect(
+            conn,
+            &format!(
+                "SELECT {STAMP_SQL}, p.uuid, e.uuid, t.uuid, x.title, x.met_on, x.source, x.text,
+                        x.processed_at, x.processed_by, x.outputs, x.created_by,
+                        (SELECT json_group_array(c.uuid) FROM
+                            (SELECT c.uuid FROM transcript_people tp JOIN contacts c ON c.id = tp.contact_id
+                             WHERE tp.transcript_id = x.id ORDER BY tp.position, c.id) c)
+                 FROM transcripts x JOIN projects p ON p.id = x.project_id
+                 LEFT JOIN epics e ON e.id = x.epic_id LEFT JOIN topics t ON t.id = x.topic_id
+                 WHERE 1 = 1{} ORDER BY x.uuid",
+                only("x.project_id")
+            ),
+            |r| {
+                let outputs: String = r.get(15)?;
+                let people: String = r.get(17)?;
+                Ok(XTranscript {
+                    stamp: xstamp(r, 0)?,
+                    project: r.get(6)?,
+                    epic: r.get(7)?,
+                    topic: r.get(8)?,
+                    title: r.get(9)?,
+                    met_on: r.get(10)?,
+                    source: r.get(11)?,
+                    text: r.get(12)?,
+                    processed_at: r.get(13)?,
+                    processed_by: r.get(14)?,
+                    outputs: serde_json::from_str(&outputs).unwrap_or_default(),
+                    created_by: r.get(16)?,
+                    participants: serde_json::from_str(&people).unwrap_or_default(),
+                })
+            },
+        )?;
         let blobs = export_blobs(conn, project, include_files)?;
         drop(read);
         Ok(ExportFile {
@@ -1050,6 +1124,7 @@ impl Store {
             blobs,
             attachments,
             kb_pairs,
+            transcripts,
         })
     }
 
@@ -1795,6 +1870,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
     }
 
     merge_attachments(tx, f, &mut rep)?;
+    merge_transcripts(tx, f, &mut rep)?;
 
     // Records of this database that still name a contact the file merged
     // away now name the one that holds its uses; and every reference the
@@ -1848,6 +1924,88 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
     Ok(rep)
 }
 
+/// Version 6: transcripts (ADR 0016). Participants are replaced with the
+/// file's when the transcript is written; a contact the file names but
+/// this database lacks refuses the import, as for questions.
+fn merge_transcripts(
+    tx: &rusqlite::Connection,
+    f: &ExportFile,
+    rep: &mut ImportReport,
+) -> Result<()> {
+    for x in &f.transcripts {
+        let s = &x.stamp;
+        let action = decide(tx, "transcripts", s)?;
+        count(&mut rep.transcripts, &action);
+        let project = local_id(tx, "projects", &x.project)?;
+        let epic = opt_id(tx, "epics", &x.epic)?;
+        let topic = opt_id(tx, "topics", &x.topic)?;
+        let (epic, topic) = if topic.is_some() {
+            (None, topic)
+        } else {
+            (epic, None)
+        };
+        if epic.is_none() && topic.is_none() {
+            return Err(Error::Invalid(format!(
+                "{} is a transcript with neither a topic nor an epic",
+                s.uuid
+            )));
+        }
+        let met_on = due(&s.uuid, &x.met_on)?;
+        let lines = x.text.lines().count() as i64;
+        let outputs = serde_json::to_string(&x.outputs)?;
+        let people = x
+            .participants
+            .iter()
+            .map(|u| contact_id(tx, &Some(u.clone())))
+            .collect::<Result<Vec<_>>>()?;
+        let id = match action {
+            Action::Insert => {
+                tx.execute(
+                    "INSERT INTO transcripts (uuid, project_id, epic_id, topic_id, title, met_on, source, text, lines,
+                                              chars, processed_at, processed_by, outputs, created_by,
+                                              created_at, updated_at, updated_by, deleted_at, deleted_by)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, length(?8), ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                             ?17, ?18)",
+                    params![s.uuid, project, epic, topic, x.title, met_on, x.source, x.text, lines,
+                            x.processed_at, x.processed_by, outputs, x.created_by,
+                            s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
+                )?;
+                tx.last_insert_rowid()
+            }
+            Action::Update(l) => {
+                let (d, db) = merged_deleted(&l, s);
+                tx.execute(
+                    "UPDATE transcripts SET project_id = ?2, epic_id = ?3, topic_id = ?4, title = ?5, met_on = ?6,
+                            source = ?7, text = ?8, lines = ?9, chars = length(?8), processed_at = ?10, processed_by = ?11,
+                            outputs = ?12, updated_at = ?13, updated_by = ?14, deleted_at = ?15, deleted_by = ?16,
+                            deleted_batch = CASE WHEN deleted_at IS ?15 THEN deleted_batch ELSE NULL END
+                     WHERE id = ?1",
+                    params![l.id, project, epic, topic, x.title, met_on, x.source, x.text, lines,
+                            x.processed_at, x.processed_by, outputs, s.updated_at, s.updated_by, d, db],
+                )?;
+                l.id
+            }
+            Action::Skip => continue,
+        };
+        tx.execute(
+            "DELETE FROM transcript_people WHERE transcript_id = ?1",
+            [id],
+        )?;
+        let mut seen = Vec::new();
+        for (i, c) in people.into_iter().flatten().enumerate() {
+            if seen.contains(&c) {
+                continue;
+            }
+            seen.push(c);
+            tx.execute(
+                "INSERT INTO transcript_people (transcript_id, contact_id, position) VALUES (?1, ?2, ?3)",
+                params![id, c, i as i64],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Version 5: for the entries the file wrote, the successor, the context
 /// folder and the creating topic (a UUID this database does not have is
 /// dropped); then every entry's sources not known here (by UUID; a folder
@@ -1891,7 +2049,11 @@ fn merge_kb_quality(
                 [&l.uuid],
                 |r| r.get(0),
             )?;
-            if known || l.target_uuid.is_some() == l.target_text.is_some() {
+            // A kind this build does not know cannot pass the table's check.
+            if known
+                || l.kind == KbLinkKind::Unknown
+                || l.target_uuid.is_some() == l.target_text.is_some()
+            {
                 continue;
             }
             let folder = find("folders", &l.folder)?;

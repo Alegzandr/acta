@@ -47,6 +47,7 @@ id_type!(FolderId, "F");
 id_type!(QuestionId, "Q");
 id_type!(ContactId, "C");
 id_type!(AttachmentId, "A");
+id_type!(TranscriptId, "R");
 
 /// Who made a write. Over MCP, and when `CLAUDECODE=1`, it is Claude Code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -177,6 +178,7 @@ pub enum Record {
     Question(QuestionId),
     Contact(ContactId),
     Attachment(AttachmentId),
+    Transcript(TranscriptId),
 }
 
 impl fmt::Display for Record {
@@ -192,6 +194,7 @@ impl fmt::Display for Record {
             Record::Question(id) => id.fmt(f),
             Record::Contact(id) => id.fmt(f),
             Record::Attachment(id) => id.fmt(f),
+            Record::Transcript(id) => id.fmt(f),
         }
     }
 }
@@ -363,6 +366,11 @@ pub enum KbLinkKind {
     Kb,
     Commit,
     File,
+    /// A meeting transcript (ADR 0016).
+    Transcript,
+    /// A kind written by a newer build: kept, never shown as a record.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Fields every record carries (ADR 0003, 0006; requests 9 and 11).
@@ -613,6 +621,50 @@ impl Question {
     }
 }
 
+/// A meeting transcript (ADR 0016): typed content the human added, on a
+/// topic or an epic, read by Claude Code and marked processed with what
+/// came out of it. The text is read with [`crate::store::Store::transcript_text`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transcript {
+    pub id: TranscriptId,
+    pub project: ProjectId,
+    /// A topic or an epic.
+    pub owner: Owner,
+    pub title: String,
+    /// The day of the meeting.
+    pub met_on: Option<Date>,
+    /// The contacts who took part, in the order given.
+    pub participants: Vec<ContactRef>,
+    /// The imported file's name; empty when pasted.
+    pub source: String,
+    /// Lines and characters of the normalised text.
+    pub lines: i64,
+    pub chars: i64,
+    /// When and by whom it was marked processed; `None`: not processed.
+    pub processed_at: Option<i64>,
+    pub processed_by: Option<Author>,
+    /// What came out of it, as the agent named it.
+    pub outputs: Vec<TranscriptOutput>,
+    pub created_by: Author,
+    pub stamp: Stamp,
+}
+
+impl Transcript {
+    pub fn is_processed(&self) -> bool {
+        self.processed_at.is_some()
+    }
+}
+
+/// One record that came out of a transcript: its kind (`topic`, `epic`,
+/// `entry`, `question`, `contact`, `kb`) and UUID as stored, and its local
+/// id when it still exists here (live or in the trash).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptOutput {
+    pub kind: String,
+    pub uuid: String,
+    pub record: Option<Record>,
+}
+
 /// A reference to a contact as a record shows it: the name drawn now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactRef {
@@ -731,7 +783,7 @@ pub struct ContactUse {
     pub place: Place,
     /// The record's title, or a question's text.
     pub title: String,
-    /// `report_to` or `asked`.
+    /// `report_to`, `asked` or `participant` (a transcript's).
     pub field: &'static str,
 }
 
