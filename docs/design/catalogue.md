@@ -144,16 +144,14 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `section.unfold` | Expand {section} | Déplier « {section} » |
 | `section.count.entries` | {n} entry · {n} entries | {n} entrée · {n} entrées |
 | `state.updated` | Updated {when} by {author} | Modifié {when} par {author} |
-| `state.placeholder` | Where does this stand? One or two sentences. | Où en est-on ? Une ou deux phrases. |
-| `description.placeholder` | What is this topic about, and what does done look like? | De quoi s'agit-il, et à quoi verra-t-on que c'est terminé ? |
-| `description.placeholder.epic` | What is this epic about? | De quoi parle cet epic ? |
-| `description.placeholder.project` | What is this project about? | De quoi parle ce projet ? |
+| `state.empty` | Claude Code writes where this stands as it works. | Claude Code indique ici où en est le travail, au fil de l'avancement. |
 | `timeline.all` | All | Tout |
 | `entry.progress` | Progress | Avancement |
 | `entry.decision` | Decision | Décision |
 | `entry.decisions` | Decisions | Décisions |
 | `entry.discussion` | Discussion | Discussion |
 | `composer.hint` | {keys} to save | {keys} pour enregistrer |
+| `capture.answer_chip` | Answer to {id} | Réponse à {id} |
 | `timeline.new` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
 | `timeline.empty` | No entries yet. Claude Code logs progress here as it works. | Aucune entrée pour l'instant. Claude Code consigne ici l'avancement au fil du travail. |
 | `entry.copy_markdown` | Copy as Markdown | Copier en Markdown |
@@ -219,6 +217,11 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `inbox.pick.new_epic` | New epic | Nouvel epic |
 | `inbox.pick.in_epic` | New topic in {path} | Nouveau sujet dans {path} |
 | `inbox.pick.as_entry` | Entry in {path} | Entrée dans {path} |
+| `file.as_question` | Question for {path} | Question pour {path} |
+| `file.as_answer` | Answer to {id} | Réponse à {id} |
+| `inbox.answers` | answers {id} | répond à {id} |
+| `inbox.answered` | Answered {id} | A répondu à {id} |
+| `inbox.asked` | Asked {id} | Question {id} posée |
 | `inbox.empty` | Inbox is empty. Captured notes wait here until they are filed. | La boîte de réception est vide. Les notes saisies attendent ici d'être classées. |
 | `inbox.filed_empty` | No filed notes yet. | Aucune note classée pour l'instant. |
 | `attach.button` | Attach files... | Joindre des fichiers... |
@@ -338,8 +341,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.model.busy` | Stop dictating before deleting the model in use. | Arrêtez la dictée avant de supprimer le modèle utilisé. |
 | `voice.models.where` | Models are kept in {path}. Free on this disk: {free}. | Les modèles sont conservés dans {path}. Libre sur ce disque : {free}. |
 | `voice.models.used` | Downloaded models: {size}. | Modèles téléchargés : {size}. |
-| `kb.new_document` | New document | Nouveau document |
-| `kb.new_memory` | New memory | Nouvelle mémoire |
 | `kb.written.document` | Written by {author} {when} | Écrit par {author} {when} |
 | `kb.written.memory` | Written by {author} {when} | Écrite par {author} {when} |
 | `kb.edited.document` | edited by {author} {when} | modifié par {author} {when} |
@@ -441,7 +442,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `kb.scan_found` | Found {n} possible duplicate. · Found {n} possible duplicates. | {n} doublon possible trouvé. · {n} doublons possibles trouvés. |
 | `kb.scan_show` | Show | Afficher |
 | `kb.scan_none` | No possible duplicates found. | Aucun doublon possible trouvé. |
-| `questions.new` | New question | Nouvelle question |
 | `questions.closed` | {n} closed | {n} close · {n} closes |
 | `questions.more_epic` | {n} more open in the topics of this epic | {n} autre en suspens dans les sujets de cet epic · {n} autres en suspens dans les sujets de cet epic |
 | `questions.more_epic_overdue` | {n} more open in the topics of this epic, {late} overdue | {n} autre en suspens dans les sujets de cet epic, en retard · {n} autres en suspens dans les sujets de cet epic, dont {late} en retard |
@@ -464,13 +464,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `question.dropped_by` | Dropped {date} by {author} | Abandonnée le {date} par {author} |
 | `question.logged` | Logged as a decision | Consignée comme décision |
 | `question.in` | in {level} | dans : {level} (`{level}` is a `level.*` string) |
-| `question.placeholder` | What do you need to know? | Que faut-il savoir ? |
 | `question.field.asked` | Asked | Posée à |
 | `question.field.by` | Answer by | Réponse attendue |
 | `question.mark_answered` | Mark answered | Marquer comme répondue |
-| `question.answer_placeholder` | What was the answer? | Quelle a été la réponse ? |
-| `question.log_decision` | Also log it as a decision | La consigner aussi comme décision |
-| `question.save_answer` | Save answer | Enregistrer la réponse |
 | `question.edit_answer` | Edit answer | Modifier la réponse |
 | `question.set_date` | Set answer date... | Définir la date de réponse... |
 | `question.clear_date` | Clear answer date | Effacer la date de réponse |
@@ -819,7 +815,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.set_status` | Set status: {status} | Définir le statut : {status} |
 | `cmd.due_set` | Set due date... | Définir l'échéance... |
 | `cmd.due_clear` | Clear due date | Effacer l'échéance |
-| `cmd.question_new` | New question | Nouvelle question |
 | `cmd.questions_open` | Go to questions | Aller aux questions |
 | `cmd.report_set` | Set Report to... | Définir « À rapporter à »... |
 | `cmd.report_clear` | Clear Report to | Effacer « À rapporter à » |
@@ -1687,17 +1682,7 @@ New with the user's request of 2026-11-22 (components-app.md 5, Agent browser). 
 
 ### 10.4.16 Keys of "who writes what"
 
-From the user's rule of 2026-11-22 (components-records.md 5, Who writes what; data.md 11, request 26). Pending until implemented.
-
-**Removed** from 10.4 when it lands: `state.placeholder`, `description.placeholder`, `question.placeholder`, `question.answer_placeholder`, `question.log_decision`, `question.save_answer`, `questions.new`, `cmd.question_new`, `kb.new_document`, `kb.new_memory`, and the palette commands for New document and New memory.
-
-| Key | English | French |
-|---|---|---|
-| `state.empty` | Claude Code writes where this stands as it works. | Claude Code indique ici où en est le travail, au fil de l'avancement. |
-| `file.as_question` | Question for {path} | Question pour {path} |
-| `file.as_answer` | Answer to {id} | Réponse à {id} |
-| `capture.answer_chip` | Answer to {id} | Réponse à {id} |
-| `inbox.answers` | answers {id} | répond à {id} |
+From the user's rule of 2026-11-22 (components-records.md 5, Who writes what; data.md 11, request 26). **Moved into 10.4** (branch `gpui-engineer/who-writes-what`): `state.empty` after `state.updated`, `capture.answer_chip` after `composer.hint`, `file.as_question`, `file.as_answer`, `inbox.answers`, `inbox.answered` and `inbox.asked` after `inbox.pick.as_entry` (the last two: the Filed list's line for a note filed on a project's question, which has no topic or epic to link to). Removed from 10.4: `state.placeholder`, `description.placeholder` (with its `.epic` and `.project` forms), `question.placeholder`, `question.answer_placeholder`, `question.log_decision`, `question.save_answer`, `questions.new`, `cmd.question_new`, `kb.new_document`, `kb.new_memory`, and the palette commands for New document and New memory.
 
 ### 10.4.17 Keys of page-bound tools and Claude Code (no project)
 

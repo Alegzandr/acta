@@ -1112,3 +1112,171 @@ fn late_answers_count_as_an_attention_line() {
     assert_eq!(o.answers_late, 1);
     assert_eq!(o.attention_lines(), 1);
 }
+
+#[test]
+fn a_note_answers_a_question_of_its_project_and_is_filed_as_the_answer() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(
+        s,
+        Owner::Epic(f.epic),
+        "Which cipher for backups?",
+        None,
+        None,
+    );
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let foreign = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    let n = s
+        .add_note(f.project, "Alexandre: AES-256-GCM, as for the database", H)
+        .unwrap();
+    assert!(matches!(
+        s.set_note_answers(n, Some(foreign), H),
+        Err(Error::Invalid(_))
+    ));
+    s.set_note_answers(n, Some(q), H).unwrap();
+    assert_eq!(s.note(n).unwrap().answers, Some(q));
+    // Filed by hand: the note's words are the answer, the note goes under
+    // the question's epic and keeps its link.
+    let (answered, entry) = s.note_to_answer(n, None, false, H).unwrap();
+    assert_eq!((answered, entry), (q, None));
+    let question = s.question(q).unwrap();
+    assert_eq!(question.status, QuestionStatus::Answered);
+    assert_eq!(
+        question.answer.as_deref(),
+        Some("Alexandre: AES-256-GCM, as for the database")
+    );
+    let note = s.note(n).unwrap();
+    assert_eq!(note.fate(), NoteFate::Epic(f.epic));
+    assert_eq!(note.answers, Some(q));
+    // A note answering nothing is refused.
+    let plain = s.add_note(f.project, "Plain", H).unwrap();
+    assert!(matches!(
+        s.note_to_answer(plain, None, false, H),
+        Err(Error::Invalid(_))
+    ));
+    // A question purged elsewhere: the note simply answers nothing found.
+    s.set_note_answers(plain, Some(q), H).unwrap();
+    s.conn
+        .execute("UPDATE notes SET answers = 999 WHERE id = ?1", [plain.0])
+        .unwrap();
+    assert!(matches!(
+        s.note_to_answer(plain, None, false, H),
+        Err(Error::NotFound(_))
+    ));
+    assert!(s.note(plain).unwrap().is_open());
+}
+
+#[test]
+fn a_note_becomes_an_open_question_asked_of_its_person() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let marie = s
+        .create_contact("Marie", ContactLevel::Project(f.project), H)
+        .unwrap();
+    let long = format!("Ask legal:\n{}", "can the export leave the EU ".repeat(20));
+    let n = s.add_note(f.project, &long, H).unwrap();
+    s.set_report_to(Record::Note(n), Some(marie), H).unwrap();
+    let q = s.note_to_question(n, Owner::Topic(f.topic), H).unwrap();
+    let question = s.question(q).unwrap();
+    assert_eq!(question.owner, Owner::Topic(f.topic));
+    assert!(question.is_open());
+    assert_eq!(question.text.chars().count(), QUESTION_MAX);
+    assert!(question.text.starts_with("Ask legal: can the export"));
+    assert_eq!(question.asked_to.map(|c| c.id), Some(marie));
+    assert_eq!(s.note(n).unwrap().fate(), NoteFate::Topic(f.topic));
+    // A project's question files the note with no target.
+    let k = s.add_note(f.project, "Budget for 2027?", H).unwrap();
+    let q = s.note_to_question(k, Owner::Project(f.project), H).unwrap();
+    assert_eq!(s.question(q).unwrap().text, "Budget for 2027?");
+    assert!(!s.note(k).unwrap().is_open());
+}
+
+#[test]
+fn a_purged_question_clears_the_notes_that_name_it_and_its_id_cannot_cross_projects() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(s, Owner::Topic(f.topic), "Which cipher?", None, None);
+    let n = s.add_note(f.project, "Alexandre: AES", H).unwrap();
+    s.set_note_answers(n, Some(q), H).unwrap();
+    let m = s.add_note(f.project, "Ask about keys", H).unwrap();
+    let asked = s.note_to_question(m, Owner::Project(f.project), H).unwrap();
+    assert_eq!(s.note(m).unwrap().fate(), NoteFate::Asked(asked));
+    for id in [q, asked] {
+        s.delete(Record::Question(id), H).unwrap();
+        s.trash_purge(&[Record::Question(id)]).unwrap();
+    }
+    assert_eq!(
+        s.note(n).unwrap().answers,
+        None,
+        "the purge clears the link"
+    );
+    assert_eq!(s.note(m).unwrap().filed_question, None);
+    // A question of another project that takes the freed id is not linked.
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let reused = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    assert_eq!(s.note(n).unwrap().answers, None);
+    // The trigger alone (a schema 10 build purging) clears it too.
+    s.conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [n.0, reused.0],
+        )
+        .unwrap();
+    s.conn
+        .execute("DELETE FROM questions WHERE id = ?1", [reused.0])
+        .unwrap();
+    assert_eq!(s.note(n).unwrap().answers, None);
+}
+
+#[test]
+fn a_note_never_answers_a_question_of_another_project() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let foreign = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    let n = s.add_note(f.project, "Alexandre: yes", H).unwrap();
+    // Forged past the store's own check: filing still refuses it.
+    s.conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [n.0, foreign.0],
+        )
+        .unwrap();
+    assert!(matches!(
+        s.note_to_answer(n, None, false, H),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.question(foreign).unwrap().is_open());
+    assert!(s.note(n).unwrap().is_open());
+    assert!(matches!(
+        s.note_to_question(n, Owner::Project(elsewhere), H),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.questions_of(Owner::Project(elsewhere)).unwrap().len() == 1);
+    // Filed as the answer to a project's question: answered, not dismissed.
+    let q = ask(s, Owner::Project(f.project), "Budget?", None, None);
+    s.set_note_answers(n, Some(q), H).unwrap();
+    s.note_to_answer(n, None, false, H).unwrap();
+    assert_eq!(s.note(n).unwrap().fate(), NoteFate::Answered(q));
+}
+
+#[test]
+fn an_import_keeps_a_notes_question_links() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(s, Owner::Topic(f.topic), "Which cipher?", None, None);
+    let n = s.add_note(f.project, "Alexandre: AES", H).unwrap();
+    s.set_note_answers(n, Some(q), H).unwrap();
+    let file = s.export(None).unwrap();
+    let mut other = open();
+    other.store.import(&file, false).unwrap();
+    let p = other.store.projects().unwrap()[0].id;
+    let note = other.store.inbox(p, PageReq::first(10)).unwrap();
+    let note = note
+        .items
+        .iter()
+        .find(|x| x.text == "Alexandre: AES")
+        .unwrap();
+    let linked = other.store.question(note.answers.unwrap()).unwrap();
+    assert_eq!(linked.text, "Which cipher?");
+}

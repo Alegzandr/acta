@@ -4,8 +4,8 @@ use super::records::{TopicPatch, apply_topic_patch};
 use super::{STAMP_COLS, Store, new_uuid, required, stamp};
 use crate::error::{Error, Result};
 use crate::model::{
-    AttachOwner, Author, Entry, EntryId, EntryKind, EpicId, EventKind, Note, NoteId, Page, PageReq,
-    ProjectId, Record, Status, SystemEvent, TopicId,
+    AttachOwner, Author, Entry, EntryId, EntryKind, EpicId, EventKind, Note, NoteId, Owner, Page,
+    PageReq, ProjectId, QuestionId, Record, Status, SystemEvent, TopicId,
 };
 use crate::time::now_ms;
 use rusqlite::{OptionalExtension, params};
@@ -55,7 +55,8 @@ fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
 pub(super) const NOTE_COLS: &str =
     "id, project_id, text, author, filed_topic_id, filed_at, filed_epic_id, filed_by, report_contact_id,
     (SELECT c.name FROM contacts c WHERE c.id = report_contact_id),
-    (SELECT c.deleted_at IS NOT NULL FROM contacts c WHERE c.id = report_contact_id)";
+    (SELECT c.deleted_at IS NOT NULL FROM contacts c WHERE c.id = report_contact_id), answers,
+    filed_question_id";
 
 pub(super) fn note_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
     Ok(Note {
@@ -68,7 +69,9 @@ pub(super) fn note_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
         filed_epic: r.get::<_, Option<i64>>(6)?.map(EpicId),
         filed_by: r.get(7)?,
         report_to: super::people::contact_ref(r, 8)?,
-        stamp: stamp(r, 11)?,
+        answers: r.get::<_, Option<i64>>(11)?.map(QuestionId),
+        filed_question: r.get::<_, Option<i64>>(12)?.map(QuestionId),
+        stamp: stamp(r, 13)?,
     })
 }
 
@@ -382,7 +385,8 @@ impl Store {
         read_note(&tx, id)?;
         tx.execute(
             "UPDATE notes SET filed_topic_id = NULL, filed_epic_id = NULL, filed_at = NULL,
-                    filed_by = NULL, updated_at = ?2, updated_by = ?3 WHERE id = ?1",
+                    filed_by = NULL, filed_question_id = NULL, updated_at = ?2, updated_by = ?3
+             WHERE id = ?1",
             params![id.0, now_ms(), author],
         )?;
         super::attachments::return_to_note(&tx, id, author)?;
@@ -495,6 +499,154 @@ impl Store {
         Ok(())
     }
 
+    /// Sets the question a note answers (request 26), or clears it. The
+    /// question must be a live question of the note's project.
+    pub fn set_note_answers(
+        &mut self,
+        id: NoteId,
+        question: Option<QuestionId>,
+        author: Author,
+    ) -> Result<()> {
+        let tx = self.write()?;
+        let note = read_note(&tx, id)?;
+        if let Some(q) = question {
+            let q = super::questions::read_question(&tx, q)?;
+            if q.project != note.project {
+                return Err(Error::Invalid(format!(
+                    "{} belongs to another project than {id}",
+                    q.id
+                )));
+            }
+        }
+        tx.execute(
+            "UPDATE notes SET answers = ?2, updated_at = ?3, updated_by = ?4 WHERE id = ?1",
+            params![id.0, question.map(|q| q.0), now_ms(), author],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Files an open note that answers a question as that answer, in one
+    /// transaction (request 26): the question is answered with `answer`
+    /// (the note's own text when `None`), with its Decision entry when
+    /// `log_decision`, and the note is filed under the question's topic
+    /// or epic (a project's question files it with no target). The note
+    /// keeps its files and its `answers`. Undone by [`Store::unfile_note`]
+    /// and putting the question back.
+    pub fn note_to_answer(
+        &mut self,
+        note: NoteId,
+        answer: Option<&str>,
+        log_decision: bool,
+        author: Author,
+    ) -> Result<(QuestionId, Option<Entry>)> {
+        self.atomically(|store| {
+            let n = read_note(&store.conn, note)?;
+            let Some(q) = n.answers else {
+                return Err(Error::Invalid(format!("{note} answers no question")));
+            };
+            let question = super::questions::read_question(&store.conn, q)?;
+            if question.project != n.project {
+                return Err(Error::Invalid(format!(
+                    "{q} belongs to another project than {note}"
+                )));
+            }
+            let entry = store.answer(q, Some(answer.unwrap_or(&n.text)), log_decision, author)?;
+            let (topic, epic) = match question.owner {
+                Owner::Topic(t) => (Some(t.0), None),
+                Owner::Epic(e) => (None, Some(e.0)),
+                Owner::Project(_) => (None, None),
+            };
+            let tx = store.write()?;
+            set_fate(
+                &tx,
+                &[note],
+                n.project,
+                &question.owner.to_string(),
+                topic,
+                epic,
+                author,
+            )?;
+            tx.execute(
+                "UPDATE notes SET filed_question_id = ?2 WHERE id = ?1",
+                params![note.0, q.0],
+            )?;
+            tx.commit()?;
+            Ok((q, entry))
+        })
+    }
+
+    /// Files an open note as an open question of `owner`, in one
+    /// transaction (components-records.md 5, Question for): the question's
+    /// text is the note's first 300 characters on one line, asked of the
+    /// note's Report to contact when that contact can be asked there. The
+    /// note is filed under the topic or epic (a project files it with no
+    /// target). Undone by [`Store::unfile_note`] and the question's
+    /// deletion.
+    pub fn note_to_question(
+        &mut self,
+        note: NoteId,
+        owner: Owner,
+        author: Author,
+    ) -> Result<QuestionId> {
+        self.atomically(|store| {
+            let n = read_note(&store.conn, note)?;
+            let text: String = n
+                .text
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(super::QUESTION_MAX)
+                .collect();
+            let ask = |asked_to| super::NewQuestion {
+                owner,
+                text: text.clone(),
+                asked_to,
+                expected_on: None,
+            };
+            let asked = n.report_to.as_ref().map(|c| c.id);
+            // A contact the record cannot see: the question is asked of
+            // no one rather than refused (the savepoint undoes the try).
+            let id = match asked {
+                Some(c) => match store.ask(ask(Some(c)), author) {
+                    Ok(id) => id,
+                    Err(Error::NotFound(_) | Error::OutOfScope { .. }) => {
+                        store.ask(ask(None), author)?
+                    }
+                    Err(e) => return Err(e),
+                },
+                None => store.ask(ask(None), author)?,
+            };
+            if super::questions::read_question(&store.conn, id)?.project != n.project {
+                return Err(Error::Invalid(format!(
+                    "{owner} belongs to another project than {note}"
+                )));
+            }
+            let (topic, epic) = match owner {
+                Owner::Topic(t) => (Some(t.0), None),
+                Owner::Epic(e) => (None, Some(e.0)),
+                Owner::Project(_) => (None, None),
+            };
+            let tx = store.write()?;
+            set_fate(
+                &tx,
+                &[note],
+                n.project,
+                &owner.to_string(),
+                topic,
+                epic,
+                author,
+            )?;
+            tx.execute(
+                "UPDATE notes SET filed_question_id = ?2 WHERE id = ?1",
+                params![note.0, id.0],
+            )?;
+            tx.commit()?;
+            Ok(id)
+        })
+    }
+
     /// Sets a note's fate exactly as it was (the undo of putting it back in
     /// the inbox): target, time and who filed it.
     pub fn restore_note_fate(&mut self, id: NoteId, before: &Note, author: Author) -> Result<()> {
@@ -502,7 +654,9 @@ impl Store {
         read_note(&tx, id)?;
         tx.execute(
             "UPDATE notes SET filed_topic_id = ?2, filed_epic_id = ?3, filed_at = ?4, filed_by = ?5,
-                    updated_at = ?6, updated_by = ?7 WHERE id = ?1",
+                    updated_at = ?6, updated_by = ?7,
+                    filed_question_id = (SELECT id FROM questions WHERE id = ?8 AND deleted_at IS NULL)
+             WHERE id = ?1",
             params![
                 id.0,
                 before.filed_topic.map(|t| t.0),
@@ -510,7 +664,8 @@ impl Store {
                 before.filed_at,
                 before.filed_by,
                 now_ms(),
-                author
+                author,
+                before.filed_question.map(|q| q.0)
             ],
         )?;
         // The files follow the filing again: to the entry the note was
@@ -568,7 +723,8 @@ fn set_fate(
     for id in notes {
         tx.execute(
             "UPDATE notes SET filed_topic_id = ?2, filed_epic_id = ?3, filed_at = ?4, filed_by = ?5,
-                    filed_entry_id = NULL, updated_at = ?4, updated_by = ?5 WHERE id = ?1",
+                    filed_entry_id = NULL, filed_question_id = NULL, updated_at = ?4, updated_by = ?5
+             WHERE id = ?1",
             params![id.0, topic, epic, now, author],
         )?;
     }

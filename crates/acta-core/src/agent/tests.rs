@@ -3148,3 +3148,153 @@ mod attach_tests;
 mod kbq_tests;
 #[cfg(test)]
 mod transcript_tests;
+
+#[test]
+fn a_note_that_answers_is_listed_with_its_question_and_answered_by_triage() {
+    let mut ts = test_support::open();
+    let h = Author::Human;
+    let s = &mut ts.store;
+    let p = s.create_project("Acta", "", h).unwrap();
+    let t = s
+        .create_topic(
+            NewTopic {
+                project: p,
+                epic: None,
+                title: "Export format".into(),
+                description: String::new(),
+                status: Status::Active,
+            },
+            h,
+        )
+        .unwrap();
+    let q = s
+        .ask(
+            crate::store::NewQuestion {
+                owner: Owner::Topic(t),
+                text: "Can the export leave the EU?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            Author::Claude,
+        )
+        .unwrap();
+    // Mark answered, then the note quick capture saved.
+    s.answer(q, None, false, h).unwrap();
+    let n = s
+        .add_note(p, "Alexandre: legal says yes, within the EEA only", h)
+        .unwrap();
+    s.set_note_answers(n, Some(q), h).unwrap();
+    let plain = s.add_note(p, "Unrelated", h).unwrap();
+    let mut sess = Session::unbound(Author::Claude);
+    sess.project = Some(p);
+    let mut a = agent(s, &mut sess);
+    let list = ok(
+        a.find(FindArgs {
+            kind: Some("note".into()),
+            ..Default::default()
+        }),
+        budget::FIND,
+    );
+    assert!(
+        list.contains(&format!(
+            "{n} note  Alexandre: legal says yes, within the EEA only · answers {q}"
+        )),
+        "{list}"
+    );
+    // Only answer and log_decision go with a note's answer.
+    let r = a.update(UpdateArgs {
+        id: n.to_string(),
+        answer: Some("Yes".into()),
+        status: Some("dismissed".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        r.unwrap_err(),
+        "with answer, a note takes only log_decision"
+    );
+    let r = a.update(UpdateArgs {
+        id: plain.to_string(),
+        answer: Some("Yes".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        r.unwrap_err(),
+        format!("{plain} answers no question; file it with create(from_notes)")
+    );
+    let ack = ok(
+        a.update(UpdateArgs {
+            id: n.to_string(),
+            answer: Some("Yes, within the EEA only.".into()),
+            log_decision: Some(true),
+            ..Default::default()
+        }),
+        budget::ACK,
+    );
+    assert_eq!(
+        ack,
+        format!("ok {q} answered from {n} · logged {t}#1 decision · {n} filed in {t}")
+    );
+    let question = a.store.question(q).unwrap();
+    assert_eq!(
+        question.answer.as_deref(),
+        Some("Yes, within the EEA only.")
+    );
+    assert!(question.decision_entry.is_some());
+    let note = a.store.note(n).unwrap();
+    assert_eq!(note.fate(), crate::model::NoteFate::Topic(t));
+    assert_eq!(note.answers, Some(q), "kept when filed");
+    // Filed: a second answer from it is refused.
+    let r = a.update(UpdateArgs {
+        id: n.to_string(),
+        answer: Some("No".into()),
+        ..Default::default()
+    });
+    assert_eq!(r.unwrap_err(), format!("{n} is no longer in the inbox"));
+    // A second note on the same question: the ack says the answer was
+    // replaced.
+    let again = a.store.add_note(p, "Marie: v2 only after all", h).unwrap();
+    a.store.set_note_answers(again, Some(q), h).unwrap();
+    let ack = ok(
+        a.update(UpdateArgs {
+            id: again.to_string(),
+            answer: Some("No: v2 only.".into()),
+            ..Default::default()
+        }),
+        budget::ACK,
+    );
+    assert_eq!(
+        ack,
+        format!("ok {q} replaced the answer from {again} · {again} filed in {t}")
+    );
+    // A link forged to another project's question is refused.
+    let elsewhere = a.store.create_project("Other", "", h).unwrap();
+    let foreign = a
+        .store
+        .ask(
+            crate::store::NewQuestion {
+                owner: Owner::Project(elsewhere),
+                text: "Elsewhere?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            Author::Claude,
+        )
+        .unwrap();
+    let forged = a.store.add_note(p, "Yes", h).unwrap();
+    a.store
+        .conn
+        .execute(
+            "UPDATE notes SET answers = ?2 WHERE id = ?1",
+            [forged.0, foreign.0],
+        )
+        .unwrap();
+    let r = a.update(UpdateArgs {
+        id: forged.to_string(),
+        answer: Some("Yes".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        r.unwrap_err(),
+        format!("{foreign} belongs to another project than {forged}")
+    );
+}

@@ -7,7 +7,7 @@ use acta_core::model::{
     Author, ChangeKind, KbEntry, KbId, KbKind, KbSummary, Level, Owner, PageReq, ProjectId, Record,
 };
 use acta_core::store::{
-    KbEdit, KbFilter, KbRevisionSummary, KbStates, KbUpdate, NewKb, SearchKind, SearchQuery,
+    KbEdit, KbFilter, KbRevisionSummary, KbStates, KbUpdate, SearchKind, SearchQuery,
 };
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -1360,17 +1360,9 @@ enum Mode {
     History,
 }
 
-/// A document or memory not saved yet: the editor creates it on save.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Draft {
-    pub owner: Owner,
-    pub kind: KbKind,
-}
-
 pub struct DocPage {
     ws: Entity<Workspace>,
     pub id: Option<KbId>,
-    draft: Option<Draft>,
     entry: Option<KbEntry>,
     mode: Mode,
     title: Option<Entity<InputState>>,
@@ -1439,47 +1431,22 @@ impl DocPage {
         self.mode == Mode::Edit
     }
 
-    /// The kind of a document or memory not saved yet.
-    pub fn draft_kind(&self) -> Option<KbKind> {
-        self.draft.filter(|_| self.id.is_none()).map(|d| d.kind)
-    }
-
     /// The entry's owner and title, once loaded (the breadcrumb, and the
-    /// tree row it selects). A draft has its owner and no title yet.
+    /// tree row it selects).
     pub fn located(&self) -> Option<(Owner, Option<String>)> {
-        match (&self.entry, &self.draft) {
-            (Some(entry), _) => Some((entry.owner, Some(entry.title.clone()))),
-            (None, Some(draft)) => Some((draft.owner, None)),
-            _ => None,
-        }
+        self.entry
+            .as_ref()
+            .map(|entry| (entry.owner, Some(entry.title.clone())))
     }
 
     pub fn open(ws: Entity<Workspace>, id: KbId, cx: &mut Context<Self>) -> Self {
-        let mut page = Self::blank(ws, Some(id), None, cx);
+        let mut page = Self::blank(ws, Some(id), cx);
         page.reload(cx);
         page
     }
 
-    /// "New document" / "New memory": the editor, empty, for `draft.owner`.
-    pub fn create(
-        ws: Entity<Workspace>,
-        draft: Draft,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let mut page = Self::blank(ws, None, Some(draft), cx);
-        page.start_edit(window, cx);
-        page
-    }
-
-    fn blank(
-        ws: Entity<Workspace>,
-        id: Option<KbId>,
-        draft: Option<Draft>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn blank(ws: Entity<Workspace>, id: Option<KbId>, cx: &mut Context<Self>) -> Self {
         let scroll = gpui_kit::ScrollHandle::new();
-        let project = draft.and_then(|d| crate::workspace::project_of(&ws, d.owner, cx));
         let sub = cx.observe(&ws, |page, ws, cx| {
             let revision = ws.read(cx).revision;
             if revision != page.seen_revision {
@@ -1493,7 +1460,6 @@ impl DocPage {
         Self {
             ws,
             id,
-            draft,
             entry: None,
             mode: Mode::Read,
             title: None,
@@ -1502,7 +1468,7 @@ impl DocPage {
             history: Vec::new(),
             selected: None,
             show_changes: false,
-            project,
+            project: None,
             saving: false,
             conflict: None,
             doc_menu: false,
@@ -1777,20 +1743,19 @@ impl DocPage {
         });
     }
 
+    /// The editor on the loaded entry (components-records.md 5, Who writes
+    /// what: only existing text is edited; no blank document or memory).
     pub fn start_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locale = settings::locale(cx);
-        let (title, summary, body) = match &self.entry {
-            Some(e) => (e.title.clone(), e.summary.clone(), e.body.clone()),
-            None => Default::default(),
-        };
-        let kind = self
-            .entry
-            .as_ref()
-            .map(|e| e.kind)
-            .or(self.draft.map(|d| d.kind));
-        let summary_placeholder = match kind {
-            Some(KbKind::Memory) => Key::KbSummaryMemory,
-            _ => Key::KbSummaryDocument,
+        let Some(entry) = &self.entry else { return };
+        let (title, summary, body) = (
+            entry.title.clone(),
+            entry.summary.clone(),
+            entry.body.clone(),
+        );
+        let summary_placeholder = match entry.kind {
+            KbKind::Memory => Key::KbSummaryMemory,
+            KbKind::Document => Key::KbSummaryDocument,
         };
         let title_state = cx.new(|cx| InputState::new(window, cx).default_value(title));
         let summary_state = cx.new(|cx| {
@@ -1803,6 +1768,7 @@ impl DocPage {
                 .auto_grow(12, 400)
                 .default_value(body)
         });
+        crate::editors::track(&body_state, crate::editors::Class::Correction);
         crate::voice::attach(&body_state, window, cx);
         // Editing an entry starts in its body; a new one needs a title first.
         if self.entry.is_some() {
@@ -1863,12 +1829,6 @@ impl DocPage {
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode == Mode::Edit {
             self.discard_doc_draft(cx);
-        }
-        if self.mode == Mode::Edit && self.id.is_none() {
-            // A draft never saved: back to where it was started from.
-            if let Some(draft) = self.draft {
-                cx.emit(PageEvent::Open(owner_route(draft.owner)));
-            }
         }
         self.mode = Mode::Read;
         self.title = None;
@@ -1942,39 +1902,6 @@ impl DocPage {
                         }
                         Err(WriteError::Stale) => page.load_conflict(window, cx),
                         Err(WriteError::Failed | WriteError::OutOfScope) => {}
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        } else if let Some(draft) = self.draft {
-            let task = self.ws.update(cx, |ws, cx| {
-                ws.write_undoable(cx, project, None, move |store| {
-                    let id = store.kb_create(
-                        NewKb {
-                            owner: draft.owner,
-                            kind: draft.kind,
-                            title,
-                            summary,
-                            body,
-                            from_file: false,
-                        },
-                        Author::Human,
-                    )?;
-                    store.kb_recheck(id, Author::Human)?;
-                    Ok((Undo::Delete(Record::Kb(id)), id))
-                })
-            });
-            cx.spawn_in(window, async move |page, cx| {
-                let result = task.await;
-                let _ = page.update_in(cx, |page, window, cx| {
-                    page.saving = false;
-                    if let Ok(id) = result {
-                        page.id = Some(id);
-                        page.draft = None;
-                        page.close_editor(cx);
-                        window.focus(&page.focus, cx);
-                        cx.emit(PageEvent::Saved(Route::Kb(id)));
                     }
                     cx.notify();
                 });

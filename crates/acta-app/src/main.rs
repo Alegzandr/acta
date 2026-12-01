@@ -34,6 +34,7 @@ mod diff;
 mod drafts;
 mod due;
 mod due_picker;
+mod editors;
 mod file_viewer;
 mod files_view;
 mod first_run;

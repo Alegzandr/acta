@@ -13,7 +13,7 @@
 //! `project_id` is always set so roll-up queries need no join.
 
 /// Step `i` takes `user_version` from `i` to `i + 1`.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 /// The version this build writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -839,5 +839,27 @@ CREATE TRIGGER attachments_fts_blob AFTER UPDATE OF blob_id ON attachments BEGIN
           AND (b.media_type LIKE 'text/%' OR b.media_type IN
                ('application/json', 'application/xml', 'application/toml', 'application/x-yaml'))
     ), '') WHERE rowid = new.id;
+END;
+"#;
+
+/// Notes that answer a question (data.md 11, request 26): "Mark answered"
+/// opens quick capture with the question, and the note keeps it when filed.
+///
+/// - `notes.answers`: the question the note answers, always of the note's
+///   project (the store checks it).
+/// - `notes.filed_question_id`: the question the note was filed into, as
+///   its answer or as a new question ("Question for ..."), so a note filed
+///   on a project's question reads "Answered Q-12" or "Asked Q-12" rather
+///   than dismissed.
+///
+/// No foreign keys, so a schema 10 build that purges a question still can;
+/// a deleted question clears both links (the trigger, and the purge), so a
+/// reused id never links a note to another question.
+const V11: &str = r#"
+ALTER TABLE notes ADD COLUMN answers INTEGER;
+ALTER TABLE notes ADD COLUMN filed_question_id INTEGER;
+CREATE TRIGGER notes_question_gone AFTER DELETE ON questions BEGIN
+    UPDATE notes SET answers = NULL WHERE answers = old.id;
+    UPDATE notes SET filed_question_id = NULL WHERE filed_question_id = old.id;
 END;
 "#;

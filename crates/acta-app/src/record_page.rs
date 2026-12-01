@@ -59,11 +59,9 @@ type KbRowId = (KbId, i64, Owner, KbKind, acta_core::model::KbState);
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Open(Route),
-    /// A draft was saved as `route`: the history steps to it (the draft
-    /// itself took no step, so Back returns to where it was started).
-    Saved(Route),
-    /// Start a document or memory owned by this page's record.
-    NewKb(crate::kb_page::Draft),
+    /// "Mark answered" (components-records.md 5, Who writes what): quick
+    /// capture opens with the chip "Answer to Q-12".
+    Answered(acta_core::model::QuestionId, acta_core::model::ProjectId),
     /// The page learned which project it belongs to (a document opened by
     /// id): the active project follows it.
     Located(acta_core::model::ProjectId),
@@ -143,12 +141,9 @@ pub struct RecordPage {
     /// view once it is laid out (it may open near the bottom).
     scroll: gpui_kit::ScrollHandle,
     reveal_editor: std::rc::Rc<std::cell::Cell<bool>>,
-    /// The knowledge section's New menu, with its highlighted row.
-    kb_new_menu: Option<usize>,
-    /// Where the status, entry and knowledge menus hang.
+    /// Where the status and entry menus hang.
     status_anchor: AnchorBounds,
     entry_anchor: AnchorBounds,
-    kb_new_anchor: AnchorBounds,
     /// The working folders (components-folders.md 5).
     folder_ui: folders::FolderUi,
     table_filter: table::Filter,
@@ -275,7 +270,6 @@ impl RecordPage {
     pub fn menu_open(&self) -> bool {
         self.status_menu.is_some()
             || self.entry_menu.is_some()
-            || self.kb_new_menu.is_some()
             || self.due_picker.is_some()
             || self.table_due.is_some()
             || self.questions_menu_open()
@@ -311,10 +305,8 @@ impl RecordPage {
             entry_edit: None,
             scroll: gpui_kit::ScrollHandle::new(),
             reveal_editor: Default::default(),
-            kb_new_menu: None,
             status_anchor: AnchorBounds::default(),
             entry_anchor: AnchorBounds::default(),
-            kb_new_anchor: AnchorBounds::default(),
             folder_ui: folders::FolderUi::default(),
             table_filter: table::Filter::Open,
             table_sort: None,
@@ -661,6 +653,11 @@ impl RecordPage {
             .filter(|s| match s {
                 fold::Section::Overview => data.overview.is_some() && has_topics,
                 fold::Section::Topics => has_topics,
+                // Drawn only with text, like an unset property (Who writes
+                // what); an editor correcting it keeps it while open.
+                fold::Section::Description => {
+                    self.description_edit.is_some() || editable(&data.description)
+                }
                 _ => true,
             })
             .map(|s| (s, self.folded(s, cx)))
@@ -996,25 +993,21 @@ impl RecordPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(data) = &self.data else { return };
-        let locale = settings::locale(cx);
-        let (value, placeholder) = if description {
-            (data.description.clone(), Key::DescriptionPlaceholder)
-        } else {
-            (
-                data.topic
-                    .as_ref()
-                    .map(|t| t.state.clone())
-                    .unwrap_or_default(),
-                Key::StatePlaceholder,
-            )
-        };
+        if self.data.is_none() {
+            return;
+        }
+        // Correction only (components-records.md 5, Who writes what): an
+        // empty state or description has no editor; Claude Code writes it.
+        let value = self.stored_text(description);
+        if !editable(&value) {
+            return;
+        }
         let state = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 16)
-                .placeholder(text(locale, placeholder))
                 .default_value(draft.unwrap_or(value))
         });
+        crate::editors::track(&state, crate::editors::Class::Correction);
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -1274,12 +1267,52 @@ impl RecordPage {
                         resume::DraftField::Question => page.q.composer.is_none(),
                         _ => false,
                     };
-                    if keep {
+                    // A draft of an editor that no longer exists (a blank
+                    // state or description, a new question, before Who
+                    // writes what) goes.
+                    let orphan = match field {
+                        resume::DraftField::Description => !editable(&page.stored_text(true)),
+                        resume::DraftField::State => !editable(&page.stored_text(false)),
+                        resume::DraftField::Question => {
+                            resume::decode_item(&value).is_none_or(|(id, _)| id <= 0)
+                        }
+                        _ => false,
+                    };
+                    if orphan {
+                        page.draft_to_note(field, &value, cx);
+                    } else if keep {
                         page.pending_drafts.push((field, value));
                     }
                 }
                 cx.notify();
             });
+        })
+        .detach();
+    }
+
+    /// A kept draft of an editor that no longer exists (written before Who
+    /// writes what) becomes an inbox note with its text, as the human's,
+    /// then goes: nothing typed is lost. A draft with no text just goes.
+    pub(super) fn draft_to_note(
+        &mut self,
+        field: resume::DraftField,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let text = orphan_text(field, value);
+        let (Some(text), Some(project)) = (text, self.project_id()) else {
+            self.discard_field(field, cx);
+            return;
+        };
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_picked(cx, move |store| {
+                store.add_note(project, &text, Author::Human)
+            })
+        });
+        cx.spawn(async move |page, cx| {
+            if task.await.is_ok() {
+                let _ = page.update(cx, |page, cx| page.discard_field(field, cx));
+            }
         })
         .detach();
     }
@@ -1420,12 +1453,48 @@ impl RecordPage {
             | self.description_edit.take().is_some()
             | self.status_menu.take().is_some()
             | self.entry_menu.take().is_some()
-            | self.entry_edit.take().is_some()
-            | self.kb_new_menu.take().is_some();
+            | self.entry_edit.take().is_some();
         if had {
             window.focus(&self.focus, cx);
         }
         cx.notify();
+    }
+
+    /// Debug builds, the `focus-walk` hook: the blocks `Up` / `Down` step
+    /// through, in order.
+    #[cfg(debug_assertions)]
+    pub fn dev_blocks(&self) -> Vec<record::Block> {
+        self.block_order.clone()
+    }
+
+    /// Debug builds, the `focus-walk` hook: give `block` the keyboard, and
+    /// say whether it has it.
+    #[cfg(debug_assertions)]
+    pub fn dev_focus_block(
+        &mut self,
+        block: record::Block,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.focus_block(block, window, cx);
+        self.focused_block(window) == Some(block)
+    }
+
+    /// Debug builds, the `focus-walk` hook: whether `block` has the
+    /// keyboard.
+    #[cfg(debug_assertions)]
+    pub fn dev_has_focus(&self, block: record::Block, window: &Window) -> bool {
+        self.focused_block(window) == Some(block)
+    }
+
+    /// Debug builds, the `focus-walk` hook: whether the current state has
+    /// no text, and whether its editor is open.
+    #[cfg(debug_assertions)]
+    pub fn dev_state(&self) -> (bool, bool) {
+        (
+            !editable(&self.stored_text(false)),
+            self.state_edit.is_some(),
+        )
     }
 
     /// Debug builds: the description editor, or the editor of the newest
@@ -1532,6 +1601,7 @@ impl RecordPage {
                 .auto_grow(3, 16)
                 .default_value(draft.unwrap_or_else(|| entry.text.clone()))
         });
+        crate::editors::track(&state, crate::editors::Class::Correction);
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -1612,15 +1682,6 @@ impl RecordPage {
         let project = self.project_id();
         self.ws
             .update(cx, |ws, cx| ws.restore(record, project, None, cx).detach());
-    }
-
-    /// New document or memory owned by this page's record: the editor
-    /// opens empty and the entry exists once saved.
-    pub fn new_kb(&mut self, kind: KbKind, cx: &mut Context<Self>) {
-        cx.emit(PageEvent::NewKb(crate::kb_page::Draft {
-            owner: self.owner,
-            kind,
-        }));
     }
 
     // ---- keys ----
@@ -2262,11 +2323,12 @@ impl RecordPage {
             editor_box(editor, locale, t, cx)
         } else {
             let state = topic.map(|t| t.state.clone()).unwrap_or_default();
-            if state.trim().is_empty() {
-                type_scale::UI
+            if !editable(&state) {
+                // Not an editor (Who writes what): Claude Code writes it.
+                type_scale::READING
                     .el()
                     .text_color(t.text_tertiary)
-                    .child(text(locale, Key::StatePlaceholder))
+                    .child(text(locale, Key::StateEmpty))
                     .into_any_element()
             } else {
                 markdown_view::short("state-body", state, t).into_any_element()
@@ -2283,11 +2345,14 @@ impl RecordPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_subtle)
-            .when(self.state_edit.is_none(), |this| {
-                this.cursor_text().on_click(
-                    cx.listener(|page, _, window, cx| page.open_editor(false, window, cx)),
-                )
-            })
+            .when(
+                self.state_edit.is_none() && editable(&self.stored_text(false)),
+                |this| {
+                    this.cursor_text().on_click(
+                        cx.listener(|page, _, window, cx| page.open_editor(false, window, cx)),
+                    )
+                },
+            )
             .child(
                 div()
                     .flex()
@@ -2312,7 +2377,11 @@ impl RecordPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Option<AnyElement> {
+        // Absent when empty, like an unset property (Who writes what).
+        if self.description_edit.is_none() && !editable(&data.description) {
+            return None;
+        }
         let files_owner = match self.owner {
             Owner::Topic(id) => Some(AttachOwner::Topic(id)),
             Owner::Epic(id) => Some(AttachOwner::Epic(id)),
@@ -2333,17 +2402,6 @@ impl RecordPage {
         let tray = self.description_tray.clone();
         let body: AnyElement = if let Some(editor) = &self.description_edit {
             editor_box_with(editor, tray.as_ref(), locale, t, cx)
-        } else if data.description.trim().is_empty() {
-            let placeholder = match self.owner {
-                Owner::Topic(_) => Key::DescriptionPlaceholder,
-                Owner::Epic(_) => Key::DescriptionPlaceholderEpic,
-                Owner::Project(_) => Key::DescriptionPlaceholderProject,
-            };
-            type_scale::UI
-                .el()
-                .text_color(t.text_tertiary)
-                .child(text(locale, placeholder))
-                .into_any_element()
         } else {
             markdown_view::short("description-body", data.description.clone(), t).into_any_element()
         };
@@ -2364,7 +2422,7 @@ impl RecordPage {
         // Folded: its header alone; a draft in its editor is kept and
         // comes back on unfold (6.4).
         if self.folded(fold::Section::Description, cx) {
-            return section.into_any_element();
+            return Some(section.into_any_element());
         }
         let el = div()
             .id("description")
@@ -2378,11 +2436,13 @@ impl RecordPage {
             .child(body)
             .children(strip.map(|s| div().mt(px(4.)).child(s)));
         if self.description_edit.is_some() {
-            return section.child(el).into_any_element();
+            return Some(section.child(el).into_any_element());
         }
-        section
-            .child(self.block_el(record::Block::Description, el, t))
-            .into_any_element()
+        Some(
+            section
+                .child(self.block_el(record::Block::Description, el, t))
+                .into_any_element(),
+        )
     }
 
     /// Git's flags of the section's entries, read off the UI thread.
@@ -2697,32 +2757,9 @@ impl RecordPage {
                 .items_center()
                 .gap(px(8.))
                 .h(px(28.))
-                .child(toggle)
-                .child(div().flex_1())
-                .child(
-                    div()
-                        .relative()
-                        .child(
-                            ui::ghost_icon_button("kb-new", Icon::Plus, 24., false, false, true, t)
-                                .when(self.kb_new_menu.is_none(), |this| {
-                                    this.tooltip(ui::tip(format!(
-                                        "{} / {}",
-                                        text(locale, Key::KbNewDocument),
-                                        text(locale, Key::KbNewMemory)
-                                    )))
-                                })
-                                .on_click(cx.listener(|page, _, window, cx| {
-                                    page.kb_new_menu = Some(0);
-                                    window.focus(&page.focus, cx);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(self.kb_new_anchor.measure())
-                        .children(
-                            self.kb_new_menu
-                                .map(|h| self.render_kb_new_menu(h, locale, t, cx)),
-                        ),
-                ),
+                // Nothing at the right: a memory starts as a note
+                // (components-knowledge.md 5, Who writes what).
+                .child(toggle),
         );
         if kb.own.is_empty() {
             let empty = Key::KbEmpty;
@@ -4268,48 +4305,6 @@ impl RecordPage {
             .below_keyed(menu.entry.id.0 as u64, panel, menu::Align::End, 1)
             .unwrap_or_else(|| div().into_any_element())
     }
-
-    /// The `plus` menu of the knowledge section: New document, New memory,
-    /// with their keys.
-    fn render_kb_new_menu(
-        &self,
-        highlight: usize,
-        locale: Locale,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let macos = cfg!(target_os = "macos");
-        let m = KeyName::Mod.label(locale, macos);
-        let shift = KeyName::Shift.label(locale, macos);
-        let rows = [
-            (Key::KbNewDocument, Icon::FileText, "D", KbKind::Document),
-            (Key::KbNewMemory, Icon::Pin, "M", KbKind::Memory),
-        ];
-        let mut panel =
-            menu::panel("kb-new-menu", t).on_mouse_down_out(cx.listener(|page, _, _, cx| {
-                page.kb_new_menu = None;
-                cx.notify();
-            }));
-        for (i, (key, glyph, letter, kind)) in rows.into_iter().enumerate() {
-            panel = panel.child(
-                menu::item(
-                    ("kb-new-item", i),
-                    Some(icon(glyph, 16., t.text_secondary).into_any_element()),
-                    text(locale, key),
-                    Some(ui::kbd(&[m, shift, letter], t).into_any_element()),
-                    i == highlight,
-                    t,
-                )
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    page.kb_new_menu = None;
-                    page.new_kb(kind, cx);
-                })),
-            );
-        }
-        self.kb_new_anchor
-            .below(panel, menu::Align::End)
-            .unwrap_or_else(|| div().into_any_element())
-    }
 }
 
 /// The status a system event set, if it is a status change.
@@ -4780,7 +4775,7 @@ impl Render for RecordPage {
             }
             column = column
                 .children(self.render_overview(&data, locale, &t, cx))
-                .child(self.render_description(&data, locale, &t, cx));
+                .children(self.render_description(&data, locale, &t, cx));
             let questions = self.render_questions(&data, locale, &t, window, cx);
             column = column
                 .child(questions)
@@ -4842,9 +4837,6 @@ impl Render for RecordPage {
                     None => page.open_due_here(false, window, cx),
                 }
             }))
-            .on_action(cx.listener(|page, _: &questions::NewQuestion, window, cx| {
-                page.new_question(window, cx)
-            }))
             .on_action(
                 cx.listener(|page, _: &questions::OpenReportTo, window, cx| {
                     page.open_report_to(window, cx)
@@ -4874,9 +4866,53 @@ pub fn add_band(chips: Option<AnyElement>, label_width: f32) -> gpui_kit::Div {
 /// The height of the add chips' band.
 pub const ADD_BAND: f32 = 24.;
 
+/// The text of a kept draft turned into a note: a question's is stored
+/// with its id (`resume::encode_item`). `None` when it has no text.
+fn orphan_text(field: resume::DraftField, value: &str) -> Option<String> {
+    let text = match field {
+        resume::DraftField::Question => resume::decode_item(value)?.1,
+        _ => value.to_owned(),
+    };
+    editable(&text).then(|| text.trim().to_owned())
+}
+
+/// Whether a state or description has text to correct (components-records.md
+/// 5, Who writes what): only then is it editable, and a description drawn.
+fn editable(text: &str) -> bool {
+    !text.trim().is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_of_an_editor_gone_keeps_its_text_as_a_note() {
+        use resume::DraftField as F;
+        assert_eq!(
+            orphan_text(
+                F::State,
+                " Waiting on Marie
+"
+            )
+            .as_deref(),
+            Some("Waiting on Marie")
+        );
+        assert_eq!(
+            orphan_text(
+                F::Description,
+                "  
+"
+            ),
+            None
+        );
+        let question = resume::encode_item(0, "Who signs the export policy?");
+        assert_eq!(
+            orphan_text(F::Question, &question).as_deref(),
+            Some("Who signs the export policy?")
+        );
+        assert_eq!(orphan_text(F::Question, "not json"), None);
+    }
 
     #[test]
     fn deleted_records_are_restored_as_the_same_record() {

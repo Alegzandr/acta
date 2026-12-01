@@ -575,22 +575,29 @@ pub fn header_segment(to: &ContactRef, details: &str, reported: bool) -> String 
     format!(" · {word} {}", render::clip(&s, 40 + PERSON_IN_LINE))
 }
 
-/// A note line of `find`: `N-3 note  text · report Marie`.
+/// A note line of `find`: `N-3 note  text · answers Q-12 · report Marie`.
 pub(super) fn note_hit(n: &Note) -> FindHit {
     let seg = report_segment(n.report_to.as_ref(), ReportState::Open);
+    let answers = n
+        .answers
+        .map(|q| format!(" · answers {q}"))
+        .unwrap_or_default();
     FindHit {
         id: n.id.to_string(),
         kind: "note",
         text: Some(n.text.clone()),
         line: format!(
-            "{} note  {}{seg}",
+            "{} note  {}{answers}{seg}",
             n.id,
             render::clip(&render::one_line(&n.text), 200)
         ),
-        extra: vec![(
-            "report_to",
-            n.report_to.as_ref().map(|c| c.name.clone()).into(),
-        )],
+        extra: vec![
+            (
+                "report_to",
+                n.report_to.as_ref().map(|c| c.name.clone()).into(),
+            ),
+            ("answers", n.answers.map(|q| q.to_string()).into()),
+        ],
         ..FindHit::default()
     }
 }

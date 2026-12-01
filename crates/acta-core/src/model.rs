@@ -551,6 +551,12 @@ pub struct Note {
     pub filed_by: Option<Author>,
     /// Who it must be reported back to (request 19); filing carries it.
     pub report_to: Option<ContactRef>,
+    /// The question this note answers (request 26): set when "Mark
+    /// answered" opened quick capture, kept when filed.
+    pub answers: Option<QuestionId>,
+    /// The question the note was filed into: as its answer, or as a new
+    /// question ("Question for ...").
+    pub filed_question: Option<QuestionId>,
     pub stamp: Stamp,
 }
 
@@ -560,6 +566,10 @@ pub enum NoteFate {
     Open,
     Topic(TopicId),
     Epic(EpicId),
+    /// Filed as the answer to a project's question (request 26).
+    Answered(QuestionId),
+    /// Filed as a new question of the project ("Question for ...").
+    Asked(QuestionId),
     Dismissed,
 }
 
@@ -570,7 +580,12 @@ impl Note {
             (None, _, _) => NoteFate::Open,
             (Some(_), Some(t), _) => NoteFate::Topic(t),
             (Some(_), None, Some(e)) => NoteFate::Epic(e),
-            (Some(_), None, None) => NoteFate::Dismissed,
+            // A project's question has no topic or epic to point to.
+            (Some(_), None, None) => match self.filed_question {
+                Some(q) if self.answers == Some(q) => NoteFate::Answered(q),
+                Some(q) => NoteFate::Asked(q),
+                None => NoteFate::Dismissed,
+            },
         }
     }
 

@@ -76,8 +76,9 @@ pub struct UpdateArgs {
     pub due: Option<String>,
     /// Q: C-n or name.
     pub asked_to: Option<String>,
+    /// Q, or N that answers one.
     pub answer: Option<String>,
-    /// Q: also log as a decision.
+    /// Q or N: also log as a decision.
     pub log_decision: Option<bool>,
     /// C-n or name.
     pub report_to: Option<String>,

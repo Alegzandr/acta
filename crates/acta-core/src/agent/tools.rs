@@ -849,6 +849,11 @@ impl Agent<'_> {
         if a.level.is_some() {
             return Err("level is for contacts (C-n)".into());
         }
+        if let Some(nid) = NoteId::parse(id).filter(|_| upper.starts_with("N-"))
+            && a.answer.is_some()
+        {
+            return self.answer_from_note(nid, a);
+        }
         if a.asked_to.is_some() || a.answer.is_some() || a.log_decision.is_some() {
             return Err("asked_to, answer and log_decision are for questions (Q-n)".into());
         }
@@ -1024,6 +1029,11 @@ impl Agent<'_> {
                 match note.fate() {
                     NoteFate::Open => {}
                     NoteFate::Dismissed => return Err(format!("{n} is already dismissed")),
+                    NoteFate::Answered(q) | NoteFate::Asked(q) => {
+                        return Err(format!(
+                            "{n} is filed with {q}; put it back in the inbox first (status=\"open\")"
+                        ));
+                    }
                     NoteFate::Topic(t) => {
                         return Err(format!(
                             "{n} is filed in {t}; put it back in the inbox first (status=\"open\")"
@@ -1154,6 +1164,77 @@ impl Agent<'_> {
             format!("ok {id} · level {}", q::level_short(level)),
             budget::ACK,
         ))
+    }
+
+    /// `update` on an inbox note that answers a question (data.md request
+    /// 26): the answer text written to its question (answered, with the
+    /// Decision entry when `log_decision`), and the note filed with it, in
+    /// one write.
+    fn answer_from_note(&mut self, id: NoteId, a: UpdateArgs) -> Reply {
+        let note = self.store.note(id).map_err(err)?;
+        self.check_project(note.project, &id.to_string())?;
+        let others = a.title.is_some()
+            || a.description.is_some()
+            || a.state.is_some()
+            || a.status.is_some()
+            || a.epic.is_some()
+            || a.due.is_some()
+            || a.asked_to.is_some()
+            || a.report_to.is_some()
+            || a.reported.is_some();
+        if others {
+            return Err("with answer, a note takes only log_decision".into());
+        }
+        let Some(qid) = note.answers else {
+            return Err(format!(
+                "{id} answers no question; file it with create(from_notes)"
+            ));
+        };
+        if !note.is_open() {
+            return Err(format!("{id} is no longer in the inbox"));
+        }
+        let question = self.store.question(qid).map_err(err)?;
+        if question.project != note.project {
+            return Err(format!("{qid} belongs to another project than {id}"));
+        }
+        let replaces = question
+            .answer
+            .as_deref()
+            .is_some_and(|a| !a.trim().is_empty());
+        let answer = a.answer.as_deref().unwrap_or_default().trim().to_owned();
+        if answer.is_empty() {
+            return Err("answer is empty; write what the note says the answer is".into());
+        }
+        check_len("answer", &answer, ANSWER_MAX)?;
+        let log = a.log_decision.unwrap_or(false);
+        if log && !matches!(question.owner, Owner::Topic(_)) {
+            return Err(format!(
+                "log_decision needs a question on a topic; {qid} is on {}",
+                question.owner
+            ));
+        }
+        let author = self.author();
+        let (_, entry) = self
+            .store
+            .note_to_answer(id, Some(&answer), log, author)
+            .map_err(err)?;
+        let mut parts = vec![if replaces {
+            format!("ok {qid} replaced the answer from {id}")
+        } else {
+            format!("ok {qid} answered from {id}")
+        }];
+        if let Some(e) = &entry {
+            parts.push(format!(
+                "logged {}#{} decision",
+                e.topic,
+                e.seq.unwrap_or(0)
+            ));
+        }
+        parts.push(match question.owner {
+            Owner::Project(_) => format!("{id} filed"),
+            owner => format!("{id} filed in {owner}"),
+        });
+        Ok(render::finish(parts.join(" · "), budget::ACK))
     }
 
     /// `update` on a question (data.md request 18): text, person, answer
@@ -1826,6 +1907,8 @@ impl Agent<'_> {
             NoteFate::Open => None,
             NoteFate::Topic(t) => Some(format!("filed in {t}")),
             NoteFate::Epic(e) => Some(format!("filed as {e}")),
+            NoteFate::Answered(q) => Some(format!("filed as the answer to {q}")),
+            NoteFate::Asked(q) => Some(format!("filed as {q}")),
             NoteFate::Dismissed => Some("dismissed".to_owned()),
         };
         if let Some(gone) = gone {
