@@ -389,14 +389,7 @@ pub fn refusal(locale: Locale, level_name: &str, outside: &[ContactUse]) -> Stri
         .iter()
         .take(REFUSAL_PLACES)
         .map(|u| {
-            let field = text(
-                locale,
-                if u.field == "asked" {
-                    Key::QuestionFieldAsked
-                } else {
-                    Key::PropReportTo
-                },
-            );
+            let field = text(locale, use_key(u.field));
             tr(
                 locale,
                 Key::ContactMovePlace,
@@ -423,6 +416,15 @@ pub fn refusal(locale: Locale, level_name: &str, outside: &[ContactUse]) -> Stri
             ("places", Arg::Text(&places.join(", "))),
         ],
     )
+}
+
+/// The label of a contact's use, by its field.
+pub fn use_key(field: &str) -> Key {
+    match field {
+        "asked" => Key::QuestionFieldAsked,
+        "participant" => Key::ContactUseParticipant,
+        _ => Key::PropReportTo,
+    }
 }
 
 /// A title or a question in a refusal: at most 40 characters.

@@ -431,6 +431,7 @@ impl Folds {
             Route::Epic(id) => locate_epic(projects, id),
             Route::Topic(id) => locate_topic(projects, id),
             Route::Kb(_)
+            | Route::Transcript(_)
             | Route::Trash
             | Route::Settings
             | Route::Shortcuts

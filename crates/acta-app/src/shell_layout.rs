@@ -3689,6 +3689,9 @@ impl Shell {
             PageEvent::OpenInVsCode(path) => {
                 self.open_in_vscode(Some(std::path::PathBuf::from(path)), cx)
             }
+            PageEvent::AddTranscript(owner, file) => {
+                self.open_transcript_dialog(*owner, file.clone(), window, cx)
+            }
             PageEvent::Saved(_) | PageEvent::Located(_) => cx.notify(),
         }
     }

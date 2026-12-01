@@ -1023,3 +1023,129 @@ pub fn markdown(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     )?;
     Ok(())
 }
+
+/// A Teams-shaped transcript, for the "Add a transcript" dialog's capture
+/// and the seed below.
+#[cfg(debug_assertions)]
+pub const SAMPLE_TRANSCRIPT: &str = "WEBVTT
+
+00:00:03.120 --> 00:00:05.480
+<v Alexandre Martin>Good morning. Shall we start with the terminal?</v>
+
+00:00:06.000 --> 00:00:11.200
+<v Alexandre Martin>Resize still drops the last row under twelve rows.</v>
+
+00:00:12.000 --> 00:00:19.900
+<v Marie Dubois>Then we ship with the panel at fourteen rows by default and fix the cut after the release.</v>
+
+00:00:20.400 --> 00:00:24.000
+<v Alexandre Lefevre>Agreed. I will check the ConPTY minimum on the old laptop.</v>
+
+00:00:25.000 --> 00:00:31.000
+<v Alexandre Martin>Decision then: one session per project, and Restart here is the only way to restart it.</v>
+
+00:00:31.500 --> 00:00:36.000
+<v Marie Dubois>Can legal see the scrollback export before Friday?</v>
+
+00:00:36.500 --> 00:00:40.000
+<v Alexandre Martin>Yes, I will send it on Thursday.</v>
+
+00:00:41.000 --> 00:00:44.000
+<v Alexandre Lefevre>Then that is all for today.</v>
+
+00:00:45.000 --> 00:00:47.000
+<v Alexandre Martin>Thanks everyone.</v>
+";
+
+/// `ACTA_DEV_SEED=transcripts`: the sample project with meeting
+/// transcripts (ADR 0016): two on the "Embed the terminal" topic (one
+/// processed by Claude Code with what came out of it), one on the
+/// Terminal epic, and contacts named after their speakers.
+#[cfg(debug_assertions)]
+pub fn transcripts(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
+    use acta_core::model::{ContactLevel, Record};
+    use acta_core::store::NewTranscript;
+    if !store.projects()?.is_empty() {
+        return Ok(());
+    }
+    seed(store, folder)?;
+    let me = Author::Human;
+    let claude = Author::Claude;
+    let tree = store.tree(store.projects()?[0].id)?;
+    let acta = tree.project.id;
+    let (terminal, topics) = tree
+        .epics
+        .iter()
+        .find(|(e, _)| e.title == "Terminal")
+        .map(|(e, t)| (e.id, t.clone()))
+        .ok_or_else(|| acta_core::Error::NotFound("Terminal".into()))?;
+    let embed = topics
+        .iter()
+        .find(|t| t.title.starts_with("Embed"))
+        .map(|t| t.id)
+        .ok_or_else(|| acta_core::Error::NotFound("Embed".into()))?;
+    let scrollback = topics
+        .iter()
+        .find(|t| t.title == "Terminal scrollback")
+        .map(|t| t.id)
+        .unwrap_or(embed);
+    let level = ContactLevel::Project(acta);
+    let martin = store.create_contact("Alexandre Martin", level, me)?;
+    let lefevre = store.create_contact("Alexandre Lefevre", level, me)?;
+    let parsed = acta_core::transcript::parse_file("Weekly sync.vtt", SAMPLE_TRANSCRIPT.as_bytes())
+        .map_err(|e| acta_core::Error::Invalid(e.to_string()))?;
+    let today = acta_core::date::Zone::system().today();
+    let weekly = store.add_transcript(
+        NewTranscript {
+            owner: Owner::Topic(embed),
+            title: "Weekly sync".into(),
+            met_on: Some(today.add_days(-2)),
+            participants: vec![martin, lefevre],
+            source: "Weekly sync.vtt".into(),
+            text: parsed.text.clone(),
+        },
+        me,
+    )?;
+    let decision = store.log(
+        embed,
+        NewEntry {
+            kind: EntryKind::Decision,
+            text: "Ship with the panel at fourteen rows by default; fix the cut after the release (from R-1).".into(),
+            state: None,
+            status: None,
+        },
+        claude,
+    )?;
+    store.mark_transcript_processed(
+        weekly,
+        &[Record::Entry(decision.id), Record::Topic(scrollback)],
+        claude,
+    )?;
+    let pasted = acta_core::transcript::parse_pasted(
+        "Alexandre Martin: The scrollback export is ready.\nMarie Dubois: Thanks, legal will read it on Friday.\nAlexandre Martin: Then we close the topic next week.",
+    )
+    .map_err(|e| acta_core::Error::Invalid(e.to_string()))?;
+    store.add_transcript(
+        NewTranscript {
+            owner: Owner::Topic(embed),
+            title: "Call with legal".into(),
+            met_on: Some(today),
+            participants: vec![martin],
+            source: String::new(),
+            text: pasted.text,
+        },
+        me,
+    )?;
+    store.add_transcript(
+        NewTranscript {
+            owner: Owner::Epic(terminal),
+            title: "Terminal planning".into(),
+            met_on: Some(today.add_days(-7)),
+            participants: vec![lefevre],
+            source: "Terminal planning.vtt".into(),
+            text: parsed.text,
+        },
+        me,
+    )?;
+    Ok(())
+}

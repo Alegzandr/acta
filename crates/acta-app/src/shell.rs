@@ -462,6 +462,8 @@ enum PageView {
     Questions(Entity<crate::questions_page::QuestionsPage>),
     Contacts(Entity<crate::contacts_page::ContactsPage>),
     Contact(Entity<crate::contact_page::ContactPage>),
+    /// A meeting transcript (components-transcripts.md 5).
+    Transcript(Entity<crate::transcript_page::TranscriptPage>),
     /// The file viewer tab (components-repo.md 5.R.4): the one of the
     /// workbench, shown in whichever tab holds `Route::Viewer`.
     Viewer(Entity<crate::file_viewer::FileViewer>),
@@ -482,6 +484,7 @@ impl PageView {
             PageView::Questions(p) => p.read(cx).kept_state(window, cx),
             PageView::Contacts(p) => p.read(cx).kept_state(window, cx),
             PageView::Contact(p) => p.read(cx).kept_state(window, cx),
+            PageView::Transcript(p) => p.read(cx).kept_state(window, cx),
             PageView::Viewer(p) => p.read(cx).kept_state(),
             _ => None,
         }
@@ -500,6 +503,7 @@ impl PageView {
             PageView::Questions(v) => v.clone().into(),
             PageView::Contacts(v) => v.clone().into(),
             PageView::Contact(v) => v.clone().into(),
+            PageView::Transcript(v) => v.clone().into(),
             PageView::Viewer(v) => v.clone().into(),
         }
     }
@@ -535,6 +539,8 @@ enum Overlay {
     Palette(Entity<Palette>),
     Capture(Entity<Capture>),
     Dialog(Entity<Dialog>),
+    /// "Add a transcript" (components-transcripts.md 5).
+    Transcript(Entity<crate::transcript_dialog::TranscriptDialog>),
     /// The file viewer (components-attachments.md 5, Viewer).
     Viewer(Entity<crate::attach_ui::Viewer>),
     /// A file's menu: View, Save as..., Remove.
@@ -1327,6 +1333,32 @@ impl Shell {
         #[cfg(debug_assertions)]
         self.dev_voice(window, cx);
         match std::env::var("ACTA_DEV_OVERLAY").as_deref() {
+            // "Add a transcript" on the page `ACTA_DEV_ROUTE` opened, with
+            // a sample transcript pasted (components-transcripts.md 5).
+            #[cfg(debug_assertions)]
+            Ok("transcript-add") => {
+                let owner = match self.bench().and_then(|b| b.history.current()) {
+                    Some(Route::Topic(t)) => Some(Owner::Topic(t)),
+                    Some(Route::Epic(e)) => Some(Owner::Epic(e)),
+                    _ => None,
+                };
+                if let Some(owner) = owner {
+                    self.open_transcript_dialog(owner, None, window, cx);
+                    cx.spawn_in(window, async move |shell, cx| {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(1500))
+                            .await;
+                        let _ = shell.update_in(cx, |shell, window, cx| {
+                            if let Some(bench) = shell.bench()
+                                && let Some(Overlay::Transcript(d)) = &bench.overlay
+                            {
+                                d.clone().update(cx, |d, cx| d.dev_paste(window, cx));
+                            }
+                        });
+                    })
+                    .detach();
+                }
+            }
             Ok("palette") => {
                 self.open_palette(None, None, window, cx);
                 // `ACTA_DEV_QUERY`: typed into it (the ranking of 8.3).
@@ -2055,6 +2087,11 @@ impl Shell {
                 let sub = Self::page_events(&page, tab, window, cx);
                 (PageView::Contact(page), Some(sub))
             }
+            Route::Transcript(id) => {
+                let page = cx.new(|cx| crate::transcript_page::TranscriptPage::new(ws, id, cx));
+                let sub = Self::page_events(&page, tab, window, cx);
+                (PageView::Transcript(page), Some(sub))
+            }
             Route::Viewer => {
                 let viewer = bench.viewer.clone();
                 // Resume: the tab came back empty; what it showed is in
@@ -2140,6 +2177,7 @@ impl Shell {
             | Route::Shortcuts
             | Route::Contacts
             | Route::Contact(_)
+            | Route::Transcript(_)
             | Route::Viewer => None,
         };
         if let Some(project) = project {
@@ -2234,7 +2272,73 @@ impl Shell {
             PageEvent::OpenInVsCode(path) => {
                 self.open_in_vscode(Some(std::path::PathBuf::from(path)), cx)
             }
+            PageEvent::AddTranscript(owner, file) => {
+                self.open_transcript_dialog(*owner, file.clone(), window, cx)
+            }
         }
+    }
+
+    /// "Add a transcript" on a topic or an epic (components-transcripts.md
+    /// 5), with a file dropped on its page already read in.
+    pub fn open_transcript_dialog(
+        &mut self,
+        owner: Owner,
+        file: Option<std::path::PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        if matches!(owner, Owner::Project(_)) {
+            return;
+        }
+        let ws = bench.ws.clone();
+        let projects = ws.read(cx).projects.clone();
+        let place = match owner {
+            Owner::Topic(id) => tree::locate_topic(&projects, id).and_then(|l| {
+                Some(acta_core::model::Place {
+                    project: l.project?.0,
+                    epic: l.epic.map(|e| e.0),
+                })
+            }),
+            Owner::Epic(id) => tree::locate_epic(&projects, id).and_then(|l| {
+                Some(acta_core::model::Place {
+                    project: l.project?.0,
+                    epic: Some(id),
+                })
+            }),
+            Owner::Project(_) => None,
+        };
+        let Some(place) = place else { return };
+        let return_focus = window.focused(cx);
+        let dialog = cx.new(|cx| {
+            crate::transcript_dialog::TranscriptDialog::new(ws, owner, place, window, cx)
+        });
+        if let Some(path) = file {
+            dialog.update(cx, |d, cx| d.take_file(path, window, cx));
+        }
+        let sub = cx.subscribe_in(
+            &dialog,
+            window,
+            |shell, _, event: &crate::transcript_dialog::TranscriptDialogEvent, window, cx| {
+                use crate::transcript_dialog::TranscriptDialogEvent as E;
+                match event {
+                    E::Close => shell.close_overlay(window, cx),
+                    E::Added(id) => {
+                        let id = *id;
+                        if let Some(bench) = shell.bench() {
+                            bench.return_focus = None;
+                        }
+                        shell.close_overlay(window, cx);
+                        shell.navigate(Route::Transcript(id), true, window, cx);
+                    }
+                }
+            },
+        );
+        let Some(bench) = self.bench() else { return };
+        bench.return_focus = return_focus;
+        bench._subs.push(sub);
+        bench.overlay = Some(Overlay::Transcript(dialog));
+        cx.notify();
     }
 
     /// "Go to contact...": the palette lists the contacts the active
@@ -2733,6 +2837,27 @@ impl Shell {
                 };
                 (Icon::User, None, title.unwrap_or_else(|| id.to_string()))
             }
+            Route::Transcript(id) => {
+                let name = |view: &PageView| match view {
+                    PageView::Transcript(page) => page.read(cx).title(),
+                    _ => None,
+                };
+                let title = if bench.history.current() == Some(route) {
+                    name(&bench.page)
+                } else {
+                    bench
+                        .slots
+                        .values()
+                        .find(|s| s.history.current() == Some(route))
+                        .and_then(|s| s.view.as_ref())
+                        .and_then(name)
+                };
+                (
+                    Icon::FileText,
+                    None,
+                    title.unwrap_or_else(|| id.to_string()),
+                )
+            }
         }
     }
 
@@ -2751,6 +2876,7 @@ impl Shell {
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
             PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
+            PageView::Transcript(page) => page.read(cx).focus_handle(cx),
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
@@ -2764,6 +2890,7 @@ impl Shell {
         let route = bench.history.current()?;
         let kb_owner = match (&bench.page, route) {
             (PageView::Doc(page), Route::Kb(_)) => page.read(cx).located().map(|(o, _)| o),
+            (PageView::Transcript(page), Route::Transcript(_)) => page.read(cx).owner(),
             _ => None,
         };
         let owner = crate::tools_model::owner_of(route, kb_owner)?;
@@ -3012,6 +3139,10 @@ impl Shell {
             has_project: bench.active_project.is_some(),
             on_topic: matches!(bench.history.current(), Some(Route::Topic(_))),
             on_record: matches!(bench.page, PageView::Record(_)),
+            transcript_add: matches!(
+                (bench.history.current(), &bench.page),
+                (Some(Route::Topic(_) | Route::Epic(_)), PageView::Record(_))
+            ),
             on_doc: matches!(bench.history.current(), Some(Route::Kb(_))),
             can_back: bench.history.can_go_back(),
             can_forward: bench.history.can_go_forward(),
@@ -3467,6 +3598,16 @@ impl Shell {
             | Command::KbReplace(_) => self.kb_command(command, window, cx),
             Command::QuestionNew => {
                 self.with_record(cx, |page, window, cx| page.new_question(window, cx), window)
+            }
+            Command::TranscriptAdd => {
+                let owner = match self.bench().and_then(|b| b.history.current()) {
+                    Some(Route::Topic(t)) => Some(Owner::Topic(t)),
+                    Some(Route::Epic(e)) => Some(Owner::Epic(e)),
+                    _ => None,
+                };
+                if let Some(owner) = owner {
+                    self.open_transcript_dialog(owner, None, window, cx);
+                }
             }
             Command::QuestionsOpen => {
                 let scope = match self.bench().and_then(|b| b.history.current()) {
@@ -5864,6 +6005,31 @@ impl Shell {
                 out.extend(title.map(|t| crumb(t, None)));
                 out
             }
+            // A transcript: its topic's or epic's place as links, then
+            // its title (components-transcripts.md 5).
+            (Some(_), PageView::Transcript(page)) => {
+                let page = page.read(cx);
+                let mut out = Vec::new();
+                match page.owner() {
+                    Some(Owner::Epic(id)) => {
+                        if let Some(at) = tree::locate_epic(&projects, id) {
+                            out.extend(at.project.map(|(p, n)| crumb(n, Some(Route::Project(p)))));
+                            out.extend(at.epic.map(|(e, n)| crumb(n, Some(Route::Epic(e)))));
+                        }
+                    }
+                    Some(Owner::Topic(id)) => {
+                        if let Some(at) = tree::locate_topic(&projects, id) {
+                            out.extend(at.project.map(|(p, n)| crumb(n, Some(Route::Project(p)))));
+                            out.extend(at.epic.map(|(e, n)| crumb(n, Some(Route::Epic(e)))));
+                            out.extend(at.topic.map(|(t, n)| crumb(n, Some(Route::Topic(t)))));
+                        }
+                    }
+                    Some(Owner::Project(id)) => out.extend(project_crumb(id)),
+                    None => {}
+                }
+                out.extend(page.title().map(|t| crumb(t, None)));
+                out
+            }
             (Some(Route::Topic(id)), _) => match tree::locate_topic(&projects, id) {
                 Some(at) => {
                     let mut out = Vec::new();
@@ -5919,7 +6085,7 @@ impl Shell {
                     .chain([crumb(text(locale, Key::SectionQuestions), None)])
                     .collect()
             }
-            (Some(Route::Viewer), _) => Vec::new(),
+            (Some(Route::Viewer), _) | (Some(Route::Transcript(_)), _) => Vec::new(),
             (Some(Route::Contacts), _) | (Some(Route::Contact(_)), _) => vec![crumb(
                 text(locale, Key::ContactsTitle),
                 Some(Route::Contacts),
@@ -6270,6 +6436,9 @@ impl Shell {
             Overlay::Palette(palette) => top(palette.clone().into_any_element()),
             Overlay::Capture(capture) => top(capture.clone().into_any_element()),
             Overlay::Dialog(dialog) => deferred(dialog.clone())
+                .with_priority(OVERLAY_PRIORITY)
+                .into_any_element(),
+            Overlay::Transcript(dialog) => deferred(dialog.clone())
                 .with_priority(OVERLAY_PRIORITY)
                 .into_any_element(),
             Overlay::Viewer(viewer) => deferred(viewer.clone())
@@ -6638,7 +6807,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             || seed == "people"
             || seed == "attachments"
             || seed == "quality"
-            || seed == "markdown")
+            || seed == "markdown"
+            || seed == "transcripts")
         && let Some(dir) = crate::launch_dir()
         && let Err(err) = match seed.as_str() {
             "bare" => crate::dev_seed::bare(store, &dir),
@@ -6655,6 +6825,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             "quality" => crate::dev_seed::quality(store, &dir),
             #[cfg(debug_assertions)]
             "markdown" => crate::dev_seed::markdown(store, &dir),
+            #[cfg(debug_assertions)]
+            "transcripts" => crate::dev_seed::transcripts(store, &dir),
             _ => crate::dev_seed::seed(store, &dir),
         }
     {

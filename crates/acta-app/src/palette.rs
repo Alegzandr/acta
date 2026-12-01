@@ -439,6 +439,7 @@ impl Palette {
                     Found::Epic => Icon::Layers,
                     Found::Question => Icon::CircleQuestionMark,
                     Found::Contact => Icon::User,
+                    Found::Transcript => Icon::FileText,
                     Found::File | Found::Topic(_) => Icon::Paperclip,
                 },
                 16.,
@@ -843,6 +844,11 @@ fn found_item(store: &acta_core::Store, hit: acta_core::store::SearchHit) -> Opt
         }
         Record::Contact(c) => item(
             Target::Found(Route::Contact(c), Found::Contact),
+            hit.title,
+            excerpt,
+        ),
+        Record::Transcript(r) => item(
+            Target::Found(Route::Transcript(r), Found::Transcript),
             hit.title,
             excerpt,
         ),

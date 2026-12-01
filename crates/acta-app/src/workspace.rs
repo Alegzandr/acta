@@ -194,6 +194,12 @@ pub enum Undo {
         back: ContactFields,
         expect: ContactFields,
     },
+    /// A transcript's title, meeting day or people changed.
+    TranscriptFields {
+        id: acta_core::model::TranscriptId,
+        back: TranscriptFields,
+        expect: TranscriptFields,
+    },
     /// A merge of `from` into `before.id`: take it back, while the
     /// contact it went into still holds what the merge left (`after`).
     Unmerge {
@@ -281,6 +287,21 @@ pub type ReportState = (Option<ContactId>, bool);
 
 /// A contact's name, job title, company and address note.
 pub type ContactFields = (String, Option<String>, Option<String>, Option<String>);
+
+/// A transcript's title, meeting day and people, as an undo step holds them.
+pub type TranscriptFields = (String, Option<acta_core::date::Date>, Vec<ContactId>);
+
+pub fn transcript_fields(
+    store: &Store,
+    id: acta_core::model::TranscriptId,
+) -> acta_core::Result<TranscriptFields> {
+    let t = store.transcript(id)?;
+    Ok((
+        t.title,
+        t.met_on,
+        t.participants.iter().map(|c| c.id).collect(),
+    ))
+}
 
 pub fn contact_fields(store: &Store, id: ContactId) -> acta_core::Result<ContactFields> {
     let c = store.contact(id)?;
@@ -427,6 +448,7 @@ impl Undo {
             Undo::ReportTo { record, expect, .. } => report_state(store, *record)? == *expect,
             Undo::ContactLevel { id, expect, .. } => store.contact(*id)?.level == *expect,
             Undo::ContactFields { id, expect, .. } => contact_fields(store, *id)? == *expect,
+            Undo::TranscriptFields { id, expect, .. } => transcript_fields(store, *id)? == *expect,
             Undo::Unmerge {
                 from,
                 before,
@@ -749,6 +771,22 @@ impl Undo {
                     id: *id,
                     back: expect.clone(),
                     expect: contact_fields(store, *id)?,
+                }
+            }
+            Undo::TranscriptFields { id, back, expect } => {
+                store.edit_transcript(
+                    *id,
+                    acta_core::store::TranscriptPatch {
+                        title: Some(back.0.clone()),
+                        met_on: Some(back.1),
+                        participants: Some(back.2.clone()),
+                    },
+                    me,
+                )?;
+                Undo::TranscriptFields {
+                    id: *id,
+                    back: expect.clone(),
+                    expect: transcript_fields(store, *id)?,
                 }
             }
             Undo::Unmerge {
@@ -1647,6 +1685,29 @@ impl Workspace {
     }
 
     /// Delete a record to the trash, with "{kind} deleted." and Undo.
+    /// Change a transcript's title, meeting day or people (`patch`), one
+    /// undo step, no toast. The human's only (ADR 0016, 4).
+    pub fn edit_transcript(
+        &mut self,
+        id: acta_core::model::TranscriptId,
+        project: Option<ProjectId>,
+        patch: acta_core::store::TranscriptPatch,
+        cx: &mut Context<Self>,
+    ) {
+        self.undoable(cx, project, None, move |store| {
+            let back = transcript_fields(store, id)?;
+            store.edit_transcript(id, patch, Author::Human)?;
+            Ok((
+                Undo::TranscriptFields {
+                    id,
+                    back,
+                    expect: transcript_fields(store, id)?,
+                },
+                (),
+            ))
+        });
+    }
+
     /// Delete a record, undoably. A project, epic or topic takes its
     /// folders to the trash: their Claude Code settings are taken out (and
     /// put back by the undo or a restore).
@@ -2125,8 +2186,8 @@ pub fn deleted_key(record: Record) -> Option<Key> {
         Record::Question(_) => Key::QuestionDeleted,
         Record::Contact(_) => Key::ContactDeleted,
         Record::Attachment(_) => Key::AttachRemoved,
-        // ADR 0016: the app deletes no transcript until its UI lands.
-        Record::Folder(_) | Record::Transcript(_) => return None,
+        Record::Transcript(_) => Key::TranscriptDeleted,
+        Record::Folder(_) => return None,
     })
 }
 
@@ -2678,6 +2739,71 @@ mod tests {
         assert!(store.contact(marie).is_err());
         assert!(redo.apply(store).unwrap().is_some());
         assert_eq!(report_state(store, record).unwrap(), (Some(marie), true));
+    }
+
+    #[test]
+    fn a_transcript_added_or_edited_is_undone_and_redone() {
+        use acta_core::model::ContactLevel;
+        use acta_core::store::{NewTranscript, TranscriptPatch};
+        let mut temp = temp_store();
+        let store = &mut temp.store;
+        let (project, topic_id) = topic(store);
+        let alexandre = store
+            .create_contact("Alexandre", ContactLevel::Project(project), Author::Human)
+            .unwrap();
+        let id = store
+            .add_transcript(
+                NewTranscript {
+                    owner: Owner::Topic(topic_id),
+                    title: "Weekly sync".into(),
+                    met_on: None,
+                    participants: Vec::new(),
+                    source: String::new(),
+                    text: "Alexandre: Hello.".into(),
+                },
+                Author::Human,
+            )
+            .unwrap();
+        // The dialog's step: undo takes the transcript away, redo puts it back.
+        let added = Undo::Delete(Record::Transcript(id));
+        let redo = added.apply(store).unwrap().expect("undone");
+        assert!(store.transcript(id).is_err());
+        assert!(redo.apply(store).unwrap().is_some());
+        assert!(store.transcript(id).is_ok());
+        // An edit of the page: title and people back as they were.
+        let back = transcript_fields(store, id).unwrap();
+        store
+            .edit_transcript(
+                id,
+                TranscriptPatch {
+                    title: Some("Call with Alexandre".into()),
+                    participants: Some(vec![alexandre]),
+                    ..TranscriptPatch::default()
+                },
+                Author::Human,
+            )
+            .unwrap();
+        let step = Undo::TranscriptFields {
+            id,
+            back: back.clone(),
+            expect: transcript_fields(store, id).unwrap(),
+        };
+        let redo = step.apply(store).unwrap().expect("undone");
+        assert_eq!(transcript_fields(store, id).unwrap(), back);
+        assert!(redo.apply(store).unwrap().is_some());
+        assert_eq!(store.transcript(id).unwrap().title, "Call with Alexandre");
+        // Changed since by someone else: the step is skipped.
+        store
+            .edit_transcript(
+                id,
+                TranscriptPatch {
+                    title: Some("Renamed again".into()),
+                    ..TranscriptPatch::default()
+                },
+                Author::Human,
+            )
+            .unwrap();
+        assert!(step.apply(store).unwrap().is_none());
     }
 
     #[test]

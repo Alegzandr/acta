@@ -1,0 +1,756 @@
+//! The "Add a transcript" dialog (docs/design/components-transcripts.md 5;
+//! ADR 0016, 2): paste (`Mod+V`), drop a file on it, or "Choose a
+//! file..."; the text is read off the UI thread and previewed, then a
+//! title, the meeting's day and its people (the speakers found offered
+//! first, matched to contacts by name). The human's only: Add writes it
+//! to the topic or epic, one undo step, and the transcript page opens.
+
+use std::path::PathBuf;
+
+use acta_core::date::Date;
+use acta_core::model::{ContactId, Owner, Place, Record, TranscriptId};
+use acta_core::store::{ContactSummary, NewTranscript};
+use acta_core::transcript::{self, ParseError, Parsed};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, App, AppContext, ClipboardEntry, Context, Entity, EventEmitter, ExternalPaths,
+    FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    PathPromptOptions, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
+};
+
+use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
+use crate::due::Outcome;
+use crate::due_picker::{DuePicker, DuePickerEvent};
+use crate::i18n::{Arg, Key, text, tr};
+use crate::icons::{Icon, icon};
+use crate::menu::{Align, AnchorBounds};
+use crate::settings;
+use crate::theme::{RADIUS_MD, RADIUS_SM, RADIUS_XL, Tokens};
+use crate::transcripts_model as model;
+use crate::type_scale;
+use crate::ui::{self, Variant};
+use crate::workspace::{Undo, Workspace};
+use crate::zoom::px;
+
+pub enum TranscriptDialogEvent {
+    Close,
+    /// Added: its page opens.
+    Added(TranscriptId),
+}
+
+/// What the zone holds.
+struct Read {
+    parsed: Parsed,
+    /// The file's name; `None` when pasted.
+    file: Option<String>,
+}
+
+pub struct TranscriptDialog {
+    ws: Entity<Workspace>,
+    owner: Owner,
+    place: Place,
+    focus: FocusHandle,
+    read: Option<Read>,
+    error: Option<ParseError>,
+    title: Entity<InputState>,
+    /// The human typed a title: a new text does not replace it.
+    title_typed: bool,
+    setting_title: bool,
+    date: Option<Date>,
+    date_picker: Option<Entity<DuePicker>>,
+    date_anchor: AnchorBounds,
+    date_focus: FocusHandle,
+    people: Vec<(ContactId, String)>,
+    picker: Entity<ContactPicker>,
+    visible: Vec<ContactSummary>,
+    adding: bool,
+    _parse: Task<()>,
+    _load: Task<()>,
+    _subs: Vec<Subscription>,
+}
+
+impl EventEmitter<TranscriptDialogEvent> for TranscriptDialog {}
+
+impl Focusable for TranscriptDialog {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// Reads a file for the dialog: by its name first (an unsupported kind or
+/// a file over the limit is refused without reading it), then parsed.
+pub fn read_file(path: &std::path::Path) -> Result<Parsed, ParseError> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if transcript::Format::from_name(&name).is_none() {
+        return Err(ParseError::Unsupported);
+    }
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) as usize;
+    if len > transcript::MAX_FILE_BYTES {
+        return Err(ParseError::TooLarge {
+            bytes: len,
+            limit: transcript::MAX_FILE_BYTES,
+        });
+    }
+    let bytes = std::fs::read(path).map_err(|_| ParseError::Empty)?;
+    transcript::parse_file(&name, &bytes)
+}
+
+impl TranscriptDialog {
+    pub fn new(
+        ws: Entity<Workspace>,
+        owner: Owner,
+        place: Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let title = cx.new(|cx| InputState::new(window, cx));
+        let picker = cx.new(|cx| {
+            ContactPicker::new(ws.clone(), place, Value::None, Mode::Popover, window, cx)
+        });
+        let mut subs = vec![
+            cx.subscribe_in(
+                &title,
+                window,
+                |d: &mut Self, input, event: &InputEvent, window, cx| match event {
+                    InputEvent::Change => {
+                        if !d.setting_title {
+                            d.title_typed = true;
+                        }
+                        let v = input.read(cx).value().to_string();
+                        let max = acta_core::store::TRANSCRIPT_TITLE_MAX;
+                        if v.chars().count() > max {
+                            let cut: String = v.chars().take(max).collect();
+                            input.update(cx, |s, cx| s.set_value(cut, window, cx));
+                        }
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter {
+                        secondary: true, ..
+                    } => d.add(cx),
+                    _ => {}
+                },
+            ),
+            cx.subscribe_in(
+                &picker,
+                window,
+                |d: &mut Self, picker, event: &PickerEvent, window, cx| match event {
+                    PickerEvent::Taken(Value::Contact(id, name), _) => {
+                        d.take_person(*id, name.clone());
+                        picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
+                        cx.notify();
+                    }
+                    PickerEvent::Taken(Value::New(_), _) => {
+                        // Speakers and people are never created from here
+                        // (components-transcripts.md 5): the field clears.
+                        picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
+                    }
+                    PickerEvent::Submit => d.add(cx),
+                    PickerEvent::Cancel => d.close(cx),
+                    _ => {}
+                },
+            ),
+        ];
+        let task = ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.contacts_visible(place));
+        let load = cx.spawn(async move |d, cx| {
+            if let Ok(visible) = task.await {
+                let _ = d.update(cx, |d, cx| {
+                    d.visible = visible;
+                    cx.notify();
+                });
+            }
+        });
+        subs.shrink_to_fit();
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            ws,
+            owner,
+            place,
+            focus,
+            read: None,
+            error: None,
+            title,
+            title_typed: false,
+            setting_title: false,
+            date: Some(crate::due::today(cx)),
+            date_picker: None,
+            date_anchor: AnchorBounds::default(),
+            date_focus: cx.focus_handle(),
+            people: Vec::new(),
+            picker,
+            visible: Vec::new(),
+            adding: false,
+            _parse: Task::ready(()),
+            _load: load,
+            _subs: subs,
+        }
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        cx.emit(TranscriptDialogEvent::Close);
+    }
+
+    fn take_person(&mut self, id: ContactId, name: String) {
+        if !self.people.iter().any(|(p, _)| *p == id)
+            && self.people.len() < acta_core::store::TRANSCRIPT_PEOPLE_MAX
+        {
+            self.people.push((id, name));
+        }
+    }
+
+    /// Pasted text: parsed off the UI thread.
+    pub fn paste_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let task = cx
+            .background_executor()
+            .spawn(async move { transcript::parse_pasted(&text) });
+        self.parsing(task, None, window, cx);
+    }
+
+    /// A dropped or chosen file: read and parsed off the UI thread.
+    pub fn take_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let task = cx
+            .background_executor()
+            .spawn(async move { read_file(&path) });
+        self.parsing(task, Some(name), window, cx);
+    }
+
+    fn parsing(
+        &mut self,
+        task: Task<Result<Parsed, ParseError>>,
+        file: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self._parse = cx.spawn_in(window, async move |d, cx| {
+            let result = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                match result {
+                    // The text already there is kept for a retry.
+                    Err(err) => d.error = Some(err),
+                    Ok(parsed) => {
+                        d.error = None;
+                        d.offer_speakers(&parsed);
+                        if !d.title_typed {
+                            let locale = settings::locale(cx);
+                            let day = d.date.unwrap_or_else(|| crate::due::today(cx));
+                            let title = model::default_title(locale, file.as_deref(), day);
+                            d.setting_title = true;
+                            d.title.update(cx, |s, cx| s.set_value(title, window, cx));
+                            d.setting_title = false;
+                        }
+                        d.read = Some(Read { parsed, file });
+                    }
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// The speakers matched to contacts are proposed as people.
+    fn offer_speakers(&mut self, parsed: &Parsed) {
+        for (_, found) in model::match_speakers(&parsed.speakers, &self.visible) {
+            if let Some((id, name)) = found {
+                self.take_person(id, name);
+            }
+        }
+    }
+
+    fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |d, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let _ = d.update_in(cx, |d, window, cx| d.take_file(path, window, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        let mut file = None;
+        let mut text = String::new();
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::ExternalPaths(p) if file.is_none() => {
+                    file = p.paths().first().cloned()
+                }
+                ClipboardEntry::String(s) => text.push_str(s.text()),
+                _ => {}
+            }
+        }
+        match file {
+            Some(path) => self.take_file(path, window, cx),
+            None if !text.trim().is_empty() => self.paste_text(text, window, cx),
+            None => {}
+        }
+    }
+
+    fn ready(&self, cx: &App) -> bool {
+        !self.adding && model::can_add(self.read.is_some(), &self.title.read(cx).value())
+    }
+
+    fn add(&mut self, cx: &mut Context<Self>) {
+        if !self.ready(cx) {
+            return;
+        }
+        let Some(read) = &self.read else { return };
+        self.adding = true;
+        let new = NewTranscript {
+            owner: self.owner,
+            title: self.title.read(cx).value().trim().to_owned(),
+            met_on: self.date,
+            participants: self.people.iter().map(|(id, _)| *id).collect(),
+            source: read.file.clone().unwrap_or_default(),
+            text: read.parsed.text.clone(),
+        };
+        let project = Some(self.place.project);
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_undoable(cx, project, None, move |store| {
+                let id = store.add_transcript(new, acta_core::model::Author::Human)?;
+                Ok((Undo::Delete(Record::Transcript(id)), id))
+            })
+        });
+        cx.spawn(async move |d, cx| {
+            let result = task.await;
+            let _ = d.update(cx, |d, cx| match result {
+                Ok(id) => cx.emit(TranscriptDialogEvent::Added(id)),
+                Err(_) => {
+                    d.adding = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn open_date_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let today = crate::due::today(cx);
+        let picker = cx.new(|cx| DuePicker::new(today, self.date, window, cx));
+        let sub = cx.subscribe_in(
+            &picker,
+            window,
+            |d, _, event: &DuePickerEvent, window, cx| {
+                let DuePickerEvent::Done(outcome) = *event;
+                d.date_picker = None;
+                if let Outcome::Set(day) = outcome {
+                    d.date = day;
+                }
+                window.focus(&d.date_focus, cx);
+                cx.notify();
+            },
+        );
+        self._subs.push(sub);
+        self.date_picker = Some(picker);
+        cx.notify();
+    }
+
+    #[cfg(debug_assertions)]
+    /// Debug builds' captures: a sample Teams-shaped transcript pasted.
+    pub fn dev_paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_text(crate::dev_seed::SAMPLE_TRANSCRIPT.to_owned(), window, cx);
+    }
+
+    // ---- rendering ----
+
+    fn render_zone(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let locale = settings::locale(cx);
+        let zone = div()
+            .id("transcript-zone")
+            .w_full()
+            .rounded(px(RADIUS_MD))
+            .bg(t.bg_sunken)
+            .border(px(1.))
+            .border_dashed()
+            .border_color(t.border_default)
+            .drag_over::<ExternalPaths>({
+                let hover = t.accent_subtle;
+                move |s, _, _, _| s.bg(hover)
+            })
+            .on_drop(cx.listener(|d, paths: &ExternalPaths, window, cx| {
+                if let Some(path) = paths.paths().first().cloned() {
+                    d.take_file(path, window, cx);
+                }
+            }));
+        let Some(read) = &self.read else {
+            return zone
+                .h(px(160.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(12.))
+                .child(
+                    type_scale::UI
+                        .el()
+                        .text_color(t.text_secondary)
+                        .child(text(locale, Key::TranscriptDropHint)),
+                )
+                .child(
+                    ui::button(
+                        "transcript-choose",
+                        text(locale, Key::TranscriptChooseFile),
+                        Variant::Secondary,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(|d, _, window, cx| d.choose_file(window, cx))),
+                )
+                .into_any_element();
+        };
+        let preview: Vec<String> = read
+            .parsed
+            .text
+            .lines()
+            .take(model::PREVIEW_LINES)
+            .map(str::to_owned)
+            .collect();
+        zone.p(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .children(read.file.clone().map(|name| {
+                type_scale::UI_STRONG
+                    .el()
+                    .truncate()
+                    .text_color(t.text_primary)
+                    .child(name)
+            }))
+            .child(
+                type_scale::CODE
+                    .el()
+                    .text_color(t.text_secondary)
+                    .overflow_hidden()
+                    .children(preview.into_iter().map(|l| div().truncate().child(l))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .flex_1()
+                            .text_color(t.text_tertiary)
+                            .font_features(type_scale::tabular())
+                            .child(tr(
+                                locale,
+                                Key::TranscriptLines,
+                                &[("n", Arg::Count(read.parsed.lines as u64))],
+                            )),
+                    )
+                    .child(
+                        ui::button(
+                            "transcript-replace",
+                            text(locale, Key::TranscriptReplace),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.choose_file(window, cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_fields(&self, window: &Window, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let locale = settings::locale(cx);
+        let label = |key: Key| {
+            type_scale::UI
+                .el()
+                .mt(px(12.))
+                .mb(px(4.))
+                .text_color(t.text_secondary)
+                .child(text(locale, key))
+        };
+        let title_focused = self.title.read(cx).focus_handle(cx).is_focused(window);
+        let title = div()
+            .h(px(28.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .rounded(px(RADIUS_SM))
+            .bg(t.bg_raised)
+            .border(px(1.))
+            .border_color(t.border_default)
+            .when(title_focused, |d| d.shadow(ui::ring_shadow(t, false)))
+            .child(
+                div().flex_1().child(
+                    Input::new(&self.title)
+                        .appearance(false)
+                        .px(px(0.))
+                        .text_size(px(type_scale::UI.size())),
+                ),
+            );
+        let day = match self.date {
+            Some(day) => div()
+                .text_color(t.text_primary)
+                .child(crate::due::date(locale, day)),
+            None => div()
+                .text_color(t.text_tertiary)
+                .child(text(locale, Key::CommonNone)),
+        };
+        let date = ui::ghost_value("transcript-dialog-date", t)
+            .ml(px(0.))
+            .track_focus(&self.date_focus)
+            .on_click(cx.listener(|d, _, window, cx| d.open_date_picker(window, cx)))
+            .on_key_down(cx.listener(|d, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space")
+                    && !event.keystroke.modifiers.modified()
+                {
+                    d.open_date_picker(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(day)
+            .child(self.date_anchor.measure());
+        // Above the dialog's own layer.
+        let picker = self
+            .date_picker
+            .as_ref()
+            .and_then(|p| self.date_anchor.below_at(p.clone(), Align::Start, 12));
+        // The speakers found, matched or "Not a contact yet".
+        let matched = self
+            .read
+            .as_ref()
+            .map(|r| model::match_speakers(&r.parsed.speakers, &self.visible))
+            .unwrap_or_default();
+        let found = (!matched.is_empty()).then(|| {
+            // "In the transcript:" then each name as a chip.
+            let lead = tr(
+                locale,
+                Key::TranscriptSpeakersFound,
+                &[("names", Arg::Text(""))],
+            );
+            let mut line = div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .child(lead.trim_end().to_owned()),
+                );
+            for (i, (speaker, contact)) in matched.iter().enumerate() {
+                // "Alexandre Martin, Marie Dubois": a comma after each but
+                // the last.
+                let comma = if i + 1 < matched.len() { "," } else { "" };
+                match contact {
+                    // Taken: already a chip under People, named here
+                    // plainly; taken off: a chip that names them again.
+                    Some((id, name)) if self.people.iter().any(|(p, _)| p == id) => {
+                        line = line.child(
+                            type_scale::SMALL
+                                .el()
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .text_color(t.text_secondary)
+                                .child(format!("{name}{comma}")),
+                        );
+                    }
+                    Some((id, name)) => {
+                        let (id, name2) = (*id, name.clone());
+                        let hover = t.fill_selected;
+                        line = line.child(
+                            type_scale::SMALL
+                                .el()
+                                .id(("transcript-speaker", i))
+                                .h(px(24.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(RADIUS_SM))
+                                .bg(t.fill_hover)
+                                .hover(move |s| s.bg(hover))
+                                .text_color(t.text_primary)
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |d, _, _, cx| {
+                                    d.take_person(id, name2.clone());
+                                    cx.notify();
+                                }))
+                                .child(format!("{name}{comma}")),
+                        );
+                    }
+                    None => {
+                        line = line.child(
+                            type_scale::SMALL
+                                .el()
+                                .id(("transcript-speaker", i))
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .text_color(t.text_disabled)
+                                .tooltip(ui::tip(text(locale, Key::TranscriptNotAContact)))
+                                .child(format!(
+                                    "{speaker} \u{b7} {}{comma}",
+                                    text(locale, Key::TranscriptNotAContact)
+                                )),
+                        );
+                    }
+                }
+            }
+            line
+        });
+        let mut chips = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.));
+        for (i, (id, name)) in self.people.iter().enumerate() {
+            let id = *id;
+            chips = chips.child(crate::transcript_page::person_chip(
+                ("transcript-dialog-person", i),
+                name,
+                false,
+                t,
+                |_, _, _| {},
+                Some(cx.listener(move |d, _, _, cx| {
+                    d.people.retain(|(p, _)| *p != id);
+                    cx.notify();
+                })),
+            ));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .child(label(Key::TranscriptTitle))
+            .child(title)
+            .child(label(Key::TranscriptDate))
+            .child(div().child(date).children(picker))
+            .child(label(Key::TranscriptPeople))
+            .children(found.map(|f| div().mb(px(4.)).child(f)))
+            .when(!self.people.is_empty(), |d| {
+                d.child(div().mb(px(4.)).child(chips))
+            })
+            .child(self.picker.clone())
+            .into_any_element()
+    }
+}
+
+impl Render for TranscriptDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let ready = self.ready(cx);
+        let refusal = self.error.as_ref().map(|err| {
+            type_scale::SMALL
+                .el()
+                .mt(px(8.))
+                .flex()
+                .flex_row()
+                .gap(px(4.))
+                .text_color(t.danger)
+                .child(icon(Icon::TriangleAlert, 14., t.danger))
+                .child(div().flex_1().min_w_0().child(model::refusal(locale, err)))
+        });
+        let mut buttons = vec![
+            ui::button(
+                "transcript-cancel",
+                text(locale, Key::CommonCancel),
+                Variant::Secondary,
+                false,
+                &t,
+            )
+            .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+            .into_any_element(),
+            ui::button(
+                "transcript-add",
+                text(locale, Key::TranscriptAddButton),
+                Variant::Primary,
+                !ready,
+                &t,
+            )
+            .when(ready, |b| b.on_click(cx.listener(|d, _, _, cx| d.add(cx))))
+            .into_any_element(),
+        ];
+        // The confirming action is last, first on Windows (platform order).
+        if cfg!(windows) {
+            buttons.reverse();
+        }
+        div()
+            .id("transcript-dialog-scrim")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.scrim)
+            .occlude()
+            .child(
+                div()
+                    .id("transcript-dialog")
+                    .track_focus(&self.focus)
+                    .key_context("Dialog")
+                    .on_action(cx.listener(|d, _: &crate::dialogs::CancelDialog, _, cx| {
+                        if d.date_picker.is_none() {
+                            d.close(cx)
+                        }
+                    }))
+                    .on_key_down(cx.listener(|d, event: &KeyDownEvent, window, cx| {
+                        let k = &event.keystroke;
+                        let secondary = k.modifiers.secondary(cx);
+                        if k.key == "v" && secondary && d.focus.is_focused(window) {
+                            d.paste(window, cx);
+                            cx.stop_propagation();
+                        } else if k.key == "enter" && secondary {
+                            d.add(cx);
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .w(px(520.))
+                    .max_h(gpui_kit::relative(0.9))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .p(px(24.))
+                    .bg(t.bg_overlay)
+                    .border(px(1.))
+                    .border_color(t.border_default)
+                    .rounded(px(RADIUS_XL))
+                    .shadow(vec![t.shadow_overlay()])
+                    .child(
+                        type_scale::HEADING
+                            .el()
+                            .text_color(t.text_primary)
+                            .child(text(locale, Key::TranscriptAdd)),
+                    )
+                    .child(div().mt(px(16.)).child(self.render_zone(&t, cx)))
+                    .children(refusal)
+                    .child(self.render_fields(window, &t, cx))
+                    .child(
+                        div()
+                            .mt(px(24.))
+                            .flex()
+                            .flex_row()
+                            .justify_end()
+                            .gap(px(8.))
+                            .children(buttons),
+                    ),
+            )
+    }
+}

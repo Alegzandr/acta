@@ -60,6 +60,8 @@ pub enum Command {
     KbFindDuplicates,
     /// Questions and Report to (interaction.md 6.1).
     QuestionNew,
+    /// "Add a transcript" on a topic or epic page (components-transcripts.md 5).
+    TranscriptAdd,
     QuestionsOpen,
     ShowQuestionsLate,
     ReportSet,
@@ -277,6 +279,8 @@ pub struct Context {
     pub has_project: bool,
     pub on_topic: bool,
     pub on_record: bool,
+    /// A topic or an epic page is open: "Add a transcript".
+    pub transcript_add: bool,
     /// A document or memory is open in its reading view.
     pub on_doc: bool,
     pub can_back: bool,
@@ -497,6 +501,9 @@ impl Command {
         }
         if ctx.on_record {
             out.push(Command::QuestionNew);
+        }
+        if ctx.transcript_add {
+            out.push(Command::TranscriptAdd);
         }
         if ctx.has_project {
             out.push(Command::QuestionsOpen);
@@ -904,6 +911,7 @@ impl Command {
             Command::SectionsCollapse => Key::CmdSectionsCollapse,
             Command::SectionsExpand => Key::CmdSectionsExpand,
             Command::QuestionNew => Key::CmdQuestionNew,
+            Command::TranscriptAdd => Key::CmdTranscriptAdd,
             Command::QuestionsOpen => Key::CmdQuestionsOpen,
             Command::ShowQuestionsLate => Key::CmdShowQuestionsLate,
             Command::ReportSet => Key::CmdReportSet,
@@ -1323,6 +1331,21 @@ mod tests {
                 assert!(!label.is_empty() && !label.contains('{'), "{command:?}");
             }
         }
+    }
+
+    #[test]
+    fn add_a_transcript_is_offered_on_a_topic_or_an_epic_only() {
+        let on = |transcript_add| {
+            Command::available(Context {
+                has_project: true,
+                on_record: true,
+                transcript_add,
+                ..Context::default()
+            })
+        };
+        assert!(on(true).contains(&Command::TranscriptAdd));
+        assert!(!on(false).contains(&Command::TranscriptAdd));
+        assert_eq!(Command::TranscriptAdd.label(Locale::En), "Add a transcript");
     }
 
     #[test]

@@ -184,7 +184,6 @@ fn kind_icon(record: Record) -> Icon {
         Record::Question(_) => Icon::CircleQuestionMark,
         Record::Contact(_) => Icon::User,
         Record::Attachment(_) => Icon::Paperclip,
-        // ADR 0016; the transcript page's icon comes with its UI.
         Record::Transcript(_) => Icon::FileText,
     }
 }
@@ -533,6 +532,12 @@ impl TrashPage {
             (Some(ContactNote::Owner(owner)), _) => {
                 format!("{} \u{b7} {owner}", self.project_title(item.project, cx))
             }
+            // A transcript names its kind (components-transcripts.md 5).
+            _ if matches!(record, Record::Transcript(_)) => format!(
+                "{} \u{b7} {}",
+                text(locale, Key::TrashKindTranscript),
+                self.project_title(item.project, cx)
+            ),
             _ => self.project_title(item.project, cx),
         };
         // Selected rows switch their metadata to text.secondary (2.2).
