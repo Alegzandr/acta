@@ -305,7 +305,9 @@ fn layout_frame(
     window: &mut Window,
     cx: &mut gpui_kit::Context<MdEditor>,
 ) -> (Vec<AnyElement>, Option<Bounds<Pixels>>) {
+    let started = super::timing().then(std::time::Instant::now);
     let active = e.prepare(cx);
+    e.parse_if_stale(cx);
     let (kit, style_key, t) = e.kit(cx);
     let m = metrics(&kit, e.document);
     let generation = e.draft.generation();
@@ -362,6 +364,8 @@ fn layout_frame(
     let mut decorations: HashMap<u64, Vec<(Range<usize>, gpui_kit::Hsla)>> = HashMap::new();
     let mut next_key = 1u64;
     let mut y = 0f32;
+    let head = e.draft.selection().head;
+    let mut caret_estimate: Option<(Pixels, Pixels)> = None;
     for i in 0..view.list.len() {
         let is_active = active.contains(&i);
         let guess = {
@@ -378,6 +382,11 @@ fn layout_frame(
         };
         let top = bounds.top() + lpx(y);
         if top + lpx(guess) < vis_top || top > vis_bottom {
+            // The caret's block, not laid out: where it should be.
+            let b = &view.list[i];
+            if b.range.start <= head && head <= b.range.end {
+                caret_estimate = Some((top, top + lpx(guess)));
+            }
             y += guess;
             continue;
         }
@@ -602,10 +611,15 @@ fn layout_frame(
         });
     frame.caret = caret;
     let caret_bounds = caret.map(|(p, h)| Bounds::new(p, size(px(2.), h)));
-    // Bring the caret into view after a key.
+    // Bring the caret into view after a key; a caret far off screen is
+    // brought to where its block should be, then placed once laid out.
+    let target = caret_bounds.or_else(|| {
+        caret_estimate
+            .map(|(top, bottom)| Bounds::new(point(bounds.left(), top), size(width, bottom - top)))
+    });
     if e.reveal && focused {
-        e.reveal = false;
-        if let Some(c) = caret_bounds {
+        e.reveal = caret_bounds.is_none() && target.is_some();
+        if let Some(c) = target {
             let margin = m.line;
             let mut offset = e.scroll.offset();
             let before = offset.y;
@@ -621,6 +635,21 @@ fn layout_frame(
         }
     }
     drop(view);
+    if let Some(t) = started {
+        let view = e.view.borrow();
+        super::timing_line(format_args!(
+            "md-editor: frame {:.3} ms ({} of {} blocks laid out, {} chunks{})",
+            t.elapsed().as_secs_f64() * 1000.,
+            frame.blocks.len(),
+            view.list.len(),
+            chunks.list.len(),
+            if chunks.is_fresh() {
+                ""
+            } else {
+                ", some stale"
+            },
+        ));
+    }
     e.view.borrow_mut().frame = frame;
     let elements = placed.into_iter().map(|(el, _)| el).collect();
     (elements, caret_bounds)
