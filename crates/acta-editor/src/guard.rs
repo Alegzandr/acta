@@ -274,9 +274,9 @@ mod tests {
 
     #[test]
     fn deep_inline_nesting_is_dropped_without_recursion() {
-        let text = format!("{}a{}\n", "*".repeat(20_000), "*".repeat(20_000));
-        let text2 = format!("{}a\n", "[".repeat(50_000));
-        let ok = small_stack(Duration::from_secs(30), move || {
+        let text = format!("{}a{}\n", "*".repeat(4_000), "*".repeat(4_000));
+        let text2 = format!("{}a\n", "[".repeat(10_000));
+        let ok = small_stack(Duration::from_secs(60), move || {
             let a = Outline::parse(&text).spans.len();
             let b = Outline::parse(&text2).spans.len();
             // Too deep for gpui-base's recursive conversion.

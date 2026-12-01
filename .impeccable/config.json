@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "crates/acta-editor/testdata/paste/browser.html"
+        ],
+        "createdAt": "2026-12-01T16:23:02.009Z",
+        "reason": "lead: paste test fixture imitating a browser clipboard, never rendered as UI"
+      }
+    ]
+  }
+}
