@@ -40,7 +40,7 @@ libc = "0.2"
 # interoperable: `age -d` opens a backup without Acta.
 age = { version = "0.11", default-features = false }
 # Attachments (ADR 0012): the export's blob content.
-base64 = "0.22"
+base64 = "0.23"
 # The local time zone for "today" and local days (date.rs, Zone::system).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.4"

@@ -143,7 +143,7 @@ version = "0.6.0"
 dependencies = [
  "acta-browser",
  "acta-core",
- "base64 0.22.1",
+ "base64 0.23.1",
  "clap",
  "image",
  "rmcp",
@@ -161,7 +161,7 @@ name = "acta-core"
 version = "0.6.0"
 dependencies = [
  "age",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "getrandom 0.4.3",
  "hmac 0.13.0",
