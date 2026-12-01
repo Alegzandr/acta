@@ -119,6 +119,7 @@ impl EntityInputHandler for MdEditor {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let started = super::timing().then(std::time::Instant::now);
         if let Some(c) = self.ime.take() {
             // The input method commits: its text replaces the composition.
             self.draft.set_selection(Selection::caret(c.at));
@@ -129,6 +130,13 @@ impl EntityInputHandler for MdEditor {
         }
         self.type_text(text, cx);
         cx.notify();
+        if let Some(t) = started {
+            eprintln!(
+                "md-editor: key {:.3} ms ({} bytes)",
+                t.elapsed().as_secs_f64() * 1000.,
+                self.draft.text().len()
+            );
+        }
     }
 
     fn replace_and_mark_text_in_range(

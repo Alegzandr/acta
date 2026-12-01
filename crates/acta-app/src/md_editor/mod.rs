@@ -250,6 +250,8 @@ pub struct MdEditor {
     last_key: Instant,
     blink: Task<()>,
     parse: Task<()>,
+    /// A parse off the UI thread is scheduled or running.
+    parsing: bool,
     /// The scroll that shows the editor: its own (a box that grew to 60%
     /// of the window) or the page's (a document body).
     scroll: ScrollHandle,
@@ -316,6 +318,7 @@ impl MdEditor {
             last_key: Instant::now(),
             blink: Task::ready(()),
             parse: Task::ready(()),
+            parsing: false,
             scroll: ScrollHandle::new(),
             own_scroll: true,
             reveal: false,
@@ -485,12 +488,18 @@ impl MdEditor {
     /// The whole text parsed off the UI thread, `delay` after the last key;
     /// it replaces the chunks only if the text did not change meanwhile
     /// (or with the edits made since rebased onto it).
-    fn schedule_parse(&mut self, delay: Duration, cx: &mut Context<Self>) {
+    pub(crate) fn schedule_parse(&mut self, delay: Duration, cx: &mut Context<Self>) {
+        self.parsing = true;
         self.parse = cx.spawn(async move |this, cx| {
             if !delay.is_zero() {
                 cx.background_executor().timer(delay).await;
             }
-            let Ok(Some(job)) = this.update(cx, |e, _| e.draft.parse_job()) else {
+            let job = this.update(cx, |e, _| {
+                let job = e.draft.parse_job();
+                e.parsing = job.is_some();
+                job
+            });
+            let Ok(Some(job)) = job else {
                 return;
             };
             let parsed = cx
@@ -498,12 +507,21 @@ impl MdEditor {
                 .spawn(async move { job.run() })
                 .await;
             let _ = this.update(cx, |e, cx| {
+                e.parsing = false;
                 if e.draft.accept(parsed) {
                     e.draft.refresh(Budget::UI);
                     cx.notify();
                 }
             });
         });
+    }
+
+    /// A text opened long, or left stale: its whole parse goes off the UI
+    /// thread, unless one is on its way.
+    pub(crate) fn parse_if_stale(&mut self, cx: &mut Context<Self>) {
+        if !self.parsing && self.draft.chunks_now().is_some_and(|c| !c.is_fresh()) {
+            self.schedule_parse(Duration::ZERO, cx);
+        }
     }
 
     /// The caret solid for 500 ms, then blinking (solid always with reduce
@@ -737,6 +755,14 @@ impl MdEditor {
             settings::change(cx, |p| p.editor_source = true);
         }
         self.reveal = true;
+        // `ACTA_DEV_MD_SAVE=1`: saved as if `Mod+Enter` (data for timing
+        // runs of a release build).
+        if std::env::var("ACTA_DEV_MD_SAVE").as_deref() == Ok("1") {
+            cx.emit(InputEvent::PressEnter {
+                secondary: true,
+                shift: false,
+            });
+        }
         let open = std::env::var("ACTA_DEV_MD_OPEN").unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
@@ -771,6 +797,15 @@ pub enum Format {
     Copy,
     Paste,
     Source,
+}
+
+/// `ACTA_EDITOR_TIMING=1`: the editor prints how long its own work takes
+/// per key and per frame to stderr (durations and counts only, never text),
+/// to measure the budgets of components-editor.md 5, Large texts, in a
+/// release build.
+pub(crate) fn timing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("ACTA_EDITOR_TIMING").is_some_and(|v| v == "1"))
 }
 
 fn now_ms() -> u64 {
