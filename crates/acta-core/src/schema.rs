@@ -13,7 +13,7 @@
 //! `project_id` is always set so roll-up queries need no join.
 
 /// Step `i` takes `user_version` from `i` to `i + 1`.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 /// The version this build writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -840,4 +840,14 @@ CREATE TRIGGER attachments_fts_blob AFTER UPDATE OF blob_id ON attachments BEGIN
                ('application/json', 'application/xml', 'application/toml', 'application/x-yaml'))
     ), '') WHERE rowid = new.id;
 END;
+"#;
+
+/// Notes that answer a question (data.md 11, request 26): "Mark answered"
+/// opens quick capture with the question, and the note keeps it when filed.
+///
+/// - `notes.answers`: the question the note answers. No foreign key, so a
+///   schema 10 build that purges the question still can; a reader treats
+///   an id it cannot find as no question.
+const V11: &str = r#"
+ALTER TABLE notes ADD COLUMN answers INTEGER;
 "#;

@@ -330,6 +330,10 @@ pub struct XNote {
     /// Version 4: the UUID of the entry the note was filed as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filed_entry: Option<String>,
+    /// The UUID of the question the note answers (request 26); optional,
+    /// so older readers and files need no new version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
 }
 
 /// Version 3: a question (data.md request 18). Its owner is the topic,
@@ -804,9 +808,10 @@ impl Store {
         let notes = collect(
             conn,
             &format!(
-                "SELECT {STAMP_SQL}, p.uuid, x.text, x.author, t.uuid, x.filed_at, e.uuid, x.filed_by, c.uuid, fe.uuid
+                "SELECT {STAMP_SQL}, p.uuid, x.text, x.author, t.uuid, x.filed_at, e.uuid, x.filed_by, c.uuid, fe.uuid, aq.uuid
                  FROM notes x LEFT JOIN contacts c ON c.id = x.report_contact_id JOIN projects p ON p.id = x.project_id LEFT JOIN topics t ON t.id = x.filed_topic_id
                  LEFT JOIN epics e ON e.id = x.filed_epic_id LEFT JOIN entries fe ON fe.id = x.filed_entry_id
+                 LEFT JOIN questions aq ON aq.id = x.answers
                  WHERE 1 = 1{} ORDER BY x.uuid",
                 only("x.project_id")
             ),
@@ -822,6 +827,7 @@ impl Store {
                     filed_by: r.get(12)?,
                     report_to: r.get(13)?,
                     filed_entry: r.get(14)?,
+                    answers: r.get(15)?,
                 })
             },
         )?;
@@ -2110,6 +2116,12 @@ fn merge_attachments(
 ) -> Result<()> {
     use base64::Engine as _;
     for x in &f.notes {
+        if let Some(q) = &x.answers {
+            tx.execute(
+                "UPDATE notes SET answers = (SELECT id FROM questions WHERE uuid = ?2) WHERE uuid = ?1",
+                params![x.stamp.uuid, q],
+            )?;
+        }
         let Some(e) = &x.filed_entry else { continue };
         let entry: Option<i64> = tx
             .query_row("SELECT id FROM entries WHERE uuid = ?1", [e], |r| r.get(0))

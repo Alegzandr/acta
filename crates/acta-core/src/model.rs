@@ -551,6 +551,9 @@ pub struct Note {
     pub filed_by: Option<Author>,
     /// Who it must be reported back to (request 19); filing carries it.
     pub report_to: Option<ContactRef>,
+    /// The question this note answers (request 26): set when "Mark
+    /// answered" opened quick capture, kept when filed.
+    pub answers: Option<QuestionId>,
     pub stamp: Stamp,
 }
 

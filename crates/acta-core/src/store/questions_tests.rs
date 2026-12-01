@@ -1112,3 +1112,81 @@ fn late_answers_count_as_an_attention_line() {
     assert_eq!(o.answers_late, 1);
     assert_eq!(o.attention_lines(), 1);
 }
+
+#[test]
+fn a_note_answers_a_question_of_its_project_and_is_filed_as_the_answer() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(
+        s,
+        Owner::Epic(f.epic),
+        "Which cipher for backups?",
+        None,
+        None,
+    );
+    let elsewhere = s.create_project("Other", "", H).unwrap();
+    let foreign = ask(s, Owner::Project(elsewhere), "Elsewhere?", None, None);
+    let n = s
+        .add_note(f.project, "Alexandre: AES-256-GCM, as for the database", H)
+        .unwrap();
+    assert!(matches!(
+        s.set_note_answers(n, Some(foreign), H),
+        Err(Error::Invalid(_))
+    ));
+    s.set_note_answers(n, Some(q), H).unwrap();
+    assert_eq!(s.note(n).unwrap().answers, Some(q));
+    // Filed by hand: the note's words are the answer, the note goes under
+    // the question's epic and keeps its link.
+    let (answered, entry) = s.note_to_answer(n, None, false, H).unwrap();
+    assert_eq!((answered, entry), (q, None));
+    let question = s.question(q).unwrap();
+    assert_eq!(question.status, QuestionStatus::Answered);
+    assert_eq!(
+        question.answer.as_deref(),
+        Some("Alexandre: AES-256-GCM, as for the database")
+    );
+    let note = s.note(n).unwrap();
+    assert_eq!(note.fate(), NoteFate::Epic(f.epic));
+    assert_eq!(note.answers, Some(q));
+    // A note answering nothing is refused.
+    let plain = s.add_note(f.project, "Plain", H).unwrap();
+    assert!(matches!(
+        s.note_to_answer(plain, None, false, H),
+        Err(Error::Invalid(_))
+    ));
+    // A question purged elsewhere: the note simply answers nothing found.
+    s.set_note_answers(plain, Some(q), H).unwrap();
+    s.conn
+        .execute("UPDATE notes SET answers = 999 WHERE id = ?1", [plain.0])
+        .unwrap();
+    assert!(matches!(
+        s.note_to_answer(plain, None, false, H),
+        Err(Error::NotFound(_))
+    ));
+    assert!(s.note(plain).unwrap().is_open());
+}
+
+#[test]
+fn a_note_becomes_an_open_question_asked_of_its_person() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let marie = s
+        .create_contact("Marie", ContactLevel::Project(f.project), H)
+        .unwrap();
+    let long = format!("Ask legal:\n{}", "can the export leave the EU ".repeat(20));
+    let n = s.add_note(f.project, &long, H).unwrap();
+    s.set_report_to(Record::Note(n), Some(marie), H).unwrap();
+    let q = s.note_to_question(n, Owner::Topic(f.topic), H).unwrap();
+    let question = s.question(q).unwrap();
+    assert_eq!(question.owner, Owner::Topic(f.topic));
+    assert!(question.is_open());
+    assert_eq!(question.text.chars().count(), QUESTION_MAX);
+    assert!(question.text.starts_with("Ask legal: can the export"));
+    assert_eq!(question.asked_to.map(|c| c.id), Some(marie));
+    assert_eq!(s.note(n).unwrap().fate(), NoteFate::Topic(f.topic));
+    // A project's question files the note with no target.
+    let k = s.add_note(f.project, "Budget for 2027?", H).unwrap();
+    let q = s.note_to_question(k, Owner::Project(f.project), H).unwrap();
+    assert_eq!(s.question(q).unwrap().text, "Budget for 2027?");
+    assert!(!s.note(k).unwrap().is_open());
+}
