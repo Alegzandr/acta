@@ -1457,6 +1457,45 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `viewer.show_rendered` | Show rendered (may be slow) | Afficher le rendu (peut être lent) |
 | `viewer.image_failed` | This image could not be decoded. | Cette image n'a pas pu être décodée. |
 | `diff.open_file` | Open the file | Ouvrir le fichier |
+| `transcript.section` | Transcripts | Transcriptions |
+| `count.transcripts` | {n} transcript · {n} transcripts | {n} transcription · {n} transcriptions |
+| `transcript.add` | Add a transcript | Ajouter une transcription |
+| `cmd.transcript_add` | Add a transcript | Ajouter une transcription |
+| `transcript.drop_hint` | Paste the transcript here, or drop a file | Collez la transcription ici, ou déposez un fichier |
+| `transcript.choose_file` | Choose a file... | Choisir un fichier... |
+| `transcript.replace` | Replace | Remplacer |
+| `transcript.lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
+| `transcript.title` | Title | Titre |
+| `transcript.date` | Date | Date |
+| `transcript.people` | People | Participants |
+| `transcript.default_title` | Meeting {date} | Réunion du {date} |
+| `transcript.speakers_found` | In the transcript: {names} | Dans la transcription : {names} |
+| `transcript.not_a_contact` | Not a contact yet | Pas encore un contact |
+| `transcript.add_button` | Add | Ajouter |
+| `transcript.err_type` | This kind of file can't be read. Use a .vtt, .srt, .txt, .md or .docx file. | Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx. |
+| `transcript.err_large` | This file is too large: {size}. The limit is {limit}. | Ce fichier est trop volumineux : {size}. La limite est de {limit}. |
+| `transcript.err_lines` | This transcript has {n} lines. The limit is {limit}. | Cette transcription compte {n} lignes. La limite est de {limit}. |
+| `transcript.err_long` | This transcript is too long to keep in one piece. Split it in two. | Cette transcription est trop longue pour être gardée d'un seul tenant. Coupez-la en deux. |
+| `transcript.err_empty` | There is no text in it. | Il n'y a pas de texte dedans. |
+| `transcript.err_unpacked` | This document's text is too large once unpacked. The limit is {limit}. | Le texte de ce document est trop volumineux une fois décompressé. La limite est de {limit}. |
+| `transcript.err_docx` | This Word document can't be read. | Ce document Word ne peut pas être lu. |
+| `transcript.from_file` | From {name} | Depuis {name} |
+| `transcript.pasted` | Pasted | Collée |
+| `transcript.added` | Added {when} by you | Ajoutée {when} par vous |
+| `transcript.not_processed` | Not processed yet | Pas encore traitée |
+| `transcript.ask_claude` | Ask Claude Code to process it: {command} | Demandez à Claude Code de la traiter : {command} |
+| `transcript.processed` | Processed {when} by Claude Code | Traitée {when} par Claude Code |
+| `transcript.processed_by_you` | Marked processed {when} by you | Marquée traitée {when} par vous |
+| `transcript.nothing_filed` | Nothing was filed from it. | Rien n'en a été tiré. |
+| `transcript.output_deleted` | Deleted | Supprimé |
+| `transcript.chip_to_process` | To process | À traiter |
+| `transcript.chip_processed` | Processed | Traitée |
+| `transcript.mark_not_processed` | Mark as not processed | Marquer comme non traitée |
+| `transcript.delete` | Delete transcript | Supprimer la transcription |
+| `transcript.deleted` | Transcript deleted | Transcription supprimée |
+| `trash.kind_transcript` | Transcript | Transcription |
+| `contact.use_participant` | Took part | A participé |
+| `contact.in_transcripts` | In transcripts | Dans des transcriptions |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -1725,46 +1764,4 @@ From the user's decisions of 2026-11-22 (ADR 0006 amendment; components-app.md 5
 
 ### 10.4.23 Keys of meeting transcripts (ADR 0016)
 
-New with ADR 0016 (components-transcripts.md 5). Pending until the UI branch moves them into 10.4 and `catalogue.rs`.
-
-| Key | English | French |
-|---|---|---|
-| `transcript.section` | Transcripts | Transcriptions |
-| `count.transcripts` | {n} transcript · {n} transcripts | {n} transcription · {n} transcriptions |
-| `transcript.add` | Add a transcript | Ajouter une transcription |
-| `cmd.transcript_add` | Add a transcript | Ajouter une transcription |
-| `transcript.drop_hint` | Paste the transcript here, or drop a file | Collez la transcription ici, ou déposez un fichier |
-| `transcript.choose_file` | Choose a file... | Choisir un fichier... |
-| `transcript.replace` | Replace | Remplacer |
-| `transcript.lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
-| `transcript.title` | Title | Titre |
-| `transcript.date` | Date | Date |
-| `transcript.people` | People | Participants |
-| `transcript.default_title` | Meeting {date} | Réunion du {date} |
-| `transcript.speakers_found` | In the transcript: {names} | Dans la transcription : {names} |
-| `transcript.not_a_contact` | Not a contact yet | Pas encore un contact |
-| `transcript.add_button` | Add | Ajouter |
-| `transcript.err_type` | This kind of file can't be read. Use a .vtt, .srt, .txt, .md or .docx file. | Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx. |
-| `transcript.err_large` | This file is too large: {size}. The limit is {limit}. | Ce fichier est trop volumineux : {size}. La limite est de {limit}. |
-| `transcript.err_lines` | This transcript has {n} lines. The limit is {limit}. | Cette transcription compte {n} lignes. La limite est de {limit}. |
-| `transcript.err_long` | This transcript is too long to keep in one piece. Split it in two. | Cette transcription est trop longue pour être gardée d'un seul tenant. Coupez-la en deux. |
-| `transcript.err_empty` | There is no text in it. | Il n'y a pas de texte dedans. |
-| `transcript.err_unpacked` | This document's text is too large once unpacked. The limit is {limit}. | Le texte de ce document est trop volumineux une fois décompressé. La limite est de {limit}. |
-| `transcript.err_docx` | This Word document can't be read. | Ce document Word ne peut pas être lu. |
-| `transcript.from_file` | From {name} | Depuis {name} |
-| `transcript.pasted` | Pasted | Collée |
-| `transcript.added` | Added {when} by you | Ajoutée {when} par vous |
-| `transcript.not_processed` | Not processed yet | Pas encore traitée |
-| `transcript.ask_claude` | Ask Claude Code to process it: {command} | Demandez à Claude Code de la traiter : {command} |
-| `transcript.processed` | Processed {when} by Claude Code | Traitée {when} par Claude Code |
-| `transcript.processed_by_you` | Marked processed {when} by you | Marquée traitée {when} par vous |
-| `transcript.nothing_filed` | Nothing was filed from it. | Rien n'en a été tiré. |
-| `transcript.output_deleted` | Deleted | Supprimé |
-| `transcript.chip_to_process` | To process | À traiter |
-| `transcript.chip_processed` | Processed | Traitée |
-| `transcript.mark_not_processed` | Mark as not processed | Marquer comme non traitée |
-| `transcript.delete` | Delete transcript | Supprimer la transcription |
-| `transcript.deleted` | Transcript deleted | Transcription supprimée |
-| `trash.kind_transcript` | Transcript | Transcription |
-| `contact.use_participant` | Took part | A participé |
-| `contact.in_transcripts` | In transcripts | Dans des transcriptions |
+New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/transcripts-ui`), after `diff.open_file`: the `transcript.*` keys, `count.transcripts`, `cmd.transcript_add`, `trash.kind_transcript`, `contact.use_participant` and `contact.in_transcripts`.
