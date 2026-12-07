@@ -101,6 +101,10 @@ release since 0.3.0 (see [what has been verified](#what-has-been-verified)).
 
 Updating to 0.6.0 is one way: once 0.6.0 has opened your data, going back to 0.5.0
 leaves the database read-only, and an export made by 0.6.0 cannot be imported into 0.5.0.
+The data as it was before the upgrade stays in the `migration` snapshot taken just before
+it: `acta snapshot list` shows it, and `acta snapshot restore <name>`, run with 0.6.0 while
+Acta and Claude Code are closed, brings it back, losing what was written since. Only 0.5.0
+can then write to it, and 0.6.0 upgrades it again the next time it opens it.
 
 A version with a pre-release suffix (`0.2.0-rc.1`) is published as a GitHub
 pre-release, which installed apps and the install scripts ignore.
