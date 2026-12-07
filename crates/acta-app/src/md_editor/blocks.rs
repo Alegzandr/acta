@@ -6,7 +6,7 @@
 //! `text.tertiary`. A chunk not parsed yet shows its lines as plain text.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -19,7 +19,7 @@ use acta_editor::view::{self, Shown, Style};
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
 use gpui_kit::{Hsla, Pixels};
 
-use crate::markdown_view::{Facts, Kit};
+use crate::markdown_view::Facts;
 
 /// One block as drawn.
 #[derive(Clone, Debug)]
@@ -143,6 +143,64 @@ pub(crate) struct View {
     active_heights: HashMap<(u64, u32), f32>,
     pub frame: Frame,
     pub defs: String,
+    /// Where `active` put the caret's blank-line block in `list`: taken
+    /// out again at the next `sync`.
+    blank: Option<usize>,
+    /// Blocks too long to parse on the UI thread, waiting to be handed to
+    /// a background parse; and those handed and not landed yet.
+    pending: Vec<RenderJob>,
+    in_flight: HashSet<u64>,
+    /// Changes whenever `rendered` is emptied: a parse started before
+    /// lands nowhere.
+    epoch: u64,
+}
+
+/// A block's text above which it is parsed for rendering off the UI
+/// thread (drawn as its source meanwhile): any block, or one that may
+/// hold a table (a table's parse grows fastest with its length).
+pub(crate) const OFF_THREAD_BYTES: usize = 16 * 1024;
+pub(crate) const OFF_THREAD_TABLE_BYTES: usize = 8 * 1024;
+
+/// Whether a block's text is parsed for rendering off the UI thread.
+pub(crate) fn off_thread(kind: BlockKind, source: &str) -> bool {
+    source.len() > OFF_THREAD_BYTES
+        || (source.len() > OFF_THREAD_TABLE_BYTES
+            && (kind == BlockKind::Table || source.contains('|')))
+}
+
+/// A block's parse for rendering, to run off the UI thread.
+pub(crate) struct RenderJob {
+    pub hash: u64,
+    pub epoch: u64,
+    /// What is parsed (the block, dedented, with the definitions).
+    pub parse_text: String,
+    /// The block's source, which the leaves are aligned on.
+    pub source: String,
+}
+
+/// What a [`RenderJob`] gives back.
+pub(crate) struct RenderDone {
+    hash: u64,
+    epoch: u64,
+    nodes: Option<(Vec<BlockNode>, Facts)>,
+    leaves: Vec<Vec<(usize, usize)>>,
+}
+
+impl RenderJob {
+    /// Parses the block (on a background thread).
+    pub fn run(self, parse: impl FnOnce(&str) -> Option<(Vec<BlockNode>, Facts)>) -> RenderDone {
+        let nodes = parse(&self.parse_text);
+        let leaves = match &nodes {
+            Some((nodes, _)) => leaf_points(nodes, &self.source),
+            None => Vec::new(),
+        };
+        RenderDone {
+            hash: self.hash,
+            epoch: self.epoch,
+            nodes,
+            leaves,
+        }
+    }
 }
 
 fn hash_of(s: &str, salt: u64) -> u64 {
@@ -154,7 +212,10 @@ fn hash_of(s: &str, salt: u64) -> u64 {
 
 impl View {
     pub fn reset(&mut self) {
+        // A parse still on its way lands nowhere.
+        let epoch = self.epoch + 1;
         *self = View::default();
+        self.epoch = epoch;
     }
 
     /// The block list for the draft's chunks as they are.
@@ -165,13 +226,16 @@ impl View {
             .map(|c| Arc::as_ptr(&c.parsed) as usize)
             .fold(0usize, |a, p| a.wrapping_mul(31).wrapping_add(p));
         let key = (generation, chunks.list.len(), ptrs);
+        if let Some(i) = self.blank.take() {
+            self.list.remove(i);
+        }
         if self.built == Some(key) {
             return;
         }
         self.built = Some(key);
         if self.defs != chunks.defs() {
             self.defs = chunks.defs().to_string();
-            self.rendered.clear();
+            self.clear_rendered();
         }
         let mut next: Vec<ChunkView> = Vec::with_capacity(chunks.list.len());
         let mut old: HashMap<usize, ChunkView> = self
@@ -205,6 +269,13 @@ impl View {
         }
     }
 
+    /// No list until the chunks exist.
+    pub fn forget_list(&mut self) {
+        self.list.clear();
+        self.blank = None;
+        self.built = None;
+    }
+
     /// The indices of the blocks a selection touches (ends included); with
     /// none (a caret on a blank line), a plain block for its line is put in
     /// the list first.
@@ -221,12 +292,13 @@ impl View {
         let at = selection.start.min(text.len());
         let range = line_start(text, at)..line_end(text, at);
         self.list.insert(first, plain_block(text, range));
+        self.blank = Some(first);
         first..first + 1
     }
 
     /// `at` moved off a list item's hidden indentation.
     pub fn snap(&self, text: &str, at: usize) -> usize {
-        match self.item_at(at) {
+        match self.item_at(text, at) {
             Some(b) => Shown::of(text, b.range.clone(), true).snap(at),
             None => at,
         }
@@ -234,7 +306,7 @@ impl View {
 
     /// Moving left onto a hidden indentation goes on to the line before.
     pub fn snap_back(&self, text: &str, at: usize) -> usize {
-        match self.item_at(at) {
+        match self.item_at(text, at) {
             Some(b) => {
                 let shown = Shown::of(text, b.range.clone(), true);
                 if shown.snap(at) != at {
@@ -256,30 +328,44 @@ impl View {
         }
     }
 
-    fn item_at(&self, at: usize) -> Option<&ViewBlock> {
+    fn item_at(&self, text: &str, at: usize) -> Option<&ViewBlock> {
         let i = self.list.partition_point(|b| b.range.end < at);
-        self.list
-            .get(i)
-            .filter(|b| b.kind == BlockKind::ListItem && !b.plain && b.range.start <= at)
+        // A list built for another text (no `sync` since an edit) is not
+        // trusted: its ranges may cut a character.
+        self.list.get(i).filter(|b| {
+            b.kind == BlockKind::ListItem
+                && !b.plain
+                && b.range.start <= at
+                && text.get(b.range.clone()).is_some()
+        })
     }
 
-    /// The rendered form of block `b`, parsed now if not cached.
+    fn clear_rendered(&mut self) {
+        self.rendered.clear();
+        self.in_flight.clear();
+        self.pending.clear();
+        self.epoch += 1;
+    }
+
+    /// The rendered form of block `b`: cached, else parsed now with
+    /// `parse`; a long block is queued for a parse off the UI thread
+    /// ([`View::take_jobs`]) and drawn as its source until it lands.
     pub fn rendered(
         &mut self,
         text: &str,
         b: &ViewBlock,
-        kit: &Kit,
         style_key: u64,
+        parse: impl FnOnce(&str) -> Option<(Vec<BlockNode>, Facts)>,
     ) -> Rc<Rendered> {
         if self.rendered_for != style_key {
-            self.rendered.clear();
+            self.clear_rendered();
             self.rendered_for = style_key;
         }
         if let Some(r) = self.rendered.get(&b.hash) {
             return r.clone();
         }
         if self.rendered.len() > 4096 {
-            self.rendered.clear();
+            self.clear_rendered();
         }
         let source = &text[b.range.clone()];
         let mut parse_text = if b.kind == BlockKind::ListItem {
@@ -291,18 +377,50 @@ impl View {
             parse_text.push_str("\n\n");
             parse_text.push_str(&self.defs);
         }
-        let nodes = if b.plain {
-            None
-        } else {
-            kit.parse(&parse_text)
-        };
+        if !b.plain && off_thread(b.kind, &parse_text) {
+            if self.in_flight.insert(b.hash) {
+                self.pending.push(RenderJob {
+                    hash: b.hash,
+                    epoch: self.epoch,
+                    parse_text,
+                    source: source.to_string(),
+                });
+            }
+            return Rc::new(Rendered {
+                nodes: None,
+                leaves: Vec::new(),
+            });
+        }
+        let nodes = if b.plain { None } else { parse(&parse_text) };
         let leaves = match &nodes {
             Some((nodes, _)) => leaf_points(nodes, source),
             None => Vec::new(),
         };
-        let r = Rc::new(Rendered { nodes, leaves });
+        let r = Rc::new(Rendered {
+            nodes,
+            leaves: leaves.into_iter().map(Rc::new).collect(),
+        });
         self.rendered.insert(b.hash, r.clone());
         r
+    }
+
+    /// The parses queued by `rendered`, to run off the UI thread.
+    pub fn take_jobs(&mut self) -> Vec<RenderJob> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// A background parse landed: cached, unless the cache was emptied
+    /// since it started. True when it was kept (a frame is due).
+    pub fn land(&mut self, done: RenderDone) -> bool {
+        if done.epoch != self.epoch || !self.in_flight.remove(&done.hash) {
+            return false;
+        }
+        let r = Rc::new(Rendered {
+            nodes: done.nodes,
+            leaves: done.leaves.into_iter().map(Rc::new).collect(),
+        });
+        self.rendered.insert(done.hash, r);
+        true
     }
 
     pub fn active_height(&self, b: &ViewBlock, width: u32) -> Option<f32> {
@@ -454,7 +572,7 @@ fn dedent_item(source: &str) -> String {
 
 /// The text of each paragraph leaf of `nodes`, in tree order, aligned on
 /// the block's source.
-fn leaf_points(nodes: &[BlockNode], source: &str) -> Vec<Rc<Vec<(usize, usize)>>> {
+fn leaf_points(nodes: &[BlockNode], source: &str) -> Vec<Vec<(usize, usize)>> {
     let mut texts = Vec::new();
     for node in nodes {
         walk(node, &mut |p: &Paragraph| texts.push(leaf_text(p)));
@@ -465,7 +583,7 @@ fn leaf_points(nodes: &[BlockNode], source: &str) -> Vec<Rc<Vec<(usize, usize)>>
         .map(|t| {
             let points = view::align_rendered(&t, &source[cursor..], cursor);
             cursor = points.last().map_or(cursor, |p| p.1).min(source.len());
-            Rc::new(points)
+            points
         })
         .collect()
 }
@@ -737,6 +855,118 @@ mod tests {
         assert_eq!(view.snap(text, 5), 6);
         // Left from the marker goes to the end of the line before.
         assert_eq!(view.snap_back(text, 5), 3);
+    }
+
+    /// A table of about `bytes`, in the shape Claude Code writes them.
+    fn long_table(bytes: usize) -> String {
+        let mut table = String::from("| Step | Owner | Notes |\n|---|---|---|\n");
+        while table.len() < bytes {
+            table.push_str("| Installer | Alexandre | Silent, per-user, unsigned |\n");
+        }
+        table
+    }
+
+    fn table_block(text: &str) -> ViewBlock {
+        let mut b = plain_block(text, 0..text.len());
+        b.kind = BlockKind::Table;
+        b.plain = false;
+        b
+    }
+
+    #[test]
+    fn a_long_table_not_active_is_never_parsed_on_the_ui_thread() {
+        let text = long_table(64 * 1024);
+        let b = table_block(&text);
+        let mut view = View::default();
+        // The first frame that shows it: drawn as its source at once, its
+        // parse queued for a background thread.
+        let t = std::time::Instant::now();
+        let r = view.rendered(&text, &b, 1, |_| panic!("parsed on the UI thread"));
+        let first_frame = t.elapsed();
+        assert!(r.nodes.is_none());
+        assert!(
+            first_frame < std::time::Duration::from_millis(50),
+            "{first_frame:?}"
+        );
+        // Shown again before the parse lands: not queued twice.
+        view.rendered(&text, &b, 1, |_| panic!("parsed on the UI thread"));
+        let jobs = view.take_jobs();
+        assert_eq!(jobs.len(), 1);
+        assert!(view.take_jobs().is_empty());
+        // It lands: the next frame draws it rendered, from the cache.
+        let done = jobs
+            .into_iter()
+            .next()
+            .unwrap()
+            .run(|_| Some((Vec::new(), Facts::default())));
+        assert!(view.land(done));
+        let r = view.rendered(&text, &b, 1, |_| panic!("parsed again"));
+        assert!(r.nodes.is_some());
+        // A short table still parses at once.
+        let short = long_table(1024);
+        let sb = table_block(&short);
+        let r = view.rendered(&short, &sb, 1, |_| Some((Vec::new(), Facts::default())));
+        assert!(r.nodes.is_some());
+        assert!(view.take_jobs().is_empty());
+    }
+
+    #[test]
+    fn a_parse_started_before_the_style_changed_lands_nowhere() {
+        let text = long_table(64 * 1024);
+        let b = table_block(&text);
+        let mut view = View::default();
+        view.rendered(&text, &b, 1, |_| None);
+        let job = view.take_jobs().pop().unwrap();
+        // The theme changed meanwhile: the cache was emptied.
+        view.rendered(&text, &b, 2, |_| None);
+        let done = job.run(|_| Some((Vec::new(), Facts::default())));
+        assert!(!view.land(done));
+        // The block's parse for the new style is queued again.
+        assert_eq!(view.take_jobs().len(), 1);
+    }
+
+    #[test]
+    fn which_blocks_parse_off_the_ui_thread() {
+        assert!(off_thread(BlockKind::Table, &long_table(9 * 1024)));
+        assert!(!off_thread(BlockKind::Table, &long_table(4 * 1024)));
+        assert!(off_thread(BlockKind::Paragraph, &"word ".repeat(4000)));
+        assert!(!off_thread(BlockKind::Paragraph, &"word ".repeat(2000)));
+        // Pipes in a long paragraph may make it a table once parsed.
+        assert!(off_thread(BlockKind::Paragraph, &"a | b ".repeat(1600)));
+    }
+
+    #[test]
+    fn a_blank_line_visited_adds_no_rows() {
+        let text = "One\n\n\n\nTwo\n";
+        let chunks = Chunks::build(text);
+        let mut view = View::default();
+        view.sync(text, &chunks, 0);
+        let rows = view.list.len();
+        for _ in 0..3 {
+            view.sync(text, &chunks, 0);
+            let active = view.active(text, 5..5);
+            assert!(view.list[active.start].plain);
+            view.sync(text, &chunks, 0);
+            view.active(text, 0..0);
+        }
+        view.sync(text, &chunks, 0);
+        assert_eq!(view.list.len(), rows);
+    }
+
+    #[test]
+    fn a_list_from_before_an_edit_never_cuts_a_character() {
+        let text = "- x\u{e9}\u{e9}";
+        let chunks = Chunks::build(text);
+        let mut view = View::default();
+        view.sync(text, &chunks, 0);
+        // `a` typed after the x; no frame, no sync yet.
+        let edited = "- xa\u{e9}\u{e9}";
+        assert_eq!(view.snap(edited, 4), 4);
+        assert_eq!(view.snap_back(edited, 4), 4);
+        // Synced, it holds again.
+        let chunks = Chunks::build(edited);
+        view.sync(edited, &chunks, 1);
+        assert_eq!(view.snap(edited, 4), 4);
     }
 
     #[test]

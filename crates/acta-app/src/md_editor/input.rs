@@ -8,8 +8,9 @@
 
 use std::ops::Range;
 
+use acta_editor::Selection;
+use acta_editor::text::floor_boundary;
 use acta_editor::view::{from_utf16, to_utf16};
-use acta_editor::{EditKind, Selection};
 use gpui_kit::{
     Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window, point, size,
 };
@@ -25,22 +26,15 @@ impl MdEditor {
         let text = self.draft.text();
         let sel = self.draft.selection().range();
         let anchor = self.ime.as_ref().map_or(sel.start, |c| c.at);
+        // An edit since the last frame moved the blocks.
+        self.sync_view();
         let view = self.view.borrow();
         let block = view
             .list
             .iter()
             .find(|b| b.range.start <= anchor && anchor <= b.range.end)
             .map(|b| b.range.clone());
-        let start = block
-            .as_ref()
-            .map_or(acta_editor::text::line_start(text, anchor), |r| r.start)
-            .min(sel.start)
-            .min(anchor);
-        let end = block
-            .map_or(acta_editor::text::line_end(text, anchor), |r| r.end)
-            .max(sel.end)
-            .max(anchor)
-            .min(text.len());
+        let Range { start, end } = ime_span(text, sel, anchor, block);
         let mut doc = text[start..end].to_string();
         if let Some(c) = &self.ime {
             doc.insert_str(c.at - start, &c.text);
@@ -60,6 +54,31 @@ impl MdEditor {
         let at = at.clamp(start, start + doc.len()) - start;
         to_utf16(&doc, at)
     }
+}
+
+/// The span of the text the input method sees: the block holding `anchor`
+/// (else its line), widened to the selection; always on character
+/// boundaries, whatever `block` says (a list built before an edit).
+fn ime_span(
+    text: &str,
+    sel: Range<usize>,
+    anchor: usize,
+    block: Option<Range<usize>>,
+) -> Range<usize> {
+    let anchor = anchor.min(text.len());
+    let start = block
+        .as_ref()
+        .map_or(acta_editor::text::line_start(text, anchor), |r| r.start)
+        .min(sel.start)
+        .min(anchor);
+    let end = block
+        .map_or(acta_editor::text::line_end(text, anchor), |r| r.end)
+        .max(sel.end)
+        .max(anchor)
+        .min(text.len());
+    let start = floor_boundary(text, start.min(text.len()));
+    let end = floor_boundary(text, end).max(start);
+    start..end
 }
 
 impl EntityInputHandler for MdEditor {
@@ -121,14 +140,18 @@ impl EntityInputHandler for MdEditor {
     ) {
         let started = super::timing().then(std::time::Instant::now);
         if let Some(c) = self.ime.take() {
-            // The input method commits: its text replaces the composition.
-            self.draft.set_selection(Selection::caret(c.at));
-        } else if let Some(r) = range {
-            let a = self.source_of(r.start);
-            let z = self.source_of(r.end);
-            self.draft.set_selection(Selection::new(a.min(z), a.max(z)));
+            // The input method commits: its text replaces the composition,
+            // one undo step with what the composition replaced.
+            self.draft.compose_commit(c.at, text, now_ms());
+            self.after_edit(cx);
+        } else {
+            if let Some(r) = range {
+                let a = self.source_of(r.start);
+                let z = self.source_of(r.end);
+                self.draft.set_selection(Selection::new(a.min(z), a.max(z)));
+            }
+            self.type_text(text, cx);
         }
-        self.type_text(text, cx);
         cx.notify();
         if let Some(t) = started {
             super::timing_line(format_args!(
@@ -149,28 +172,20 @@ impl EntityInputHandler for MdEditor {
     ) {
         if self.ime.is_none() {
             // A composition starts: what it replaces goes first (a
-            // selection, or the character a press-and-hold accents).
-            let replaced = match range {
-                Some(r) => {
-                    let a = self.source_of(r.start);
-                    let z = self.source_of(r.end);
-                    a.min(z)..a.max(z)
-                }
-                None => self.draft.selection().range(),
-            };
-            if !replaced.is_empty() {
-                self.draft.apply(
-                    acta_editor::Change {
-                        edit: acta_editor::Edit::new(replaced.clone(), ""),
-                        selection: Selection::caret(replaced.start),
-                    },
-                    EditKind::Typing,
-                    now_ms(),
-                );
+            // selection, or the character a press-and-hold accents), in
+            // the undo step its commit closes.
+            if let Some(r) = range {
+                let a = self.source_of(r.start);
+                let z = self.source_of(r.end);
+                self.draft.set_selection(Selection::new(a.min(z), a.max(z)));
+            }
+            let before = self.draft.generation();
+            let at = self.draft.compose_start(now_ms());
+            if self.draft.generation() != before {
                 self.after_edit(cx);
             }
             self.ime = Some(Composition {
-                at: replaced.start,
+                at,
                 ..Composition::default()
             });
         }
@@ -209,5 +224,25 @@ impl EntityInputHandler for MdEditor {
     ) -> Option<usize> {
         let off = self.offset_at(point(at.x, at.y))?;
         Some(self.utf16_of(off))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_input_method_span_never_cuts_a_character() {
+        // `xéé`, `a` typed after the x, the input method asks before the
+        // next frame: the list still holds the block as it was (0..5).
+        let text = "xa\u{e9}\u{e9}";
+        let span = ime_span(text, 2..2, 2, Some(0..5));
+        assert_eq!(span, 0..4);
+        assert!(text.get(span).is_some());
+        // A block past the end of a text that got shorter.
+        let span = ime_span("x\u{e9}", 3..3, 3, Some(0..9));
+        assert_eq!(span, 0..3);
+        // No block: the caret's line.
+        assert_eq!(ime_span("one\ntwo", 5..5, 5, None), 4..7);
     }
 }

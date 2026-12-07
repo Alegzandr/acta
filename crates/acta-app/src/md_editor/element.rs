@@ -454,7 +454,7 @@ fn layout_frame(
                 el.into_any_element()
             }
         } else {
-            let r = view.rendered(text, b, &kit, style_key);
+            let r = view.rendered(text, b, style_key, |src| kit.parse(src));
             match &r.nodes {
                 Some((nodes, facts)) => {
                     let rcx = kit.context(facts);
@@ -651,6 +651,7 @@ fn layout_frame(
         ));
     }
     e.view.borrow_mut().frame = frame;
+    e.render_off_thread(&kit, cx);
     let elements = placed.into_iter().map(|(el, _)| el).collect();
     (elements, caret_bounds)
 }
@@ -661,6 +662,9 @@ impl MdEditor {
     /// The source offset under `at` (window coordinates), from the last
     /// frame: the nearest leaf's character, else a line of the block.
     pub(crate) fn offset_at(&self, at: Point<Pixels>) -> Option<usize> {
+        if !self.frame_current() {
+            return None;
+        }
         let view = self.view.borrow();
         let f = &view.frame;
         let fb = f.blocks.iter().min_by(|a, b| {
@@ -685,7 +689,7 @@ impl MdEditor {
         self.menu = None;
         self.popover = None;
         // A task box of a rendered item toggles (one byte, one undo step).
-        let task = {
+        let task = if self.frame_current() {
             let view = self.view.borrow();
             view.frame.blocks.iter().find_map(|fb| {
                 let in_box = !fb.active
@@ -693,6 +697,8 @@ impl MdEditor {
                     && ev.position.x < fb.bounds.left() + fb.indent + metrics_indent(self.document);
                 in_box.then_some(fb.task).flatten()
             })
+        } else {
+            None
         };
         if let Some(at) = task {
             self.command(acta_editor::Command::ToggleTask(at), cx);
@@ -813,10 +819,11 @@ fn offset_in(f: &blocks::Frame, fb: &FrameBlock, at: Point<Pixels>, text: &str) 
         });
     if let Some(leaf) = leaf {
         let idx = leaf.geometry.index_for_position(at);
-        return Some(leaf.map.to_source(idx).min(text.len()));
+        let off = leaf.map.to_source(idx).min(text.len());
+        return Some(acta_editor::text::floor_boundary(text, off));
     }
     // No text leaf (code, a table, an image): the line at that height.
-    let src = &text[fb.range.clone()];
+    let src = text.get(fb.range.clone())?;
     let lines = src.lines().count().max(1);
     let frac = f32::from(at.y - fb.bounds.top()) / f32::from(fb.bounds.size.height).max(1.);
     let line = ((frac.clamp(0., 0.999)) * lines as f32) as usize;
@@ -848,8 +855,10 @@ pub(crate) fn vertical(e: &MdEditor, dir: Dir, window: &Window) -> (usize, Pixel
     let f = &view.frame;
     let text = e.draft.text();
     let head = e.draft.selection().head;
-    let Some((p, h)) = f.caret else {
-        // Not laid out: by source lines.
+    let laid_out = f.caret.filter(|_| f.generation == e.draft.generation());
+    let Some((p, h)) = laid_out else {
+        // Not laid out (or laid out for the text before an edit): by
+        // source lines.
         let target = match dir {
             Dir::Up | Dir::PageUp => {
                 let ls = acta_editor::text::line_start(text, head);
@@ -919,7 +928,8 @@ pub(crate) fn line_edge(e: &MdEditor, dir: Dir, _: &Window) -> usize {
         Dir::LineStart => acta_editor::text::line_start(text, head),
         _ => acta_editor::text::line_end(text, head),
     };
-    let Some((p, h)) = f.caret else {
+    let laid_out = f.caret.filter(|_| f.generation == e.draft.generation());
+    let Some((p, h)) = laid_out else {
         return logical();
     };
     let fb = f

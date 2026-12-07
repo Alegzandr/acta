@@ -38,7 +38,6 @@ use std::time::{Duration, Instant};
 use acta_editor::chunks::Budget;
 use acta_editor::{Clipboard, Command, Draft, EditKind, KeyResult, ListKind, Mark, Selection};
 use gpui_kit::component::input::{Escape, InputEvent, Redo, Undo};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Render,
@@ -49,7 +48,6 @@ use gpui_kit::{
 use crate::markdown_view::{self, ViewState};
 use crate::settings;
 use crate::theme::Tokens;
-use crate::zoom::px;
 
 pub use element::MdEditorElement;
 pub(crate) use overlays::{keys as format_keys, label as format_label};
@@ -145,8 +143,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("end", LineEnd, c),
         KeyBinding::new("shift-home", SelectLineStart, c),
         KeyBinding::new("shift-end", SelectLineEnd, c),
-        KeyBinding::new(m("cmd-left", "ctrl-home"), LineStart, c),
-        KeyBinding::new(m("cmd-right", "ctrl-end"), LineEnd, c),
         KeyBinding::new(m("cmd-up", "ctrl-home"), TextStart, c),
         KeyBinding::new(m("cmd-down", "ctrl-end"), TextEnd, c),
         KeyBinding::new(m("cmd-shift-up", "ctrl-shift-home"), SelectTextStart, c),
@@ -186,6 +182,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-f10", ContextMenu, c),
         KeyBinding::new("menu", ContextMenu, c),
         KeyBinding::new("escape", Escape, c),
+    ]);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-left", LineStart, c),
+        KeyBinding::new("cmd-right", LineEnd, c),
     ]);
     #[cfg(not(target_os = "macos"))]
     cx.bind_keys([KeyBinding::new("ctrl-y", Redo, c)]);
@@ -301,6 +302,8 @@ impl MdEditor {
             cx.on_focus_out(&focus, window, |this, _, _, cx| {
                 this.bubble = false;
                 this.drag = None;
+                // No caret drawn: no blinking either.
+                this.blink = Task::ready(());
                 cx.emit(InputEvent::Blur);
                 cx.notify();
             }),
@@ -475,8 +478,10 @@ impl MdEditor {
         if !keep_goal {
             self.goal_x = None;
         }
-        // The chunks around the caret are parsed if they were left stale.
-        if !self.draft.refresh(Budget::UI) {
+        // The chunks around the caret are parsed if they were left stale;
+        // the rest off the UI thread, unless a parse is on its way (a move
+        // does not restart it: only an edit does).
+        if !self.draft.refresh(Budget::UI) && !self.parsing {
             self.schedule_parse(Duration::from_millis(150), cx);
         }
         self.bubble = false;
@@ -524,17 +529,41 @@ impl MdEditor {
         }
     }
 
-    /// The caret solid for 500 ms, then blinking (solid always with reduce
-    /// motion).
+    /// The long blocks the last frame drew as their source: each parsed
+    /// for rendering off the UI thread, then drawn rendered.
+    pub(crate) fn render_off_thread(&mut self, kit: &markdown_view::Kit, cx: &mut Context<Self>) {
+        for job in self.view.borrow_mut().take_jobs() {
+            let kit = kit.clone();
+            cx.spawn(async move |this, cx| {
+                let done = cx
+                    .background_executor()
+                    .spawn(async move { job.run(|src| kit.parse(src)) })
+                    .await;
+                let _ = this.update(cx, |e, cx| {
+                    if e.view.borrow_mut().land(done) {
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// The caret solid for 500 ms, then blinking at the system's rate
+    /// (solid where the system turns blinking off); it stops when the
+    /// editor loses focus.
     fn touch(&mut self, cx: &mut Context<Self>) {
         self.last_key = Instant::now();
         self.caret_on = true;
+        let Some(rate) = blink_rate() else {
+            self.blink = Task::ready(());
+            return;
+        };
         self.blink = cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(500))
                 .await;
             loop {
-                let rate = blink_rate();
                 cx.background_executor().timer(rate).await;
                 let alive = this.update(cx, |e, cx| {
                     e.caret_on = !e.caret_on;
@@ -581,17 +610,32 @@ impl MdEditor {
     /// `at` off what an active block does not draw (a list item's own
     /// indentation, a CR).
     fn snap(&self, at: usize) -> usize {
+        self.sync_view();
         self.view.borrow().snap(self.draft.text(), at)
+    }
+
+    /// The view's blocks for the text as it is now: an edit since the last
+    /// frame moved them, and the input method or a key may ask before the
+    /// next frame.
+    pub(super) fn sync_view(&self) {
+        let mut view = self.view.borrow_mut();
+        match self.draft.chunks_now() {
+            Some(chunks) => view.sync(self.draft.text(), chunks, self.draft.generation()),
+            None => view.forget_list(),
+        }
+    }
+
+    /// The last frame was laid out for the text as it is (its offsets
+    /// hold): else moves go by source lines until the next frame.
+    pub(super) fn frame_current(&self) -> bool {
+        self.view.borrow().frame.generation == self.draft.generation()
     }
 
     /// An input method's composition becomes text (focus left, a key).
     fn commit_composition(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = self.ime.take() {
-            self.draft.set_selection(Selection::caret(c.at));
-            if !c.text.is_empty() {
-                self.draft.type_text(&c.text, now_ms());
-                self.after_edit(cx);
-            }
+            self.draft.compose_commit(c.at, &c.text, now_ms());
+            self.after_edit(cx);
         }
     }
 
@@ -834,17 +878,24 @@ fn now_ms() -> u64 {
 }
 
 /// The operating system's caret blink rate (Windows: the control panel's),
-/// 530 ms elsewhere.
-fn blink_rate() -> Duration {
+/// 530 ms elsewhere; `None` when the system turns blinking off.
+fn blink_rate() -> Option<Duration> {
+    // SAFETY: GetCaretBlinkTime has no preconditions.
     #[cfg(windows)]
-    {
-        // SAFETY: GetCaretBlinkTime has no preconditions.
-        let ms = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime() };
-        if ms > 0 && ms != u32::MAX {
-            return Duration::from_millis(u64::from(ms));
-        }
+    let ms = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime() };
+    #[cfg(not(windows))]
+    let ms = 0;
+    blink_from_system(ms)
+}
+
+/// A blink time as Windows gives it: `INFINITE` (u32::MAX) is a caret that
+/// never blinks; 0 is a failed call, or no system rate (the default).
+fn blink_from_system(ms: u32) -> Option<Duration> {
+    match ms {
+        u32::MAX => None,
+        0 => Some(Duration::from_millis(530)),
+        ms => Some(Duration::from_millis(u64::from(ms))),
     }
-    Duration::from_millis(530)
 }
 
 /// The clipboard's HTML, where the platform gives it (Windows' "HTML
@@ -902,6 +953,7 @@ impl MdEditor {
         };
         // Left from a hidden indentation goes to the line before it.
         let target = if matches!(dir, element::Dir::Left | element::Dir::WordLeft) {
+            self.sync_view();
             self.view.borrow().snap_back(text, target)
         } else {
             target
@@ -910,10 +962,8 @@ impl MdEditor {
     }
 
     fn render_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let t = cx.global::<Tokens>().clone();
         let entity = cx.entity();
         let element = MdEditorElement::new(entity.clone());
-        let source = Self::source_view(cx);
         let mut root = div()
             .id(("md-editor", entity.entity_id()))
             .key_context(CONTEXT)
@@ -1133,7 +1183,6 @@ impl MdEditor {
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll);
         }
-        let _ = (source, t);
         root.into_any_element()
     }
 }
@@ -1157,6 +1206,5 @@ impl Render for MdEditor {
             .children(popover)
             .children(menu)
             .children(warning)
-            .when(false, |d| d.child(px(0.).to_string()))
     }
 }
