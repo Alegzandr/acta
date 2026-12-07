@@ -18,8 +18,8 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0010](0010-agent-browser.md) | Agent browser (browser tools for Claude Code inside Acta) | accepted; built in M8 on Windows |
 | [0011](0011-folder-sets-and-commit-modes.md) | Folder sets, the active folder and commit modes | accepted (design) |
 | [0012](0012-attachments.md) | Attachments on notes, entries and descriptions | accepted ("open in another app" as edit and save back, amendment 2026-11-25) |
-| [0013](0013-claude-code-prerequisites.md) | Ready for Claude Code: detecting and installing what it needs | proposed |
-| [0014](0014-voice-dictation.md) | Dictation: local Whisper, on-device only | proposed |
+| [0013](0013-claude-code-prerequisites.md) | Ready for Claude Code: detecting and installing what it needs | accepted (hand checks pending) |
+| [0014](0014-voice-dictation.md) | Dictation: local Whisper, on-device only | accepted (hand checks pending) |
 | [0015](0015-memory-quality.md) | Memory quality | accepted |
 | [0016](0016-meeting-transcripts.md) | Meeting transcripts | accepted |
 

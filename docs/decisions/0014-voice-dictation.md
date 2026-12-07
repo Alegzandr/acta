@@ -1,6 +1,6 @@
 # 0014 - Dictation: local Whisper, on-device only
 
-Status: proposed
+Status: accepted (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending)
 Date: 2026-11-22
 
 ## Context
