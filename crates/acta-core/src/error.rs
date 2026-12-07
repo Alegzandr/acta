@@ -200,7 +200,7 @@ impl fmt::Display for Error {
                 "{contact} is not visible from {record} (it belongs to {level})"
             ),
             Error::ReadOnly => f.write_str(
-                "the database was upgraded by a newer Acta; restart Acta to finish the update",
+                "the database was upgraded by a newer Acta; restart Acta, or the Claude Code session, to finish the update",
             ),
             Error::FormatTooNew { found, supported } => write!(
                 f,

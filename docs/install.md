@@ -99,6 +99,12 @@ Updating uses [Velopack](https://velopack.io) and needs no administrator rights.
 proven from GitHub Releases on Windows, macOS (Apple silicon) and Linux for every
 release since 0.3.0 (see [what has been verified](#what-has-been-verified)).
 
+Updating to 0.6.0 is one way: once 0.6.0 has opened your data, going back to 0.5.0
+leaves the database read-only, and an export made by 0.6.0 cannot be imported into 0.5.0.
+There is no supported way back: restoring the `migration` snapshot with 0.6.0 upgrades it
+again at once, and 0.5.0 cannot restore anything into a database it opens read-only. An
+installed 0.5.0 updates itself at its next start anyway.
+
 A version with a pre-release suffix (`0.2.0-rc.1`) is published as a GitHub
 pre-release, which installed apps and the install scripts ignore.
 

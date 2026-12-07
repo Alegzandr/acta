@@ -103,7 +103,13 @@ pub struct Store {
     key: Key,
     data_dir: PathBuf,
     opened: Opened,
-    writable: bool,
+    /// Cleared for good once a newer Acta raised the minimum compatible
+    /// schema above this build's, at open or later (ADR 0004).
+    writable: std::cell::Cell<bool>,
+    /// `PRAGMA data_version` when the minimum was last read: another
+    /// connection's commit changes it, so a write re-reads the minimum only
+    /// then.
+    data_version: std::cell::Cell<i64>,
     /// Set when the last rewrite of the hooks' pre-check file failed.
     link_index_failed: std::cell::Cell<bool>,
     /// Contacts lifted by moves since the last [`Store::take_lifts`].
@@ -137,21 +143,15 @@ impl Store {
         // A cap, filled only as pages are read; decrypted pages stay in
         // memory (ADR 0003 changelog). Sized for the Overview's budget.
         conn.execute_batch(&format!("PRAGMA cache_size = -{PAGE_CACHE_KIB};"))?;
-        let min: Option<i64> = conn
-            .query_row(
-                "SELECT value FROM meta WHERE key = ?1",
-                [META_MIN_COMPATIBLE],
-                |r| r.get::<_, String>(0),
-            )
-            .ok()
-            .and_then(|v| v.parse().ok());
-        let writable = min.is_none_or(|min| min <= schema::SCHEMA_VERSION);
+        let data_version = data_version(&conn)?;
+        let writable = schema_is_compatible(&conn);
         Ok(Store {
             conn,
             key,
             data_dir: config.data_dir.clone(),
             opened,
-            writable,
+            writable: std::cell::Cell::new(writable),
+            data_version: std::cell::Cell::new(data_version),
             link_index_failed: std::cell::Cell::new(false),
             lifts: std::cell::RefCell::new(Vec::new()),
             held: std::collections::HashSet::new(),
@@ -165,14 +165,14 @@ impl Store {
 
     /// `false` when a newer Acta raised the minimum compatible schema.
     pub fn is_writable(&self) -> bool {
-        self.writable
+        self.writable.get()
     }
 
     /// Behaves from now on as a database a newer Acta made read-only: for
     /// tests in other crates of what happens then.
     #[doc(hidden)]
     pub fn force_read_only(&mut self) {
-        self.writable = false;
+        self.writable.set(false);
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -225,14 +225,14 @@ impl Store {
         // The one-time switch to incremental auto-vacuum after the schema 6
         // upgrade: here, so only the app runs it (see
         // [`Store::enable_incremental_vacuum`]).
-        if self.writable {
+        if self.writable.get() {
             self.enable_incremental_vacuum()?;
         }
         let all = snapshots::list(&self.data_dir)?;
         let now = crate::time::now_ms();
         if snapshots::daily_due(&all, now) {
             let snap = self.snapshot(SnapshotKind::Daily)?;
-            if self.writable {
+            if self.writable.get() {
                 self.purge_attachments(now)?;
             }
             Ok(Some(snap))
@@ -365,22 +365,26 @@ impl Store {
 
     // ---- helpers ----
 
+    /// Refuses once a newer Acta raised the minimum compatible schema, also
+    /// while this process runs (a long-lived `acta mcp`, ADR 0004). Outside
+    /// a transaction this is a cheap pre-test: [`Store::write`] and
+    /// [`Store::atomically`] check again once they hold the write lock.
     pub(crate) fn check_writable(&self) -> Result<()> {
-        if self.writable {
-            Ok(())
-        } else {
-            Err(Error::ReadOnly)
-        }
+        check_compatible(&self.conn, &self.writable, &self.data_version)
     }
 
     /// A write transaction (`BEGIN IMMEDIATE`), or a savepoint inside the
-    /// transaction of [`Store::atomically`].
+    /// transaction of [`Store::atomically`]. The minimum schema is checked
+    /// again under the lock, so a newer Acta's migration that committed
+    /// while this waited is seen; a refusal rolls back.
     pub(crate) fn write(&mut self) -> Result<Write<'_>> {
         self.check_writable()?;
         if self.conn.is_autocommit() {
-            Ok(Write::Tx(self.conn.transaction_with_behavior(
-                TransactionBehavior::Immediate,
-            )?))
+            let tx = self
+                .conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            check_compatible(&tx, &self.writable, &self.data_version)?;
+            Ok(Write::Tx(tx))
         } else {
             Ok(Write::Nested(self.conn.savepoint()?))
         }
@@ -403,11 +407,55 @@ impl Store {
             store: self,
             committed: false,
         };
+        // Again under the lock: a newer Acta may have committed meanwhile.
+        guard.store.check_writable()?;
         let value = f(guard.store)?;
         guard.store.conn.execute_batch("COMMIT")?;
         guard.committed = true;
         Ok(value)
     }
+}
+
+/// The check of [`Store::check_writable`], on `conn` (the store's, or its
+/// open transaction). The minimum is re-read only when another connection
+/// committed since the last check, so the usual cost is one
+/// `PRAGMA data_version`; once too old, the store stays read-only.
+fn check_compatible(
+    conn: &Connection,
+    writable: &std::cell::Cell<bool>,
+    last_version: &std::cell::Cell<i64>,
+) -> Result<()> {
+    if !writable.get() {
+        return Err(Error::ReadOnly);
+    }
+    let version = data_version(conn)?;
+    if version != last_version.get() {
+        last_version.set(version);
+        if !schema_is_compatible(conn) {
+            writable.set(false);
+            return Err(Error::ReadOnly);
+        }
+    }
+    Ok(())
+}
+
+/// Changes whenever another connection commits to the database.
+fn data_version(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("PRAGMA data_version", [], |r| r.get(0))
+}
+
+/// Whether no newer Acta raised `meta.min_compatible_version` above this
+/// build's schema.
+fn schema_is_compatible(conn: &Connection) -> bool {
+    let min: Option<i64> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            [META_MIN_COMPATIBLE],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|v| v.parse().ok());
+    min.is_none_or(|min| min <= schema::SCHEMA_VERSION)
 }
 
 /// Rolls back the transaction of [`Store::atomically`] unless it committed.

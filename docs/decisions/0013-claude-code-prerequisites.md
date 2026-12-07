@@ -1,6 +1,6 @@
 # 0013 - Ready for Claude Code: detecting and installing what it needs
 
-Status: proposed
+Status: accepted (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending)
 Date: 2026-11-22
 
 ## Context

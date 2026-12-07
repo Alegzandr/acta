@@ -226,6 +226,74 @@ fn a_newer_schema_is_left_alone_and_a_raised_minimum_makes_it_read_only() {
 }
 
 #[test]
+fn a_minimum_raised_while_the_store_is_open_refuses_the_next_write() {
+    let mut t = open();
+    t.store.create_project("Acta", "", H).unwrap();
+    let newer = Store::open(&t.config()).unwrap();
+    newer
+        .conn
+        .execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('min_compatible_version', ?1)",
+            [(crate::schema::SCHEMA_VERSION + 1).to_string()],
+        )
+        .unwrap();
+    drop(newer);
+    assert!(matches!(
+        t.store.create_project("Alexandre", "", H),
+        Err(Error::ReadOnly)
+    ));
+    assert!(!t.store.is_writable());
+    assert_eq!(t.store.projects().unwrap().len(), 1);
+    assert!(matches!(
+        t.store.atomically(|s| s.create_project("Alexandre", "", H)),
+        Err(Error::ReadOnly)
+    ));
+}
+
+#[test]
+fn a_minimum_raised_while_a_write_waits_for_the_lock_refuses_it() {
+    let mut t = open();
+    t.store.create_project("Acta", "", H).unwrap();
+    let newer = Store::open(&t.config()).unwrap();
+    let (locked, wait) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        newer.conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+        locked.send(()).unwrap();
+        // Long enough for the write below to pass its pre-test and block.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        newer
+            .conn
+            .execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('min_compatible_version', ?1)",
+                [(crate::schema::SCHEMA_VERSION + 1).to_string()],
+            )
+            .unwrap();
+        newer.conn.execute_batch("COMMIT").unwrap();
+    });
+    wait.recv().unwrap();
+    assert!(matches!(
+        t.store.create_project("Alexandre", "", H),
+        Err(Error::ReadOnly)
+    ));
+    holder.join().unwrap();
+    assert_eq!(t.store.projects().unwrap().len(), 1);
+}
+
+#[test]
+fn a_commit_from_another_connection_leaves_the_store_writable() {
+    let mut t = open();
+    t.store.create_project("Acta", "", H).unwrap();
+    let mut other = Store::open(&t.config()).unwrap();
+    other.create_project("Other", "", H).unwrap();
+    t.store.create_project("Alexandre", "", H).unwrap();
+    t.store
+        .atomically(|s| s.create_project("Alexandre 2", "", H))
+        .unwrap();
+    assert!(t.store.is_writable());
+    assert_eq!(t.store.projects().unwrap().len(), 4);
+}
+
+#[test]
 fn the_watcher_sees_commits_from_any_connection() {
     let mut t = open();
     let mut watcher = t.store.watcher().unwrap();
@@ -1611,7 +1679,7 @@ fn an_entry_edit_is_refused_on_a_read_only_database() {
         .store
         .log(a, entry(EntryKind::Progress, "Alexandre"), H)
         .unwrap();
-    t.store.writable = false;
+    t.store.writable.set(false);
     assert!(matches!(
         t.store
             .update_entry(e.id, "changed", EntryKind::Progress, H),
