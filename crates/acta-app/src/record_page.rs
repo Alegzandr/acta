@@ -18,7 +18,9 @@ use acta_core::model::{
     TopicId, TopicSummary,
 };
 use acta_core::store::{EpicPatch, OverviewFilter, ProjectPatch, TopicPatch};
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+
+use crate::md_editor::MdEditor;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
@@ -125,8 +127,8 @@ pub struct RecordPage {
     focus: FocusHandle,
     title_edit: Option<Entity<InputState>>,
     saving_title: bool,
-    state_edit: Option<Entity<TextareaState>>,
-    description_edit: Option<Entity<TextareaState>>,
+    state_edit: Option<Entity<MdEditor>>,
+    description_edit: Option<Entity<MdEditor>>,
     /// The files the description editor is adding (topics and epics).
     description_tray: Option<Entity<crate::attach_ui::Tray>>,
     /// The files the entry editor is adding.
@@ -136,7 +138,7 @@ pub struct RecordPage {
     /// The entry menu (components-records.md 5, Timeline entry).
     entry_menu: Option<EntryMenu>,
     /// An entry being edited in place, with its editor.
-    entry_edit: Option<(EntryId, Entity<TextareaState>)>,
+    entry_edit: Option<(EntryId, Entity<MdEditor>)>,
     /// The page's scroll, and a newly opened entry editor to bring into
     /// view once it is laid out (it may open near the bottom).
     scroll: gpui_kit::ScrollHandle,
@@ -1003,11 +1005,13 @@ impl RecordPage {
             return;
         }
         let state = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            MdEditor::new(window, cx)
                 .auto_grow(3, 16)
                 .default_value(draft.unwrap_or(value))
         });
-        crate::editors::track(&state, crate::editors::Class::Correction);
+        crate::editors::track_md(&state, crate::editors::Class::Correction);
+        let ws = self.ws.clone();
+        state.update(cx, |e, _| e.set_workspace(&ws));
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -1074,7 +1078,7 @@ impl RecordPage {
     }
 
     fn kept_block(&self, window: &Window, cx: &App) -> Option<record::Block> {
-        let has = |editor: &Option<Entity<TextareaState>>| {
+        let has = |editor: &Option<Entity<MdEditor>>| {
             editor
                 .as_ref()
                 .is_some_and(|e| e.read(cx).focus_handle(cx).contains_focused(window, cx))
@@ -1597,11 +1601,13 @@ impl RecordPage {
     ) {
         let id = entry.id;
         let state = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            MdEditor::new(window, cx)
                 .auto_grow(3, 16)
                 .default_value(draft.unwrap_or_else(|| entry.text.clone()))
         });
-        crate::editors::track(&state, crate::editors::Class::Correction);
+        crate::editors::track_md(&state, crate::editors::Class::Correction);
+        let ws = self.ws.clone();
+        state.update(cx, |e, _| e.set_workspace(&ws));
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -4592,7 +4598,7 @@ fn link(
 /// A multi-line editor in its box (docs/design/components.md 5), with the
 /// footer hint.
 fn editor_box(
-    editor: &Entity<TextareaState>,
+    editor: &Entity<MdEditor>,
     locale: Locale,
     t: &Tokens,
     cx: &mut Context<RecordPage>,
@@ -4604,7 +4610,7 @@ fn editor_box(
 /// entry): the paste hook, the strip between the text and the footer, the
 /// paperclip left of the save hint, and the drop target.
 fn editor_box_with(
-    editor: &Entity<TextareaState>,
+    editor: &Entity<MdEditor>,
     tray: Option<&Entity<crate::attach_ui::Tray>>,
     locale: Locale,
     t: &Tokens,
@@ -4616,12 +4622,9 @@ fn editor_box_with(
         KeyName::Mod.label(locale, macos),
         KeyName::Enter.label(locale, macos)
     );
-    let mut textarea = Textarea::new(editor)
-        .appearance(false)
-        .text_size(px(type_scale::READING.size()))
-        .line_height(px(type_scale::READING.line()));
     if let Some(tray) = tray {
-        textarea = textarea.on_paste(crate::attach_ui::on_paste(tray));
+        let hook = crate::attach_ui::on_paste(tray);
+        editor.update(cx, |e, _| e.on_paste(hook));
         // The palette's "Attach files..." finds this editor's tray.
         crate::attach_ui::pair(editor, tray, cx);
     }
@@ -4637,13 +4640,7 @@ fn editor_box_with(
         .px(px(16.))
         .py(px(12.))
         .on_action(cx.listener(|page, _: &Escape, window, cx| page.cancel_editors(window, cx)))
-        .child(
-            type_scale::READING
-                .el()
-                .mx(px(-10.))
-                .my(px(-8.))
-                .child(textarea),
-        )
+        .child(type_scale::READING.el().child(editor.clone()))
         .children(strip.map(|s| div().mt(px(16.)).child(s)))
         .child(
             div()

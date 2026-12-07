@@ -147,6 +147,11 @@ pub enum Command {
     FolderBranch,
     /// On the focused folder row of the list (interaction.md 6.1).
     Folder(FolderCommand),
+    /// A Markdown editor's formatting commands (catalogue 10.4.21), on the
+    /// editor that had the focus when the palette opened.
+    Md(crate::md_editor::Format),
+    /// "Show Markdown source" (false) / "Show formatted text" (true).
+    MdSource(bool),
     /// "Attach files..." on the editor that has (or last had) the focus,
     /// "Save file as..." on the focused file (components-attachments.md 5).
     Attach,
@@ -338,6 +343,9 @@ pub struct Context {
     pub transcript: Option<bool>,
     /// An editor that offers dictation has, or last had, the focus.
     pub dictate: bool,
+    /// A Markdown editor had the focus: its commands, and whether editors
+    /// show their source.
+    pub md_editor: Option<bool>,
     /// The page-bound tools (layout.md 4.5.1).
     pub tools: ToolCommands,
     /// A take is running.
@@ -579,6 +587,30 @@ impl Command {
         if ctx.dictate {
             out.push(Command::Dictate);
         }
+        if let Some(source) = ctx.md_editor {
+            use crate::md_editor::Format as F;
+            use acta_editor::{ListKind, Mark};
+            out.extend(
+                [
+                    F::Mark(Mark::Bold),
+                    F::Mark(Mark::Italic),
+                    F::Mark(Mark::Code),
+                    F::Mark(Mark::Strike),
+                    F::Link,
+                    F::Heading(1),
+                    F::Heading(2),
+                    F::Heading(3),
+                    F::Heading(0),
+                    F::List(ListKind::Bulleted),
+                    F::List(ListKind::Numbered),
+                    F::List(ListKind::Task),
+                    F::Quote,
+                    F::PastePlain,
+                ]
+                .map(Command::Md),
+            );
+            out.push(Command::MdSource(source));
+        }
         if ctx.dictating {
             out.push(Command::DictateStop);
         }
@@ -771,6 +803,14 @@ impl Command {
     pub fn label(self, locale: Locale) -> String {
         use crate::theme::ThemeSetting;
         let key = match self {
+            Command::Md(f) => return crate::md_editor::format_label(f, locale, false),
+            Command::MdSource(showing) => {
+                return crate::md_editor::format_label(
+                    crate::md_editor::Format::Source,
+                    locale,
+                    showing,
+                );
+            }
             Command::KbKeepBoth(a, b) => {
                 let (a, b) = (a.min(b).to_string(), a.max(b).to_string());
                 return tr(
@@ -1037,6 +1077,8 @@ impl Command {
             Command::Settings => vec![m, ","],
             Command::Shortcuts => vec![m, "/"],
             Command::Dictate | Command::DictateStop => vec![m, shift, "Space"],
+            Command::Md(f) => crate::md_editor::format_keys(f, locale),
+            Command::MdSource(_) => vec![m, shift, "M"],
             Command::CloseTab => vec![m, "W"],
             // components-app.md 5, Settings: never Ctrl+- (Claude Code's
             // undo); Ctrl+Alt on Windows and Linux, Cmd+Shift on macOS.

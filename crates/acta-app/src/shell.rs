@@ -1843,6 +1843,46 @@ impl Shell {
                 let which = which.to_owned();
                 self.dev_attach(&which, window, cx)
             }
+            // The Markdown editor (components-editor.md 5), once the page
+            // has loaded: the description (`md-edit`) or the document
+            // (`md-doc`) being edited, with `ACTA_DEV_MD_FILE` as its text
+            // and the caret, selection and overlays of `ACTA_DEV_MD_*`
+            // (`MdEditor::dev_setup`).
+            #[cfg(debug_assertions)]
+            Ok(which @ ("md-edit" | "md-doc")) => {
+                let doc = which == "md-doc";
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(2500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        if doc {
+                            let page = shell.bench().and_then(|b| match &b.page {
+                                PageView::Doc(p) => Some(p.clone()),
+                                _ => None,
+                            });
+                            if let Some(p) = page {
+                                p.update(cx, |p, cx| p.start_edit(window, cx));
+                            }
+                        } else {
+                            shell.with_record(
+                                cx,
+                                |page, window, cx| page.dev_files_editor(false, window, cx),
+                                window,
+                            );
+                        }
+                    });
+                    cx.background_executor()
+                        .timer(Duration::from_millis(800))
+                        .await;
+                    let _ = shell.update_in(cx, |_, window, cx| {
+                        if let Some(e) = crate::md_editor::MdEditor::last_made() {
+                            e.update(cx, |e, cx| e.dev_setup(window, cx));
+                        }
+                    });
+                })
+                .detach();
+            }
             _ => {}
         }
     }
@@ -3277,6 +3317,12 @@ impl Shell {
                 PageView::Transcript(page) => Some(page.read(cx).processed().unwrap_or(false)),
                 _ => None,
             },
+            md_editor: crate::md_editor::MdEditor::last_focused(cx)
+                .filter(|e| {
+                    use gpui_kit::Focusable as _;
+                    e.read(cx).focus_handle(cx).contains_focused(window, cx)
+                })
+                .map(|_| crate::md_editor::MdEditor::source_view(cx)),
             dictate: crate::voice::get(cx).is_some_and(|d| {
                 let d = d.read(cx);
                 d.target()
@@ -3815,6 +3861,17 @@ impl Shell {
             Command::Dictate => {
                 if let Some(d) = crate::voice::get(cx) {
                     d.update(cx, |d, cx| d.dictate_target(window, cx));
+                }
+            }
+            Command::Md(f) => {
+                if let Some(e) = crate::md_editor::MdEditor::last_focused(cx) {
+                    e.update(cx, |e, cx| e.run(f, window, cx));
+                }
+            }
+            Command::MdSource(_) => {
+                crate::md_editor::MdEditor::toggle_source(cx);
+                if let Some(e) = crate::md_editor::MdEditor::last_focused(cx) {
+                    e.update(cx, |e, cx| e.focus(window, cx));
                 }
             }
             Command::DictateStop => {

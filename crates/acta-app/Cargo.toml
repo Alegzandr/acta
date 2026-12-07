@@ -105,6 +105,9 @@ acta-browser = { path = "../acta-browser" }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
+    # The clipboard's "HTML Format" for the editor's paste (md_editor).
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_ErrorReporting",

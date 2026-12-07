@@ -96,7 +96,13 @@ impl Outline {
     /// is off), one nested too deep, or one on which it panics (see
     /// [`to_mdast`]), gives an outline with a root and no blocks.
     pub fn parse(text: &str) -> Self {
-        let root = to_mdast(text);
+        Self::parse_part(text, true)
+    }
+
+    /// [`Outline::parse`] of a part of a text that starts at a block
+    /// boundary: front matter only when it is the text's start.
+    pub fn parse_part(text: &str, at_start: bool) -> Self {
+        let root = crate::guard::to_mdast_with(text, at_start);
         let spans = Self::flatten(text, root.as_ref());
         if let Some(root) = root {
             crate::guard::drop_tree(root);

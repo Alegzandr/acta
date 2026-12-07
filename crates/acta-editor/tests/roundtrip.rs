@@ -338,3 +338,128 @@ fn spec_html_converts_without_trouble() {
         }
     }
 }
+
+/// The outline as kinds, ranges and depths, for comparing two parses.
+fn shape(outline: &Outline) -> Vec<(String, std::ops::Range<usize>, usize)> {
+    outline
+        .spans
+        .iter()
+        .map(|s| (format!("{:?}", s.kind), s.range.clone(), s.depth))
+        .collect()
+}
+
+/// Whether markdown-rs parses the text from one of `starts` (each a
+/// top-level block start after a blank line in the whole parse) other than
+/// the whole parse does from there: a parser quirk no cut can follow (such
+/// as an empty list item after a paragraph, a list item with CRLF but not
+/// with LF).
+fn parser_leaks(text: &str, starts: &[usize]) -> bool {
+    let whole = Outline::parse(text);
+    starts.iter().any(|&c| {
+        let alone = Outline::parse_part(&text[c..], false);
+        let alone: Vec<_> = shape(&alone)
+            .into_iter()
+            .skip(1)
+            .map(|(k, r, d)| (k, r.start + c..r.end + c, d))
+            .collect();
+        let mut tail = Vec::new();
+        let mut keep = false;
+        for (k, r, d) in shape(&whole).into_iter().skip(1) {
+            if d == 1 {
+                keep = r.start >= c;
+            }
+            if keep {
+                tail.push((k, r, d));
+            }
+        }
+        alone != tail
+    })
+}
+
+/// The text cut into chunks of a few bytes (components-editor.md 5, Large
+/// texts) parses to the outline of the whole text, before and after random
+/// edits, each chunk parsed again on its own. Where they differ, markdown-rs
+/// itself parses the text from a chunk's start otherwise than inside the
+/// whole text (a quirk of the parser, checked), and that stays rare.
+#[test]
+fn chunked_parse_is_the_whole_parse() {
+    use acta_editor::chunks::{Budget, Chunks};
+    let snippets = [
+        "\n",
+        "\n\n",
+        "```\n",
+        "~~~",
+        "- ",
+        "1. ",
+        "> ",
+        "|",
+        "| a |\n|---|\n",
+        "    ",
+        "a",
+        "[x]: /y\n",
+        "[^n]: note\n",
+        "<div>\n",
+        "<!--",
+        "-->",
+        "$$\n",
+        "---\n",
+        "#",
+        "*",
+    ];
+    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+    let (mut checks, mut quirks) = (0, Vec::new());
+    let mut compare = |name: &str, text: &str, chunks: &Chunks| {
+        checks += 1;
+        let chunked = shape(&chunks.whole(text.len()).0);
+        if chunked == shape(&Outline::parse(text)) {
+            return;
+        }
+        let starts: Vec<usize> = chunks.list.iter().skip(1).map(|c| c.start).collect();
+        assert!(
+            parser_leaks(text, &starts),
+            "{name}: the chunks disagree with the whole parse: {text:?}"
+        );
+        quirks.push(format!("{name}: {text:?}"));
+    };
+    for (name, original) in corpus() {
+        let target = 1 + rng.below(24);
+        let mut text = original.clone();
+        let mut chunks = Chunks::build_with_target(&text, target);
+        compare(&name, &text, &chunks);
+        for step in 0..6 {
+            let at = rng.offset(&text);
+            let end = floor_boundary(&text, (at + rng.below(12)).min(text.len()));
+            let new = if rng.below(3) == 0 {
+                ""
+            } else {
+                snippets[rng.below(snippets.len())]
+            };
+            text.replace_range(at..end, new);
+            chunks.edited(at..end, new.len(), Some(&text));
+            if rng.below(2) == 0 {
+                chunks.parse_all(&text, Budget::UNLIMITED);
+            }
+            let mut fresh = chunks.clone();
+            fresh.parse_all(&text, Budget::UNLIMITED);
+            let mut covered = 0;
+            for c in &fresh.list {
+                assert_eq!(c.start, covered, "{name} step {step}: a gap");
+                covered += c.len;
+            }
+            assert_eq!(covered, text.len(), "{name} step {step}");
+            if fresh.is_fresh() {
+                compare(&format!("{name} step {step}"), &text, &fresh);
+            } else {
+                // Definitions changed: the parse off the UI thread builds
+                // everything again.
+                chunks = Chunks::build_with_target(&text, target);
+                compare(&format!("{name} step {step} (rebuilt)"), &text, &chunks);
+            }
+        }
+    }
+    println!("{} quirks in {checks} checks:", quirks.len());
+    for q in &quirks {
+        println!("  {q}");
+    }
+    assert!(quirks.len() * 100 < checks, "{} quirks", quirks.len());
+}

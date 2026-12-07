@@ -477,11 +477,7 @@ struct Trays(HashMap<gpui_kit::EntityId, WeakEntity<Tray>>);
 impl Global for Trays {}
 
 /// Pair an editor with its tray (each frame it is drawn).
-pub fn pair(
-    editor: &Entity<gpui_kit::component::input::TextareaState>,
-    tray: &Entity<Tray>,
-    cx: &mut App,
-) {
+pub fn pair(editor: &Entity<crate::md_editor::MdEditor>, tray: &Entity<Tray>, cx: &mut App) {
     let trays = cx.default_global::<Trays>();
     trays.0.retain(|_, t| t.upgrade().is_some());
     trays.0.insert(editor.entity_id(), tray.downgrade());
@@ -489,12 +485,7 @@ pub fn pair(
 
 /// The editor that has, or last had, the focus (the one dictation acts
 /// on), when it takes files, with its tray.
-pub fn target_tray(
-    cx: &App,
-) -> Option<(
-    Entity<gpui_kit::component::input::TextareaState>,
-    Entity<Tray>,
-)> {
+pub fn target_tray(cx: &App) -> Option<(crate::voice::Target, Entity<Tray>)> {
     let editor = crate::voice::get(cx)?.read(cx).target_editor()?;
     let tray = cx
         .try_global::<Trays>()?
@@ -510,7 +501,7 @@ pub fn attach_to_target(window: &mut Window, cx: &mut App) {
     let Some((editor, tray)) = target_tray(cx) else {
         return;
     };
-    editor.update(cx, |s, cx| s.focus(window, cx));
+    editor.focus(window, cx);
     tray.update(cx, |tray, cx| tray.pick(cx));
 }
 

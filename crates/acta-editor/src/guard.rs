@@ -66,11 +66,30 @@ fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
 /// markdown-rs's parse with the rendering contract's options, or `None`
 /// for a text nested too deep ([`too_deep`]) or one it panics on. Drop the
 /// tree with [`drop_tree`] where it may be deep.
+///
+/// Front matter is on as gpui-base's render parse has it (Acta's
+/// extensions call `frontmatter()`), a fence never closed included: what
+/// [`parses`] accepts is then exactly what the render parses.
 pub fn to_mdast(text: &str) -> Option<Node> {
     if too_deep(text) {
         return None;
     }
-    guarded(|| markdown::to_mdast(text, &parse_options()).ok()).flatten()
+    let options = parse_options();
+    guarded(|| markdown::to_mdast(text, &options).ok()).flatten()
+}
+
+/// [`to_mdast`] for a part of a text: front matter is recognised only at
+/// the start of the whole text (`at_start`), as it would be there.
+pub fn to_mdast_with(text: &str, at_start: bool) -> Option<Node> {
+    if too_deep(text) {
+        return None;
+    }
+    let mut options = parse_options();
+    // A front matter fence never closed is not front matter; markdown-rs
+    // would still let its attempt change how later lines parse, which no
+    // part of the text could reproduce (chunks.rs).
+    options.constructs.frontmatter = at_start && crate::chunks::front_matter_end(text).is_some();
+    guarded(|| markdown::to_mdast(text, &options).ok()).flatten()
 }
 
 /// Whether `text` may be handed to markdown-rs, and so to gpui-base's

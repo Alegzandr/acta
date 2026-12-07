@@ -6,10 +6,10 @@
 use std::time::Instant;
 
 use crate::zoom::px;
-use gpui_kit::component::input::TextareaState;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement as _, MouseButton,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
 };
 
@@ -66,22 +66,22 @@ pub fn listening(m: Mic, cx: &App) -> bool {
 }
 
 /// [`mic`] for an editor joined with [`super::attach`].
-pub fn mic_for(state: &Entity<TextareaState>, cx: &App) -> Option<AnyElement> {
+pub fn mic_for(state: &impl super::Dictated, cx: &App) -> Option<AnyElement> {
     mic(super::mic_of(state, cx)?, cx)
 }
 
 /// [`line`] for an editor joined with [`super::attach`].
-pub fn line_for(state: &Entity<TextareaState>, cx: &App) -> Option<AnyElement> {
+pub fn line_for(state: &impl super::Dictated, cx: &App) -> Option<AnyElement> {
     line(super::mic_of(state, cx)?, cx)
 }
 
 /// The line inside a 44 bar (the document editor's), level with it.
-pub fn line_in_bar_for(state: &Entity<TextareaState>, cx: &App) -> Option<AnyElement> {
+pub fn line_in_bar_for(state: &impl super::Dictated, cx: &App) -> Option<AnyElement> {
     line_el(super::mic_of(state, cx)?, false, cx)
 }
 
 /// [`listening`] for an editor joined with [`super::attach`].
-pub fn listening_for(state: &Entity<TextareaState>, cx: &App) -> bool {
+pub fn listening_for(state: &impl super::Dictated, cx: &App) -> bool {
     super::mic_of(state, cx).is_some_and(|m| listening(m, cx))
 }
 

@@ -91,6 +91,10 @@ pub struct Preferences {
     /// The first "Open in another app" showed its sentence (once per
     /// installation, components-attachments.md 5).
     pub open_notice_seen: bool,
+    /// Markdown editors show their whole source ("Show Markdown source",
+    /// components-editor.md 5, Source view; layout.md 4.7): a boolean, no
+    /// content.
+    pub editor_source: bool,
     /// The width of the Commits view's details pane (5.R.5), when resized.
     pub commits_details: Option<u16>,
     /// The version that last ran ("0.4.1"): a launch on another version
@@ -187,6 +191,8 @@ struct Stored {
     files_show_ignored: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     open_notice_seen: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    editor_source: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     commits_details: Option<u16>,
     #[serde(default, skip_serializing)]
@@ -409,6 +415,7 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
         hide_usage: stored.hide_usage,
         files_show_ignored: stored.files_show_ignored,
         open_notice_seen: stored.open_notice_seen,
+        editor_source: stored.editor_source,
         commits_details: stored.commits_details.filter(|w| (300..=520).contains(w)),
         last_version: stored.last_version.filter(|v| is_version(v)),
         layout,
@@ -502,6 +509,7 @@ pub fn serialize(prefs: &Preferences) -> String {
         hide_usage: prefs.hide_usage,
         files_show_ignored: prefs.files_show_ignored,
         open_notice_seen: prefs.open_notice_seen,
+        editor_source: prefs.editor_source,
         commits_details: prefs.commits_details,
         sidebar_width: None,
         terminal_width: None,
@@ -777,6 +785,7 @@ mod tests {
             hide_usage: true,
             files_show_ignored: true,
             open_notice_seen: true,
+            editor_source: true,
             commits_details: Some(360),
             last_version: Some("0.3.0".into()),
             layout: Some(migrate(&Old {

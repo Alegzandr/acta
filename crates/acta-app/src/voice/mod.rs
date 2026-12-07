@@ -6,7 +6,7 @@
 //! capture pipeline is [`capture`]; what is shown, as plain data, is
 //! [`view`]; the elements are [`ui`].
 //!
-//! An editor joins with [`attach`] (one line where its `TextareaState` is
+//! An editor joins with [`attach`] (one line where its state is
 //! made), shows [`ui::mic`] in its footer and [`ui::line`] under it. Keys
 //! are caught before the editors see them ([`init`]): `Mod+Shift+Space`
 //! (tap toggles, hold talks), `Esc` while a take runs, and `Mod+Enter`,
@@ -42,6 +42,8 @@ use acta_core::voice::protocol::EngineSpec;
 use acta_core::voice::take::{Controller, EditorId, Editors, Output, StopReason, TakeState};
 use acta_core::voice::worker::WorkerClient;
 use gpui_kit::component::input::{InputEditsEvent, InputEvent, TextareaState};
+
+use crate::md_editor::{EditsEvent, MdEditor};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Focusable as _, Global, KeyDownEvent,
     KeyUpEvent, KeystrokeEvent, Subscription, Task, WeakEntity, Window, actions,
@@ -242,7 +244,7 @@ pub struct Mic(pub EditorId);
 
 /// Joins a multi-line editor to dictation. The editor leaves by itself
 /// when its state is dropped.
-pub fn attach(state: &Entity<TextareaState>, window: &mut Window, cx: &mut App) -> Mic {
+pub fn attach(state: &impl Dictated, window: &mut Window, cx: &mut App) -> Mic {
     let Some(d) = get(cx) else {
         return Mic(0);
     };
@@ -250,18 +252,114 @@ pub fn attach(state: &Entity<TextareaState>, window: &mut Window, cx: &mut App) 
         return m;
     }
     let handle = window.window_handle();
-    let id = d.update(cx, |d, cx| d.register(state, handle, cx));
+    let target = state.target();
+    let id = d.update(cx, |d, cx| d.register(target, handle, cx));
     Mic(id)
 }
 
 /// The dictation handle of an editor joined with [`attach`].
-pub fn mic_of(state: &Entity<TextareaState>, cx: &App) -> Option<Mic> {
+pub fn mic_of(state: &impl Dictated, cx: &App) -> Option<Mic> {
     let d = get(cx)?;
     d.read(cx)
         .by_entity
-        .get(&state.entity_id())
+        .get(&state.target().entity_id())
         .copied()
         .map(Mic)
+}
+
+/// An editor dictation writes into: the Markdown editor, or gpui-kit's
+/// plain multi-line input (a question's one sentence).
+#[derive(Clone)]
+pub enum Target {
+    Plain(WeakEntity<TextareaState>),
+    Markdown(WeakEntity<MdEditor>),
+}
+
+/// What [`attach`] takes: either kind of editor's state.
+pub trait Dictated {
+    fn target(&self) -> Target;
+}
+
+impl Dictated for Entity<TextareaState> {
+    fn target(&self) -> Target {
+        Target::Plain(self.downgrade())
+    }
+}
+
+impl Dictated for Entity<MdEditor> {
+    fn target(&self) -> Target {
+        Target::Markdown(self.downgrade())
+    }
+}
+
+impl Target {
+    pub fn entity_id(&self) -> gpui_kit::EntityId {
+        match self {
+            Target::Plain(e) => e.entity_id(),
+            Target::Markdown(e) => e.entity_id(),
+        }
+    }
+
+    pub fn alive(&self) -> bool {
+        match self {
+            Target::Plain(e) => e.upgrade().is_some(),
+            Target::Markdown(e) => e.upgrade().is_some(),
+        }
+    }
+
+    /// Its text and caret.
+    pub fn value(&self, cx: &App) -> Option<(String, usize)> {
+        match self {
+            Target::Plain(e) => {
+                let e = e.upgrade()?;
+                let s = e.read(cx);
+                Some((s.value().to_string(), s.cursor()))
+            }
+            Target::Markdown(e) => {
+                let e = e.upgrade()?;
+                let s = e.read(cx);
+                Some((s.value().to_string(), s.cursor()))
+            }
+        }
+    }
+
+    pub fn focus_handle(&self, cx: &App) -> Option<gpui_kit::FocusHandle> {
+        match self {
+            Target::Plain(e) => Some(e.upgrade()?.read(cx).focus_handle(cx)),
+            Target::Markdown(e) => Some(e.upgrade()?.read(cx).focus_handle(cx)),
+        }
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        match self {
+            Target::Plain(e) => {
+                if let Some(e) = e.upgrade() {
+                    e.update(cx, |s, cx| s.focus(window, cx));
+                }
+            }
+            Target::Markdown(e) => {
+                if let Some(e) = e.upgrade() {
+                    e.update(cx, |s, cx| s.focus(window, cx));
+                }
+            }
+        }
+    }
+
+    /// Writes a phrase (see [`apply`]).
+    fn apply(&self, ins: &acta_core::voice::insert::Insertion, window: &mut Window, cx: &mut App) {
+        match self {
+            Target::Plain(e) => {
+                if let Some(e) = e.upgrade() {
+                    e.update(cx, |s, cx| apply_plain(s, ins, window, cx));
+                }
+            }
+            Target::Markdown(e) => {
+                if let Some(e) = e.upgrade() {
+                    e.update(cx, |s, cx| apply(s, ins, window, cx));
+                }
+            }
+        }
+    }
 }
 
 /// `Mod+Shift+Space`, `Esc` and `Mod+Enter`, before the editors and the
@@ -309,7 +407,7 @@ pub fn key_up(event: &KeyUpEvent, _: &mut Window, cx: &mut App) {
 // ---- the state ----
 
 struct Slot {
-    state: WeakEntity<TextareaState>,
+    state: Target,
     window: AnyWindowHandle,
     /// Insertions of ours whose edit events are still to come: their
     /// offset and length, so they are not mistaken for typing.
@@ -474,27 +572,56 @@ impl Dictation {
 
     fn register(
         &mut self,
-        state: &Entity<TextareaState>,
+        target: Target,
         window: AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> EditorId {
         let id = self.next_id;
         self.next_id += 1;
-        let subs = vec![
-            cx.subscribe(state, move |d, _, event: &InputEditsEvent, _| {
-                d.edited(id, event);
-            }),
-            cx.subscribe(state, move |d, _, event: &InputEvent, cx| match event {
-                InputEvent::Focus => d.last_focused = Some(id),
-                InputEvent::Blur => d.blurred(id, cx),
-                _ => {}
-            }),
-        ];
-        self.by_entity.insert(state.entity_id(), id);
+        let on_input = move |d: &mut Self, event: &InputEvent, cx: &mut Context<Self>| match event {
+            InputEvent::Focus => d.last_focused = Some(id),
+            InputEvent::Blur => d.blurred(id, cx),
+            _ => {}
+        };
+        let subs = match &target {
+            Target::Plain(e) => match e.upgrade() {
+                Some(state) => vec![
+                    cx.subscribe(&state, move |d, _, event: &InputEditsEvent, _| {
+                        let edits: Vec<(usize, usize, usize)> = event
+                            .edits()
+                            .iter()
+                            .map(|(e, _)| (e.start_byte, e.old_end_byte, e.new_end_byte))
+                            .collect();
+                        d.edited(id, &edits);
+                    }),
+                    cx.subscribe(&state, move |d, _, event: &InputEvent, cx| {
+                        on_input(d, event, cx)
+                    }),
+                ],
+                None => Vec::new(),
+            },
+            Target::Markdown(e) => match e.upgrade() {
+                Some(state) => vec![
+                    cx.subscribe(&state, move |d, _, event: &EditsEvent, _| {
+                        let edits: Vec<(usize, usize, usize)> = event
+                            .edits()
+                            .iter()
+                            .map(|e| (e.start_byte, e.old_end_byte, e.new_end_byte))
+                            .collect();
+                        d.edited(id, &edits);
+                    }),
+                    cx.subscribe(&state, move |d, _, event: &InputEvent, cx| {
+                        on_input(d, event, cx)
+                    }),
+                ],
+                None => Vec::new(),
+            },
+        };
+        self.by_entity.insert(target.entity_id(), id);
         self.editors.insert(
             id,
             Slot {
-                state: state.downgrade(),
+                state: target,
                 window,
                 own: VecDeque::new(),
                 _subs: subs,
@@ -515,10 +642,8 @@ impl Dictation {
 
     fn focused_editor(&self, window: &Window, cx: &App) -> Option<EditorId> {
         self.editors.iter().find_map(|(id, slot)| {
-            let state = slot.state.upgrade()?;
-            state
-                .read(cx)
-                .focus_handle(cx)
+            slot.state
+                .focus_handle(cx)?
                 .is_focused(window)
                 .then_some(*id)
         })
@@ -644,10 +769,12 @@ impl Dictation {
             return;
         };
         self.replaying = Some(editor);
-        let Some(state) = self.editors.get(&editor).and_then(|s| s.state.upgrade()) else {
+        let Some(state) = self.editors.get(&editor).map(|s| s.state.clone()) else {
             return;
         };
-        let value = state.read(cx).value().to_string();
+        let Some((value, _)) = state.value(cx) else {
+            return;
+        };
         let Some(g) = self.groups.get_mut(&editor) else {
             return;
         };
@@ -660,7 +787,9 @@ impl Dictation {
         } else {
             self.passing.1 += more;
         }
-        let handle = state.read(cx).focus_handle(cx).clone();
+        let Some(handle) = state.focus_handle(cx) else {
+            return;
+        };
         for _ in 0..more {
             let handle = handle.clone();
             window.defer(cx, move |window, cx| {
@@ -695,17 +824,15 @@ impl Dictation {
     }
 
     /// The editor of [`Dictation::target`].
-    pub fn target_editor(&self) -> Option<Entity<TextareaState>> {
+    pub fn target_editor(&self) -> Option<Target> {
         let id = self.target()?;
-        self.editors.get(&id)?.state.upgrade()
+        let target = self.editors.get(&id)?.state.clone();
+        target.alive().then_some(target)
     }
 
     pub fn target(&self) -> Option<EditorId> {
-        self.last_focused.filter(|id| {
-            self.editors
-                .get(id)
-                .is_some_and(|s| s.state.upgrade().is_some())
-        })
+        self.last_focused
+            .filter(|id| self.editors.get(id).is_some_and(|s| s.state.alive()))
     }
 
     fn download_percent(&self, d: &Download) -> u8 {
@@ -1167,8 +1294,8 @@ impl Dictation {
     /// The mouse button went down on the microphone of `editor`.
     pub fn mouse_down(&mut self, editor: EditorId, window: &mut Window, cx: &mut Context<Self>) {
         // Focus stays in (or returns to) the editor.
-        if let Some(state) = self.editors.get(&editor).and_then(|s| s.state.upgrade()) {
-            state.update(cx, |s, cx| s.focus(window, cx));
+        if let Some(state) = self.editors.get(&editor).map(|s| s.state.clone()) {
+            state.focus(window, cx);
         }
         self.key_down(editor, window, cx);
     }
@@ -1180,8 +1307,8 @@ impl Dictation {
     /// Palette "Dictate": the target editor gets the focus and a take.
     pub fn dictate_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.target() else { return };
-        if let Some(state) = self.editors.get(&editor).and_then(|s| s.state.upgrade()) {
-            state.update(cx, |s, cx| s.focus(window, cx));
+        if let Some(state) = self.editors.get(&editor).map(|s| s.state.clone()) {
+            state.focus(window, cx);
         }
         if !self.running_in(editor, cx) {
             self.press(editor, window, cx);
@@ -1189,10 +1316,9 @@ impl Dictation {
     }
 
     fn start(&mut self, editor: EditorId, cx: &mut Context<Self>) {
-        let Some(state) = self.editors.get(&editor).and_then(|s| s.state.upgrade()) else {
+        let Some((_, caret)) = self.editors.get(&editor).and_then(|s| s.state.value(cx)) else {
             return;
         };
-        let caret = state.read(cx).cursor();
         self.capture_errors.remove(&editor);
         self.writing_since.remove(&editor);
         let now = Instant::now();
@@ -1222,8 +1348,7 @@ impl Dictation {
             return;
         };
         controller.start(editor, caret, lang);
-        if let Some(state) = self.editors.get(&editor).and_then(|s| s.state.upgrade()) {
-            let value = state.read(cx).value().to_string();
+        if let Some((value, _)) = self.editors.get(&editor).and_then(|s| s.state.value(cx)) {
             self.groups.insert(editor, group::TakeGroup::start(&value));
         }
         let (tx, events) = mpsc::channel();
@@ -1325,14 +1450,14 @@ impl Dictation {
         }
     }
 
-    fn edited(&mut self, editor: EditorId, event: &InputEditsEvent) {
+    /// Edits of an editor: (start, old end, new end) byte offsets each.
+    fn edited(&mut self, editor: EditorId, edits: &[(usize, usize, usize)]) {
         let Some(slot) = self.editors.get_mut(&editor) else {
             return;
         };
-        for (edit, _) in event.edits() {
-            let at = edit.start_byte;
-            let removed = edit.old_end_byte.saturating_sub(at);
-            let inserted = edit.new_end_byte.saturating_sub(at);
+        for &(at, old_end, new_end) in edits {
+            let removed = old_end.saturating_sub(at);
+            let inserted = new_end.saturating_sub(at);
             if removed == 0 && slot.own.front() == Some(&(at, inserted)) {
                 slot.own.pop_front();
                 continue;
@@ -1455,7 +1580,7 @@ impl Dictation {
         let closed: Vec<EditorId> = self
             .editors
             .iter()
-            .filter(|(_, s)| s.state.upgrade().is_none())
+            .filter(|(_, s)| !s.state.alive())
             .map(|(id, _)| *id)
             .collect();
         for id in closed {
@@ -1566,14 +1691,15 @@ impl Dictation {
                     let Some(slot) = self.editors.get_mut(&editor) else {
                         continue;
                     };
-                    let Some(state) = slot.state.upgrade() else {
+                    let state = slot.state.clone();
+                    if !state.alive() {
                         continue;
-                    };
+                    }
                     slot.own.push_back((insertion.at, insertion.text.len()));
                     let _ = slot.window.update(cx, |_, window, cx| {
-                        state.update(cx, |s, cx| apply(s, &insertion, window, cx));
+                        state.apply(&insertion, window, cx);
                     });
-                    let value = state.read(cx).value().to_string();
+                    let value = state.value(cx).map(|v| v.0).unwrap_or_default();
                     if let Some(g) = self.groups.get_mut(&editor) {
                         g.phrase(&value);
                     }
@@ -1594,7 +1720,7 @@ impl Dictation {
         let Some(slot) = self.editors.get(&editor) else {
             return;
         };
-        let Some(state) = slot.state.upgrade() else {
+        let Some(handle) = slot.state.focus_handle(cx) else {
             return;
         };
         let key = if cfg!(target_os = "macos") {
@@ -1603,7 +1729,7 @@ impl Dictation {
             "ctrl-enter"
         };
         let _ = slot.window.update(cx, |_, window, cx| {
-            if state.read(cx).focus_handle(cx).is_focused(window)
+            if handle.is_focused(window)
                 && let Ok(k) = gpui_kit::Keystroke::parse(key)
             {
                 window.dispatch_keystroke(k, cx);
@@ -1612,14 +1738,32 @@ impl Dictation {
     }
 }
 
-/// Writes a phrase into the editor at the anchor, leaving the person's
-/// selection where it was (shifted past the new text), or the caret after
-/// it when it was at the anchor.
-fn apply(
+/// [`apply`] for a plain input.
+fn apply_plain(
     s: &mut TextareaState,
     ins: &acta_core::voice::insert::Insertion,
     window: &mut Window,
     cx: &mut Context<TextareaState>,
+) {
+    let len = ins.text.len();
+    let selection = s.selected_range();
+    let shift = |p: usize| if p >= ins.at { p + len } else { p };
+    s.set_selected_range(ins.at..ins.at, cx);
+    s.insert(ins.text.clone(), window, cx);
+    match ins.caret {
+        Some(c) => s.set_selected_range(c..c, cx),
+        None => s.set_selected_range(shift(selection.start)..shift(selection.end), cx),
+    }
+}
+
+/// Writes a phrase into the editor at the anchor, leaving the person's
+/// selection where it was (shifted past the new text), or the caret after
+/// it when it was at the anchor.
+fn apply(
+    s: &mut MdEditor,
+    ins: &acta_core::voice::insert::Insertion,
+    window: &mut Window,
+    cx: &mut Context<MdEditor>,
 ) {
     let len = ins.text.len();
     let selection = s.selected_range();
@@ -1641,11 +1785,7 @@ impl Snapshot {
             editors
                 .iter()
                 .filter(|(id, _)| c.state(**id) != TakeState::Idle)
-                .filter_map(|(id, slot)| {
-                    let state = slot.state.upgrade()?;
-                    let s = state.read(cx);
-                    Some((*id, (s.value().to_string(), s.cursor())))
-                })
+                .filter_map(|(id, slot)| Some((*id, slot.state.value(cx)?)))
                 .collect(),
         )
     }

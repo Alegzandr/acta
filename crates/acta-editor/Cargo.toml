@@ -14,6 +14,8 @@ markdown = "=1.0.0"
 # HTML paste (components-editor.md 5, Paste): only the tokenizer, never the
 # tree builder; the version gpui-base already brings.
 html5ever = "=0.27.0"
+# Caret movement by grapheme and word; already in the tree through gpui.
+unicode-segmentation = "1"
 
 [dev-dependencies]
 # The CommonMark and GFM spec examples (acta-app's conformance data), read

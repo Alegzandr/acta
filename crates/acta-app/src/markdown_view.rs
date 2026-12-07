@@ -28,7 +28,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::base::text::editor_host::{FlowPosition, RenderContext};
+use gpui_kit::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
 use gpui_kit::base::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView, TextViewStyle,
 };
@@ -113,7 +113,7 @@ impl MarkdownView {
 /// and dropped with it: the facts of its text, and the deceptive-link
 /// popover it shows, if any.
 #[derive(Default)]
-struct ViewState {
+pub(crate) struct ViewState {
     prepared: Option<(u64, Arc<Prepared>)>,
     preparing: Option<u64>,
     /// The text whose parse is being checked in the background.
@@ -132,6 +132,9 @@ struct Links {
     prep: Arc<Prepared>,
     ready: bool,
     base: Option<SharedString>,
+    /// In the editor a plain click places the caret: a link opens with
+    /// `Mod` held only (components-editor.md 5, The editor).
+    mod_only: bool,
 }
 
 /// What the renderers need from the view.
@@ -412,6 +415,7 @@ fn decide(url: &str, left_or_key: bool, prep: &Prepared, ready: bool) -> Action 
 /// or image lines.
 fn activate(links: &Links, url: &str, event: &ClickEvent, window: &mut Window, cx: &mut App) {
     let left_or_key = match event {
+        ClickEvent::Mouse(click) if links.mod_only && !click.up.modifiers.secondary(cx) => false,
         ClickEvent::Mouse(click) => click.up.button == MouseButton::Left,
         ClickEvent::Keyboard(_) => true,
         ClickEvent::Touch(tap) => !tap.long_press,
@@ -659,6 +663,7 @@ impl RenderOnce for MarkdownView {
                 prep: prep.clone(),
                 ready,
                 base: self.base.clone(),
+                mod_only: false,
             },
         });
         let notes = notes(&self.id, &prep, &env);
@@ -668,6 +673,86 @@ impl RenderOnce for MarkdownView {
             .children(popover)
     }
 }
+
+/// What the editor draws its rendered blocks with (md_editor): the style,
+/// extensions and link policy of reading, block by block, with links that
+/// open only with `Mod` held. Each block is parsed on its own (with the
+/// text's definitions after it), so a long text never goes through one
+/// parse on the UI thread.
+#[derive(Clone)]
+pub(crate) struct Kit {
+    env: Arc<Env>,
+}
+
+/// The state the editor's links share (the deceptive-link popover).
+pub(crate) fn link_host(cx: &mut App) -> Entity<ViewState> {
+    cx.new(|_| ViewState::default())
+}
+
+/// The deceptive-link popover of an editor's links, when open.
+pub(crate) fn link_warning(
+    host: &Entity<ViewState>,
+    tokens: &Tokens,
+    cx: &App,
+) -> Option<AnyElement> {
+    warning_popover(host, tokens, cx)
+}
+
+impl Kit {
+    pub(crate) fn new(tokens: &Tokens, document: bool, host: &Entity<ViewState>) -> Self {
+        Kit {
+            env: Arc::new(Env {
+                tokens: tokens.clone(),
+                style: text_style(tokens, document),
+                document,
+                links: Links {
+                    state: host.downgrade(),
+                    prep: Arc::default(),
+                    ready: true,
+                    base: None,
+                    mod_only: true,
+                },
+            }),
+        }
+    }
+
+    /// The type role of the text (`type.reading` or `type.document`).
+    pub(crate) fn role(&self) -> type_scale::TypeRole {
+        self.env.role()
+    }
+
+    /// The block tree of `source` with Acta's extensions, or `None` for a
+    /// text the parse guard refuses (drawn as plain text).
+    pub(crate) fn parse(&self, source: &str) -> Option<(Vec<BlockNode>, Facts)> {
+        if policy::too_deep(source) || !policy::parse_check(source) {
+            return None;
+        }
+        let prep = Arc::new(policy::prepare(source));
+        let ext = extensions(&prep, &self.with_prep(&prep), true);
+        let blocks = editor_host::parse_markdown(source, Arc::new(ext)).ok()?;
+        Some((blocks, Facts(prep)))
+    }
+
+    fn with_prep(&self, prep: &Arc<Prepared>) -> Arc<Env> {
+        let mut links = self.env.links.clone();
+        links.prep = prep.clone();
+        Arc::new(Env {
+            tokens: self.env.tokens.clone(),
+            style: self.env.style.clone(),
+            document: self.env.document,
+            links,
+        })
+    }
+
+    /// The context a parsed block renders with.
+    pub(crate) fn context(&self, facts: &Facts) -> RenderContext {
+        render_context(&facts.0, &self.with_prep(&facts.0))
+    }
+}
+
+/// The facts of a block's text (links, footnotes) its rendering needs.
+#[derive(Clone, Default)]
+pub(crate) struct Facts(Arc<Prepared>);
 
 /// The extensions with Acta's renderers (`nested`: see
 /// [`parse::extensions`]).
