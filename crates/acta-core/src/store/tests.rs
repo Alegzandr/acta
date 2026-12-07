@@ -226,6 +226,31 @@ fn a_newer_schema_is_left_alone_and_a_raised_minimum_makes_it_read_only() {
 }
 
 #[test]
+fn a_minimum_raised_while_the_store_is_open_refuses_the_next_write() {
+    let mut t = open();
+    t.store.create_project("Acta", "", H).unwrap();
+    let newer = Store::open(&t.config()).unwrap();
+    newer
+        .conn
+        .execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('min_compatible_version', ?1)",
+            [(crate::schema::SCHEMA_VERSION + 1).to_string()],
+        )
+        .unwrap();
+    drop(newer);
+    assert!(matches!(
+        t.store.create_project("Alexandre", "", H),
+        Err(Error::ReadOnly)
+    ));
+    assert!(!t.store.is_writable());
+    assert_eq!(t.store.projects().unwrap().len(), 1);
+    assert!(matches!(
+        t.store.atomically(|s| s.create_project("Alexandre", "", H)),
+        Err(Error::ReadOnly)
+    ));
+}
+
+#[test]
 fn the_watcher_sees_commits_from_any_connection() {
     let mut t = open();
     let mut watcher = t.store.watcher().unwrap();
@@ -1611,7 +1636,7 @@ fn an_entry_edit_is_refused_on_a_read_only_database() {
         .store
         .log(a, entry(EntryKind::Progress, "Alexandre"), H)
         .unwrap();
-    t.store.writable = false;
+    t.store.writable.set(false);
     assert!(matches!(
         t.store
             .update_entry(e.id, "changed", EntryKind::Progress, H),
