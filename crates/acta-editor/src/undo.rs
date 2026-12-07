@@ -19,6 +19,10 @@ pub enum EditKind {
     /// Anything else: a format, a list key, a paste, a task toggle, a
     /// dictation take, a file attached. Always a step of its own.
     Command,
+    /// An input method's composition: what it replaced and the text it
+    /// committed are one step, however long it took, never part of the
+    /// typing around it (the draft closes it once committed).
+    Composition,
 }
 
 #[derive(Clone, Debug)]
@@ -77,7 +81,8 @@ impl History {
             let continues = last.open
                 && kind != EditKind::Command
                 && last.kind == kind
-                && now_ms.saturating_sub(last.at_ms) < GROUP_PAUSE_MS
+                && (kind == EditKind::Composition
+                    || now_ms.saturating_sub(last.at_ms) < GROUP_PAUSE_MS)
                 && last.after == before;
             if continues {
                 last.edits.push(applied);

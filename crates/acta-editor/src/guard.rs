@@ -66,8 +66,16 @@ fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
 /// markdown-rs's parse with the rendering contract's options, or `None`
 /// for a text nested too deep ([`too_deep`]) or one it panics on. Drop the
 /// tree with [`drop_tree`] where it may be deep.
+///
+/// Front matter is on as gpui-base's render parse has it (Acta's
+/// extensions call `frontmatter()`), a fence never closed included: what
+/// [`parses`] accepts is then exactly what the render parses.
 pub fn to_mdast(text: &str) -> Option<Node> {
-    to_mdast_with(text, true)
+    if too_deep(text) {
+        return None;
+    }
+    let options = parse_options();
+    guarded(|| markdown::to_mdast(text, &options).ok()).flatten()
 }
 
 /// [`to_mdast`] for a part of a text: front matter is recognised only at

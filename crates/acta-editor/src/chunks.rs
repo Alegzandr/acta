@@ -50,18 +50,27 @@ impl Budget {
         table: 8 * 1024,
     };
 
-    /// Takes the cost of parsing `window`, if there is enough left.
-    fn spend(&mut self, window: &str) -> bool {
-        let table = may_hold_table(window);
-        if window.len() > self.plain || (table && window.len() > self.table) {
+    /// Takes the cost of parsing `window` with `defs` appended to it, if
+    /// there is enough left.
+    fn spend(&mut self, window: &str, defs: &str) -> bool {
+        let defs = if appends_defs(window, defs) { defs } else { "" };
+        let table = may_hold_table(window) || may_hold_table(defs);
+        let cost = window.len() + defs.len();
+        if cost > self.plain || (table && cost > self.table) {
             return false;
         }
-        self.plain -= window.len();
+        self.plain -= cost;
         if table {
-            self.table -= window.len();
+            self.table -= cost;
         }
         true
     }
+}
+
+/// Whether a window's parse has the text's definitions appended (it may
+/// refer to them).
+fn appends_defs(window: &str, defs: &str) -> bool {
+    !defs.is_empty() && window.contains('[')
 }
 
 /// Whether a text may hold a GFM table: some line holds a `|`.
@@ -619,7 +628,7 @@ fn parse_region(
             } else {
                 next_line_start(text, e).unwrap_or(text.len())
             };
-            if !budget.spend(&text[s..look]) {
+            if !budget.spend(&text[s..look], defs) {
                 return Err(Fail::Budget(out, s));
             }
             let window = parse_window(text, s, look, defs);
@@ -674,7 +683,7 @@ struct Window {
 fn parse_window(text: &str, s: usize, end: usize, defs: &str) -> Window {
     let part = &text[s..end];
     let mut owned = part.to_string();
-    let with_defs = !defs.is_empty() && part.contains('[');
+    let with_defs = appends_defs(part, defs);
     if with_defs {
         owned.push_str("\n\n");
         owned.push_str(defs);
@@ -856,6 +865,24 @@ mod tests {
         }
         text.push_str("[ref]: https://example.com\n\n[^n]: A note.\n");
         text
+    }
+
+    #[test]
+    fn the_ui_budget_counts_the_definitions_appended() {
+        let defs = format!("[ref]: https://example.com/{}", "a".repeat(20 * 1024));
+        // A short window that refers to nothing: the definitions are not
+        // appended, nothing to pay for them.
+        let mut ui = Budget::UI;
+        assert!(ui.spend("Just text.", &defs));
+        // One that may refer to them parses them too: over the budget.
+        let mut ui = Budget::UI;
+        assert!(!ui.spend("See [ref].", &defs));
+        let mut b = Budget::UI;
+        assert!(b.spend("See [ref].", "[ref]: https://example.com"));
+        assert_eq!(
+            b.plain,
+            Budget::UI.plain - "See [ref].".len() - "[ref]: https://example.com".len()
+        );
     }
 
     #[test]

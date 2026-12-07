@@ -311,6 +311,36 @@ impl Draft {
             .record(kind, edit, inverse, before, self.selection, now_ms);
     }
 
+    /// An input method's composition starts at the selection: what the
+    /// selection holds goes, in the step its commit will close. Returns
+    /// where the composition is.
+    pub fn compose_start(&mut self, now_ms: u64) -> usize {
+        let range = self.selection.range();
+        self.history.break_group();
+        if !range.is_empty() {
+            let change = Change {
+                edit: Edit::new(range.clone(), ""),
+                selection: Selection::caret(range.start),
+            };
+            self.apply(change, EditKind::Composition, now_ms);
+        }
+        range.start
+    }
+
+    /// An input method commits `text` at `at`: one undo step with what
+    /// its start removed, closed so typing after it starts a step of its
+    /// own.
+    pub fn compose_commit(&mut self, at: usize, text: &str, now_ms: u64) {
+        if !text.is_empty() {
+            let change = Change {
+                edit: Edit::new(at..at, text),
+                selection: Selection::caret(at + text.len()),
+            };
+            self.apply(change, EditKind::Composition, now_ms);
+        }
+        self.history.break_group();
+    }
+
     /// Text typed at the caret, with wrap-on-type over a selection.
     pub fn type_text(&mut self, typed: &str, now_ms: u64) -> bool {
         let wraps = !self.selection.is_empty() && matches!(typed, "*" | "_" | "`" | "~");

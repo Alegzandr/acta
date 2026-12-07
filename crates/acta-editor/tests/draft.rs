@@ -24,6 +24,46 @@ fn a_run_of_typing_is_one_step() {
 }
 
 #[test]
+fn a_composition_is_one_step_of_its_own() {
+    let mut d = Draft::open("");
+    typed(&mut d, "ab", 0, 100);
+    // Over a selection ("b"), committed long after it started.
+    d.set_selection(Selection::new(1, 2));
+    let at = d.compose_start(300);
+    assert_eq!((at, d.text()), (1, "a"));
+    d.compose_commit(at, "\u{3042}", 5_000);
+    assert_eq!(d.text(), "a\u{3042}");
+    typed(&mut d, "c", 5_100, 100);
+    assert!(d.undo());
+    assert_eq!(
+        d.text(),
+        "a\u{3042}",
+        "typing after it is a step of its own"
+    );
+    assert!(d.undo());
+    assert_eq!(
+        d.text(),
+        "ab",
+        "the composition and what it replaced, one step"
+    );
+    assert_eq!(d.selection(), Selection::new(1, 2));
+    assert!(d.undo());
+    assert_eq!(d.text(), "");
+}
+
+#[test]
+fn a_composition_right_after_typing_is_not_merged_into_it() {
+    let mut d = Draft::open("");
+    typed(&mut d, "ab", 0, 100);
+    let at = d.compose_start(250);
+    d.compose_commit(at, "\u{00e9}", 300);
+    assert!(d.undo());
+    assert_eq!(d.text(), "ab");
+    assert!(d.undo());
+    assert_eq!(d.text(), "");
+}
+
+#[test]
 fn a_pause_of_one_second_ends_the_run() {
     let mut d = Draft::open("");
     typed(&mut d, "ab", 0, 100);
