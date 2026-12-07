@@ -366,32 +366,25 @@ impl Store {
     // ---- helpers ----
 
     /// Refuses once a newer Acta raised the minimum compatible schema, also
-    /// while this process runs (a long-lived `acta mcp`, ADR 0004). The
-    /// minimum is re-read only when another connection committed since the
-    /// last check, so the usual cost is one `PRAGMA data_version`.
+    /// while this process runs (a long-lived `acta mcp`, ADR 0004). Outside
+    /// a transaction this is a cheap pre-test: [`Store::write`] and
+    /// [`Store::atomically`] check again once they hold the write lock.
     pub(crate) fn check_writable(&self) -> Result<()> {
-        if !self.writable.get() {
-            return Err(Error::ReadOnly);
-        }
-        let version = data_version(&self.conn)?;
-        if version != self.data_version.get() {
-            self.data_version.set(version);
-            if !schema_is_compatible(&self.conn) {
-                self.writable.set(false);
-                return Err(Error::ReadOnly);
-            }
-        }
-        Ok(())
+        check_compatible(&self.conn, &self.writable, &self.data_version)
     }
 
     /// A write transaction (`BEGIN IMMEDIATE`), or a savepoint inside the
-    /// transaction of [`Store::atomically`].
+    /// transaction of [`Store::atomically`]. The minimum schema is checked
+    /// again under the lock, so a newer Acta's migration that committed
+    /// while this waited is seen; a refusal rolls back.
     pub(crate) fn write(&mut self) -> Result<Write<'_>> {
         self.check_writable()?;
         if self.conn.is_autocommit() {
-            Ok(Write::Tx(self.conn.transaction_with_behavior(
-                TransactionBehavior::Immediate,
-            )?))
+            let tx = self
+                .conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            check_compatible(&tx, &self.writable, &self.data_version)?;
+            Ok(Write::Tx(tx))
         } else {
             Ok(Write::Nested(self.conn.savepoint()?))
         }
@@ -414,11 +407,36 @@ impl Store {
             store: self,
             committed: false,
         };
+        // Again under the lock: a newer Acta may have committed meanwhile.
+        guard.store.check_writable()?;
         let value = f(guard.store)?;
         guard.store.conn.execute_batch("COMMIT")?;
         guard.committed = true;
         Ok(value)
     }
+}
+
+/// The check of [`Store::check_writable`], on `conn` (the store's, or its
+/// open transaction). The minimum is re-read only when another connection
+/// committed since the last check, so the usual cost is one
+/// `PRAGMA data_version`; once too old, the store stays read-only.
+fn check_compatible(
+    conn: &Connection,
+    writable: &std::cell::Cell<bool>,
+    last_version: &std::cell::Cell<i64>,
+) -> Result<()> {
+    if !writable.get() {
+        return Err(Error::ReadOnly);
+    }
+    let version = data_version(conn)?;
+    if version != last_version.get() {
+        last_version.set(version);
+        if !schema_is_compatible(conn) {
+            writable.set(false);
+            return Err(Error::ReadOnly);
+        }
+    }
+    Ok(())
 }
 
 /// Changes whenever another connection commits to the database.
