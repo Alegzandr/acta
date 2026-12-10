@@ -1,12 +1,12 @@
-// Spike for ADR 0001: GPUI (gpui-pre snapshot via gpui-kit) + gpui-component input,
-// custom theme tokens, bundled font, GUI subsystem and embedded icon on Windows.
+// Spike for ADR 0001, moved to official GPUI by ADR 0017: GPUI 0.3.0 + the input
+// of acta-ui (vendored from gpui-component), custom theme tokens, bundled font, GUI subsystem and embedded icon on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::borrow::Cow;
 
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::*;
+use acta_ui::component::input::{Input, InputState};
+use acta_ui::component::{Theme, ThemeMode};
+use gpui::*;
 
 const BG: u32 = 0x1c1a17;
 const SURFACE: u32 = 0x26231f;
@@ -37,8 +37,8 @@ impl Render for Shell {
 }
 
 fn main() {
-    gpui_kit::application().run(|cx| {
-        gpui_kit::init(cx);
+    gpui_platform::application().run(|cx| {
+        acta_ui::init(cx);
 
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(include_bytes!(
@@ -74,11 +74,15 @@ fn main() {
             ..Default::default()
         };
 
-        gpui_kit::open_window(options, cx, |window, cx| {
+        // GPUI 0.3.0 opens windows asynchronously.
+        let opening = acta_ui::open_window(options, cx, |window, cx| {
             let input = cx.new(|cx| InputState::new(window, cx).placeholder("Type here"));
             cx.new(|_| Shell { input })
+        });
+        cx.spawn(async move |_| {
+            opening.await.expect("failed to open window");
         })
-        .expect("failed to open window");
+        .detach();
 
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

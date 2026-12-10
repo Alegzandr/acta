@@ -8,7 +8,11 @@ publish = false
 [workspace]
 
 [dependencies]
-gpui-kit = "=0.10.0"
+# Official GPUI (ADR 0017), the pins of the workspace, and its vendored input and
+# theme (acta-ui, by path: the spike stays outside the workspace).
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+acta-ui = { path = "../../crates/acta-ui" }
 
 [profile.release]
 opt-level = 3
