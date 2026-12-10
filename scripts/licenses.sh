@@ -12,12 +12,20 @@
 #   assets/...             every licence file found under assets/, at its own path.
 #                          Found by name, not listed here: fonts and icons come and go.
 #                          Fails if a font directory has none.
+#   acta-ui/...            the notices of crates/acta-ui, code vendored from Longbridge's
+#                          gpui-base and gpui-component 0.10.0 (ADR 0017). cargo-about
+#                          skips the workspace's own crates, so they are listed here:
+#                          LICENSE-APACHE, NOTICE and assets/icons/LICENSE-LUCIDE (the
+#                          licence of the Lucide icons acta-ui embeds), at their
+#                          path in the crate. Fails if one is missing.
 #   *                      the files of scripts/licenses/third-party: notices for things
 #                          that are neither a crate of their own nor an asset directory
-#                          (the Lucide icons in assets/icons/lucide, copied from the
-#                          gpui-kit-assets crate; their directory has no licence file;
-#                          the WebView2 loader that webview2-com-sys links statically,
-#                          whose crate carries only its own MIT licence).
+#                          (Lucide's licence for the icons in assets/icons/lucide, which
+#                          acta-app embeds: copies of Lucide SVGs, taken from
+#                          gpui-kit-assets 0.10.0 before ADR 0017 with only the stroke
+#                          width changed; their directory has no licence file. The
+#                          WebView2 loader that webview2-com-sys links statically, whose
+#                          crate carries only its own MIT licence).
 #
 # Requires cargo-about 0.9.3: `cargo install cargo-about --locked --version 0.9.3`, or
 # scripts/ci/install-cargo-about.sh on Linux x86_64. Downloads the crates of every
@@ -81,6 +89,18 @@ if [ -d assets ]; then
         fi
     done
 fi
+
+echo "Vendored crates..."
+for file in \
+    crates/acta-ui/LICENSE-APACHE \
+    crates/acta-ui/NOTICE \
+    crates/acta-ui/assets/icons/LICENSE-LUCIDE; do
+    [ -s "$file" ] || die "$file is missing or empty; acta-ui cannot ship without it"
+    dest="$out/acta-ui/${file#crates/acta-ui/}"
+    mkdir -p "$(dirname "$dest")"
+    cp "$file" "$dest"
+    echo "  $file"
+done
 
 echo "Other notices..."
 for file in scripts/licenses/third-party/*; do

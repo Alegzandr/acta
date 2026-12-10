@@ -16,8 +16,9 @@ base64 = "0.22"
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
-# Same pins as the app (ADR 0009): Longbridge's wry fork and the matching webview2-com.
-wry = { version = "=0.53.3", package = "lb-wry" }
+# Same pins as the app (ADR 0017): upstream wry from crates.io and the matching
+# webview2-com.
+wry = "=0.53.3"
 webview2-com = "=0.38.2"
 windows = { version = "0.61", features = [
     "Win32_Foundation",

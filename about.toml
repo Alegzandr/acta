@@ -23,9 +23,10 @@ accepted = [
     # WTFPL of the bundled libtomcrypt. Both put no condition on the binary.
     "blessing",
     "WTFPL",
-    # target-lexicon, a build-time dependency of the chat panel's web view stack
-    # (lb-wry -> gtk/system-deps -> cfg-expr). Apache-2.0 with the LLVM exception
-    # only waives conditions on binaries; nothing beyond Apache-2.0 is asked.
+    # target-lexicon, a build-time dependency of wry's Linux backend (acta-webview ->
+    # wry -> webkit2gtk/gtk -> system-deps -> cfg-expr). It is in Cargo.lock because
+    # every target is; wry is built on Windows only today. Apache-2.0 with the LLVM
+    # exception only waives conditions on binaries; nothing beyond Apache-2.0 is asked.
     "Apache-2.0 WITH LLVM-exception",
     # whisper-rs and whisper-rs-sys (ADR 0014, dictation): a public domain
     # dedication, no condition at all. The whisper.cpp sources they compile are
