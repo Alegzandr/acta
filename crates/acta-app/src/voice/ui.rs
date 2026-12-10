@@ -7,8 +7,8 @@ use std::time::Instant;
 
 use crate::zoom::px;
 
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
 };
@@ -100,7 +100,7 @@ pub fn mic(m: Mic, cx: &App) -> Option<AnyElement> {
         Look::Stop => (Icon::Square, t.text_primary),
         Look::Busy => (Icon::Mic, t.text_disabled),
     };
-    let group: gpui_kit::SharedString = format!("voice-mic-{editor}").into();
+    let group: gpui::SharedString = format!("voice-mic-{editor}").into();
     let primary = t.text_primary;
     let glyph = icon(glyph, 16., color).when(v.look == Look::Mic, |this| {
         this.group_hover(group.clone(), move |s| s.text_color(primary))
@@ -249,8 +249,8 @@ fn line_el(m: Mic, under: bool, cx: &App) -> Option<AnyElement> {
 fn run_action(
     a: view::Action,
     editor: acta_core::voice::take::EditorId,
-    d: &gpui_kit::Entity<super::Dictation>,
-    window: &mut gpui_kit::Window,
+    d: &gpui::Entity<super::Dictation>,
+    window: &mut gpui::Window,
     cx: &mut App,
 ) {
     match a {

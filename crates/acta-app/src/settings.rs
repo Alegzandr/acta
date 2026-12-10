@@ -2,7 +2,7 @@
 //! as a GPUI global. Every change applies at once, repaints every window and
 //! is saved in the background (docs/design/interaction.md: no Save button anywhere).
 
-use gpui_kit::{App, Global, actions};
+use gpui::{App, Global, actions};
 
 use crate::i18n::Locale;
 use crate::preferences::{self, Preferences, Writer};

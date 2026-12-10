@@ -23,9 +23,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # Images decoded in memory for the file viewer and thumbnails (ADR 0012), and a
 # pasted bitmap stored as PNG. The version acta-core and GPUI use.
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Exact pins: ADR 0001 (UI stack) and ADR 0004 (must match the vpk tool version).
-gpui-kit = "=0.10.0"
-# Markdown at rest (components-editor.md 5): the parser gpui-base 0.10 uses, read
+# The UI stack (ADR 0017): official GPUI, exact pins in the workspace, and the
+# vendored inputs, theme and Markdown host of acta-ui.
+gpui.workspace = true
+gpui_platform.workspace = true
+acta-ui = { path = "../acta-ui" }
+# Markdown at rest (components-editor.md 5): the parser acta-ui uses, read
 # once per text for footnote numbers and link definitions (markdown_view.rs).
 markdown = "=1.0.0"
 serde = { version = "1", features = ["derive"] }
@@ -38,12 +41,13 @@ async-channel = "2"
 url = "2"
 # Code block highlighting in the Monokai roles (components-editor.md 5, Code):
 # syntect's parser with two-face's syntax set, the pair gpui-component's `syntect`
-# feature uses, without its theme layer. PowerShell, which two-face lacks, is
-# embedded as a syntect dump (assets/syntaxes/powershell, made by
-# scripts/syntax-dump), so no YAML loader ships. two-face's dumps bring bincode 1.
+# feature used (acta-ui keeps no highlighter), without its theme layer.
+# PowerShell, which two-face lacks, is embedded as a syntect dump
+# (assets/syntaxes/powershell, made by scripts/syntax-dump), so no YAML loader ships. two-face's dumps bring bincode 1.
 syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
 serde_json = "1"
+# Exact pin: ADR 0004 (must match the vpk tool version).
 # public-utils only makes modules public: `bundle::Manifest` is in the signature of
 # `UpdateSource`, and `download` fetches the feed (update_source.rs).
 velopack = { version = "=1.2.161", features = ["public-utils"] }
@@ -88,12 +92,11 @@ whisper-rs = { version = "0.16", features = ["vulkan"] }
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 # The chat panel (ADR 0009): the system web view, Windows only for now (macOS and
-# Linux get the link). Exact pins, bumped together with gpui-kit; gpui-webview builds
-# on Longbridge's wry fork.
-gpui-webview = "=0.10.0"
-wry = { version = "=0.53.3", package = "lb-wry" }
+# Linux get the link). The host element over upstream wry (ADR 0017); wry itself is
+# reached through `acta_webview::wry`, so there is one version.
+acta-webview = { path = "../acta-webview" }
 # The WebView2 controller events wry does not expose: accelerator keys routed to
-# Acta, focus, and failed navigations (chat_windows.rs). Same versions as lb-wry's.
+# Acta, focus, and failed navigations (chat_windows.rs). The version wry 0.53.3 uses.
 webview2-com = "=0.38.2"
 # The COM types (HSTRING, PWSTR, BOOL, Result, Interface) at that boundary: they must be
 # the windows-core webview2-com is built on (0.61 for 0.38), not the `windows` crate the

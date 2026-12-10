@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{Context, Entity, Window};
+use gpui::{Context, Entity, Window};
 
 use super::Shell;
 use crate::commits_view::{CommitsEvent, CommitsView};
@@ -368,13 +368,13 @@ impl Shell {
     /// The view menu's own items of Files and Commits (5.R.3, 5.R.5).
     pub(super) fn repo_view_items(
         &mut self,
-        mut panel: gpui_kit::Stateful<gpui_kit::Div>,
+        mut panel: gpui::Stateful<gpui::Div>,
         view: ViewId,
         t: &crate::theme::Tokens,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> gpui::Stateful<gpui::Div> {
         use super::layout_ui::menu_row;
-        use gpui_kit::{ParentElement as _, StatefulInteractiveElement as _};
+        use gpui::{ParentElement as _, StatefulInteractiveElement as _};
         let locale = settings::locale(cx);
         let Some(bench) = self.bench() else {
             return panel;

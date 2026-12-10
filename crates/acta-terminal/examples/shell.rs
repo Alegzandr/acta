@@ -11,7 +11,7 @@
 use std::borrow::Cow;
 
 use acta_terminal::{LaunchSpec, TerminalEvent, TerminalTheme, TerminalView};
-use gpui_kit::{
+use gpui::{
     App, AppContext, Bounds, Context, Entity, Focusable, IntoElement, ParentElement, Render,
     Styled, WindowBounds, WindowOptions, div, px, size,
 };
@@ -21,11 +21,7 @@ struct Host {
 }
 
 impl Render for Host {
-    fn render(
-        &mut self,
-        _window: &mut gpui_kit::Window,
-        _cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(self.terminal.clone())
     }
 }
@@ -80,8 +76,8 @@ fn main() {
         }
     }
 
-    gpui_kit::application().run(move |cx| {
-        gpui_kit::init(cx);
+    gpui_platform::application().run(move |cx| {
+        acta_ui::init(cx);
         register_fonts(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -99,7 +95,7 @@ fn main() {
             focus,
             ..Default::default()
         };
-        gpui_kit::open_window(options, cx, |window, cx| {
+        let opening = acta_ui::open_window(options, cx, move |window, cx| {
             let terminal = cx.new(|cx| {
                 let mut view = TerminalView::spawn(spec, cx);
                 if light {
@@ -130,8 +126,13 @@ fn main() {
                 .detach();
                 Host { terminal }
             })
+        });
+        // The window opens asynchronously (GPUI 0.3.0); failing to open it
+        // still ends the example.
+        cx.spawn(async move |_| {
+            opening.await.expect("open window");
         })
-        .expect("open window");
+        .detach();
         cx.activate(focus);
     });
 }

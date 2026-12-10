@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use acta_core::model::{Question, QuestionId, QuestionStatus};
-use gpui_kit::component::input::{Enter, Textarea, TextareaState};
+use acta_ui::component::input::{Enter, Textarea, TextareaState};
 
 use super::*;
 use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
@@ -20,7 +20,7 @@ use crate::questions_model::{self as qm, Section};
 use crate::resume::{self, DraftField};
 use crate::workspace::{ReportState, WriteError, put_report, report_state, with_lifts};
 
-gpui_kit::actions!(
+gpui::actions!(
     acta_questions,
     [
         /// `R`: the Report to popover.
@@ -29,9 +29,9 @@ gpui_kit::actions!(
 );
 
 /// The keys of the section (bound in the shell with the page's own).
-pub fn bindings() -> Vec<gpui_kit::KeyBinding> {
+pub fn bindings() -> Vec<gpui::KeyBinding> {
     let page = Some("RecordPage && !Input");
-    vec![gpui_kit::KeyBinding::new("r", OpenReportTo, page)]
+    vec![gpui::KeyBinding::new("r", OpenReportTo, page)]
 }
 
 /// The editor of an existing question, in place (`E`): its text, Asked
@@ -134,7 +134,7 @@ pub(super) struct QuestionUi {
     press: Option<(QuestionId, usize, f32, f32)>,
     drag: Option<QDrag>,
     open_bounds: std::rc::Rc<std::cell::RefCell<Vec<(f32, f32)>>>,
-    section_bounds: std::rc::Rc<std::cell::Cell<Option<gpui_kit::Bounds<gpui_kit::Pixels>>>>,
+    section_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
 /// An open question being dragged, the pointer in window coordinates.
@@ -961,16 +961,16 @@ impl RecordPage {
     fn q_drop_gap(&self) -> Option<usize> {
         let drag = self.q.drag?;
         let section = self.q.section_bounds.get()?;
-        if !section.contains(&gpui_kit::point(px(drag.x), px(drag.y))) {
+        if !section.contains(&gpui::point(px(drag.x), px(drag.y))) {
             return None;
         }
         Some(qm::drop_gap(&self.q.open_bounds.borrow(), drag.y))
     }
 
-    fn q_pointer_moved(&mut self, e: &gpui_kit::MouseMoveEvent, cx: &mut Context<Self>) {
+    fn q_pointer_moved(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
         let (x, y) = (zoom::eff(e.position.x), zoom::eff(e.position.y));
         if let Some((id, from, px0, py0)) = self.q.press {
-            if e.pressed_button != Some(gpui_kit::MouseButton::Left) {
+            if e.pressed_button != Some(gpui::MouseButton::Left) {
                 self.q.press = None;
                 return;
             }
@@ -1039,26 +1039,26 @@ impl RecordPage {
         let landing = self.q_drop_gap().is_some();
         let weak = cx.entity().downgrade();
         Some(
-            gpui_kit::canvas(
+            gpui::canvas(
                 |_, _, _| (),
                 move |_, _, window, _| {
                     if dragging {
                         window.set_window_cursor_style(if landing {
-                            gpui_kit::CursorStyle::ClosedHand
+                            gpui::CursorStyle::ClosedHand
                         } else {
-                            gpui_kit::CursorStyle::OperationNotAllowed
+                            gpui::CursorStyle::OperationNotAllowed
                         });
                     }
                     let moved = weak.clone();
-                    window.on_mouse_event(move |e: &gpui_kit::MouseMoveEvent, phase, _, cx| {
-                        if phase == gpui_kit::DispatchPhase::Capture {
+                    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                        if phase == gpui::DispatchPhase::Capture {
                             let _ = moved.update(cx, |page, cx| page.q_pointer_moved(e, cx));
                         }
                     });
                     let released = weak.clone();
-                    window.on_mouse_event(move |e: &gpui_kit::MouseUpEvent, phase, window, cx| {
-                        if phase == gpui_kit::DispatchPhase::Capture
-                            && e.button == gpui_kit::MouseButton::Left
+                    window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, window, cx| {
+                        if phase == gpui::DispatchPhase::Capture
+                            && e.button == gpui::MouseButton::Left
                         {
                             let _ =
                                 released.update(cx, |page, cx| page.q_pointer_released(window, cx));
@@ -1548,7 +1548,7 @@ impl RecordPage {
                 cx.notify();
             }))
             .on_mouse_down(
-                gpui_kit::MouseButton::Right,
+                gpui::MouseButton::Right,
                 cx.listener(|page, _, _, cx| {
                     page.q.report_menu = Some(0);
                     cx.notify();
@@ -1802,8 +1802,8 @@ impl RecordPage {
                     .when(dragged == Some(id), |this| this.opacity(0.6))
                     // A press that moves 4 starts a drag (open rows only).
                     .on_mouse_down(
-                        gpui_kit::MouseButton::Left,
-                        cx.listener(move |page, e: &gpui_kit::MouseDownEvent, _, cx| {
+                        gpui::MouseButton::Left,
+                        cx.listener(move |page, e: &gpui::MouseDownEvent, _, cx| {
                             page.q.press =
                                 Some((id, i, zoom::eff(e.position.x), zoom::eff(e.position.y)));
                             cx.notify();
@@ -2030,7 +2030,7 @@ impl RecordPage {
             page.on_question_key(id, event, window, cx)
         }))
         .on_mouse_down(
-            gpui_kit::MouseButton::Right,
+            gpui::MouseButton::Right,
             cx.listener(move |page, _, _, cx| {
                 page.q.menu = Some((id, index, 0));
                 cx.notify();
@@ -2283,7 +2283,7 @@ impl RecordPage {
                 }
             }))
             .capture_action(cx.listener(
-                move |page, _: &gpui_kit::component::input::Escape, window, cx| {
+                move |page, _: &acta_ui::component::input::Escape, window, cx| {
                     if !picker_focus.contains_focused(window, cx) {
                         page.close_composer(window, cx);
                         cx.stop_propagation();
@@ -2291,7 +2291,7 @@ impl RecordPage {
                 },
             ))
             .capture_action(cx.listener(
-                |page, _: &gpui_kit::component::input::IndentInline, window, cx| {
+                |page, _: &acta_ui::component::input::IndentInline, window, cx| {
                     if let Some(c) = &page.q.composer
                         && c.text.read(cx).focus_handle(cx).is_focused(window)
                     {

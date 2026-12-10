@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use acta_core::model::Attachment;
-use gpui_kit::{App, Context, Global};
+use gpui::{App, Context, Global};
 
 use crate::attach_ui::{Files, FilesEvent};
 use crate::i18n::{Arg, Key, tr};

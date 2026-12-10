@@ -15,9 +15,9 @@ use acta_core::repo::{
     ChangedFile, Commit, CommitDetails, GitError, LaneBuilder, Line, LogQuery, Ref, RefKind,
     RefsSnapshot, Repo, Row, Selection,
 };
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, BorderStyle, Bounds, ClipboardItem, Context, Entity,
     EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, ParentElement, PathBuilder, Pixels, Point, Render, ScrollStrategy, SharedString,
@@ -696,7 +696,7 @@ impl CommitsView {
             )
             .child(icon(Icon::ChevronDown, 12., t.text_tertiary))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|view, event: &gpui_kit::ClickEvent, _, cx| {
+            .on_click(cx.listener(|view, event: &gpui::ClickEvent, _, cx| {
                 view.branch_menu = Some(event.position());
                 cx.notify();
             }));
@@ -1518,14 +1518,14 @@ fn paint_row(
     let factor = crate::zoom::factor();
     let at = |x: f32, y: f32| {
         point(
-            b.origin.x + gpui_kit::px(x * factor),
-            b.origin.y + gpui_kit::px(y * factor),
+            b.origin.x + gpui::px(x * factor),
+            b.origin.y + gpui::px(y * factor),
         )
     };
     let node = lane_x(row.lane);
     let mid = ROW / 2.;
     for seg in &row.lines {
-        let mut path = PathBuilder::stroke(gpui_kit::px(1.5 * factor));
+        let mut path = PathBuilder::stroke(gpui::px(1.5 * factor));
         match seg.line {
             Line::Through(l) => {
                 path.move_to(at(lane_x(l), 0.));
@@ -1545,7 +1545,7 @@ fn paint_row(
         }
     }
     if row.stub {
-        let mut path = PathBuilder::stroke(gpui_kit::px(1.5 * factor));
+        let mut path = PathBuilder::stroke(gpui::px(1.5 * factor));
         path.move_to(at(node, mid));
         path.line_to(at(node, mid + 4.));
         if let Ok(path) = path.build() {
@@ -1556,41 +1556,41 @@ fn paint_row(
     let circle = |d: f32| {
         Bounds::new(
             at(node - d / 2., mid - d / 2.),
-            size(gpui_kit::px(d * factor), gpui_kit::px(d * factor)),
+            size(gpui::px(d * factor), gpui::px(d * factor)),
         )
     };
     if row.head {
         window.paint_quad(quad(
             circle(10.),
-            gpui_kit::px(5. * factor),
+            gpui::px(5. * factor),
             surface,
-            gpui_kit::px(1.5 * factor),
+            gpui::px(1.5 * factor),
             accent,
             BorderStyle::Solid,
         ));
         window.paint_quad(quad(
             circle(4.),
-            gpui_kit::px(2. * factor),
+            gpui::px(2. * factor),
             accent,
-            gpui_kit::px(0.),
+            gpui::px(0.),
             accent,
             BorderStyle::Solid,
         ));
     } else if row.merge {
         window.paint_quad(quad(
             circle(8.),
-            gpui_kit::px(4. * factor),
+            gpui::px(4. * factor),
             surface,
-            gpui_kit::px(1.5 * factor),
+            gpui::px(1.5 * factor),
             color,
             BorderStyle::Solid,
         ));
     } else {
         window.paint_quad(quad(
             circle(8.),
-            gpui_kit::px(4. * factor),
+            gpui::px(4. * factor),
             color,
-            gpui_kit::px(0.),
+            gpui::px(0.),
             color,
             BorderStyle::Solid,
         ));

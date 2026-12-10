@@ -27,8 +27,8 @@ use acta_core::prereqs::{
     Installer, InstallerEnv, Machine, Phase, Plan, Platform, SignIn, State, SystemExec, Tool,
     ToolRow, detect, detect::detect_sign_in, locate,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, ClipboardItem, Context, EventEmitter, InteractiveElement, IntoElement,
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, div,
 };
@@ -140,7 +140,7 @@ impl Default for Ready {
     }
 }
 
-impl gpui_kit::Global for Ready {}
+impl gpui::Global for Ready {}
 
 impl Ready {
     fn facts(&self) -> Facts<'_> {
@@ -533,7 +533,7 @@ pub fn sign_in_spec(cwd: Option<PathBuf>) -> Option<acta_terminal::LaunchSpec> {
     Some(spec)
 }
 
-fn tone(tone: Tone, t: &Tokens) -> gpui_kit::Hsla {
+fn tone(tone: Tone, t: &Tokens) -> gpui::Hsla {
     match tone {
         Tone::Secondary => t.text_secondary,
         Tone::Tertiary => t.text_tertiary,
@@ -975,7 +975,7 @@ pub fn dialog_parts(
     update: bool,
     platform: &Platform,
     details_open: bool,
-    toggle: impl Fn(&mut gpui_kit::Window, &mut App) + 'static,
+    toggle: impl Fn(&mut gpui::Window, &mut App) + 'static,
     locale: Locale,
     t: &Tokens,
 ) -> (String, AnyElement, Option<String>) {

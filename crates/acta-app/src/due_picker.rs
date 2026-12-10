@@ -8,11 +8,11 @@
 
 use crate::zoom::px;
 use acta_core::date::Date;
-use gpui_kit::component::input::{
+use acta_ui::component::input::{
     Escape, IndentInline, Input, InputEvent, InputState, MoveDown, OutdentInline,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement, Styled,
     Subscription, Window, div,
@@ -26,7 +26,7 @@ use crate::theme::{RADIUS_LG, RADIUS_SM, Tokens};
 use crate::type_scale;
 use crate::ui::{self, Variant};
 
-gpui_kit::actions!(
+gpui::actions!(
     acta_due,
     [
         GridLeft,
@@ -202,7 +202,7 @@ impl DuePicker {
             Tone::Tertiary => t.text_tertiary,
         };
         let day =
-            |line: gpui_kit::Div, day: Date| {
+            |line: gpui::Div, day: Date| {
                 let state = acta_core::date::due_state(Some(day), self.model.today, true);
                 // The phrase goes under the date when both do not fit; the
                 // height is reserved either way, so nothing moves.
@@ -217,7 +217,7 @@ impl DuePicker {
                         div().whitespace_nowrap().text_color(tone(tn)).child(words)
                     }))
             };
-        let problem = |line: gpui_kit::Div, key: Key| {
+        let problem = |line: gpui::Div, key: Key| {
             if self.model.error {
                 line.text_color(t.danger)
                     .gap(px(4.))

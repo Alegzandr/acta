@@ -114,7 +114,7 @@ mod zoom;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{AnyWindowHandle, App, AppContext};
+use gpui::{AnyWindowHandle, App, AppContext, Task};
 use velopack::{UpdateManager, VelopackApp};
 
 use acta_core::paths::Os;
@@ -391,10 +391,10 @@ fn integrate_with_desktop() {
 }
 
 fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instant) {
-    gpui_kit::application()
+    gpui_platform::application()
         .with_assets(icons::Assets)
         .run(move |cx| {
-            gpui_kit::init(cx);
+            acta_ui::init(cx);
             fonts::register(cx);
             settings::init(cx);
             voice::init(cx);
@@ -405,9 +405,9 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             cx.on_action(|_: &shell::QuitActa, cx| shell::request_quit(cx));
             if cfg!(target_os = "macos") {
                 let quit = i18n::text(settings::locale(cx), i18n::Key::QuitConfirm);
-                cx.set_menus([gpui_kit::Menu::new(acta_core::APP_NAME)
-                    .items([gpui_kit::MenuItem::action(quit, shell::QuitActa)])]);
-                cx.bind_keys([gpui_kit::KeyBinding::new("cmd-q", shell::QuitActa, None)]);
+                cx.set_menus([gpui::Menu::new(acta_core::APP_NAME)
+                    .items([gpui::MenuItem::action(quit, shell::QuitActa)])]);
+                cx.bind_keys([gpui::KeyBinding::new("cmd-q", shell::QuitActa, None)]);
             }
 
             cx.on_window_closed(|cx, _| {
@@ -418,7 +418,7 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             .detach();
 
             match pending {
-                None => open_main(options, cx),
+                None => open_main(options, cx).detach(),
                 Some(state) => {
                     cx.spawn(async move |cx| wait_for_launch(options, state, launched, cx).await)
                         .detach();
@@ -436,7 +436,7 @@ async fn wait_for_launch(
     options: Options,
     state: Arc<LaunchState>,
     launched: Instant,
-    cx: &mut gpui_kit::AsyncApp,
+    cx: &mut gpui::AsyncApp,
 ) {
     const TICK: Duration = Duration::from_millis(16);
     let mut updater: Option<AnyWindowHandle> = None;
@@ -466,6 +466,7 @@ async fn wait_for_launch(
                         &mut GpuiLaunch {
                             options,
                             updater,
+                            opening: None,
                             cx,
                         },
                     );
@@ -475,28 +476,30 @@ async fn wait_for_launch(
             LaunchStep::ShowUpdaterWindow => {
                 updater_shown = true;
                 let state = Arc::clone(&state);
-                updater = cx.update(|cx| {
+                // GPUI opens windows asynchronously: wait for this one, so
+                // that the steps below always know whether it exists.
+                let opening = cx.update(|cx| {
                     let window_options = updater_window::window_options(!options.no_focus, cx);
-                    let opened = cx.open_window(window_options, |window, cx| {
+                    cx.open_window(window_options, |window, cx| {
                         cx.new(|cx| UpdaterWindow::new(state, window, cx))
-                    });
-                    match opened {
-                        Ok(handle) => Some(handle.into()),
-                        Err(err) => {
-                            // Keep waiting without it; never try again.
-                            log::line(&format!("could not open the updater window: {err}"));
-                            None
-                        }
-                    }
+                    })
                 });
+                updater = match opening.await {
+                    Ok(handle) => Some(handle.into()),
+                    Err(err) => {
+                        // Keep waiting without it; never try again.
+                        log::line(&format!("could not open the updater window: {err}"));
+                        None
+                    }
+                };
             }
             LaunchStep::OpenMainWindow => {
-                cx.update(|cx| {
-                    open_main(options, cx);
-                    if let Some(handle) = updater {
-                        let _ = handle.update(cx, |_, window, _| window.remove_window());
-                    }
-                });
+                // The updater window closes once the main window is open, so
+                // the app never runs out of windows (which would quit it).
+                cx.update(|cx| open_main(options, cx)).await;
+                if let Some(handle) = updater {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                }
                 return;
             }
         }
@@ -515,6 +518,8 @@ trait Launch {
 struct GpuiLaunch<'a> {
     options: Options,
     updater: Option<AnyWindowHandle>,
+    /// The main window being opened, once [`Launch::open_main_window`] ran.
+    opening: Option<Task<()>>,
     cx: &'a mut App,
 }
 
@@ -524,12 +529,24 @@ impl Launch for GpuiLaunch<'_> {
     }
 
     fn open_main_window(&mut self) {
-        open_main(self.options, self.cx);
+        self.opening = Some(open_main(self.options, self.cx));
     }
 
+    /// Closes the updater window once the main window is open: GPUI opens
+    /// windows asynchronously, and closing the last one quits the app.
     fn close_updater_window(&mut self) {
+        let opening = self.opening.take();
         if let Some(handle) = self.updater.take() {
-            let _ = handle.update(self.cx, |_, window, _| window.remove_window());
+            self.cx
+                .spawn(async move |cx| {
+                    if let Some(opening) = opening {
+                        opening.await;
+                    }
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                })
+                .detach();
+        } else if let Some(opening) = opening {
+            opening.detach();
         }
     }
 }
@@ -551,24 +568,28 @@ fn apply_at_launch(apply: update::Apply, launch: &mut impl Launch) {
 
 /// Open the main window (or the specimen). Without a window there is
 /// nothing to show an error in, so a failure is logged and the app quits.
-fn open_main(options: Options, cx: &mut App) {
+/// GPUI opens windows asynchronously: the task ends once the window is
+/// open, or once the failure is handled. Dropping it cancels the opening.
+fn open_main(options: Options, cx: &mut App) -> Task<()> {
     let focus = !options.no_focus;
-    let opened = if options.specimen {
+    let opening = if options.specimen {
         let window = shell::window_options(specimen::WINDOW_SIZE, focus, cx);
-        gpui_kit::open_window(window, cx, |window, cx| {
+        acta_ui::open_window(window, cx, |window, cx| {
             let view = cx.new(|_| specimen::Specimen);
             cx.new(|cx| Shell::specimen(view.into(), window, cx))
         })
     } else {
         let window = shell::window_options(shell::DEFAULT_SIZE, focus, cx);
-        gpui_kit::open_window(window, cx, |window, cx| {
+        acta_ui::open_window(window, cx, move |window, cx| {
             cx.new(|cx| Shell::workbench(options.start, window, cx))
         })
     };
-    if let Err(err) = opened {
-        log::line(&format!("could not open the window: {err}"));
-        cx.quit();
-    }
+    cx.spawn(async move |cx| {
+        if let Err(err) = opening.await {
+            log::line(&format!("could not open the window: {err}"));
+            cx.update(|cx| cx.quit());
+        }
+    })
 }
 
 #[cfg(test)]

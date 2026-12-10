@@ -11,9 +11,9 @@ use acta_core::date::Date;
 use acta_core::model::{ContactId, Owner, Place, Record, TranscriptId};
 use acta_core::store::{ContactSummary, NewTranscript};
 use acta_core::transcript::{self, Parsed};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, ClipboardEntry, Context, Entity, EventEmitter, ExternalPaths,
     FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     PathPromptOptions, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -753,7 +753,7 @@ impl Render for TranscriptDialog {
                         }
                     }))
                     .w(px(520.))
-                    .max_h(gpui_kit::relative(0.9))
+                    .max_h(gpui::relative(0.9))
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()

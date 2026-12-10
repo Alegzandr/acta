@@ -7,8 +7,8 @@
 use crate::zoom::px;
 use acta_core::date::{Date, due_state};
 use acta_core::model::{ContactId, Question, QuestionStatus};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, ClickEvent, Div, InteractiveElement, IntoElement, ParentElement, Stateful,
     StatefulInteractiveElement, Styled, Window, div,
 };
@@ -35,7 +35,7 @@ pub struct RowLook {
 
 /// The leading glyph: Open `circle-question-mark` secondary, Answered
 /// `circle-check` and Dropped `circle-slash` tertiary. Shape carries state.
-pub fn glyph(status: QuestionStatus, t: &Tokens) -> gpui_kit::Svg {
+pub fn glyph(status: QuestionStatus, t: &Tokens) -> gpui::Svg {
     match status {
         QuestionStatus::Open => icon(Icon::CircleQuestionMark, 14., t.text_secondary),
         QuestionStatus::Answered => icon(Icon::CircleCheck, 14., t.text_tertiary),
@@ -57,7 +57,7 @@ pub fn around_name(locale: Locale, key: Key, name: &str) -> (String, String) {
 /// A contact's name in a meta line: a link to the contact page, plain with
 /// the tooltip "In the trash" when the contact is in the trash.
 pub fn name_link(
-    id: impl Into<gpui_kit::ElementId>,
+    id: impl Into<gpui::ElementId>,
     name: &str,
     in_trash: bool,
     locale: Locale,
@@ -209,7 +209,7 @@ pub fn row(
             .children(meta)
     });
     let human = when::initial(&when::human_name(locale));
-    let group: gpui_kit::SharedString = format!("q-row-{i}").into();
+    let group: gpui::SharedString = format!("q-row-{i}").into();
     let hover = t.fill_hover;
     ui::focusable(div().id(("q-row", i)), t, false)
         .group(group.clone())

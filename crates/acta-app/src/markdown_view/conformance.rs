@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
-use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
+use acta_ui::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
 
 use super::highlight;
 use super::parse::{self, CodeData, FnRefData, ImageData, ListData, PlainLinkData};
@@ -446,7 +446,7 @@ fn our_block(block: &BlockNode, out: &mut Vec<B>) {
         } => out.push(B::List {
             ordered: *ordered,
             start: start.unwrap_or(1),
-            // gpui-base keeps each item's spread, not the list's.
+            // acta-ui's parser keeps each item's spread, not the list's.
             loose: children
                 .iter()
                 .any(|item| matches!(item, BlockNode::ListItem { spread: true, .. })),
@@ -998,7 +998,7 @@ fn nesting_stays_within_a_small_stack() {
             assert!(!super::policy::too_deep(&text));
             let printed = render(&ours_of(&text));
             assert_eq!(printed.matches("ordered: true").count(), 10, "{printed}");
-            // Exactly as deep as is drawn, through gpui-base's own parse,
+            // Exactly as deep as is drawn, through acta-ui's own parse,
             // which the text view runs on the UI thread.
             let max = super::policy::MAX_DEPTH;
             for (deep, kind) in [

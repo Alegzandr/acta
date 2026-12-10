@@ -12,9 +12,9 @@ use acta_core::model::{
     Author, EpicId, Owner, Place, ProjectId, Question, QuestionId, Record, TopicId,
 };
 use acta_core::store::QuestionFilter;
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{InputEvent, Textarea, TextareaState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -92,7 +92,7 @@ fn place_of(q: &Question, epic_of: &HashMap<TopicId, EpicId>) -> Place {
 impl EventEmitter<PageEvent> for QuestionsPage {}
 
 impl Focusable for QuestionsPage {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
         self.focus.clone()
     }
 }
@@ -205,11 +205,7 @@ impl QuestionsPage {
 
     /// What Resume keeps of this page (interaction.md 6.6): its route
     /// key and the focused row.
-    pub fn kept_state(
-        &self,
-        window: &Window,
-        _: &gpui_kit::App,
-    ) -> Option<(String, Option<String>)> {
+    pub fn kept_state(&self, window: &Window, _: &gpui::App) -> Option<(String, Option<String>)> {
         let keep = self.keep.as_ref()?;
         let focus = self
             .row_focus
@@ -526,7 +522,7 @@ impl QuestionsPage {
             .py(px(6.))
             .mx(px(-8.))
             .capture_action(cx.listener(
-                move |page, _: &gpui_kit::component::input::Escape, window, cx| {
+                move |page, _: &acta_ui::component::input::Escape, window, cx| {
                     if !picker_focus.contains_focused(window, cx) {
                         page.close_edit(window, cx);
                         cx.stop_propagation();
@@ -534,7 +530,7 @@ impl QuestionsPage {
                 },
             ))
             .capture_action(cx.listener(
-                |page, _: &gpui_kit::component::input::IndentInline, window, cx| {
+                |page, _: &acta_ui::component::input::IndentInline, window, cx| {
                     if let Some(e) = &page.edit
                         && e.text.read(cx).focus_handle(cx).is_focused(window)
                     {

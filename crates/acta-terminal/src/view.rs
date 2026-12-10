@@ -14,7 +14,7 @@ use alacritty_terminal::selection::SelectionType;
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::CursorShape;
-use gpui_kit::{
+use gpui::{
     AnyWindowHandle, App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font,
     FontFallbacks, FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId,
@@ -47,7 +47,7 @@ const LINE_RATIO: f32 = 17.0 / 13.0;
 pub const DEFAULT_ENDED_MESSAGE: &str = "Session ended. Enter to restart.";
 const RESIZE_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(75);
 
-gpui_kit::actions!(
+gpui::actions!(
     terminal,
     [
         /// Copy the selection.
@@ -79,7 +79,7 @@ pub enum TerminalEvent {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GridLayout {
     origin: Point<Pixels>,
-    cell: gpui_kit::Size<Pixels>,
+    cell: gpui::Size<Pixels>,
     cols: usize,
     rows: usize,
 }
@@ -883,13 +883,6 @@ struct TerminalElement {
     view: Entity<TerminalView>,
 }
 
-impl IntoElement for TerminalElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 #[derive(Default)]
 struct Painted {
     quads: Vec<PaintQuad>,
@@ -929,7 +922,7 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let mut style = gpui_kit::Style::default();
+        let mut style = gpui::Style::default();
         style.size.width = relative(1.).into();
         style.size.height = relative(1.).into();
         (window.request_layout(style, [], cx), ())
@@ -1083,7 +1076,7 @@ impl Element for TerminalElement {
                     // Unfocused, or hollow by request: a 1px outline.
                     _ => painted
                         .overlay
-                        .push(outline(block, accent, gpui_kit::BorderStyle::Solid)),
+                        .push(outline(block, accent, gpui::BorderStyle::Solid)),
                 }
 
                 if let Some(marked) = &view.marked {
@@ -1142,7 +1135,7 @@ impl Element for TerminalElement {
             ElementInputHandler::new(bounds, self.view.clone()),
             cx,
         );
-        window.with_content_mask(Some(gpui_kit::ContentMask { bounds }), |window| {
+        window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
             for quad in painted.quads.drain(..) {
                 window.paint_quad(quad);
             }

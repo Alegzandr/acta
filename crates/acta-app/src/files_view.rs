@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use acta_core::model::{FolderId, Owner};
 use acta_core::repo::fs::{EntryKind, Ranked, Search};
 use acta_core::repo::{Mark, Repo};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, ScrollStrategy, StatefulInteractiveElement, Styled, Task,
@@ -1040,7 +1040,7 @@ fn read_dir(root: &Path, rel: &str, show_ignored: bool) -> Dir {
     }
 }
 
-fn base_note(label: String, color: gpui_kit::Hsla) -> gpui_kit::Div {
+fn base_note(label: String, color: gpui::Hsla) -> gpui::Div {
     type_scale::SMALL.el().text_color(color).child(label)
 }
 
@@ -1075,7 +1075,7 @@ pub fn show_key() -> Key {
     }
 }
 
-pub fn menu_item(id: &'static str, label: String, t: &Tokens) -> gpui_kit::Stateful<gpui_kit::Div> {
+pub fn menu_item(id: &'static str, label: String, t: &Tokens) -> gpui::Stateful<gpui::Div> {
     crate::menu::item(id, None, label, None, false, t)
 }
 
@@ -1143,7 +1143,7 @@ pub fn chooser_panel<V: 'static>(
     t: &Tokens,
     cx: &mut Context<V>,
     choose: impl Fn(&mut V, FolderId, &mut Context<V>) + Clone + 'static,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let locale = settings::locale(cx);
     let mut panel = crate::menu::panel(id, t);
     for (i, f) in page.folders.iter().enumerate() {
@@ -1184,7 +1184,7 @@ pub fn chooser_panel<V: 'static>(
 }
 
 /// The one line of an empty view (5.R.2, Nothing to show).
-pub fn empty_line(label: String, t: &Tokens) -> gpui_kit::Div {
+pub fn empty_line(label: String, t: &Tokens) -> gpui::Div {
     type_scale::SMALL
         .el()
         .p(px(12.))

@@ -23,7 +23,7 @@ use acta_core::model::{
 };
 use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, Unread};
 use acta_core::{ChangeWatcher, Store};
-use gpui_kit::{Context, EventEmitter, Task};
+use gpui::{Context, EventEmitter, Task};
 
 use crate::db::Db;
 use crate::i18n::{Arg, Key, text, tr};

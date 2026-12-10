@@ -4,8 +4,8 @@
 //! slot on every tab for the `x` shown on hover and on the active one.
 
 use crate::zoom::px;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, Div, InteractiveElement, IntoElement, ParentElement, SharedString, Stateful,
     Styled, div,
 };
@@ -84,7 +84,5 @@ pub fn close(
         .when(!active, |this| {
             this.invisible().group_hover(group, |s| s.visible())
         })
-        .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-            cx.stop_propagation()
-        })
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }

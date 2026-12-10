@@ -1,4 +1,4 @@
-//! Acta's Markdown extensions for gpui-base's parser (docs/design/
+//! Acta's Markdown extensions for acta-ui's parser (docs/design/
 //! components-editor.md 5, Rendering contract): what is claimed from the
 //! stock conversion and turned into Acta's own nodes, before anything is
 //! drawn. Parsing only; `markdown_view.rs` draws the nodes.
@@ -22,12 +22,12 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use gpui_kit::base::text::editor_host::{self, BlockNode};
-use gpui_kit::base::text::{
+use acta_ui::base::text::editor_host::{self, BlockNode};
+use acta_ui::base::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
     MarkdownPlugin,
 };
-use gpui_kit::{App, Window};
+use gpui::{App, Window};
 use markdown::mdast::Node;
 
 use super::highlight;
@@ -416,7 +416,7 @@ pub fn parsers(prep: &Arc<Prepared>, nested: bool) -> MarkdownExtensions {
 /// tree must match the view's.
 fn with_alert_markers(mut ext: MarkdownExtensions) -> MarkdownExtensions {
     for name in ALERTS {
-        ext = ext.block_surface(name, |_, _| gpui_kit::div());
+        ext = ext.block_surface(name, |_, _| gpui::div());
     }
     ext
 }

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::zoom::px;
 use acta_core::model::FolderId;
-use gpui_kit::{
+use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     Stateful, StatefulInteractiveElement, Styled, Window, div,
 };

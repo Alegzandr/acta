@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::zoom::px;
-use gpui_kit::{Div, FontFeatures, FontWeight, Styled, div};
+use gpui::{Div, FontFeatures, FontWeight, Styled, div};
 
 use crate::theme::{FONT_MONO, FONT_SANS};
 

@@ -10,8 +10,8 @@
 //! except the area keys the spec lists as reserved.
 
 use crate::zoom::px;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::{
     AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled,
     Subscription, Window, div,
 };

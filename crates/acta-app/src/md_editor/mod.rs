@@ -37,8 +37,8 @@ use std::time::{Duration, Instant};
 
 use acta_editor::chunks::Budget;
 use acta_editor::{Clipboard, Command, Draft, EditKind, KeyResult, ListKind, Mark, Selection};
-use gpui_kit::component::input::{Escape, InputEvent, Redo, Undo};
-use gpui_kit::{
+use acta_ui::component::input::{Escape, InputEvent, Redo, Undo};
+use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Render,
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task, WeakEntity,
@@ -193,7 +193,7 @@ pub fn init(cx: &mut App) {
 }
 
 /// One edit of the text, as dictation follows them (the `InputEditsEvent`
-/// of gpui-kit's input, which this editor replaces).
+/// of acta-ui's input, which this editor replaces).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditInfo {
     pub start_byte: usize,
@@ -268,7 +268,7 @@ pub struct MdEditor {
     /// Where its notices go (images left out of a paste).
     workspace: Option<WeakEntity<crate::workspace::Workspace>>,
     link_host: Entity<ViewState>,
-    _subs: Vec<gpui_kit::Subscription>,
+    _subs: Vec<gpui::Subscription>,
 }
 
 impl EventEmitter<InputEvent> for MdEditor {}
@@ -1165,8 +1165,8 @@ impl MdEditor {
                 }
             }))
             .on_mouse_down(
-                gpui_kit::MouseButton::Right,
-                cx.listener(|e, ev: &gpui_kit::MouseDownEvent, w, cx| {
+                gpui::MouseButton::Right,
+                cx.listener(|e, ev: &gpui::MouseDownEvent, w, cx| {
                     e.focus(w, cx);
                     e.menu = Some(overlays::Menu::new(ev.position, w, cx));
                     e.bubble = false;

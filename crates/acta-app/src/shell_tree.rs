@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use crate::zoom::{self, px};
 use acta_core::model::{EpicId, Owner, ProjectId, Status};
-use gpui_kit::component::input::{Escape, Input, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Escape, Input, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
 };
@@ -153,7 +153,7 @@ impl Shell {
 
     // ---- dragging rows (components.md 5, Tree row) ----
 
-    fn tree_press(&mut self, row: &Row, event: &gpui_kit::MouseDownEvent, cx: &mut Context<Self>) {
+    fn tree_press(&mut self, row: &Row, event: &gpui::MouseDownEvent, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         bench.tree.swallow_click = None;
         let dragged = tree::Dragged::of(&bench.ws.read(cx).projects, row);
@@ -167,11 +167,11 @@ impl Shell {
         cx.notify();
     }
 
-    fn tree_pointer_moved(&mut self, event: &gpui_kit::MouseMoveEvent, cx: &mut Context<Self>) {
+    fn tree_pointer_moved(&mut self, event: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
         let (x, y) = (zoom::eff(event.position.x), zoom::eff(event.position.y));
         let Some(bench) = self.bench() else { return };
         if let Some(press) = bench.tree.press {
-            if event.pressed_button != Some(gpui_kit::MouseButton::Left) {
+            if event.pressed_button != Some(gpui::MouseButton::Left) {
                 bench.tree.press = None;
                 return;
             }
@@ -321,26 +321,26 @@ impl Shell {
         }
         let weak = cx.entity().downgrade();
         Some(
-            gpui_kit::canvas(
+            gpui::canvas(
                 |_, _, _| (),
                 move |_, _, window, _| {
                     if dragging {
                         window.set_window_cursor_style(if drop {
-                            gpui_kit::CursorStyle::ClosedHand
+                            gpui::CursorStyle::ClosedHand
                         } else {
-                            gpui_kit::CursorStyle::OperationNotAllowed
+                            gpui::CursorStyle::OperationNotAllowed
                         });
                     }
                     let moved = weak.clone();
-                    window.on_mouse_event(move |e: &gpui_kit::MouseMoveEvent, phase, _, cx| {
-                        if phase == gpui_kit::DispatchPhase::Capture {
+                    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                        if phase == gpui::DispatchPhase::Capture {
                             let _ = moved.update(cx, |shell, cx| shell.tree_pointer_moved(e, cx));
                         }
                     });
                     let released = weak.clone();
-                    window.on_mouse_event(move |e: &gpui_kit::MouseUpEvent, phase, _, cx| {
-                        if phase == gpui_kit::DispatchPhase::Capture
-                            && e.button == gpui_kit::MouseButton::Left
+                    window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, _, cx| {
+                        if phase == gpui::DispatchPhase::Capture
+                            && e.button == gpui::MouseButton::Left
                         {
                             let _ =
                                 released.update(cx, |shell, cx| shell.tree_pointer_released(cx));
@@ -677,8 +677,8 @@ impl Shell {
                 .child(icon(glyph, 14., t.text_primary))
                 .child(div().min_w_0().truncate().child(name));
             Some(
-                gpui_kit::deferred(
-                    gpui_kit::anchored()
+                gpui::deferred(
+                    gpui::anchored()
                         .position(point(px(d.x + 12.), px(d.y + 12.)))
                         .snap_to_window()
                         .child(chip),
@@ -853,10 +853,10 @@ fn tree_status_color(status: Status, t: &Tokens) -> Hsla {
 /// The width of `label` in `role`, from the font's own advances.
 fn text_width(role: TypeRole, label: &str, cx: &App) -> f32 {
     let system = cx.text_system();
-    let mut font = gpui_kit::font(role.family());
+    let mut font = gpui::font(role.family());
     font.weight = role.weight;
     let font = system.resolve_font(&font);
-    let size = gpui_kit::px(role.size());
+    let size = gpui::px(role.size());
     label
         .chars()
         .map(|ch| {
@@ -1070,7 +1070,7 @@ fn tree_row(
     // signal's place on hover without moving the title (components.md 5).
     let parent_trailing = |project: ProjectId,
                            epic: Option<EpicId>,
-                           signal: Option<gpui_kit::Stateful<gpui_kit::Div>>,
+                           signal: Option<gpui::Stateful<gpui::Div>>,
                            cx: &mut Context<Shell>| {
         div()
             .relative()
@@ -1259,7 +1259,7 @@ fn tree_row(
         // Mod+click or a middle click opens the row in a new tab (4.4).
         el = el
             .on_click(
-                cx.listener(move |shell, event: &gpui_kit::ClickEvent, window, cx| {
+                cx.listener(move |shell, event: &gpui::ClickEvent, window, cx| {
                     // The release that ends a drag is not a click.
                     if let Some(bench) = shell.bench()
                         && bench.tree.swallow_click.take() == Some(row_key)
@@ -1281,7 +1281,7 @@ fn tree_row(
                 }),
             )
             .on_mouse_down(
-                gpui_kit::MouseButton::Middle,
+                gpui::MouseButton::Middle,
                 cx.listener(move |shell, _, window, cx| shell.open_in_tab(route, window, cx)),
             );
         if !look.sticky
@@ -1293,8 +1293,8 @@ fn tree_row(
             // A press that moves 4 starts a drag (components.md 5).
             let pressed = row.clone();
             el = el.on_mouse_down(
-                gpui_kit::MouseButton::Left,
-                cx.listener(move |shell, e: &gpui_kit::MouseDownEvent, _, cx| {
+                gpui::MouseButton::Left,
+                cx.listener(move |shell, e: &gpui::MouseDownEvent, _, cx| {
                     shell.tree_press(&pressed, e, cx)
                 }),
             );
@@ -1302,7 +1302,7 @@ fn tree_row(
         if !look.sticky {
             // A right click opens the row's menu (components.md 5).
             el = el.on_mouse_down(
-                gpui_kit::MouseButton::Right,
+                gpui::MouseButton::Right,
                 cx.listener(move |shell, _, window, cx| {
                     let rows = shell.rows(cx);
                     let Some(bench) = shell.bench() else { return };
@@ -1334,7 +1334,7 @@ fn sidebar_row(
     label: String,
     selected: bool,
     tokens: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let (hover, primary) = (tokens.fill_hover, tokens.text_primary);
     let rest = if selected {
         tokens.text_primary

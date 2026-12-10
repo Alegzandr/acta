@@ -6,8 +6,8 @@
 //! 0013; components-app.md 5).
 
 use crate::zoom::px;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div,
 };
@@ -53,7 +53,7 @@ impl Render for FirstRun {
             .map(|key| text(locale, key));
         let label_width =
             ui::label_width(&labels.iter().map(String::as_str).collect::<Vec<_>>(), cx);
-        let step = |n: &'static str, key: Key, hint: gpui_kit::AnyElement| {
+        let step = |n: &'static str, key: Key, hint: gpui::AnyElement| {
             div()
                 .flex()
                 .flex_row()

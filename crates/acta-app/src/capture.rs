@@ -5,11 +5,11 @@
 
 use crate::zoom::px;
 use acta_core::model::{AttachOwner, Place, ProjectId, QuestionId};
-use gpui_kit::component::input::{Escape, InputEvent};
+use acta_ui::component::input::{Escape, InputEvent};
 
 use crate::md_editor::MdEditor;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AppContext, Context, Entity, EventEmitter, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
@@ -57,7 +57,7 @@ pub struct Capture {
     /// The files pasted, dropped or chosen (components-attachments.md 5).
     pub tray: Entity<Tray>,
     /// The pending write of the draft (interaction.md 6.6).
-    draft_write: gpui_kit::Task<()>,
+    draft_write: gpui::Task<()>,
     _subs: Vec<Subscription>,
 }
 
@@ -145,7 +145,7 @@ impl Capture {
             editor,
             report,
             tray,
-            draft_write: gpui_kit::Task::ready(()),
+            draft_write: gpui::Task::ready(()),
             _subs: subs,
         }
     }

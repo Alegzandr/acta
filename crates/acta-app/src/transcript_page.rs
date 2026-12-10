@@ -11,9 +11,9 @@ use acta_core::model::{
     Author, ContactId, Owner, Place, ProjectId, Record, Transcript, TranscriptId,
 };
 use acta_core::store::TranscriptPatch;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
@@ -200,7 +200,7 @@ impl TranscriptPage {
                 page.reload(cx);
             }
         })];
-        let list = ListState::new(1, ListAlignment::Top, gpui_kit::px(400.));
+        let list = ListState::new(1, ListAlignment::Top, gpui::px(400.));
         let mut page = Self {
             ws,
             id,
@@ -320,7 +320,7 @@ impl TranscriptPage {
                 {
                     page.list.scroll_to(ListOffset {
                         item_ix: kept.scroll as usize,
-                        offset_in_item: gpui_kit::px(0.),
+                        offset_in_item: gpui::px(0.),
                     });
                 }
                 cx.notify();
@@ -1039,14 +1039,14 @@ impl TranscriptPage {
 /// A person named on the transcript: a chip that opens the contact, with
 /// an `x` that takes them off.
 pub fn person_chip(
-    id: impl Into<gpui_kit::ElementId>,
+    id: impl Into<gpui::ElementId>,
     name: &str,
     in_trash: bool,
     t: &Tokens,
-    open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
-    remove: Option<impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static>,
+    open: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    remove: Option<impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static>,
 ) -> AnyElement {
-    let id: gpui_kit::ElementId = id.into();
+    let id: gpui::ElementId = id.into();
     let hover = t.fill_selected;
     let mut chip = type_scale::SMALL
         .el()

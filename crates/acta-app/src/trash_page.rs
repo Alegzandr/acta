@@ -7,8 +7,8 @@
 
 use acta_core::model::{PageReq, ProjectId, Record};
 use acta_core::store::TrashItem;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, div,
@@ -567,21 +567,19 @@ impl TrashPage {
                 this.tooltip(ui::tip(text(locale, Key::TrashKeptTip)))
             })
             .when(selectable, |this| {
-                this.on_click(
-                    cx.listener(move |page, e: &gpui_kit::ClickEvent, window, cx| {
-                        let m = e.modifiers();
-                        if m.shift {
-                            let rows = page.rows();
-                            page.selection.extend_to(&rows, record);
-                        } else if m.secondary(cx) {
-                            page.selection.toggle(record);
-                        } else {
-                            page.selection.click(record);
-                        }
-                        window.focus(&page.focus, cx);
-                        cx.notify();
-                    }),
-                )
+                this.on_click(cx.listener(move |page, e: &gpui::ClickEvent, window, cx| {
+                    let m = e.modifiers();
+                    if m.shift {
+                        let rows = page.rows();
+                        page.selection.extend_to(&rows, record);
+                    } else if m.secondary(cx) {
+                        page.selection.toggle(record);
+                    } else {
+                        page.selection.click(record);
+                    }
+                    window.focus(&page.focus, cx);
+                    cx.notify();
+                }))
             })
             .child(icon(
                 kind_icon(record),

@@ -296,7 +296,7 @@ pub fn parse_known(text: &str) -> Option<bool> {
     Some(entry.0)
 }
 
-/// Whether `text` can be handed to markdown-rs (and so to gpui-base's
+/// Whether `text` can be handed to markdown-rs (and so to acta-ui's
 /// `TextView`): not nested too deep, and parsed without a panic
 /// (`acta_editor::guard::parses`: markdown-rs 1.0.0 panics on some list
 /// texts a person can type; the panic is caught and kept off the panic
@@ -317,7 +317,7 @@ pub fn plain_fallback(text: &str) -> bool {
 }
 
 /// The parse options of the rendering contract: GFM, front matter, math
-/// recognised; the same as gpui-base's with `frontmatter()`.
+/// recognised; the same as acta-ui's with `frontmatter()`.
 /// The app parses through `acta_editor::outline` (the same options, guarded);
 /// the tests read the tree directly.
 #[cfg(test)]

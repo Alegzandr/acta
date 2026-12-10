@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use acta_core::date::{Date, DueState, Zone, due_state, parse_typed};
-use gpui_kit::{App, Global};
+use gpui::{App, Global};
 
 use crate::i18n::time::{self, LocalTime};
 use crate::i18n::{Arg, Key, Locale, text, tr};

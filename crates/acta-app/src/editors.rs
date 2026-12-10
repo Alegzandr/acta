@@ -5,8 +5,8 @@
 //! a list of the editors made, so the `focus-walk` test hook can check that
 //! none but a note editor is ever reachable blank.
 
-use gpui_kit::Entity;
-use gpui_kit::component::input::TextareaState;
+use acta_ui::component::input::TextareaState;
+use gpui::Entity;
 
 use crate::md_editor::MdEditor;
 
@@ -28,8 +28,8 @@ pub enum Class {
 /// Markdown editor.
 #[cfg(debug_assertions)]
 enum Made {
-    Plain(gpui_kit::WeakEntity<TextareaState>),
-    Markdown(gpui_kit::WeakEntity<MdEditor>),
+    Plain(gpui::WeakEntity<TextareaState>),
+    Markdown(gpui::WeakEntity<MdEditor>),
 }
 
 #[cfg(debug_assertions)]
@@ -42,12 +42,8 @@ impl Made {
     }
 
     /// Its text and whether it has the keyboard, when it still exists.
-    fn read(
-        &self,
-        window: Option<&gpui_kit::Window>,
-        cx: &gpui_kit::App,
-    ) -> Option<(String, bool)> {
-        use gpui_kit::Focusable as _;
+    fn read(&self, window: Option<&gpui::Window>, cx: &gpui::App) -> Option<(String, bool)> {
+        use gpui::Focusable as _;
         match self {
             Made::Plain(e) => {
                 let e = e.upgrade()?;
@@ -100,7 +96,7 @@ pub fn track_md(editor: &Entity<MdEditor>, class: Class) {
 /// correction editor with no text. Its text is checked as it is now, so a
 /// walk that types nothing finds every blank one it could reach.
 #[cfg(debug_assertions)]
-pub fn blank_corrections(cx: &gpui_kit::App) -> usize {
+pub fn blank_corrections(cx: &gpui::App) -> usize {
     MADE.with(|made| {
         made.borrow()
             .iter()
@@ -112,7 +108,7 @@ pub fn blank_corrections(cx: &gpui_kit::App) -> usize {
 
 /// Debug builds: the class of the editor that has the keyboard, if any.
 #[cfg(debug_assertions)]
-pub fn focused(window: &gpui_kit::Window, cx: &gpui_kit::App) -> Option<(Class, bool)> {
+pub fn focused(window: &gpui::Window, cx: &gpui::App) -> Option<(Class, bool)> {
     MADE.with(|made| {
         made.borrow().iter().find_map(|(e, class)| {
             let (value, focused) = e.read(Some(window), cx)?;

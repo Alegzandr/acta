@@ -12,8 +12,8 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::zoom::{self, px};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, CursorStyle, DispatchPhase, Entity,
     FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, SharedString, StatefulInteractiveElement,
@@ -357,7 +357,7 @@ fn view_busy(bench: &super::Bench, view: ViewId, cx: &App) -> bool {
 }
 
 /// A 6 dot in `accent` (components-app.md 5, Agent browser).
-pub(crate) fn busy_dot(t: &Tokens) -> gpui_kit::Div {
+pub(crate) fn busy_dot(t: &Tokens) -> gpui::Div {
     div()
         .flex_shrink_0()
         .size(px(6.))
@@ -2059,7 +2059,7 @@ impl Shell {
                     .flex_col()
                     .min_w_0()
                     .min_h_0()
-                    .flex_basis(gpui_kit::relative(0.))
+                    .flex_basis(gpui::relative(0.))
                     .flex_grow(share)
                     .child(group),
             );
@@ -2487,7 +2487,7 @@ impl Shell {
         // 4.8.4: `Left` / `Right` move between view tabs, `Shift+F10` or
         // the menu key opens the view menu; `Enter` and `Space` click.
         .on_key_down(
-            cx.listener(move |shell, e: &gpui_kit::KeyDownEvent, window, cx| {
+            cx.listener(move |shell, e: &gpui::KeyDownEvent, window, cx| {
                 let k = &e.keystroke;
                 match k.key.as_str() {
                     "left" if !k.modifiers.modified() => window.focus_prev(cx),
@@ -2725,7 +2725,7 @@ impl Shell {
                         .flex_col()
                         .min_w_0()
                         .min_h_0()
-                        .flex_basis(gpui_kit::relative(0.))
+                        .flex_basis(gpui::relative(0.))
                         .flex_grow(share)
                         .child(group),
                 );
@@ -3125,10 +3125,10 @@ impl Shell {
                 }
             })
             .on_drag(ResizeDrag(handle), |_, _, _, cx| {
-                cx.new(|_| gpui_kit::EmptyView)
+                cx.new(|_| gpui::EmptyView)
             })
             .on_click(
-                cx.listener(move |shell, event: &gpui_kit::ClickEvent, window, cx| {
+                cx.listener(move |shell, event: &gpui::ClickEvent, window, cx| {
                     if event.click_count() >= 2 {
                         shell.reset_handle(handle, window, cx);
                     }
@@ -3706,14 +3706,14 @@ pub(super) fn on_resize_drag(
 /// The four Move items of a view menu (4.8.4): the current area's item
 /// disabled with a trailing check.
 fn move_items(
-    mut panel: gpui_kit::Stateful<gpui_kit::Div>,
+    mut panel: gpui::Stateful<gpui::Div>,
     current: Option<Place>,
     view: ViewId,
     page: Option<TabId>,
     t: &Tokens,
     locale: crate::i18n::Locale,
     cx: &mut Context<Shell>,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let items = [
         (Place::Side(Side::Left), Key::ViewMoveLeft),
         (Place::Side(Side::Right), Key::ViewMoveRight),
@@ -3751,7 +3751,7 @@ pub(super) fn menu_row(
     keys: Option<Vec<&'static str>>,
     enabled: bool,
     t: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let trailing = div()
         .flex()
         .flex_row()

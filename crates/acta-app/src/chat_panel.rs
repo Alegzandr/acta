@@ -22,14 +22,15 @@
 //! no handler attached, what the page posts is dropped.) Only the address
 //! of the page, which the web view reports, is read.
 
+use acta_webview::wry;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use crate::zoom::px;
 use acta_core::model::Owner;
 use async_channel::{Receiver, Sender};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     Anchor, AnchoredPositionMode, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
     FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Task, Window, anchored, deferred, div, point,
@@ -98,7 +99,7 @@ enum Tip {
 /// order: the event handlers first, the context last.
 struct Web {
     _hooks: Option<crate::chat_windows::Hooks>,
-    view: Entity<gpui_webview::WebView>,
+    view: Entity<acta_webview::WebView>,
     _context: Box<wry::WebContext>,
 }
 
@@ -182,7 +183,7 @@ pub struct ChatPanel {
     clear_task: Task<()>,
     tip_task: Task<()>,
     _load: Task<()>,
-    _activation: gpui_kit::Subscription,
+    _activation: gpui::Subscription,
 }
 
 impl EventEmitter<ChatEvent> for ChatPanel {}
@@ -734,7 +735,7 @@ impl ChatPanel {
             .clone()
             .filter(|a| chat::classify(a) == Decision::InPanel)
             .unwrap_or_else(|| chat::HOME.to_owned());
-        let surface = gpui_kit::Rgba::from(cx.global::<Tokens>().bg_sunken);
+        let surface = gpui::Rgba::from(cx.global::<Tokens>().bg_sunken);
         let channel = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
         let background = (
             channel(surface.r),
@@ -794,7 +795,7 @@ impl ChatPanel {
         };
         match built {
             Ok((view, context)) => {
-                let view = gpui_webview::WebView::new(view, window, cx);
+                let view = acta_webview::WebView::new(view, window, cx);
                 // The view starts hidden; `sync` shows the one in view.
                 let _ = view.set_visible(false);
                 let hooks =
@@ -1153,8 +1154,7 @@ impl ChatPanel {
         let can_new = self.can_open();
         let menu = self.menu.then(|| self.render_menu(&t, cx));
         let tip = |this: &Self, tip: Tip, cx: &App| this.tooltip(tip, &t, cx);
-        let stop =
-            |_: &gpui_kit::MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
+        let stop = |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
         div()
             .flex()
             .flex_row()
@@ -1164,7 +1164,7 @@ impl ChatPanel {
                 this.child(
                     ui::ghost_icon_button("chat-new", Icon::Plus, 24., false, !can_new, true, &t)
                         .on_hover(Self::hover_listener(Tip::New, cx))
-                        .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                        .on_mouse_down(gpui::MouseButton::Left, stop)
                         .when(can_new, |this| {
                             this.on_click(
                                 cx.listener(|panel, _, window, cx| panel.open_new(window, cx)),
@@ -1184,7 +1184,7 @@ impl ChatPanel {
                     &t,
                 )
                 .on_hover(Self::hover_listener(Tip::Browser, cx))
-                .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                .on_mouse_down(gpui::MouseButton::Left, stop)
                 .on_click(|_, _, cx| cx.open_url(chat::HOME))
                 .children(tip(self, Tip::Browser, cx)),
             )
@@ -1199,7 +1199,7 @@ impl ChatPanel {
                     &t,
                 )
                 .on_hover(Self::hover_listener(Tip::Reload, cx))
-                .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                .on_mouse_down(gpui::MouseButton::Left, stop)
                 .when(can_reload, |this| {
                     this.on_click(cx.listener(|panel, _, window, cx| panel.retry(window, cx)))
                 })
@@ -1220,7 +1220,7 @@ impl ChatPanel {
                             &t,
                         )
                         .on_hover(Self::hover_listener(Tip::Menu, cx))
-                        .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                        .on_mouse_down(gpui::MouseButton::Left, stop)
                         .on_click(cx.listener(|panel, _, _, cx| {
                             panel.menu = !panel.menu;
                             cx.notify();

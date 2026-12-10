@@ -23,8 +23,8 @@ use acta_core::presence::SessionState;
 use acta_terminal::{
     ClaudeOptions, Conversation, Focus, LaunchError, TerminalEvent, TerminalTheme, TerminalView,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render,
     StatefulInteractiveElement, Styled, Subscription, Window, div,
@@ -190,7 +190,7 @@ struct SessionPage {
 #[derive(Default)]
 pub struct RunningIn(pub Vec<(PathBuf, String)>);
 
-impl gpui_kit::Global for RunningIn {}
+impl gpui::Global for RunningIn {}
 
 /// The launch plan as the command line takes it: the working directory
 /// first, then the `--add-dir` folders in order. A plan with no working
@@ -410,9 +410,9 @@ pub struct TerminalDock {
     /// The sessions a launch is restarting, kept as the list until they
     /// settled (interaction.md 6.6), and the wait for that.
     resuming: Option<Vec<String>>,
-    _settle: Option<gpui_kit::Task<()>>,
-    _refresh: Option<gpui_kit::Task<()>>,
-    _folder: Option<gpui_kit::Task<()>>,
+    _settle: Option<gpui::Task<()>>,
+    _refresh: Option<gpui::Task<()>>,
+    _folder: Option<gpui::Task<()>>,
     _ws_sub: Option<Subscription>,
 }
 
@@ -1660,12 +1660,7 @@ impl TerminalDock {
 
     /// The empty state of the view (layout.md 4.5.1): a page with no
     /// session, a page that owns nothing, or Claude Code (no project).
-    fn empty_state(
-        &self,
-        t: &Tokens,
-        surface: gpui_kit::Hsla,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn empty_state(&self, t: &Tokens, surface: gpui::Hsla, cx: &mut Context<Self>) -> AnyElement {
         let locale = settings::locale(cx);
         let heading = |s: String| type_scale::HEADING.el().text_color(t.text_primary).child(s);
         let sentence = |s: String| {
@@ -2357,9 +2352,7 @@ impl TerminalDock {
             .when(self.switcher.is_none(), |this| {
                 this.tooltip(ui::tip(active.path.clone()))
             })
-            .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation()
-            })
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|dock, _, _, cx| {
                 dock.switcher = match dock.switcher {
                     Some(_) => None,
@@ -2463,10 +2456,8 @@ impl TerminalDock {
                 )
                 .tooltip(ui::tip(label))
             };
-            el.on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation()
-            })
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(DockEvent::Restart(key))))
+            el.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(DockEvent::Restart(key))))
         });
         Some(
             div()
@@ -2528,9 +2519,7 @@ impl TerminalDock {
                 &t,
             )
             .tooltip(ui::tip(text(locale, Key::CommonClose)))
-            .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation()
-            })
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|dock, _, _, cx| dock.close_one_off(cx)))
             .into_any_element();
         }
@@ -2551,9 +2540,7 @@ impl TerminalDock {
         };
         let plus = ui::ghost_icon_button("terminal-new", Icon::Plus, 24., false, limit, true, &t)
             .tooltip(ui::tip(new_tip))
-            .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation()
-            })
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .when(!limit, |this| {
                 this.on_click(cx.listener(|dock, _, window, cx| {
                     dock.start_here(window, cx);
@@ -2570,9 +2557,7 @@ impl TerminalDock {
                 &t,
             )
             .tooltip(ui::tip(text(locale, Key::CmdClaudeRestart)))
-            .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation()
-            })
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(DockEvent::Restart(key))))
         });
         div()
@@ -2702,7 +2687,7 @@ fn theme_for(mode: Mode) -> TerminalTheme {
 
 /// The empty-state message on the terminal's surface: padding 12, text at
 /// most 480 wide (screens.md 8.11).
-fn message(t: &Tokens, surface: gpui_kit::Hsla) -> gpui_kit::Div {
+fn message(t: &Tokens, surface: gpui::Hsla) -> gpui::Div {
     let _ = t;
     div()
         .flex_1()
@@ -2713,7 +2698,7 @@ fn message(t: &Tokens, surface: gpui_kit::Hsla) -> gpui_kit::Div {
         .bg(surface)
 }
 
-fn checkbox(checked: bool, t: &Tokens) -> gpui_kit::Div {
+fn checkbox(checked: bool, t: &Tokens) -> gpui::Div {
     div()
         .size(px(16.))
         .flex_shrink_0()

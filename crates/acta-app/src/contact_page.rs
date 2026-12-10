@@ -13,9 +13,9 @@ use acta_core::model::{
     TopicSummary,
 };
 use acta_core::store::{ContactPatch, ContactSummary, QuestionFilter};
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -208,11 +208,7 @@ const MENU: [MenuItem; 4] = [
 impl ContactPage {
     /// What Resume keeps of this page (interaction.md 6.6): its route
     /// key and the focused row.
-    pub fn kept_state(
-        &self,
-        window: &Window,
-        _: &gpui_kit::App,
-    ) -> Option<(String, Option<String>)> {
+    pub fn kept_state(&self, window: &Window, _: &gpui::App) -> Option<(String, Option<String>)> {
         let keep = self.keep.as_ref()?;
         let focus = self
             .row_focus
@@ -364,7 +360,7 @@ impl ContactPage {
         window: &Window,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
+    ) -> gpui::Div {
         let folded = Self::folded(section, cx);
         let name = text(locale, label);
         let tip = tr(
@@ -384,7 +380,7 @@ impl ContactPage {
         };
         let toggle = ui::focusable(
             ui::fold_toggle(
-                gpui_kit::SharedString::from(format!("contact-fold-{section:?}")),
+                gpui::SharedString::from(format!("contact-fold-{section:?}")),
                 name,
                 None,
                 look,
@@ -1086,7 +1082,7 @@ impl ContactPage {
         label: String,
         open: bool,
         t: &Tokens,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> gpui::Stateful<gpui::Div> {
         let hover = t.fill_hover;
         ui::focusable(div().id(id), t, false)
             .flex()

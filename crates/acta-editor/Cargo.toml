@@ -9,10 +9,10 @@ description = "The Markdown editor's model: the draft, its blocks and commands, 
 
 [dependencies]
 # The parser of the rendering contract (components-editor.md 5), the version
-# acta-app and gpui-base use: block segmentation and inline positions.
+# acta-app and acta-ui use: block segmentation and inline positions.
 markdown = "=1.0.0"
 # HTML paste (components-editor.md 5, Paste): only the tokenizer, never the
-# tree builder; the version gpui-base already brings.
+# tree builder; the version acta-ui already brings.
 html5ever = "=0.27.0"
 # Caret movement by grapheme and word; already in the tree through gpui.
 unicode-segmentation = "1"

@@ -7,8 +7,8 @@ use crate::zoom::px;
 use acta_core::voice::engine::Lang;
 use acta_core::voice::hardware::Reason;
 use acta_core::voice::models::ModelId;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Window, actions, div,
 };

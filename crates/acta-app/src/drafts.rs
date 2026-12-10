@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use gpui_kit::{App, Task};
+use gpui::{App, Task};
 
 use crate::db::Db;
 

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui_kit::{AnyElement, ScrollHandle, point, px};
+use gpui::{AnyElement, ScrollHandle, point, px};
 
 use crate::fold::{self, Section};
 

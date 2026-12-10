@@ -9,11 +9,11 @@ use acta_core::model::{
 use acta_core::store::{
     KbEdit, KbFilter, KbRevisionSummary, KbStates, KbUpdate, SearchKind, SearchQuery,
 };
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+use acta_ui::component::input::{Escape, Input, InputEvent, InputState};
 
 use crate::md_editor::MdEditor;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div,
@@ -113,7 +113,7 @@ pub(crate) fn kb_row(
     index: usize,
     locale: Locale,
     t: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let summary: AnyElement = match excerpt {
         Some(snippet) => {
             let runs = kb_model::excerpt_runs(snippet);
@@ -127,7 +127,7 @@ pub(crate) fn kb_row(
                     let el = type_scale::UI.el().flex_shrink_0();
                     if matched {
                         el.text_color(t.text_primary)
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child(run)
                     } else {
                         el.text_color(t.text_secondary).child(run)
@@ -165,7 +165,7 @@ pub(crate) fn kb_row(
     let title = if two_line {
         title.flex_1().min_w_0()
     } else {
-        title.flex_shrink_0().max_w(gpui_kit::relative(0.4))
+        title.flex_shrink_0().max_w(gpui::relative(0.4))
     };
     // The signal slot, then the time; who wrote it last is the time's
     // tooltip (clarity review 2026-11-22: no author mark on rows).
@@ -389,11 +389,7 @@ impl EventEmitter<PageEvent> for KnowledgePage {}
 impl KnowledgePage {
     /// What Resume keeps of this page (interaction.md 6.6): its route
     /// key and the focused row.
-    pub fn kept_state(
-        &self,
-        window: &Window,
-        _: &gpui_kit::App,
-    ) -> Option<(String, Option<String>)> {
+    pub fn kept_state(&self, window: &Window, _: &gpui::App) -> Option<(String, Option<String>)> {
         let keep = self.keep.as_ref()?;
         let focus = self
             .row_focus
@@ -725,7 +721,7 @@ impl KnowledgePage {
             .pr(px(4.))
             .rounded(px(RADIUS_SM))
             .bg(t.fill_selected)
-            .on_key_down(cx.listener(|page, event: &gpui_kit::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, _, cx| {
                 if event.keystroke.key == "backspace" {
                     page.set_chip(None, cx);
                     cx.stop_propagation();
@@ -751,7 +747,7 @@ impl KnowledgePage {
         &mut self,
         index: usize,
         rows: usize,
-        event: &gpui_kit::KeyDownEvent,
+        event: &gpui::KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -867,7 +863,7 @@ impl KnowledgePage {
             false,
             t,
         )
-        .when(set, |this| this.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+        .when(set, |this| this.font_weight(gpui::FontWeight::SEMIBOLD))
         .child(icon(Icon::ChevronDown, 12., t.text_tertiary))
         .on_click(cx.listener(move |page, _, _, cx| {
             page.menu = if page.menu == Some(which) {
@@ -1262,7 +1258,7 @@ impl Render for KnowledgePage {
                     kb_row(&entry, excerpt.as_deref(), signal, !live, index, locale, &t)
                         .track_focus(&handle)
                         .on_key_down(cx.listener(
-                            move |page, event: &gpui_kit::KeyDownEvent, window, cx| {
+                            move |page, event: &gpui::KeyDownEvent, window, cx| {
                                 page.row_key(index, rows, event, window, cx)
                             },
                         ))
@@ -1386,8 +1382,8 @@ pub struct DocPage {
     doc_menu_anchor: menu::AnchorBounds,
     /// The page's scroll, and where each heading of the body was laid out
     /// (by its index in the outline), for "Go to heading".
-    scroll: gpui_kit::ScrollHandle,
-    headings: std::rc::Rc<std::cell::RefCell<Vec<Option<gpui_kit::Bounds<gpui_kit::Pixels>>>>>,
+    scroll: gpui::ScrollHandle,
+    headings: std::rc::Rc<std::cell::RefCell<Vec<Option<gpui::Bounds<gpui::Pixels>>>>>,
     /// The reading view's focus: where the keyboard goes when the editor
     /// closes, so `Mod+Z` reaches the window (interaction.md 6.4).
     focus: FocusHandle,
@@ -1448,7 +1444,7 @@ impl DocPage {
     }
 
     fn blank(ws: Entity<Workspace>, id: Option<KbId>, cx: &mut Context<Self>) -> Self {
-        let scroll = gpui_kit::ScrollHandle::new();
+        let scroll = gpui::ScrollHandle::new();
         let sub = cx.observe(&ws, |page, ws, cx| {
             let revision = ws.read(cx).revision;
             if revision != page.seen_revision {
@@ -2737,7 +2733,7 @@ impl Render for DocPage {
                         .hover(move |s| s.bg(hover))
                         .tooltip(ui::tip(text(locale, Key::MetaCopyId)))
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(copy.clone()))
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
                         })
                         .child(id),
                 )
@@ -3076,7 +3072,7 @@ impl Render for DocPage {
             .flex()
             .flex_col()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|page, event: &gpui_kit::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, _, cx| {
                 // `V`: Mark as still true, in the reading view only (in the
                 // editor it types).
                 if page.mode == Mode::Read

@@ -7,7 +7,7 @@
 //! controls. A toggle whose view or area is visible is drawn selected;
 //! every toggle is always shown, because it is the way back (4.8.11).
 //!
-//! gpui-component's `TitleBar` is not used: it is 34 high with 34 wide
+//! acta-ui's `TitleBar` (from gpui-component) is not used: it is 34 high with 34 wide
 //! controls, a gradient fill and the `danger` colour on the close button,
 //! none of which can be themed to the spec.
 //!
@@ -20,8 +20,8 @@
 //!   server-side decorations this is a plain toolbar without controls.
 
 use crate::zoom::{self, px};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     Context, Decorations, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, ParentElement, PathBuilder, Pixels, Point, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, canvas, div, point,
@@ -62,9 +62,9 @@ pub fn icon_size_for_scale(scale: f32) -> u32 {
     }
 }
 
-fn app_icon_image(scale: f32) -> std::sync::Arc<gpui_kit::Image> {
+fn app_icon_image(scale: f32) -> std::sync::Arc<gpui::Image> {
     use std::sync::{Arc, OnceLock};
-    static IMAGES: [OnceLock<Arc<gpui_kit::Image>>; 3] =
+    static IMAGES: [OnceLock<Arc<gpui::Image>>; 3] =
         [OnceLock::new(), OnceLock::new(), OnceLock::new()];
     let (slot, bytes) = match icon_size_for_scale(scale) {
         32 => (&IMAGES[2], ICON_32),
@@ -72,8 +72,8 @@ fn app_icon_image(scale: f32) -> std::sync::Arc<gpui_kit::Image> {
         _ => (&IMAGES[0], ICON_16),
     };
     slot.get_or_init(|| {
-        Arc::new(gpui_kit::Image::from_bytes(
-            gpui_kit::ImageFormat::Png,
+        Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
             bytes.to_vec(),
         ))
     })
@@ -82,14 +82,14 @@ fn app_icon_image(scale: f32) -> std::sync::Arc<gpui_kit::Image> {
 
 /// The 16 app icon, part of the drag region, with no hover state; at 60%
 /// opacity when the window is inactive, as the titlebar's text dims.
-fn app_icon(window: &Window) -> gpui_kit::AnyElement {
+fn app_icon(window: &Window) -> gpui::AnyElement {
     div()
         .id("titlebar-app-icon")
         .flex_shrink_0()
         .size(px(16.))
         .window_control_area(WindowControlArea::Drag)
         .when(!window.is_window_active(), |this| this.opacity(0.6))
-        .child(gpui_kit::img(app_icon_image(window.scale_factor())).size(px(16.)))
+        .child(gpui::img(app_icon_image(window.scale_factor())).size(px(16.)))
         .into_any_element()
 }
 const GLYPH: f32 = 10.;
@@ -175,7 +175,7 @@ fn glyph(control: Control) -> impl IntoElement {
     .size(px(GLYPH))
 }
 
-fn control_button(control: Control, tokens: &Tokens, rest: Hsla) -> Stateful<gpui_kit::Div> {
+fn control_button(control: Control, tokens: &Tokens, rest: Hsla) -> Stateful<gpui::Div> {
     let windows = cfg!(target_os = "windows");
     let width = if windows { 46. } else { HEIGHT };
     let (hover_bg, hover_fg, pressed_bg) = if control == Control::Close {

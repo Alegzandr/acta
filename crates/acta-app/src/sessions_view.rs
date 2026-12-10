@@ -5,8 +5,8 @@
 use crate::zoom::px;
 use acta_core::model::Owner;
 use acta_core::presence::LiveSession;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
     div,
@@ -273,7 +273,7 @@ impl Render for SessionsView {
             .overflow_y_scroll()
             .bg(t.bg_sunken)
             .p(px(4.))
-            .on_key_down(cx.listener(move |view, e: &gpui_kit::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(move |view, e: &gpui::KeyDownEvent, _, cx| {
                 let n = crate::sessions::live(cx).len();
                 match e.keystroke.key.as_str() {
                     "down" if view.selected + 1 < n => view.selected += 1,
@@ -304,7 +304,7 @@ pub struct LaunchPages(
     pub std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Owner>>>,
 );
 
-impl gpui_kit::Global for LaunchPages {}
+impl gpui::Global for LaunchPages {}
 
 /// The shared map, created on first use.
 pub fn launch_pages(cx: &mut App) -> LaunchPages {
@@ -320,4 +320,4 @@ pub struct InActa {
     pub several: bool,
 }
 
-impl gpui_kit::Global for TerminalTokens {}
+impl gpui::Global for TerminalTokens {}

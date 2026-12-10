@@ -19,13 +19,13 @@ use markdown::mdast::Node;
 use crate::outline::parse_options;
 
 /// The deepest nesting of containers (quotes, list items) parsed as
-/// Markdown; a deeper text draws as plain text and has no blocks. gpui-base
+/// Markdown; a deeper text draws as plain text and has no blocks. acta-ui
 /// parses a short text on the UI thread, recursively: a debug build
 /// survives 32 levels on a 1 MB stack, and the UI thread has 8 MB on every
 /// system (acta-app's build.rs raises it on Windows).
 pub const MAX_DEPTH: usize = 16;
 
-/// The deepest mdast tree handed to gpui-base: [`MAX_DEPTH`] containers take
+/// The deepest mdast tree handed to acta-ui: [`MAX_DEPTH`] containers take
 /// two levels each (a list and its item), and inline formats a few more.
 pub const MAX_TREE_DEPTH: usize = 64;
 
@@ -67,7 +67,7 @@ fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
 /// for a text nested too deep ([`too_deep`]) or one it panics on. Drop the
 /// tree with [`drop_tree`] where it may be deep.
 ///
-/// Front matter is on as gpui-base's render parse has it (Acta's
+/// Front matter is on as acta-ui's render parse has it (Acta's
 /// extensions call `frontmatter()`), a fence never closed included: what
 /// [`parses`] accepts is then exactly what the render parses.
 pub fn to_mdast(text: &str) -> Option<Node> {
@@ -92,9 +92,9 @@ pub fn to_mdast_with(text: &str, at_start: bool) -> Option<Node> {
     guarded(|| markdown::to_mdast(text, &options).ok()).flatten()
 }
 
-/// Whether `text` may be handed to markdown-rs, and so to gpui-base's
+/// Whether `text` may be handed to markdown-rs, and so to acta-ui's
 /// `TextView`: not too deep, parsed without a panic, and so is every inline
-/// math span's source, which gpui-base parses again on its own with math
+/// math span's source, which acta-ui parses again on its own with math
 /// off (`flatten_unclaimed_math`; Acta claims no inline math, which shows
 /// as typed).
 pub fn parses(text: &str) -> bool {
@@ -107,7 +107,7 @@ pub fn parses(text: &str) -> bool {
     let mut ok = true;
     let mut stack = vec![(&root, 0usize)];
     while let Some((node, depth)) = stack.pop() {
-        // gpui-base converts the tree recursively: deep inline nesting
+        // acta-ui converts the tree recursively: deep inline nesting
         // (emphasis in emphasis...) is refused like deep containers.
         if depth > MAX_TREE_DEPTH {
             ok = false;
@@ -298,7 +298,7 @@ mod tests {
         let ok = small_stack(Duration::from_secs(60), move || {
             let a = Outline::parse(&text).spans.len();
             let b = Outline::parse(&text2).spans.len();
-            // Too deep for gpui-base's recursive conversion.
+            // Too deep for acta-ui's recursive conversion.
             a > 0 && b > 0 && !parses(&text) && parses(&text2)
         });
         assert!(ok);

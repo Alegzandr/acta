@@ -7,6 +7,7 @@
 //! WebView2 raises these on the UI thread, outside any GPUI context, so
 //! they post a [`Signal`] for the panel to act on.
 
+use acta_webview::wry;
 use async_channel::Sender;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,

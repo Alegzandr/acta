@@ -41,10 +41,10 @@ use acta_core::voice::models::{self, ModelId};
 use acta_core::voice::protocol::EngineSpec;
 use acta_core::voice::take::{Controller, EditorId, Editors, Output, StopReason, TakeState};
 use acta_core::voice::worker::WorkerClient;
-use gpui_kit::component::input::{InputEditsEvent, InputEvent, TextareaState};
+use acta_ui::component::input::{InputEditsEvent, InputEvent, TextareaState};
 
 use crate::md_editor::{EditsEvent, MdEditor};
-use gpui_kit::{
+use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Focusable as _, Global, KeyDownEvent,
     KeyUpEvent, KeystrokeEvent, Subscription, Task, WeakEntity, Window, actions,
 };
@@ -267,7 +267,7 @@ pub fn mic_of(state: &impl Dictated, cx: &App) -> Option<Mic> {
         .map(Mic)
 }
 
-/// An editor dictation writes into: the Markdown editor, or gpui-kit's
+/// An editor dictation writes into: the Markdown editor, or acta-ui's
 /// plain multi-line input (a question's one sentence).
 #[derive(Clone)]
 pub enum Target {
@@ -293,7 +293,7 @@ impl Dictated for Entity<MdEditor> {
 }
 
 impl Target {
-    pub fn entity_id(&self) -> gpui_kit::EntityId {
+    pub fn entity_id(&self) -> gpui::EntityId {
         match self {
             Target::Plain(e) => e.entity_id(),
             Target::Markdown(e) => e.entity_id(),
@@ -323,7 +323,7 @@ impl Target {
         }
     }
 
-    pub fn focus_handle(&self, cx: &App) -> Option<gpui_kit::FocusHandle> {
+    pub fn focus_handle(&self, cx: &App) -> Option<gpui::FocusHandle> {
         match self {
             Target::Plain(e) => Some(e.upgrade()?.read(cx).focus_handle(cx)),
             Target::Markdown(e) => Some(e.upgrade()?.read(cx).focus_handle(cx)),
@@ -473,7 +473,7 @@ pub enum Finished {
 
 pub struct Dictation {
     editors: HashMap<EditorId, Slot>,
-    by_entity: HashMap<gpui_kit::EntityId, EditorId>,
+    by_entity: HashMap<gpui::EntityId, EditorId>,
     next_id: EditorId,
     controller: Option<Controller>,
     engine_for: Option<EngineFor>,
@@ -794,9 +794,9 @@ impl Dictation {
             let handle = handle.clone();
             window.defer(cx, move |window, cx| {
                 if undo {
-                    handle.dispatch_action(&gpui_kit::component::input::Undo, window, cx);
+                    handle.dispatch_action(&acta_ui::component::input::Undo, window, cx);
                 } else {
-                    handle.dispatch_action(&gpui_kit::component::input::Redo, window, cx);
+                    handle.dispatch_action(&acta_ui::component::input::Redo, window, cx);
                 }
             });
         }
@@ -1730,7 +1730,7 @@ impl Dictation {
         };
         let _ = slot.window.update(cx, |_, window, cx| {
             if handle.is_focused(window)
-                && let Ok(k) = gpui_kit::Keystroke::parse(key)
+                && let Ok(k) = gpui::Keystroke::parse(key)
             {
                 window.dispatch_keystroke(k, cx);
             }

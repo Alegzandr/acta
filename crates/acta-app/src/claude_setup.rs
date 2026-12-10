@@ -179,21 +179,21 @@ pub struct SetupState {
     pub finished_at: Option<std::time::Instant>,
 }
 
-impl gpui_kit::Global for SetupState {}
+impl gpui::Global for SetupState {}
 
-pub fn state(cx: &gpui_kit::App) -> Option<&SetupState> {
+pub fn state(cx: &gpui::App) -> Option<&SetupState> {
     cx.try_global::<SetupState>()
 }
 
 /// Check again off the UI thread (at launch, after setup, when the window
 /// regains focus); a check already running is not repeated.
-pub fn refresh(cx: &mut gpui_kit::App) {
+pub fn refresh(cx: &mut gpui::App) {
     start(cx, check, false);
 }
 
 /// The window regained focus: check again unless the last check finished
 /// less than 30 s ago (focus moves often; each check runs `claude`).
-pub fn refresh_if_stale(cx: &mut gpui_kit::App) {
+pub fn refresh_if_stale(cx: &mut gpui::App) {
     let recent = state(cx)
         .and_then(|s| s.finished_at)
         .is_some_and(|at| !stale(at.elapsed()));
@@ -211,21 +211,17 @@ const FOCUS_THROTTLE: Duration = Duration::from_secs(30);
 
 /// "Set up Claude Code" / "Run setup again", confirmed: `project` is the
 /// open project, whose folders setup links.
-pub fn run_install(project: Option<acta_core::model::ProjectId>, cx: &mut gpui_kit::App) {
+pub fn run_install(project: Option<acta_core::model::ProjectId>, cx: &mut gpui::App) {
     let project = project.map(|p| p.to_string());
     start(cx, move || install(project), true);
 }
 
 /// "Remove from Claude Code".
-pub fn run_remove(cx: &mut gpui_kit::App) {
+pub fn run_remove(cx: &mut gpui::App) {
     start(cx, remove, true);
 }
 
-fn start(
-    cx: &mut gpui_kit::App,
-    work: impl FnOnce() -> Option<Check> + Send + 'static,
-    writes: bool,
-) {
+fn start(cx: &mut gpui::App, work: impl FnOnce() -> Option<Check> + Send + 'static, writes: bool) {
     let state = cx.default_global::<SetupState>();
     if state.busy && !writes {
         return;

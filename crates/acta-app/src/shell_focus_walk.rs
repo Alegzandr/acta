@@ -19,7 +19,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{AsyncWindowContext, Context, Keystroke, WeakEntity, Window};
+use gpui::{AsyncWindowContext, Context, Keystroke, WeakEntity, Window};
 
 use super::{PageView, Shell};
 use crate::editors::{self, Class};
@@ -103,7 +103,7 @@ impl Shell {
     }
 
     /// The record page shown, if any.
-    fn walk_record(&mut self) -> Option<gpui_kit::Entity<crate::record_page::RecordPage>> {
+    fn walk_record(&mut self) -> Option<gpui::Entity<crate::record_page::RecordPage>> {
         match &self.bench()?.page {
             PageView::Record(page) => Some(page.clone()),
             _ => None,
@@ -123,7 +123,7 @@ fn key(name: &'static str) -> Keystroke {
 
 /// After a step: a blank correction editor anywhere is a defect; the
 /// editor with the keyboard is counted by class.
-fn check(walk: &mut Walk, route: Route, step: &str, window: &Window, cx: &gpui_kit::App) {
+fn check(walk: &mut Walk, route: Route, step: &str, window: &Window, cx: &gpui::App) {
     let blank = editors::blank_corrections(cx);
     if blank > 0 {
         walk.defects.push(format!(
@@ -138,7 +138,7 @@ fn check(walk: &mut Walk, route: Route, step: &str, window: &Window, cx: &gpui_k
     }
 }
 
-fn press(cx: &mut AsyncWindowContext, name: &'static str) -> gpui_kit::Result<()> {
+fn press(cx: &mut AsyncWindowContext, name: &'static str) -> gpui::Result<()> {
     cx.update(|window, cx| {
         window.dispatch_keystroke(key(name), cx);
     })
@@ -149,7 +149,7 @@ async fn visit(
     route: Route,
     walk: &mut Walk,
     cx: &mut AsyncWindowContext,
-) -> gpui_kit::Result<()> {
+) -> gpui::Result<()> {
     shell.update_in(cx, |shell, window, cx| {
         shell.navigate(route, true, window, cx)
     })?;

@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use crate::zoom::px;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     App, Bounds, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
     Styled, Subscription, Window, WindowBounds, WindowControlArea, WindowDecorations,
     WindowOptions, div, img, relative, size,
@@ -50,8 +50,8 @@ pub fn window_options(focus: bool, cx: &App) -> WindowOptions {
             None,
             // Logical px: the window takes the chosen zoom (layout.md 4.9).
             size(
-                gpui_kit::px(SIZE.0 * crate::zoom::as_factor(settings::zoom(cx))),
-                gpui_kit::px(SIZE.1 * crate::zoom::as_factor(settings::zoom(cx))),
+                gpui::px(SIZE.0 * crate::zoom::as_factor(settings::zoom(cx))),
+                gpui::px(SIZE.1 * crate::zoom::as_factor(settings::zoom(cx))),
             ),
             cx,
         ))),

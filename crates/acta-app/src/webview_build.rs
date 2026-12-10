@@ -11,7 +11,8 @@
 //! updates, with nothing borrowed, and the result comes back in an update
 //! of its own. A [`Parent`] exists only there, and [`build`] needs one.
 
-use gpui_kit::{Context, Task, Window};
+use acta_webview::wry;
+use gpui::{Context, Task, Window};
 use wry::raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 
 /// The GPUI window a web view is built in, handed to the build of

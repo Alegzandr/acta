@@ -11,7 +11,7 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 - commonmark 31: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 96: front matter is on (components-editor.md 5): a text opening with `---` starts YAML front matter
 - commonmark 98: front matter is on (components-editor.md 5): a text opening with `---` starts YAML front matter
-- commonmark 138: gpui-base drops the space after a code span that ends in a space (the soft break before `aaa`)
+- commonmark 138: acta-ui's parser drops the space after a code span that ends in a space (the soft break before `aaa`)
 - commonmark 148: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 149: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 150: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
@@ -57,12 +57,12 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 - commonmark 191: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 308: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 309: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
-- commonmark 311: a list loose only by a blank line between items draws tight: gpui-base keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
-- commonmark 313: a list loose only by a blank line between items draws tight: gpui-base keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
-- commonmark 314: a list loose only by a blank line between items draws tight: gpui-base keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
-- commonmark 315: a list loose only by a blank line between items draws tight: gpui-base keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
+- commonmark 311: a list loose only by a blank line between items draws tight: acta-ui's parser keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
+- commonmark 313: a list loose only by a blank line between items draws tight: acta-ui's parser keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
+- commonmark 314: a list loose only by a blank line between items draws tight: acta-ui's parser keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
+- commonmark 315: a list loose only by a blank line between items draws tight: acta-ui's parser keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
 - commonmark 318: markdown-rs drops a trailing blank line inside a fenced code block in a list item
-- commonmark 326: a list loose only by a blank line between items draws tight: gpui-base keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
+- commonmark 326: a list loose only by a blank line between items draws tight: acta-ui's parser keeps each item's spread, not the list's (a known gap, components-editor.md 5 says loose lists take the paragraph gap)
 - commonmark 344: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 475: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 476: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)

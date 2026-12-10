@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use acta_core::{OpenError, Result, Store, StoreConfig};
-use gpui_kit::{App, Task};
+use gpui::{App, Task};
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Store>>);

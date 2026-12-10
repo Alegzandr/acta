@@ -14,6 +14,7 @@
 //! shell closes it after 10 minutes off screen and unused, keeping its
 //! address; its profile stays.
 
+use acta_webview::wry;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -22,10 +23,10 @@ use crate::zoom::px;
 use acta_browser::events::{Events, Notice};
 use acta_browser::ops::{Activity, Handoff, Host, STOPPED};
 use acta_browser::policy::{Policy, origin_of};
+use acta_ui::component::input::{Input, InputEvent, InputState};
 use async_channel::{Receiver, Sender};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, anchored, deferred, div, point,
@@ -248,7 +249,7 @@ struct Web {
     _hooks: Option<browser_host::Hooks>,
     _keys: Option<crate::chat_windows::Hooks>,
     webview: ICoreWebView2,
-    view: Entity<gpui_webview::WebView>,
+    view: Entity<acta_webview::WebView>,
     _context: Box<wry::WebContext>,
 }
 
@@ -729,7 +730,7 @@ impl BrowserPanel {
     ) -> Result<(), String> {
         match built {
             Ok((view, context)) => {
-                let view = gpui_webview::WebView::new(view, window, cx);
+                let view = acta_webview::WebView::new(view, window, cx);
                 let webview = view.raw().webview();
                 let policy = self.shared.clone();
                 let allowed = Arc::new(move |url: &str| {
@@ -995,14 +996,13 @@ impl BrowserPanel {
         let locale = settings::locale(cx);
         let stopped = self.shared.stopped.load(Ordering::SeqCst);
         let menu = self.menu.then(|| self.render_menu(&t, cx));
-        let stop =
-            |_: &gpui_kit::MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
+        let stop = |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
         let tip = |this: &Self, which: Tip, label: String| {
             (this.tip == Some(which) && !this.menu).then(|| {
                 deferred(
                     anchored()
-                        .anchor(gpui_kit::Anchor::BottomRight)
-                        .position_mode(gpui_kit::AnchoredPositionMode::Local)
+                        .anchor(gpui::Anchor::BottomRight)
+                        .position_mode(gpui::AnchoredPositionMode::Local)
                         .position(point(px(24.), px(-6.)))
                         .child(
                             type_scale::SMALL
@@ -1035,7 +1035,7 @@ impl BrowserPanel {
             .child(
                 ui::ghost_icon_button("browser-stop", icon, 24., stopped, false, true, &t)
                     .on_hover(Self::hover_listener(Tip::Stop, cx))
-                    .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                    .on_mouse_down(gpui::MouseButton::Left, stop)
                     .on_click(cx.listener(move |panel, _, _, cx| {
                         if stopped {
                             panel.resume(cx)
@@ -1060,7 +1060,7 @@ impl BrowserPanel {
                             &t,
                         )
                         .on_hover(Self::hover_listener(Tip::Menu, cx))
-                        .on_mouse_down(gpui_kit::MouseButton::Left, stop)
+                        .on_mouse_down(gpui::MouseButton::Left, stop)
                         .on_click(cx.listener(|panel, _, _, cx| {
                             panel.menu = !panel.menu;
                             cx.notify();
@@ -1397,7 +1397,7 @@ impl Render for BrowserPanel {
             .track_focus(&self.focus)
             // `F12` while the view (its address field) has the keyboard;
             // from the page it comes through the kept keys.
-            .on_key_down(cx.listener(|panel, e: &gpui_kit::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|panel, e: &gpui::KeyDownEvent, _, cx| {
                 let m = &e.keystroke.modifiers;
                 if e.keystroke.key == "f12" && !m.control && !m.alt && !m.shift && !m.platform {
                     panel.open_devtools(cx);

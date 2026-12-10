@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use acta_core::model::Owner;
 use acta_core::presence::{LiveSession, Presence, SessionState};
-use gpui_kit::{App, Global, Hsla};
+use gpui::{App, Global, Hsla};
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::theme::Tokens;

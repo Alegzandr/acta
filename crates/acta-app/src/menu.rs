@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::zoom::{self, px};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     Anchor, AnyElement, Bounds, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
     Pixels, Point, SharedString, Stateful, Styled, anchored, deferred, div, point,
 };
@@ -137,7 +137,7 @@ pub fn attach_spec(align: Align) -> (Anchor, Anchor, Point<Pixels>) {
 #[cfg(test)]
 pub fn layer_bounds(
     trigger: Bounds<Pixels>,
-    size: gpui_kit::Size<Pixels>,
+    size: gpui::Size<Pixels>,
     align: Align,
 ) -> Bounds<Pixels> {
     let (corner, anchor, offset) = attach_spec(align);
@@ -233,7 +233,7 @@ impl AnchorBounds {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::size;
+    use gpui::size;
 
     fn trigger() -> Bounds<Pixels> {
         Bounds::new(point(px(300.), px(331.)), size(px(120.), px(28.)))

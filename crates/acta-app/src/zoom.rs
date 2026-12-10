@@ -8,7 +8,7 @@
 //! - [`px`], which every view of the app uses in place of GPUI's own, so
 //!   each length the design gives in px is multiplied by the factor;
 //! - the window's rem size (16 x the factor), which scales GPUI's
-//!   rem-based helpers, gpui-kit's components and the terminal grid.
+//!   rem-based helpers, acta-ui's components and the terminal grid.
 //!
 //! Layout rules read *effective* px (logical px divided by the factor):
 //! [`eff`] converts what GPUI measures (bounds, mouse positions, scroll
@@ -17,7 +17,7 @@
 
 use std::cell::Cell;
 
-use gpui_kit::Pixels;
+use gpui::Pixels;
 
 /// The steps, in percent (4.9): the browser ladder.
 pub const STEPS: [u16; 7] = [90, 100, 110, 125, 150, 175, 200];
@@ -49,7 +49,7 @@ pub fn set_factor(factor: f32) -> bool {
 
 /// A length of the design, in px at 100%, at the applied zoom.
 pub fn px(value: f32) -> Pixels {
-    gpui_kit::px(value * factor())
+    gpui::px(value * factor())
 }
 
 /// A length GPUI measured, in effective px (what the design's rules read).
@@ -59,7 +59,7 @@ pub fn eff(value: Pixels) -> f32 {
 
 /// The rem size of a window at the applied zoom.
 pub fn rem_size() -> Pixels {
-    gpui_kit::px(16. * factor())
+    gpui::px(16. * factor())
 }
 
 /// A stored value read as the nearest step; a tie goes to the smaller.
@@ -260,12 +260,12 @@ mod tests {
     fn effective_sizes_feed_the_layout_clamps() {
         // A 1140 x 720 window at 150% is laid out as 760 x 480.
         set_factor(1.5);
-        assert_eq!(eff(gpui_kit::px(1140.)), 760.);
-        assert_eq!(eff(gpui_kit::px(720.)), 480.);
-        assert_eq!(px(28.), gpui_kit::px(42.));
-        assert_eq!(rem_size(), gpui_kit::px(24.));
+        assert_eq!(eff(gpui::px(1140.)), 760.);
+        assert_eq!(eff(gpui::px(720.)), 480.);
+        assert_eq!(px(28.), gpui::px(42.));
+        assert_eq!(rem_size(), gpui::px(24.));
         set_factor(1.);
-        assert_eq!(px(28.), gpui_kit::px(28.));
+        assert_eq!(px(28.), gpui::px(28.));
     }
 
     /// What GPUI reports for the zoom keys on three layouts (Windows:
@@ -305,7 +305,7 @@ mod tests {
     fn every_binding_parses() {
         for mac in [false, true] {
             for (k, _, _) in bindings(mac) {
-                assert!(gpui_kit::Keystroke::parse(k).is_ok(), "{k}");
+                assert!(gpui::Keystroke::parse(k).is_ok(), "{k}");
             }
         }
     }

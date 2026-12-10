@@ -11,7 +11,7 @@ use std::ops::Range;
 use acta_editor::Selection;
 use acta_editor::text::floor_boundary;
 use acta_editor::view::{from_utf16, to_utf16};
-use gpui_kit::{
+use gpui::{
     Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window, point, size,
 };
 

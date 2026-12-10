@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::zoom::px;
 use acta_core::model::{Author, Status};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     BoxShadow, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, div, transparent_black,
 };
@@ -20,11 +20,11 @@ use crate::type_scale;
 /// space and is never clipped by a parent. `gap` adds a 1px band of
 /// `bg.base` inside it, for a control whose own fill is the accent.
 pub fn ring_shadow(t: &Tokens, gap: bool) -> Vec<BoxShadow> {
-    let ring = gpui_kit::BoxShadow::new(px(0.), px(0.), t.focus_ring)
+    let ring = gpui::BoxShadow::new(px(0.), px(0.), t.focus_ring)
         .spread_radius(px(2.))
         .inset();
     if gap {
-        let under = gpui_kit::BoxShadow::new(px(0.), px(0.), t.bg_base)
+        let under = gpui::BoxShadow::new(px(0.), px(0.), t.bg_base)
             .spread_radius(px(3.))
             .inset();
         vec![under, ring]
@@ -68,12 +68,8 @@ pub fn focus_ring(
 /// `type.small` `text.primary`. Built with [`tip`].
 pub struct Tip(SharedString);
 
-impl gpui_kit::Render for Tip {
-    fn render(
-        &mut self,
-        _: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::Context<Self>,
-    ) -> impl IntoElement {
+impl gpui::Render for Tip {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>();
         type_scale::SMALL
             .el()
@@ -92,10 +88,10 @@ impl gpui_kit::Render for Tip {
 /// The builder `.tooltip()` takes, for a tooltip reading `text`.
 pub fn tip(
     text: impl Into<SharedString>,
-) -> impl Fn(&mut gpui_kit::Window, &mut gpui_kit::App) -> gpui_kit::AnyView + 'static {
+) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
     move |_, cx| {
-        use gpui_kit::AppContext as _;
+        use gpui::AppContext as _;
         let text = text.clone();
         cx.new(|_| Tip(text)).into()
     }
@@ -105,12 +101,8 @@ pub fn tip(
 /// (docs/design/components.md 5, Tooltip).
 pub struct TipKeys(SharedString, Vec<&'static str>);
 
-impl gpui_kit::Render for TipKeys {
-    fn render(
-        &mut self,
-        _: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::Context<Self>,
-    ) -> impl IntoElement {
+impl gpui::Render for TipKeys {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>();
         type_scale::SMALL
             .el()
@@ -136,10 +128,10 @@ impl gpui_kit::Render for TipKeys {
 pub fn tip_keys(
     text: impl Into<SharedString>,
     keys: Vec<&'static str>,
-) -> impl Fn(&mut gpui_kit::Window, &mut gpui_kit::App) -> gpui_kit::AnyView + 'static {
+) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
     move |_, cx| {
-        use gpui_kit::AppContext as _;
+        use gpui::AppContext as _;
         let (text, keys) = (text.clone(), keys.clone());
         cx.new(|_| TipKeys(text, keys)).into()
     }
@@ -755,14 +747,14 @@ pub fn page_padding() -> f32 {
 /// allows: pages render while they are laid out, so the padding is set
 /// around that and put back after.
 pub struct NarrowPage {
-    child: gpui_kit::AnyElement,
+    child: gpui::AnyElement,
     narrow: bool,
     column: f32,
     side: f32,
 }
 
 impl NarrowPage {
-    pub fn new(child: gpui_kit::AnyElement, narrow: bool) -> Self {
+    pub fn new(child: gpui::AnyElement, narrow: bool) -> Self {
         Self {
             child,
             narrow,
@@ -784,15 +776,7 @@ impl NarrowPage {
     }
 }
 
-impl gpui_kit::IntoElement for NarrowPage {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
-impl gpui_kit::Element for NarrowPage {
+impl gpui::Element for NarrowPage {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -806,11 +790,11 @@ impl gpui_kit::Element for NarrowPage {
 
     fn request_layout(
         &mut self,
-        _: Option<&gpui_kit::GlobalElementId>,
-        _: Option<&gpui_kit::InspectorElementId>,
-        window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::App,
-    ) -> (gpui_kit::LayoutId, ()) {
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> (gpui::LayoutId, ()) {
         let before = PAGE_PADDING.with(|p| p.replace(if self.narrow { 16. } else { 32. }));
         let column = COLUMN_WIDTH.with(|w| w.replace(self.column));
         let side = SIDE_SPACE.with(|s| s.replace(self.side));
@@ -823,25 +807,25 @@ impl gpui_kit::Element for NarrowPage {
 
     fn prepaint(
         &mut self,
-        _: Option<&gpui_kit::GlobalElementId>,
-        _: Option<&gpui_kit::InspectorElementId>,
-        _: gpui_kit::Bounds<gpui_kit::Pixels>,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: gpui::Bounds<gpui::Pixels>,
         _: &mut (),
-        window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::App,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
     ) {
         self.child.prepaint(window, cx);
     }
 
     fn paint(
         &mut self,
-        _: Option<&gpui_kit::GlobalElementId>,
-        _: Option<&gpui_kit::InspectorElementId>,
-        _: gpui_kit::Bounds<gpui_kit::Pixels>,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: gpui::Bounds<gpui::Pixels>,
         _: &mut (),
         _: &mut (),
-        window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::App,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
     ) {
         self.child.paint(window, cx);
     }
@@ -850,9 +834,9 @@ impl gpui_kit::Element for NarrowPage {
 /// An element over its parent that reports the parent's bounds when it is
 /// laid out (where a heading or an editor is, to scroll to it).
 pub fn measure(
-    record: impl Fn(gpui_kit::Bounds<gpui_kit::Pixels>, &mut gpui_kit::Window) + 'static,
-) -> gpui_kit::AnyElement {
-    gpui_kit::canvas(
+    record: impl Fn(gpui::Bounds<gpui::Pixels>, &mut gpui::Window) + 'static,
+) -> gpui::AnyElement {
+    gpui::canvas(
         move |bounds, window, _| record(bounds, window),
         |_, _, _, _| {},
     )
@@ -903,8 +887,8 @@ pub fn reveal_offset(
 
 /// Scroll `handle` so the span measured as `bounds` shows, by `how`.
 pub fn scroll_into_view(
-    handle: &gpui_kit::ScrollHandle,
-    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    handle: &gpui::ScrollHandle,
+    bounds: gpui::Bounds<gpui::Pixels>,
     how: Reveal,
 ) {
     let view = handle.bounds();
@@ -917,7 +901,7 @@ pub fn scroll_into_view(
         f32::from(handle.max_offset().y),
     );
     // Offsets are logical px, as GPUI measures them.
-    handle.set_offset(gpui_kit::point(offset.x, gpui_kit::px(y)));
+    handle.set_offset(gpui::point(offset.x, gpui::px(y)));
 }
 
 /// The scrolling page area that centres the column, with 32 of side
@@ -970,7 +954,7 @@ pub fn property(
                 .el()
                 .flex_shrink_0()
                 .w(px(label_width))
-                .max_w(gpui_kit::relative(0.4))
+                .max_w(gpui::relative(0.4))
                 .h(px(28.))
                 .flex()
                 .items_center()
@@ -993,11 +977,11 @@ pub fn property(
 /// the current language, measured in `type.ui` with the font's own
 /// advances. The 40% cap is applied against the actual column by
 /// [`property`].
-pub fn label_width(labels: &[&str], cx: &gpui_kit::App) -> f32 {
+pub fn label_width(labels: &[&str], cx: &gpui::App) -> f32 {
     let system = cx.text_system();
-    let font = system.resolve_font(&gpui_kit::font(type_scale::UI.family()));
+    let font = system.resolve_font(&gpui::font(type_scale::UI.family()));
     // Measured at 100%: widths are effective px.
-    let size = gpui_kit::px(type_scale::UI.size);
+    let size = gpui::px(type_scale::UI.size);
     let width = |label: &str| -> f32 {
         label
             .chars()
@@ -1015,9 +999,9 @@ pub fn label_width(labels: &[&str], cx: &gpui_kit::App) -> f32 {
 /// The width `text` takes in `role` (at the current text size), measured
 /// with the font's own advances, rounded up: for rows that allocate their
 /// width by priority instead of letting parts overlap.
-pub fn text_width(role: type_scale::TypeRole, text: &str, cx: &gpui_kit::App) -> f32 {
+pub fn text_width(role: type_scale::TypeRole, text: &str, cx: &gpui::App) -> f32 {
     let system = cx.text_system();
-    let mut font = gpui_kit::font(role.family());
+    let mut font = gpui::font(role.family());
     font.weight = role.weight;
     let font = system.resolve_font(&font);
     let size = role.size();
@@ -1025,7 +1009,7 @@ pub fn text_width(role: type_scale::TypeRole, text: &str, cx: &gpui_kit::App) ->
         .chars()
         .map(|ch| {
             system
-                .advance(font, gpui_kit::px(size), ch)
+                .advance(font, gpui::px(size), ch)
                 .map(|a| f32::from(a.width))
                 .unwrap_or(size * 0.6)
         })
@@ -1055,9 +1039,9 @@ pub fn ghost_value(id: impl Into<ElementId>, tokens: &Tokens) -> Stateful<Div> {
 /// component's own text size is overridden, so editing a title or a
 /// summary never changes its size.
 pub fn role_input(
-    input: gpui_kit::component::input::Input,
+    input: acta_ui::component::input::Input,
     role: type_scale::TypeRole,
-) -> gpui_kit::component::input::Input {
+) -> acta_ui::component::input::Input {
     input
         .appearance(false)
         .px(px(0.))

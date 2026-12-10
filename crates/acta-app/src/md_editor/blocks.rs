@@ -16,8 +16,8 @@ use acta_editor::chunks::{Chunks, Parsed};
 use acta_editor::outline::{Block, BlockKind, Kind};
 use acta_editor::text::{line_end, line_start, next_line_start};
 use acta_editor::view::{self, Shown, Style};
-use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
-use gpui_kit::{Hsla, Pixels};
+use acta_ui::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
+use gpui::{Hsla, Pixels};
 
 use crate::markdown_view::Facts;
 
@@ -69,16 +69,16 @@ pub(crate) struct Frame {
     pub blocks: Vec<FrameBlock>,
     pub leaves: HashMap<u64, FrameLeaf>,
     /// The caret: top left, height, and the source offset it shows.
-    pub caret: Option<(gpui_kit::Point<Pixels>, Pixels)>,
+    pub caret: Option<(gpui::Point<Pixels>, Pixels)>,
     /// The text generation it was laid out for.
     pub generation: u64,
-    pub bounds: gpui_kit::Bounds<Pixels>,
+    pub bounds: gpui::Bounds<Pixels>,
     pub width: f32,
 }
 
 pub(crate) struct FrameBlock {
     pub range: Range<usize>,
-    pub bounds: gpui_kit::Bounds<Pixels>,
+    pub bounds: gpui::Bounds<Pixels>,
     pub leaves: Vec<u64>,
     pub active: bool,
     pub task: Option<usize>,
@@ -86,7 +86,7 @@ pub(crate) struct FrameBlock {
 }
 
 pub(crate) struct FrameLeaf {
-    pub geometry: gpui_kit::base::text::editor_host::LeafGeometry,
+    pub geometry: acta_ui::base::text::editor_host::LeafGeometry,
     pub map: LeafMap,
 }
 
@@ -749,7 +749,7 @@ pub(crate) fn source_leaf(
     if let Some((c, len)) = comp {
         marks.push((c..c + len, TextMark::default().underline()));
     }
-    // gpui-base takes the marks in order, without overlaps: cut them into
+    // acta-ui's editor host takes the marks in order, without overlaps: cut them into
     // runs, each with the union of its marks.
     let marks = flatten_marks(marks, shown_text.len());
     let mut paragraph = Paragraph::default();

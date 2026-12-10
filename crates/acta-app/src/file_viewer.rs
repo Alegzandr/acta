@@ -15,9 +15,9 @@ use std::time::{Duration, Instant, SystemTime};
 use acta_core::repo::fs::FileContent;
 use acta_core::repo::picture::Picture;
 use acta_core::repo::{ChangeKind, ChangedFile, Diff, GitError, LineKind, Mark, Repo};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, HighlightStyle, Image, ImageFormat, ImageSource, InteractiveElement,
     IntoElement, KeyDownEvent, ListHorizontalSizingBehavior, ObjectFit, ParentElement, Render,
@@ -939,7 +939,7 @@ impl FileViewer {
         let scale = window.scale_factor();
         let (vw, vh) = self.view.get();
         let (pw, ph) = (p.picture.width, p.picture.height);
-        let raw = gpui_kit::px;
+        let raw = gpui::px;
         if !p.actual {
             let (dw, dh) = acta_core::repo::picture::fit(
                 pw,
@@ -1295,7 +1295,7 @@ impl FileViewer {
         // and the list's measure asks for nothing (5.R.4, Large files).
         let chars = widest.min(acta_core::repo::text::LINE_CUT as u64) as f32;
         let content = px(gutter + 4. + chars * advance + 96.);
-        let wide = gpui_kit::px(self.view.get().0).max(content);
+        let wide = gpui::px(self.view.get().0).max(content);
         let doc = doc.clone();
         let t = t.clone();
         let all = self.all;
@@ -1379,7 +1379,7 @@ impl FileViewer {
             })
             .map_or(0, |(i, _)| i);
         let count = rows.len();
-        let wide = gpui_kit::px(self.view.get().0);
+        let wide = gpui::px(self.view.get().0);
         uniform_list("viewer-diff", count, move |range: Range<usize>, _, _| {
             range
                 .map(|i| match &rows[i] {
@@ -1548,7 +1548,7 @@ impl FileViewer {
     fn notice_with(
         icon_kind: Icon,
         label: String,
-        action: gpui_kit::Stateful<gpui_kit::Div>,
+        action: gpui::Stateful<gpui::Div>,
         t: &Tokens,
     ) -> AnyElement {
         div()
@@ -1573,7 +1573,7 @@ impl FileViewer {
             .into_any_element()
     }
 
-    fn notice(icon_kind: Icon, color: gpui_kit::Hsla, label: String, t: &Tokens) -> AnyElement {
+    fn notice(icon_kind: Icon, color: gpui::Hsla, label: String, t: &Tokens) -> AnyElement {
         div()
             .flex_none()
             .flex()
@@ -1686,7 +1686,7 @@ impl Render for FileViewer {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .on_mouse_down(
-                gpui_kit::MouseButton::Left,
+                gpui::MouseButton::Left,
                 cx.listener(|v, _, _, cx| {
                     if v.all {
                         v.all = false;

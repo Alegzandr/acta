@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::App;
+use gpui::App;
 
 macro_rules! font {
     ($path:literal) => {

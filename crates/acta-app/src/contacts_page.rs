@@ -9,9 +9,9 @@ use std::collections::HashSet;
 use crate::zoom::px;
 use acta_core::model::{Author, Contact, ContactId, ContactLevel, Record};
 use acta_core::store::{ContactPatch, ContactSummary};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -298,11 +298,7 @@ impl Focusable for ContactsPage {
 impl ContactsPage {
     /// What Resume keeps of this page (interaction.md 6.6): its route
     /// key and the focused row.
-    pub fn kept_state(
-        &self,
-        window: &Window,
-        _: &gpui_kit::App,
-    ) -> Option<(String, Option<String>)> {
+    pub fn kept_state(&self, window: &Window, _: &gpui::App) -> Option<(String, Option<String>)> {
         let keep = self.keep.as_ref()?;
         let focus = self
             .row_focus
@@ -583,7 +579,7 @@ impl ContactsPage {
             .hover(move |s| s.bg(hover))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Contact(id)))))
             .on_mouse_down(
-                gpui_kit::MouseButton::Right,
+                gpui::MouseButton::Right,
                 cx.listener(move |page, _, _, cx| {
                     page.menu = Some((id, 0));
                     cx.notify();
@@ -596,7 +592,7 @@ impl ContactsPage {
                 type_scale::UI
                     .el()
                     .flex_shrink_0()
-                    .max_w(gpui_kit::relative(0.6))
+                    .max_w(gpui::relative(0.6))
                     .truncate()
                     .text_color(t.text_primary)
                     .child(c.contact.name.clone()),
@@ -844,11 +840,11 @@ impl Render for ContactsPage {
                 ContactLevel::Project(p) => Some(Route::Project(p)),
                 ContactLevel::Epic(_, e) => Some(Route::Epic(e)),
             };
-            let group_id: gpui_kit::SharedString = format!("contacts-group-{level}").into();
+            let group_id: gpui::SharedString = format!("contacts-group-{level}").into();
             let hover = t.fill_hover;
             column = column.child(
                 div()
-                    .id(gpui_kit::ElementId::Name(group_id.clone()))
+                    .id(gpui::ElementId::Name(group_id.clone()))
                     .group(group_id.clone())
                     .mt(px(16.))
                     .h(px(28.))
@@ -858,7 +854,7 @@ impl Render for ContactsPage {
                     .gap(px(8.))
                     .child(
                         div()
-                            .id(gpui_kit::ElementId::Name(format!("{group_id}-name").into()))
+                            .id(gpui::ElementId::Name(format!("{group_id}-name").into()))
                             .px(px(4.))
                             .mx(px(-4.))
                             .rounded(px(RADIUS_SM))

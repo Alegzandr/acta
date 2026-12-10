@@ -7,11 +7,11 @@
 use crate::zoom::px;
 use acta_core::model::{KbKind, PageReq, ProjectTree, Record, Status, TopicId};
 use acta_core::store::SearchQuery;
-use gpui_kit::component::input::{
+use acta_ui::component::input::{
     Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveUp,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
@@ -75,10 +75,10 @@ pub struct Choice {
 #[derive(Clone)]
 pub struct OnPick(pub std::rc::Rc<PickFn>);
 
-type PickFn = dyn Fn(usize, &mut Window, &mut gpui_kit::App);
+type PickFn = dyn Fn(usize, &mut Window, &mut gpui::App);
 
 impl OnPick {
-    pub fn new(f: impl Fn(usize, &mut Window, &mut gpui_kit::App) + 'static) -> Self {
+    pub fn new(f: impl Fn(usize, &mut Window, &mut gpui::App) + 'static) -> Self {
         Self(std::rc::Rc::new(f))
     }
 }
@@ -471,12 +471,12 @@ impl Palette {
         } else {
             t.text_secondary
         };
-        let strong = gpui_kit::HighlightStyle {
+        let strong = gpui::HighlightStyle {
             color: Some(t.text_primary),
-            font_weight: Some(gpui_kit::FontWeight::SEMIBOLD),
+            font_weight: Some(gpui::FontWeight::SEMIBOLD),
             ..Default::default()
         };
-        let highlights: Vec<(std::ops::Range<usize>, gpui_kit::HighlightStyle)> = item
+        let highlights: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> = item
             .title
             .char_indices()
             .enumerate()
@@ -489,7 +489,7 @@ impl Palette {
             .min_w_0()
             .truncate()
             .text_color(rest)
-            .child(gpui_kit::StyledText::new(item.title.clone()).with_highlights(highlights));
+            .child(gpui::StyledText::new(item.title.clone()).with_highlights(highlights));
         let shortcut = match &item.target {
             Target::Command(command) => command.shortcut(locale, cfg!(target_os = "macos")),
             _ => vec![],
@@ -526,7 +526,7 @@ impl Palette {
             .when(selected, |this| this.bg(t.fill_selected))
             .when(!selected, |this| this.hover(move |s| s.bg(hover)))
             .on_click(
-                cx.listener(move |palette, event: &gpui_kit::ClickEvent, _, cx| {
+                cx.listener(move |palette, event: &gpui::ClickEvent, _, cx| {
                     palette.selected = index;
                     let new_tab = event.modifiers().secondary(cx);
                     palette.run(new_tab, cx);
@@ -694,19 +694,17 @@ impl Render for Palette {
                 cx.emit(PaletteEvent::Dismiss);
                 cx.stop_propagation();
             }))
-            .capture_key_down(
-                cx.listener(|palette, event: &gpui_kit::KeyDownEvent, _, cx| {
-                    // Backspace on an empty input removes the chip (8.3).
-                    if event.keystroke.key == "backspace"
-                        && palette.picker.is_none()
-                        && palette.scope.is_some()
-                        && palette.query(cx).is_empty()
-                    {
-                        palette.scope = None;
-                        palette.refresh(cx);
-                    }
-                }),
-            )
+            .capture_key_down(cx.listener(|palette, event: &gpui::KeyDownEvent, _, cx| {
+                // Backspace on an empty input removes the chip (8.3).
+                if event.keystroke.key == "backspace"
+                    && palette.picker.is_none()
+                    && palette.scope.is_some()
+                    && palette.query(cx).is_empty()
+                {
+                    palette.scope = None;
+                    palette.refresh(cx);
+                }
+            }))
             .child(
                 div()
                     .flex()

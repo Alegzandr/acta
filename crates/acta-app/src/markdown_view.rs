@@ -1,5 +1,5 @@
 //! Markdown at rest (docs/design/components-editor.md 5, Rendering
-//! contract; the settings of typography.md 3.3), drawn by gpui-base's text
+//! contract; the settings of typography.md 3.3), drawn by acta-ui's text
 //! view with Acta's extensions (`parse.rs`) and policy (`policy.rs`):
 //! short surfaces (current state, description, entries, notes, answers) in
 //! `type.reading` with compact headings, documents in `type.document` with
@@ -28,13 +28,13 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
-use gpui_kit::base::text::{
+use acta_ui::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
+use acta_ui::base::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView, TextViewStyle,
 };
-use gpui_kit::base::{ScrollableMask, Scrollbar, ScrollbarMode};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::base::{ScrollableMask, Scrollbar, ScrollbarMode};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AnyView, App, AppContext as _, Axis, ClickEvent, ClipboardItem, Context, Div,
     ElementId, Entity, FocusHandle, FontStyle, FontWeight, HighlightStyle, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce,
@@ -196,7 +196,7 @@ fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
     let mut table = StyleRefinement::default()
         .border_0()
         .bg(tokens.bg_base.opacity(0.));
-    table.overflow.x = Some(gpui_kit::Overflow::Scroll);
+    table.overflow.x = Some(gpui::Overflow::Scroll);
     TextViewStyle::default()
         .with_foreground(tokens.text_primary)
         .with_muted_foreground(tokens.text_secondary)
@@ -837,12 +837,12 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
 /// The colours of a code block's chrome (label, Copy, scrollbar): Monokai's
 /// own on its dark block, the theme's in light.
 struct Chrome {
-    label: gpui_kit::Hsla,
-    icon: gpui_kit::Hsla,
-    icon_hover: gpui_kit::Hsla,
-    hover: gpui_kit::Hsla,
-    pressed: gpui_kit::Hsla,
-    thumb: Option<gpui_kit::Hsla>,
+    label: gpui::Hsla,
+    icon: gpui::Hsla,
+    icon_hover: gpui::Hsla,
+    hover: gpui::Hsla,
+    pressed: gpui::Hsla,
+    thumb: Option<gpui::Hsla>,
 }
 
 impl Chrome {
@@ -1052,7 +1052,7 @@ pub(crate) type OpenPath = dyn Fn(&str, Option<&str>, &mut Window, &mut App);
 
 pub(crate) struct PathOpener(pub Arc<OpenPath>);
 
-impl gpui_kit::Global for PathOpener {}
+impl gpui::Global for PathOpener {}
 
 fn open_path(path: &str, base: Option<&str>, window: &mut Window, cx: &mut App) {
     if let Some(opener) = cx.try_global::<PathOpener>() {
@@ -1114,11 +1114,7 @@ fn code_span(code: &str, t: &Tokens) -> Div {
 
 /// Inline code naming a file of the folder: the inline code's look, a
 /// pointer, and a click opens it in the file viewer.
-fn path_code(
-    node: &MarkdownNode,
-    t: &Tokens,
-    base: Option<SharedString>,
-) -> gpui_kit::Stateful<Div> {
+fn path_code(node: &MarkdownNode, t: &Tokens, base: Option<SharedString>) -> gpui::Stateful<Div> {
     let path = node.as_text().to_string();
     let start = node.source_range().map_or(0, |r| r.start);
     let accent = t.accent;

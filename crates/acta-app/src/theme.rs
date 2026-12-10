@@ -1,9 +1,9 @@
 //! docs/design/color.md 2.1, in one place. No other module contains a colour.
 //!
 //! [`Tokens`] is what Acta's own views read (`cx.global::<Tokens>()`).
-//! [`apply`] also writes the tokens into the gpui-kit `Theme`, so that any
-//! gpui-component widget starts from Acta's palette instead of its default
-//! (ADR 0001, decision 3).
+//! [`apply`] also writes the tokens into acta-ui's `Theme`, so that any
+//! acta-ui widget starts from Acta's palette instead of its default
+//! (ADR 0001, decision 3; ADR 0017).
 //!
 //! The Appearance setting (docs/design/color.md 2) is System, Light or Dark. System
 //! follows the OS live: every window reports appearance changes to
@@ -11,8 +11,8 @@
 //! every window in the same frame; nothing animates.
 
 use crate::zoom::px;
-use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, BoxShadow, Global, Hsla, WindowAppearance, point, rgb};
+use acta_ui::component::{Theme, ThemeMode};
+use gpui::{App, BoxShadow, Global, Hsla, WindowAppearance, point, rgb};
 
 /// The sans of docs/design/typography.md 3.1: the platform's own UI face
 /// where it renders best, the bundled Inter elsewhere. On Windows 10, which
@@ -350,7 +350,7 @@ pub fn os_appearance_changed(appearance: WindowAppearance, cx: &mut App) {
     }
 }
 
-/// Make `mode` the active theme: Acta's tokens, and the gpui-kit `Theme` in
+/// Make `mode` the active theme: Acta's tokens, and acta-ui's `Theme` in
 /// the same mode with its colours taken from the tokens. `Theme::update`
 /// refreshes every window.
 fn install(mode: Mode, cx: &mut App) {
@@ -435,7 +435,7 @@ mod tests {
     //! in either place without the other fails here.
 
     use super::*;
-    use gpui_kit::Rgba;
+    use gpui::Rgba;
 
     const DESIGN_MD: &str = include_str!("../../../docs/design/color.md");
 

@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use acta_editor::outline::BlockKind;
-use gpui_kit::base::text::editor_host::{
+use acta_ui::base::text::editor_host::{
     BlockNode, Caret, FlowPosition, RenderContext, collect_leaf_geometry,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
     ElementInputHandler, Entity, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
     IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
@@ -28,7 +28,7 @@ use crate::theme::{FONT_MONO, RADIUS_MD, Tokens};
 use crate::type_scale;
 use crate::zoom::px;
 /// A length GPUI measured (logical px, the zoom already in it).
-use gpui_kit::px as lpx;
+use gpui::px as lpx;
 
 /// A caret move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,14 +55,6 @@ pub struct MdEditorElement {
 impl MdEditorElement {
     pub fn new(editor: Entity<MdEditor>) -> Self {
         Self { editor }
-    }
-}
-
-impl IntoElement for MdEditorElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -303,7 +295,7 @@ fn layout_frame(
     e: &mut MdEditor,
     bounds: Bounds<Pixels>,
     window: &mut Window,
-    cx: &mut gpui_kit::Context<MdEditor>,
+    cx: &mut gpui::Context<MdEditor>,
 ) -> (Vec<AnyElement>, Option<Bounds<Pixels>>) {
     let started = super::timing().then(std::time::Instant::now);
     let active = e.prepare(cx);
@@ -361,7 +353,7 @@ fn layout_frame(
         bool,
     );
     let mut items: Vec<Item> = Vec::new();
-    let mut decorations: HashMap<u64, Vec<(Range<usize>, gpui_kit::Hsla)>> = HashMap::new();
+    let mut decorations: HashMap<u64, Vec<(Range<usize>, gpui::Hsla)>> = HashMap::new();
     let mut next_key = 1u64;
     let mut y = 0f32;
     let head = e.draft.selection().head;
@@ -431,7 +423,7 @@ fn layout_frame(
             if mono(b.kind) && !b.plain {
                 // Lines as written, so a table's pipes line up as Claude
                 // Code padded them: a wide one scrolls inside its block.
-                gpui_kit::InteractiveElement::id(
+                gpui::InteractiveElement::id(
                     div(),
                     ElementId::NamedInteger("md-source".into(), b.range.start as u64),
                 )
@@ -679,7 +671,7 @@ impl MdEditor {
         &mut self,
         ev: &MouseDownEvent,
         window: &mut Window,
-        cx: &mut gpui_kit::Context<Self>,
+        cx: &mut gpui::Context<Self>,
     ) {
         // A link opens with `Mod` held: the caret stays.
         if ev.modifiers.secondary(cx) {
@@ -730,7 +722,7 @@ impl MdEditor {
         self.bubble = false;
     }
 
-    fn mouse_drag(&mut self, at: Point<Pixels>, _: &mut Window, cx: &mut gpui_kit::Context<Self>) {
+    fn mouse_drag(&mut self, at: Point<Pixels>, _: &mut Window, cx: &mut gpui::Context<Self>) {
         let Some(drag) = self.drag.clone() else {
             return;
         };
@@ -761,7 +753,7 @@ impl MdEditor {
         }
     }
 
-    fn mouse_up(&mut self, cx: &mut gpui_kit::Context<Self>) {
+    fn mouse_up(&mut self, cx: &mut gpui::Context<Self>) {
         if self.drag.take().is_some() {
             // The bubble follows a pointer selection (components-editor.md 5,
             // Selection bubble).

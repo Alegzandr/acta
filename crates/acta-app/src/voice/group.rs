@@ -1,5 +1,5 @@
 //! One take, one undo step (components-voice.md 5). A take writes its text
-//! phrase by phrase, and the editor (gpui-base's input) records each
+//! phrase by phrase, and the editor (acta-ui's input) records each
 //! insertion as an undo transaction of its own; its undo manager is
 //! private to that crate, so the phrases cannot be merged there. Acta
 //! groups them at its own level instead: it remembers, per editor, how

@@ -10,10 +10,10 @@ use crate::zoom::px;
 use acta_core::model::ProjectId;
 use acta_core::snapshots::{Snapshot, SnapshotKind};
 use acta_core::store::{ExportFile, FileTotals, ImportReport, Passphrase, Strength};
-use gpui_kit::AppContext as _;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::AppContext as _;
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window,
     div,
@@ -28,7 +28,7 @@ use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{ToastKind, Workspace};
 
-gpui_kit::actions!(acta_dialog, [CancelDialog]);
+gpui::actions!(acta_dialog, [CancelDialog]);
 
 /// A confirmation asked by a page (interaction.md 6.4): the title names
 /// the object, the body the consequence, the button repeats the verb.
@@ -573,7 +573,7 @@ impl Dialog {
     }
 
     /// The text of passphrase field `i`, empty when there is none.
-    fn field(&self, i: usize, cx: &App) -> gpui_kit::SharedString {
+    fn field(&self, i: usize, cx: &App) -> gpui::SharedString {
         self.fields
             .get(i)
             .map(|f| f.read(cx).value())

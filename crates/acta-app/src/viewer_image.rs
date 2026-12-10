@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use acta_core::repo::picture::{self, Picture, Rgba};
-use gpui_kit::RenderImage;
+use gpui::RenderImage;
 
 /// Above this many pixels, 100% shows the region on screen, decoded again
 /// as it scrolls; below, the whole picture at full size.

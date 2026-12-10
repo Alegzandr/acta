@@ -18,8 +18,8 @@ use acta_core::model::{
     AttachOwner, Attachment, AttachmentId, Author, FileKind, ProjectId, Record,
 };
 use acta_core::store::{AttachSource, MAX_FILE_BYTES, Staged};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, Asset, Bounds, ClipboardEntry, ClipboardItem, Context, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Global, ImageCacheError, ImageSource,
     InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, PathPromptOptions,
@@ -43,7 +43,7 @@ const TICK: Duration = Duration::from_millis(100);
 const KEEP_ALIVE: Duration = Duration::from_secs(30 * 60);
 
 /// `Mod` on this platform: Cmd on macOS, Ctrl elsewhere.
-fn mod_key(m: &gpui_kit::Modifiers) -> bool {
+fn mod_key(m: &gpui::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
         m.platform
     } else {
@@ -472,7 +472,7 @@ pub fn open_focused(window: &Window, cx: &mut App) {
 /// "Attach files..." finds the tray of the editor that has (or last had)
 /// the focus.
 #[derive(Default)]
-struct Trays(HashMap<gpui_kit::EntityId, WeakEntity<Tray>>);
+struct Trays(HashMap<gpui::EntityId, WeakEntity<Tray>>);
 
 impl Global for Trays {}
 
@@ -622,7 +622,7 @@ fn file_element(
     };
     let base = {
         let (hub, file, siblings) = (hub.clone(), file.clone(), Arc::clone(siblings));
-        base.on_mouse_down(gpui_kit::MouseButton::Right, move |event, _, cx| {
+        base.on_mouse_down(gpui::MouseButton::Right, move |event, _, cx| {
             let at = event.position;
             hub.update(cx, |h, cx| h.open_menu(&file, &siblings, at, cx));
             cx.stop_propagation();
@@ -694,13 +694,13 @@ fn file_icon(kind: FileKind) -> Icon {
 /// A file chip: 28 high, padding 0 x 8, `radius.sm`, 1px
 /// `border.default`; kind icon, the name cut in the middle, the size.
 fn chip(
-    base: gpui_kit::Stateful<gpui_kit::Div>,
+    base: gpui::Stateful<gpui::Div>,
     glyph: Icon,
     name: &str,
     size: String,
     style: StripStyle,
     t: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let (hover, secondary) = (t.fill_hover, t.text_secondary);
     let group = SharedString::from(format!("chip-{name}"));
     let name_color = if style == StripStyle::Filed {
@@ -1179,7 +1179,7 @@ impl Tray {
                         cx.stop_propagation();
                     }
                 }))
-                .on_mouse_down(gpui_kit::MouseButton::Right, {
+                .on_mouse_down(gpui::MouseButton::Right, {
                     let me = me.clone();
                     move |event, _, cx| {
                         if let Some(hub) = hub(cx) {
@@ -1305,12 +1305,7 @@ pub fn attach_group(
 }
 
 /// One line under a strip: a 14 icon and `type.small` text.
-fn line(
-    glyph: Icon,
-    color: gpui_kit::Hsla,
-    message: String,
-    text_color: gpui_kit::Hsla,
-) -> AnyElement {
+fn line(glyph: Icon, color: gpui::Hsla, message: String, text_color: gpui::Hsla) -> AnyElement {
     type_scale::SMALL
         .el()
         .flex()
@@ -1433,9 +1428,9 @@ pub fn drop_zone(
     id: &str,
     tray: &Entity<Tray>,
     radius: f32,
-    content: gpui_kit::Div,
+    content: gpui::Div,
     cx: &App,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let t = cx.global::<Tokens>();
     let locale = settings::locale(cx);
     // `accent.subtle` over the target and the line centred in it; the
@@ -1710,11 +1705,11 @@ impl Render for FileMenu {
         }
         // The status bar's list opens above it.
         let anchor = if matches!(self.target, MenuTarget::Editing(_)) {
-            gpui_kit::Anchor::BottomLeft
+            gpui::Anchor::BottomLeft
         } else {
-            gpui_kit::Anchor::TopLeft
+            gpui::Anchor::TopLeft
         };
-        gpui_kit::anchored()
+        gpui::anchored()
             .anchor(anchor)
             .position(self.at)
             .snap_to_window_with_margin(px(8.))
@@ -1727,7 +1722,7 @@ impl Render for FileMenu {
 enum Content {
     Loading,
     Image(Arc<RenderImage>, (u32, u32)),
-    Text(Entity<gpui_kit::component::input::TextareaState>, bool),
+    Text(Entity<acta_ui::component::input::TextareaState>, bool),
     Failed,
 }
 
@@ -1821,7 +1816,7 @@ impl Viewer {
                     Some(Loaded::Image(image, size)) => Content::Image(image, size),
                     Some(Loaded::Text(body, cut)) => {
                         let state = cx.new(|cx| {
-                            gpui_kit::component::input::TextareaState::new(window, cx)
+                            acta_ui::component::input::TextareaState::new(window, cx)
                                 .soft_wrap(false)
                                 .default_value(body)
                         });
@@ -1885,8 +1880,8 @@ impl Viewer {
         );
         // Offsets are logical px, as GPUI measures them.
         self.scroll.set_offset(Point {
-            x: gpui_kit::px(x),
-            y: gpui_kit::px(y),
+            x: gpui::px(x),
+            y: gpui::px(y),
         });
     }
 
@@ -2062,26 +2057,26 @@ impl Render for Viewer {
                         this.overflow_scroll()
                             .track_scroll(&self.scroll)
                             .cursor(if grabbing {
-                                gpui_kit::CursorStyle::ClosedHand
+                                gpui::CursorStyle::ClosedHand
                             } else {
-                                gpui_kit::CursorStyle::OpenHand
+                                gpui::CursorStyle::OpenHand
                             })
                             .on_mouse_down(
-                                gpui_kit::MouseButton::Left,
-                                cx.listener(|v, e: &gpui_kit::MouseDownEvent, _, cx| {
+                                gpui::MouseButton::Left,
+                                cx.listener(|v, e: &gpui::MouseDownEvent, _, cx| {
                                     v.grab = Some(e.position);
                                     cx.notify();
                                 }),
                             )
-                            .on_mouse_move(cx.listener(|v, e: &gpui_kit::MouseMoveEvent, _, cx| {
-                                if e.pressed_button == Some(gpui_kit::MouseButton::Left) {
+                            .on_mouse_move(cx.listener(|v, e: &gpui::MouseMoveEvent, _, cx| {
+                                if e.pressed_button == Some(gpui::MouseButton::Left) {
                                     v.drag_to(e.position, cx);
                                 } else if v.grab.take().is_some() {
                                     cx.notify();
                                 }
                             }))
                             .on_mouse_up(
-                                gpui_kit::MouseButton::Left,
+                                gpui::MouseButton::Left,
                                 cx.listener(|v, _, _, cx| {
                                     v.grab = None;
                                     cx.notify();
@@ -2103,13 +2098,11 @@ impl Render for Viewer {
                                     .w(px(dw))
                                     .h(px(dh))
                                     .tooltip(ui::tip_keys(tip, vec!["0"]))
-                                    .on_click(cx.listener(
-                                        |v, event: &gpui_kit::ClickEvent, _, cx| {
-                                            if event.click_count() == 2 {
-                                                v.toggle_fit(cx);
-                                            }
-                                        },
-                                    )),
+                                    .on_click(cx.listener(|v, event: &gpui::ClickEvent, _, cx| {
+                                        if event.click_count() == 2 {
+                                            v.toggle_fit(cx);
+                                        }
+                                    })),
                             ),
                     )
                     .into_any_element()
@@ -2127,7 +2120,7 @@ impl Render for Viewer {
                         .p(px(16.))
                         .text_color(t.text_primary)
                         .child(
-                            gpui_kit::component::input::Textarea::new(state)
+                            acta_ui::component::input::Textarea::new(state)
                                 .appearance(false)
                                 .readonly(true)
                                 .h_full()
@@ -2305,7 +2298,7 @@ mod tests {
         let clip = Clip::of(&text);
         assert!(clip.text);
         assert!(clip.files.is_empty() && clip.image.is_none());
-        let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, b"\x89PNG".to_vec());
+        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, b"\x89PNG".to_vec());
         let clip = Clip::of(&ClipboardItem::new_image(&image));
         assert!(!clip.text);
         assert_eq!(clip.image.as_deref(), Some(&b"\x89PNG"[..]));

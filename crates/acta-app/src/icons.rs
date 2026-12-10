@@ -1,7 +1,7 @@
 //! The icons the design docs list (Lucide, ISC), embedded as SVG with
 //! `stroke-width="1.5"` so strokes land at 1px at 16 (docs/design/layout.md 4.1), and
 //! the app mark. The SVGs in `assets/icons/lucide` are copies of the Lucide
-//! files bundled in `gpui-kit-assets` 0.10.0 with only the stroke width
+//! files bundled in `gpui-kit-assets` 0.10.0 (Longbridge) with only the stroke width
 //! changed; their licence ships from `scripts/licenses/third-party`.
 //! The design docs' `trash-2` is Lucide's `trash` today (Lucide renamed it); the
 //! file keeps the design docs' name.
@@ -11,7 +11,7 @@
 use std::borrow::Cow;
 
 use crate::zoom::px;
-use gpui_kit::{AssetSource, Hsla, Result, SharedString, Styled, Svg, svg};
+use gpui::{AssetSource, Hsla, Result, SharedString, Styled, Svg, svg};
 
 macro_rules! icons {
     ($( $variant:ident => $file:literal, )*) => {
@@ -137,8 +137,8 @@ icons! {
 pub const APP_MARK: &str = "acta.png";
 const APP_MARK_BYTES: &[u8] = include_bytes!("../../../assets/icons/acta.png");
 
-/// Acta's assets. Anything else is asked of gpui-kit's bundle, which its
-/// components expect.
+/// Acta's assets first. Anything else is asked of `acta_ui::Assets`, the
+/// icons its components expect.
 pub struct Assets;
 
 impl AssetSource for Assets {
@@ -149,11 +149,11 @@ impl AssetSource for Assets {
         if let Some(icon) = Icon::ALL.iter().find(|icon| icon.path() == path) {
             return Ok(Some(Cow::Borrowed(icon.bytes())));
         }
-        gpui_kit::assets::Assets.load(path)
+        acta_ui::Assets.load(path)
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        gpui_kit::assets::Assets.list(path)
+        acta_ui::Assets.list(path)
     }
 }
 

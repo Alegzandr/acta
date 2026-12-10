@@ -13,11 +13,11 @@
 use crate::zoom::px;
 use acta_core::model::{ContactId, Place};
 use acta_core::store::ContactSummary;
-use gpui_kit::component::input::{
+use acta_ui::component::input::{
     Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveUp, OutdentInline,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Task, Window,
     div,
@@ -99,7 +99,7 @@ pub struct ContactPicker {
 impl EventEmitter<PickerEvent> for ContactPicker {}
 
 impl Focusable for ContactPicker {
-    fn focus_handle(&self, cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
         self.input.read(cx).focus_handle(cx)
     }
 }
@@ -398,11 +398,11 @@ impl ContactPicker {
             for row in &group.rows {
                 let at = index;
                 let lit = at == self.highlight;
-                let strong = gpui_kit::HighlightStyle {
-                    font_weight: Some(gpui_kit::FontWeight::SEMIBOLD),
+                let strong = gpui::HighlightStyle {
+                    font_weight: Some(gpui::FontWeight::SEMIBOLD),
                     ..Default::default()
                 };
-                let highlights: Vec<(std::ops::Range<usize>, gpui_kit::HighlightStyle)> = row
+                let highlights: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> = row
                     .name
                     .char_indices()
                     .enumerate()
@@ -410,7 +410,7 @@ impl ContactPicker {
                     .map(|(_, (b, c))| (b..b + c.len_utf8(), strong))
                     .collect();
                 let hover = t.fill_hover;
-                let group: gpui_kit::SharedString = format!("contact-row-{at}").into();
+                let group: gpui::SharedString = format!("contact-row-{at}").into();
                 let secondary = t.text_secondary;
                 rows = rows.child(
                     div()
@@ -426,7 +426,7 @@ impl ContactPicker {
                         .when(lit, |this| this.bg(t.fill_selected))
                         .when(!lit, |this| this.hover(move |s| s.bg(hover)))
                         .on_mouse_down(
-                            gpui_kit::MouseButton::Left,
+                            gpui::MouseButton::Left,
                             cx.listener(move |picker, _, window, cx| {
                                 picker.taking = true;
                                 if picker.take(Some(at), window, cx) {
@@ -443,7 +443,7 @@ impl ContactPicker {
                                 .truncate()
                                 .text_color(t.text_primary)
                                 .child(
-                                    gpui_kit::StyledText::new(row.name.clone())
+                                    gpui::StyledText::new(row.name.clone())
                                         .with_highlights(highlights),
                                 ),
                         )
@@ -488,7 +488,7 @@ impl ContactPicker {
                     .when(lit, |this| this.bg(t.fill_selected))
                     .when(!lit, |this| this.hover(move |s| s.bg(hover)))
                     .on_mouse_down(
-                        gpui_kit::MouseButton::Left,
+                        gpui::MouseButton::Left,
                         cx.listener(move |picker, _, window, cx| {
                             picker.taking = true;
                             if picker.take(Some(at), window, cx) {
@@ -504,7 +504,7 @@ impl ContactPicker {
                         type_scale::UI
                             .el()
                             .flex_shrink_0()
-                            .max_w(gpui_kit::relative(0.7))
+                            .max_w(gpui::relative(0.7))
                             .truncate()
                             .text_color(t.text_primary)
                             .child(tr(

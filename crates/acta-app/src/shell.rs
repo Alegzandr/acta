@@ -20,10 +20,10 @@ use std::time::{Duration, Instant};
 use crate::zoom::{self, px};
 use acta_core::model::{Author, EpicId, KbId, KbKind, Owner, ProjectId, Record, Status, TopicId};
 use acta_core::store::ExportFile;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::window_border;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{InputEvent, InputState};
+use acta_ui::component::window_border;
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AnyView, App, AppContext, Bounds, Context, DragMoveEvent, Entity, EventEmitter,
     FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding, KeyDownEvent,
     ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled, Subscription,
@@ -1129,7 +1129,7 @@ impl Shell {
     /// "Done with {file}" for each copy.
     fn open_editing_menu(
         &mut self,
-        at: gpui_kit::Point<gpui_kit::Pixels>,
+        at: gpui::Point<gpui::Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1897,7 +1897,7 @@ impl Shell {
     /// The real clipboard and file manager are never used.
     #[cfg(debug_assertions)]
     fn dev_attach(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_kit::{ExternalPaths, FileDropEvent, PlatformInput, point};
+        use gpui::{ExternalPaths, FileDropEvent, PlatformInput, point};
         let which = which.to_owned();
         let files: Vec<std::path::PathBuf> = std::env::var("ACTA_DEV_FILES")
             .unwrap_or_default()
@@ -3319,7 +3319,7 @@ impl Shell {
             },
             md_editor: crate::md_editor::MdEditor::last_focused(cx)
                 .filter(|e| {
-                    use gpui_kit::Focusable as _;
+                    use gpui::Focusable as _;
                     e.read(cx).focus_handle(cx).contains_focused(window, cx)
                 })
                 .map(|_| crate::md_editor::MdEditor::source_view(cx)),
@@ -3481,7 +3481,7 @@ impl Shell {
             && !window.is_fullscreen()
             && let Some((w, h)) = zoom::grown(step, size, work)
         {
-            window.resize(gpui_kit::size(gpui_kit::px(w), gpui_kit::px(h)));
+            window.resize(gpui::size(gpui::px(w), gpui::px(h)));
         }
         settings::set_zoom(step, cx);
     }
@@ -5109,7 +5109,7 @@ impl Shell {
     fn run_kept(&mut self, kept: Kept, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let chat = bench.chat.clone();
-        let action: Box<dyn gpui_kit::Action> = match kept {
+        let action: Box<dyn gpui::Action> = match kept {
             Kept::Palette => Box::new(OpenPalette),
             Kept::ToggleChat => Box::new(ToggleChat),
             Kept::ToggleTerminal => Box::new(ToggleTerminal),
@@ -6152,15 +6152,13 @@ impl Shell {
                     Key::AttachEditing,
                     &[("n", Arg::Count(editing as u64))],
                 )))
-                .on_click(
-                    cx.listener(|shell, event: &gpui_kit::ClickEvent, window, cx| {
-                        let at = point(
-                            event.position().x,
-                            window.viewport_size().height - px(STATUS_BAR_HEIGHT),
-                        );
-                        shell.open_editing_menu(at, window, cx)
-                    }),
-                )
+                .on_click(cx.listener(|shell, event: &gpui::ClickEvent, window, cx| {
+                    let at = point(
+                        event.position().x,
+                        window.viewport_size().height - px(STATUS_BAR_HEIGHT),
+                    );
+                    shell.open_editing_menu(at, window, cx)
+                }))
         });
         div()
             .flex()
@@ -6700,7 +6698,7 @@ impl Shell {
     /// which closes them and reaches nothing behind (the user's report of
     /// 2026-11-22: the app behind stayed clickable under the palette).
     fn overlay_element(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let outside = cx.listener(|shell, _: &gpui_kit::MouseDownEvent, window, cx| {
+        let outside = cx.listener(|shell, _: &gpui::MouseDownEvent, window, cx| {
             shell.overlay_clicked_outside(window, cx)
         });
         let bench = self.bench()?;
@@ -7551,10 +7549,10 @@ impl Render for Shell {
             .capture_key_down(crate::voice::any_key_down)
             // One take, one undo step: the window sees an editor's undo
             // and redo first (voice/group.rs).
-            .capture_action(|_: &gpui_kit::component::input::Undo, window, cx| {
+            .capture_action(|_: &acta_ui::component::input::Undo, window, cx| {
                 crate::voice::undo_key(true, window, cx)
             })
-            .capture_action(|_: &gpui_kit::component::input::Redo, window, cx| {
+            .capture_action(|_: &acta_ui::component::input::Redo, window, cx| {
                 crate::voice::undo_key(false, window, cx)
             })
             .on_action(
@@ -7755,7 +7753,7 @@ pub fn status_give_way(effective_width: f32) -> GiveWay {
 /// Options of an Acta window of the given default size, centred. `focus`
 /// is false only for the test hook that must not take the foreground.
 pub fn window_options(default_size: (f32, f32), focus: bool, cx: &App) -> WindowOptions {
-    let px = gpui_kit::px;
+    let px = gpui::px;
     let inset = px(titlebar::TRAFFIC_LIGHT_INSET);
     WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -7809,19 +7807,19 @@ mod tests {
 
     /// The action GPUI dispatches for `key` with focus in the innermost of
     /// `contexts` (outermost first), as the window resolves it.
-    fn action_for(key: &'static str, contexts: &[&str]) -> Option<Box<dyn gpui_kit::Action>> {
-        let keymap = gpui_kit::Keymap::new(key_bindings());
-        let stack: Vec<gpui_kit::KeyContext> = contexts
+    fn action_for(key: &'static str, contexts: &[&str]) -> Option<Box<dyn gpui::Action>> {
+        let keymap = gpui::Keymap::new(key_bindings());
+        let stack: Vec<gpui::KeyContext> = contexts
             .iter()
-            .map(|c| gpui_kit::KeyContext::parse(c).expect("a context"))
+            .map(|c| gpui::KeyContext::parse(c).expect("a context"))
             .collect();
-        let keystroke = gpui_kit::Keystroke::parse(key).expect("a keystroke");
+        let keystroke = gpui::Keystroke::parse(key).expect("a keystroke");
         let (bindings, pending) = keymap.bindings_for_input(&[keystroke], &stack);
         assert!(!pending, "{key} waits for more keys");
         bindings.first().map(|b| b.action().boxed_clone())
     }
 
-    fn is<A: gpui_kit::Action + Default>(action: Option<Box<dyn gpui_kit::Action>>) -> bool {
+    fn is<A: gpui::Action + Default>(action: Option<Box<dyn gpui::Action>>) -> bool {
         action.is_some_and(|a| a.partial_eq(&A::default()))
     }
 

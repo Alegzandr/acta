@@ -7,8 +7,8 @@
 //! levels, the mono roles and the colour tokens.
 
 use crate::zoom::px;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     Context, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div,
 };

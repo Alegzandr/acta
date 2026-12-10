@@ -3,9 +3,9 @@
 //! menu (`Shift+F10`, the menu key, a right click).
 
 use acta_editor::{ListKind, Mark};
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Escape, Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Pixels, Point, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, anchored, deferred, div, point,
@@ -160,13 +160,11 @@ pub(crate) fn bubble(
         .child(icon(Icon::Heading, 16., t.text_secondary))
         .child(icon(Icon::ChevronDown, 12., t.text_secondary))
         .tooltip(ui::tip(text(locale, Key::MdTurnInto)))
-        .on_click(
-            cx.listener(move |e, ev: &gpui_kit::ClickEvent, window, cx| {
-                let at = ev.position();
-                e.menu = Some(Menu::turn_into(point(at.x, at.y + px(16.)), window, cx));
-                cx.notify();
-            }),
-        );
+        .on_click(cx.listener(move |e, ev: &gpui::ClickEvent, window, cx| {
+            let at = ev.position();
+            e.menu = Some(Menu::turn_into(point(at.x, at.y + px(16.)), window, cx));
+            cx.notify();
+        }));
     let bar = div()
         .id("md-bubble")
         .occlude()

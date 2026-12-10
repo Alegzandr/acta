@@ -14,9 +14,9 @@
 //! choose and `Esc` closes.
 
 use crate::zoom::px;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Input, InputEvent, InputState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -64,7 +64,7 @@ fn choice_control<T: Copy + PartialEq + 'static>(
     focus: &FocusHandle,
     options: Vec<(T, &'static str, String)>,
     current: T,
-    set: fn(T, &mut gpui_kit::App),
+    set: fn(T, &mut gpui::App),
     t: &Tokens,
 ) -> impl IntoElement {
     let all: Vec<T> = options.iter().map(|(value, _, _)| *value).collect();
@@ -186,7 +186,7 @@ pub struct SettingsPage {
     _profile_load: Task<()>,
     /// The page scroll, and a pending scroll to the Ready block (the
     /// status bar opens Settings there).
-    scroll: gpui_kit::ScrollHandle,
+    scroll: gpui::ScrollHandle,
     reveal_ready: std::rc::Rc<std::cell::Cell<u8>>,
     /// Settings > Voice (components-voice.md 5), and a pending scroll to
     /// it ("Voice settings").
@@ -266,7 +266,7 @@ impl SettingsPage {
             _ws_sub: None,
             cli: None,
             _cli: cli_task,
-            scroll: gpui_kit::ScrollHandle::new(),
+            scroll: gpui::ScrollHandle::new(),
             reveal_ready: Default::default(),
             voice: crate::voice::get(cx).map(|d| {
                 cx.new(|cx| crate::voice::settings_view::VoiceSettings::new(d, window, cx))
@@ -294,8 +294,7 @@ impl SettingsPage {
     #[cfg(debug_assertions)]
     pub fn dev_scroll_end(&mut self, cx: &mut Context<Self>) {
         let max = self.scroll.max_offset();
-        self.scroll
-            .set_offset(gpui_kit::point(gpui_kit::px(0.), -max.y));
+        self.scroll.set_offset(gpui::point(gpui::px(0.), -max.y));
         cx.notify();
     }
 
@@ -838,7 +837,7 @@ impl SettingsPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> Vec<gpui_kit::AnyElement> {
+    ) -> Vec<gpui::AnyElement> {
         if self.ws.is_none() {
             return Vec::new();
         }
@@ -876,7 +875,7 @@ impl SettingsPage {
                 .into_any_element(),
             div()
                 .capture_action(cx.listener(
-                    |page, _: &gpui_kit::component::input::Escape, window, cx| {
+                    |page, _: &acta_ui::component::input::Escape, window, cx| {
                         page.restore_profile(window, cx);
                     },
                 ))
@@ -934,7 +933,7 @@ impl SettingsPage {
     fn locate(&mut self, id: acta_core::model::FolderId, cx: &mut Context<Self>) {
         let Some(ws) = self.ws.clone() else { return };
         let locale = settings::locale(cx);
-        let chosen = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+        let chosen = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
@@ -960,8 +959,8 @@ impl SettingsPage {
             .terminal_text_size
             .unwrap_or(acta_terminal::view::DEFAULT_TEXT_SIZE as u8);
         let step = |by: i8| {
-            move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                let action: Box<dyn gpui_kit::Action> = if by > 0 {
+            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                let action: Box<dyn gpui::Action> = if by > 0 {
                     Box::new(acta_terminal::view::IncreaseTextSize)
                 } else {
                     Box::new(acta_terminal::view::DecreaseTextSize)
@@ -1008,7 +1007,7 @@ impl SettingsPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> Vec<gpui_kit::AnyElement> {
+    ) -> Vec<gpui::AnyElement> {
         let Some(facts) = &self.facts else {
             return Vec::new();
         };
@@ -1022,7 +1021,7 @@ impl SettingsPage {
                 .child(text(locale, key))
                 .into_any_element()
         };
-        let action = |id: &'static str, label: String, act: Box<dyn gpui_kit::Action>| {
+        let action = |id: &'static str, label: String, act: Box<dyn gpui::Action>| {
             ui::button(id, label, ui::Variant::Secondary, false, t)
                 .on_click(move |_, window, cx| window.dispatch_action(act.boxed_clone(), cx))
         };
@@ -1340,7 +1339,7 @@ fn check_word(checked: bool, answered: bool, done: bool) -> Option<Key> {
 }
 
 /// A ghost disclosure button: the label, then `chevron-down` / `chevron-up`.
-fn disclosure(id: &'static str, label: String, open: bool, t: &Tokens) -> gpui_kit::Stateful<Div> {
+fn disclosure(id: &'static str, label: String, open: bool, t: &Tokens) -> gpui::Stateful<Div> {
     ui::button(id, label, ui::Variant::Ghost, false, t).child(icon(
         if open {
             Icon::ChevronUp
@@ -1361,7 +1360,7 @@ impl SettingsPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> Vec<gpui_kit::AnyElement> {
+    ) -> Vec<gpui::AnyElement> {
         let state = crate::claude_setup::state(cx);
         let answer = state.and_then(|s| s.check);
         let check = answer.unwrap_or_default();
@@ -1551,9 +1550,7 @@ impl SettingsPage {
                                 t,
                             )
                             .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                    copy.clone(),
-                                ))
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
                             }),
                         ),
                 );
@@ -1776,7 +1773,7 @@ impl SettingsPage {
 
 /// The checkbox of components.md 5 as a setting's control: 16, `radius.xs`,
 /// `border.strong`; checked, `accent` with a `check` in `text.on-accent`.
-pub(crate) fn checkbox(id: &'static str, checked: bool, t: &Tokens) -> gpui_kit::Stateful<Div> {
+pub(crate) fn checkbox(id: &'static str, checked: bool, t: &Tokens) -> gpui::Stateful<Div> {
     let hover = t.fill_hover;
     div()
         .id(id)
@@ -1801,7 +1798,7 @@ pub const RELEASES: &str = "https://github.com/Alegzandr/acta/releases";
 
 /// About (components-app.md 5, Settings): the version, the release notes
 /// and the licences of what Acta ships.
-fn about_section(locale: Locale, t: &Tokens) -> Vec<gpui_kit::AnyElement> {
+fn about_section(locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
     let version = crate::i18n::tr(
         locale,
         Key::StatusbarVersion,

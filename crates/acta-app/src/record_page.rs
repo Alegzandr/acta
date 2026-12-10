@@ -18,11 +18,11 @@ use acta_core::model::{
     TopicId, TopicSummary,
 };
 use acta_core::store::{EpicPatch, OverviewFilter, ProjectPatch, TopicPatch};
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+use acta_ui::component::input::{Escape, Input, InputEvent, InputState};
 
 use crate::md_editor::MdEditor;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, PathPromptOptions,
     Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
@@ -105,7 +105,7 @@ pub enum PageEvent {
     AddTranscript(Owner, Option<std::path::PathBuf>),
 }
 
-gpui_kit::actions!(
+gpui::actions!(
     acta_page,
     [
         /// `S`: the status menu of the page's topic.
@@ -141,7 +141,7 @@ pub struct RecordPage {
     entry_edit: Option<(EntryId, Entity<MdEditor>)>,
     /// The page's scroll, and a newly opened entry editor to bring into
     /// view once it is laid out (it may open near the bottom).
-    scroll: gpui_kit::ScrollHandle,
+    scroll: gpui::ScrollHandle,
     reveal_editor: std::rc::Rc<std::cell::Cell<bool>>,
     /// Where the status and entry menus hang.
     status_anchor: AnchorBounds,
@@ -305,7 +305,7 @@ impl RecordPage {
             status_menu: None,
             entry_menu: None,
             entry_edit: None,
-            scroll: gpui_kit::ScrollHandle::new(),
+            scroll: gpui::ScrollHandle::new(),
             reveal_editor: Default::default(),
             status_anchor: AnchorBounds::default(),
             entry_anchor: AnchorBounds::default(),
@@ -810,7 +810,7 @@ impl RecordPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> gpui::Stateful<gpui::Div> {
         let folded = self.folded(section, cx);
         let name = text(locale, label);
         let tip = tr(
@@ -1104,7 +1104,7 @@ impl RecordPage {
         if kept.scroll > 0 {
             let x = self.scroll.offset().x;
             self.scroll
-                .set_offset(gpui_kit::point(x, -px(kept.scroll as f32)));
+                .set_offset(gpui::point(x, -px(kept.scroll as f32)));
         }
         let block = kept.focus.as_deref().and_then(resume::focus_block);
         if let Some(block) = block
@@ -1769,9 +1769,9 @@ impl RecordPage {
     pub(super) fn block_el(
         &self,
         block: record::Block,
-        el: gpui_kit::Stateful<gpui_kit::Div>,
+        el: gpui::Stateful<gpui::Div>,
         t: &Tokens,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> gpui::Stateful<gpui::Div> {
         let handle = self.block_focus.get(&block).cloned();
         let reveal = std::rc::Rc::clone(&self.reveal_block);
         let scroll = self.scroll.clone();
@@ -2545,15 +2545,13 @@ impl RecordPage {
         }
         let row = crate::kb_page::kb_row(entry, None, signal, false, index, locale, t)
             .track_focus(&handle)
-            .on_key_down(
-                cx.listener(move |page, event: &gpui_kit::KeyDownEvent, _, cx| {
-                    // `V`: Mark as still true (components-knowledge.md 5).
-                    if !event.keystroke.modifiers.modified() && event.keystroke.key == "v" {
-                        page.verify_kb(id, cx);
-                        cx.stop_propagation();
-                    }
-                }),
-            )
+            .on_key_down(cx.listener(move |page, event: &gpui::KeyDownEvent, _, cx| {
+                // `V`: Mark as still true (components-knowledge.md 5).
+                if !event.keystroke.modifiers.modified() && event.keystroke.key == "v" {
+                    page.verify_kb(id, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .on_click(cx.listener(move |page, _, _, cx| match kind {
                 KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
                 KbKind::Memory => {
@@ -3030,7 +3028,7 @@ impl RecordPage {
                         t.text_secondary
                     })
                     .when(decision, |this| {
-                        this.font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        this.font_weight(gpui::FontWeight::SEMIBOLD)
                     })
                     .child(text(locale, key)),
             )
@@ -3685,7 +3683,7 @@ impl RecordPage {
         let open = self.overview_open(cx);
         let count = |n: usize| [("n", Arg::Count(n as u64))];
         // `None`: the late answers, which open the Questions page.
-        let mut lines: Vec<(Icon, gpui_kit::Hsla, String, Option<OverviewFilter>)> = Vec::new();
+        let mut lines: Vec<(Icon, gpui::Hsla, String, Option<OverviewFilter>)> = Vec::new();
         if o.blocked > 0 {
             let words = tr(locale, Key::OverviewBlocked, &count(o.blocked));
             lines.push((
@@ -4509,10 +4507,10 @@ fn system_line(
 /// hanging 8 into the gutter as list rows do, hover and pressed fills,
 /// the focus ring.
 fn overview_control(
-    id: impl Into<gpui_kit::ElementId>,
+    id: impl Into<gpui::ElementId>,
     height: f32,
     t: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> gpui::Stateful<gpui::Div> {
     let (hover, pressed) = (t.fill_hover, t.fill_pressed);
     ui::focusable(div().id(id.into()), t, false)
         .flex()
@@ -4529,7 +4527,7 @@ fn overview_control(
 }
 
 /// The colour of a due phrase or cell.
-fn tone_color(tone: Tone, t: &Tokens) -> gpui_kit::Hsla {
+fn tone_color(tone: Tone, t: &Tokens) -> gpui::Hsla {
     match tone {
         Tone::Warning => t.warning,
         Tone::Secondary => t.text_secondary,
@@ -4582,11 +4580,7 @@ fn progress(data: &Loaded, locale: Locale, t: &Tokens) -> AnyElement {
 }
 
 /// A link in the breadcrumb style: `text.primary`, underlined on hover.
-fn link(
-    id: impl Into<gpui_kit::ElementId>,
-    label: String,
-    t: &Tokens,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn link(id: impl Into<gpui::ElementId>, label: String, t: &Tokens) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id.into())
         .cursor_pointer()
@@ -4790,7 +4784,7 @@ impl Render for RecordPage {
             .when(
                 matches!(self.owner, Owner::Topic(_) | Owner::Epic(_)),
                 |el| {
-                    el.on_drop(cx.listener(|page, paths: &gpui_kit::ExternalPaths, _, cx| {
+                    el.on_drop(cx.listener(|page, paths: &gpui::ExternalPaths, _, cx| {
                         if let Some(path) = paths.paths().first().cloned() {
                             page.add_transcript(Some(path), cx);
                         }
@@ -4849,7 +4843,7 @@ impl Render for RecordPage {
 /// of the block for hover, empty at rest, and taken back from the space
 /// above the next section (`mb -24`), so showing the add chips in it,
 /// lined up with the values' column, moves nothing.
-pub fn add_band(chips: Option<AnyElement>, label_width: f32) -> gpui_kit::Div {
+pub fn add_band(chips: Option<AnyElement>, label_width: f32) -> gpui::Div {
     div()
         .h(px(ADD_BAND))
         .mb(px(-ADD_BAND))

@@ -3,7 +3,7 @@
 //! inbox, knowledge, questions, contacts, contact and document pages).
 //! The record page keeps its own, with its blocks.
 
-use gpui_kit::{Context, ScrollHandle, Task, point};
+use gpui::{Context, ScrollHandle, Task, point};
 
 use crate::resume::{self, PageState};
 use crate::settings;
@@ -20,7 +20,7 @@ pub struct Keep {
 
 impl Keep {
     /// For the page at `route` (its route key); the kept state is read now.
-    pub fn new(route: String, cx: &gpui_kit::App) -> Self {
+    pub fn new(route: String, cx: &gpui::App) -> Self {
         let restore = settings::current(cx).pages.get(&route).cloned();
         Self {
             route,
@@ -31,7 +31,7 @@ impl Keep {
     }
 
     /// The same, on a scroll the page already tracks.
-    pub fn with_scroll(route: String, scroll: ScrollHandle, cx: &gpui_kit::App) -> Self {
+    pub fn with_scroll(route: String, scroll: ScrollHandle, cx: &gpui::App) -> Self {
         Self {
             scroll,
             ..Self::new(route, cx)

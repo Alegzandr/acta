@@ -4,8 +4,8 @@
 //! starts by itself at the end.
 
 use crate::zoom::px;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div,
 };
@@ -50,7 +50,7 @@ fn whisper_name(model: acta_core::voice::models::ModelId) -> String {
 }
 
 /// The bar of the updater window: full width, 4 high, never eased.
-fn bar(fraction: f32, t: &Tokens) -> gpui_kit::Div {
+fn bar(fraction: f32, t: &Tokens) -> gpui::Div {
     div()
         .w_full()
         .h(px(4.))
@@ -59,7 +59,7 @@ fn bar(fraction: f32, t: &Tokens) -> gpui_kit::Div {
         .child(
             div()
                 .h_full()
-                .w(gpui_kit::relative(fraction.clamp(0., 1.)))
+                .w(gpui::relative(fraction.clamp(0., 1.)))
                 .bg(t.text_secondary),
         )
 }

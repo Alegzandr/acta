@@ -18,9 +18,9 @@ use acta_core::model::{
     ProjectTree, QuestionId, Record, Status, TopicId,
 };
 use acta_core::store::NewTopic;
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use acta_ui::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div,
@@ -369,11 +369,7 @@ impl EventEmitter<PageEvent> for InboxPage {}
 impl InboxPage {
     /// What Resume keeps of this page (interaction.md 6.6): its route
     /// key and the focused row.
-    pub fn kept_state(
-        &self,
-        window: &Window,
-        _: &gpui_kit::App,
-    ) -> Option<(String, Option<String>)> {
+    pub fn kept_state(&self, window: &Window, _: &gpui::App) -> Option<(String, Option<String>)> {
         let keep = self.keep.as_ref()?;
         let _ = window;
         let focus = None;

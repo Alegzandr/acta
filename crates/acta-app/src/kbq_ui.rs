@@ -19,7 +19,7 @@ use acta_core::model::{
 use acta_core::store::{KbFilter, KbLinkTarget, KbRevisionSummary, KbWriteCtx};
 
 use crate::zoom::px;
-use gpui_kit::{
+use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Task, Window, div,
 };
@@ -739,7 +739,7 @@ impl NoticeFacts {
 
 /// An id or a title as a link (`accent`), opening `route`.
 fn link<T: EventEmitter<PageEvent>>(
-    id: impl Into<gpui_kit::ElementId>,
+    id: impl Into<gpui::ElementId>,
     label: String,
     tip: String,
     route: Route,
@@ -761,7 +761,7 @@ fn link<T: EventEmitter<PageEvent>>(
 /// A message with one link inside it: the text before `{slot}`, the link,
 /// the text after (the catalogue string stays whole; only the value is a
 /// control).
-fn with_link(message: &str, marker: &str, link: AnyElement) -> gpui_kit::Div {
+fn with_link(message: &str, marker: &str, link: AnyElement) -> gpui::Div {
     let (before, after) = message.split_once(marker).unwrap_or((message, ""));
     div()
         .flex()
@@ -799,8 +799,8 @@ pub fn notice_el<T: EventEmitter<PageEvent> + 'static>(
             .unwrap_or_default()
     };
     let info = Some((Icon::Info, t.text_secondary));
-    let message = |el: gpui_kit::Div| type_scale::UI.el().text_color(t.text_primary).child(el);
-    let shell = |glyph: Option<(Icon, gpui_kit::Hsla)>| ui::notice_frame(glyph, t);
+    let message = |el: gpui::Div| type_scale::UI.el().text_color(t.text_primary).child(el);
+    let shell = |glyph: Option<(Icon, gpui::Hsla)>| ui::notice_frame(glyph, t);
     match &f.notice {
         Notice::Superseded { by, at } => {
             let key = kbq_model::by_kind(
@@ -1278,9 +1278,7 @@ pub fn sources_el<T: EventEmitter<PageEvent> + 'static>(
                         })
                         .tooltip(ui::tip(text(locale, Key::KbSourceCopyCommit)))
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                full.clone(),
-                            ));
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(full.clone()));
                             on_copied(i, cx);
                         })
                         .child(shown),
@@ -1324,9 +1322,7 @@ pub fn sources_el<T: EventEmitter<PageEvent> + 'static>(
                         })
                         .tooltip(ui::tip(tip))
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                full.clone(),
-                            ));
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(full.clone()));
                             on_copied(i, cx);
                         })
                         .child(shown),

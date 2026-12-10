@@ -19,8 +19,8 @@ use crate::zoom::px;
 use acta_browser::server::{BrowserOf, Pages, Server};
 use acta_core::model::{EpicId, Owner, ProjectId, TopicId};
 use async_channel::Sender;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div,
@@ -655,9 +655,7 @@ impl BrowserDock {
                 this.child(
                     ui::ghost_icon_button("browser-new", Icon::Plus, 24., false, !can, true, &t)
                         .tooltip(ui::tip(tip))
-                        .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
-                            cx.stop_propagation()
-                        })
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .when(can, |this| {
                             this.on_click(
                                 cx.listener(|dock, _, window, cx| dock.open_new(window, cx)),
