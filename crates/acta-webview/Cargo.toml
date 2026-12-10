@@ -1,0 +1,21 @@
+[package]
+name = "acta-webview"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Acta's native web view host (ADR 0017): a wry web view as a child of a GPUI window. Windows only for now (ADR 0009, 0010)."
+
+[lib]
+doctest = false
+
+[dependencies]
+gpui.workspace = true
+log = "0.4"
+
+# The chat panel and the agent browser are Windows only (ADR 0009, 0010): wry is
+# not built elsewhere, so Linux needs no WebKitGTK. Upstream wry, exact pin; its
+# webview2-com is 0.38.2, the one acta-app pins for the events wry does not expose.
+[target.'cfg(windows)'.dependencies]
+wry = "=0.53.3"
