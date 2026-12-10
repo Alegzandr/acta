@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "acta-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "acta-browser",
  "acta-core",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "acta-browser"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "getrandom 0.4.3",
  "hmac 0.13.0",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "acta-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "acta-browser",
  "acta-core",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "acta-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "age",
  "base64 0.22.1",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "acta-editor"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "html5ever 0.27.0",
  "markdown",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "acta-terminal"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "acta-core",
  "acta-ui",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "acta-ui"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "acta-webview"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "log",
