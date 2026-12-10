@@ -13,6 +13,8 @@ Three rules hold everything below:
 
 ### Audit of the code (2026-11-22, read, not run)
 
+(Since ADR 0017 the gpui-base and gpui-kit code named in this audit is vendored in `crates/acta-ui`: `gpui-base <file>` below is `crates/acta-ui/src/base/<file>`; line numbers are those of gpui-base 0.10.0.)
+
 Rendering today: `crates/acta-app/src/markdown_view.rs` (`short` for current state, description, entries, notes and answers; `document` for documents and memories opened in full) hands the text to gpui-kit 0.10's `TextView::markdown`, which parses with markdown-rs 1.0 (`ParseOptions::gfm()` plus math, gpui-base `text/markdown_ext.rs:472`) and converts the tree in gpui-base `text/format/markdown.rs`. Every editor is gpui-kit's plain `Textarea` (`record_page.rs:677` state and description, `:934` entry; `kb_page.rs:1135` document and memory body; `inbox_page.rs:309`, `:613` and `capture.rs:71` notes; `record_page/questions.rs:226`, `:421`). None of the Markdown editing aids, the slash menu or `Mod+B` / `Mod+I` exist in code yet (the `slash.*` keys exist in the catalogue only). Deviations, most severe first:
 
 | # | What happens | Where | Severity | Fixed by |
