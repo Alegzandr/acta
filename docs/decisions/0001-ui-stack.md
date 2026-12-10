@@ -1,6 +1,6 @@
 # 0001 - UI stack
 
-Status: accepted (macOS and Linux still to be proven in CI during M1; binary layout for the CLI is settled in ADR 0004)
+Status: accepted (macOS and Linux still to be proven in CI during M1; binary layout for the CLI is settled in ADR 0004); points 1, 3 and 7 superseded by ADR 0017
 Date: 2026-11-20
 
 ## Context
@@ -78,6 +78,8 @@ Hard constraint: Rust + GPUI on Windows, macOS, Linux. Facts checked on 2026-11-
 ## Changelog
 - 2026-11-20: accepted; toolchain pin raised from 1.97.1 (the spike's) to 1.100.0 after the first macOS CI
   run failed on `map_or_default`.
+- 2026-12-10: points 1, 3 and 7 superseded by ADR 0017: official `gpui` / `gpui_platform` 0.3.0 from
+  crates.io, and the pieces of gpui-base and gpui-component Acta uses vendored into `acta-ui`.
 
 ## Evidence
 Spike: `spikes/gpui-window` (standalone, own lockfile). Run on Windows 11, rustc 1.97.1 MSVC:

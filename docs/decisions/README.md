@@ -6,7 +6,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-ui-stack.md) | UI stack | accepted (macOS and Linux to be proven in CI) |
+| [0001](0001-ui-stack.md) | UI stack | accepted; points 1, 3 and 7 superseded by 0017 |
 | [0002](0002-terminal.md) | Terminal embedding | accepted, except point 4 (bundled ConPTY deferred) |
 | [0003](0003-storage.md) | Encrypted storage and key management | accepted on all three systems |
 | [0004](0004-packaging-and-updates.md) | Packaging, silent install and auto-update | accepted (macOS and Linux paths to be proven) |
@@ -22,6 +22,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0014](0014-voice-dictation.md) | Dictation: local Whisper, on-device only | accepted (hand checks pending) |
 | [0015](0015-memory-quality.md) | Memory quality | accepted |
 | [0016](0016-meeting-transcripts.md) | Meeting transcripts | accepted |
+| [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | accepted |
 
 
 Template:

@@ -142,9 +142,11 @@ too for now; see Changelog.)
   posts is dropped, so the page gains no capability from it. "Sign out and clear" that cannot delete the
   profile (files still held) leaves `chat_clear_pending` in preferences and deletes it at the next launch,
   before any web view; if that fails too the user is told.
+- 2026-12-10: ADR 0017: the web view is hosted by Acta's own element over upstream `wry` (no more
+  `gpui-webview` or `lb-wry`); `spikes/chat-panel` was removed (in git history at commit `082d6b5`).
 
 ## Evidence
-Spike: `spikes/chat-panel` (standalone, own lockfile, README with the commands). Windows 11 26300, rustc
+Spike: `spikes/chat-panel` (removed by ADR 0017; see commit `082d6b5`) (standalone, own lockfile, README with the commands). Windows 11 26300, rustc
 1.97.1 MSVC, WebView2 runtime 157.0.4341.60, release build. `cargo fmt --check`,
 `cargo clippy --all-targets -- -D warnings` and `cargo test` (6 allow-list tests) pass. No sign-in was
 attempted and no credentials were entered anywhere. Window geometry was read with `EnumChildWindows`,

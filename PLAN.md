@@ -16,6 +16,14 @@ Only what is open lives here: each section keeps its open items (`- [ ]`) and th
 | M8 | VS Code-style docking layout; agent browser for Claude Code (ADR 0010) | v0.4.0 | done |
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
+## Official GPUI (ADR 0017)
+Requested by the user on 2026-12-10: move to `gpui` / `gpui_platform` 0.3.0 from crates.io, drop `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-pre-*` and `gpui-webview`, release v0.7.0. Built in this order; each commit builds.
+- [ ] Inventory and decisions (ADR 0017)
+- [ ] `acta-ui`: the vendored, ported subset of gpui-base and gpui-component (gpui-engineer)
+- [ ] acta-terminal and acta-app on official GPUI, web view host over upstream `wry` (gpui-engineer, integration-engineer); spikes migrated or removed
+- [ ] Licences (`deny.toml`, `about.toml`, `scripts/licenses.sh`), smoke tests, review, CI green on the three systems (release-engineer, reviewer)
+- [ ] v0.7.0 released and seen by the 0.6.0 updater
+
 ## M2 - Data model and core UI
 - [ ] App shell: sidebar, topic view, timeline, command palette, keyboard navigation - built on `gpui-engineer/m2-ui` (Windows only); tabs and the chat panel are M5; pointer and key paths beyond the captures not exercised by hand
 - [ ] Create, edit, reorder, change status; live refresh when another process writes - built (100 ms watcher, undo stack); refresh from a second process not yet observed in the running app
