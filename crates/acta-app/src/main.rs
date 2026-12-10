@@ -418,13 +418,15 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             .detach();
 
             match pending {
-                None => open_main(options, cx).detach(),
+                None => open_main(options, true, cx).detach(),
                 Some(state) => {
+                    // As before: the app activates at once, and not again
+                    // when the main window opens after the updater window.
+                    cx.activate(!options.no_focus);
                     cx.spawn(async move |cx| wait_for_launch(options, state, launched, cx).await)
                         .detach();
                 }
             }
-            cx.activate(!options.no_focus);
         });
 }
 
@@ -496,7 +498,7 @@ async fn wait_for_launch(
             LaunchStep::OpenMainWindow => {
                 // The updater window closes once the main window is open, so
                 // the app never runs out of windows (which would quit it).
-                cx.update(|cx| open_main(options, cx)).await;
+                cx.update(|cx| open_main(options, false, cx)).await;
                 if let Some(handle) = updater {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 }
@@ -529,26 +531,39 @@ impl Launch for GpuiLaunch<'_> {
     }
 
     fn open_main_window(&mut self) {
-        self.opening = Some(open_main(self.options, self.cx));
+        self.opening = Some(open_main(self.options, false, self.cx));
     }
 
-    /// Closes the updater window once the main window is open: GPUI opens
-    /// windows asynchronously, and closing the last one quits the app.
     fn close_updater_window(&mut self) {
-        let opening = self.opening.take();
-        if let Some(handle) = self.updater.take() {
-            self.cx
-                .spawn(async move |cx| {
-                    if let Some(opening) = opening {
-                        opening.await;
-                    }
-                    let _ = handle.update(cx, |_, window, _| window.remove_window());
-                })
-                .detach();
-        } else if let Some(opening) = opening {
+        close_after_opening(self.updater.take(), self.opening.take(), self.cx);
+    }
+}
+
+impl Drop for GpuiLaunch<'_> {
+    /// Dropping the task would cancel the main window: let it run.
+    fn drop(&mut self) {
+        if let Some(opening) = self.opening.take() {
             opening.detach();
         }
     }
+}
+
+/// Close the updater window once the main window is open: GPUI opens windows
+/// asynchronously, and closing the last one quits the app.
+fn close_after_opening(updater: Option<AnyWindowHandle>, opening: Option<Task<()>>, cx: &mut App) {
+    let Some(updater) = updater else {
+        if let Some(opening) = opening {
+            opening.detach();
+        }
+        return;
+    };
+    cx.spawn(async move |cx| {
+        if let Some(opening) = opening {
+            opening.await;
+        }
+        let _ = updater.update(cx, |_, window, _| window.remove_window());
+    })
+    .detach();
 }
 
 /// Run a posted apply on the UI thread: write the preferences, then apply,
@@ -569,8 +584,9 @@ fn apply_at_launch(apply: update::Apply, launch: &mut impl Launch) {
 /// Open the main window (or the specimen). Without a window there is
 /// nothing to show an error in, so a failure is logged and the app quits.
 /// GPUI opens windows asynchronously: the task ends once the window is
-/// open, or once the failure is handled. Dropping it cancels the opening.
-fn open_main(options: Options, cx: &mut App) -> Task<()> {
+/// open (and the app activated, if asked), or once the failure is handled.
+/// Dropping it cancels the opening.
+fn open_main(options: Options, activate: bool, cx: &mut App) -> Task<()> {
     let focus = !options.no_focus;
     let opening = if options.specimen {
         let window = shell::window_options(specimen::WINDOW_SIZE, focus, cx);
@@ -584,8 +600,12 @@ fn open_main(options: Options, cx: &mut App) -> Task<()> {
             cx.new(|cx| Shell::workbench(options.start, window, cx))
         })
     };
-    cx.spawn(async move |cx| {
-        if let Err(err) = opening.await {
+    cx.spawn(async move |cx| match opening.await {
+        // Activate once the window exists, as before GPUI opened windows
+        // asynchronously (on macOS, activating brings the app's windows up).
+        Ok(_) if activate => cx.update(|cx| cx.activate(focus)),
+        Ok(_) => {}
+        Err(err) => {
             log::line(&format!("could not open the window: {err}"));
             cx.update(|cx| cx.quit());
         }
@@ -619,6 +639,59 @@ mod tests {
             self.windows -= 1;
             self.quit |= self.windows == 0;
         }
+    }
+
+    struct Blank;
+
+    impl gpui::Render for Blank {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::Empty
+        }
+    }
+
+    /// The updater window stays until the main window's opening ends, so the
+    /// app never has no window (which quits it), even for a frame.
+    #[gpui::test]
+    async fn the_updater_window_closes_only_once_the_main_window_is_open(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let emptied = std::rc::Rc::new(std::cell::Cell::new(false));
+        cx.update(|cx| {
+            let emptied = emptied.clone();
+            cx.on_window_closed(move |cx, _| emptied.set(emptied.get() || cx.windows().is_empty()))
+                .detach();
+        });
+        let updater: AnyWindowHandle = cx.add_window(|_, _| Blank).into();
+        // An opening that ends only when the test lets it.
+        let (open, opened) = async_channel::bounded::<()>(1);
+        let opening = cx.update(|cx| {
+            cx.spawn(async move |cx| {
+                let _ = opened.recv().await;
+                let main = cx.update(|cx| {
+                    cx.open_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Blank))
+                });
+                main.await.expect("the main window opens");
+            })
+        });
+
+        cx.update(|cx| close_after_opening(Some(updater), Some(opening), cx));
+        cx.run_until_parked();
+        assert_eq!(
+            cx.windows(),
+            [updater],
+            "the updater waits for the main window"
+        );
+
+        open.try_send(()).expect("the opening waits");
+        cx.run_until_parked();
+        let windows = cx.windows();
+        assert_eq!(windows.len(), 1, "only the main window is left");
+        assert_ne!(windows[0], updater);
+        assert!(!emptied.get(), "the app never ran out of windows");
     }
 
     fn launch_with_updater() -> FakeLaunch {
