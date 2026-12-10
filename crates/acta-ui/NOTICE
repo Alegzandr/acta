@@ -1,0 +1,38 @@
+acta-ui
+=======
+
+This crate is not Acta's own work. It is a modified subset of two crates by
+Longbridge, published on crates.io from https://github.com/longbridge/gpui-kit:
+
+  gpui-base       0.10.0   Copyright 2024 - 2026 Longbridge   Apache-2.0
+  gpui-component  0.10.0   Copyright 2024 - 2026 Longbridge   Apache-2.0
+
+`acta_ui::open_window` in src/lib.rs is adapted from `gpui_kit::open_window`
+in gpui-kit 0.10.0 (same repository, copyright and licence).
+
+The Apache License 2.0 is in LICENSE-APACHE (copied from gpui-base 0.10.0,
+identical in gpui-component 0.10.0).
+
+Modifications (Acta, 2026-12, ADR 0017): the two crates were merged into one
+crate (`acta_ui::base` is gpui-base, `acta_ui::component` is gpui-component),
+pruned to the modules Acta uses, stripped of their `gpui-fast`, WebAssembly,
+iOS, Android, tree-sitter, syntect, speech, decimal and test-support code
+paths, and ported to build on the official GPUI 0.3.0 (`gpui` and
+`gpui_platform` from crates.io, zed-industries/gpui) instead of `gpui-pre`
+0.3.12. Every source file changed in the process carries the line
+"Modified for Acta (ADR 0017): ported to gpui 0.3.0." at its top.
+
+Third-party material carried by those crates:
+
+- GPUI, the UI framework from Zed Industries (Apache-2.0), on which both
+  crates are built. gpui-base and gpui-component were written against
+  `gpui-pre`, Longbridge's republication of a GPUI snapshot.
+- gpui-component's README credits shadcn/ui (https://ui.shadcn.com) and Reui
+  (https://reui.io) for its UI design. No code of theirs is included here.
+- assets/icons/: SVG icons from gpui-kit-assets 0.10.0 (same repository and
+  copyright). All but five are Lucide icons (https://lucide.dev), ISC, some
+  derived from Feather (MIT); their licence and attribution are in
+  assets/icons/LICENSE-LUCIDE, copied from gpui-kit-assets 0.10.0.
+  github.svg, window-close.svg, window-maximize.svg, window-minimize.svg and
+  window-restore.svg are gpui-kit-assets' own icons (Apache-2.0).
+- locales/ui.yml: the component strings from gpui-component 0.10.0.

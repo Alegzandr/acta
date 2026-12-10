@@ -11,6 +11,9 @@ publish = false
 
 [workspace.dependencies]
 acta-core = { path = "crates/acta-core" }
+# Official GPUI (ADR 0017): exact pins, bumped together on a branch.
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 
 # Thin LTO and stripped symbols (ADR 0001 measured this profile). Everything
 # else is the release default.
