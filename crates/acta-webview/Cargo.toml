@@ -3,7 +3,8 @@ name = "acta-webview"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
-license.workspace = true
+# Adapted from gpui-webview 0.10.0 (Apache-2.0): see NOTICE.
+license = "Apache-2.0"
 publish.workspace = true
 description = "Acta's native web view host (ADR 0017): a wry web view as a child of a GPUI window. Windows only for now (ADR 0009, 0010)."
 

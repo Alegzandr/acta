@@ -1,4 +1,4 @@
-# cargo-deny configuration. CI runs `cargo deny check advisories sources` on every push
+# cargo-deny configuration. CI runs `cargo deny check advisories sources bans` on every push
 # (.github/workflows/ci.yml, job `deny`). Licences are checked by cargo-about
 # (about.toml), not here, so that one list decides what may ship.
 
@@ -49,3 +49,21 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
+
+[bans]
+# Several versions of a crate are normal in a GPUI tree (windows-*, bitflags, ...).
+multiple-versions = "allow"
+# ADR 0017: Acta builds on the official GPUI from crates.io. Longbridge's
+# redistribution must not come back through a new dependency.
+deny = [
+    { crate = "gpui-kit" },
+    { crate = "gpui-kit-assets" },
+    { crate = "gpui-base" },
+    { crate = "gpui-component" },
+    { crate = "gpui-component-macros" },
+    { crate = "gpui-webview" },
+    { crate = "gpui-fast" },
+    { crate = "lb-wry" },
+    { crate = "gpui-pre" },
+    { crate = "gpui-pre-platform" },
+]

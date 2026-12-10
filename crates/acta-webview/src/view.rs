@@ -1,3 +1,5 @@
+// Adapted from gpui-webview 0.10.0 (Copyright 2024 - 2026 Longbridge, Apache-2.0);
+// modified for Acta (ADR 0017). See the crate's NOTICE.
 //! The Windows host: a WebView2 child window kept on a GPUI element.
 
 use std::cell::Cell;

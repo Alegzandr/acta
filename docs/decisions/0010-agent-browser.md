@@ -233,6 +233,10 @@ handing the agent the chat profile (never) or the user's everyday browser (that 
 - Revisit if Claude in Chrome gains a profile or browser selection that covers an embedded view, if
   WebView2 restricts CDP, or if dogfooding shows per-site prompts are wanted.
 
+## Changelog
+- 2026-12-10: ADR 0017: the browser view is hosted by `acta-webview` over upstream `wry =0.53.3` (no more
+  `gpui-webview` or `lb-wry`); `spikes/agent-browser` moved to upstream `wry` too.
+
 ## Evidence
 Spike: `spikes/agent-browser` (standalone, own lockfile, README). Windows 11 26300, rustc 1.97.1 MSVC,
 WebView2 runtime 157, `lb-wry` 0.53.3 and `webview2-com` 0.38.2 as in the app, release build (wry turns

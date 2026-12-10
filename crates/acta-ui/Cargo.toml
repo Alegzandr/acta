@@ -45,6 +45,8 @@ uuid = "1.10"
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "settings"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Not used in acta-ui's code: kept as gpui-component 0.10.0's manifest pins it (no reason
+# given there), so the macOS dependency tree stays as it was; macOS is only checked in CI.
 core-text = "=21.0.0"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSAccessibility", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }

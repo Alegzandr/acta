@@ -1,0 +1,15 @@
+acta-webview
+============
+
+src/view.rs is adapted from the Windows path of gpui-webview 0.10.0 by
+Longbridge, published on crates.io from https://github.com/longbridge/gpui-kit:
+
+  gpui-webview    0.10.0   Copyright 2024 - 2026 Longbridge   Apache-2.0
+
+The Apache License 2.0 is in LICENSE-APACHE.
+
+Modifications (Acta, 2026-12, ADR 0017): ported to the official GPUI 0.3.0
+and upstream wry 0.53.3 (in place of lb-wry), reduced to the surface Acta
+uses, the bounds recorded in the element's prepaint instead of a sibling
+canvas, and the Linux and macOS paths left out (the web views are
+Windows-only in Acta, ADR 0009 and 0010).

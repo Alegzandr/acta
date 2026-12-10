@@ -18,6 +18,8 @@
 #                          LICENSE-APACHE, NOTICE and assets/icons/LICENSE-LUCIDE (the
 #                          licence of the Lucide icons acta-ui embeds), at their
 #                          path in the crate. Fails if one is missing.
+#   acta-webview/...       LICENSE-APACHE and NOTICE of crates/acta-webview, whose
+#                          Windows host is adapted from gpui-webview 0.10.0 (ADR 0017).
 #   *                      the files of scripts/licenses/third-party: notices for things
 #                          that are neither a crate of their own nor an asset directory
 #                          (Lucide's licence for the icons in assets/icons/lucide, which
@@ -94,9 +96,11 @@ echo "Vendored crates..."
 for file in \
     crates/acta-ui/LICENSE-APACHE \
     crates/acta-ui/NOTICE \
-    crates/acta-ui/assets/icons/LICENSE-LUCIDE; do
-    [ -s "$file" ] || die "$file is missing or empty; acta-ui cannot ship without it"
-    dest="$out/acta-ui/${file#crates/acta-ui/}"
+    crates/acta-ui/assets/icons/LICENSE-LUCIDE \
+    crates/acta-webview/LICENSE-APACHE \
+    crates/acta-webview/NOTICE; do
+    [ -s "$file" ] || die "$file is missing or empty; the vendored code cannot ship without it"
+    dest="$out/${file#crates/}"
     mkdir -p "$(dirname "$dest")"
     cp "$file" "$dest"
     echo "  $file"

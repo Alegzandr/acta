@@ -54,7 +54,8 @@ jobs:
           $issues | Format-Table -AutoSize ScriptName, Line, RuleName, Message
           if ($issues) { exit 1 }
 
-  # RustSec advisories (vulnerable, yanked or unmaintained crates) and crate sources,
+  # RustSec advisories (vulnerable, yanked or unmaintained crates), crate sources and the
+  # banned crates (Longbridge's GPUI redistribution, ADR 0017),
   # against Cargo.lock and deny.toml. Needs no build, so it runs beside lint. A new
   # advisory can turn it red without a change here: update the crate, or add an ignore
   # with its reason in deny.toml. release.yml does not run it.
@@ -72,7 +73,7 @@ jobs:
       - name: Install cargo-deny
         run: scripts/ci/install-cargo-deny.sh
       - name: cargo deny check
-        run: cargo deny --locked check advisories sources
+        run: cargo deny --locked check advisories sources bans
 
   test:
     name: clippy, test, build (${{ matrix.os }})
