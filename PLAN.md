@@ -17,11 +17,8 @@ Only what is open lives here: each section keeps its open items (`- [ ]`) and th
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Official GPUI (ADR 0017)
-Requested by the user on 2026-12-10: move to `gpui` / `gpui_platform` 0.3.0 from crates.io, drop `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-pre-*` and `gpui-webview`, release v0.7.0. Built in this order; each commit builds.
-- [ ] Inventory and decisions (ADR 0017)
-- [ ] `acta-ui`: the vendored, ported subset of gpui-base and gpui-component (gpui-engineer)
-- [ ] acta-terminal and acta-app on official GPUI, web view host over upstream `wry` (gpui-engineer, integration-engineer); spikes migrated or removed
-- [ ] Licences (`deny.toml`, `about.toml`, `scripts/licenses.sh`), smoke tests, review, CI green on the three systems (release-engineer, reviewer)
+Requested by the user on 2026-12-10: move to `gpui` / `gpui_platform` 0.3.0 from crates.io, drop `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-pre-*` and `gpui-webview`, release v0.7.0.
+- [x] Migration (inventory and ADR 0017; `acta-ui`, the vendored and ported subset of gpui-base and gpui-component; `acta-webview` over upstream `wry =0.53.3`; acta-terminal and acta-app switched; spikes migrated or removed; licences, `cargo deny` bans; reviewed; CI and the release dry run green on the three systems). Left: the chat panel and the agent browser on Windows by hand (placement, clipping, focus handback, a real page), macOS beyond CI, typing and IME by hand.
 - [ ] v0.7.0 released and seen by the 0.6.0 updater
 
 ## M2 - Data model and core UI

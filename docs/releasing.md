@@ -3,7 +3,8 @@
 ## Release
 
 1. Set the new version in `[workspace.package] version` of the root `Cargo.toml`, run
-   `cargo check` so `Cargo.lock` follows, commit both, push `main`.
+   `cargo check` so `Cargo.lock` follows, add the version's section to `CHANGELOG.md`,
+   commit them, push `main`.
 2. Wait for CI and for the release dry run on that commit to be green (see below).
 3. Tag that commit of `main` and push the tag:
    ```sh

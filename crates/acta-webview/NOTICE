@@ -1,7 +1,8 @@
 acta-webview
 ============
 
-src/view.rs is adapted from the Windows path of gpui-webview 0.10.0 by
+src/view.rs, and the placement rule in src/geometry.rs (from its `set_geometry`),
+are adapted from the Windows path of gpui-webview 0.10.0 by
 Longbridge, published on crates.io from https://github.com/longbridge/gpui-kit:
 
   gpui-webview    0.10.0   Copyright 2024 - 2026 Longbridge   Apache-2.0
