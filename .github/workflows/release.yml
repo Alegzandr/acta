@@ -141,6 +141,9 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       CHANNEL: ${{ matrix.channel }}
       TARGET: ${{ matrix.target }}
+      # rustls's aws-lc-rs provider (ureq 3.6): build AWS-LC from the crate's own
+      # sources, never a system libcrypto aws-lc-sys would otherwise detect.
+      AWS_LC_SYS_USE_SYSTEM: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

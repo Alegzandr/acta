@@ -65,3 +65,6 @@ Decided by the user: a backup must be as simple as choosing a passphrase, and Ac
 
 ## Amendment (2026-12-01): versions of attachments are local history
 A save of an attachment in another app (ADR 0012, amendment 2026-11-25) keeps the content it replaces as a version. Versions are local history, like the knowledge base's revisions of an agent session: they are in the database, so in its snapshots, but never in an export (the `.acta.json` format is unchanged, and an import brings none). The daily maintenance keeps the last 10 versions of each file and every one of the last 30 days, and purges the rest with their blobs.
+
+## Amendment (2026-12-12): age 0.13
+The container is unchanged (age v1, scrypt recipient, STREAM payload); the crate moves from 0.11 to 0.13. 0.13 takes crypto-bigint 0.7.12, past the RUSTSEC-2026-0387 fix (0.7.6), and curve25519-dalek 5, which retires the RUSTSEC-2026-0620 ignore. It always compiles its post-quantum and tagged recipients, and with them the hpke / ml-kem / NIST-curve stack (p256, p384, p521, x-wing, sha3...), which backups never use; the `legacy` features stay off. A backup written by Acta 0.7.0 with age 0.11.5 is checked in (`crates/acta-core/tests/data`) and must keep opening: `tests/backup_fixture.rs`.

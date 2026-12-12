@@ -45,7 +45,7 @@ url = "2"
 # PowerShell, which two-face lacks, is embedded as a syntect dump
 # (assets/syntaxes/powershell, made by scripts/syntax-dump), so no YAML loader ships. two-face's dumps bring bincode 1.
 syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
-two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 serde_json = "1"
 # Exact pin: ADR 0004 (must match the vpk tool version).
 # public-utils only makes modules public: `bundle::Manifest` is in the signature of
@@ -56,7 +56,13 @@ velopack = { version = "=1.2.161", features = ["public-utils"] }
 # own ureq dependency, which also brings its default features; the `rustls` feature is
 # requested here because `Error::Rustls` exists only with it. If velopack moves to
 # another major, the match no longer type-checks against `velopack::NetworkError`.
-ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+# Since ureq 3.6 its `rustls` feature (and so velopack's default features) brings
+# rustls with the aws-lc-rs provider (hybrid post-quantum key exchange) instead of
+# ring. aws-lc-sys compiles AWS-LC with its cc builder (CMake only as a fallback);
+# on Windows x64 it links the prebuilt NASM objects shipped inside the crate
+# (rustls turns on aws-lc-rs's `prebuilt-nasm`), so no NASM is needed. CI sets
+# AWS_LC_SYS_USE_SYSTEM=0 so a build never links a system libcrypto instead.
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 # Dictation (ADR 0014): whisper.cpp compiled into this executable and run in
 # its `--voice-worker` mode only. Built with the bundled bindings and portable
 # CPU flags (.cargo/config.toml). Metal on Apple Silicon below.
