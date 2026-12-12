@@ -45,7 +45,7 @@ url = "2"
 # PowerShell, which two-face lacks, is embedded as a syntect dump
 # (assets/syntaxes/powershell, made by scripts/syntax-dump), so no YAML loader ships. two-face's dumps bring bincode 1.
 syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
-two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 serde_json = "1"
 # Exact pin: ADR 0004 (must match the vpk tool version).
 # public-utils only makes modules public: `bundle::Manifest` is in the signature of
