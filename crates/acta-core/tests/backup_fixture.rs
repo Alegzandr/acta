@@ -60,6 +60,33 @@ fn a_backup_from_acta_0_7_opens_and_imports() {
 }
 
 #[test]
+fn an_old_backup_asking_for_more_work_than_the_cap_is_refused() {
+    // The fixture with its scrypt work factor rewritten from 18 to 21, one
+    // above the cap (2^20): refused from the header, before scrypt runs.
+    let bytes = std::fs::read(fixture()).unwrap();
+    let stanza = b"\n-> scrypt ";
+    let start = bytes
+        .windows(stanza.len())
+        .position(|w| w == stanza)
+        .unwrap()
+        + 1;
+    let end = start + bytes[start..].iter().position(|&b| b == b'\n').unwrap();
+    assert!(bytes[start..end].ends_with(b" 18"));
+    let mut forged = bytes[..end - 2].to_vec();
+    forged.extend_from_slice(b"21");
+    forged.extend_from_slice(&bytes[end..]);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("hostile.acta-backup");
+    std::fs::write(&path, forged).unwrap();
+    let started = std::time::Instant::now();
+    match ExportFile::read_backup(&path, &Passphrase::new(PASSPHRASE.into())) {
+        Err(Error::Invalid(m)) => assert_eq!(m, "this is not an Acta backup"),
+        other => panic!("{other:?}"),
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[test]
 fn the_wrong_passphrase_is_refused_on_an_old_backup() {
     assert!(matches!(
         ExportFile::read_backup(&fixture(), &Passphrase::new("correct horse batterY".into())),

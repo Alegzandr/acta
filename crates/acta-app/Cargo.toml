@@ -58,7 +58,10 @@ velopack = { version = "=1.2.161", features = ["public-utils"] }
 # another major, the match no longer type-checks against `velopack::NetworkError`.
 # Since ureq 3.6 its `rustls` feature (and so velopack's default features) brings
 # rustls with the aws-lc-rs provider (hybrid post-quantum key exchange) instead of
-# ring: aws-lc-sys is compiled with cc and CMake, which every runner has.
+# ring. aws-lc-sys compiles AWS-LC with its cc builder (CMake only as a fallback);
+# on Windows x64 it links the prebuilt NASM objects shipped inside the crate
+# (rustls turns on aws-lc-rs's `prebuilt-nasm`), so no NASM is needed. CI sets
+# AWS_LC_SYS_USE_SYSTEM=0 so a build never links a system libcrypto instead.
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 # Dictation (ADR 0014): whisper.cpp compiled into this executable and run in
 # its `--voice-worker` mode only. Built with the bundled bindings and portable
