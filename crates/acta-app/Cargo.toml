@@ -56,7 +56,10 @@ velopack = { version = "=1.2.161", features = ["public-utils"] }
 # own ureq dependency, which also brings its default features; the `rustls` feature is
 # requested here because `Error::Rustls` exists only with it. If velopack moves to
 # another major, the match no longer type-checks against `velopack::NetworkError`.
-ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+# Since ureq 3.6 its `rustls` feature (and so velopack's default features) brings
+# rustls with the aws-lc-rs provider (hybrid post-quantum key exchange) instead of
+# ring: aws-lc-sys is compiled with cc and CMake, which every runner has.
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 # Dictation (ADR 0014): whisper.cpp compiled into this executable and run in
 # its `--voice-worker` mode only. Built with the bundled bindings and portable
 # CPU flags (.cargo/config.toml). Metal on Apple Silicon below.
