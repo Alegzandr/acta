@@ -103,7 +103,7 @@ winreg = "0.56"
 acta-webview = { path = "../acta-webview" }
 # The WebView2 controller events wry does not expose: accelerator keys routed to
 # Acta, focus, and failed navigations (chat_windows.rs). The version wry 0.53.3 uses.
-webview2-com = "=0.38.2"
+webview2-com = "=0.39.1"
 # The COM types (HSTRING, PWSTR, BOOL, Result, Interface) at that boundary: they must be
 # the windows-core webview2-com is built on (0.61 for 0.38), not the `windows` crate the
 # rest of the workspace uses, or the types do not match. Bumped with webview2-com.
