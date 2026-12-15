@@ -1828,7 +1828,7 @@ Drawn as 8.37 is: whole windows, the left sidebar shown (260), nothing docked, o
 |       (v) App shell  |  It never reads their values. Details                     |  Username  alexandre                 |
 |       (.) Sidebar t..|                                                           |  Sites     github.com                |
 |   v Terminal         |  Project Acta                                          3  |            *.github.com              |
-|       (.) Embed th.. |                                    Claude Code Last used  |  Level     Project Acta              |
+|       (.) Embed th.. |       Title                        Claude Code Last used  |  Level     Project Acta              |
 |   > Notes            |  -------------------------------------------------------  |  V-12 · Added 12 Dec 2026 · Last     |
 | > Atlas              | [[li] GitHub  alexandre · github..          On       2 h] |  used 2 h ago by Claude Code         |
 | > Field notes        |  [k]  GitHub token  api.github.com          On     today  |                                      |
@@ -1969,7 +1969,7 @@ One scrolling column with 32 of side padding, the table alone, no reader; `Enter
 +-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-Two columns (A 708, B 472; layout.md 4.2.2, row "Vault entry"): A holds Properties (fitted, no header row) and Secrets (flexible); B holds Claude Code access (fitted, at most 45%) and Activity (flexible, scrolling on its own). A is 660 inside its padding, so its secret rows take the wide form: label, value, then the countdown slot and the actions at the right. Revealed, the password row takes the revealed form: the first line keeps the label, "12 s", Hide, Copy and the field menu; the value goes under it across the row's width and the row grows downward. After Copy, the slot reads "Clears in 28 s" instead of the seconds. Locked, the Secrets header shows `[lo] Locked` and "Unlock..." in its slot at the right, each value reads `[lo] Locked` at the bullets' height, the actions' place stays empty, and nothing moves. Turning access Off is the person's act on the access region: it shrinks at once and Activity takes the height. Before stage 2 the page has only Properties (A, 472) and Secrets (B, 708). At 1920 the same two columns are 1020 and 640: an entry has too little for three.
+Two columns (A 708, B 472; layout.md 4.2.2, row "Vault entry"): A holds Properties (fitted, no header row) and Secrets (flexible); B holds Claude Code access (fitted, at most 45%) and Activity (flexible, scrolling on its own). A is 660 inside its padding, so its secret rows take the wide form: label, value, then the countdown slot and the actions at the right. Revealed, the password row takes the revealed form: the first line keeps the label, "12 s", Hide, Copy and the field menu; the value goes under it across the row's width and the row grows downward. After Copy, the slot reads "Clears in 28 s" instead of the seconds. Locked, the Secrets header shows `[lo] Locked`, "Unlock..." and, on Windows, "Unlock with recovery key..." in its slot at the right, each value reads `[lo] Locked` at the bullets' height, the actions' place stays empty, and nothing moves. Turning access Off is the person's act on the access region: it shrinks at once and Activity takes the height. Before stage 2 the page has only Properties (A, 472) and Secrets (B, 708). At 1920 the same two columns are 1020 and 640: an entry has too little for three.
 
 ### 8.52 Unlocking
 
@@ -2066,15 +2066,16 @@ This backup was made while its vault was unlocked, so its passphrase opens its e
 |  | 19  kettle    20  aflame    21  sputter    |  |
 |  | 22  icing     23  mammal    24  zesty      |  |
 |  +--------------------------------------------+  |
-|  Keep a copy away from this computer: on paper,  |
-|  on a USB drive or in another password manager.  |
+|  Keep it off this computer: anything running as  |
+|  you, Claude Code included, can read files here. |
 |  Saved as Acta vault recovery key.txt            |
 |                                                  |
-|  [Save as file...]   [Cancel]  [I have kept it]  |
+|  [Print...] [Save as file...]                    |
+|                     [Cancel]  [I have kept it]   |
 +--------------------------------------------------+
 ```
 
-The first dialog appears only on a computer without Windows Hello; it turns into step 1 by itself when Acta's window becomes active again and Windows says Windows Hello is set up. The words sit on `bg.sunken` (`radius.md`, padding 12), numbered in reading order, `type.code`; they cannot be selected or copied. "Save as file..." is focused when the step opens; "Saved as Acta vault recovery key.txt" appears once the file is written, and focus moves to "I have kept it", which shows Windows Hello's prompt and then creates the vault. This step is the only place Acta ever says the vault cannot be recovered on Windows.
+The first dialog appears only on a computer without Windows Hello; it turns into step 1 by itself when Acta's window becomes active again and Windows says Windows Hello is set up. The words sit on `bg.sunken` (`radius.md`, padding 12), numbered in reading order, `type.code`; they cannot be selected or copied, and a screen reader reads each number and word. "Print..." is focused when the step opens (the system print dialog; Acta spools nothing to a file); after printing or saving, focus moves to "I have kept it"; "Saved as Acta vault recovery key.txt" appears once the file is written, and focus moves to "I have kept it", which shows Windows Hello's prompt and then creates the vault. This step is the only place Acta ever says the vault cannot be recovered on Windows.
 
 **(M/L) macOS and Linux: the master password, two steps**
 
@@ -2160,25 +2161,25 @@ The bar is docked at the bottom of the page group showing the session's page (he
 +-------------------------------------------------+
 ```
 
-Before the vault exists the region is one row, "Vault", with "Create the vault...". On Windows, while Windows Hello is not set up for the vault, the Windows Hello row reads "Not set up: the vault asks for your recovery key." with a secondary "Set up Windows Hello". "Import from another password manager" is from stage 4.
+Before the vault exists the region is one row, "Vault", with "Create the vault...". On Windows, a vault made on macOS or Linux shows "No recovery key yet" with "Make a recovery key..." in the Recovery key row until it has one; while the vault is locked the row adds a ghost "Unlock with recovery key...". While Windows Hello is not set up for the vault, the Windows Hello row reads "Not set up: the vault asks for your recovery key." with a secondary "Set up Windows Hello". "Import from another password manager" is from stage 4.
 
 **Back up dialog**, under the scope control, for the vault's state when the dialog draws:
 
 ```
  Unlocked:             The vault is included, still sealed. This backup's passphrase opens it.
  Locked, (W):          The vault is included, still sealed: only your recovery key opens it.
-                       Unlock the vault to include it in a way your backup passphrase opens. Unlock...
+                       Unlock the vault so that this backup's passphrase opens it too. Unlock...
  Locked, (M/L):        The vault is included, still sealed: only your master password opens it.
-                       Unlock the vault to include it in a way your backup passphrase opens.
+                       Unlock the vault so that this backup's passphrase opens it too.
 ```
 
-"Unlock..." (Windows only) calls Windows Hello from the dialog, and the lines become the unlocked one; on macOS and Linux no dialog opens over this one.
+"Unlock..." (Windows only) calls Windows Hello from the dialog, and the lines become the unlocked one; a Windows Hello failure adds the line "Windows Hello did not unlock the vault." under them and opens nothing; on macOS and Linux no dialog opens over this one.
 
 **Import preview**, under the table, one line for the case that applies:
 
 ```
  No vault here, passphrase wrap, (W):    The vault comes with this backup, opened by its passphrase.
-                                         Windows Hello is set up for it next.
+                                         You set up Windows Hello for it next.
  No vault here, made while locked:       The vault comes with this backup, locked: its recovery key opens it.
  The same vault:                         Vault entries merge with yours and open as the rest of your vault does.
  Another vault, this one unlocked:       12 vault entries come from another vault. Acta re-seals them into
