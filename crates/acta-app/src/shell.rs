@@ -1818,7 +1818,7 @@ impl Shell {
                         let _ = shell.update_in(cx, |shell, _, cx| {
                             if let Some(bench) = shell.bench() {
                                 let (ws, project) = (bench.ws.clone(), bench.active_project);
-                                ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+                                ws.update(cx, |ws, cx| ws.undo_active(project, cx).detach());
                             }
                         });
                         // Then `Esc`, as the person would: the editor
@@ -5262,7 +5262,8 @@ impl Shell {
             return self.undo_layout(window, cx);
         }
         bench.toast = None;
-        bench.ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+        let task = bench.ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+        self.took_back(task, cx);
         cx.notify();
     }
 
@@ -5377,8 +5378,27 @@ impl Shell {
             return self.redo_layout(window, cx);
         }
         bench.toast = None;
-        bench.ws.update(cx, |ws, cx| ws.redo_active(project, cx));
+        let task = bench.ws.update(cx, |ws, cx| ws.redo_active(project, cx));
+        self.took_back(task, cx);
         cx.notify();
+    }
+
+    /// A step `Mod+Z` or `Mod+Shift+Z` took back in the focused group goes
+    /// to the page shown there: undoing a region's own rows is a layout
+    /// act of that page (layout.md 4.2.2), not of a page in another group.
+    fn took_back(&mut self, task: Task<Option<crate::workspace::Undo>>, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let PageView::Record(page) = &bench.page else {
+            task.detach();
+            return;
+        };
+        let page = page.downgrade();
+        cx.spawn(async move |_, cx| {
+            if let Some(step) = task.await {
+                let _ = page.update(cx, |page, cx| page.step_taken_back(&step, cx));
+            }
+        })
+        .detach();
     }
 
     // ---- tree ----

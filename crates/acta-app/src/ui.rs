@@ -626,16 +626,11 @@ pub fn prose_measure() -> f32 {
 /// open failure (layout.md 4.2.2, Exceptions): one statement, one action.
 pub const STATEMENT_COLUMN: f32 = 560.;
 
-/// The stacked page's column: at most the measure wide, 32 above the
-/// title (layout.md 4.2.2, Stacked layout).
+/// The stacked page's column: the full width between the page's side
+/// padding, 32 above the title (layout.md 4.2.2, Stacked layout). Only
+/// running prose wraps at the measure, inside it ([`prose`]).
 pub fn column() -> Div {
-    div()
-        .w_full()
-        .max_w(px(prose_measure()))
-        .pt(px(32.))
-        .pb(px(48.))
-        .flex()
-        .flex_col()
+    div().w_full().pt(px(32.)).pb(px(48.)).flex().flex_col()
 }
 
 thread_local! {
@@ -649,6 +644,14 @@ thread_local! {
     /// The space between the column and each edge of its page group, side
     /// padding included (unknown: plenty).
     static SIDE_SPACE: std::cell::Cell<f32> = const { std::cell::Cell::new(f32::MAX) };
+    /// The page group being drawn, set the same way (`None` outside one:
+    /// a view in a side area).
+    static PAGE_GROUP: std::cell::Cell<Option<PageGroup>> = const { std::cell::Cell::new(None) };
+}
+
+/// The page group of the page being drawn, read while it renders.
+pub fn page_group() -> Option<PageGroup> {
+    PAGE_GROUP.with(|g| g.get())
 }
 
 /// How far a decision entry's box hangs into the column's gutter on each
@@ -714,12 +717,15 @@ pub fn two_line_rows() -> bool {
 /// The stacked column of a page group `group_width` wide: the group less
 /// its side padding, at most the measure.
 pub fn page_column_width(group_width: f32, narrow: bool) -> f32 {
-    column_width_in(group_width, narrow, prose_measure())
+    let padding = if narrow { 16. } else { 32. };
+    (group_width - 2. * padding).max(0.)
 }
 
-fn column_width_in(group_width: f32, narrow: bool, max: f32) -> f32 {
-    let padding = if narrow { 16. } else { 32. };
-    (group_width - 2. * padding).min(max)
+/// Running prose (a description, a current state, a document, a timeline
+/// entry's text): at most the measure wide, in a column or a region of
+/// any width (layout.md 4.2.2).
+pub fn prose() -> Div {
+    div().w_full().max_w(px(prose_measure()))
 }
 
 /// The side padding of pages (docs/design/layout.md 4.2; 16 in a page
@@ -736,6 +742,17 @@ pub struct NarrowPage {
     narrow: bool,
     column: f32,
     side: f32,
+    group: Option<PageGroup>,
+}
+
+/// The page group a page is drawn in, as the shell lays it out in this
+/// frame: its size under its tab bar (effective px) and a count that moves
+/// when its active tab changes (both layout acts, layout.md 4.2.2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageGroup {
+    pub width: f32,
+    pub height: f32,
+    pub tab_act: u64,
 }
 
 impl NarrowPage {
@@ -745,7 +762,18 @@ impl NarrowPage {
             narrow,
             column: f32::MAX,
             side: f32::MAX,
+            group: None,
         }
+    }
+
+    /// The page group's size and tab count (see [`page_group`]).
+    pub fn group(mut self, width: f32, height: f32, tab_act: u64) -> Self {
+        self.group = Some(PageGroup {
+            width,
+            height,
+            tab_act,
+        });
+        self
     }
 
     /// The width of the content column inside (for the two-line rows).
@@ -783,7 +811,13 @@ impl gpui::Element for NarrowPage {
         let before = PAGE_PADDING.with(|p| p.replace(if self.narrow { 16. } else { 32. }));
         let column = COLUMN_WIDTH.with(|w| w.replace(self.column));
         let side = SIDE_SPACE.with(|s| s.replace(self.side));
+        let group = self
+            .group
+            .map(|g| PAGE_GROUP.with(|cell| cell.replace(Some(g))));
         let id = self.child.request_layout(window, cx);
+        if let Some(group) = group {
+            PAGE_GROUP.with(|cell| cell.set(group));
+        }
         PAGE_PADDING.with(|p| p.set(before));
         COLUMN_WIDTH.with(|w| w.set(column));
         SIDE_SPACE.with(|s| s.set(side));
@@ -1088,13 +1122,12 @@ mod tests {
     fn rows_take_two_lines_in_a_column_under_520() {
         // screens.md 8.4: at 880 with the terminal docked the column is
         // 468, so the rows fold; a wide page keeps one line.
-        assert!(two_line(column_width_in(532., false, 720.)));
-        assert!(!two_line(column_width_in(1100., false, 720.)));
-        // The measure caps the column: at Text size Small (560) a wide
-        // page keeps one line too.
-        assert!(!two_line(column_width_in(1100., false, 560.)));
+        assert!(two_line(page_column_width(532., false)));
+        assert!(!two_line(page_column_width(1100., false)));
+        // The column is the group less its padding (4.2.2, Stacked).
+        assert_eq!(page_column_width(1100., false), 1036.);
         // A narrow group pads 16 a side.
-        assert_eq!(column_width_in(440., true, 720.), 408.);
+        assert_eq!(page_column_width(440., true), 408.);
         assert!(!two_line(f32::MAX), "unknown width: one line");
     }
 }

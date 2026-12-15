@@ -1331,11 +1331,11 @@ impl InboxPage {
                         } else {
                             t.text_primary
                         })
-                        .child(markdown_view::short(
+                        .child(ui::prose().child(markdown_view::short(
                             ("note-body", index),
                             note.text.clone(),
                             t,
-                        ))
+                        )))
                         .into_any_element(),
                 );
                 if let Some(strip) = strip {

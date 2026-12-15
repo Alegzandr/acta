@@ -146,9 +146,12 @@ pub struct RecordPage {
     /// the region being drawn, which its blocks reveal themselves in.
     fit: std::rc::Rc<std::cell::RefCell<ui::fitted::FitState>>,
     region_scroll: std::cell::RefCell<Option<gpui::ScrollHandle>>,
-    /// The region whose rows the person changed with its own controls:
-    /// a layout act once the store's answer is drawn (4.2.2).
-    own_rows: Option<ui::fitted::RegionKey>,
+    /// The region whose rows the person changed with its own controls,
+    /// once the write succeeded, and the first load that brings it: a
+    /// layout act of its column when that load is drawn (4.2.2). Loads
+    /// are counted in `loads`.
+    own_rows: Option<(ui::fitted::RegionKey, u64)>,
+    loads: u64,
     reveal_editor: std::rc::Rc<std::cell::Cell<bool>>,
     /// Where the status and entry menus hang.
     status_anchor: AnchorBounds,
@@ -316,6 +319,7 @@ impl RecordPage {
             fit: Default::default(),
             region_scroll: Default::default(),
             own_rows: None,
+            loads: 0,
             reveal_editor: Default::default(),
             status_anchor: AnchorBounds::default(),
             entry_anchor: AnchorBounds::default(),
@@ -395,6 +399,8 @@ impl RecordPage {
         let task = self.ws.read(cx).db.run(cx, move |store| {
             record::load(store, owner, filter, today, chip)
         });
+        self.loads += 1;
+        let load = self.loads;
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let paths = loaded.as_ref().ok().map(|d| d.folders.paths());
@@ -412,7 +418,12 @@ impl RecordPage {
                         page.kb_flags.set_store(data.kb_flags.clone());
                         page.data = Some(data);
                         page.gone = false;
-                        if let Some(key) = page.own_rows.take() {
+                        // The load that follows the person's own write
+                        // brings its rows: their column is laid out again.
+                        if let Some((key, after)) = page.own_rows
+                            && load >= after
+                        {
+                            page.own_rows = None;
                             page.fit.borrow_mut().rows_changed(key);
                         }
                         page.read_kb_git(ids, cx);
@@ -1786,7 +1797,8 @@ impl RecordPage {
         if !matches!(self.owner, Owner::Project(_)) {
             return None;
         }
-        let (p, h) = self.fit.borrow().size()?;
+        let group = ui::page_group()?;
+        let (p, h) = (group.width, group.height);
         let grid = ui::page_grid::decide(
             ui::page_grid::GridPage::Project,
             p,
@@ -1825,7 +1837,6 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         use ui::fitted::{Column, Item, Region, Shape};
-        let size = self.fit.borrow().size()?;
         let three = widths.len() == 3;
         let a = widths[0];
         // In three columns B and C are one column of two rows: Questions
@@ -1893,7 +1904,7 @@ impl RecordPage {
         let mut first = vec![Item::Region(properties)];
         first.extend(overview.map(Item::Region));
         first.extend(description.map(Item::Region));
-        let mut columns = if three {
+        let columns = if three {
             vec![
                 Column {
                     width: a,
@@ -1925,13 +1936,6 @@ impl RecordPage {
                 },
             ]
         };
-        for column in &mut columns {
-            ui::fitted::move_flex(&mut column.items);
-        }
-        let act = ui::fitted::act_key(size, &columns, if self.gone { "gone" } else { "" });
-        if self.fit.borrow().stacked_at(&act) {
-            return None;
-        }
         // A record deleted while open says so in a bar at the bottom, not
         // in the head (4.2.2, Notices).
         let bar = self.render_gone(locale, t, cx).map(|notice| {
@@ -1953,17 +1957,16 @@ impl RecordPage {
                     .h(px(type_scale::TITLE.line))
                     .child(self.render_title(data, true, t, cx)),
             );
-        Some(
-            ui::fitted::page(
-                &self.fit,
-                cx.entity_id(),
-                act,
-                head.into_any_element(),
-                columns,
-                bar,
-                t,
-            )
-            .into_any_element(),
+        // The record shown is this page's own act input: another one is
+        // laid out afresh.
+        ui::fitted::page(
+            &self.fit,
+            cx.entity_id(),
+            &format!("{:?}", self.owner),
+            head.into_any_element(),
+            columns,
+            bar,
+            t,
         )
     }
 
@@ -1997,6 +2000,11 @@ impl RecordPage {
         )
     }
 
+    /// Whether the sections being drawn are a fitted page's region.
+    pub(super) fn in_region(&self) -> bool {
+        self.region_scroll.borrow().is_some()
+    }
+
     /// The scroll a block reveals itself in: its region's on a fitted
     /// page, else the page's.
     pub(super) fn reveal_scroll(&self) -> gpui::ScrollHandle {
@@ -2004,6 +2012,46 @@ impl RecordPage {
             .borrow()
             .clone()
             .unwrap_or_else(|| self.scroll.clone())
+    }
+
+    /// `task` writes rows of the region `key` with the region's own
+    /// controls (4.2.2, Changes to a region's own rows): once it succeeds,
+    /// the load started after it lays out the region's column again. A
+    /// failed write is no act.
+    pub(super) fn own_rows_after<R: 'static>(
+        &mut self,
+        key: ui::fitted::RegionKey,
+        task: gpui::Task<Result<R, crate::workspace::WriteError>>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |page, cx| {
+            let ok = task.await.is_ok();
+            let _ = page.update(cx, |page, cx| {
+                if ok {
+                    page.own_rows_written(key, cx);
+                } else {
+                    page.own_rows = None;
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The person's own write of rows of `key` is in the store: the next
+    /// load brings it, and is the act.
+    fn own_rows_written(&mut self, key: ui::fitted::RegionKey, cx: &mut Context<Self>) {
+        self.reload(cx);
+        self.own_rows = Some((key, self.loads));
+    }
+
+    /// `Mod+Z` or `Mod+Shift+Z` in this page's group took `step` back:
+    /// when it added or removed rows of one of its regions, that is the
+    /// same act as the write it undid.
+    pub fn step_taken_back(&mut self, step: &crate::workspace::Undo, cx: &mut Context<Self>) {
+        if questions::changes_rows(step) {
+            let key = self.questions_region();
+            self.own_rows_written(key, cx);
+        }
     }
 
     pub(super) fn block_el(
@@ -2015,14 +2063,20 @@ impl RecordPage {
         let handle = self.block_focus.get(&block).cloned();
         let reveal = std::rc::Rc::clone(&self.reveal_block);
         let scroll = self.reveal_scroll();
+        // A section's header row is pinned over its region's scroll on a
+        // fitted page: always in view, and outside what that scroll moves.
+        let pinned =
+            self.in_region() && matches!(block, record::Block::Fold(_) | record::Block::Questions);
         ui::focusable(el, t, false)
             .when_some(handle, |this, h| this.track_focus(&h))
             .relative()
             .child(ui::measure(move |bounds, window| {
                 if reveal.get() == Some(block) {
                     reveal.set(None);
-                    ui::scroll_into_view(&scroll, bounds, ui::Reveal::Whole);
-                    window.refresh();
+                    if !pinned {
+                        ui::scroll_into_view(&scroll, bounds, ui::Reveal::Whole);
+                        window.refresh();
+                    }
                 }
             }))
     }
@@ -2595,10 +2649,12 @@ impl RecordPage {
                 markdown_view::short("state-body", state, t).into_any_element()
             }
         };
+        // A box holding prose: as wide as its prose plus its padding.
         let el = div()
             .id("current-state")
             .flex()
             .flex_col()
+            .max_w(px(ui::prose_measure() + 2. * 16. + 2.))
             .gap(px(8.))
             .mt(px(24.))
             .p(px(16.))
@@ -2684,6 +2740,7 @@ impl RecordPage {
             .id("description")
             .flex()
             .flex_col()
+            .max_w(px(ui::prose_measure()))
             .gap(px(4.))
             .when(self.description_edit.is_none(), |this| {
                 this.cursor_text()
@@ -3377,11 +3434,11 @@ impl RecordPage {
                 div()
                     .flex()
                     .flex_col()
-                    .child(markdown_view::short(
+                    .child(ui::prose().child(markdown_view::short(
                         ("entry", index),
                         entry.text.clone(),
                         t,
-                    ))
+                    )))
                     .children(strip.map(|s| div().mt(px(8.)).child(s)))
                     .into_any_element()
             }
@@ -3901,6 +3958,8 @@ impl RecordPage {
         }
         let reveal = std::rc::Rc::clone(&self.reveal_table);
         let scroll = self.reveal_scroll();
+        // Pinned over the rows' scroll in a region: always in view.
+        let pinned = self.in_region();
         let height = std::rc::Rc::clone(&self.table_height);
         let body = body
             .relative()
@@ -3919,7 +3978,7 @@ impl RecordPage {
             .child(toolbar)
             .child(header)
             .child(ui::measure(move |bounds, window| {
-                if reveal.replace(false) {
+                if reveal.replace(false) && !pinned {
                     ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
                     window.refresh();
                 }
@@ -4996,10 +5055,8 @@ impl Render for RecordPage {
             }
         }
         // A project page is fitted when its group has room (layout.md
-        // 4.2.2); until a frame has measured the group, it draws nothing.
+        // 4.2.2).
         let grid = self.grid();
-        let unmeasured =
-            matches!(self.owner, Owner::Project(_)) && self.fit.borrow().size().is_none();
         let fitted = match (grid, self.data.clone()) {
             (Some(columns), Some(data)) => {
                 self.render_fitted(&data, columns, due_focused, window, locale, &t, cx)
@@ -5007,7 +5064,7 @@ impl Render for RecordPage {
             _ => None,
         };
         let mut column = ui::column();
-        if fitted.is_none() && !unmeasured {
+        if fitted.is_none() {
             column = column.children(self.render_gone(locale, &t, cx));
             if let Some(data) = self.data.clone() {
                 column = column
@@ -5047,7 +5104,7 @@ impl Render for RecordPage {
             }
         }
         let is_fitted = fitted.is_some();
-        let root = if is_fitted || unmeasured {
+        let root = if is_fitted {
             div().id("record-page").size_full().relative()
         } else {
             ui::page_scroll("record-page")
@@ -5114,9 +5171,8 @@ impl Render for RecordPage {
                 // Out of the flow: the columns' widths must never hold the
                 // page group wider than the window allows.
                 Some(fitted) => root.child(div().absolute().inset_0().child(fitted)),
-                None => root.when(!unmeasured, |root| root.child(column)),
+                None => root.child(column),
             })
-            .child(ui::fitted::size_probe(&self.fit, cx.entity_id()))
     }
 }
 

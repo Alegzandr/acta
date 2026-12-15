@@ -105,7 +105,11 @@ pub fn row(
                 .mt(px(4.))
                 .max_h(px(26. * 6.))
                 .overflow_hidden()
-                .child(markdown_view::short(("q-answer", i), a.clone(), t))
+                .child(crate::ui::prose().child(markdown_view::short(
+                    ("q-answer", i),
+                    a.clone(),
+                    t,
+                )))
         });
     let mut meta: Vec<AnyElement> = Vec::new();
     let dot = || div().flex_shrink_0().child(" \u{b7} ").into_any_element();

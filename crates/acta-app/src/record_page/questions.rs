@@ -402,12 +402,11 @@ impl RecordPage {
             }
         })
         .detach();
-        self.own_rows = Some(self.questions_region());
         self.close_composer(window, cx);
     }
 
     /// The region key of this page's questions (layout.md 4.7).
-    fn questions_region(&self) -> crate::ui::fitted::RegionKey {
+    pub(super) fn questions_region(&self) -> crate::ui::fitted::RegionKey {
         match self.owner {
             Owner::Project(_) => "project.questions",
             Owner::Epic(_) => "epic.questions",
@@ -486,11 +485,13 @@ impl RecordPage {
         }
         self.q.menu = None;
         let project = q.project;
-        self.ws.update(cx, |ws, cx| {
-            ws.undoable(cx, Some(project), None, move |store| {
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_undoable(cx, Some(project), None, move |store| {
                 mark_answered(store, id).map(|undo| (undo, ()))
-            });
+            })
         });
+        // The question leaves the open rows.
+        self.own_rows_after(self.questions_region(), task, cx);
         self.focus_after(id, window, cx);
         cx.emit(PageEvent::Answered(id, project));
         cx.notify();
@@ -560,8 +561,11 @@ impl RecordPage {
         let answer = edit.editor.read(cx).value().trim().to_owned();
         let id = edit.id;
         let project = self.q_project();
-        self.ws.update(cx, |ws, cx| {
-            ws.undoable(cx, project, None, move |store| {
+        // Answering an open question moves it out of the open rows;
+        // editing the answer of a closed one changes no row.
+        let was_open = self.question(id, cx).is_some_and(|q| q.is_open());
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_undoable(cx, project, None, move |store| {
                 let back = store.question(id)?;
                 let answer = (!answer.is_empty()).then_some(answer);
                 store.answer(id, answer.as_deref(), false, Author::Human)?;
@@ -570,8 +574,13 @@ impl RecordPage {
                     expect: Box::new(store.question(id)?),
                 };
                 Ok((step, ()))
-            });
+            })
         });
+        if was_open {
+            self.own_rows_after(self.questions_region(), task, cx);
+        } else {
+            task.detach();
+        }
         self.focus_after(id, window, cx);
         cx.notify();
     }
@@ -590,10 +599,10 @@ impl RecordPage {
         id: QuestionId,
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut acta_core::Store) -> acta_core::Result<()> + Send + 'static,
-    ) {
+    ) -> gpui::Task<Result<(), WriteError>> {
         let project = self.q_project();
         self.ws.update(cx, |ws, cx| {
-            ws.undoable(cx, project, None, move |store| {
+            ws.write_undoable(cx, project, None, move |store| {
                 let back = store.question(id)?;
                 f(store)?;
                 Ok((
@@ -603,14 +612,15 @@ impl RecordPage {
                     },
                     (),
                 ))
-            });
-        });
+            })
+        })
     }
 
     fn set_question_date(&mut self, id: QuestionId, date: Option<Date>, cx: &mut Context<Self>) {
         self.change_question(id, cx, move |store| {
             store.set_expected(id, date, Author::Human)
-        });
+        })
+        .detach();
     }
 
     fn reorder_question(
@@ -650,11 +660,11 @@ impl RecordPage {
 
     fn delete_question(&mut self, id: QuestionId, window: &mut Window, cx: &mut Context<Self>) {
         let project = self.q_project();
-        self.ws
-            .update(cx, |ws, cx| ws.delete(Record::Question(id), project, cx));
-        // A row gone by the region's own control: its column is laid
-        // out again when the store answers (layout.md 4.2.2).
-        self.own_rows = Some(self.questions_region());
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.delete_task(Record::Question(id), project, cx)
+        });
+        // A row gone by the region's own control (layout.md 4.2.2).
+        self.own_rows_after(self.questions_region(), task, cx);
         self.q.menu = None;
         window.focus(&self.focus, cx);
     }
@@ -770,7 +780,21 @@ impl RecordPage {
                 with_lifts(store, moved)
             })
         });
-        self.ws.update(cx, |ws, cx| ws.toast_lifts(task, cx));
+        // The question leaves this page's rows (or joins them).
+        let (ws, key) = (self.ws.clone(), self.questions_region());
+        cx.spawn(async move |page, cx| {
+            let result = task.await;
+            let ok = result.is_ok();
+            ws.update(cx, |ws, cx| ws.toast_lifts(gpui::Task::ready(result), cx));
+            let _ = page.update(cx, |page, cx| {
+                if ok {
+                    page.own_rows_written(key, cx);
+                } else {
+                    page.own_rows = None;
+                }
+            });
+        })
+        .detach();
     }
 
     fn choose_q_item(
@@ -791,11 +815,16 @@ impl RecordPage {
             }
             QItem::SetDate => self.open_question_date(id, window, cx),
             QItem::ClearDate => self.set_question_date(id, None, cx),
+            // Both move the question between the open and closed rows.
             QItem::Drop => {
-                self.change_question(id, cx, move |s| s.drop_question(id, Author::Human))
+                let task =
+                    self.change_question(id, cx, move |s| s.drop_question(id, Author::Human));
+                self.own_rows_after(self.questions_region(), task, cx);
             }
             QItem::Reopen => {
-                self.change_question(id, cx, move |s| s.reopen_question(id, Author::Human))
+                let task =
+                    self.change_question(id, cx, move |s| s.reopen_question(id, Author::Human));
+                self.own_rows_after(self.questions_region(), task, cx);
             }
             QItem::Move => self.pick_question_owner(id, cx),
             QItem::Delete => self.delete_question(id, window, cx),
@@ -1748,6 +1777,8 @@ impl RecordPage {
         let reveal = std::rc::Rc::clone(&self.q.reveal_section);
         let scroll = self.reveal_scroll();
         let section_bounds = std::rc::Rc::clone(&self.q.section_bounds);
+        // In a region the header row is pinned above the rows' scroll.
+        let above = if self.in_region() { 0. } else { 28. };
         let pointer = self.q_pointer_listener(cx);
         // The rows under the header: what drags land in, and what a reveal
         // brings into view with the header row above it.
@@ -1761,7 +1792,7 @@ impl RecordPage {
                 section_bounds.set(Some(bounds));
                 if reveal.replace(false) {
                     let mut with_header = bounds;
-                    with_header.origin.y -= px(28.);
+                    with_header.origin.y -= px(above);
                     ui::scroll_into_view(&scroll, with_header, ui::Reveal::Top);
                     window.refresh();
                 }
@@ -2406,11 +2437,64 @@ pub(crate) fn mark_answered(
     })
 }
 
+/// Whether undoing or redoing `step` adds or removes question rows: a
+/// question deleted or restored, moved to another owner, or moved between
+/// open and closed. A text, a date or an answer edited changes no row.
+pub(crate) fn changes_rows(step: &Undo) -> bool {
+    match step {
+        Undo::Restore(Record::Question(_)) | Undo::Delete(Record::Question(_)) => true,
+        Undo::Question { back, expect } => {
+            back.status != expect.status || back.owner != expect.owner
+        }
+        Undo::Many(steps) => steps.iter().any(changes_rows),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use acta_core::model::Status;
     use acta_core::store::NewTopic;
+
+    #[test]
+    fn only_steps_that_add_or_remove_question_rows_are_row_acts() {
+        let mut temp = crate::db::test_support::temp_store();
+        let s = &mut temp.store;
+        let p = s.create_project("Acta", "", Author::Human).unwrap();
+        let q = s
+            .ask(
+                acta_core::store::NewQuestion {
+                    owner: Owner::Project(p),
+                    text: "Does Alexandre sign the export?".into(),
+                    asked_to: None,
+                    expected_on: None,
+                },
+                Author::Human,
+            )
+            .unwrap();
+        let open = s.question(q).unwrap();
+        let step = |back: &Question, expect: &Question| Undo::Question {
+            back: Box::new(back.clone()),
+            expect: Box::new(expect.clone()),
+        };
+        // Its text edited: the same row.
+        s.edit_question(q, Some("Does Alexandre sign it?"), None, Author::Human)
+            .unwrap();
+        let edited = s.question(q).unwrap();
+        assert!(!changes_rows(&step(&open, &edited)));
+        // Answered (or reopened): out of (or back into) the open rows.
+        let answered = mark_answered(s, q).unwrap();
+        assert!(changes_rows(&answered));
+        assert!(changes_rows(&Undo::Many(vec![
+            Undo::Restore(Record::Project(p)),
+            answered,
+        ])));
+        // Deleted and restored.
+        assert!(changes_rows(&Undo::Restore(Record::Question(q))));
+        assert!(changes_rows(&Undo::Delete(Record::Question(q))));
+        assert!(!changes_rows(&Undo::Restore(Record::Project(p))));
+    }
 
     #[test]
     fn mark_answered_is_one_undo_step_and_the_note_is_its_own() {

@@ -2579,7 +2579,7 @@ impl DocPage {
                             }
                         })
                     }))
-                    .child(markdown_view::document(("doc-body", i), text, t))
+                    .child(ui::prose().child(markdown_view::document(("doc-body", i), text, t)))
             }))
             .into_any_element()
     }
@@ -2689,7 +2689,11 @@ impl Render for DocPage {
                         .child(
                             // The page is the editor: the text sits where the
                             // reading view puts it.
-                            type_scale::DOCUMENT.el().mt(px(16.)).child(body.clone()),
+                            type_scale::DOCUMENT
+                                .el()
+                                .mt(px(16.))
+                                .max_w(px(ui::prose_measure()))
+                                .child(body.clone()),
                         );
             }
         } else if let Some(entry) = &entry {
