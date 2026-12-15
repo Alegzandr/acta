@@ -1601,7 +1601,6 @@ From the clarity review of 2026-11-22 ([reviews/2026-11-22-clarity.md](reviews/2
 | `statusbar.no_folder` | Claude Code: no folder | Claude Code : aucun dossier |
 | `update.ready` | Restart to update | Redémarrer pour mettre à jour |
 | `settings.text_size.hint` | Timelines, notes and documents. | Journaux, notes et documents. |
-| `settings.reading_width.hint` | Maximum page width. | Largeur maximale des pages. |
 | `settings.language.hint` | What you and Claude Code write is never translated. | Ce que vous et Claude Code écrivez n'est jamais traduit. |
 | `settings.layout.desc` | Puts every view back in its default place. | Remet chaque vue à sa place par défaut. |
 | `settings.setup.hint` | Installs Acta's plugin, permissions and status line in Claude Code. | Installe le plugin, les autorisations et la ligne d'état d'Acta dans Claude Code. |
@@ -2078,3 +2077,17 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_request_deny` | Deny vault request | Refuser la demande au coffre |
 
 `vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. Rows for Windows only (W): `vault.unlock.hello*`, `settings.vault.hello*`, `vault.badge`.
+
+### 10.4.25 Keys of the page grid
+
+From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new key into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
+
+| Key | English | French |
+|---|---|---|
+| `doc.contents` | Contents | Sommaire |
+
+`doc.contents` heads the Contents list of a document page in the three-track tier and its place in the rail in the two-track tier (layout.md 4.2.2).
+
+**Removed** with the Reading width setting: `settings.reading_width`, `settings.reading_width.narrow`, `settings.reading_width.default`, `settings.reading_width.wide` and `cmd.reading_width` (rows of 10.4), and `settings.reading_width.hint` (10.4.10, never built; its row is gone from there).
+
+**Reused**, not duplicated: the topic table's Current state column is headed by `section.state`; the inbox's Filed rail section by `inbox.filter.filed`, with its count as a number after the label, as every section header shows one. The questions, trash and contacts columns have no headers: their contents name themselves, as the commit list's do (components-repo.md 5.R).
