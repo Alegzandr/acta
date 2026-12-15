@@ -20,7 +20,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] No box inside a box; no divider where spacing already separates.
 - [ ] Works at 880 x 560 with the terminal open, and at 200% scale; no horizontal scroll outside code blocks.
 - [ ] Titlebar follows 4.3 on the platform under review; window controls are where the platform puts them.
-- [ ] Workbench: a page's location (project, epic) appears only in the titlebar breadcrumb; no tab bar with a single tab in a single group; every side area and the bottom panel has its 28 header per group, with view tabs when it holds two views or more; the status bar holds only project, Claude Code status, update and version.
+- [ ] Workbench: a page's location (project, epic) appears only in the titlebar breadcrumb; no tab bar with a single tab in a single group; every side area and the bottom panel has its 28 header per group, with view tabs when it holds two views or more; the status bar holds only project, Claude Code status, the vault status (once the vault exists), plan usage, zoom, update and version.
 - [ ] Layout (4.8): every area respects its size range and every view its minimum, in every area it can be moved to; the page area keeps 420 (400 per group); narrow windows give way in the order of 4.8.10 and nothing of it is saved; a page that is not Inbox or Knowledge never leaves the page area.
 
 - [ ] Hover and focus never move anything: every revealed control (chips, `ellipsis`, `plus`, `x`, chevrons) sits in space reserved or empty at rest; move the pointer slowly over the properties block, the folders row, every row and header, and nothing below shifts.
@@ -136,6 +136,15 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Working folders: the row shows the active folder by name and icon, its git branch and changes when known, and, when it is inherited, where it comes from; the switcher changes the active folder from the row and from the terminal header in one step, and a running session is never restarted by it (the header offers "Restart in ..."); the list shows own and inherited folders in separate groups, inherited ones edited only at their level; the active folder is marked by shape and the word "Active", not colour alone; another checkout of the same repository is labelled as not passed; paths are `type.code`, middle-truncated, with native separators; a folder that was not found is marked by icon and words (not colour alone), offers Locate, and blocks nothing; removing a folder never touches the disk beyond the settings Acta wrote, and is undoable; the terminal never starts anywhere but the active folder.
 - [ ] Commit modes: offered only for a folder in a git repository; Manual is the default; each mode is described in words under the control; "Commit in my name" and "Also on main" appear only with an automatic mode; the form names the git identity commits will use and says where Acta writes its rules, or why it does not; nothing in the UI sets git identity or pushes by itself.
 - [ ] A write from another process during reading, scrolling and editing moves neither focus nor viewport, and never overwrites a field in edit.
+
+**Vault** (components-vault.md 5; run locked and unlocked, with no vault, an empty vault, a project with entries at the project and an epic, an entry from another vault's backup, and a request waiting from a session on a page in a background tab)
+- [ ] No surface ever draws a sealed value except a Reveal the person asked for (15 s, one at a time, masked on Hide, page change, window deactivation and lock); the mask is always 12 bullets whatever the length.
+- [ ] Copy shows "Clears in N s" and the clipboard is emptied at 30 s only if it still holds the value; locking and quitting clear it too; the copy is excluded from clipboard history.
+- [ ] A sealed editor keeps no draft anywhere (navigate away, lock, quit: the text is gone), and its undo restores ciphertext, never text.
+- [ ] Locked: lists, search, titles, usernames, sites and access settings work; every action that needs a value opens the unlock dialog and completes after it.
+- [ ] The approval bar never takes focus and never moves the page: it shrinks the viewport from the bottom; the status item, the tab glyph, the session's presence and the badge are the only other signals; "Allow for this session" is absent for Each time and for Run a command; the command of a run request is shown whole.
+- [ ] The never-list holds: no shield, padlock illustration or key art, no red or green fill on the bar, no countdown ring, no Hello or brand logo, no modal for a reversible vault action (move, delete, access changes are undo steps).
+- [ ] Controls of a stage not built are absent, not disabled (stage list of components-vault.md 5).
 
 **Copy**
 - [ ] Sentence case, the vocabulary of section 7, no exclamation marks, no emoji, "Claude Code" by name.
