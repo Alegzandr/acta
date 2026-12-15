@@ -1776,7 +1776,7 @@ New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.
 
 New with the vault (2026-12-15; components-vault.md 5, wireframes 8.50 to 8.55), reworked the same day for the fitted page grid and for ADR 0018's amendment (Windows Hello and a recovery key on Windows, the master password on macOS and Linux, backups that open with their passphrase). Pending implementation: each key moves into 10.4 and `catalogue.rs` with the stage that draws it (ADR 0018, 12): the `vault.*` family after the `contact.*` and `contacts.*` families, `settings.vault*` after the Claude Code settings, `export.vault_included` and `import.*vault*` beside the backup keys, `count.vault_entries` after `count.contacts`, `trash.kind_vault` after `trash.kind_transcript`, and the `cmd.vault_*` commands after `cmd.contact*`. Numbered 10.4.24 after 10.4.23; 10.4.18 and 10.4.19 stay free for the branches that reserved them.
 
-In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine, *clé de récupération* feminine (« Je l'ai conservée », « Créée le »), the backup's passphrase always « phrase secrète »; Windows Hello is never translated, and « code PIN » is what Windows says in French; a username is always « nom d'utilisateur », a login (the kind) « compte », the kind itself « catégorie » (components-vault.md 5, Naming); strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
+In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine, *clé de récupération* feminine (« Je l'ai conservée », « Créée le »), the backup's passphrase always « phrase secrète »; Windows Hello is never translated, and « code PIN » is what Windows says in French; a username is always « nom d'utilisateur », a login (the kind) « compte », an API key « clé d'API » (feminine), a server « serveur », the kind itself « catégorie »; « empreinte » alone is Windows Hello's fingerprint, so a certificate's is always « empreinte SHA-256 », and an SSH key's passphrase is « phrase secrète de la clé », never the backup's bare « phrase secrète » (components-vault.md 5, Naming); strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
 
 | Key | English | French |
 |---|---|---|
@@ -1786,7 +1786,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.count` | {n} entry · {n} entries | {n} entrée · {n} entrées |
 | `vault.scope_locked` | Locked | Verrouillé |
 | `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les entrées que vous partagez avec lui. Il n'en lit jamais les valeurs. |
-| `vault.help_stage1` | Passwords and tokens, sealed until you unlock the vault. | Mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
+| `vault.help_stage1` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez le coffre. |
+| `vault.help_project` | Claude Code, working on this project, can use the entries you share with it. It never reads their values. | Claude Code, quand il travaille sur ce projet, peut utiliser les entrées que vous partagez avec lui. Il n'en lit jamais les valeurs. |
 | `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que le coffre est déverrouillé, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez le coffre quand vous vous absentez. |
 | `vault.help_details_stage1` | While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Tant que le coffre est déverrouillé, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez le coffre quand vous vous absentez. |
 | `vault.search` | Search the vault | Rechercher dans le coffre |
@@ -1797,7 +1798,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.open` | Open | Ouvrir |
 | `vault.col.title` | Title | Titre |
 | `vault.col.username` | Username | Nom d'utilisateur |
-| `vault.col.sites` | Sites | Sites |
+| `vault.col.hosts` | Hosts | Hôtes |
 | `vault.col.access` | Claude Code | Claude Code |
 | `vault.col.used` | Last used | Dernière utilisation |
 | `vault.access.off` | Off | Désactivé |
@@ -1806,7 +1807,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.access.foreign` | From a backup | D'une sauvegarde |
 | `vault.sites_more` | +{n} | +{n} |
 | `vault.copy_main.login` | Copy password | Copier le mot de passe |
-| `vault.copy_main.token` | Copy token | Copier le jeton |
+| `vault.copy_main.secret` | Copy secret | Copier le secret |
 | `vault.copy_main.note` | Copy note | Copier la note |
 | `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
@@ -1814,24 +1815,64 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.delete` | Delete entry | Supprimer l'entrée |
 | `vault.deleted` | Vault entry deleted. | Entrée du coffre supprimée. |
 | `vault.none.title` | No vault yet | Pas encore de coffre |
-| `vault.none.body` | Keep passwords and tokens here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.none.body_stage1` | Keep passwords and tokens here, sealed until you unlock the vault. | Gardez ici vos mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
+| `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez le coffre. Claude Code peut utiliser ceux que vous partagez sans les lire. |
+| `vault.none.body_stage1` | Keep passwords, keys and certificates here, sealed until you unlock the vault. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez le coffre. |
 | `vault.create_ellipsis` | Create the vault... | Créer le coffre... |
 | `vault.empty.title` | The vault is empty | Le coffre est vide |
-| `vault.empty.body` | Add a login, an API token or a secret note. | Ajoutez un compte, un jeton d'API ou une note secrète. |
+| `vault.empty.body` | Add logins, API keys, servers, databases, .env variables, certificates and notes. | Ajoutez des comptes, des clés d'API, des serveurs, des bases de données, des variables .env, des certificats et des notes. |
+| `vault.empty.body_project` | Keep this project's logins, keys, servers and certificates here. Claude Code, working on it, sees only these and those of All projects. | Gardez ici les comptes, clés, serveurs et certificats de ce projet. Claude Code, quand il y travaille, ne voit que ceux-ci et ceux de Tous les projets. |
 | `vault.no_match` | No entry matches “{query}”. | Aucune entrée ne correspond à « {query} ». |
 | `vault.kind.login` | Login | Compte |
-| `vault.kind.token` | API token | Jeton d'API |
+| `vault.kind.api_key` | API key | Clé d'API |
+| `vault.kind.server` | Server | Serveur |
+| `vault.kind.database` | Database | Base de données |
+| `vault.kind.env` | Environment variables | Variables d'environnement |
+| `vault.kind.file` | Certificate or file | Certificat ou fichier |
 | `vault.kind.note` | Secret note | Note secrète |
 | `vault.title_placeholder` | Title, such as GitHub | Titre, par exemple GitHub |
+| `vault.title_placeholder.api_key` | Title, such as Stripe live key | Titre, par exemple Clé Stripe de production |
+| `vault.title_placeholder.server` | Title, such as Client web server | Titre, par exemple Serveur web du client |
+| `vault.title_placeholder.database` | Title, such as Orders database | Titre, par exemple Base des commandes |
+| `vault.title_placeholder.env` | Title, such as Shop .env | Titre, par exemple .env de la boutique |
+| `vault.title_placeholder.file` | Title, such as Client VPN | Titre, par exemple VPN du client |
+| `vault.title_placeholder.note` | Title, such as Office Wi-Fi | Titre, par exemple Wi-Fi du bureau |
 | `vault.title_required` | An entry needs a title. | Une entrée doit avoir un titre. |
 | `vault.prop.kind` | Kind | Catégorie |
 | `vault.prop.username` | Username | Nom d'utilisateur |
 | `vault.prop.sites` | Sites | Sites |
+| `vault.prop.hosts` | Hosts | Hôtes |
+| `vault.prop.key_id` | Key or client id | ID de clé ou de client |
+| `vault.prop.tenant` | Tenant or region | Locataire ou région |
+| `vault.prop.protocol` | Protocol | Protocole |
+| `vault.prop.host` | Host | Hôte |
+| `vault.prop.port` | Port | Port |
+| `vault.prop.engine` | Engine | Moteur |
+| `vault.prop.database` | Database | Base de données |
+| `vault.prop.public_key` | SSH public key | Clé publique SSH |
+| `vault.prop.file_type` | Type | Format |
+| `vault.prop.subject` | Subject | Sujet |
+| `vault.prop.issuer` | Issuer | Émetteur |
+| `vault.prop.serial` | Serial | Numéro de série |
+| `vault.prop.fingerprint` | Fingerprint | Empreinte SHA-256 |
+| `vault.prop.valid_from` | Valid from | Valide à partir du |
+| `vault.prop.valid_until` | Valid until | Valide jusqu'au |
+| `vault.protocol.other` | Other | Autre |
+| `vault.host_placeholder` | db.example.com | db.example.com |
+| `vault.host_invalid` | Type a host name or an IP address, such as db.example.com. | Saisissez un nom d'hôte ou une adresse IP, comme db.example.com. |
+| `vault.port_invalid` | A port is a number from 1 to 65535. | Un port est un nombre de 1 à 65535. |
+| `vault.cert.in_days` | in {n} day · in {n} days | dans {n} jour · dans {n} jours |
+| `vault.cert.today` | today | aujourd'hui |
+| `vault.cert.expired_ago` | expired {n} day ago · expired {n} days ago | expiré depuis {n} jour · expiré depuis {n} jours |
+| `vault.cert.expires_short` | Expires {date} | Expire le {date} |
+| `vault.cert.expired` | Expired | Expiré |
 | `vault.prop.level` | Level | Niveau |
 | `vault.add.username` | Username | Nom d'utilisateur |
 | `vault.add.sites` | Sites | Sites |
 | `vault.add.field` | Field | Champ |
+| `vault.add.hosts` | Hosts | Hôtes |
+| `vault.add.key_id` | Key or client id | ID de clé ou de client |
+| `vault.add.tenant` | Tenant or region | Locataire ou région |
+| `vault.add.public_key` | SSH public key | Clé publique SSH |
 | `vault.add_site` | Add site | Ajouter un site |
 | `vault.remove_site` | Remove site | Retirer le site |
 | `vault.site_placeholder` | github.com or https://github.com | github.com ou https://github.com |
@@ -1846,7 +1887,10 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.section.secrets` | Secrets | Secrets |
 | `vault.field.password` | Password | Mot de passe |
 | `vault.field.totp` | One-time code | Code à usage unique |
-| `vault.field.token` | Token | Jeton |
+| `vault.field.secret` | Secret | Secret |
+| `vault.field.private_key` | Private key | Clé privée |
+| `vault.field.passphrase` | Passphrase | Phrase secrète de la clé |
+| `vault.field.file` | File | Fichier |
 | `vault.field.note` | Note | Note |
 | `vault.not_set` | Not set | Non défini |
 | `vault.set_ellipsis` | Set... | Définir... |
@@ -1868,6 +1912,54 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.make_secret` | Make secret | Rendre secret |
 | `vault.delete_field` | Delete field | Supprimer le champ |
 | `vault.add_secret_field` | Add a secret field | Ajouter un champ secret |
+| `vault.add_custom_field` | Custom field... | Champ personnalisé... |
+| `vault.field_ref_tip` | Name for Claude Code: {ref} | Nom pour Claude Code : {ref} |
+| `vault.field_name_taken` | This entry already has a field named {ref}. | Cette entrée a déjà un champ nommé {ref}. |
+| `vault.field_name_builtin` | {ref} is a name Acta keeps for its own fields. Choose another. | {ref} est un nom qu'Acta réserve à ses propres champs. Choisissez-en un autre. |
+| `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
+| `vault.section.variables` | Variables | Variables |
+| `vault.env.empty` | Paste the text of a .env file, or import the file. | Collez le texte d'un fichier .env, ou importez le fichier. |
+| `vault.env.paste` | Paste .env | Coller un .env |
+| `vault.env.import` | Import .env file... | Importer un fichier .env... |
+| `vault.env.add` | Add variable | Ajouter une variable |
+| `vault.env.limit` | 200 variables at most. | 200 variables au maximum. |
+| `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
+| `vault.env.preview_title` | {n} variable read · {n} variables read | {n} variable lue · {n} variables lues |
+| `vault.env.replaces` | replaces the current value | remplace la valeur actuelle |
+| `vault.env.length` | {n} character · {n} characters | {n} caractère · {n} caractères |
+| `vault.env.empty_value` | empty | vide |
+| `vault.env.skipped` | {n} line is not a variable and is skipped: line {lines}. · {n} lines are not variables and are skipped: lines {lines}. | {n} ligne n'est pas une variable et est ignorée : ligne {lines}. · {n} lignes ne sont pas des variables et sont ignorées : lignes {lines}. |
+| `vault.env.confirm` | Add variables | Ajouter les variables |
+| `vault.env.none` | No variables found: lines look like NAME=value. | Aucune variable trouvée : les lignes ont la forme NOM=valeur. |
+| `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
+| `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
+| `vault.rename_variable` | Rename variable... | Renommer la variable... |
+| `vault.delete_variable` | Delete variable | Supprimer la variable |
+| `vault.file.none` | No file | Aucun fichier |
+| `vault.file.choose` | Choose file... | Choisir un fichier... |
+| `vault.file.summary` | {name} · {size} | {name} · {size} |
+| `vault.file.replace` | Replace file... | Remplacer le fichier... |
+| `vault.file.save_as` | Save as... | Enregistrer sous... |
+| `vault.file.saved_key` | Saved as {file}. Keep it off this computer: anything running as you, Claude Code included, can read files here. | Enregistré sous {file}. Gardez-le hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers ici. |
+| `vault.file.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
+| `vault.key.paste` | Paste key | Coller la clé |
+| `vault.key.paste_none` | The clipboard holds no private key. | Le presse-papiers ne contient aucune clé privée. |
+| `vault.file.too_large` | This file is larger than 256 KB, the most the vault keeps. | Ce fichier dépasse 256 Ko, le maximum que garde le coffre. |
+| `vault.file.type.pem_pair` | Certificate and private key (PEM) | Certificat et clé privée (PEM) |
+| `vault.file.type.pem_cert` | Certificate (PEM) | Certificat (PEM) |
+| `vault.file.type.der` | Certificate (DER) | Certificat (DER) |
+| `vault.file.type.pem_key` | Private key (PEM) | Clé privée (PEM) |
+| `vault.file.type.p12` | PKCS#12 bundle | Conteneur PKCS#12 |
+| `vault.file.type.ovpn` | OpenVPN profile | Profil OpenVPN |
+| `vault.file.type.wireguard` | WireGuard configuration | Configuration WireGuard |
+| `vault.file.type.kubeconfig` | Kubernetes config | Configuration Kubernetes |
+| `vault.file.type.other` | File | Fichier |
+| `vault.file.password_title` | Password of {file} | Mot de passe de {file} |
+| `vault.file.password_body` | Acta needs it to read the certificate. It is kept sealed with the file. | Acta en a besoin pour lire le certificat. Il est gardé scellé avec le fichier. |
+| `vault.file.open` | Open | Ouvrir |
+| `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
+| `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
+| `vault.file.keep` | Keep it | Le garder |
 | `vault.show_typing` | Show while typing | Afficher pendant la saisie |
 | `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
 | `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
@@ -1903,6 +1995,13 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.use.signin` | Sign in on its sites in Acta's browser | Se connecter à ses sites dans le navigateur d'Acta |
 | `vault.use.signin_needs` | Add a site and a password first. | Ajoutez d'abord un site et un mot de passe. |
 | `vault.use.http` | Send HTTPS requests to its hosts | Envoyer des requêtes HTTPS à ses hôtes |
+| `vault.use.http_cert` | Send HTTPS requests to its hosts with this certificate | Envoyer des requêtes HTTPS à ses hôtes avec ce certificat |
+| `vault.use.http_needs` | Add a host and a secret first. | Ajoutez d'abord un hôte et un secret. |
+| `vault.use.http_cert_needs` | Add a host first. The file must hold the private key. | Ajoutez d'abord un hôte. Le fichier doit contenir la clé privée. |
+| `vault.kind_hint.server` | Acta does not open SSH or remote desktop sessions for Claude Code yet: a command receives the values. Acta asks you every time, showing the exact command. | Acta n'ouvre pas encore de session SSH ou de bureau à distance pour Claude Code : une commande reçoit les valeurs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.database` | The command receives DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD, which Acta builds from these fields. Acta asks you every time, showing the exact command. | La commande reçoit DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER et DB_PASSWORD, construites par Acta à partir de ces champs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.env` | The command receives every variable of this entry. Acta asks you every time, showing the exact command. | La commande reçoit toutes les variables de cette entrée. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.note` | Claude Code cannot use a secret note: it is for you to read. | Claude Code ne peut pas utiliser une note secrète : elle n'est lisible que par vous. |
 | `vault.use.run` | Run a command with it | L'utiliser dans une commande |
 | `vault.use.run_hint` | The command receives the value. Acta asks you every time, showing the exact command. | La commande reçoit la valeur. Acta vous le demande à chaque fois, en montrant la commande exacte. |
 | `vault.use.short.signin` | sign in | connexion |
@@ -1953,7 +2052,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.recovery.saved` | Saved as {file} | Enregistrée sous {file} |
 | `vault.recovery.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
 | `vault.recovery.kept` | I have kept it | Je l'ai conservée |
-| `vault.create.body` | Choose a master password. It seals every password and token you keep here. | Choisissez un mot de passe principal. Il scelle chaque mot de passe et chaque jeton gardés ici. |
+| `vault.create.body` | Choose a master password. It seals every secret you keep here. | Choisissez un mot de passe principal. Il scelle chaque secret gardé ici. |
 | `vault.master` | Master password | Mot de passe principal |
 | `vault.master_repeat` | Repeat the master password | Répétez le mot de passe principal |
 | `vault.master.short` | At least {n} characters | Au moins {n} caractères |
@@ -2019,8 +2118,13 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.req.http_in_query` | in the address | dans l'adresse |
 | `vault.req.http_in_body` | in the body | dans le corps |
 | `vault.req.run` | {session} on {record} wants to run this command with {title} ({id}): | {session} sur {record} veut exécuter cette commande avec {title} ({id}) : |
-| `vault.req.run_detail` | In {folder} · the value as {names} | Dans {folder} · la valeur comme {names} |
-| `vault.req.run_warning` | This command receives the value. | Cette commande reçoit la valeur. |
+| `vault.req.run_detail` | In {folder} · {mapping} | Dans {folder} · {mapping} |
+| `vault.req.map` | {variable} ← {field} | {variable} ← {field} |
+| `vault.req.base64` | {field} (base64) | {field} (base64) |
+| `vault.req.run_detail_db` | In {folder} · DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, built by Acta from the entry | Dans {folder} · DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, construites par Acta à partir de l'entrée |
+| `vault.req.run_detail_env` | In {folder} · its {variables}: {names} | Dans {folder} · ses {variables} : {names} |
+| `vault.req.http_client_cert` | with the certificate as client identity | avec le certificat comme identité client |
+| `vault.req.run_warning` | This command receives this value. · This command receives these values. | Cette commande reçoit cette valeur. · Cette commande reçoit ces valeurs. |
 | `vault.req.left` | {m_ss} | {m_ss} |
 | `vault.req.left_tip` | Claude Code waits up to 2 minutes, then is told no. | Claude Code attend jusqu'à 2 minutes, puis reçoit un refus. |
 | `vault.req.more` | {n} more waiting · {n} more waiting | {n} autre en attente · {n} autres en attente |
@@ -2079,7 +2183,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.copy_failed` | Could not copy: another program is holding the clipboard. Try again. | Copie impossible : un autre programme occupe le presse-papiers. Réessayez. |
 | `vault.clear_failed` | Could not clear the clipboard. Copy something else to replace the password. | Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe. |
 | `settings.vault` | Vault | Coffre |
-| `settings.vault.none_hint` | Passwords and tokens, sealed until you unlock the vault. | Mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
+| `settings.vault.none_hint` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez le coffre. |
 | `settings.vault.lock_after` | Lock after | Verrouiller après |
 | `settings.vault.lock.5m` | 5 minutes | 5 minutes |
 | `settings.vault.lock.15m` | 15 minutes | 15 minutes |
@@ -2129,10 +2233,18 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_settings` | Vault settings | Paramètres du coffre |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
 | `cmd.vault_reveal` | Reveal password | Afficher le mot de passe |
+| `cmd.vault_reveal.secret` | Reveal secret | Afficher le secret |
+| `cmd.vault_reveal.note` | Reveal note | Afficher la note |
 | `cmd.vault_generate` | Generate password... | Générer un mot de passe... |
 | `cmd.vault_rename` | Rename vault entry | Renommer l'entrée du coffre |
 | `cmd.vault_move` | Move vault entry to... | Déplacer l'entrée du coffre vers... |
 | `cmd.vault_delete` | Delete vault entry | Supprimer l'entrée du coffre |
+| `cmd.vault_change_kind` | Change kind... | Changer de catégorie... |
+| `cmd.vault_env_paste` | Paste .env | Coller un .env |
+| `cmd.vault_env_import` | Import .env file... | Importer un fichier .env... |
+| `cmd.vault_file_choose` | Choose file... | Choisir un fichier... |
+| `overview.certs` | {n} certificate expires within 30 days · {n} certificates expire within 30 days | {n} certificat expire dans les 30 jours · {n} certificats expirent dans les 30 jours |
+| `overview.certs_expired` | {n} certificate expired or expiring · {n} certificates expired or expiring | {n} certificat expiré ou bientôt expiré · {n} certificats expirés ou bientôt expirés |
 | `cmd.vault_access_on` | Claude Code access: On | Accès de Claude Code : activé |
 | `cmd.vault_access_off` | Claude Code access: Off | Accès de Claude Code : désactivé |
 | `cmd.vault_request_show` | Show vault request | Afficher la demande au coffre |
@@ -2140,7 +2252,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_request_allow_session` | Allow vault request for this session | Autoriser la demande au coffre pour cette session |
 | `cmd.vault_request_deny` | Deny vault request | Refuser la demande au coffre |
 
-`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. **Platforms** (components-vault.md 5, Platform marks). Rows for Windows only (W): `vault.create.pin_title`, `vault.create.pin_body`, `vault.create.open_signin`, `vault.create.hello_body`, `vault.create.hello_failed`, `vault.recovery.title`, `vault.recovery.title_new`, `vault.recovery.body`, `vault.recovery.body_reset`, `vault.recovery.body_not_set`, `vault.unlock.hello_failed`, `vault.unlock.try_again`, `vault.hello_setup.*`, `settings.vault.hello*`, `settings.vault.recovery*`, `vault.replace_recovery_ellipsis`, `vault.make_recovery_ellipsis`, `vault.unlock_recovery_ellipsis`, `vault.replace.*`, `export.vault_opens_recovery`, `import.vault_new`, `cmd.vault_unlock_recovery`, `cmd.vault_replace_recovery`, `cmd.vault_make_recovery`, `vault.badge`. Rows for macOS and Linux only (M/L): `vault.create.body`, `vault.master_repeat`, `vault.master.*`, `vault.create.write_title`, `vault.create.write_body`, `vault.create.written`, `vault.create.back`, `vault.create.confirm`, `vault.creating`, `vault.master_setup.*`, `vault.change_master_ellipsis`, `vault.change.*`, `vault.changing`, `settings.vault.master`, `settings.vault.master_changed`, `export.vault_opens_master`, `import.vault_new_master`, `import.vault_new_choose`, `cmd.vault_change_master`. Every other row is drawn on the three systems (`vault.master` and `vault.unlock.wrong` included: Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery key yet): the recovery-key form, the backup step's keys and the import lines of a locked backup can meet a vault made on the other system. A row marked for one platform still has both languages and moves into 10.4 like the others; only the code that draws it is platform-bound. **Removed** by the amendment, never built: `vault.unlock.hello` (Windows Hello is no longer a button beside a password: it is the unlock), `vault.unlock.hello_reset` (now `vault.recovery.body_reset`), `settings.vault.hello_hint`, `settings.vault.hello_unavailable` and `settings.vault.hello_failed` (the checkbox is gone: Windows Hello is not optional on Windows); and, with the fitted grid, `vault.locked_notice` (an auto-lock must change no height, so the Secrets header's slot and the rows say "Locked" instead of a notice that would appear above them). `vault.recovery.count` reads "1 of 24 words" for every count, so it is one string, not a plural; `vault.req.more` is a plural whose English forms are the same. `vault.recovery.file_name` is also the saved file's first line, and the file's name with ".txt" added; its other lines are the date (10.2) and the numbered words.
+`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows; so are the protocols "SSH" and "RDP" (only "Other" is a row, `vault.protocol.other`) and the engines "PostgreSQL", "MySQL", "SQL Server", "Oracle", "MongoDB". **Kinds** (2026-12-15, ADR 0018 amendment as revised; components-vault.md 5, Kinds): `vault.kind.token`, `vault.field.token`, `vault.copy_main.token` and `vault.col.sites` are **removed**, never built in the UI (replaced by `vault.kind.api_key`, `vault.field.secret`, `vault.copy_main.secret`, `vault.col.hosts`); the stored kind `api_token` of stage 1a reads as `vault.kind.api_key`, and its stored `password` field as `vault.field.secret` with "Copy secret" (the alias of ADR 0018's amendment). `vault.copy_main.login` ("Copy password") is also the main copy of a Server and a Database. `{ref}` and `{refs}` are names for Claude Code ("V-12.password"), protocol text in mono, never translated; `{lines}` is line numbers joined as 10.3 joins lists ("4 and 9", « 4 et 9 »); `{variables}` is `vault.env.count`; `{names}` in `vault.req.run_detail_env` is at most three names then ", +9". `{file}` is a file's name as written; `{size}` a size in KB with one decimal (10.2). `overview.certs` and `overview.certs_expired` move into 10.4 after `overview.questions_late`, the `cmd.vault_*` with the others. **Two-part strings**, add to the `one_string` list: `vault.file.summary`, `vault.req.run_detail_db`, `vault.req.run_detail_env` (the plural cells above, `vault.cert.*`, `vault.env.*`, `vault.req.run_warning` and `overview.certs*`, are "one · other" plurals and stay off it; `vault.req.run_detail` already is on it). `{mapping}` is `vault.req.map` items joined by ", ", a binary file's field as `vault.req.base64`; `{variable}` and `{field}` are protocol text in mono. Every "+N" overflow (names, variables) reuses `vault.sites_more`. A custom field's name for Claude Code is ASCII only (components-vault.md 5, Names for Claude Code). Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` has the `.secret` and `.note` variants (rows above); `cmd.vault_generate` needs none, since only passwords are generated. **Platforms** (components-vault.md 5, Platform marks). Rows for Windows only (W): `vault.create.pin_title`, `vault.create.pin_body`, `vault.create.open_signin`, `vault.create.hello_body`, `vault.create.hello_failed`, `vault.recovery.title`, `vault.recovery.title_new`, `vault.recovery.body`, `vault.recovery.body_reset`, `vault.recovery.body_not_set`, `vault.unlock.hello_failed`, `vault.unlock.try_again`, `vault.hello_setup.*`, `settings.vault.hello*`, `settings.vault.recovery*`, `vault.replace_recovery_ellipsis`, `vault.make_recovery_ellipsis`, `vault.unlock_recovery_ellipsis`, `vault.replace.*`, `export.vault_opens_recovery`, `import.vault_new`, `cmd.vault_unlock_recovery`, `cmd.vault_replace_recovery`, `cmd.vault_make_recovery`, `vault.badge`. Rows for macOS and Linux only (M/L): `vault.create.body`, `vault.master_repeat`, `vault.master.*`, `vault.create.write_title`, `vault.create.write_body`, `vault.create.written`, `vault.create.back`, `vault.create.confirm`, `vault.creating`, `vault.master_setup.*`, `vault.change_master_ellipsis`, `vault.change.*`, `vault.changing`, `settings.vault.master`, `settings.vault.master_changed`, `export.vault_opens_master`, `import.vault_new_master`, `import.vault_new_choose`, `cmd.vault_change_master`. Every other row is drawn on the three systems (`vault.master` and `vault.unlock.wrong` included: Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery key yet): the recovery-key form, the backup step's keys and the import lines of a locked backup can meet a vault made on the other system. A row marked for one platform still has both languages and moves into 10.4 like the others; only the code that draws it is platform-bound. **Removed** by the amendment, never built: `vault.unlock.hello` (Windows Hello is no longer a button beside a password: it is the unlock), `vault.unlock.hello_reset` (now `vault.recovery.body_reset`), `settings.vault.hello_hint`, `settings.vault.hello_unavailable` and `settings.vault.hello_failed` (the checkbox is gone: Windows Hello is not optional on Windows); and, with the fitted grid, `vault.locked_notice` (an auto-lock must change no height, so the Secrets header's slot and the rows say "Locked" instead of a notice that would appear above them). `vault.recovery.count` reads "1 of 24 words" for every count, so it is one string, not a plural; `vault.req.more` is a plural whose English forms are the same. `vault.recovery.file_name` is also the saved file's first line, and the file's name with ".txt" added; its other lines are the date (10.2) and the numbered words.
 
 ### 10.4.25 Keys of the page grid
 

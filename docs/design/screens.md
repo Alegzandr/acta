@@ -1853,7 +1853,7 @@ Drawn as 8.37 is: whole windows, the left sidebar shown (260), nothing docked, o
 +-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-The table is 660 wide, under 760, so Username and Sites are folded into the title cell ("alexandre · github.com", `type.small` `text.tertiary`, truncated first). The selected row (in brackets) is the one the reader shows; the reader is under 560, so its secret rows take the narrow form, the value on its own line. GitHub's password is revealed: "12 s" in the countdown slot, the value in `type.code` under the row's first line, the row grown downward inside the reader. The npm token was copied from its row with `Mod+C`: "Clears in 28 s" takes the place of its Claude Code and Last used cells, at the row's height. The help line scrolls with the table; "Details" unfolds under it. No primary button on the page.
+The table is 660 wide, under 760, so Username and Hosts are folded into the title cell ("alexandre · github.com", `type.small` `text.tertiary`, truncated first). The selected row (in brackets) is the one the reader shows; the reader is under 560, so its secret rows take the narrow form, the value on its own line. GitHub's password is revealed: "12 s" in the countdown slot, the value in `type.code` under the row's first line, the row grown downward inside the reader. The npm token was copied from its row with `Mod+C`: "Clears in 28 s" takes the place of its Claude Code and Last used cells, at the row's height. The help line scrolls with the table; "Details" unfolds under it. No primary button on the page.
 
 **At 1920** (two columns: table 1100, reader 560)
 
@@ -1869,7 +1869,7 @@ The table is 660 wide, under 760, so Username and Sites are folded into the titl
 |   v Core UI          |  Claude Code can use the entries you share with it. It never reads their values. Details  |  Kind      [f] Secret note                   |
 |       (v) App shell  |                                                                                           |  Level     Project Acta                      |
 |       (.) Sidebar t..|  Project Acta                                                                          3  |  V-17 · Added 2 Dec 2026 · Last used Mon     |
-|   v Terminal         |       Title                Username             Sites              Claude Code Last used  |                                              |
+|   v Terminal         |       Title                Username             Hosts              Claude Code Last used  |                                              |
 |       (.) Embed th.. |  ---------------------------------------------------------------------------------------  |  Secrets                                     |
 |   > Notes            |  [li] GitHub               alexandre            github.com +1               On       2 h  |  Note              12 s [Hide] [Copy] [...]  |
 | > Atlas              |  [k]  GitHub token                              api.github.com              On     today  |  -----BEGIN OPENSSH PRIVATE KEY-----         |
@@ -1899,7 +1899,7 @@ The table is 660 wide, under 760, so Username and Sites are folded into the titl
 +-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
 ```
 
-The table is 1052 wide: Username (160) and Sites (160) are columns, and the empty Username cells are blank rather than dropped because some rows have one. The reader shows a secret note holding a private key, revealed: `type.code`, its line breaks kept, each line wrapping anywhere at the reader's width; the reader's content scrolls and no region changes size. Selecting another row masks the key first, in the same frame, then draws the other entry at the reader's top (4.2.2, Readers). Mail's password was copied from the row menu.
+The table is 1052 wide: Username (160) and Hosts (160) are columns, and the empty Username cells are blank rather than dropped because some rows have one. The reader shows a secret note holding a private key, revealed: `type.code`, its line breaks kept, each line wrapping anywhere at the reader's width; the reader's content scrolls and no region changes size. Selecting another row masks the key first, in the same frame, then draws the other entry at the reader's top (4.2.2, Readers). Mail's password was copied from the row menu.
 
 **Without room** (the page group 532 wide: a 1440 window with the terminal docked at the right; stacked)
 
@@ -2191,3 +2191,84 @@ Before the vault exists the region is one row, "Vault", with "Create the vault..
 ```
 
 The macOS and Linux forms of the first case ("Its master password is the one in use when the backup was made." or "You choose a master password for it next.") and of a locked backup made there ("the master password in use when the backup was made opens it") are in components-vault.md 5, Backups and the vault. **Change master password** (macOS and Linux only) keeps its note: "Backups made before today still open with your previous master password."
+
+### 8.56 Certificate entry at 1440 (a PKCS#12 bundle, expiring, vault unlocked, stage 4)
+
+Drawn as the page group only (the window around it is 8.51's): `P` 1180, A 708, B 472 (layout.md 4.2.2, row "Vault entry").
+
+```
++--------------------------------------------------------------------------------------------------------------------+
+|  Client Acme API client certificate                                                                                |
+|--------------------------------------------------------------------------------------------------------------------|
+|                                                          |                                                         |
+|  Kind          [fb] Certificate or file                  |  Claude Code access                                     |
+|  Type          PKCS#12 bundle                            |  Access                                      [Off|On]   |
+|  Subject       CN=api-client.acme.fr, O=Client Acme SA   |  Sessions working on Project Client Acme or below can   |
+|  Issuer        CN=Acme Issuing CA 2, O=Client Acme SA    |  ask to use it. Claude Code never receives the value.   |
+|  Serial        4F:1A:09:C2:77:E0:3B:5D                   |  Allowed uses                                           |
+|  Fingerprint   9C:2E:41:...:D7:08:6A               [cp]  |  [x] Send HTTPS requests to its hosts with this         |
+|  Valid from    3 Jan 2026                                |      certificate                                        |
+|  Valid until   3 Jan 2027  (!) in 19 days                |      Hosts: api.acme.fr                     Change...   |
+|  Hosts         api.acme.fr                               |  [ ] Run a command with it                              |
+|  Level         Project Client Acme                       |      The command receives the value. Acta asks you      |
+|  V-31 · Added 3 Jan 2026 · Last used 2 d ago by          |      every time, showing the exact command.             |
+|  Claude Code                                             |  Names for Claude Code: V-31.file (base64),             |
+|----------------------------------------------------------+  V-31.password                                          |
+|                                                          |  Ask                       [Each time|Once per session] |
+|  Secrets                                           [+]   +---------------------------------------------------------|
+|  File       •••••••••••• · client-acme.p12 · 4.2 KB [...]|  Activity                                            3  |
+|  Password   ••••••••••••       [Reveal] [Copy] [...]     |  [ok] POST api.acme.fr/v2/orders                        |
+|                                                          |       Allowed for the session · Claude 1 on T-8 ·       |
+|                                                          |       2 d ago                                           |
++--------------------------------------------------------------------------------------------------------------------+
+```
+
+Annotations: `[fb]` is `file-badge`; `(!)` is `clock-alert` 14 in `warning`, "in 19 days" in `type.small` `text.secondary`: the Valid until is within 30 days (components-vault.md 5, Certificate expiry). Serial and Fingerprint are in mono at 12 / 16, the fingerprint truncated in the middle with a hover `copy`; Type to Valid until are read from the bundle once its password was given, and are not editable. The meta line wraps inside its column. The File row is a binary bundle: no Reveal, no Copy, only the field menu (Replace file..., Save as..., Clear value); "Save as..." writes it where the person chooses and then shows, under the row, "Saved as client-acme.p12. Keep it off this computer: ...". Given to a command it goes base64-encoded, as its name for Claude Code says. The Secrets header's `[+]` offers Note and "Custom field...". On the Vault page the entry's row reads "Client Acme API client certificate  (!) Expires 3 Jan" in its title cell, and the project's Overview gains "1 certificate expires within 30 days" with `file-badge` in `warning` (8.20, at most five lines). If the bundle's password is cancelled, nothing of the file is kept. Right after picking, the Secrets region shows the notice "client-acme.p12 is still on this computer, readable by anything running as you." with "Move it to the trash" and "Keep it", above the rows, until one is chosen.
+
+### 8.57 Environment variables entry at 1440, and the .env preview
+
+The entry, unlocked, stage 4, Run a command allowed (page group only, as 8.56):
+
+```
++--------------------------------------------------------------------------------------------------------------------+
+|  Shop .env                                                                                                         |
+|--------------------------------------------------------------------------------------------------------------------|
+|                                                          |                                                         |
+|  Kind          [vr] Environment variables                |  Claude Code access                                     |
+|  Level         Project Client Acme                       |  Access                                      [Off|On]   |
+|  V-33 · Added today                                      |  Sessions working on Project Client Acme or below can   |
+|----------------------------------------------------------+  ask to use it. Claude Code never receives the value.   |
+|                                                          |  Allowed uses                                           |
+|  Variables    [Paste .env] [Import .env file...]    [+]  |  [x] Run a command with it                              |
+|  API_URL            ••••••••••••   [Reveal] [Copy] [...] |      The command receives every variable of this        |
+|  DATABASE_URL       ••••••••••••   [Reveal] [Copy] [...] |      entry. Acta asks you every time, showing the       |
+|  STRIPE_KEY         ••••••••••••   [Reveal] [Copy] [...] |      exact command.                                     |
+|  STRIPE_WEBHO…      ••••••••••••   [Reveal] [Copy] [...] |  Names for Claude Code: V-33.API_URL,                   |
+|  SENTRY_DSN         ••••••••••••   [Reveal] [Copy] [...] |  V-33.DATABASE_URL, V-33.STRIPE_KEY, +2                 |
+|                                                          +---------------------------------------------------------|
+|                                                          |  Activity                                               |
+|                                                          |  Claude Code has not asked to use this entry.           |
++--------------------------------------------------------------------------------------------------------------------+
+```
+
+`[vr]` is `variable`. Names are the row labels, in `type.code`; the label column takes the longest name but is capped at 40% of the region (here, narrowed for the drawing), and a longer name truncates at its end with the full name in its tooltip. The kind's hint is the Run checkbox's description, in place of the general one, and keeps its caveat. Only Run is checked, so there is no Ask row. The entry has no main secret: `Mod+C` on its table row does nothing and its menus have no "Copy password".
+
+The preview after "Paste .env" or "Import .env file..." (dialog of 520):
+
+```
++--------------------------------------------------------------+
+|  5 variables read                                            |
+|                                                              |
+|  API_URL                                     28 characters   |
+|  DATABASE_URL    61 characters · replaces the current value  |
+|  STRIPE_KEY                                 107 characters   |
+|  STRIPE_WEBHOOK_SECRET                       38 characters   |
+|  SENTRY_DSN                                          empty   |
+|                                                              |
+|  2 lines are not variables and are skipped: lines 4 and 9.   |
+|                                                              |
+|                                 [Cancel]  [Add variables]    |
++--------------------------------------------------------------+
+```
+
+No value is ever drawn, only its length, so a value cut short by a stray `#` or quote shows before it is kept (components-vault.md 5, Environment variables, for the parsing rules). The clipboard is read by the app and emptied afterwards if it still holds the text. After an import from a file the body turns into "Added 5 variables." and "The file still holds every value in plain text." with "Keep the file" and "Move it to the trash" (focused), as the password import's result (components-vault.md 5, Importing from another password manager, Result).
