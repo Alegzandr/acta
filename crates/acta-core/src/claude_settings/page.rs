@@ -334,11 +334,11 @@ pub fn copies_denied(data_dir: &Path) -> Vec<String> {
 /// not a boundary: a shell command or a program can still read them. The
 /// rest of the directory stays readable: the Claude Code plugin and its
 /// skills live there. `None` when the path holds a character gitignore
-/// patterns read as syntax (`*`, `?`, `[`, `]`, `\\`, `!`, `#`): such a
-/// rule would match something else.
+/// patterns or rules read as syntax (`*`, `?`, `[`, `]`, `(`, `)`, `\\`,
+/// `!`, `#`): such a rule would match something else, or not parse.
 pub fn data_dir_denied(data_dir: &Path) -> Option<Vec<String>> {
     let path = rule_path(data_dir);
-    if path.contains(['*', '?', '[', ']', '\\', '!', '#']) || path.len() < 3 {
+    if path.contains(['*', '?', '[', ']', '(', ')', '\\', '!', '#']) || path.len() < 3 {
         return None;
     }
     // The databases (`acta.db`, `presence.db`, the copies set aside when

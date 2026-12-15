@@ -610,5 +610,6 @@ fn the_data_files_are_denied_in_claude_code_s_form() {
             .all(|r| !r.ends_with("acta/**)") && !r.contains("/claude"))
     );
     assert!(data_dir_denied(Path::new("/home/alexandre/[acta]")).is_none());
+    assert!(data_dir_denied(Path::new(r"C:\Program Files (x86)\Acta")).is_none());
     assert!(data_dir_denied(Path::new("/")).is_none());
 }

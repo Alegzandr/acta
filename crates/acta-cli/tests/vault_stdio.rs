@@ -275,7 +275,7 @@ mod windows {
         fn value(&self, _: &FillRequest) -> Result<(SecretValue, Outcome), Outcome> {
             Ok((SecretValue::new(SECRET.into()), Outcome::Allowed))
         }
-        fn refused(&self, _: &FillRequest, _: Outcome) {}
+        fn audit(&self, _: &FillRequest, _: Outcome) {}
     }
 
     fn key_of(data: &Path) -> [u8; 32] {

@@ -102,8 +102,9 @@ const MAX_NOTICES: usize = 50;
 pub struct Events {
     state: Mutex<State>,
     changed: Condvar,
-    /// Values filled from the vault and the fields holding them (ADR
-    /// 0018, 6): masked in what is kept here as it arrives.
+    /// The fields of this view holding a value filled from the vault, and
+    /// the masks of filled values (ADR 0018, 6): applied to what is kept
+    /// here as it arrives.
     filled: Filled,
 }
 
@@ -124,14 +125,24 @@ impl Events {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Forget everything (the web view was closed or recreated).
+    /// A view's events over the app's masks ([`crate::fill::app_masks`]):
+    /// a value filled in any view is masked in every view.
+    pub fn with_masks(masks: std::sync::Arc<crate::fill::Masks>) -> Events {
+        Events {
+            filled: Filled::with_masks(masks),
+            ..Events::default()
+        }
+    }
+
+    /// Forget everything (the web view was closed or recreated), but the
+    /// masks of filled values: they stay as long as the app runs.
     pub fn reset(&self) {
         *self.lock() = State::default();
         self.filled.reset();
         self.changed.notify_all();
     }
 
-    /// The fills of this view and their masks.
+    /// The fills of this view, and the masks.
     pub fn filled(&self) -> &Filled {
         &self.filled
     }

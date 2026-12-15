@@ -362,12 +362,26 @@ pub enum Outcome {
     NotAllowed,
     /// The page is not one of the entry's sites.
     WrongSite,
-    /// The session ended while it waited.
+    /// The session ended while it waited, or the person pressed Stop.
     Cancelled,
+    /// The entry has no value for this field.
+    NoValue,
+    /// The field is not one this value may go into (a password only into
+    /// a password field, a code only into a code field).
+    WrongField,
+    /// The page, its frame or the field changed while the person was
+    /// asked, or the field could not be given the keyboard: nothing was
+    /// filled.
+    PageChanged,
+    /// The browser failed on the way: nothing is known to be filled.
+    Failed,
+    /// The value was typed, but the field did not take it: it may have
+    /// gone elsewhere.
+    Unconfirmed,
 }
 
 impl Outcome {
-    pub const ALL: [Outcome; 10] = [
+    pub const ALL: [Outcome; 15] = [
         Outcome::Allowed,
         Outcome::AllowedSession,
         Outcome::AllowedEarlier,
@@ -378,6 +392,11 @@ impl Outcome {
         Outcome::NotAllowed,
         Outcome::WrongSite,
         Outcome::Cancelled,
+        Outcome::NoValue,
+        Outcome::WrongField,
+        Outcome::PageChanged,
+        Outcome::Failed,
+        Outcome::Unconfirmed,
     ];
 
     pub fn allowed(self) -> bool {

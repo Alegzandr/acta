@@ -201,6 +201,30 @@ pub fn client_handshake<R: Read, W: Write>(
 mod tests {
     use super::*;
 
+    /// A client of this version meeting an Acta of the first one (started
+    /// before an update): one line saying what to do, nothing sent.
+    #[test]
+    fn a_client_meeting_an_older_acta_says_to_reopen_it() {
+        let line = format!(
+            "{}\n",
+            json!({"protocol": "acta-agent-browser/1", "nonce": "00".repeat(32)})
+        );
+        let mut sent = Vec::new();
+        let mut c = Conn::new(std::io::Cursor::new(line.into_bytes()), &mut sent);
+        let e = client_handshake(&mut c, &[7u8; 32], &Hello::default()).unwrap_err();
+        assert_eq!(
+            e,
+            "the running Acta is another version; ask the user to quit and reopen Acta"
+        );
+        drop(c);
+        assert!(sent.is_empty(), "no MAC to an older Acta");
+        // Something else on the pipe's name is not called Acta.
+        let line = format!("{}\n", json!({"protocol": "other/2", "nonce": "00"}));
+        let mut c = Conn::new(std::io::Cursor::new(line.into_bytes()), Vec::new());
+        let e = client_handshake(&mut c, &[7u8; 32], &Hello::default()).unwrap_err();
+        assert!(e.starts_with("not Acta's browser"), "{e}");
+    }
+
     #[test]
     fn an_oversized_line_is_dropped_whole_and_the_next_one_read() {
         let mut input = vec![b'x'; 200_000];

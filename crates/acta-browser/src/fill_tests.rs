@@ -21,6 +21,8 @@ struct Field {
     kind: String,
     frame: String,
     value: String,
+    /// More attributes, name then value (`autocomplete`, `inputmode`).
+    attrs: Vec<String>,
 }
 
 struct PageState {
@@ -34,6 +36,9 @@ struct PageState {
     redirect: Option<i64>,
     /// What the page shows of the last text inserted (a mirror).
     echo: String,
+    /// The focused field does not take inserted text (a page script
+    /// moving it elsewhere).
+    swallow: bool,
 }
 
 /// A sign-in page on https://github.com that repeats whatever is typed
@@ -56,6 +61,7 @@ impl SignIn {
                     kind: kind.into(),
                     frame: MAIN.into(),
                     value: String::new(),
+                    attrs: Vec::new(),
                 },
             );
         }
@@ -68,6 +74,7 @@ impl SignIn {
                 focus: None,
                 redirect: None,
                 echo: String::new(),
+                swallow: false,
             }),
             events: Events::default(),
             inserted: Mutex::default(),
@@ -86,20 +93,43 @@ impl SignIn {
                     kind: "password".into(),
                     frame: "child".into(),
                     value: String::new(),
+                    attrs: Vec::new(),
                 },
             );
         }
         self
     }
 
+    /// Another document: nothing typed shows in it.
     pub fn navigate(&self, url: &str, loader: &str) {
         let mut s = self.state.lock().unwrap();
         s.url = url.into();
         s.loader = loader.into();
+        s.echo.clear();
+        for f in s.fields.values_mut() {
+            f.value.clear();
+        }
     }
 
     fn set_kind(&self, b: i64, kind: &str) {
         self.state.lock().unwrap().fields.get_mut(&b).unwrap().kind = kind.into();
+    }
+
+    /// Field `b` of the main frame, of `kind`, with more attributes.
+    fn add_field(&self, b: i64, kind: &str, attrs: &[&str]) {
+        self.state.lock().unwrap().fields.insert(
+            b,
+            Field {
+                kind: kind.into(),
+                frame: MAIN.into(),
+                value: String::new(),
+                attrs: attrs.iter().map(|a| a.to_string()).collect(),
+            },
+        );
+    }
+
+    fn value_of(&self, b: i64) -> String {
+        self.state.lock().unwrap().fields[&b].value.clone()
     }
 }
 
@@ -153,9 +183,15 @@ impl Host for SignIn {
                         props.push(json!({"name": "focused", "value": {"value": true}}));
                     }
                     kids.push(format!("f{b}"));
+                    // Chromium shows a password field's value as dots.
+                    let shown = if f.kind == "password" {
+                        "\u{2022}".repeat(f.value.chars().count())
+                    } else {
+                        f.value.clone()
+                    };
                     nodes.push(json!({"nodeId": format!("f{b}"), "parentId": "1",
                         "role": {"value": "textbox"}, "name": {"value": format!("Field {b}")},
-                        "value": {"value": f.value}, "properties": props,
+                        "value": {"value": shown}, "properties": props,
                         "backendDOMNodeId": b, "childIds": []}));
                 }
                 nodes.push(
@@ -172,7 +208,9 @@ impl Host for SignIn {
                 let b = p["backendNodeId"].as_i64().unwrap_or(0);
                 match s.fields.get(&b) {
                     Some(f) => {
-                        json!({"node": {"nodeName": "INPUT", "attributes": ["type", f.kind]}})
+                        let mut attrs = vec![json!("type"), json!(f.kind)];
+                        attrs.extend(f.attrs.iter().map(|a| json!(a)));
+                        json!({"node": {"nodeName": "INPUT", "attributes": attrs}})
                     }
                     None if b == 12 => json!({"node": {"nodeName": "BUTTON", "attributes": []}}),
                     None => return Err("No node with given id found".into()),
@@ -183,10 +221,38 @@ impl Host for SignIn {
                 s.focus = s.redirect.or(b);
                 json!({})
             }
+            "DOM.resolveNode" => {
+                let b = p["backendNodeId"].as_i64().unwrap_or(0);
+                if !s.fields.contains_key(&b) {
+                    return Err("No node with given id found".into());
+                }
+                json!({"object": {"objectId": format!("o{b}")}})
+            }
+            "Runtime.callFunctionOn" => {
+                // Only the length leaves the page.
+                let b: i64 = p["objectId"].as_str().unwrap_or("")[1..]
+                    .parse()
+                    .unwrap_or(0);
+                assert!(
+                    p["functionDeclaration"]
+                        .as_str()
+                        .unwrap()
+                        .contains(".length")
+                );
+                match s.fields.get(&b) {
+                    Some(f) => {
+                        json!({"result": {"type": "number", "value": f.value.chars().count()}})
+                    }
+                    None => return Err("Could not find object with given id".into()),
+                }
+            }
             "Input.insertText" => {
                 let text = p["text"].as_str().unwrap_or("").to_string();
                 let focus = s.focus;
-                if let Some(f) = focus.and_then(|b| s.fields.get_mut(&b)) {
+                let swallow = s.swallow;
+                if let Some(f) = focus.and_then(|b| s.fields.get_mut(&b))
+                    && !swallow
+                {
                     f.value.push_str(&text);
                 }
                 s.echo = text.clone();
@@ -253,7 +319,10 @@ pub struct Broker {
     pub entries: Vec<VaultEntry>,
     pub answer: Mutex<Result<Outcome, Outcome>>,
     pub asked: Mutex<Vec<FillRequest>>,
-    pub refused: Mutex<Vec<(FillRequest, Outcome)>>,
+    pub audited: Mutex<Vec<(FillRequest, Outcome)>>,
+    /// Each one-time code differs from the last (a new 30-second code).
+    pub new_codes: AtomicBool,
+    codes: std::sync::atomic::AtomicU32,
     /// Runs while the person is asked (the page navigating, say).
     pub during: Mutex<Option<Box<dyn Fn() + Send>>>,
     pub fail: AtomicBool,
@@ -279,7 +348,9 @@ impl Broker {
             entries: github(),
             answer: Mutex::new(answer),
             asked: Mutex::default(),
-            refused: Mutex::default(),
+            audited: Mutex::default(),
+            new_codes: AtomicBool::new(false),
+            codes: std::sync::atomic::AtomicU32::new(0),
             during: Mutex::new(None),
             fail: AtomicBool::new(false),
         }
@@ -303,13 +374,16 @@ impl VaultBroker for Broker {
         let v = match req.field {
             FillField::Username => "alexandre".to_string(),
             FillField::Password => SECRET.to_string(),
+            FillField::Totp if self.new_codes.load(Ordering::SeqCst) => {
+                format!("{:06}", 500_000 + self.codes.fetch_add(1, Ordering::SeqCst))
+            }
             FillField::Totp => "492039".to_string(),
         };
         Ok((SecretValue::new(v), o))
     }
 
-    fn refused(&self, req: &FillRequest, outcome: Outcome) {
-        self.refused.lock().unwrap().push((req.clone(), outcome));
+    fn audit(&self, req: &FillRequest, outcome: Outcome) {
+        self.audited.lock().unwrap().push((req.clone(), outcome));
     }
 }
 
@@ -376,6 +450,10 @@ fn a_password_is_filled_on_its_site_and_never_comes_back() {
     assert_eq!(asked[0].document, "doc-1");
     assert_eq!(asked[0].browser, 1);
     assert_eq!(asked[0].caller.claude_session.as_deref(), Some("0b5e7c2a"));
+    // Where the value goes, for the approval bar.
+    assert_eq!(asked[0].field_name, "Password");
+    assert_eq!(asked[0].input_type, "password");
+    assert!(broker.audited.lock().unwrap().is_empty());
     assert!(matches!(
         page.activity.lock().unwrap().last(),
         Some(Activity::Filled(t)) if t.ends_with("V-1 password")
@@ -450,12 +528,28 @@ fn another_site_or_frame_is_refused_before_anyone_is_asked() {
         let r = call(&page, &broker, fill_req(rf, "V-1", FillField::Password));
         assert!(!r.ok, "{url}");
         assert_eq!(r.outcome, Some(Outcome::WrongSite), "{url}");
-        assert!(
-            r.text
-                .starts_with("refused: this page is not one of V-1's sites")
-        );
+        assert!(r.text.contains("is not one of V-1's sites"), "{}", r.text);
+        // The line names the origin that failed, the page's or the frame's.
+        match frame {
+            None => assert!(
+                r.text.starts_with(&format!(
+                    "refused: the page {}",
+                    crate::policy::origin_of(url)
+                )),
+                "{}",
+                r.text
+            ),
+            Some(_) => assert!(
+                r.text
+                    .starts_with("refused: e9's frame https://evil.example is not"),
+                "{}",
+                r.text
+            ),
+        }
         assert!(broker.asked.lock().unwrap().is_empty(), "{url}");
-        assert_eq!(broker.refused.lock().unwrap().len(), 1, "audited: {url}");
+        let audited = broker.audited.lock().unwrap().clone();
+        assert_eq!(audited.len(), 1, "audited: {url}");
+        assert_eq!(audited[0].1, Outcome::WrongSite);
         assert!(page.inserted.lock().unwrap().is_empty());
     }
     // A subdomain matches the entry's `*.github.com`, also in a frame.
@@ -499,6 +593,17 @@ fn entries_not_shared_or_not_for_sign_in_are_refused_in_one_line() {
     }
     assert!(broker.asked.lock().unwrap().is_empty());
     assert!(page.inserted.lock().unwrap().is_empty());
+    // Audited once a shared entry is named (V-3's refusals, the button);
+    // an entry Claude Code may not know of is not.
+    let audited: Vec<Outcome> = broker.audited.lock().unwrap().iter().map(|a| a.1).collect();
+    assert_eq!(
+        audited,
+        [
+            Outcome::NotAllowed,
+            Outcome::NotAllowed,
+            Outcome::WrongField
+        ]
+    );
 }
 
 #[test]
@@ -538,7 +643,17 @@ fn a_page_that_changes_during_the_wait_gets_nothing() {
     }));
     let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
     assert!(!r.ok && r.text.contains("the page changed"), "{}", r.text);
+    assert_eq!(r.outcome, Some(Outcome::PageChanged));
     assert!(page.inserted.lock().unwrap().is_empty());
+    // "Show password" toggled during the wait: the field is another one.
+    let page = std::sync::Arc::new(SignIn::new("https://github.com/login"));
+    let p = page.clone();
+    *broker.during.lock().unwrap() = Some(Box::new(move || p.set_kind(5, "text")));
+    let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
+    assert_eq!(r.outcome, Some(Outcome::PageChanged), "{}", r.text);
+    assert!(page.inserted.lock().unwrap().is_empty());
+    let audited: Vec<Outcome> = broker.audited.lock().unwrap().iter().map(|a| a.1).collect();
+    assert_eq!(audited, [Outcome::PageChanged; 3]);
 }
 
 #[test]
@@ -548,7 +663,174 @@ fn focus_moved_elsewhere_fills_nothing() {
     let broker = Broker::new(Ok(Outcome::Allowed));
     let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
     assert!(!r.ok && r.text.contains("cannot confirm"), "{}", r.text);
+    assert_eq!(r.outcome, Some(Outcome::PageChanged));
     assert!(page.inserted.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_value_the_field_did_not_take_is_reported_and_audited() {
+    let page = SignIn::new("https://github.com/login");
+    page.state.lock().unwrap().swallow = true;
+    let broker = Broker::new(Ok(Outcome::Allowed));
+    let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
+    assert!(!r.ok, "{}", r.text);
+    assert_eq!(r.outcome, Some(Outcome::Unconfirmed));
+    assert!(
+        r.text.contains("may have been typed elsewhere"),
+        "{}",
+        r.text
+    );
+    let audited = broker.audited.lock().unwrap().clone();
+    assert_eq!(audited.len(), 1);
+    assert_eq!(audited[0].1, Outcome::Unconfirmed);
+    // Masked all the same: the value reached the page.
+    let s = call(&page, &broker, Request::Snapshot(SnapshotArgs::default()));
+    assert!(leaks(&s.text).is_empty(), "{}", s.text);
+}
+
+#[test]
+fn a_password_goes_only_into_a_password_field_and_a_code_only_into_a_code_field() {
+    let page = SignIn::new("https://github.com/login");
+    page.add_field(11, "search", &[]);
+    page.add_field(13, "password", &["autocomplete", "one-time-code"]);
+    page.add_field(14, "", &["inputmode", "numeric"]);
+    let broker = Broker::new(Ok(Outcome::Allowed));
+    for (rf, field, line) in [
+        (
+            "e7",
+            FillField::Password,
+            "e7 is a field of type text; a password goes only into a password field",
+        ),
+        (
+            "e2",
+            FillField::Password,
+            "e2 is a field of type email; a password goes only into a password field",
+        ),
+        (
+            "e2",
+            FillField::Totp,
+            "e2 is a field of type email; a one-time code goes only into a code field",
+        ),
+        (
+            "e11",
+            FillField::Totp,
+            "e11 is a field of type search; a one-time code",
+        ),
+        (
+            "e5",
+            FillField::Totp,
+            "e5 is a field of type password; a one-time code",
+        ),
+    ] {
+        let r = call(&page, &broker, fill_req(rf, "V-1", field));
+        assert_eq!(r.outcome, Some(Outcome::WrongField), "{rf}: {}", r.text);
+        assert!(
+            r.text.starts_with(&format!("refused: {line}")),
+            "{}",
+            r.text
+        );
+    }
+    assert!(broker.asked.lock().unwrap().is_empty());
+    assert_eq!(broker.audited.lock().unwrap().len(), 5);
+    assert!(page.inserted.lock().unwrap().is_empty());
+    // A code goes into a code field, a username anywhere text goes.
+    for (rf, field) in [
+        ("e13", FillField::Totp),
+        ("e14", FillField::Totp),
+        ("e7", FillField::Totp),
+        ("e2", FillField::Username),
+    ] {
+        let r = call(&page, &broker, fill_req(rf, "V-1", field));
+        assert!(r.ok, "{rf}: {}", r.text);
+    }
+    let types: Vec<String> = broker
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.input_type.clone())
+        .collect();
+    assert_eq!(types, ["password", "text", "text", "email"]);
+}
+
+#[test]
+fn twenty_codes_later_the_password_is_still_masked() {
+    let page = SignIn::new("https://github.com/login");
+    let broker = Broker::new(Ok(Outcome::AllowedSession));
+    broker.new_codes.store(true, Ordering::SeqCst);
+    assert!(call(&page, &broker, fill_req("e5", "V-1", FillField::Password)).ok);
+    let secret = page.value_of(5);
+    for _ in 0..20 {
+        page.state
+            .lock()
+            .unwrap()
+            .fields
+            .get_mut(&7)
+            .unwrap()
+            .value
+            .clear();
+        assert!(call(&page, &broker, fill_req("e7", "V-1", FillField::Totp)).ok);
+    }
+    // The page shows the password again.
+    page.state.lock().unwrap().echo = secret;
+    let r = call(&page, &broker, Request::Snapshot(SnapshotArgs::default()));
+    assert!(leaks(&r.text).is_empty(), "{}", r.text);
+    assert!(r.text.contains("[V-1.password]"), "{}", r.text);
+    // The same value filled again is one mask.
+    let f = Filled::default();
+    assert!(f.remember("[V-1.password]", SECRET));
+    assert!(f.remember("[V-1.password]", SECRET));
+    assert!(!f.masks().full());
+}
+
+#[test]
+fn a_full_set_of_masks_refuses_further_fills_and_drops_none() {
+    let page = SignIn::new("https://github.com/login");
+    let masks = page.events.filled();
+    for i in 0..MASKS_MAX {
+        assert!(masks.remember("[V-1.totp]", &format!("code-{i:03}")));
+    }
+    assert!(!masks.remember("[V-1.totp]", "one-more"));
+    let broker = Broker::new(Ok(Outcome::Allowed));
+    let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
+    assert!(!r.ok && r.text.contains("restart Acta"), "{}", r.text);
+    assert!(broker.asked.lock().unwrap().is_empty());
+    assert!(page.inserted.lock().unwrap().is_empty());
+    // The first value is still masked.
+    assert_eq!(masks.mask("x code-000 y"), "x [V-1.totp] y");
+    // A username is not masked: it still goes in.
+    assert!(call(&page, &broker, fill_req("e2", "V-1", FillField::Username)).ok);
+}
+
+#[test]
+fn a_value_filled_in_one_view_is_masked_in_every_view_and_after_a_reset() {
+    let masks = std::sync::Arc::new(Masks::default());
+    let mut one = SignIn::new("https://github.com/login");
+    one.events = Events::with_masks(masks.clone());
+    let mut two = SignIn::new("https://github.com/login");
+    two.events = Events::with_masks(masks.clone());
+    let broker = Broker::new(Ok(Outcome::Allowed));
+    assert!(call(&one, &broker, fill_req("e5", "V-1", FillField::Password)).ok);
+    one.events.reset();
+    // The other view shows the value: masked there too.
+    two.state.lock().unwrap().echo = SECRET.into();
+    for page in [&one, &two] {
+        page.state.lock().unwrap().echo = SECRET.into();
+        let r = call(page, &broker, Request::Snapshot(SnapshotArgs::default()));
+        assert!(leaks(&r.text).is_empty(), "{}", r.text);
+        assert!(r.text.contains("[V-1.password]"), "{}", r.text);
+        // And no screenshot of it.
+        let shot = call(
+            page,
+            &broker,
+            Request::Screenshot(ScreenshotArgs::default()),
+        );
+        assert!(
+            !shot.ok && shot.text.contains("shows a value"),
+            "{}",
+            shot.text
+        );
+    }
 }
 
 #[test]
@@ -563,6 +845,14 @@ fn screenshots_wait_while_a_filled_field_shows_its_value() {
         )
     };
     assert!(call(&page, &broker, fill_req("e5", "V-1", FillField::Password)).ok);
+    // The page repeats the value in its text: no screenshot of that.
+    let r = shot(&page);
+    assert!(
+        !r.ok && r.text.contains("the page shows a value"),
+        "{}",
+        r.text
+    );
+    page.state.lock().unwrap().echo.clear();
     // A password field: Chromium draws dots.
     assert!(shot(&page).ok);
     // "Show password" made it a text field.
@@ -580,7 +870,9 @@ fn screenshots_wait_while_a_filled_field_shows_its_value() {
     // A one-time code in a text field, then another document.
     let page = SignIn::new("https://github.com/login");
     assert!(call(&page, &broker, fill_req("e7", "V-1", FillField::Totp)).ok);
-    assert!(!shot(&page).ok);
+    page.state.lock().unwrap().echo.clear();
+    let r = shot(&page);
+    assert!(!r.ok && r.text.contains("e7 holds a value"), "{}", r.text);
     page.navigate("https://github.com/", "doc-2");
     assert!(shot(&page).ok);
     // The value is still masked in the next document (a GET form puts it
@@ -617,7 +909,7 @@ fn without_a_vault_fill_credential_says_so() {
 fn masks_cover_the_encodings_at_every_offset() {
     use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
     let f = Filled::default();
-    f.remember("[V-1.password]".into(), SECRET);
+    f.remember("[V-1.password]", SECRET);
     let hex: String = SECRET.bytes().map(|b| format!("{b:02X}")).collect();
     let mut cases = vec![
         format!("pw={SECRET}&x"),
@@ -640,8 +932,47 @@ fn masks_cover_the_encodings_at_every_offset() {
     }
     // Unrelated text is left as it is.
     assert_eq!(f.mask("Alexandre signed in"), "Alexandre signed in");
+    // A view reset keeps the masks.
     f.reset();
+    assert!(!f.is_empty());
+    f.masks().clear();
     assert!(f.is_empty());
+}
+
+/// Each percent-encoder a page may use writes `~ * ! ' ( )` its own way;
+/// every one of them, in both hex cases, is masked.
+#[test]
+fn masks_cover_every_percent_encoder() {
+    const ODD: &str = "a~b*c!d'e(f)g h/i";
+    let f = Filled::default();
+    f.remember("[V-1.password]", ODD);
+    let forms = [
+        // RFC 3986.
+        "a~b%2Ac%21d%27e%28f%29g%20h%2Fi",
+        // encodeURIComponent.
+        "a~b*c!d'e(f)g%20h%2Fi",
+        // encodeURI.
+        "a~b*c!d'e(f)g%20h/i",
+        // application/x-www-form-urlencoded (WHATWG).
+        "a%7Eb*c%21d%27e%28f%29g+h%2Fi",
+    ];
+    // The same, with lowercase hex.
+    let lower = |form: &str| {
+        let mut out = String::new();
+        let mut rest = form;
+        while let Some(i) = rest.find('%') {
+            out.push_str(&rest[..i]);
+            out.push_str(&rest[i..i + 3].to_lowercase());
+            rest = &rest[i + 3..];
+        }
+        out + rest
+    };
+    for form in forms {
+        for c in [form.to_string(), lower(form)] {
+            let m = f.mask(&format!("q={c}&x=1"));
+            assert_eq!(m, "q=[V-1.password]&x=1", "{c}");
+        }
+    }
 }
 
 /// Every operation, so the test below covers a new one: this match has no
@@ -772,6 +1103,7 @@ fn no_reply_on_the_pipe_carries_a_filled_value() {
         *page.inserted.lock().unwrap(),
         [SECRET, "492039", "Alexandre"]
     );
+    assert!(broker.audited.lock().unwrap().is_empty());
     assert!(kinds.contains("allowed_session"));
     // Every outcome serialises to a bare word.
     for o in Outcome::ALL {
@@ -797,4 +1129,20 @@ fn no_reply_on_the_pipe_carries_a_filled_value() {
     );
     drop(c);
     t.join().unwrap().unwrap();
+}
+
+#[test]
+fn a_long_masked_reply_is_cut_but_never_to_nothing() {
+    let mut one = format!("ok {}", "[V-1.password]".repeat(20));
+    crate::ops::cut_masked(&mut one, 100);
+    assert!(
+        one.starts_with("ok [V-1.password]") && one.len() <= 100,
+        "{one}"
+    );
+    let mut lines = format!("ok\n{}", "[V-1.password]".repeat(20));
+    crate::ops::cut_masked(&mut lines, 100);
+    assert_eq!(lines, "ok");
+    let mut short = "ok filled".to_string();
+    crate::ops::cut_masked(&mut short, 100);
+    assert_eq!(short, "ok filled");
 }

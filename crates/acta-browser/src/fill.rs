@@ -1,21 +1,24 @@
 //! `fill_credential` (ADR 0018, 6): a vault value put into a field of the
 //! agent browser by the app, never shown to the agent; and what keeps it
-//! from coming back: the memory of filled fields and values, the masking
-//! of every reply, and the screenshot rule.
+//! from coming back: the masks of filled values, the memory of filled
+//! fields, and the screenshot rule.
 //!
 //! Masking is applied where page text enters (the accessibility tree, the
 //! navigation history, console messages and request URLs as they arrive)
 //! and again on every finished reply, so a value cut by a clip leaves no
-//! prefix behind. Values are masked for the life of the browser view, not
-//! only of the document they were filled in: a form sent with GET puts
-//! the password in the next document's URL. Filled fields are the
-//! document's: the screenshot rule ends with the document.
+//! prefix behind. The masks are the app's ([`app_masks`]): one set for
+//! every agent-browser view, kept when a view is closed or created again,
+//! for as long as the app runs. That covers every Claude Code session's
+//! life, and more: another session may drive the view a value was filled
+//! in, and a form sent with GET puts the value in the next document's URL.
+//! Filled fields are the document's: the screenshot rule for them ends
+//! with the document; the one for values shown anywhere does not.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use zeroize::Zeroizing;
 
 use acta_core::model::VaultEntryId;
@@ -27,37 +30,41 @@ use crate::policy::clip;
 use crate::render::budget;
 use crate::vault::{Caller, FillRequest, VaultBroker, has_value, refusal_line, shared};
 
-/// Values kept for masking, oldest dropped first.
-const MASKS_MAX: usize = 16;
+/// The most values the app masks. Never dropped while the app runs: once
+/// full, `fill_credential` refuses until Acta is restarted.
+pub const MASKS_MAX: usize = 64;
 /// Encodings shorter than this are not masked: they would hit ordinary
 /// text everywhere and hide nothing a 2-character value could protect.
 const NEEDLE_MIN: usize = 3;
 
-/// One filled value: how it is written in a reply, and the forms of it to
-/// look for (the value, its base64, hex, URL and JSON encodings).
-struct Mask {
-    label: String,
-    /// Longest first, so a longer encoding is replaced before a value it
-    /// contains.
-    needles: Vec<Zeroizing<String>>,
+/// One form of a filled value to look for, and the mask it belongs to.
+struct Needle {
+    text: Zeroizing<String>,
+    mask: usize,
 }
 
 #[derive(Default)]
-struct State {
-    masks: Vec<Mask>,
-    /// The document the fields below were filled in (its main frame's
-    /// loader id).
-    document: Option<String>,
-    /// Fields of that document that received a secret value, by backend
-    /// node id.
-    nodes: Vec<i64>,
+struct MaskState {
+    /// How each value is written in a reply (`[V-12.password]`), by mask.
+    labels: Vec<String>,
+    /// The value of each mask, to tell a value filled again.
+    values: Vec<Zeroizing<String>>,
+    /// Every form of every value, longest first across all masks, so a
+    /// longer form is replaced before a shorter one it contains.
+    needles: Vec<Needle>,
 }
 
-/// The memory of fills of one browser view (kept in its [`crate::events::Events`],
-/// forgotten with it).
+/// The filled values to mask, and their encodings. Every copy is wiped
+/// when dropped.
 #[derive(Default)]
-pub struct Filled {
-    state: Mutex<State>,
+pub struct Masks {
+    state: Mutex<MaskState>,
+}
+
+/// The app's masks: one set for every agent-browser view of the process.
+pub fn app_masks() -> Arc<Masks> {
+    static APP: OnceLock<Arc<Masks>> = OnceLock::new();
+    APP.get_or_init(|| Arc::new(Masks::default())).clone()
 }
 
 /// The chars of `enc` (base64 of `prefix` zero bytes then the value) that
@@ -73,8 +80,36 @@ fn base64_core(value: &[u8], prefix: usize) -> Zeroizing<String> {
     Zeroizing::new(enc.get(start..end).unwrap_or("").to_string())
 }
 
-/// The value and its encodings. Every copy is wiped when dropped; buffers
-/// are sized up front so none is left behind by a reallocation.
+/// The bytes each percent-encoder leaves as they are, besides ASCII
+/// letters and digits.
+const KEEP_RFC3986: &[u8] = b"-._~";
+const KEEP_URI_COMPONENT: &[u8] = b"-_.!~*'()";
+const KEEP_URI: &[u8] = b"-_.!~*'();/?:@&=+$,#";
+/// WHATWG `application/x-www-form-urlencoded`: a space is `+`.
+const KEEP_FORM: &[u8] = b"*-._";
+
+/// `value` as one percent-encoder writes it, in upper or lower hex.
+fn percent(value: &[u8], keep: &[u8], space_plus: bool, upper: bool) -> Zeroizing<String> {
+    use std::fmt::Write as _;
+    let mut out = Zeroizing::new(String::with_capacity(value.len() * 3));
+    for &c in value {
+        if c.is_ascii_alphanumeric() || keep.contains(&c) {
+            out.push(c as char);
+        } else if c == b' ' && space_plus {
+            out.push('+');
+        } else if upper {
+            let _ = write!(out, "%{c:02X}");
+        } else {
+            let _ = write!(out, "%{c:02x}");
+        }
+    }
+    out
+}
+
+/// The value and its encodings: base64 (standard and URL-safe, padded or
+/// not, and inside a longer base64 text at each alignment), hex, each
+/// percent-encoder a page or a browser uses (RFC 3986, `encodeURI`,
+/// `encodeURIComponent`, form encoding) in both hex cases, and JSON.
 fn needles(value: &str) -> Vec<Zeroizing<String>> {
     use std::fmt::Write as _;
     let b = value.as_bytes();
@@ -90,59 +125,144 @@ fn needles(value: &str) -> Vec<Zeroizing<String>> {
     }
     let mut hex = z(String::with_capacity(b.len() * 2));
     let mut upper = z(String::with_capacity(b.len() * 2));
-    let mut pct = z(String::with_capacity(b.len() * 3));
-    let mut lower = z(String::with_capacity(b.len() * 3));
-    let mut form = z(String::with_capacity(b.len() * 3));
     for &c in b {
         let _ = write!(hex, "{c:02x}");
         let _ = write!(upper, "{c:02X}");
-        if c.is_ascii_alphanumeric() || b"-._~".contains(&c) {
-            pct.push(c as char);
-            lower.push(c as char);
-            form.push(c as char);
-        } else {
-            let _ = write!(pct, "%{c:02X}");
-            let _ = write!(lower, "%{c:02x}");
-            if c == b' ' {
-                form.push('+');
-            } else {
-                let _ = write!(form, "%{c:02X}");
-            }
-        }
     }
-    out.extend([hex, upper, pct, lower, form]);
+    out.extend([hex, upper]);
+    for (keep, plus) in [
+        (KEEP_RFC3986, false),
+        (KEEP_URI_COMPONENT, false),
+        (KEEP_URI, false),
+        (KEEP_FORM, true),
+    ] {
+        out.push(percent(b, keep, plus, true));
+        out.push(percent(b, keep, plus, false));
+    }
     if let Ok(j) = serde_json::to_string(value).map(z) {
         out.push(z(j[1..j.len() - 1].to_string()));
     }
     out.retain(|n| n.len() >= NEEDLE_MIN);
-    out.sort_by(|a, b| {
-        b.len()
-            .cmp(&a.len())
-            .then_with(|| a.as_str().cmp(b.as_str()))
-    });
+    out.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     out.dedup_by(|a, b| a.as_str() == b.as_str());
     out
 }
 
-impl Filled {
-    fn lock(&self) -> MutexGuard<'_, State> {
+impl Masks {
+    fn lock(&self) -> MutexGuard<'_, MaskState> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Forgets everything (the view was closed or created again).
-    pub fn reset(&self) {
-        *self.lock() = State::default();
+    /// Masks `value` from now on, written as `label` (`[V-12.password]`).
+    /// The same value under the same label is kept once. `false` when
+    /// [`MASKS_MAX`] values are masked already: nothing is dropped.
+    pub fn remember(&self, label: &str, value: &str) -> bool {
+        let mut s = self.lock();
+        let known = s
+            .labels
+            .iter()
+            .zip(&s.values)
+            .any(|(l, v)| l == label && v.as_str() == value);
+        if known {
+            return true;
+        }
+        if s.labels.len() >= MASKS_MAX {
+            return false;
+        }
+        let mask = s.labels.len();
+        s.labels.push(label.to_string());
+        s.values.push(Zeroizing::new(value.to_string()));
+        for text in needles(value) {
+            s.needles.push(Needle { text, mask });
+        }
+        s.needles.sort_by(|a, b| {
+            b.text
+                .len()
+                .cmp(&a.text.len())
+                .then_with(|| a.text.as_str().cmp(b.text.as_str()))
+        });
+        true
     }
 
-    /// Masks `value` from now on, written as `label` (`[V-12.password]`).
-    pub fn remember(&self, label: String, value: &str) {
-        let mut s = self.lock();
-        s.masks.push(Mask {
-            label,
-            needles: needles(value),
-        });
-        let over = s.masks.len().saturating_sub(MASKS_MAX);
-        s.masks.drain(..over);
+    /// Whether no more values can be masked.
+    pub fn full(&self) -> bool {
+        self.lock().labels.len() >= MASKS_MAX
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lock().labels.is_empty()
+    }
+
+    /// `text` with every remembered value and its encodings replaced,
+    /// longest form first across all values.
+    pub fn mask(&self, text: &str) -> String {
+        let s = self.lock();
+        let mut out = text.to_string();
+        for n in &s.needles {
+            if out.contains(n.text.as_str()) {
+                out = out.replace(n.text.as_str(), &s.labels[n.mask]);
+            }
+        }
+        out
+    }
+
+    /// Whether masked `text` shows one of the values (holds a label).
+    pub fn shows_a_value(&self, text: &str) -> bool {
+        self.lock().labels.iter().any(|l| text.contains(l.as_str()))
+    }
+
+    /// Forgets every value (tests; the app keeps its masks).
+    #[cfg(test)]
+    pub fn clear(&self) {
+        *self.lock() = MaskState::default();
+    }
+}
+
+#[derive(Default)]
+struct Fields {
+    /// The document the fields below were filled in (its main frame's
+    /// loader id).
+    document: Option<String>,
+    /// Fields of that document that received a secret value, by backend
+    /// node id.
+    nodes: Vec<i64>,
+}
+
+/// The fills of one browser view (kept in its [`crate::events::Events`]):
+/// the app's masks, and the fields of the view's document that hold a
+/// value.
+#[derive(Default)]
+pub struct Filled {
+    masks: Arc<Masks>,
+    fields: Mutex<Fields>,
+}
+
+impl Filled {
+    /// A view's fills over `masks` (the app's: [`app_masks`]).
+    pub fn with_masks(masks: Arc<Masks>) -> Filled {
+        Filled {
+            masks,
+            fields: Mutex::default(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Fields> {
+        self.fields.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn masks(&self) -> &Masks {
+        &self.masks
+    }
+
+    /// Forgets the filled fields (the view was closed or created again).
+    /// The masks stay.
+    pub fn reset(&self) {
+        *self.lock() = Fields::default();
+    }
+
+    /// Masks `value` from now on; `false` when no more can be masked.
+    pub fn remember(&self, label: &str, value: &str) -> bool {
+        self.masks.remember(label, value)
     }
 
     /// A field of `document` received a secret value.
@@ -168,21 +288,12 @@ impl Filled {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lock().masks.is_empty()
+        self.masks.is_empty()
     }
 
     /// `text` with every remembered value and its encodings replaced.
     pub fn mask(&self, text: &str) -> String {
-        let s = self.lock();
-        let mut out = text.to_string();
-        for m in &s.masks {
-            for n in &m.needles {
-                if out.contains(n.as_str()) {
-                    out = out.replace(n.as_str(), &m.label);
-                }
-            }
-        }
-        out
+        self.masks.mask(text)
     }
 
     /// Every string in `v`, masked.
@@ -312,8 +423,52 @@ const FILLABLE: &[&str] = &[
     "", "text", "email", "password", "tel", "number", "search", "url",
 ];
 
-/// `type` of an input, lowercased; `None` for anything else.
-fn input_type(host: &dyn Host, b: i64) -> Result<Option<String>, String> {
+/// An `<input>` as the page describes it: `type`, `autocomplete` and
+/// `inputmode`, lowercased.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Input {
+    kind: String,
+    autocomplete: String,
+    inputmode: String,
+}
+
+impl Input {
+    /// The type as the approval bar shows it (`text` when none is set).
+    fn kind_name(&self) -> &str {
+        if self.kind.is_empty() {
+            "text"
+        } else {
+            &self.kind
+        }
+    }
+
+    /// Whether a value of `field` may go into it (ADR 0018, 6): a password
+    /// only into a password field; a one-time code only into a field made
+    /// for one (`autocomplete=one-time-code`, `inputmode=numeric`, or a
+    /// text, tel or number field), never a search, URL or email field; a
+    /// username into any text field.
+    fn takes(&self, field: FillField) -> bool {
+        if !FILLABLE.contains(&self.kind.as_str()) {
+            return false;
+        }
+        match field {
+            FillField::Username => true,
+            FillField::Password => self.kind == "password",
+            FillField::Totp => {
+                !matches!(self.kind.as_str(), "search" | "url" | "email")
+                    && (self
+                        .autocomplete
+                        .split_ascii_whitespace()
+                        .any(|t| t == "one-time-code")
+                        || self.inputmode == "numeric"
+                        || matches!(self.kind.as_str(), "" | "text" | "tel" | "number"))
+            }
+        }
+    }
+}
+
+/// The `<input>` with backend node `b`; `None` for any other element.
+fn input(host: &dyn Host, b: i64) -> Result<Option<Input>, String> {
     let d = host.cdp("DOM.describeNode", json!({ "backendNodeId": b }))?;
     if !d["node"]["nodeName"]
         .as_str()
@@ -328,18 +483,63 @@ fn input_type(host: &dyn Host, b: i64) -> Result<Option<String>, String> {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let t = attrs
-        .chunks(2)
-        .find(|p| p[0].eq_ignore_ascii_case("type"))
-        .and_then(|p| p.get(1))
-        .map(|t| t.trim().to_ascii_lowercase())
-        .unwrap_or_default();
-    Ok(Some(t))
+    let attr = |name: &str| {
+        attrs
+            .chunks(2)
+            .find(|p| p[0].eq_ignore_ascii_case(name))
+            .and_then(|p| p.get(1))
+            .map(|t| t.trim().to_ascii_lowercase())
+            .unwrap_or_default()
+    };
+    Ok(Some(Input {
+        kind: attr("type"),
+        autocomplete: attr("autocomplete"),
+        inputmode: attr("inputmode"),
+    }))
+}
+
+/// The field's accessible name as the page gives it, at most 60 chars.
+fn field_name(host: &dyn Host, b: i64) -> String {
+    host.cdp(
+        "Accessibility.getPartialAXTree",
+        json!({ "backendNodeId": b, "fetchRelatives": false }),
+    )
+    .ok()
+    .and_then(|t| {
+        t["nodes"].as_array().and_then(|ns| {
+            ns.iter()
+                .find(|n| n["backendDOMNodeId"].as_i64() == Some(b))
+                .and_then(|n| n["name"]["value"].as_str())
+                .map(|name| crate::render::one_line(name, 60))
+        })
+    })
+    .unwrap_or_default()
+}
+
+/// The length of the field's value, read in the page (the value itself
+/// never leaves it). `None` when it cannot be read.
+fn value_len(host: &dyn Host, b: i64) -> Option<i64> {
+    let o = host
+        .cdp("DOM.resolveNode", json!({ "backendNodeId": b }))
+        .ok()?;
+    let id = o["object"]["objectId"].as_str()?.to_string();
+    let r = host.cdp(
+        "Runtime.callFunctionOn",
+        json!({
+            "objectId": id,
+            "functionDeclaration": "function(){return typeof this.value==='string'?this.value.length:-1}",
+            "returnByValue": true,
+        }),
+    );
+    let _ = host.cdp("Runtime.releaseObject", json!({ "objectId": id }));
+    r.ok()?["result"]["value"].as_i64().filter(|n| *n >= 0)
 }
 
 /// `fill_credential`: checks the entry, the field and the page's sites,
 /// asks the broker for the value (the person's approval), checks the page
-/// again, then focuses the field and inserts the value like `type`.
+/// again, then focuses the field, inserts the value like `type` and
+/// confirms the field took it. Every refusal after a shared entry is
+/// named goes to the broker's audit.
 pub fn fill(
     host: &dyn Host,
     broker: &dyn VaultBroker,
@@ -368,71 +568,106 @@ pub fn fill(
         return Reply::err(refusal_line(Outcome::NotFound, &name, field))
             .with_outcome(Outcome::NotFound);
     };
-    if !entry.access.sign_in {
-        return Reply::err(refusal_line(Outcome::NotAllowed, &name, field))
-            .with_outcome(Outcome::NotAllowed);
-    }
-    if !has_value(&entry, field) {
-        return Reply::err(format!(
-            "{name} has no {} to fill; ask the user to add it in Acta, or call handoff",
-            match field {
-                FillField::Username => "username",
-                FillField::Password => "password",
-                FillField::Totp => "one-time code",
-            }
-        ));
-    }
-    match input_type(host, b) {
-        Ok(Some(t)) if FILLABLE.contains(&t.as_str()) => {}
-        Ok(_) => {
-            return Reply::err(format!(
-                "refused: {rf} is not a text or password field; take a new snapshot"
-            ));
-        }
-        Err(e) => return failed("fill_credential", Some(rf), &e),
-    }
-    let before = match place(host, rf, b) {
-        Ok(p) => p,
-        Err(r) => return r,
-    };
-    let req = FillRequest {
+    let mut req = FillRequest {
         caller: caller.clone(),
         entry: id,
         field,
         browser,
-        origin: before.top.origin.clone(),
-        document: before.top.document.clone(),
+        origin: String::new(),
+        document: String::new(),
+        field_name: field_name(host, b),
+        input_type: String::new(),
     };
+    let refuse = |req: &FillRequest, o: Outcome, line: String| {
+        broker.audit(req, o);
+        Reply::err(line).with_outcome(o)
+    };
+    let standard = |o: Outcome| refusal_line(o, &name, field);
+    if !entry.access.sign_in {
+        return refuse(&req, Outcome::NotAllowed, standard(Outcome::NotAllowed));
+    }
+    if !has_value(&entry, field) {
+        return refuse(&req, Outcome::NoValue, standard(Outcome::NoValue));
+    }
+    let masks = host.events().filled();
+    if field.secret() && masks.masks().full() {
+        return refuse(
+            &req,
+            Outcome::Failed,
+            format!(
+                "refused: Acta hides {MASKS_MAX} filled values already; ask the user to restart Acta, then call again"
+            ),
+        );
+    }
+    let wrong_field = |i: Option<&Input>| match (i, field) {
+        (Some(i), FillField::Password) if FILLABLE.contains(&i.kind.as_str()) => format!(
+            "refused: {rf} is a field of type {}; a password goes only into a password field",
+            i.kind_name()
+        ),
+        (Some(i), FillField::Totp) if FILLABLE.contains(&i.kind.as_str()) => format!(
+            "refused: {rf} is a field of type {}; a one-time code goes only into a code field (text, number or tel)",
+            i.kind_name()
+        ),
+        _ => format!("refused: {rf} is not a text or password field; take a new snapshot"),
+    };
+    let first = match input(host, b) {
+        Ok(Some(i)) if i.takes(field) => i,
+        Ok(i) => return refuse(&req, Outcome::WrongField, wrong_field(i.as_ref())),
+        Err(e) => {
+            let r = failed("fill_credential", Some(rf), &e);
+            return refuse(&req, Outcome::Failed, r.text);
+        }
+    };
+    req.input_type = first.kind_name().to_string();
+    let before = match place(host, rf, b) {
+        Ok(p) => p,
+        Err(r) => return refuse(&req, Outcome::Failed, r.text),
+    };
+    req.origin = before.top.origin.clone();
+    req.document = before.top.document.clone();
     let on_site = |o: &str| entry.sites.iter().any(|s| site_matches(s, o));
-    if !on_site(&before.top.origin) || !on_site(&before.frame.origin) {
-        broker.refused(&req, Outcome::WrongSite);
-        return Reply::err(refusal_line(Outcome::WrongSite, &name, field))
-            .with_outcome(Outcome::WrongSite);
+    let off_site = if !on_site(&before.top.origin) {
+        Some(format!("the page {}", clip(&before.top.origin, 80)))
+    } else if !on_site(&before.frame.origin) {
+        Some(format!("{rf}'s frame {}", clip(&before.frame.origin, 80)))
+    } else {
+        None
+    };
+    if let Some(what) = off_site {
+        return refuse(
+            &req,
+            Outcome::WrongSite,
+            format!(
+                "refused: {what} is not one of {name}'s sites (vault_list shows them); open one, or call handoff"
+            ),
+        );
     }
     let (value, outcome) = match broker.value(&req) {
         Ok(v) => v,
-        Err(o) => return Reply::err(refusal_line(o, &name, field)).with_outcome(o),
+        // The broker decided and recorded it.
+        Err(o) => return Reply::err(standard(o)).with_outcome(o),
     };
     if host.stopped() {
-        return Reply::err(crate::ops::STOPPED);
+        broker.audit(&req, Outcome::Cancelled);
+        return Reply::err(crate::ops::STOPPED).with_outcome(Outcome::Cancelled);
     }
-    // The wait can take 2 minutes: the page must be the one approved.
-    let changed = || {
-        Reply::err(
-            "refused: the page changed while the user was asked; take a new snapshot and call again (nothing was filled)",
-        )
-        .with_outcome(outcome)
-    };
-    match place(host, rf, b) {
-        Ok(now) if now == before => {}
-        _ => return changed(),
+    // The wait can take 2 minutes: the page and the field must be the
+    // ones approved.
+    let same_place = matches!(place(host, rf, b), Ok(now) if now == before);
+    let same_field = matches!(input(host, b), Ok(Some(i)) if i == first);
+    if !same_place || !same_field {
+        return refuse(&req, Outcome::PageChanged, standard(Outcome::PageChanged));
     }
-    if field.secret() {
-        // Before the value reaches the page: whatever the page does with
-        // it from now on is masked.
-        host.events()
-            .filled()
-            .remember(format!("[{name}.{}]", field.name()), value.expose());
+    // Before the value reaches the page: whatever the page does with it
+    // from now on is masked.
+    if field.secret() && !masks.remember(&format!("[{name}.{}]", field.name()), value.expose()) {
+        return refuse(
+            &req,
+            Outcome::Failed,
+            format!(
+                "refused: Acta hides {MASKS_MAX} filled values already; ask the user to restart Acta, then call again"
+            ),
+        );
     }
     host.highlight(b);
     host.activity(Activity::Filled(format!(
@@ -441,28 +676,41 @@ pub fn fill(
         field.name()
     )));
     if let Err(e) = host.cdp("DOM.focus", json!({ "backendNodeId": b })) {
-        return failed("fill_credential", Some(rf), &e).with_outcome(outcome);
+        let r = failed("fill_credential", Some(rf), &e);
+        return refuse(&req, Outcome::Failed, r.text);
     }
     // What receives the value is checked again, in the field's frame:
     // nothing is filled when it cannot be confirmed.
-    match focused_in(host, before.frame_id.as_deref()) {
-        Some((f, _)) if f == b => {}
-        _ => {
-            return Reply::err(format!(
+    let has_keys =
+        || matches!(focused_in(host, before.frame_id.as_deref()), Some((f, _)) if f == b);
+    let same_doc = || document(host).as_deref() == Some(before.top.document.as_str());
+    if !has_keys() {
+        return refuse(
+            &req,
+            Outcome::PageChanged,
+            format!(
                 "refused: cannot confirm that {rf} has the keyboard; take a new snapshot or call handoff (nothing was filled)"
-            ))
-            .with_outcome(outcome);
-        }
+            ),
+        );
     }
-    if document(host).as_deref() != Some(before.top.document.as_str()) {
-        return changed();
+    if !same_doc() {
+        return refuse(&req, Outcome::PageChanged, standard(Outcome::PageChanged));
     }
+    let len_before = value_len(host, b);
     if let Err(e) = host.cdp("Input.insertText", json!({ "text": value.expose() })) {
-        return failed("fill_credential", Some(rf), &e).with_outcome(outcome);
+        drop(value);
+        let r = failed("fill_credential", Some(rf), &e);
+        return refuse(&req, Outcome::Failed, r.text);
     }
     drop(value);
     if field.secret() {
-        host.events().filled().field(&before.top.document, b);
+        masks.field(&before.top.document, b);
+    }
+    // The field took it: it still has the keyboard, in the same document,
+    // and its value grew. Else the text went somewhere else.
+    let grew = matches!((len_before, value_len(host, b)), (Some(x), Some(y)) if y > x);
+    if !(has_keys() && same_doc() && grew) {
+        return refuse(&req, Outcome::Unconfirmed, standard(Outcome::Unconfirmed));
     }
     Reply::ok(format!(
         "ok filled the {} of {name} into {rf}",
@@ -473,26 +721,42 @@ pub fn fill(
 
 /// Why a screenshot is refused now: a field of this document holds a
 /// secret value and is not a password field (a "show password" toggle
-/// made it readable). Fails closed when the document cannot be told.
+/// made it readable), or the page shows a filled value anywhere (its
+/// masked accessibility tree holds a mask). Fails closed when that cannot
+/// be told.
 pub fn screenshot_refusal(host: &dyn Host) -> Option<String> {
     let filled = host.events().filled();
-    let Some(doc) = document(host) else {
+    if filled.is_empty() {
         // Nothing filled ever: nothing to protect.
-        return (!filled.is_empty()).then(|| {
-            "refused: cannot tell whether a field filled from the vault shows its value; take a snapshot instead".to_string()
-        });
+        return None;
+    }
+    let unknown = || {
+        Some("refused: cannot tell whether the page shows a value filled from the vault; take a snapshot instead".to_string())
+    };
+    let Some(doc) = document(host) else {
+        return unknown();
     };
     for node in filled.fields(&doc) {
-        match input_type(host, node) {
+        match input(host, node) {
             // Gone from the page: nothing to show.
             Err(_) => {}
-            Ok(Some(t)) if t == "password" => {}
+            Ok(Some(i)) if i.kind == "password" => {}
             Ok(_) => {
                 return Some(format!(
                     "refused: e{node} holds a value filled from the vault and shows it; take a snapshot instead"
                 ));
             }
         }
+    }
+    let Ok(mut tree) = host.cdp("Accessibility.getFullAXTree", json!({})) else {
+        return unknown();
+    };
+    filled.mask_json(&mut tree);
+    if filled.masks().shows_a_value(&tree.to_string()) {
+        return Some(
+            "refused: the page shows a value filled from the vault; take a snapshot instead"
+                .to_string(),
+        );
     }
     None
 }

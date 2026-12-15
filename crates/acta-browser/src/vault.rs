@@ -24,14 +24,20 @@ pub struct Caller {
     /// The page it belongs to, as the server resolved it (a launch token
     /// wins over what the client names): `T-42`, `E-3`, `P-1`.
     pub page: Option<String>,
-    /// Claude Code's session id: what "Allow for this session" is bound to.
+    /// Claude Code's session id: what "Allow for this session" is bound
+    /// to. `None` when the client did not send one (an older plugin, a
+    /// session not started by Claude Code): the broker must then never
+    /// offer or apply "Allow for this session", only one-time answers, so
+    /// no answer outlives the request it was given for.
     pub claude_session: Option<String>,
     /// `ACTA_LAUNCH`: the Acta terminal that started it ("Claude 2").
     pub launch: Option<String>,
 }
 
 /// One fill the broker is asked to allow, everything the approval bar and
-/// the audit line need. Never a value.
+/// the audit line need. Never a value. "Allow for this session" binds to
+/// `caller.claude_session` only: with `None` there, the broker answers
+/// this request alone (see [`Caller::claude_session`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FillRequest {
     pub caller: Caller,
@@ -40,11 +46,18 @@ pub struct FillRequest {
     /// The browser on the caller's page ("In Browser for Claude 1").
     pub browser: u8,
     /// The top-level page's origin, checked against the entry's sites.
+    /// Empty in an audit of a refusal made before the page was read.
     pub origin: String,
     /// The document filled (the main frame's loader id): one sign-in is
     /// the fills of one entry by one session into one document within 2
-    /// minutes (ADR 0018, 5).
+    /// minutes (ADR 0018, 5). Empty like `origin`.
     pub document: String,
+    /// Where the value goes, for the approval bar: the field's accessible
+    /// name as the page gives it ("Password"), at most 60 chars. Page
+    /// text: shown as data, never trusted. Empty when it has none.
+    pub field_name: String,
+    /// The field's `type` (`password`, `text`, `email`...), lowercased.
+    pub input_type: String,
 }
 
 /// What the app does for the vault's operations. It holds the vault key;
@@ -62,9 +75,13 @@ pub trait VaultBroker: Send + Sync {
     /// activity (allowed or not). `Err` is how it ended without a value.
     fn value(&self, req: &FillRequest) -> Result<(SecretValue, Outcome), Outcome>;
 
-    /// Records a request refused before any approval (the page not being
-    /// one of the entry's sites) in the entry's activity.
-    fn refused(&self, req: &FillRequest, outcome: Outcome);
+    /// Records in the entry's activity how a request ended when
+    /// [`VaultBroker::value`] did not decide it: every refusal once a
+    /// shared entry is named (not for sign-in, no such value, the wrong
+    /// field, the wrong site, the page changed, a browser failure, Stop),
+    /// and a value typed that the field did not take
+    /// ([`Outcome::Unconfirmed`]).
+    fn audit(&self, req: &FillRequest, outcome: Outcome);
 }
 
 /// The one line the agent reads when a vault request ends without a value.
@@ -91,6 +108,30 @@ pub fn refusal_line(outcome: Outcome, entry: &str, field: FillField) -> String {
             "refused: this page is not one of {entry}'s sites (vault_list shows them); open one, or call handoff"
         ),
         Outcome::Cancelled => "cancelled: the session ended while it waited".into(),
+        Outcome::NoValue => format!(
+            "{entry} has no {} to fill; ask the user to add it in Acta, or call handoff",
+            match field {
+                FillField::Username => "username",
+                FillField::Password => "password",
+                FillField::Totp => "one-time code",
+            }
+        ),
+        Outcome::WrongField => format!(
+            "refused: that field does not take the {} of {entry}; pick the {} field from a new snapshot",
+            field.name(),
+            field.name()
+        ),
+        Outcome::PageChanged => format!(
+            "refused: the page changed while the user was asked for {entry}; take a new snapshot and call again (nothing was filled)"
+        ),
+        Outcome::Failed => format!(
+            "failed: the browser did not fill the {} of {entry}; take a new snapshot and call again",
+            field.name()
+        ),
+        Outcome::Unconfirmed => format!(
+            "unconfirmed: the {} of {entry} may have been typed elsewhere; take a snapshot, then call handoff",
+            field.name()
+        ),
         Outcome::Allowed | Outcome::AllowedSession | Outcome::AllowedEarlier => {
             format!("allowed: {entry}")
         }

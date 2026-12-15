@@ -158,18 +158,29 @@ pub fn run_with(host: &dyn Host, req: &Request, vault: Option<VaultCtx>) -> Repl
     if !filled.is_empty() {
         reply.text = filled.mask(&reply.text);
         let max = budget_with_notices(req);
-        if reply.text.len() > max {
-            // A mask longer than the value: cut at a line, never inside
-            // a mask.
-            let mut end = max;
-            while !reply.text.is_char_boundary(end) {
-                end -= 1;
-            }
-            let cut = reply.text[..end].rfind('\n').unwrap_or(0);
-            reply.text.truncate(cut);
-        }
+        cut_masked(&mut reply.text, max);
     }
     reply
+}
+
+/// Brings masked `text` back within `max` bytes (a mask can be longer
+/// than the value it hides): cut at a line, or inside a one-line reply
+/// (masked already, so no part of a value is left), never to nothing.
+pub(crate) fn cut_masked(text: &mut String, max: usize) {
+    if text.len() <= max {
+        return;
+    }
+    let mut end = max.saturating_sub(3);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    match text[..end].rfind('\n') {
+        Some(cut) if cut > 0 => text.truncate(cut),
+        _ => {
+            text.truncate(end);
+            text.push_str("...");
+        }
+    }
 }
 
 fn run_inner(host: &dyn Host, req: &Request, vault: Option<VaultCtx>) -> Reply {
