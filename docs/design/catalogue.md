@@ -843,7 +843,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.settings` | Open settings | Ouvrir les paramètres |
 | `cmd.theme` | Theme: {value} | Thème : {value} |
 | `cmd.text_size` | Text size: {value} | Taille du texte : {value} |
-| `cmd.reading_width` | Reading width: {value} | Largeur de lecture : {value} |
 | `cmd.sections_collapse` | Collapse all sections | Replier toutes les sections |
 | `cmd.sections_expand` | Expand all sections | Déplier toutes les sections |
 | `cmd.zoom_in` | Zoom in | Zoom avant |
@@ -1030,10 +1029,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.text_size.small` | Small | Petit |
 | `settings.text_size.default` | Default | Normal |
 | `settings.text_size.large` | Large | Grand |
-| `settings.reading_width` | Reading width | Largeur de lecture |
-| `settings.reading_width.narrow` | Narrow | Étroite |
-| `settings.reading_width.default` | Default | Normale |
-| `settings.reading_width.wide` | Wide | Large |
 | `settings.layout` | Layout | Disposition |
 | `settings.layout.desc` | Puts every view back in its default place. | Remet chaque vue à sa place par défaut. |
 | `settings.terminal_size` | Terminal text size | Taille du texte du terminal |

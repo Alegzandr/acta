@@ -3970,7 +3970,6 @@ impl Shell {
                     page.update(cx, |page, cx| page.command(command, window, cx));
                 }
             }
-            Command::ReadingWidth(width) => settings::set_reading_width(width, cx),
             Command::Language(locale) => settings::set_language(locale, cx),
             Command::Claude(setting, on) => {
                 use crate::commands::ClaudeSetting;
@@ -6425,7 +6424,7 @@ impl Shell {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::column_max()))
+                    .max_w(px(ui::STATEMENT_COLUMN))
                     .pt(px(96.))
                     .flex()
                     .flex_col()
@@ -6630,7 +6629,7 @@ impl Shell {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::column_max()))
+                    .max_w(px(ui::STATEMENT_COLUMN))
                     .pt(px(96.))
                     .flex()
                     .flex_col()

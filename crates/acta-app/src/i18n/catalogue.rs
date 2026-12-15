@@ -3341,10 +3341,6 @@ catalogue! {
         en: t("Text size: {value}"),
         fr: t("Taille du texte\u{a0}: {value}"),
     }
-    CmdReadingWidth "cmd.reading_width" {
-        en: t("Reading width: {value}"),
-        fr: t("Largeur de lecture\u{a0}: {value}"),
-    }
     CmdSectionsCollapse "cmd.sections_collapse" {
         en: t("Collapse all sections"),
         fr: t("Replier toutes les sections"),
@@ -4088,22 +4084,6 @@ catalogue! {
     SettingsTextSizeLarge "settings.text_size.large" {
         en: t("Large"),
         fr: t("Grand"),
-    }
-    SettingsReadingWidth "settings.reading_width" {
-        en: t("Reading width"),
-        fr: t("Largeur de lecture"),
-    }
-    SettingsReadingWidthNarrow "settings.reading_width.narrow" {
-        en: t("Narrow"),
-        fr: t("Étroite"),
-    }
-    SettingsReadingWidthDefault "settings.reading_width.default" {
-        en: t("Default"),
-        fr: t("Normale"),
-    }
-    SettingsReadingWidthWide "settings.reading_width.wide" {
-        en: t("Wide"),
-        fr: t("Large"),
     }
     SettingsLayout "settings.layout" {
         en: t("Layout"),

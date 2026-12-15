@@ -88,7 +88,7 @@ impl Render for FirstRun {
                 // The column is centred; everything inside it is left-aligned.
                 div()
                     .w_full()
-                    .max_w(px(crate::ui::column_max()))
+                    .max_w(px(crate::ui::STATEMENT_COLUMN))
                     .pt(px(96.))
                     .pb(px(48.))
                     .flex()

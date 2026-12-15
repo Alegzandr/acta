@@ -157,7 +157,6 @@ pub(crate) fn menu_key(
 pub struct SettingsPage {
     theme_focus: FocusHandle,
     text_size_focus: FocusHandle,
-    reading_width_focus: FocusHandle,
     language_focus: FocusHandle,
     language_menu_open: bool,
     language_highlighted: usize,
@@ -251,7 +250,6 @@ impl SettingsPage {
             _profile_load: Task::ready(()),
             theme_focus: cx.focus_handle(),
             text_size_focus: cx.focus_handle(),
-            reading_width_focus: cx.focus_handle(),
             language_focus,
             language_menu_open: false,
             language_highlighted: 0,
@@ -542,24 +540,6 @@ impl Render for SettingsPage {
             settings::set_text_size,
             &t,
         );
-        let reading_width_control = choice_control(
-            "reading-width-control",
-            &self.reading_width_focus,
-            crate::ui::ReadingWidth::ALL
-                .into_iter()
-                .zip(["width-narrow", "width-default", "width-wide"])
-                .map(|(width, id)| {
-                    (
-                        width,
-                        id,
-                        text(locale, crate::commands::reading_width_key(width)),
-                    )
-                })
-                .collect(),
-            prefs.reading_width,
-            settings::set_reading_width,
-            &t,
-        );
         let language = self.language_control(locale, &t, cx);
         let text_size = self.text_size_control(&t, cx);
         let zoom_control = zoom_control(window, &t, cx);
@@ -601,7 +581,7 @@ impl Render for SettingsPage {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(crate::ui::column_max()))
+                    .max_w(px(crate::ui::prose_measure()))
                     .pt(px(32.))
                     .pb(px(48.))
                     .flex()
@@ -644,12 +624,6 @@ impl Render for SettingsPage {
                         text(locale, Key::SettingsTextSize),
                         text(locale, Key::SettingsTextSizeHint),
                         text_size_control,
-                        &t,
-                    ))
-                    .child(setting_row(
-                        text(locale, Key::SettingsReadingWidth),
-                        String::new(),
-                        reading_width_control,
                         &t,
                     ))
                     .child(setting_row(

@@ -169,7 +169,6 @@ pub enum Command {
     ReopenTab,
     Theme(crate::theme::ThemeSetting),
     TextSize(crate::type_scale::TextSize),
-    ReadingWidth(crate::ui::ReadingWidth),
     /// Zoom (layout.md 4.9): in, out, back to 100%, or straight to a step.
     ZoomIn,
     ZoomOut,
@@ -782,7 +781,6 @@ impl Command {
             Command::Theme(ThemeSetting::Dark),
         ]);
         out.extend(crate::type_scale::TextSize::ALL.map(Command::TextSize));
-        out.extend(crate::ui::ReadingWidth::ALL.map(Command::ReadingWidth));
         out.extend(zoom_commands(ctx.zoom, ctx.zoom_max));
         out.extend([Command::Language(Locale::En), Command::Language(Locale::Fr)]);
         for setting in [ClaudeSetting::Resume, ClaudeSetting::Usage] {
@@ -1024,14 +1022,6 @@ impl Command {
                 let value = text(locale, text_size_key(size));
                 return tr(locale, Key::CmdTextSize, &[("value", Arg::Text(&value))]);
             }
-            Command::ReadingWidth(width) => {
-                let value = text(locale, reading_width_key(width));
-                return tr(
-                    locale,
-                    Key::CmdReadingWidth,
-                    &[("value", Arg::Text(&value))],
-                );
-            }
             Command::ZoomTo(step) => {
                 let value = crate::i18n::percent(locale, u64::from(step));
                 return tr(locale, Key::CmdZoomTo, &[("value", Arg::Text(&value))]);
@@ -1172,16 +1162,6 @@ pub fn text_size_key(size: crate::type_scale::TextSize) -> Key {
         TextSize::Small => Key::SettingsTextSizeSmall,
         TextSize::Default => Key::SettingsTextSizeDefault,
         TextSize::Large => Key::SettingsTextSizeLarge,
-    }
-}
-
-/// The name of a Reading width value, in Settings and in the palette.
-pub fn reading_width_key(width: crate::ui::ReadingWidth) -> Key {
-    use crate::ui::ReadingWidth;
-    match width {
-        ReadingWidth::Narrow => Key::SettingsReadingWidthNarrow,
-        ReadingWidth::Default => Key::SettingsReadingWidthDefault,
-        ReadingWidth::Wide => Key::SettingsReadingWidthWide,
     }
 }
 

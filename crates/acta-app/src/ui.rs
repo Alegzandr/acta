@@ -1,7 +1,5 @@
 //! Small pieces of docs/design/components.md 5 shared by several views.
 
-use std::sync::atomic::{AtomicU8, Ordering};
-
 use crate::zoom::px;
 use acta_core::model::{Author, Status};
 use gpui::prelude::FluentBuilder as _;
@@ -615,62 +613,22 @@ pub fn segmented(tokens: &Tokens) -> Div {
         .overflow_hidden()
 }
 
-/// The Reading width setting (Settings > Appearance): the widest the
-/// content column gets (docs/design/typography.md 3.3).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ReadingWidth {
-    Narrow,
-    #[default]
-    Default,
-    Wide,
+/// The measure (typography.md 3.3): running prose never wraps wider than
+/// 40 em of the reading size, at the Text size in force.
+pub fn prose_measure() -> f32 {
+    40. * type_scale::text_size().reading().0.0
 }
 
-impl ReadingWidth {
-    pub const ALL: [ReadingWidth; 3] = [
-        ReadingWidth::Narrow,
-        ReadingWidth::Default,
-        ReadingWidth::Wide,
-    ];
+/// The single centred column of first run, key-loss recovery and the
+/// open failure (layout.md 4.2.2, Exceptions): one statement, one action.
+pub const STATEMENT_COLUMN: f32 = 560.;
 
-    /// The column's maximum width: about 65, 75 and 100 characters of
-    /// reading text per line at the Default text size.
-    pub fn column_max(self) -> f32 {
-        match self {
-            // typography.md 3.3: 60 to 75 characters at the 15 px
-            // reading size by default (lead decision 2026-11-23).
-            ReadingWidth::Narrow => 440.,
-            ReadingWidth::Default => 520.,
-            ReadingWidth::Wide => 680.,
-        }
-    }
-}
-
-/// The setting in force, written by the settings module (see
-/// `type_scale::set_text_size` for why it is not a GPUI global).
-static READING_WIDTH: AtomicU8 = AtomicU8::new(1);
-
-pub fn set_reading_width(width: ReadingWidth) {
-    let n = ReadingWidth::ALL
-        .iter()
-        .position(|w| *w == width)
-        .unwrap_or(1);
-    READING_WIDTH.store(n as u8, Ordering::Relaxed);
-}
-
-pub fn reading_width() -> ReadingWidth {
-    ReadingWidth::ALL[(READING_WIDTH.load(Ordering::Relaxed) as usize).min(2)]
-}
-
-/// The content column's maximum width under the Reading width setting.
-pub fn column_max() -> f32 {
-    reading_width().column_max()
-}
-
-/// The content column: at most [`column_max`] wide, 32 above the title.
+/// The stacked page's column: at most the measure wide, 32 above the
+/// title (layout.md 4.2.2, Stacked layout).
 pub fn column() -> Div {
     div()
         .w_full()
-        .max_w(px(column_max()))
+        .max_w(px(prose_measure()))
         .pt(px(32.))
         .pb(px(48.))
         .flex()
@@ -726,10 +684,10 @@ pub fn two_line_rows() -> bool {
     two_line(COLUMN_WIDTH.with(|w| w.get()))
 }
 
-/// The content column of a page group `group_width` wide: the group less
-/// its side padding, at most the Reading width.
+/// The stacked column of a page group `group_width` wide: the group less
+/// its side padding, at most the measure.
 pub fn page_column_width(group_width: f32, narrow: bool) -> f32 {
-    column_width_in(group_width, narrow, column_max())
+    column_width_in(group_width, narrow, prose_measure())
 }
 
 fn column_width_in(group_width: f32, narrow: bool, max: f32) -> f32 {
@@ -1105,8 +1063,9 @@ mod tests {
         // 468, so the rows fold; a wide page keeps one line.
         assert!(two_line(column_width_in(532., false, 720.)));
         assert!(!two_line(column_width_in(1100., false, 720.)));
-        // The Reading width caps the column: Narrow (480) always folds.
-        assert!(two_line(column_width_in(1100., false, 480.)));
+        // The measure caps the column: at Text size Small (560) a wide
+        // page keeps one line too.
+        assert!(!two_line(column_width_in(1100., false, 560.)));
         // A narrow group pads 16 a side.
         assert_eq!(column_width_in(440., true, 720.), 408.);
         assert!(!two_line(f32::MAX), "unknown width: one line");
