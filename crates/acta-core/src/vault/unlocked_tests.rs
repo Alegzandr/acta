@@ -954,9 +954,113 @@ fn a_damaged_value_stays_under_its_backup_key_and_the_rest_moves() {
     let waiting = ts.store.vault_foreign_keys().unwrap();
     assert_eq!((waiting.len(), waiting[0].entries), (1, 1));
     assert_eq!(foreign_rows(&ts, &their_uuid), 1);
-    // "Delete them" is the way out for what stays.
-    assert_eq!(mine.delete_foreign(&mut ts.store, &their_uuid).unwrap(), 1);
+    // "Delete them" is the way out for what stays: GitHub keeps its note
+    // and loses only the damaged password.
+    assert_eq!(mine.delete_foreign(&mut ts.store, &their_uuid).unwrap(), 0);
     assert_eq!(foreign_rows(&ts, &their_uuid), 0);
+    assert!(
+        mine.secret(&ts.store, gh.id, &SecretField::Password)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        mine.secret(&ts.store, gh.id, &SecretField::Note)
+            .unwrap()
+            .is_some()
+    );
+}
+
+/// Another vault's GitHub entry with a password and a one-time code,
+/// imported here and re-sealed with the code's sealed bytes damaged: the
+/// password moved, the code still waits under the backup's key.
+fn github_with_a_damaged_code() -> (TestStore, UnlockedVault, VaultEntryId, String) {
+    let (mut theirs, their_vault, their_id) = with_vault();
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            their_id,
+            &SecretField::Totp,
+            Some(&sv("JBSWY3DPEHPK3PXP")),
+            H,
+        )
+        .unwrap();
+    drop(their_vault);
+    let file = payload(&theirs);
+    let their_uuid = file.vault.as_ref().unwrap().uuid.clone();
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    ts.store.import(&file, false).unwrap();
+    let gh = ts.store.vault_entries(None).unwrap().remove(0).id;
+    let mut bytes: Vec<u8> = ts
+        .store
+        .conn
+        .query_row(
+            "SELECT sealed FROM vault_secrets WHERE entry_id = ?1 AND field = 'totp'",
+            [gh.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    bytes[30] ^= 0xff;
+    ts.store
+        .conn
+        .execute(
+            "UPDATE vault_secrets SET sealed = ?2 WHERE entry_id = ?1 AND field = 'totp'",
+            rusqlite::params![gh.0, bytes],
+        )
+        .unwrap();
+    assert_eq!(
+        mine.reseal_foreign(&mut ts.store, &their_uuid, &mp(MASTER))
+            .unwrap(),
+        (0, vec![gh])
+    );
+    (ts, mine, gh, their_uuid)
+}
+
+#[test]
+fn a_damaged_value_waiting_for_a_backup_can_be_cleared() {
+    let (mut ts, mine, gh, their_uuid) = github_with_a_damaged_code();
+    // A new value is refused while it waits; clearing destroys it.
+    assert!(matches!(
+        mine.set_secret(
+            &mut ts.store,
+            gh,
+            &SecretField::Totp,
+            Some(&sv("JBSWY3DPEHPK3PXP")),
+            H
+        ),
+        Err(Error::FromBackup(_))
+    ));
+    mine.set_secret(&mut ts.store, gh, &SecretField::Totp, None, H)
+        .unwrap();
+    assert!(!ts.store.vault_entry(gh).unwrap().from_backup());
+    assert!(mine.totp(&ts.store, gh, 59).unwrap().is_none());
+    assert_eq!(
+        mine.secret(&ts.store, gh, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+    // Nothing names the backup's key any more, so it went too.
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+    assert_eq!(foreign_rows(&ts, &their_uuid), 0);
+}
+
+#[test]
+fn deleting_a_backups_values_keeps_an_entry_with_values_of_its_own() {
+    let (mut ts, mine, gh, their_uuid) = github_with_a_damaged_code();
+    assert_eq!(mine.delete_foreign(&mut ts.store, &their_uuid).unwrap(), 0);
+    assert_eq!(foreign_rows(&ts, &their_uuid), 0);
+    let entry = ts.store.vault_entry(gh).unwrap();
+    assert!(!entry.from_backup());
+    assert!(mine.totp(&ts.store, gh, 59).unwrap().is_none());
+    assert_eq!(
+        mine.secret(&ts.store, gh, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
 }
 
 #[test]

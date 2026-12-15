@@ -159,6 +159,7 @@ impl UnlockedVault {
     /// Seals a new value (`Some`) or clears it (`None`, or an empty value).
     /// A one-time code takes an `otpauth://` link or a setup key and is
     /// stored as a canonical link. A custom field must exist and be secret.
+    /// Clearing also works on a value still sealed under a backup's key.
     pub fn set_secret(
         &self,
         store: &mut Store,
@@ -190,7 +191,10 @@ impl UnlockedVault {
         {
             return Err(Error::Invalid("that field is not secret".into()));
         }
-        if has_foreign(&tx, entry, &self.uuid)? {
+        // Clearing a value destroys it and reads nothing, so it works even
+        // on an entry waiting for a backup's master password (a damaged
+        // value can only go this way); writing one does not.
+        if plain.is_some() && has_foreign(&tx, entry, &self.uuid)? {
             return Err(Error::FromBackup(entry.to_string()));
         }
         let name = field.stored();
@@ -204,10 +208,21 @@ impl UnlockedVault {
                 )?;
             }
             None => {
+                let before = sealed(&tx, entry, field)?;
                 tx.execute(
                     "DELETE FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
                     params![entry.0, name],
                 )?;
+                // A backup's key goes with the last value it sealed.
+                if let Some((key_id, _)) = before
+                    && key_id != self.uuid
+                {
+                    tx.execute(
+                        "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'
+                           AND NOT EXISTS (SELECT 1 FROM vault_secrets WHERE key_id = ?1)",
+                        [&key_id],
+                    )?;
+                }
             }
         }
         touch(&tx, entry.0, author, now_ms())?;
@@ -405,23 +420,40 @@ impl UnlockedVault {
         Ok((resealed, damaged.into_iter().map(VaultEntryId).collect()))
     }
 
-    /// "Delete them": destroys the entries waiting for that backup's
-    /// master password (not trashed: their secrets cannot be opened) and
-    /// its key record. Returns the number of entries.
+    /// "Delete them": destroys what waits for that backup's master
+    /// password, and its key records. An entry that holds nothing else is
+    /// erased (not trashed: its secrets cannot be opened); one that also
+    /// holds values under another key (re-sealed ones, beside a damaged
+    /// value) keeps them and loses only the values under that key. Returns
+    /// the number of entries erased.
     pub fn delete_foreign(&self, store: &mut Store, key_id: &str) -> Result<usize> {
         if key_id == self.uuid {
             return Err(Error::Invalid("that is this vault's own key".into()));
         }
         let tx = store.write()?;
-        let ids: Vec<String> = {
-            let mut stmt = tx.prepare(
-                "SELECT DISTINCT entry_id FROM vault_secrets WHERE key_id = ?1 ORDER BY entry_id",
-            )?;
-            stmt.query_map([key_id], |r| r.get::<_, i64>(0))?
-                .map(|r| r.map(|id| id.to_string()))
-                .collect::<rusqlite::Result<_>>()?
+        let ids = |sql: &str| -> Result<Vec<i64>> {
+            let mut stmt = tx.prepare(sql)?;
+            Ok(stmt
+                .query_map([key_id], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<_>>()?)
         };
-        let n = erase_entries(&tx, &ids.join(","))?;
+        let kept = ids(
+            "SELECT DISTINCT entry_id FROM vault_secrets s WHERE key_id = ?1
+               AND EXISTS (SELECT 1 FROM vault_secrets o WHERE o.entry_id = s.entry_id AND o.key_id <> ?1)
+             ORDER BY entry_id",
+        )?;
+        let gone = ids(
+            "SELECT DISTINCT entry_id FROM vault_secrets s WHERE key_id = ?1
+               AND NOT EXISTS (SELECT 1 FROM vault_secrets o WHERE o.entry_id = s.entry_id AND o.key_id <> ?1)
+             ORDER BY entry_id",
+        )?;
+        tx.execute("DELETE FROM vault_secrets WHERE key_id = ?1", [key_id])?;
+        let now = now_ms();
+        for eid in kept {
+            touch(&tx, eid, Author::Human, now)?;
+        }
+        let gone: Vec<String> = gone.iter().map(i64::to_string).collect();
+        let n = erase_entries(&tx, &gone.join(","))?;
         tx.execute(
             "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
             [key_id],
