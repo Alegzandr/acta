@@ -134,7 +134,7 @@ The user asked why a master password is needed, when Apple's Passwords app only 
 - Across systems (2026-12-15, design review): each system accepts every wrap a vault may carry. Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery wrap, then makes a recovery key (step 2 of creation) with the Hello enrolment; macOS and Linux accept the recovery key of a Windows vault. Settings says "No recovery key yet" with "Make a recovery key..." until one exists.
 
 ## Amendment (2026-12-15): every kind of credential, not only logins
-The user asked that the vault hold API keys and other credentials, not only website logins. The storage already seals any named field; what changes is the set of kinds, each a template of named fields over the same model (public fields plus sealed fields, any number of custom fields, public or secret), so adding a kind never needs a migration (the kind is stored as text; an unknown kind reads as Other).
+The user asked that the vault hold API keys and other credentials, not only website logins. The storage already seals any named field; what changes is the set of kinds, each a template of named fields over the same model (public fields plus sealed fields, any number of custom fields, public or secret), so adding a kind never needs a migration (the kind is stored as text; an unknown kind, from a newer build, shows its fields under its stored name).
 
 Revised the same day (user: "what an IT services company (ESN) meets, and not too complicated"): seven kinds, each covering a family, plus custom fields on any kind for the rest. One client is one project, so each client's credentials live on its project's Vault page and Claude Code, working on that client's topics, sees only them.
 
