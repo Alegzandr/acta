@@ -1,5 +1,8 @@
 //! Small pieces of docs/design/components.md 5 shared by several views.
 
+pub mod fitted;
+pub mod page_grid;
+
 use crate::zoom::px;
 use acta_core::model::{Author, Status};
 use gpui::prelude::FluentBuilder as _;
@@ -616,7 +619,7 @@ pub fn segmented(tokens: &Tokens) -> Div {
 /// The measure (typography.md 3.3): running prose never wraps wider than
 /// 40 em of the reading size, at the Text size in force.
 pub fn prose_measure() -> f32 {
-    40. * type_scale::text_size().reading().0.0
+    page_grid::measure(type_scale::text_size())
 }
 
 /// The single centred column of first run, key-loss recovery and the
@@ -672,6 +675,30 @@ pub const TWO_LINE_UNDER: f32 = 520.;
 /// Whether rows in a column `width` wide take their two-line form.
 pub fn two_line(width: f32) -> bool {
     width < TWO_LINE_UNDER
+}
+
+/// While alive, the content column is `width` wide with `side` of space
+/// beside it, as [`NarrowPage`] sets them while a page is laid out: a
+/// fitted page draws each region's sections at the region's width
+/// (layout.md 4.2.2, "column width" means the region's). Dropping it puts
+/// back what was there.
+pub struct ColumnScope {
+    column: f32,
+    side: f32,
+}
+
+pub fn column_scope(width: f32, side: f32) -> ColumnScope {
+    ColumnScope {
+        column: COLUMN_WIDTH.with(|w| w.replace(width)),
+        side: SIDE_SPACE.with(|s| s.replace(side)),
+    }
+}
+
+impl Drop for ColumnScope {
+    fn drop(&mut self) {
+        COLUMN_WIDTH.with(|w| w.set(self.column));
+        SIDE_SPACE.with(|s| s.set(self.side));
+    }
 }
 
 /// The width of the content column being laid out (unknown: very wide).

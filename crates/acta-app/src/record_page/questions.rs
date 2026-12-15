@@ -402,7 +402,17 @@ impl RecordPage {
             }
         })
         .detach();
+        self.own_rows = Some(self.questions_region());
         self.close_composer(window, cx);
+    }
+
+    /// The region key of this page's questions (layout.md 4.7).
+    fn questions_region(&self) -> crate::ui::fitted::RegionKey {
+        match self.owner {
+            Owner::Project(_) => "project.questions",
+            Owner::Epic(_) => "epic.questions",
+            Owner::Topic(_) => "topic.questions",
+        }
     }
 
     /// The store refused the editor's contact (components-contacts.md 5,
@@ -642,6 +652,9 @@ impl RecordPage {
         let project = self.q_project();
         self.ws
             .update(cx, |ws, cx| ws.delete(Record::Question(id), project, cx));
+        // A row gone by the region's own control: its column is laid
+        // out again when the store answers (layout.md 4.2.2).
+        self.own_rows = Some(self.questions_region());
         self.q.menu = None;
         window.focus(&self.focus, cx);
     }
@@ -1700,7 +1713,7 @@ impl RecordPage {
         t: &Tokens,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> super::Part {
         let today = due::today(cx);
         let s: &Section = &data.questions.section;
         self.q
@@ -1716,12 +1729,7 @@ impl RecordPage {
         );
         // Folded: the header alone (components-records.md 5, Section fold).
         if self.folded(crate::fold::Section::Questions, cx) {
-            return div()
-                .flex()
-                .flex_col()
-                .mt(px(32.))
-                .child(toggle)
-                .into_any_element();
+            return super::Part::new(Some(toggle.into_any_element()), None, 32., 0.);
         }
         // The header is the section's stop among the page's blocks: `Enter`
         // goes inside, to the first row (interaction.md 6.1).
@@ -1738,21 +1746,23 @@ impl RecordPage {
             .child(toggle);
         let header = self.block_el(record::Block::Questions, header, t);
         let reveal = std::rc::Rc::clone(&self.q.reveal_section);
-        let scroll = self.scroll.clone();
+        let scroll = self.reveal_scroll();
         let section_bounds = std::rc::Rc::clone(&self.q.section_bounds);
         let pointer = self.q_pointer_listener(cx);
+        // The rows under the header: what drags land in, and what a reveal
+        // brings into view with the header row above it.
         let mut section = div()
             .id("questions")
             .relative()
             .flex()
             .flex_col()
-            .mt(px(32.))
-            .child(header)
             .children(pointer)
             .child(ui::measure(move |bounds, window| {
                 section_bounds.set(Some(bounds));
                 if reveal.replace(false) {
-                    ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
+                    let mut with_header = bounds;
+                    with_header.origin.y -= px(28.);
+                    ui::scroll_into_view(&scroll, with_header, ui::Reveal::Top);
                     window.refresh();
                 }
             }));
@@ -1876,7 +1886,12 @@ impl RecordPage {
         if data.questions.rollup.open > 0 {
             section = section.child(self.render_rollup(data, locale, t, cx));
         }
-        section.into_any_element()
+        super::Part::new(
+            Some(header.into_any_element()),
+            Some(section.into_any_element()),
+            32.,
+            0.,
+        )
     }
 
     fn render_rollup(
@@ -2264,7 +2279,7 @@ impl RecordPage {
             )
             .child(div().relative().child(date_button).children(date_picker));
         let reveal = std::rc::Rc::clone(&self.q.reveal);
-        let scroll = self.scroll.clone();
+        let scroll = self.reveal_scroll();
         let picker_focus = c.picker.focus_handle(cx);
         div()
             .id("q-composer")
