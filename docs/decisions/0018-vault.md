@@ -144,10 +144,12 @@ The user asked that the vault hold API keys and other credentials, not only webs
 | Database | host, port, database, username | password | run, with `DATABASE_URL` built by the app from the fields (the agent never assembles it) |
 | Environment variables (a `.env` set) | variable names | each variable's value | run: every variable of the entry at once |
 | SSH key | public key, comment, hosts | private key, passphrase | stored and shown to the human only, until an SSH agent run by the app exists (section 4) |
+| Certificate (TLS client or server certificate, code-signing, S/MIME; PEM, DER or a PKCS#12 `.pfx`/`.p12` bundle) | the certificate and its chain (PEM, public), and read from it: subject, issuer, serial, SHA-256 fingerprint, not-before and not-after, hosts | private key, its passphrase, or the whole PKCS#12 bundle and its password | HTTP with the certificate as TLS client identity (mutual TLS, done by the app's request); run (the PEM as a variable) |
 | Secret note | | note | none (the human reads it) |
 | Other | any custom fields | any custom fields marked secret | HTTP and run by field name |
 
 - Any sealed field is addressed as `V-n.<field>` in `vault_http` placeholders and `vault_run` env mappings (`V-n.secret`, `V-n.DB_PASSWORD`); `vault_list` gives each shared entry's field names, never values.
 - Pasting a `.env` file's text into a new Environment variables entry, or importing a `.env` file, makes one variable per line, sealed; Acta offers to delete the source file afterwards, as for password-manager imports. A PEM or OpenSSH private key can be pasted or picked from a file (read by the app, never by the CLI).
-- Sealed values keep the 64 KiB cap (enough for keys and certificates).
+- Certificates: a file is picked or dropped (PEM, CRT, CER, DER, KEY, PFX, P12) and read by the app, which splits the public certificate and chain from the private key; a PKCS#12 bundle is kept whole, sealed, with its password, and its certificate is read for the public fields once the password is given. Expiry is watched: an entry whose certificate ends within 30 days shows it in its row and page, and one line "2 certificates expire this month" joins the Overview's attention lines (only when non-zero). The app never writes a key or bundle to disk; for a program that needs a file, `vault_run` stays the only path and the value goes in a variable.
+- Sealed values are capped at 64 KiB, 256 KiB for a certificate bundle.
 - Stage placement: the kinds and their editors ship with stage 1b (the vault views); their agent uses follow stages 3 (HTTP) and 4 (run).
