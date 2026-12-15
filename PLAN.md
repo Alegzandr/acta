@@ -71,7 +71,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 1: storage, two-layer encryption, master password, lock and unlock, entry pages, generator, copy and reveal; the vault inside `.acta-backup` files (sealed, re-sealed at unlock when imported from another vault) with a fixture
 - [ ] Stage 2: agent browser `fill_credential`, `vault_list`, approval bar, audit
 - [ ] Stage 3: `vault_http`
-- [ ] Stage 4: `vault_run`, Windows Hello unlock, import from other managers
+- [ ] Stage 1b: Windows Hello unlock and the recovery key (ADR 0018 amendment), backup-passphrase wrap of the vault key
+- [ ] Stage 4: `vault_run`, import from other managers
 
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
