@@ -1563,9 +1563,11 @@ impl Render for InboxPage {
             );
         let capture = attach_ui::drop_zone("inbox", &self.capture_tray, RADIUS_LG, capture, cx);
         // The dictation line sits under the editor's box (screens.md 8.27).
+        // A box holding prose: its prose's measure plus its padding.
         let capture = div()
             .flex()
             .flex_col()
+            .max_w(px(ui::prose_box()))
             .child(capture)
             .children(crate::voice::ui::line_for(&self.capture, cx));
         let listed: Vec<(Note, Option<String>)> = if self.show_filed {

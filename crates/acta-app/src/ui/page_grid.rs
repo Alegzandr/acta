@@ -25,6 +25,17 @@ pub fn measure(size: TextSize) -> f32 {
     40. * size.reading().0.0
 }
 
+/// The measure of a document's text: 40 em of `type.document` (640 at
+/// Default).
+pub fn document_measure(size: TextSize) -> f32 {
+    40. * size.reading().1.0
+}
+
+/// The widest a stacked column gets: stacked pages exist under 960, with
+/// 32 of padding a side (4.2.2, Stacked layout). Pages not yet fitted
+/// keep it in a wider group.
+pub const STACKED_MAX: f32 = FIT_MIN_WIDTH - 2. * 32.;
+
 /// The pages laid out on the grid so far; the others stay stacked until
 /// their arrangement is built (4.2.2, Build order 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

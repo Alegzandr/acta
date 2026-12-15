@@ -2524,7 +2524,9 @@ impl DocPage {
                     }))
                     .into_any_element()
             } else {
-                markdown_view::document("history-body", body.clone(), t).into_any_element()
+                ui::document_prose()
+                    .child(markdown_view::document("history-body", body.clone(), t))
+                    .into_any_element()
             };
             out = out.child(div().mt(px(16.)).child(shown));
         }
@@ -2579,7 +2581,11 @@ impl DocPage {
                             }
                         })
                     }))
-                    .child(ui::prose().child(markdown_view::document(("doc-body", i), text, t)))
+                    .child(ui::document_prose().child(markdown_view::document(
+                        ("doc-body", i),
+                        text,
+                        t,
+                    )))
             }))
             .into_any_element()
     }
@@ -2646,11 +2652,11 @@ impl Render for DocPage {
                             .rounded(px(crate::theme::RADIUS_LG))
                             .border(px(1.))
                             .border_color(t.border_subtle)
-                            .child(markdown_view::document(
+                            .child(ui::document_prose().child(markdown_view::document(
                                 "conflict-theirs-body",
                                 theirs_body,
                                 &t,
-                            )),
+                            ))),
                     );
                 }
             }
@@ -2692,7 +2698,7 @@ impl Render for DocPage {
                             type_scale::DOCUMENT
                                 .el()
                                 .mt(px(16.))
-                                .max_w(px(ui::prose_measure()))
+                                .max_w(px(ui::document_measure()))
                                 .child(body.clone()),
                         );
             }

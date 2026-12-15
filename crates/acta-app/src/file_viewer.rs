@@ -1741,9 +1741,14 @@ impl Render for FileViewer {
                         .py(px(24.))
                         .child(
                             ui::column().child(
-                                // Its relative links start from its own
-                                // directory (5.R.4, Markdown).
-                                crate::markdown_view::document("viewer-md-body", md.clone(), &t)
+                                ui::document_prose().child(
+                                    // Its relative links start from its own
+                                    // directory (5.R.4, Markdown).
+                                    crate::markdown_view::document(
+                                        "viewer-md-body",
+                                        md.clone(),
+                                        &t,
+                                    )
                                     .base(
                                         f.file
                                             .rel
@@ -1751,6 +1756,7 @@ impl Render for FileViewer {
                                             .map_or("", |(dir, _)| dir)
                                             .to_string(),
                                     ),
+                                ),
                             ),
                         )
                         .into_any_element(),

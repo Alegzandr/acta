@@ -67,6 +67,8 @@ pub(super) struct Geometry {
     /// change is a layout act of the page it shows (layout.md 4.2.2).
     page_tabs: [Option<Tab>; 3],
     tab_acts: [u64; 3],
+    /// The bulk-selection bar's height in the frame before (it wraps).
+    bulk_h: f32,
 }
 
 /// `Place` as a map key (it is `Hash`, but a tuple keeps the code short).
@@ -127,7 +129,8 @@ impl Geometry {
 }
 
 /// The size of page group `g` in the frame being drawn: its share of the
-/// page area along the area's direction (layout.md 4.8.8).
+/// page area along the area's direction, less the 1px handles between
+/// the groups (layout.md 4.8.8).
 fn group_size(
     f: &layout_frame::Frame,
     direction: Direction,
@@ -135,14 +138,17 @@ fn group_size(
     g: usize,
 ) -> (f32, f32) {
     let total: f32 = shares.iter().sum();
-    let share = if shares.len() < 2 || total <= 0. {
-        1.
+    let (share, handles) = if shares.len() < 2 || total <= 0. {
+        (1., 0.)
     } else {
-        shares.get(g).copied().unwrap_or(0.) / total
+        (
+            shares.get(g).copied().unwrap_or(0.) / total,
+            (shares.len() - 1) as f32,
+        )
     };
     match direction {
-        Direction::Row => (f.page_w * share, f.page_h),
-        Direction::Column => (f.page_w, f.page_h * share),
+        Direction::Row => ((f.page_w - handles) * share, f.page_h),
+        Direction::Column => (f.page_w, (f.page_h - handles) * share),
     }
 }
 
@@ -2825,6 +2831,21 @@ impl Shell {
             None => (div().into_any_element(), None),
         };
         let header_h = if show_bar { TAB_BAR } else { 0. };
+        // What the page has under the bar: less the view strip and the
+        // bulk-selection bar when they show.
+        let above = header_h
+            + if strip.is_some() { VIEW_STRIP } else { 0. }
+            + if bulk.is_some() {
+                geometry.borrow().bulk_h
+            } else {
+                0.
+            };
+        let bulk = bulk.map(|bulk| {
+            div()
+                .relative()
+                .child(bulk)
+                .child(measure(&geometry, |g, r| g.bulk_h = r.h))
+        });
         // 4.8.8: under 452 of group width, pages pad 16 a side.
         let group_width = geometry.borrow().page_widths[group.min(2)];
         let narrow = group_width < NARROW_GROUP;
@@ -2858,7 +2879,7 @@ impl Shell {
                         .side((group_width - ui::page_column_width(group_width, narrow)) / 2.)
                         // The group's size under its bar, known before the
                         // page is drawn: what its grid reads (4.2.2).
-                        .group(size.0, size.1 - header_h, tab_act),
+                        .group(size.0, size.1 - above, tab_act),
                 ),
             )
             .into_any_element()
@@ -3836,6 +3857,28 @@ fn _entity_of<T: 'static>(_: &Entity<T>) {}
 #[cfg(test)]
 mod overflow_tests {
     use super::*;
+
+    #[test]
+    fn a_page_group_is_its_share_of_the_area_less_the_handles() {
+        let f = layout_frame::Frame {
+            left: Some(260.),
+            left_auto_hidden: false,
+            right: None,
+            right_auto_hidden: false,
+            bottom: None,
+            page_w: 1661.,
+            page_h: 1020.,
+            page_folded: false,
+            folded: [false; 3],
+        };
+        assert_eq!(group_size(&f, Direction::Row, &[1.], 0), (1661., 1020.));
+        // Two groups side by side, one handle of 1 between them.
+        assert_eq!(group_size(&f, Direction::Row, &[1., 1.], 1), (830., 1020.));
+        assert_eq!(
+            group_size(&f, Direction::Column, &[3., 1.], 0),
+            (1661., 764.25)
+        );
+    }
 
     #[test]
     fn view_tabs_that_do_not_fit_give_way_to_the_chevron_and_the_active_stays() {

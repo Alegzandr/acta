@@ -663,7 +663,9 @@ impl RecordPage {
         let task = self.ws.update(cx, |ws, cx| {
             ws.delete_task(Record::Question(id), project, cx)
         });
-        // A row gone by the region's own control (layout.md 4.2.2).
+        // A row gone by the region's own control (layout.md 4.2.2); its
+        // undo is this page's act too.
+        self.deleted_questions.insert(id);
         self.own_rows_after(self.questions_region(), task, cx);
         self.q.menu = None;
         window.focus(&self.focus, cx);
@@ -2437,16 +2439,23 @@ pub(crate) fn mark_answered(
     })
 }
 
-/// Whether undoing or redoing `step` adds or removes question rows: a
-/// question deleted or restored, moved to another owner, or moved between
-/// open and closed. A text, a date or an answer edited changes no row.
-pub(crate) fn changes_rows(step: &Undo) -> bool {
+/// Whether undoing or redoing `step` adds or removes question rows of a
+/// page: a question deleted or restored (`here`: one the page shows or
+/// deleted), moved to or from the page's owner (`ours`), or moved between
+/// open and closed on it. A text, a date or an answer edited changes no
+/// row, and neither does a question of another record.
+pub(crate) fn changes_rows(
+    step: &Undo,
+    ours: &dyn Fn(Owner) -> bool,
+    here: &dyn Fn(QuestionId) -> bool,
+) -> bool {
     match step {
-        Undo::Restore(Record::Question(_)) | Undo::Delete(Record::Question(_)) => true,
+        Undo::Restore(Record::Question(id)) | Undo::Delete(Record::Question(id)) => here(*id),
         Undo::Question { back, expect } => {
-            back.status != expect.status || back.owner != expect.owner
+            (back.status != expect.status || back.owner != expect.owner)
+                && (ours(back.owner) || ours(expect.owner))
         }
-        Undo::Many(steps) => steps.iter().any(changes_rows),
+        Undo::Many(steps) => steps.iter().any(|s| changes_rows(s, ours, here)),
         _ => false,
     }
 }
@@ -2478,22 +2487,46 @@ mod tests {
             back: Box::new(back.clone()),
             expect: Box::new(expect.clone()),
         };
+        let ours = |o: Owner| o == Owner::Project(p);
+        let here = |id: QuestionId| id == q;
+        let elsewhere = |_: Owner| false;
+        let none = |_: QuestionId| false;
         // Its text edited: the same row.
         s.edit_question(q, Some("Does Alexandre sign it?"), None, Author::Human)
             .unwrap();
         let edited = s.question(q).unwrap();
-        assert!(!changes_rows(&step(&open, &edited)));
-        // Answered (or reopened): out of (or back into) the open rows.
+        assert!(!changes_rows(&step(&open, &edited), &ours, &here));
+        // Answered (or reopened): out of (or back into) the open rows, of
+        // this page only.
         let answered = mark_answered(s, q).unwrap();
-        assert!(changes_rows(&answered));
-        assert!(changes_rows(&Undo::Many(vec![
-            Undo::Restore(Record::Project(p)),
-            answered,
-        ])));
-        // Deleted and restored.
-        assert!(changes_rows(&Undo::Restore(Record::Question(q))));
-        assert!(changes_rows(&Undo::Delete(Record::Question(q))));
-        assert!(!changes_rows(&Undo::Restore(Record::Project(p))));
+        assert!(changes_rows(&answered, &ours, &here));
+        assert!(!changes_rows(&answered, &elsewhere, &none));
+        assert!(changes_rows(
+            &Undo::Many(vec![Undo::Restore(Record::Project(p)), answered]),
+            &ours,
+            &here
+        ));
+        // Deleted and restored, here or not.
+        assert!(changes_rows(
+            &Undo::Restore(Record::Question(q)),
+            &ours,
+            &here
+        ));
+        assert!(changes_rows(
+            &Undo::Delete(Record::Question(q)),
+            &ours,
+            &here
+        ));
+        assert!(!changes_rows(
+            &Undo::Delete(Record::Question(q)),
+            &ours,
+            &none
+        ));
+        assert!(!changes_rows(
+            &Undo::Restore(Record::Project(p)),
+            &ours,
+            &here
+        ));
     }
 
     #[test]

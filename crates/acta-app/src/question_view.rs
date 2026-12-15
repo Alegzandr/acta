@@ -95,6 +95,7 @@ pub fn row(
         } else {
             t.text_secondary
         })
+        .max_w(px(crate::ui::prose_measure()))
         .child(q.text.clone());
     let answer = q
         .answer

@@ -622,15 +622,27 @@ pub fn prose_measure() -> f32 {
     page_grid::measure(type_scale::text_size())
 }
 
+/// The measure of a document's text (`type.document`).
+pub fn document_measure() -> f32 {
+    page_grid::document_measure(type_scale::text_size())
+}
+
 /// The single centred column of first run, key-loss recovery and the
 /// open failure (layout.md 4.2.2, Exceptions): one statement, one action.
 pub const STATEMENT_COLUMN: f32 = 560.;
 
-/// The stacked page's column: the full width between the page's side
-/// padding, 32 above the title (layout.md 4.2.2, Stacked layout). Only
-/// running prose wraps at the measure, inside it ([`prose`]).
+/// The stacked page's column: the width between the page's side padding,
+/// at most [`page_grid::STACKED_MAX`], 32 above the title (layout.md
+/// 4.2.2, Stacked layout). Only running prose wraps at the measure,
+/// inside it ([`prose`]).
 pub fn column() -> Div {
-    div().w_full().pt(px(32.)).pb(px(48.)).flex().flex_col()
+    div()
+        .w_full()
+        .max_w(px(page_grid::STACKED_MAX))
+        .pt(px(32.))
+        .pb(px(48.))
+        .flex()
+        .flex_col()
 }
 
 thread_local! {
@@ -718,7 +730,7 @@ pub fn two_line_rows() -> bool {
 /// its side padding, at most the measure.
 pub fn page_column_width(group_width: f32, narrow: bool) -> f32 {
     let padding = if narrow { 16. } else { 32. };
-    (group_width - 2. * padding).max(0.)
+    (group_width - 2. * padding).clamp(0., page_grid::STACKED_MAX)
 }
 
 /// Running prose (a description, a current state, a document, a timeline
@@ -726,6 +738,18 @@ pub fn page_column_width(group_width: f32, narrow: bool) -> f32 {
 /// any width (layout.md 4.2.2).
 pub fn prose() -> Div {
     div().w_full().max_w(px(prose_measure()))
+}
+
+/// The width of a box holding prose (the current state, an editor's box,
+/// the inbox capture): the measure plus 16 of padding and a 2px border a
+/// side (the widest of the boxes' borders).
+pub fn prose_box() -> f32 {
+    prose_measure() + 2. * 16. + 2. * 2.
+}
+
+/// A document's text: at most the document measure wide.
+pub fn document_prose() -> Div {
+    div().w_full().max_w(px(document_measure()))
 }
 
 /// The side padding of pages (docs/design/layout.md 4.2; 16 in a page
@@ -1124,8 +1148,10 @@ mod tests {
         // 468, so the rows fold; a wide page keeps one line.
         assert!(two_line(page_column_width(532., false)));
         assert!(!two_line(page_column_width(1100., false)));
-        // The column is the group less its padding (4.2.2, Stacked).
-        assert_eq!(page_column_width(1100., false), 1036.);
+        // The column is the group less its padding (4.2.2, Stacked), at
+        // most 896 in a group wide enough to be fitted.
+        assert_eq!(page_column_width(900., false), 836.);
+        assert_eq!(page_column_width(1660., false), 896.);
         // A narrow group pads 16 a side.
         assert_eq!(page_column_width(440., true), 408.);
         assert!(!two_line(f32::MAX), "unknown width: one line");

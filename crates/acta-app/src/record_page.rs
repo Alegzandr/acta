@@ -152,6 +152,11 @@ pub struct RecordPage {
     /// are counted in `loads`.
     own_rows: Option<(ui::fitted::RegionKey, u64)>,
     loads: u64,
+    /// The table's `+` opened the palette to add a topic: the topic it
+    /// creates is a row of the table's own (4.2.2).
+    adding_topic: bool,
+    /// The questions deleted from this page, whose undo is its act.
+    deleted_questions: std::collections::HashSet<acta_core::model::QuestionId>,
     reveal_editor: std::rc::Rc<std::cell::Cell<bool>>,
     /// Where the status and entry menus hang.
     status_anchor: AnchorBounds,
@@ -320,6 +325,8 @@ impl RecordPage {
             region_scroll: Default::default(),
             own_rows: None,
             loads: 0,
+            deleted_questions: Default::default(),
+            adding_topic: false,
             reveal_editor: Default::default(),
             status_anchor: AnchorBounds::default(),
             entry_anchor: AnchorBounds::default(),
@@ -2044,11 +2051,39 @@ impl RecordPage {
         self.own_rows = Some((key, self.loads));
     }
 
+    /// A topic was created while this page was shown: when its table's
+    /// `+` asked for it, the table's column is laid out again (an act of
+    /// the table's own rows); a topic from elsewhere only adds a row.
+    pub fn topic_created(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.adding_topic) {
+            return;
+        }
+        let key = match self.owner {
+            Owner::Project(_) => "project.topics",
+            Owner::Epic(_) => "epic.topics",
+            Owner::Topic(_) => return,
+        };
+        self.own_rows_written(key, cx);
+    }
+
     /// `Mod+Z` or `Mod+Shift+Z` in this page's group took `step` back:
     /// when it added or removed rows of one of its regions, that is the
     /// same act as the write it undid.
     pub fn step_taken_back(&mut self, step: &crate::workspace::Undo, cx: &mut Context<Self>) {
-        if questions::changes_rows(step) {
+        let owner = self.owner;
+        let shown: Vec<acta_core::model::QuestionId> = self
+            .data
+            .as_ref()
+            .map(|d| {
+                let s = &d.questions.section;
+                s.open.iter().chain(&s.closed).map(|q| q.id).collect()
+            })
+            .unwrap_or_default();
+        let ours = |o: Owner| o == owner;
+        let here = |id: acta_core::model::QuestionId| {
+            shown.contains(&id) || self.deleted_questions.contains(&id)
+        };
+        if questions::changes_rows(step, &ours, &here) {
             let key = self.questions_region();
             self.own_rows_written(key, cx);
         }
@@ -2654,7 +2689,7 @@ impl RecordPage {
             .id("current-state")
             .flex()
             .flex_col()
-            .max_w(px(ui::prose_measure() + 2. * 16. + 2.))
+            .max_w(px(ui::prose_box()))
             .gap(px(8.))
             .mt(px(24.))
             .p(px(16.))
@@ -3612,7 +3647,9 @@ impl RecordPage {
             .child(div().flex_1())
             .child(
                 ui::ghost_icon_button("table-new", Icon::Plus, 24., false, false, true, t)
-                    .on_click(cx.listener(|_, _, window, cx| {
+                    .on_click(cx.listener(|page, _, window, cx| {
+                        // A topic added with the table's own control.
+                        page.adding_topic = true;
                         window.dispatch_action(Box::new(crate::shell::NewTopic), cx);
                     })),
             );
@@ -4558,7 +4595,9 @@ impl RecordPage {
                         &[KeyName::Mod.label(locale, macos), "T"],
                         t,
                     ))
-                    .on_click(cx.listener(|_, _, window, cx| {
+                    .on_click(cx.listener(|page, _, window, cx| {
+                        // A topic added with the table's own control.
+                        page.adding_topic = true;
                         window.dispatch_action(Box::new(crate::shell::NewTopic), cx);
                     })),
                 ),
@@ -4981,10 +5020,12 @@ fn editor_box_with(
         }
         None => body.into_any_element(),
     };
-    // The dictation line sits under the editor's box.
+    // The dictation line sits under the editor's box; the box holds
+    // prose: its measure plus its padding.
     div()
         .flex()
         .flex_col()
+        .max_w(px(ui::prose_box()))
         .child(boxed)
         .children(crate::voice::ui::line_for(editor, cx))
         .into_any_element()

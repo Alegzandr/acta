@@ -22,7 +22,10 @@
 //!   grid with [`page_grid::decide`];
 //! - build each region's header and body at its column's width (the
 //!   page's `ColumnScope`, revealing into [`FitState::scroll`] of its key),
-//!   as [`Region`]s in [`Column`]s and [`Item::Row`]s;
+//!   as [`Region`]s in [`Column`]s and [`Item::Row`]s; a body that is a
+//!   lazy list (`uniform_list`, `list`) takes [`Shape::lazy`], so it gets
+//!   its region's height instead of being measured, and draws only the
+//!   rows in view;
 //! - call [`page`] with the head, the columns, the page's own act input
 //!   (`extra`, e.g. the record shown) and a notice bar; `None` means the
 //!   regions cannot keep their floors at this act: draw the page stacked;
@@ -88,6 +91,13 @@ pub struct Shape {
     pub flex: bool,
     /// Running prose: wraps at the measure, keeps 3 lines.
     pub prose: bool,
+    /// A body that draws only what is in view (a `uniform_list` or a
+    /// `list`, which scroll themselves): it is never measured, since at
+    /// its content height a lazy list would draw every row. It fills its
+    /// place, given a definite height (the region's less its header), so
+    /// it should be its column's flexible region or capped, and its root
+    /// should fill its box (`size_full` or `flex_1`).
+    pub lazy: bool,
 }
 
 impl Shape {
@@ -96,11 +106,13 @@ impl Shape {
         cap: None,
         flex: false,
         prose: false,
+        lazy: false,
     };
     pub const FLEX: Shape = Shape {
         cap: None,
         flex: true,
         prose: false,
+        lazy: false,
     };
 
     pub fn capped(share: f32) -> Shape {
@@ -115,6 +127,13 @@ impl Shape {
             prose: true,
             ..self
         }
+    }
+
+    /// See [`Shape::lazy`]. No page has a lazy region yet; the vault's
+    /// list is the first.
+    #[allow(dead_code)]
+    pub fn lazy(self) -> Shape {
+        Shape { lazy: true, ..self }
     }
 }
 
@@ -391,6 +410,12 @@ impl FitState {
         } else {
             header + if region.header { HEADER_GAP } else { 0. } + 3. * line
         };
+        // A lazy body fills whatever place its column gives it.
+        let body = if region.shape.lazy && !region.folded {
+            r
+        } else {
+            body
+        };
         Need {
             content: header + body,
             cap: region.shape.cap.map(|share| share * r),
@@ -559,7 +584,18 @@ struct Measured {
     key: RegionKey,
     flex: bool,
     header: Prelaid,
-    body: Option<Prelaid>,
+    body: Option<Body>,
+}
+
+enum Body {
+    /// Laid out at its content height, scrolled by its region.
+    Measured(Prelaid),
+    /// Laid out once its region's height is known (see [`Shape::lazy`]).
+    Lazy {
+        el: AnyElement,
+        inner: f32,
+        gap: f32,
+    },
 }
 
 enum Placed {
@@ -713,7 +749,7 @@ impl gpui::Element for FitArea {
                 .when(i + 1 < count, |this| {
                     this.border_r(px(line)).border_color(self.border)
                 })
-                .child(self.stack(&state, items, total, band, line, snap));
+                .child(self.stack(&state, items, total, band, line, snap, window, cx));
             area = area.child(el);
         }
         drop(state);
@@ -783,7 +819,18 @@ impl FitArea {
         let prose = region.shape.prose;
         // The body is laid out under its scroll area's id, the one it is
         // drawn in, so its elements keep their ids and state.
+        let lazy = region.shape.lazy;
         let body = region.body.map(|body| {
+            if lazy {
+                return Body::Lazy {
+                    el: super::NarrowPage::new(body, false)
+                        .column(inner)
+                        .side(REGION_SIDE)
+                        .into_any_element(),
+                    inner,
+                    gap: if has_header { HEADER_GAP } else { 0. },
+                };
+            }
             let el = div()
                 .w(px(inner))
                 .flex()
@@ -801,13 +848,19 @@ impl FitArea {
                         ),
                 )
                 .into_any_element();
-            window.with_element_namespace(key, |window| Prelaid::lay_out(el, inner, window, cx))
+            Body::Measured(
+                window
+                    .with_element_namespace(key, |window| Prelaid::lay_out(el, inner, window, cx)),
+            )
         });
         let mut s = self.state.borrow_mut();
         s.scroll(key);
         s.header_h.insert(key, REGION_TOP + eff(header.size.height));
-        s.body_h
-            .insert(key, body.as_ref().map_or(0., |b| eff(b.size.height)));
+        let body_h = match &body {
+            Some(Body::Measured(b)) => eff(b.size.height),
+            _ => 0.,
+        };
+        s.body_h.insert(key, body_h);
         Some(Measured {
             key,
             flex: region.shape.flex,
@@ -819,6 +872,7 @@ impl FitArea {
     /// The items of a column (or of a row's cell) `room` high, top to
     /// bottom with a line between them, at their kept heights; the bar's
     /// `band` at the bottom shrinks the items that cross it.
+    #[allow(clippy::too_many_arguments)]
     fn stack(
         &self,
         state: &FitState,
@@ -827,6 +881,8 @@ impl FitArea {
         band: f32,
         line: f32,
         snap: Snap,
+        window: &mut Window,
+        cx: &mut App,
     ) -> Div {
         let stored: Vec<f32> = items
             .iter()
@@ -861,7 +917,7 @@ impl FitArea {
         let count = items.len();
         for (i, ((item, h), h_full)) in items.into_iter().zip(heights).zip(full).enumerate() {
             let el = match item {
-                Placed::Region(m) => self.region_el(state, m, h),
+                Placed::Region(m) => self.region_el(state, m, h, snap, window, cx),
                 Placed::Row { cells, .. } => {
                     let n = cells.len();
                     let mut row = div()
@@ -881,7 +937,16 @@ impl FitArea {
                                 .when(j + 1 < n, |this| {
                                     this.border_r(px(line)).border_color(self.border)
                                 })
-                                .child(self.stack(state, cell, h_full, h_full - h, line, snap)),
+                                .child(self.stack(
+                                    state,
+                                    cell,
+                                    h_full,
+                                    h_full - h,
+                                    line,
+                                    snap,
+                                    window,
+                                    cx,
+                                )),
                         );
                     }
                     row
@@ -895,21 +960,55 @@ impl FitArea {
         col
     }
 
-    fn region_el(&self, state: &FitState, m: Measured, h: f32) -> Div {
+    fn region_el(
+        &self,
+        state: &FitState,
+        m: Measured,
+        h: f32,
+        snap: Snap,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
         let key = m.key;
         // Made when the region was measured.
         let scroll = state.scrolls.get(key).cloned().unwrap_or_default();
-        let body = m.body.map(|body| {
-            div()
-                .id(key)
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
-                .px(px(REGION_SIDE))
-                .child(body)
+        let mut scrolled = false;
+        let body = m.body.map(|body| match body {
+            Body::Measured(body) => {
+                scrolled = true;
+                div()
+                    .id(key)
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .px(px(REGION_SIDE))
+                    .child(body)
+            }
+            // The list scrolls itself, in the region's place less its
+            // header.
+            Body::Lazy { el, inner, gap } => {
+                let height = (h - snap.round(state.header(key))).max(0.);
+                let el = div()
+                    .w(px(inner))
+                    .h(px(height))
+                    .flex()
+                    .flex_col()
+                    .pt(px(gap))
+                    .child(div().flex_1().min_h_0().flex().flex_col().child(el))
+                    .into_any_element();
+                let body = window.with_element_namespace(key, |window| {
+                    Prelaid::lay_out_in(el, inner, height, window, cx)
+                });
+                div()
+                    .id(key)
+                    .flex_1()
+                    .min_h_0()
+                    .px(px(REGION_SIDE))
+                    .child(body)
+            }
         });
-        let bar = body.is_some().then(|| {
+        let bar = scrolled.then(|| {
             div().absolute().inset_0().child(
                 acta_ui::base::Scrollbar::vertical(&scroll)
                     .id(ElementId::Name(format!("{key}-bar").into())),
@@ -964,6 +1063,25 @@ impl Prelaid {
             size(
                 AvailableSpace::Definite(px(width)),
                 AvailableSpace::MaxContent,
+            ),
+            window,
+            cx,
+        );
+        Self { el, size }
+    }
+
+    /// Laid out in a box of a known height (a lazy body).
+    fn lay_out_in(
+        mut el: AnyElement,
+        width: f32,
+        height: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let size = el.layout_as_root(
+            size(
+                AvailableSpace::Definite(px(width)),
+                AvailableSpace::Definite(px(height)),
             ),
             window,
             cx,
@@ -1432,6 +1550,92 @@ mod tests {
         let widths = split_widths(&[401., 779.], 1180., snap);
         assert_eq!(widths[0], 400.8);
         assert!((widths[0] + widths[1] - 1180.).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_lazy_region_fills_its_place_instead_of_its_content() {
+        let mut s = measured(&[("props", 16., 100.), ("list", 44., 0.)]);
+        s.plan = Some(one(vec![
+            PlanItem::Region(region("props", Shape::CONTENT)),
+            PlanItem::Region(region("list", Shape::FLEX.lazy())),
+        ]));
+        assert!(s.decide(800., 900., &[]));
+        assert_eq!(h(&s, "list"), 800. - 116. - 1.);
+        // Capped: it takes its whole cap.
+        let mut s = measured(&[("list", 44., 0.), ("flex", 44., 100.)]);
+        s.plan = Some(one(vec![
+            PlanItem::Region(region("list", Shape::capped(0.4).lazy())),
+            PlanItem::Region(region("flex", Shape::FLEX)),
+        ]));
+        assert!(s.decide(800., 900., &[]));
+        close(h(&s, "list"), 320.);
+    }
+
+    /// A page drawing one lazy region in an 800 x 600 area.
+    struct LazyPage {
+        state: Rc<RefCell<FitState>>,
+        drawn: Rc<std::cell::Cell<usize>>,
+        scroll: gpui::UniformListScrollHandle,
+    }
+
+    impl gpui::Render for LazyPage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let rows = Rc::clone(&self.drawn);
+            let list = gpui::uniform_list("rows", 10_000, move |range, _, _| {
+                rows.set(rows.get() + range.len());
+                range.map(|_| div().h(gpui::px(20.))).collect::<Vec<_>>()
+            })
+            .track_scroll(&self.scroll)
+            .size_full()
+            .into_any_element();
+            let area = FitArea {
+                state: Rc::clone(&self.state),
+                page: cx.entity_id(),
+                act: "act".into(),
+                group_h: 600.,
+                columns: vec![Column {
+                    width: 800.,
+                    items: vec![Item::Region(Region {
+                        key: "vault.list",
+                        header: None,
+                        body: Some(list),
+                        shape: Shape::FLEX.lazy(),
+                    })],
+                }],
+                bar: None,
+                border: gpui::black(),
+            };
+            div()
+                .w(gpui::px(800.))
+                .h(gpui::px(600.))
+                .relative()
+                .child(area)
+        }
+    }
+
+    /// A lazy list in a region gets the region's place as its viewport
+    /// and draws the rows in it; measured at its content height it would
+    /// get no definite height at all.
+    #[gpui::test]
+    fn a_lazy_body_draws_only_the_rows_in_view(cx: &mut gpui::TestAppContext) {
+        let drawn = Rc::new(std::cell::Cell::new(0usize));
+        let state = Rc::new(RefCell::new(FitState::default()));
+        let scroll = gpui::UniformListScrollHandle::new();
+        let (_, cx) = cx.add_window_view(|_, _| LazyPage {
+            state: Rc::clone(&state),
+            drawn: Rc::clone(&drawn),
+            scroll: scroll.clone(),
+        });
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        // 584 high: 600 less the region's top padding.
+        let viewport = f32::from(scroll.0.borrow().base_handle.bounds().size.height);
+        assert!((viewport - 584.).abs() < 1., "{viewport}");
+        // About 30 rows a frame, never the 10,000.
+        let n = drawn.get();
+        assert!((29..200).contains(&n), "{n} rows drawn");
+        let height = state.borrow().heights["vault.list"];
+        assert!((height - 600.).abs() < 1., "{height}");
     }
 
     struct R {
