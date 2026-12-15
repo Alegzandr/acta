@@ -144,6 +144,10 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Locked: lists, search, titles, usernames, sites and access settings work; every action that needs a value opens the unlock dialog and completes after it.
 - [ ] The approval bar never takes focus and never moves the page: it shrinks the viewport from the bottom; the status item, the tab glyph, the session's presence and the badge are the only other signals; "Allow for this session" is absent for Each time and for Run a command; the command of a run request is shown whole.
 - [ ] The never-list holds: no shield, padlock illustration or key art, no red or green fill on the bar, no countdown ring, no Hello or brand logo, no modal for a reversible vault action (move, delete, access changes are undo steps).
+- [ ] A bar that appears, replaces another or leaves its locked form ignores Allow and Allow for this session for 600 ms (drawn disabled): double-click Allow on one request while a second waits, and the second is not approved.
+- [ ] The palette lists Allow vault request (and Allow for this session) only while the current page's bar is visible and shows that button; elsewhere only Show and Deny.
+- [ ] A sign-in bar names every field one answer covers ("this sign-in: username, password, one-time code, for 2 minutes"), and each fill has its own activity line.
+- [ ] `Mod+C` copies a secret only from a focused table row or secret row with no text selected; never from the palette's input. Every copy of a secret shows "Clears in N s" where it was copied, or the "Copied. The clipboard clears in 30 s." toast when no such line is visible.
 - [ ] Controls of a stage not built are absent, not disabled (stage list of components-vault.md 5).
 
 **Copy**

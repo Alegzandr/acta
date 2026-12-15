@@ -1261,7 +1261,7 @@ Annotations: `b` is `bot` 14 in the session's state colour. T-42's sessions keep
  Status bar: [folder] Acta   [cc] Claude Code: ready   [lo] Vault unlocked   5h 42% ...
 ```
 
-Annotations: at 520 of content width the Username and Sites columns fold into the title cell (`type.small` `text.tertiary` after the title, truncated first); at Wide (680) they are columns of 128. `[k]` in the tree is `key-round`: the project's Vault row exists because the project holds entries; the pinned one opens all projects. `[li]`, `[k]`, `[f]` are the kind glyphs `log-in`, `key`, `file-lock`. "On" is `text.secondary`, "Off" `text.tertiary`; the column's tooltip lists the allowed uses. `Mod+C` on a row copies its password or token and shows nothing but the clipboard line on its entry page; no toast. The epic's group header links to Epic Terminal. No primary button on the page.
+Annotations: at 520 of content width the Username and Sites columns fold into the title cell (`type.small` `text.tertiary` after the title, truncated first); at Wide (680) they are columns of 128. `[k]` in the tree is `key-round`: the project's Vault row exists because the project holds entries; the pinned one opens all projects. `[li]`, `[k]`, `[f]` are the kind glyphs `log-in`, `key`, `file-lock`. "On" is `text.secondary`, "Off" `text.tertiary`; the column's tooltip lists the allowed uses. `Mod+C` on the row with the keyboard cursor (never over a text selection) copies its password or token, and that row reads "Clears in 28 s" in place of its Claude Code and Last used cells until the clipboard is cleared. The epic's group header links to Epic Terminal. No primary button on the page.
 
 ### 8.51 Entry page (a login, unlocked, password revealed, then copied)
 
@@ -1344,7 +1344,7 @@ Annotations: "Continue" is enabled from 12 characters and an exact repeat; the s
 +------------------------------------------------------------------------------------------------------+
 | [k] Claude Code on T-42 wants to sign in to github.com     1:42  [Allow] [Allow for this session] Deny |
 |     with GitHub (V-12).                                                                              |
-|     In Browser for Claude 1 · username, password                                                     |
+|     In Browser for Claude 1 · this sign-in: username, password, one-time code, for 2 minutes         |
 +------------------------------------------------------------------------------------------------------+
 
 +------------------------------------------------------------------------------------------------------+
@@ -1365,7 +1365,7 @@ Annotations: "Continue" is enabled from 12 characters and an exact repeat; the s
  Status bar: ... [k] Vault: Claude Code is asking ...
 ```
 
-Annotations: `bg.raised`, 1px `border.subtle` on top, padding 8 x 16; `[k]` is `key-round` 16 in `warning`. The bar docks at the bottom of the page group showing the session's page and the page's viewport ends above it, so nothing the person reads moves; it never takes focus. "Allow for this session" is absent for an entry set to Each time and always for a command. The command block is `type.code` on `bg.sunken`, whole, wrapping, up to 8 lines then scrolling. While T-42 is in a background tab, the tab shows `key-round` in `warning`; T-42's tree row shows the session's `bot` in `warning` (waiting for you); on Windows the taskbar button carries the overlay badge. At 0:00 the bar reads "Claude Code on T-42 stopped waiting to sign in to github.com. It was told no." with Dismiss.
+Annotations: `bg.raised`, 1px `border.subtle` on top, padding 8 x 16; `[k]` is `key-round` 16 in `warning`. For 600 ms after a bar appears, replaces another or leaves its locked form, Allow and Allow for this session are drawn disabled and ignore clicks, keys and the palette. One Allow covers the whole sign-in the detail line names; each fill is its own activity line, the later ones "Allowed by an earlier answer". The bar docks at the bottom of the page group showing the session's page and the page's viewport ends above it, so nothing the person reads moves; it never takes focus. "Allow for this session" is absent for an entry set to Each time and always for a command. The command block is `type.code` on `bg.sunken`, whole, wrapping, up to 8 lines then scrolling. While T-42 is in a background tab, the tab shows `key-round` in `warning`; T-42's tree row shows the session's `bot` in `warning` (waiting for you); on Windows the taskbar button carries the overlay badge. At 0:00 the bar reads "Claude Code on T-42 stopped waiting to sign in to github.com. It was told no." with Dismiss.
 
 ### 8.55 Settings > Vault, and the vault line of the backup dialogs
 

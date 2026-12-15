@@ -1777,13 +1777,14 @@ New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.
 
 New with the vault (2026-12-15; components-vault.md 5, wireframes 8.50 to 8.55). Pending implementation: each key moves into 10.4 and `catalogue.rs` with the stage that draws it (ADR 0018, 12): the `vault.*` family after the `contact.*` and `contacts.*` families, `settings.vault*` after the Claude Code settings, `export.vault_included` and `import.*vault*` beside the backup keys, `count.vault_entries` after `count.contacts`, `trash.kind_vault` after `trash.kind_transcript`, and the `cmd.vault_*` commands after `cmd.contact*`. Numbered 10.4.24 after 10.4.23; 10.4.18 and 10.4.19 stay free for the branches that reserved them.
 
-In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine; strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
+In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine; a username is always « nom d'utilisateur », a login (the kind) « compte », the kind itself « catégorie » (components-vault.md 5, Naming); strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
 
 | Key | English | French |
 |---|---|---|
 | `vault.title` | Vault | Coffre |
-| `vault.scope_project` | {level} · {n} entry · {level} · {n} entries | {level} · {n} entrée · {level} · {n} entrées |
-| `vault.scope_all` | All projects · {n} entry · All projects · {n} entries | Tous les projets · {n} entrée · Tous les projets · {n} entrées |
+| `vault.scope_project` | {level} · {entries} (`vault.count`) | {level} · {entries} |
+| `vault.scope_all` | All projects · {entries} (`vault.count`) | Tous les projets · {entries} |
+| `vault.count` | {n} entry · {n} entries | {n} entrée · {n} entrées |
 | `vault.scope_locked` | Locked | Verrouillé |
 | `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les entrées que vous partagez avec lui. Il n'en lit jamais les valeurs. |
 | `vault.help_stage1` | Passwords and tokens, sealed with your master password. | Mots de passe et jetons, scellés par votre mot de passe principal. |
@@ -1795,10 +1796,10 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.new` | New entry | Nouvelle entrée |
 | `vault.new_here` | New entry here | Nouvelle entrée ici |
 | `vault.col.title` | Title | Titre |
-| `vault.col.username` | Username | Identifiant |
+| `vault.col.username` | Username | Nom d'utilisateur |
 | `vault.col.sites` | Sites | Sites |
 | `vault.col.access` | Claude Code | Claude Code |
-| `vault.col.used` | Last used | Utilisée |
+| `vault.col.used` | Last used | Dernière utilisation |
 | `vault.access.off` | Off | Désactivé |
 | `vault.access.on` | On | Activé |
 | `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
@@ -1807,7 +1808,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.copy_main.login` | Copy password | Copier le mot de passe |
 | `vault.copy_main.token` | Copy token | Copier le jeton |
 | `vault.copy_main.note` | Copy note | Copier la note |
-| `vault.copy_username` | Copy username | Copier l'identifiant |
+| `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.delete` | Delete entry | Supprimer l'entrée |
@@ -1817,18 +1818,18 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.none.body_stage1` | Keep passwords and tokens here, sealed with a master password only you know. | Gardez ici vos mots de passe et jetons, scellés par un mot de passe principal que vous seul connaissez. |
 | `vault.create_ellipsis` | Create the vault... | Créer le coffre... |
 | `vault.empty.title` | The vault is empty | Le coffre est vide |
-| `vault.empty.body` | Add a login, an API token or a secret note. | Ajoutez un identifiant, un jeton d'API ou une note secrète. |
+| `vault.empty.body` | Add a login, an API token or a secret note. | Ajoutez un compte, un jeton d'API ou une note secrète. |
 | `vault.no_match` | No entry matches “{query}”. | Aucune entrée ne correspond à « {query} ». |
-| `vault.kind.login` | Login | Identifiant |
+| `vault.kind.login` | Login | Compte |
 | `vault.kind.token` | API token | Jeton d'API |
 | `vault.kind.note` | Secret note | Note secrète |
 | `vault.title_placeholder` | Title, such as GitHub | Titre, par exemple GitHub |
 | `vault.title_required` | An entry needs a title. | Une entrée doit avoir un titre. |
-| `vault.prop.kind` | Kind | Genre |
-| `vault.prop.username` | Username | Identifiant |
+| `vault.prop.kind` | Kind | Catégorie |
+| `vault.prop.username` | Username | Nom d'utilisateur |
 | `vault.prop.sites` | Sites | Sites |
 | `vault.prop.level` | Level | Niveau |
-| `vault.add.username` | Username | Identifiant |
+| `vault.add.username` | Username | Nom d'utilisateur |
 | `vault.add.sites` | Sites | Sites |
 | `vault.add.field` | Field | Champ |
 | `vault.add_site` | Add site | Ajouter un site |
@@ -1839,7 +1840,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.meta` | {id} · Added {date} | {id} · Ajoutée le {date} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajoutée le {date} · Utilisée {when} |
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajoutée le {date} · Utilisée {when} par Claude Code |
-| `vault.locked_notice` | The vault is locked. Titles, usernames and sites stay readable. | Le coffre est verrouillé. Les titres, identifiants et sites restent lisibles. |
+| `vault.locked_notice` | The vault is locked. Titles, usernames and sites stay readable. | Le coffre est verrouillé. Les titres, noms d'utilisateur et sites restent lisibles. |
 | `vault.foreign_notice` | This entry came from another vault's backup. Its secrets open with that backup's master password. | Cette entrée vient de la sauvegarde d'un autre coffre. Ses secrets s'ouvrent avec le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cette entrée n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
 | `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
@@ -1858,7 +1859,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.seconds_left` | {n} s | {n} s |
 | `vault.totp_left` | {n} s | {n} s |
 | `vault.copy` | Copy | Copier |
-| `vault.clears_in` | Clears in {n} s | Effacé dans {n} s |
+| `vault.clears_in` | Clears in {n} s | Effacement dans {n} s |
+| `vault.copied_toast` | Copied. The clipboard clears in 30 s. | Copié. Le presse-papiers sera vidé dans 30 s. |
 | `vault.change_ellipsis` | Change... | Modifier... |
 | `vault.generate_ellipsis` | Generate... | Générer... |
 | `vault.clear_value` | Clear value | Effacer la valeur |
@@ -1901,7 +1903,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.use.signin` | Sign in on its sites in Acta's browser | Se connecter à ses sites dans le navigateur d'Acta |
 | `vault.use.signin_needs` | Add a site and a password first. | Ajoutez d'abord un site et un mot de passe. |
 | `vault.use.http` | Send HTTPS requests to its hosts | Envoyer des requêtes HTTPS à ses hôtes |
-| `vault.use.run` | Run a command with it | Exécuter une commande avec |
+| `vault.use.run` | Run a command with it | L'utiliser dans une commande |
 | `vault.use.run_hint` | The command receives the value. Acta asks you every time, showing the exact command. | La commande reçoit la valeur. Acta vous le demande à chaque fois, en montrant la commande exacte. |
 | `vault.use.short.signin` | sign in | connexion |
 | `vault.use.short.http` | HTTPS requests | requêtes HTTPS |
@@ -1914,7 +1916,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.ask.each` | Each time | À chaque fois |
 | `vault.ask.session` | Once per session | Une fois par session |
 | `vault.ask.hint` | Once per session: Allow for this session covers the rest of that session, until the vault locks. | Une fois par session : « Autoriser pour cette session » vaut pour le reste de la session, jusqu'au verrouillage du coffre. |
-| `vault.ask.run_always` | Running a command always asks. | L'exécution d'une commande demande toujours. |
+| `vault.ask.run_always` | Running a command always asks. | Une commande demande toujours votre accord. |
 | `vault.allowed_now` | {session} on {record}: {use}, for this session | {session} sur {record} : {use}, pour cette session |
 | `vault.revoke` | Revoke | Révoquer |
 | `vault.section.activity` | Activity | Activité |
@@ -1925,6 +1927,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.act.access_on` | {author} turned Claude Code access on · {when} | {author} a activé l'accès de Claude Code · {when} |
 | `vault.act.access_off` | {author} turned Claude Code access off · {when} | {author} a désactivé l'accès de Claude Code · {when} |
 | `vault.act.uses_changed` | {author} changed what Claude Code may do · {when} | {author} a modifié ce que Claude Code peut faire · {when} |
+| `vault.act.ask_changed` | {author} changed when Claude Code must ask · {when} | {author} a modifié quand Claude Code doit demander · {when} |
+| `vault.act.hosts_changed` | {author} changed the hosts Claude Code may call · {when} | {author} a modifié les hôtes que Claude Code peut appeler · {when} |
 | `vault.act.empty` | Claude Code has not asked to use this entry. | Claude Code n'a pas demandé à utiliser cette entrée. |
 | `vault.out.allowed` | Allowed | Autorisé |
 | `vault.out.session` | Allowed for the session | Autorisé pour la session |
@@ -1944,14 +1948,14 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.master.mismatch` | The two passwords differ. | Les deux mots de passe diffèrent. |
 | `vault.create.continue` | Continue | Continuer |
 | `vault.create.write_title` | Write it down | Notez-le |
-| `vault.create.write_body` | If you forget your master password, the values in the vault are lost for good. Acta cannot recover them, and nobody else can. Titles, usernames and sites stay readable. | Si vous oubliez votre mot de passe principal, les valeurs du coffre sont perdues pour de bon. Acta ne peut pas les récupérer, et personne d'autre non plus. Les titres, identifiants et sites restent lisibles. |
+| `vault.create.write_body` | If you forget your master password, the values in the vault are lost for good. Acta cannot recover them, and nobody else can. Titles, usernames and sites stay readable. | Si vous oubliez votre mot de passe principal, les valeurs du coffre sont perdues pour de bon. Acta ne peut pas les récupérer, et personne d'autre non plus. Les titres, noms d'utilisateur et sites restent lisibles. |
 | `vault.create.written` | I have written down my master password or stored it somewhere safe | J'ai noté mon mot de passe principal ou je l'ai rangé en lieu sûr |
 | `vault.create.back` | Back | Retour |
 | `vault.create.confirm` | Create vault | Créer le coffre |
 | `vault.creating` | Creating the vault... | Création du coffre... |
 | `vault.create.failed` | The vault could not be created. Nothing was saved. Try again. | Le coffre n'a pas pu être créé. Rien n'a été enregistré. Réessayez. |
 | `vault.unlock.title` | Unlock the vault | Déverrouiller le coffre |
-| `vault.unlock.for_request` | {session} on {record} is waiting to {use_phrase} with {title} ({id}). | {session} sur {record} attend pour {use_phrase} avec {title} ({id}). |
+| `vault.unlock.for_request` | {session} on {record} is waiting to {use_phrase} with {title} ({id}). | {session} sur {record} attend de pouvoir {use_phrase} avec {title} ({id}). |
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
@@ -1961,7 +1965,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.unlock.confirm` | Unlock | Déverrouiller |
 | `vault.unlocking` | Unlocking... | Déverrouillage... |
 | `vault.unlock.wrong` | Wrong master password. | Mot de passe principal incorrect. |
-| `vault.unlock.damaged` | The vault's key record is damaged, so the vault cannot be unlocked. Titles, usernames and sites are intact. A backup from before the damage can bring it back. | L'enregistrement de la clé du coffre est endommagé : le coffre ne peut pas être déverrouillé. Les titres, identifiants et sites sont intacts. Une sauvegarde antérieure aux dégâts peut le rétablir. |
+| `vault.unlock.damaged` | The vault's key record is damaged, so the vault cannot be unlocked. Titles, usernames and sites are intact. A snapshot from before the damage can bring it back. | L'enregistrement de la clé du coffre est endommagé : le coffre ne peut pas être déverrouillé. Les titres, noms d'utilisateur et sites sont intacts. Un instantané antérieur aux dégâts peut le rétablir. |
 | `vault.status.locked` | Vault locked | Coffre verrouillé |
 | `vault.status.unlocked` | Vault unlocked | Coffre déverrouillé |
 | `vault.status.locks_at` | Locks at {time} if unused | Se verrouille à {time} sans utilisation |
@@ -1969,8 +1973,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.status.asking` | Vault: Claude Code is asking | Coffre : Claude Code demande |
 | `vault.status.requests` | Vault: {n} request · Vault: {n} requests | Coffre : {n} demande · Coffre : {n} demandes |
 | `vault.req.signin` | {session} on {record} wants to sign in to {site} with {title} ({id}). | {session} sur {record} veut se connecter à {site} avec {title} ({id}). |
-| `vault.req.signin_detail` | In {browser} · {fields} | Dans {browser} · {fields} |
-| `vault.req.field.username` | username | identifiant |
+| `vault.req.signin_detail` | In {browser} · this sign-in: {fields}, for 2 minutes | Dans {browser} · cette connexion : {fields}, pendant 2 minutes |
+| `vault.req.field.username` | username | nom d'utilisateur |
 | `vault.req.field.password` | password | mot de passe |
 | `vault.req.field.totp` | one-time code | code à usage unique |
 | `vault.req.http` | {session} on {record} wants to send a request to {host} with {title} ({id}). | {session} sur {record} veut envoyer une requête à {host} avec {title} ({id}). |
@@ -2007,12 +2011,12 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.foreign.delete` | Delete them... | Les supprimer... |
 | `vault.foreign.wrong` | Wrong master password for this backup. | Mot de passe principal incorrect pour cette sauvegarde. |
 | `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} entrée d'une sauvegarde ? · Supprimer {n} entrées d'une sauvegarde ? |
-| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans le mot de passe principal de cette sauvegarde. Les titres, identifiants et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
+| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
 | `vault.foreign.delete_confirm` | Delete entries | Supprimer les entrées |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
-| `vault.import.meta` | {format} export · {n} entry · {format} export · {n} entries | Export {format} · {n} entrée · Export {format} · {n} entrées |
+| `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
 | `vault.import.into` | Into | Dans |
-| `vault.import.access_off` | Imported entries start with Claude Code access off. | Les entrées importées commencent avec l'accès de Claude Code désactivé. |
+| `vault.import.access_off` | Imported entries have Claude Code access off. | Les entrées importées ont l'accès de Claude Code désactivé. |
 | `vault.import.skipped` | {n} row has neither a password nor a note and is skipped. · {n} rows have neither a password nor a note and are skipped. | {n} ligne n'a ni mot de passe ni note et est ignorée. · {n} lignes n'ont ni mot de passe ni note et sont ignorées. |
 | `vault.import.unknown` | Acta does not recognise this file. It reads CSV exports of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON. | Acta ne reconnaît pas ce fichier. Il lit les exports CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden. |
 | `vault.import.confirm` | Import | Importer |
@@ -2048,7 +2052,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `export.vault_included` | The vault is included, still sealed: its passwords also need your master password to open. | Le coffre est inclus, toujours scellé : ses mots de passe demandent aussi votre mot de passe principal pour s'ouvrir. |
 | `import.kind.vault` | Vault entries | Entrées du coffre |
 | `import.vault_new` | The vault comes with this backup. It unlocks with the master password in use when the backup was made. | Le coffre vient avec cette sauvegarde. Il se déverrouille avec le mot de passe principal en vigueur quand elle a été faite. |
-| `import.vault_same` | Vault entries merge with yours, as everything else does. | Les entrées du coffre se fusionnent avec les vôtres, comme tout le reste. |
+| `import.vault_same` | Vault entries merge with yours. Your current master password unlocks them. | Les entrées du coffre se fusionnent avec les vôtres. Votre mot de passe principal actuel les déverrouille. |
 | `import.vault_other` | {n} vault entry comes from another vault. It stays locked until you unlock it with that backup's master password. · {n} vault entries come from another vault. They stay locked until you unlock them with that backup's master password. | {n} entrée du coffre vient d'un autre coffre. Elle reste verrouillée jusqu'à ce que vous la déverrouilliez avec le mot de passe principal de cette sauvegarde. · {n} entrées du coffre viennent d'un autre coffre. Elles restent verrouillées jusqu'à ce que vous les déverrouilliez avec le mot de passe principal de cette sauvegarde. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} entrée du coffre · {n} entrées du coffre |
 | `trash.kind_vault` | Vault entry | Entrée du coffre |
@@ -2073,4 +2077,4 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_request_allow_session` | Allow vault request for this session | Autoriser la demande au coffre pour cette session |
 | `cmd.vault_request_deny` | Deny vault request | Refuser la demande au coffre |
 
-`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. Rows for Windows only (W): `vault.unlock.hello*`, `settings.vault.hello*`, `vault.badge`.
+`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. Rows for Windows only (W): `vault.unlock.hello*`, `settings.vault.hello*`, `vault.badge`.
