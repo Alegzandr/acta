@@ -23,6 +23,7 @@ mod seen;
 mod timeline;
 mod transcripts;
 mod trash;
+pub(crate) mod vault;
 
 pub use attachments::{
     AttachSource, AttachmentReader, AttachmentVersion, CHUNK_BYTES, FileTotals, LARGE_FILE_BYTES,
@@ -67,6 +68,7 @@ pub use transcripts::{
     TRANSCRIPT_TITLE_MAX, TranscriptPatch,
 };
 pub use trash::{TRASH_RETENTION_MS, TrashItem};
+pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
 
 use crate::db::{self, ChangeWatcher, Mode, Opened};
 use crate::error::{Error, OpenError, Result};

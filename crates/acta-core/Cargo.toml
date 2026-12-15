@@ -25,6 +25,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
+    "Win32_System_Memory",
     "Win32_System_Registry",
     "Win32_System_Threading",
 ] }
@@ -43,6 +44,9 @@ age = { version = "0.13", default-features = false }
 base64 = "0.23"
 # The local time zone for "today" and local days (date.rs, Zone::system).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The vault (ADR 0018, 2): sealed fields are XChaCha20-Poly1305 under the
+# vault key. Already in the tree through age; RustCrypto, MIT or Apache-2.0.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["zeroize"] }
 getrandom = "0.4"
 hmac = "0.13"
 # Files view (components-repo.md 5.R.10): git's ignore rules matched in Rust,
@@ -67,6 +71,9 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: the settings writer keeps the user's key order.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+# One-time codes of the vault (RFC 6238): most sites use HMAC-SHA1. Already in
+# the tree; RustCrypto, MIT or Apache-2.0.
+sha1 = "0.11"
 # Person keys: accents removed by NFKD (person.rs).
 unicode-normalization = "0.1.26"
 uuid = { version = "1", default-features = false, features = ["std", "v7"] }

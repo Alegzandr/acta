@@ -413,6 +413,13 @@ pub fn report_into_empty(file: &ExportFile) -> ImportReport {
         lifted: 0,
         attachments: created(file.attachments.len()),
         transcripts: created(file.transcripts.len()),
+        vault_entries: created(file.vault.as_ref().map_or(0, |v| v.entries.len())),
+        // With no database there is no vault: the file's is adopted.
+        vault: if file.vault.is_some() {
+            acta_core::store::VaultImport::Adopted
+        } else {
+            acta_core::store::VaultImport::None
+        },
         files_not_in_export: Vec::new(),
     }
 }

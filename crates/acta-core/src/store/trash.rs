@@ -52,6 +52,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
             "contacts",
             "attachments",
             "transcripts",
+            "vault_entries",
         ]
         .iter()
         .map(|t| {
@@ -81,8 +82,10 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
                     "questions",
                     format!("epic_id = {id} OR topic_id IN ({topics})"),
                 ),
-                // An epic's contacts go with it (data.md request 22).
+                // An epic's contacts go with it (data.md request 22), and
+                // its vault entries (components-vault.md, Levels).
                 ("contacts", format!("epic_id = {id}")),
+                ("vault_entries", format!("epic_id = {id}")),
                 (
                     "transcripts",
                     format!("epic_id = {id} OR topic_id IN ({topics})"),

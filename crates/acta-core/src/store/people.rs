@@ -588,7 +588,7 @@ fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactU
     Ok(out)
 }
 
-fn check_level(tx: &rusqlite::Connection, level: ContactLevel) -> Result<()> {
+pub(super) fn check_level(tx: &rusqlite::Connection, level: ContactLevel) -> Result<()> {
     match level {
         ContactLevel::All => {}
         ContactLevel::Project(p) => {

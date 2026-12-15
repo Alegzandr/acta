@@ -134,6 +134,32 @@ text_enum!(KbLinkKind {
     Transcript => "transcript",
 } else Unknown);
 
+text_enum!(crate::vault::VaultKind {
+    Login => "login",
+    ApiToken => "api_token",
+    SecretNote => "secret_note",
+});
+text_enum!(crate::vault::VaultAsk { EachTime => "each_time", Session => "session" });
+text_enum!(crate::vault::VaultAction {
+    SignIn => "sign_in",
+    Http => "http",
+    Run => "run",
+    AccessOn => "access_on",
+    AccessOff => "access_off",
+    UsesChanged => "uses_changed",
+    AskChanged => "ask_changed",
+    HostsChanged => "hosts_changed",
+} else Unknown);
+text_enum!(crate::vault::VaultOutcome {
+    Allowed => "allowed",
+    AllowedSession => "allowed_session",
+    AllowedEarlier => "allowed_earlier",
+    Denied => "denied",
+    TimedOut => "timed_out",
+    Cancelled => "cancelled",
+    WrongSite => "wrong_site",
+} else Unknown);
+
 /// A due day is stored as its ISO text (schema V4 checks the shape).
 impl ToSql for crate::date::Date {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {

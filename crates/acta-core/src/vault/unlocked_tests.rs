@@ -1,0 +1,884 @@
+//! The vault end to end on a real (temporary) store: creation, unlock,
+//! sealed fields and their failures, public fields, access and activity,
+//! the trash, and the vault in backups (ADR 0018, 9).
+
+use super::*;
+use crate::model::{ContactLevel, PageReq, Record};
+use crate::store::test_support::{self, TestStore};
+use crate::store::{ExportFile, VaultImport};
+use crate::vault::{
+    NewVaultActivity, VaultAccess, VaultAction, VaultAsk, VaultEntryPatch, VaultKind, VaultOutcome,
+};
+
+const H: Author = Author::Human;
+const MASTER: &str = "violet anchor pebble trumpet";
+
+fn mp(text: &str) -> MasterPassword {
+    MasterPassword::new(text.to_owned())
+}
+
+fn sv(text: &str) -> SecretValue {
+    SecretValue::new(text.to_owned())
+}
+
+/// A store with a vault and a GitHub login of Alexandre's.
+fn with_vault() -> (TestStore, UnlockedVault, VaultEntryId) {
+    let mut ts = test_support::open();
+    let vault = UnlockedVault::create(&mut ts.store, &mp(MASTER)).unwrap();
+    let s = &mut ts.store;
+    let id = s
+        .create_vault_entry("GitHub", VaultKind::Login, ContactLevel::All, H)
+        .unwrap();
+    s.update_vault_entry(
+        id,
+        VaultEntryPatch {
+            username: Some(Some("alexandre".into())),
+            sites: Some(vec!["github.com".into()]),
+            ..Default::default()
+        },
+        H,
+    )
+    .unwrap();
+    vault
+        .set_secret(
+            s,
+            id,
+            &SecretField::Password,
+            Some(&sv("hunter2-Alexandre")),
+            H,
+        )
+        .unwrap();
+    (ts, vault, id)
+}
+
+fn sealed_bytes(ts: &TestStore, id: VaultEntryId, field: &str) -> Vec<u8> {
+    ts.store
+        .conn
+        .query_row(
+            "SELECT sealed FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
+            params![id.0, field],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+#[test]
+fn create_unlock_and_read_a_password() {
+    let (ts, vault, id) = with_vault();
+    let got = vault
+        .secret(&ts.store, id, &SecretField::Password)
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.expose(), "hunter2-Alexandre");
+    assert!(
+        vault
+            .secret(&ts.store, id, &SecretField::Note)
+            .unwrap()
+            .is_none()
+    );
+    let uuid = vault.vault_uuid().to_owned();
+    vault.lock();
+
+    let again = UnlockedVault::unlock(&ts.store, &mp(MASTER)).unwrap();
+    assert_eq!(again.vault_uuid(), uuid);
+    assert_eq!(
+        again
+            .secret(&ts.store, id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+    let info = ts.store.vault_info().unwrap().unwrap();
+    assert_eq!(info.uuid, uuid);
+    assert_eq!(info.entries, 1);
+    assert_eq!(info.password_changed_at, info.created_at);
+    // The stored bytes hold no plaintext.
+    assert!(!contains(&sealed_bytes(&ts, id, "password"), b"hunter2"));
+}
+
+#[test]
+fn master_password_rules_and_states() {
+    let mut ts = test_support::open();
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::NoVault)
+    ));
+    assert!(matches!(
+        ts.store
+            .create_vault_entry("GitHub", VaultKind::Login, ContactLevel::All, H),
+        Err(Error::NoVault)
+    ));
+    assert!(ts.store.vault_info().unwrap().is_none());
+    assert!(matches!(
+        UnlockedVault::create(&mut ts.store, &mp("eleven char")),
+        Err(Error::MasterPasswordTooShort { min: 12 })
+    ));
+    UnlockedVault::create(&mut ts.store, &mp(MASTER)).unwrap();
+    assert!(matches!(
+        UnlockedVault::create(&mut ts.store, &mp(MASTER)),
+        Err(Error::VaultExists)
+    ));
+    let err = UnlockedVault::unlock(&ts.store, &mp("violet anchor pebble trumpeT")).unwrap_err();
+    assert!(matches!(err, Error::WrongMasterPassword));
+    assert_eq!(err.to_string(), "wrong master password");
+}
+
+#[test]
+fn a_damaged_key_record_is_not_a_wrong_password() {
+    let (ts, _vault, _) = with_vault();
+    ts.store
+        .conn
+        .execute("UPDATE vault_keys SET wrap = X'00010203'", [])
+        .unwrap();
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::VaultKeyDamaged)
+    ));
+    ts.store.conn.execute("DELETE FROM vault_keys", []).unwrap();
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::VaultKeyDamaged)
+    ));
+}
+
+#[test]
+fn tampered_ciphertext_is_refused() {
+    let (ts, vault, id) = with_vault();
+    let mut bytes = sealed_bytes(&ts, id, "password");
+    let at = bytes.len() / 2;
+    bytes[at] ^= 0x40;
+    ts.store
+        .conn
+        .execute(
+            "UPDATE vault_secrets SET sealed = ?2 WHERE entry_id = ?1",
+            params![id.0, bytes],
+        )
+        .unwrap();
+    let err = vault
+        .secret(&ts.store, id, &SecretField::Password)
+        .unwrap_err();
+    assert!(
+        matches!(err, Error::SecretDamaged(ref e) if e == "V-1"),
+        "{err:?}"
+    );
+    // The message names the entry and nothing of the value.
+    assert!(err.to_string().starts_with("some values of V-1"));
+}
+
+#[test]
+fn a_field_moved_to_another_entry_or_field_fails() {
+    let (mut ts, vault, id) = with_vault();
+    let other = ts
+        .store
+        .create_vault_entry("GitLab", VaultKind::Login, ContactLevel::All, H)
+        .unwrap();
+    let bytes = sealed_bytes(&ts, id, "password");
+    let key: String = ts
+        .store
+        .conn
+        .query_row("SELECT key_id FROM vault_secrets", [], |r| r.get(0))
+        .unwrap();
+    // Copied as GitLab's password, and as GitHub's note.
+    for (entry, field) in [(other, "password"), (id, "note")] {
+        ts.store
+            .conn
+            .execute(
+                "INSERT INTO vault_secrets (entry_id, field, key_id, sealed) VALUES (?1, ?2, ?3, ?4)",
+                params![entry.0, field, key, bytes],
+            )
+            .unwrap();
+    }
+    assert!(matches!(
+        vault.secret(&ts.store, other, &SecretField::Password),
+        Err(Error::SecretDamaged(_))
+    ));
+    assert!(matches!(
+        vault.secret(&ts.store, id, &SecretField::Note),
+        Err(Error::SecretDamaged(_))
+    ));
+    // The original still opens.
+    assert!(vault.secret(&ts.store, id, &SecretField::Password).is_ok());
+}
+
+#[test]
+fn no_sealed_value_in_debug_output() {
+    let (mut ts, vault, id) = with_vault();
+    vault
+        .set_secret(
+            &mut ts.store,
+            id,
+            &SecretField::Note,
+            Some(&sv("recovery: Alexandre-77")),
+            H,
+        )
+        .unwrap();
+    let field = vault
+        .add_secret_field(&mut ts.store, id, "PIN", &sv("4242-Alexandre"), H)
+        .unwrap();
+    let entry = ts.store.vault_entry(id).unwrap();
+    let value = vault.secret(&ts.store, id, &SecretField::Password).unwrap();
+    let custom = vault
+        .secret(&ts.store, id, &SecretField::Custom(field))
+        .unwrap();
+    let shown = format!(
+        "{vault:?} {entry:?} {entry:#?} {value:?} {custom:?} {:?}",
+        ts.store.export(None).unwrap().vault
+    );
+    for secret in ["hunter2", "Alexandre-77", "4242-"] {
+        assert!(!shown.contains(secret), "{secret} in {shown}");
+    }
+    assert!(shown.contains("UnlockedVault(..)"));
+    assert!(shown.contains("SecretValue(..)"));
+}
+
+#[test]
+fn every_secret_field_round_trips_and_clears() {
+    let (mut ts, vault, id) = with_vault();
+    let s = &mut ts.store;
+    vault
+        .set_secret(s, id, &SecretField::Note, Some(&sv("line 1\nline 2")), H)
+        .unwrap();
+    vault
+        .set_secret(
+            s,
+            id,
+            &SecretField::Totp,
+            Some(&sv("gezd gnbv gy3t qojq gezd gnbv gy3t qojq")),
+            H,
+        )
+        .unwrap();
+    // Stored as a canonical link.
+    let uri = vault.secret(s, id, &SecretField::Totp).unwrap().unwrap();
+    assert!(uri.expose().starts_with("otpauth://totp/?secret=GEZDGNBV"));
+    let code = vault.totp(s, id, 59).unwrap().unwrap();
+    assert_eq!(code.code.expose(), "287082");
+    assert!(matches!(
+        vault.set_secret(s, id, &SecretField::Totp, Some(&sv("not a code")), H),
+        Err(Error::Invalid(_))
+    ));
+    let e = s.vault_entry(id).unwrap();
+    assert!(
+        e.has(&SecretField::Password) && e.has(&SecretField::Note) && e.has(&SecretField::Totp)
+    );
+    assert!(!e.from_backup());
+    // Clearing, by None or by an empty value.
+    vault
+        .set_secret(s, id, &SecretField::Note, None, H)
+        .unwrap();
+    vault
+        .set_secret(s, id, &SecretField::Totp, Some(&sv("")), H)
+        .unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.secrets.len(), 1);
+    assert!(vault.totp(s, id, 59).unwrap().is_none());
+    // A trashed entry's secrets are not read.
+    s.delete_vault_entry(id, H).unwrap();
+    assert!(matches!(
+        vault.secret(s, id, &SecretField::Password),
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[test]
+fn custom_fields_public_and_secret() {
+    let (mut ts, vault, id) = with_vault();
+    let s = &mut ts.store;
+    let account = s.add_vault_field(id, "Account", "12345", H).unwrap();
+    let pin = vault
+        .add_secret_field(s, id, "PIN", &sv("4242"), H)
+        .unwrap();
+    // A public field takes no sealed value, and a secret one no public
+    // value.
+    assert!(matches!(
+        vault.set_secret(
+            s,
+            id,
+            &SecretField::Custom(account.clone()),
+            Some(&sv("x")),
+            H
+        ),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.update_vault_field(id, &pin, None, Some("4243"), H),
+        Err(Error::Invalid(_))
+    ));
+    // Renaming a secret field keeps its value: the seal names its uuid.
+    s.update_vault_field(id, &pin, Some("Card PIN"), None, H)
+        .unwrap();
+    let custom = SecretField::Custom(pin.clone());
+    assert_eq!(
+        vault.secret(s, id, &custom).unwrap().unwrap().expose(),
+        "4242"
+    );
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.fields.len(), 2);
+    assert_eq!(e.fields[0].value.as_deref(), Some("12345"));
+    assert_eq!(e.fields[1].name, "Card PIN");
+    assert_eq!(e.fields[1].value, None);
+    assert!(e.fields[1].secret);
+
+    // Make readable, then secret again.
+    vault.make_readable(s, id, &pin, H).unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.fields[1].value.as_deref(), Some("4242"));
+    assert!(!e.has(&custom));
+    vault.make_secret(s, id, &pin, H).unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.fields[1].value, None);
+    assert_eq!(
+        vault.secret(s, id, &custom).unwrap().unwrap().expose(),
+        "4242"
+    );
+
+    // Deleting a secret field destroys its sealed value, unlocked or not.
+    s.delete_vault_field(id, &pin, H).unwrap();
+    let n: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM vault_secrets WHERE field = ?1",
+            [custom.stored()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 0);
+    // At most 20 fields.
+    for i in 1..20 {
+        s.add_vault_field(id, &format!("F{i}"), "", H).unwrap();
+    }
+    assert!(s.add_vault_field(id, "F21", "", H).is_err());
+}
+
+#[test]
+fn changing_the_master_password_rewraps_only() {
+    let (mut ts, vault, id) = with_vault();
+    let before = sealed_bytes(&ts, id, "password");
+    drop(vault);
+    assert!(matches!(
+        UnlockedVault::change_master_password(
+            &mut ts.store,
+            &mp("wrong wrong wrong"),
+            &mp("a new master password")
+        ),
+        Err(Error::WrongMasterPassword)
+    ));
+    assert!(matches!(
+        UnlockedVault::change_master_password(&mut ts.store, &mp(MASTER), &mp("too short")),
+        Err(Error::MasterPasswordTooShort { .. })
+    ));
+    let vault = UnlockedVault::change_master_password(
+        &mut ts.store,
+        &mp(MASTER),
+        &mp("a new master password"),
+    )
+    .unwrap();
+    assert_eq!(
+        vault
+            .secret(&ts.store, id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+    assert_eq!(sealed_bytes(&ts, id, "password"), before);
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::WrongMasterPassword)
+    ));
+    UnlockedVault::unlock(&ts.store, &mp("a new master password")).unwrap();
+    let keys: i64 = ts
+        .store
+        .conn
+        .query_row("SELECT count(*) FROM vault_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(keys, 1);
+}
+
+#[test]
+fn public_fields_levels_and_listing() {
+    let (mut ts, _vault, id) = with_vault();
+    let s = &mut ts.store;
+    let acta = s.create_project("Acta", "", H).unwrap();
+    let garden = s.create_project("Alexandre's garden", "", H).unwrap();
+    let terminal = s.create_epic(acta, "Terminal", "", H).unwrap();
+    let npm = s
+        .create_vault_entry(
+            "npm token",
+            VaultKind::ApiToken,
+            ContactLevel::Epic(acta, terminal),
+            H,
+        )
+        .unwrap();
+    let shed = s
+        .create_vault_entry(
+            "Shed lock",
+            VaultKind::SecretNote,
+            ContactLevel::Project(garden),
+            H,
+        )
+        .unwrap();
+    assert!(
+        s.create_vault_entry(" ", VaultKind::Login, ContactLevel::All, H)
+            .is_err()
+    );
+    let other_epic = s.create_epic(garden, "Hedge", "", H).unwrap();
+    assert!(
+        s.create_vault_entry(
+            "x",
+            VaultKind::Login,
+            ContactLevel::Epic(acta, other_epic),
+            H
+        )
+        .is_err()
+    );
+
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.username.as_deref(), Some("alexandre"));
+    assert_eq!(e.sites, vec!["https://github.com".to_owned()]);
+    assert_eq!(e.access, VaultAccess::default());
+    s.update_vault_entry(
+        id,
+        VaultEntryPatch {
+            title: Some("GitHub (work)".into()),
+            kind: Some(VaultKind::ApiToken),
+            username: Some(None),
+            sites: Some(vec![
+                "https://GitHub.com/login".into(),
+                "github.com".into(),
+                "api.github.com".into(),
+            ]),
+        },
+        H,
+    )
+    .unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.title, "GitHub (work)");
+    assert_eq!(e.kind, VaultKind::ApiToken);
+    assert_eq!(e.username, None);
+    assert_eq!(
+        e.sites,
+        vec!["https://github.com", "https://api.github.com"]
+    );
+    assert!(
+        s.update_vault_entry(
+            id,
+            VaultEntryPatch {
+                sites: Some(vec!["ftp://github.com".into()]),
+                ..Default::default()
+            },
+            H
+        )
+        .is_err()
+    );
+
+    let titles = |list: Vec<crate::vault::VaultEntry>| -> Vec<String> {
+        list.into_iter().map(|e| e.title).collect()
+    };
+    assert_eq!(
+        titles(s.vault_entries(Some(acta)).unwrap()),
+        vec!["npm token", "GitHub (work)"]
+    );
+    assert_eq!(
+        titles(s.vault_entries(Some(garden)).unwrap()),
+        vec!["Shed lock", "GitHub (work)"]
+    );
+    assert_eq!(s.vault_entries(None).unwrap().len(), 3);
+
+    s.move_vault_entry(npm, ContactLevel::Project(garden), H)
+        .unwrap();
+    assert_eq!(
+        s.vault_entry(npm).unwrap().level,
+        ContactLevel::Project(garden)
+    );
+    s.record_vault_use(shed, H).unwrap();
+    let e = s.vault_entry(shed).unwrap();
+    assert!(e.last_used_at.is_some());
+    assert_eq!(e.last_used_by, Some(H));
+}
+
+#[test]
+fn access_policy_changes_are_recorded() {
+    let (mut ts, _vault, id) = with_vault();
+    let s = &mut ts.store;
+    let mut access = VaultAccess {
+        on: true,
+        sign_in: true,
+        ..Default::default()
+    };
+    s.set_vault_access(id, &access).unwrap();
+    // No change, no line.
+    s.set_vault_access(id, &access).unwrap();
+    access.ask = VaultAsk::EachTime;
+    access.http = true;
+    access.http_hosts = Some(vec!["api.github.com".into()]);
+    s.set_vault_access(id, &access).unwrap();
+    assert_eq!(
+        s.vault_entry(id).unwrap().access.http_hosts,
+        Some(vec!["https://api.github.com".to_owned()])
+    );
+    access.http_hosts = Some(vec!["http://api.github.com".into()]);
+    assert!(s.set_vault_access(id, &access).is_err());
+    s.add_vault_activity(
+        id,
+        &NewVaultActivity {
+            at: crate::time::now_ms() + 10,
+            actor: Author::Claude,
+            action: VaultAction::SignIn,
+            outcome: Some(VaultOutcome::Denied),
+            session: Some("0b5e7c2a".into()),
+            page: None,
+            instance: Some(1),
+            target: Some("github.com".into()),
+        },
+    )
+    .unwrap();
+    let lines = s.vault_activity(id, PageReq::first(10)).unwrap();
+    // On and a use; then ask, a use and hosts; then the request.
+    assert_eq!(lines.total, 6);
+    let actions: Vec<VaultAction> = lines.items.iter().map(|l| l.action).collect();
+    assert_eq!(actions[0], VaultAction::SignIn);
+    assert_eq!(lines.items[0].outcome, Some(VaultOutcome::Denied));
+    assert!(actions.contains(&VaultAction::AccessOn));
+    assert!(actions.contains(&VaultAction::UsesChanged));
+    assert!(actions.contains(&VaultAction::AskChanged));
+    assert!(actions.contains(&VaultAction::HostsChanged));
+}
+
+#[test]
+fn the_trash_takes_entries_with_their_project_and_purges_their_secrets() {
+    let (mut ts, vault, _) = with_vault();
+    let s = &mut ts.store;
+    let p = s.create_project("Acta", "", H).unwrap();
+    let e = s.create_epic(p, "Terminal", "", H).unwrap();
+    let a = s
+        .create_vault_entry(
+            "npm token",
+            VaultKind::ApiToken,
+            ContactLevel::Epic(p, e),
+            H,
+        )
+        .unwrap();
+    vault
+        .set_secret(s, a, &SecretField::Password, Some(&sv("npm_Alexandre")), H)
+        .unwrap();
+    s.delete(Record::Project(p), H).unwrap();
+    assert!(s.vault_entry(a).is_err());
+    assert!(s.vault_entry_any(a).unwrap().stamp.deleted_at.is_some());
+    // Restoring the entry alone waits for its epic.
+    assert!(matches!(
+        s.restore_vault_entry(a, H),
+        Err(Error::ParentDeleted(_))
+    ));
+    s.restore(Record::Project(p), H).unwrap();
+    assert_eq!(
+        vault
+            .secret(s, a, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "npm_Alexandre"
+    );
+    // On its own: delete, restore, delete, purge.
+    s.delete_vault_entry(a, H).unwrap();
+    s.restore_vault_entry(a, H).unwrap();
+    assert!(s.purge_vault_entry(a).is_err());
+    s.delete_vault_entry(a, H).unwrap();
+    s.purge_vault_entry(a).unwrap();
+    assert!(s.vault_entry_any(a).is_err());
+    // A project purged from the trash takes its entries' secrets with it.
+    let b = s
+        .create_vault_entry(
+            "Deploy key",
+            VaultKind::ApiToken,
+            ContactLevel::Project(p),
+            H,
+        )
+        .unwrap();
+    vault
+        .set_secret(s, b, &SecretField::Password, Some(&sv("deploy")), H)
+        .unwrap();
+    s.delete(Record::Project(p), H).unwrap();
+    let report = s.trash_purge(&[Record::Project(p)]).unwrap();
+    assert!(report.counts.contains(&("vault_entry", 1)));
+    let left: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM vault_secrets WHERE entry_id = ?1",
+            [b.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+// ---- backups (ADR 0018, 9) ----
+
+/// The payload of `ts`, written while no vault is unlocked anywhere.
+fn payload(ts: &TestStore) -> ExportFile {
+    ts.store.export(None).unwrap()
+}
+
+#[test]
+fn a_backup_carries_the_vault_sealed_and_never_hello() {
+    let (ts, vault, id) = with_vault();
+    ts.store
+        .conn
+        .execute(
+            "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES ('h', ?1, 'hello', X'01', 0)",
+            [vault.vault_uuid()],
+        )
+        .unwrap();
+    drop(vault);
+    let file = payload(&ts);
+    let json = file.to_json().unwrap();
+    assert!(!json.contains("hunter2"));
+    assert!(json.contains("GitHub") && json.contains("alexandre"));
+    let v = file.vault.as_ref().unwrap();
+    assert_eq!(v.keys.len(), 1);
+    assert_eq!(v.keys[0].kind, "password");
+    assert_eq!(v.entries.len(), 1);
+    assert_eq!(v.entries[0].secrets.len(), 1);
+    assert_eq!(v.entries[0].secrets[0].key_id, v.uuid);
+    // Sealed as stored.
+    use base64::Engine as _;
+    let sealed = base64::engine::general_purpose::STANDARD
+        .decode(&v.entries[0].secrets[0].sealed)
+        .unwrap();
+    assert_eq!(sealed, sealed_bytes(&ts, id, "password"));
+    // A database without a vault writes none.
+    assert!(payload(&test_support::open()).vault.is_none());
+    // And the payload reads back.
+    assert_eq!(ExportFile::from_json(&json).unwrap(), file);
+}
+
+#[test]
+fn importing_into_an_acta_with_no_vault_adopts_it() {
+    let (ts, vault, id) = with_vault();
+    drop(vault);
+    let file = payload(&ts);
+    let mut fresh = test_support::open();
+    let dry = fresh.store.import(&file, true).unwrap();
+    assert_eq!(dry.vault, VaultImport::Adopted);
+    assert!(fresh.store.vault_info().unwrap().is_none());
+    let report = fresh.store.import(&file, false).unwrap();
+    assert_eq!(report.vault, VaultImport::Adopted);
+    assert_eq!(report.vault_entries.created, 1);
+    let vault = UnlockedVault::unlock(&fresh.store, &mp(MASTER)).unwrap();
+    let here = fresh.store.vault_entries(None).unwrap();
+    assert_eq!(here.len(), 1);
+    assert_eq!(
+        here[0].stamp.uuid,
+        ts.store.vault_entry(id).unwrap().stamp.uuid
+    );
+    assert_eq!(
+        vault
+            .secret(&fresh.store, here[0].id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+    // Twice changes nothing.
+    let again = fresh.store.import(&file, false).unwrap();
+    assert_eq!(again.vault, VaultImport::Same);
+    assert_eq!(again.vault_entries.skipped, 1);
+}
+
+#[test]
+fn importing_the_same_vault_merges_and_never_adds_an_old_key_record() {
+    let (mut ts, vault, id) = with_vault();
+    drop(vault);
+    let old = payload(&ts);
+    // The master password changes (it leaked), then the old backup comes
+    // back: the old password must not unlock the vault again.
+    let vault = UnlockedVault::change_master_password(
+        &mut ts.store,
+        &mp(MASTER),
+        &mp("a new master password"),
+    )
+    .unwrap();
+    ts.store.delete_vault_entry(id, H).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let report = ts.store.import(&old, false).unwrap();
+    assert_eq!(report.vault, VaultImport::Same);
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::WrongMasterPassword)
+    ));
+    let keys: i64 = ts
+        .store
+        .conn
+        .query_row("SELECT count(*) FROM vault_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(keys, 1);
+    // A newer local version wins; the trash state is the local one.
+    assert_eq!(report.vault_entries.skipped, 1);
+    assert!(ts.store.vault_entry(id).is_err());
+    ts.store.restore_vault_entry(id, H).unwrap();
+    assert_eq!(
+        vault
+            .secret(&ts.store, id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+}
+
+#[test]
+fn importing_another_vault_adds_a_foreign_key_resealed_at_unlock() {
+    let (theirs, their_vault, their_id) = with_vault();
+    drop(their_vault);
+    let file = payload(&theirs);
+    let their_uuid = file.vault.as_ref().unwrap().uuid.clone();
+
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    let report = ts.store.import(&file, false).unwrap();
+    assert_eq!(report.vault, VaultImport::Other { waiting: 1 });
+    let entry = ts.store.vault_entries(None).unwrap().remove(0);
+    assert!(entry.from_backup());
+    assert!(matches!(
+        mine.secret(&ts.store, entry.id, &SecretField::Password),
+        Err(Error::FromBackup(_))
+    ));
+    assert!(matches!(
+        mine.set_secret(
+            &mut ts.store,
+            entry.id,
+            &SecretField::Note,
+            Some(&sv("n")),
+            H
+        ),
+        Err(Error::FromBackup(_))
+    ));
+    let waiting = ts.store.vault_foreign_keys().unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].key_id, their_uuid);
+    assert_eq!(waiting[0].entries, 1);
+    // My own master password still unlocks my vault.
+    drop(mine);
+    let mine = UnlockedVault::unlock(&ts.store, &mp("my own master password")).unwrap();
+    assert!(matches!(
+        mine.reseal_foreign(&mut ts.store, &their_uuid, &mp("my own master password")),
+        Err(Error::WrongMasterPassword)
+    ));
+    assert_eq!(
+        mine.reseal_foreign(&mut ts.store, &their_uuid, &mp(MASTER))
+            .unwrap(),
+        1
+    );
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+    let entry = ts.store.vault_entry(entry.id).unwrap();
+    assert!(!entry.from_backup());
+    assert_eq!(
+        mine.secret(&ts.store, entry.id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+    // Importing the same backup again: the local, re-sealed version is
+    // newer, so nothing comes back under the foreign key.
+    let again = ts.store.import(&file, false).unwrap();
+    assert_eq!(again.vault, VaultImport::Other { waiting: 0 });
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+    assert_eq!(
+        entry.stamp.uuid,
+        theirs.store.vault_entry(their_id).unwrap().stamp.uuid
+    );
+}
+
+#[test]
+fn entries_from_another_vault_can_be_deleted_with_their_key() {
+    let (theirs, their_vault, _) = with_vault();
+    drop(their_vault);
+    let file = payload(&theirs);
+    let their_uuid = file.vault.as_ref().unwrap().uuid.clone();
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    let kept = ts
+        .store
+        .create_vault_entry("Mine", VaultKind::Login, ContactLevel::All, H)
+        .unwrap();
+    ts.store.import(&file, false).unwrap();
+    assert_eq!(ts.store.vault_entries(None).unwrap().len(), 2);
+    assert_eq!(mine.delete_foreign(&mut ts.store, &their_uuid).unwrap(), 1);
+    let left = ts.store.vault_entries(None).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, kept);
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+}
+
+#[test]
+fn an_import_by_claude_code_leaves_the_vault_out() {
+    let (ts, vault, _) = with_vault();
+    drop(vault);
+    let file = payload(&ts);
+    let mut fresh = test_support::open();
+    let report = fresh.store.import_by(&file, false, Author::Claude).unwrap();
+    assert_eq!(report.vault, VaultImport::Skipped);
+    assert!(fresh.store.vault_info().unwrap().is_none());
+    assert!(fresh.store.vault_entries(None).unwrap().is_empty());
+}
+
+#[test]
+fn a_backup_through_the_file_round_trips_the_vault() {
+    let (ts, vault, _) = with_vault();
+    drop(vault);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.acta-backup");
+    let pass = crate::store::Passphrase::new("correct horse battery".into());
+    payload(&ts).save_backup(&path, &pass).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    for needle in ["hunter2", "GitHub", "alexandre"] {
+        assert!(!contains(&bytes, needle.as_bytes()), "{needle}");
+    }
+    let file = ExportFile::read_backup(&path, &pass).unwrap();
+    let mut fresh = test_support::open();
+    fresh.store.import(&file, false).unwrap();
+    let vault = UnlockedVault::unlock(&fresh.store, &mp(MASTER)).unwrap();
+    let e = fresh.store.vault_entries(None).unwrap().remove(0);
+    assert_eq!(
+        vault
+            .secret(&fresh.store, e.id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "hunter2-Alexandre"
+    );
+}
+
+#[test]
+fn a_project_backup_carries_that_project_s_entries_only() {
+    let (mut ts, vault, _) = with_vault();
+    let p = ts.store.create_project("Acta", "", H).unwrap();
+    let npm = ts
+        .store
+        .create_vault_entry(
+            "npm token",
+            VaultKind::ApiToken,
+            ContactLevel::Project(p),
+            H,
+        )
+        .unwrap();
+    vault
+        .set_secret(
+            &mut ts.store,
+            npm,
+            &SecretField::Password,
+            Some(&sv("npm_x")),
+            H,
+        )
+        .unwrap();
+    let file = ts.store.export(Some(p)).unwrap();
+    let v = file.vault.unwrap();
+    assert_eq!(v.entries.len(), 1);
+    assert_eq!(v.entries[0].title, "npm token");
+    assert_eq!(v.keys.len(), 1);
+}

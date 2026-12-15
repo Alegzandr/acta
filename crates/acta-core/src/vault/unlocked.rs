@@ -1,0 +1,423 @@
+//! The unlocked vault: the one handle through which a sealed value is
+//! read or written (ADR 0018, 3). Only the master password makes one, so
+//! only the app holds one; locking is dropping it (the key is wiped).
+//!
+//! Unwrapping and wrapping take about a second (scrypt): the app calls
+//! [`UnlockedVault::create`], [`UnlockedVault::unlock`],
+//! [`UnlockedVault::change_master_password`] and
+//! [`UnlockedVault::reseal_foreign`] on a background executor, never on
+//! the UI thread. The others are one seal or open, microseconds.
+
+use rusqlite::{OptionalExtension, params};
+
+use super::crypto::{LOG_N, UnwrapError, VaultKey};
+use super::{
+    MIN_MASTER_PASSWORD_CHARS, MasterPassword, SECRET_MAX_BYTES, SecretField, SecretValue,
+    TotpCode, parse_totp,
+};
+use crate::error::{Error, Result};
+use crate::model::{Author, VaultEntryId};
+use crate::store::Store;
+use crate::store::new_uuid;
+use crate::store::vault::{
+    erase_entries, field_name_arg, has_foreign, insert_field, live_uuid, read_field, sealed, touch,
+    vault_uuid,
+};
+use crate::time::now_ms;
+
+/// The vault, unlocked: its uuid and its key. Not `Clone`; its `Debug`
+/// shows nothing.
+pub struct UnlockedVault {
+    uuid: String,
+    key: VaultKey,
+}
+
+impl std::fmt::Debug for UnlockedVault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UnlockedVault(..)")
+    }
+}
+
+fn unwrap_error(e: UnwrapError) -> Error {
+    match e {
+        UnwrapError::Wrong => Error::WrongMasterPassword,
+        UnwrapError::Damaged => Error::VaultKeyDamaged,
+    }
+}
+
+fn check_new_password(password: &MasterPassword) -> Result<()> {
+    if password.chars() < MIN_MASTER_PASSWORD_CHARS {
+        return Err(Error::MasterPasswordTooShort {
+            min: MIN_MASTER_PASSWORD_CHARS,
+        });
+    }
+    Ok(())
+}
+
+impl UnlockedVault {
+    /// Creates the vault: a new random key wrapped by `password`. The
+    /// vault is unlocked afterwards.
+    pub fn create(store: &mut Store, password: &MasterPassword) -> Result<UnlockedVault> {
+        check_new_password(password)?;
+        if vault_uuid(&store.conn)?.is_some() {
+            return Err(Error::VaultExists);
+        }
+        let key = VaultKey::generate()?;
+        // The slow part, before the write lock is taken.
+        let wrap = key.wrap(password.secret(), LOG_N)?;
+        let uuid = new_uuid();
+        let now = now_ms();
+        let tx = store.write()?;
+        if vault_uuid(&tx)?.is_some() {
+            return Err(Error::VaultExists);
+        }
+        tx.execute(
+            "INSERT INTO vault (id, uuid, created_at) VALUES (1, ?1, ?2)",
+            params![uuid, now],
+        )?;
+        tx.execute(
+            "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES (?1, ?2, 'password', ?3, ?4)",
+            params![new_uuid(), uuid, wrap, now],
+        )?;
+        tx.commit()?;
+        Ok(UnlockedVault { uuid, key })
+    }
+
+    /// Unlocks the vault with the master password.
+    pub fn unlock(store: &Store, password: &MasterPassword) -> Result<UnlockedVault> {
+        let uuid = vault_uuid(&store.conn)?.ok_or(Error::NoVault)?;
+        let wrap: Vec<u8> = store
+            .conn
+            .query_row(
+                "SELECT wrap FROM vault_keys WHERE key_id = ?1 AND kind = 'password'
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+                [&uuid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(Error::VaultKeyDamaged)?;
+        let key = VaultKey::unwrap(&wrap, password.secret()).map_err(unwrap_error)?;
+        Ok(UnlockedVault { uuid, key })
+    }
+
+    /// Changes the master password: the vault key is wrapped again, the
+    /// sealed fields do not change (ADR 0018, 9). Works locked or
+    /// unlocked; returns the vault unlocked. Backups made before keep
+    /// opening with the previous master password.
+    pub fn change_master_password(
+        store: &mut Store,
+        current: &MasterPassword,
+        new: &MasterPassword,
+    ) -> Result<UnlockedVault> {
+        check_new_password(new)?;
+        let vault = Self::unlock(store, current)?;
+        let wrap = vault.key.wrap(new.secret(), LOG_N)?;
+        let tx = store.write()?;
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'password'",
+            [&vault.uuid],
+        )?;
+        tx.execute(
+            "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES (?1, ?2, 'password', ?3, ?4)",
+            params![new_uuid(), vault.uuid, wrap, now_ms()],
+        )?;
+        tx.commit()?;
+        Ok(vault)
+    }
+
+    /// Locks the vault: the key is wiped.
+    pub fn lock(self) {}
+
+    /// The vault's uuid.
+    pub fn vault_uuid(&self) -> &str {
+        &self.uuid
+    }
+
+    /// A sealed value of a live entry, or `None` when it is not set.
+    pub fn secret(
+        &self,
+        store: &Store,
+        entry: VaultEntryId,
+        field: &SecretField,
+    ) -> Result<Option<SecretValue>> {
+        let uuid = live_uuid(&store.conn, entry)?;
+        let Some((key_id, bytes)) = sealed(&store.conn, entry, field)? else {
+            return Ok(None);
+        };
+        if key_id != self.uuid {
+            return Err(Error::FromBackup(entry.to_string()));
+        }
+        let plain = self
+            .key
+            .open(&uuid, &field.stored(), &bytes)
+            .ok_or_else(|| Error::SecretDamaged(entry.to_string()))?;
+        let text =
+            std::str::from_utf8(&plain).map_err(|_| Error::SecretDamaged(entry.to_string()))?;
+        Ok(Some(SecretValue::new(text.to_owned())))
+    }
+
+    /// Seals a new value (`Some`) or clears it (`None`, or an empty value).
+    /// A one-time code takes an `otpauth://` link or a setup key and is
+    /// stored as a canonical link. A custom field must exist and be secret.
+    pub fn set_secret(
+        &self,
+        store: &mut Store,
+        entry: VaultEntryId,
+        field: &SecretField,
+        value: Option<&SecretValue>,
+        author: Author,
+    ) -> Result<()> {
+        let value = value.filter(|v| !v.is_empty());
+        let canonical = match (field, value) {
+            (SecretField::Totp, Some(v)) => Some(parse_totp(v.expose())?.to_uri()),
+            _ => None,
+        };
+        let plain: Option<&[u8]> = match (&canonical, value) {
+            (Some(uri), _) => Some(uri.as_bytes()),
+            (None, Some(v)) => Some(v.expose().as_bytes()),
+            (None, None) => None,
+        };
+        if plain.is_some_and(|p| p.len() > SECRET_MAX_BYTES) {
+            return Err(Error::Invalid(format!(
+                "a secret holds at most {} KiB",
+                SECRET_MAX_BYTES / 1024
+            )));
+        }
+        let tx = store.write()?;
+        let uuid = live_uuid(&tx, entry)?;
+        if let SecretField::Custom(f) = field
+            && !read_field(&tx, entry, f)?.0
+        {
+            return Err(Error::Invalid("that field is not secret".into()));
+        }
+        if has_foreign(&tx, entry, &self.uuid)? {
+            return Err(Error::FromBackup(entry.to_string()));
+        }
+        let name = field.stored();
+        match plain {
+            Some(p) => {
+                let bytes = self.key.seal(&uuid, &name, p)?;
+                tx.execute(
+                    "INSERT INTO vault_secrets (entry_id, field, key_id, sealed) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (entry_id, field) DO UPDATE SET key_id = excluded.key_id, sealed = excluded.sealed",
+                    params![entry.0, name, self.uuid, bytes],
+                )?;
+            }
+            None => {
+                tx.execute(
+                    "DELETE FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
+                    params![entry.0, name],
+                )?;
+            }
+        }
+        touch(&tx, entry.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The entry's current one-time code at `unix_secs`, if it has a seed.
+    pub fn totp(
+        &self,
+        store: &Store,
+        entry: VaultEntryId,
+        unix_secs: u64,
+    ) -> Result<Option<TotpCode>> {
+        let Some(uri) = self.secret(store, entry, &SecretField::Totp)? else {
+            return Ok(None);
+        };
+        Ok(Some(parse_totp(uri.expose())?.code_at(unix_secs)))
+    }
+
+    /// Adds a secret custom field with its value; its uuid.
+    pub fn add_secret_field(
+        &self,
+        store: &mut Store,
+        entry: VaultEntryId,
+        name: &str,
+        value: &SecretValue,
+        author: Author,
+    ) -> Result<String> {
+        let name = field_name_arg(name)?;
+        if value.expose().len() > SECRET_MAX_BYTES {
+            return Err(Error::Invalid("a secret is too long".into()));
+        }
+        let tx = store.write()?;
+        let uuid = live_uuid(&tx, entry)?;
+        if has_foreign(&tx, entry, &self.uuid)? {
+            return Err(Error::FromBackup(entry.to_string()));
+        }
+        let field = insert_field(&tx, entry, &name, true, None)?;
+        let stored = SecretField::Custom(field.clone()).stored();
+        let bytes = self.key.seal(&uuid, &stored, value.expose().as_bytes())?;
+        tx.execute(
+            "INSERT INTO vault_secrets (entry_id, field, key_id, sealed) VALUES (?1, ?2, ?3, ?4)",
+            params![entry.0, stored, self.uuid, bytes],
+        )?;
+        touch(&tx, entry.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(field)
+    }
+
+    /// "Make readable...": a secret custom field becomes public, its value
+    /// stored like a title (the app confirms first).
+    pub fn make_readable(
+        &self,
+        store: &mut Store,
+        entry: VaultEntryId,
+        field: &str,
+        author: Author,
+    ) -> Result<()> {
+        let value = self
+            .secret(store, entry, &SecretField::Custom(field.to_owned()))?
+            .unwrap_or_else(|| SecretValue::new(String::new()));
+        let value = crate::store::vault::field_value_arg(value.expose())?;
+        let tx = store.write()?;
+        if !read_field(&tx, entry, field)?.0 {
+            return Ok(());
+        }
+        tx.execute(
+            "UPDATE vault_fields SET secret = 0, value = ?3 WHERE entry_id = ?1 AND uuid = ?2",
+            params![entry.0, field, value],
+        )?;
+        tx.execute(
+            "DELETE FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
+            params![entry.0, SecretField::Custom(field.to_owned()).stored()],
+        )?;
+        touch(&tx, entry.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// "Make secret": a public custom field's value is sealed.
+    pub fn make_secret(
+        &self,
+        store: &mut Store,
+        entry: VaultEntryId,
+        field: &str,
+        author: Author,
+    ) -> Result<()> {
+        let tx = store.write()?;
+        let uuid = live_uuid(&tx, entry)?;
+        let (secret, value) = read_field(&tx, entry, field)?;
+        if secret {
+            return Ok(());
+        }
+        if has_foreign(&tx, entry, &self.uuid)? {
+            return Err(Error::FromBackup(entry.to_string()));
+        }
+        let stored = SecretField::Custom(field.to_owned()).stored();
+        let value = zeroize::Zeroizing::new(value.unwrap_or_default());
+        if !value.is_empty() {
+            let bytes = self.key.seal(&uuid, &stored, value.as_bytes())?;
+            tx.execute(
+                "INSERT INTO vault_secrets (entry_id, field, key_id, sealed) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (entry_id, field) DO UPDATE SET key_id = excluded.key_id, sealed = excluded.sealed",
+                params![entry.0, stored, self.uuid, bytes],
+            )?;
+        }
+        tx.execute(
+            "UPDATE vault_fields SET secret = 1, value = NULL WHERE entry_id = ?1 AND uuid = ?2",
+            params![entry.0, field],
+        )?;
+        touch(&tx, entry.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Re-seals the entries that came with another vault's backup under
+    /// this vault's key, given that backup's master password, in one
+    /// transaction, and deletes that foreign key record (ADR 0018, 9).
+    /// Returns the number of entries re-sealed. A value that does not open
+    /// under the backup's key stops it all ([`Error::SecretDamaged`]):
+    /// "Delete them" is then the way out.
+    pub fn reseal_foreign(
+        &self,
+        store: &mut Store,
+        key_id: &str,
+        password: &MasterPassword,
+    ) -> Result<usize> {
+        if key_id == self.uuid {
+            return Err(Error::Invalid("that is this vault's own key".into()));
+        }
+        let wraps: Vec<Vec<u8>> = {
+            let mut stmt = store.conn.prepare(
+                "SELECT wrap FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign' ORDER BY id",
+            )?;
+            stmt.query_map([key_id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        if wraps.is_empty() {
+            return Err(Error::NotFound("that backup's key".into()));
+        }
+        let mut foreign = Err(UnwrapError::Damaged);
+        for wrap in &wraps {
+            foreign = VaultKey::unwrap(wrap, password.secret());
+            if foreign.is_ok() {
+                break;
+            }
+        }
+        let foreign = foreign.map_err(unwrap_error)?;
+        let tx = store.write()?;
+        let rows: Vec<(i64, i64, String, String, Vec<u8>)> = {
+            let mut stmt = tx.prepare(
+                "SELECT s.id, e.id, e.uuid, s.field, s.sealed FROM vault_secrets s
+                 JOIN vault_entries e ON e.id = s.entry_id WHERE s.key_id = ?1 ORDER BY s.id",
+            )?;
+            stmt.query_map([key_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?
+        };
+        let now = now_ms();
+        let mut entries = std::collections::BTreeSet::new();
+        for (sid, eid, euuid, field, bytes) in rows {
+            let plain = foreign
+                .open(&euuid, &field, &bytes)
+                .ok_or_else(|| Error::SecretDamaged(VaultEntryId(eid).to_string()))?;
+            let again = self.key.seal(&euuid, &field, &plain)?;
+            tx.execute(
+                "UPDATE vault_secrets SET key_id = ?2, sealed = ?3 WHERE id = ?1",
+                params![sid, self.uuid, again],
+            )?;
+            entries.insert(eid);
+        }
+        for eid in &entries {
+            touch(&tx, *eid, Author::Human, now)?;
+        }
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
+            [key_id],
+        )?;
+        tx.commit()?;
+        Ok(entries.len())
+    }
+
+    /// "Delete them": destroys the entries waiting for that backup's
+    /// master password (not trashed: their secrets cannot be opened) and
+    /// its key record. Returns the number of entries.
+    pub fn delete_foreign(&self, store: &mut Store, key_id: &str) -> Result<usize> {
+        if key_id == self.uuid {
+            return Err(Error::Invalid("that is this vault's own key".into()));
+        }
+        let tx = store.write()?;
+        let ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT DISTINCT entry_id FROM vault_secrets WHERE key_id = ?1 ORDER BY entry_id",
+            )?;
+            stmt.query_map([key_id], |r| r.get::<_, i64>(0))?
+                .map(|r| r.map(|id| id.to_string()))
+                .collect::<rusqlite::Result<_>>()?
+        };
+        let n = erase_entries(&tx, &ids.join(","))?;
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
+            [key_id],
+        )?;
+        tx.commit()?;
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+#[path = "unlocked_tests.rs"]
+mod tests;
