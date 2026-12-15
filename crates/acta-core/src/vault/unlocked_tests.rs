@@ -277,7 +277,7 @@ fn every_secret_field_round_trips_and_clears() {
     assert_eq!(e.secrets.len(), 1);
     assert!(vault.totp(s, id, 59).unwrap().is_none());
     // A trashed entry's secrets are not read.
-    s.delete_vault_entry(id, H).unwrap();
+    s.delete(Record::VaultEntry(id), H).unwrap();
     assert!(matches!(
         vault.secret(s, id, &SecretField::Password),
         Err(Error::NotFound(_))
@@ -571,7 +571,7 @@ fn the_trash_takes_entries_with_their_project_and_purges_their_secrets() {
     assert!(s.vault_entry_any(a).unwrap().stamp.deleted_at.is_some());
     // Restoring the entry alone waits for its epic.
     assert!(matches!(
-        s.restore_vault_entry(a, H),
+        s.restore(Record::VaultEntry(a), H),
         Err(Error::ParentDeleted(_))
     ));
     s.restore(Record::Project(p), H).unwrap();
@@ -584,12 +584,33 @@ fn the_trash_takes_entries_with_their_project_and_purges_their_secrets() {
         "npm_Alexandre"
     );
     // On its own: delete, restore, delete, purge.
-    s.delete_vault_entry(a, H).unwrap();
-    s.restore_vault_entry(a, H).unwrap();
-    assert!(s.purge_vault_entry(a).is_err());
-    s.delete_vault_entry(a, H).unwrap();
-    s.purge_vault_entry(a).unwrap();
+    // Claude Code never trashes or restores one.
+    assert!(s.delete(Record::VaultEntry(a), Author::Claude).is_err());
+    s.delete(Record::VaultEntry(a), H).unwrap();
+    assert!(s.restore(Record::VaultEntry(a), Author::Claude).is_err());
+    s.restore(Record::VaultEntry(a), H).unwrap();
+    let report = s.trash_purge(&[Record::VaultEntry(a)]).unwrap();
+    assert_eq!(report.skipped, vec![Record::VaultEntry(a)]);
+    s.delete(Record::VaultEntry(a), H).unwrap();
+    // It shows in the Trash under its project, and emptying it purges it.
+    let trash = s.trash(PageReq::first(PageReq::MAX_LIMIT)).unwrap();
+    let row = trash
+        .items
+        .iter()
+        .find(|i| i.record == Record::VaultEntry(a))
+        .unwrap();
+    assert_eq!((row.project, row.label.as_str()), (p, "npm token"));
+    s.trash_purge_all().unwrap();
     assert!(s.vault_entry_any(a).is_err());
+    let left: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM vault_secrets WHERE entry_id = ?1",
+            [a.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(left, 0);
     // A project purged from the trash takes its entries' secrets with it.
     let b = s
         .create_vault_entry(
@@ -702,7 +723,7 @@ fn importing_the_same_vault_merges_and_never_adds_an_old_key_record() {
         &mp("a new master password"),
     )
     .unwrap();
-    ts.store.delete_vault_entry(id, H).unwrap();
+    ts.store.delete(Record::VaultEntry(id), H).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(2));
     let report = ts.store.import(&old, false).unwrap();
     assert_eq!(report.vault, VaultImport::Same);
@@ -716,10 +737,11 @@ fn importing_the_same_vault_merges_and_never_adds_an_old_key_record() {
         .query_row("SELECT count(*) FROM vault_keys", [], |r| r.get(0))
         .unwrap();
     assert_eq!(keys, 1);
-    // A newer local version wins; the trash state is the local one.
+    // The trash does not change the version, so both are equal: the
+    // entry is skipped and its trash state stays the local one.
     assert_eq!(report.vault_entries.skipped, 1);
     assert!(ts.store.vault_entry(id).is_err());
-    ts.store.restore_vault_entry(id, H).unwrap();
+    ts.store.restore(Record::VaultEntry(id), H).unwrap();
     assert_eq!(
         vault
             .secret(&ts.store, id, &SecretField::Password)
@@ -727,6 +749,57 @@ fn importing_the_same_vault_merges_and_never_adds_an_old_key_record() {
             .unwrap()
             .expose(),
         "hunter2-Alexandre"
+    );
+}
+
+#[test]
+fn a_newer_entry_from_the_same_vault_replaces_its_secrets_and_no_key() {
+    // Alexandre's laptop and desktop share one vault through a backup.
+    let (mut laptop, vault, id) = with_vault();
+    let mut desktop = test_support::open();
+    desktop.store.import(&payload(&laptop), false).unwrap();
+    // The desktop changes the master password (the old one leaked) ...
+    drop(
+        UnlockedVault::change_master_password(
+            &mut desktop.store,
+            &mp(MASTER),
+            &mp("a new master password"),
+        )
+        .unwrap(),
+    );
+    // ... while the laptop, still on the old one, changes the password.
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    vault
+        .set_secret(
+            &mut laptop.store,
+            id,
+            &SecretField::Password,
+            Some(&sv("rotated-Alexandre")),
+            H,
+        )
+        .unwrap();
+    let report = desktop.store.import(&payload(&laptop), false).unwrap();
+    assert_eq!(report.vault, VaultImport::Same);
+    assert_eq!(report.vault_entries.updated, 1);
+    let keys: i64 = desktop
+        .store
+        .conn
+        .query_row("SELECT count(*) FROM vault_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(keys, 1);
+    assert!(matches!(
+        UnlockedVault::unlock(&desktop.store, &mp(MASTER)),
+        Err(Error::WrongMasterPassword)
+    ));
+    let here = UnlockedVault::unlock(&desktop.store, &mp("a new master password")).unwrap();
+    let entry = desktop.store.vault_entries(None).unwrap().remove(0);
+    assert!(!entry.from_backup());
+    assert_eq!(
+        here.secret(&desktop.store, entry.id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "rotated-Alexandre"
     );
 }
 
@@ -771,7 +844,7 @@ fn importing_another_vault_adds_a_foreign_key_resealed_at_unlock() {
     assert_eq!(
         mine.reseal_foreign(&mut ts.store, &their_uuid, &mp(MASTER))
             .unwrap(),
-        1
+        (1, vec![])
     );
     assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
     let entry = ts.store.vault_entry(entry.id).unwrap();
@@ -794,6 +867,164 @@ fn importing_another_vault_adds_a_foreign_key_resealed_at_unlock() {
     );
 }
 
+/// How many foreign key records of `key_id` are here.
+fn foreign_rows(ts: &TestStore, key_id: &str) -> i64 {
+    ts.store
+        .conn
+        .query_row(
+            "SELECT count(*) FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
+            [key_id],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_damaged_value_stays_under_its_backup_key_and_the_rest_moves() {
+    let (mut theirs, their_vault, their_id) = with_vault();
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            their_id,
+            &SecretField::Note,
+            Some(&sv("recovery codes of Alexandre")),
+            H,
+        )
+        .unwrap();
+    let npm = theirs
+        .store
+        .create_vault_entry("npm token", VaultKind::ApiToken, ContactLevel::All, H)
+        .unwrap();
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            npm,
+            &SecretField::Password,
+            Some(&sv("npm_Alexandre")),
+            H,
+        )
+        .unwrap();
+    drop(their_vault);
+    let file = payload(&theirs);
+    let their_uuid = file.vault.as_ref().unwrap().uuid.clone();
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    ts.store.import(&file, false).unwrap();
+    let gh = ts
+        .store
+        .vault_entries(None)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.title == "GitHub")
+        .unwrap();
+    // One byte of GitHub's sealed password goes bad on disk.
+    let mut bytes: Vec<u8> = ts
+        .store
+        .conn
+        .query_row(
+            "SELECT sealed FROM vault_secrets WHERE entry_id = ?1 AND field = 'password'",
+            [gh.id.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    bytes[30] ^= 0xff;
+    ts.store
+        .conn
+        .execute(
+            "UPDATE vault_secrets SET sealed = ?2 WHERE entry_id = ?1 AND field = 'password'",
+            rusqlite::params![gh.id.0, bytes],
+        )
+        .unwrap();
+    let (resealed, damaged) = mine
+        .reseal_foreign(&mut ts.store, &their_uuid, &mp(MASTER))
+        .unwrap();
+    assert_eq!((resealed, damaged), (1, vec![gh.id]));
+    // The note moved, the password still waits, and so does the key.
+    assert_eq!(
+        mine.secret(&ts.store, gh.id, &SecretField::Note)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "recovery codes of Alexandre"
+    );
+    assert!(matches!(
+        mine.secret(&ts.store, gh.id, &SecretField::Password),
+        Err(Error::FromBackup(_))
+    ));
+    let waiting = ts.store.vault_foreign_keys().unwrap();
+    assert_eq!((waiting.len(), waiting[0].entries), (1, 1));
+    assert_eq!(foreign_rows(&ts, &their_uuid), 1);
+    // "Delete them" is the way out for what stays.
+    assert_eq!(mine.delete_foreign(&mut ts.store, &their_uuid).unwrap(), 1);
+    assert_eq!(foreign_rows(&ts, &their_uuid), 0);
+}
+
+#[test]
+fn every_wrap_of_another_vault_is_kept_and_a_wrong_password_says_so() {
+    let (mut theirs, their_vault, their_id) = with_vault();
+    drop(their_vault);
+    let before = payload(&theirs);
+    let their_uuid = before.vault.as_ref().unwrap().uuid.clone();
+    // They change their master password, then their entry.
+    let their_vault = UnlockedVault::change_master_password(
+        &mut theirs.store,
+        &mp(MASTER),
+        &mp("their new master password"),
+    )
+    .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            their_id,
+            &SecretField::Note,
+            Some(&sv("n")),
+            H,
+        )
+        .unwrap();
+    let after = payload(&theirs);
+
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    ts.store.import(&before, false).unwrap();
+    ts.store.import(&after, false).unwrap();
+    // Both wraps are here, once each, even when a later change brings
+    // the second one again.
+    assert_eq!(foreign_rows(&ts, &their_uuid), 2);
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            their_id,
+            &SecretField::Note,
+            Some(&sv("n2")),
+            H,
+        )
+        .unwrap();
+    let report = ts.store.import(&payload(&theirs), false).unwrap();
+    assert_eq!(report.vault_entries.updated, 1);
+    assert_eq!(foreign_rows(&ts, &their_uuid), 2);
+    // A damaged record after them does not hide a wrong password.
+    ts.store
+        .conn
+        .execute(
+            "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES ('d', ?1, 'foreign', X'00', 0)",
+            [&their_uuid],
+        )
+        .unwrap();
+    assert!(matches!(
+        mine.reseal_foreign(&mut ts.store, &their_uuid, &mp("not their password")),
+        Err(Error::WrongMasterPassword)
+    ));
+    // Either master password of theirs opens it: here the old one.
+    assert_eq!(
+        mine.reseal_foreign(&mut ts.store, &their_uuid, &mp(MASTER))
+            .unwrap(),
+        (1, vec![])
+    );
+    assert_eq!(foreign_rows(&ts, &their_uuid), 0);
+}
+
 #[test]
 fn entries_from_another_vault_can_be_deleted_with_their_key() {
     let (theirs, their_vault, _) = with_vault();
@@ -813,6 +1044,39 @@ fn entries_from_another_vault_can_be_deleted_with_their_key() {
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].id, kept);
     assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+}
+
+#[test]
+fn an_import_refuses_vault_ids_that_are_not_uuids() {
+    let (mut ts, vault, id) = with_vault();
+    drop(vault);
+    ts.store.add_vault_field(id, "Account", "42", H).unwrap();
+    let good = payload(&ts);
+    let shapes = [
+        "",
+        "not-a-uuid",
+        "019b2a9e-6c7f-7000-8000-00000000000g",
+        "019b2a9e-6c7f-7000-8000-0000000000011",
+        "019b2a9e+6c7f-7000-8000-000000000001",
+    ];
+    for bad in shapes {
+        let mut file = good.clone();
+        file.vault.as_mut().unwrap().entries[0].stamp.uuid = bad.into();
+        let mut fresh = test_support::open();
+        assert!(
+            matches!(fresh.store.import(&file, false), Err(Error::Invalid(_))),
+            "{bad}"
+        );
+        let mut file = good.clone();
+        file.vault.as_mut().unwrap().entries[0].fields[0].uuid = bad.into();
+        assert!(
+            matches!(fresh.store.import(&file, false), Err(Error::Invalid(_))),
+            "{bad}"
+        );
+        assert!(fresh.store.vault_info().unwrap().is_none());
+    }
+    let mut fresh = test_support::open();
+    fresh.store.import(&good, false).unwrap();
 }
 
 #[test]

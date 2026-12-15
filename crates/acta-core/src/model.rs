@@ -180,6 +180,7 @@ pub enum Record {
     Contact(ContactId),
     Attachment(AttachmentId),
     Transcript(TranscriptId),
+    VaultEntry(VaultEntryId),
 }
 
 impl fmt::Display for Record {
@@ -196,6 +197,7 @@ impl fmt::Display for Record {
             Record::Contact(id) => id.fmt(f),
             Record::Attachment(id) => id.fmt(f),
             Record::Transcript(id) => id.fmt(f),
+            Record::VaultEntry(id) => id.fmt(f),
         }
     }
 }

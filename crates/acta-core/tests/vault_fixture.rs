@@ -14,7 +14,7 @@
 //! the file also carries that foreign key. It is never rewritten.
 
 use acta_core::keys::MemoryKeyStore;
-use acta_core::model::{Author, ContactLevel, PageReq, VaultEntryId};
+use acta_core::model::{Author, ContactLevel, PageReq, Record, VaultEntryId};
 use acta_core::store::{ExportFile, Passphrase, VaultImport};
 use acta_core::vault::{
     MasterPassword, SecretField, UnlockedVault, VaultAccess, VaultAction, VaultEntry, VaultKind,
@@ -187,7 +187,9 @@ fn into_an_acta_with_no_vault_it_is_adopted_and_opens() {
         .find(|e| e.title == "Old router")
         .unwrap();
     assert!(old.stamp.deleted_at.is_some());
-    store.restore_vault_entry(old.id, Author::Human).unwrap();
+    store
+        .restore(Record::VaultEntry(old.id), Author::Human)
+        .unwrap();
     assert_eq!(
         secret(&vault, &store, old.id, &SecretField::Password),
         "admin-Alexandre"
@@ -203,7 +205,7 @@ fn into_an_acta_with_no_vault_it_is_adopted_and_opens() {
         vault
             .reseal_foreign(&mut store, &waiting[0].key_id, &mp(OTHER_MASTER))
             .unwrap(),
-        1
+        (1, vec![])
     );
     assert_eq!(
         secret(&vault, &store, bank.id, &SecretField::Password),
@@ -228,10 +230,11 @@ fn into_an_acta_with_another_vault_everything_waits_then_reseals() {
         } else {
             OTHER_MASTER
         };
-        let n = mine
+        let (n, damaged) = mine
             .reseal_foreign(&mut store, &key.key_id, &mp(password))
             .unwrap();
         assert_eq!(n as i64, key.entries);
+        assert!(damaged.is_empty());
     }
     assert!(store.vault_foreign_keys().unwrap().is_empty());
     let gh = by_title(&store, "GitHub");

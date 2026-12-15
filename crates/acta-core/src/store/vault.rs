@@ -557,71 +557,6 @@ impl Store {
         Ok(())
     }
 
-    /// Sends an entry to the trash.
-    pub fn delete_vault_entry(&mut self, id: VaultEntryId, author: Author) -> Result<()> {
-        let tx = self.write()?;
-        let n = tx.execute(
-            "UPDATE vault_entries SET deleted_at = ?2, deleted_by = ?3, deleted_batch = ?4
-             WHERE id = ?1 AND deleted_at IS NULL",
-            params![id.0, now_ms(), author, new_uuid()],
-        )?;
-        if n == 0 {
-            return Err(Error::NotFound(id.to_string()));
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Brings an entry back from the trash, once its project or epic is
-    /// live.
-    pub fn restore_vault_entry(&mut self, id: VaultEntryId, author: Author) -> Result<()> {
-        let tx = self.write()?;
-        let e = read_entry(&tx, id, true)?;
-        if e.stamp.deleted_at.is_none() {
-            return Ok(());
-        }
-        let parent = match e.level {
-            ContactLevel::All => None,
-            ContactLevel::Project(p) => Some(("projects", p.0, p.to_string())),
-            ContactLevel::Epic(_, ep) => Some(("epics", ep.0, ep.to_string())),
-        };
-        if let Some((table, pid, name)) = parent {
-            let gone: Option<Option<i64>> = tx
-                .query_row(
-                    &format!("SELECT deleted_at FROM {table} WHERE id = ?1"),
-                    [pid],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if !matches!(gone, Some(None)) {
-                return Err(Error::ParentDeleted(name));
-            }
-        }
-        tx.execute(
-            "UPDATE vault_entries SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL,
-                    updated_at = ?2, updated_by = ?3 WHERE id = ?1",
-            params![id.0, now_ms(), author],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Deletes a trashed entry for good, its sealed values with it.
-    pub fn purge_vault_entry(&mut self, id: VaultEntryId) -> Result<()> {
-        let tx = self.write()?;
-        let trashed: i64 = tx.query_row(
-            "SELECT count(*) FROM vault_entries WHERE id = ?1 AND deleted_at IS NOT NULL",
-            [id.0],
-            |r| r.get(0),
-        )?;
-        if trashed == 0 {
-            return Err(Error::NotFound(id.to_string()));
-        }
-        erase_entries(&tx, &id.0.to_string())?;
-        tx.commit()?;
-        Ok(())
-    }
-
     /// Adds a public custom field; its uuid.
     pub fn add_vault_field(
         &mut self,
@@ -1003,6 +938,24 @@ pub(super) fn export_vault(
 /// written sealed field needs and this database does not hold is added as
 /// foreign; this vault's own key records are never replaced, so an older
 /// master password never unlocks the live vault again.
+/// Refuses an id from a file that is not a uuid's 36 characters of hex
+/// digits and hyphens: entry and field uuids go into the AAD of the sealed
+/// values and into field names (`field:<uuid>`).
+fn uuid_arg<'a>(what: &str, uuid: &'a str) -> Result<&'a str> {
+    let shaped = uuid.len() == 36
+        && uuid.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        });
+    if shaped {
+        Ok(uuid)
+    } else {
+        Err(Error::Invalid(format!(
+            "the file's vault has a malformed {what} id"
+        )))
+    }
+}
+
 pub(super) fn merge_vault(
     tx: &Connection,
     x: &XVault,
@@ -1013,7 +966,9 @@ pub(super) fn merge_vault(
         rep.vault = VaultImport::Skipped;
         return Ok(());
     }
-    let mut wraps: HashMap<&str, (&XVaultKey, Vec<u8>)> = HashMap::new();
+    // Every wrap the file holds, by the vault whose key it wraps; the
+    // file's own vault's password record first.
+    let mut wraps: HashMap<&str, Vec<(&XVaultKey, Vec<u8>)>> = HashMap::new();
     for k in &x.keys {
         if k.kind != "password" && k.kind != "foreign" {
             continue;
@@ -1021,20 +976,23 @@ pub(super) fn merge_vault(
         let wrap = b64()
             .decode(&k.wrap)
             .map_err(|_| Error::Invalid(format!("the vault key {} is not base64", k.uuid)))?;
-        // A password record first: it is the file's own vault's.
-        let better = wraps
-            .get(k.key_id.as_str())
-            .is_none_or(|(old, _)| old.kind != "password" && k.kind == "password");
-        if better {
-            wraps.insert(&k.key_id, (k, wrap));
+        let all = wraps.entry(&k.key_id).or_default();
+        if k.kind == "password" {
+            all.insert(0, (k, wrap));
+        } else {
+            all.push((k, wrap));
         }
     }
     let now = now_ms();
     let local = match vault_uuid(tx)? {
         None => {
-            let (k, wrap) = wraps.get(x.uuid.as_str()).ok_or_else(|| {
-                Error::Invalid("the file's vault has no master password record".into())
-            })?;
+            let (k, wrap) = wraps
+                .get(x.uuid.as_str())
+                .and_then(|all| all.first())
+                .filter(|(k, _)| k.kind == "password")
+                .ok_or_else(|| {
+                    Error::Invalid("the file's vault has no master password record".into())
+                })?;
             tx.execute(
                 "INSERT INTO vault (id, uuid, created_at) VALUES (1, ?1, ?2)",
                 params![x.uuid, x.created_at],
@@ -1056,8 +1014,14 @@ pub(super) fn merge_vault(
         }
     };
     let mut waiting = 0;
+    let mut ensured = std::collections::HashSet::new();
+    uuid_arg("vault", &x.uuid)?;
     for e in &x.entries {
         let s = &e.stamp;
+        uuid_arg("entry", &s.uuid)?;
+        for f in &e.fields {
+            uuid_arg("field", &f.uuid)?;
+        }
         let action = decide(tx, "vault_entries", s)?;
         count(&mut rep.vault_entries, &action);
         let project = opt_id(tx, "projects", &e.project)?;
@@ -1136,7 +1100,9 @@ pub(super) fn merge_vault(
                     Error::Invalid(format!("{} has a damaged sealed field", s.uuid))
                 })?;
                 if sec.key_id != local {
-                    ensure_foreign(tx, &sec.key_id, &wraps, now)?;
+                    if ensured.insert(sec.key_id.as_str()) {
+                        ensure_foreign(tx, &sec.key_id, &wraps, now)?;
+                    }
                     foreign = true;
                 }
                 tx.execute(
@@ -1173,29 +1139,33 @@ pub(super) fn merge_vault(
     Ok(())
 }
 
-/// Adds the file's record of `key_id` as a foreign key, unless a record
-/// of that key is already here.
+/// Adds every wrap the file holds of another vault's key as a foreign
+/// key record, unless a record of that key with the same wrap is already
+/// here: two backups of that vault made either side of a master password
+/// change each bring their own, and either password then opens them.
 fn ensure_foreign(
     tx: &Connection,
     key_id: &str,
-    wraps: &HashMap<&str, (&XVaultKey, Vec<u8>)>,
+    wraps: &HashMap<&str, Vec<(&XVaultKey, Vec<u8>)>>,
     now: i64,
 ) -> Result<()> {
-    let known: i64 = tx.query_row(
-        "SELECT count(*) FROM vault_keys WHERE key_id = ?1",
-        [key_id],
-        |r| r.get(0),
-    )?;
-    if known > 0 {
-        return Ok(());
-    }
-    let (k, wrap) = wraps
+    let all = wraps
         .get(key_id)
+        .filter(|all| !all.is_empty())
         .ok_or_else(|| Error::Invalid("the file's vault names a key it does not hold".into()))?;
-    tx.execute(
-        "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at, imported_at)
-         VALUES (?1, ?2, 'foreign', ?3, ?4, ?5)",
-        params![new_uuid(), key_id, wrap, k.created_at, now],
-    )?;
+    for (k, wrap) in all {
+        let known: i64 = tx.query_row(
+            "SELECT count(*) FROM vault_keys WHERE key_id = ?1 AND wrap = ?2",
+            params![key_id, wrap],
+            |r| r.get(0),
+        )?;
+        if known == 0 {
+            tx.execute(
+                "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at, imported_at)
+                 VALUES (?1, ?2, 'foreign', ?3, ?4, ?5)",
+                params![new_uuid(), key_id, wrap, k.created_at, now],
+            )?;
+        }
+    }
     Ok(())
 }

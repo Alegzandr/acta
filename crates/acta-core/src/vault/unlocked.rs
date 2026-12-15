@@ -326,16 +326,17 @@ impl UnlockedVault {
 
     /// Re-seals the entries that came with another vault's backup under
     /// this vault's key, given that backup's master password, in one
-    /// transaction, and deletes that foreign key record (ADR 0018, 9).
-    /// Returns the number of entries re-sealed. A value that does not open
-    /// under the backup's key stops it all ([`Error::SecretDamaged`]):
-    /// "Delete them" is then the way out.
+    /// transaction (ADR 0018, 9). Returns the entries re-sealed and the
+    /// ones holding a value that does not open under the backup's key:
+    /// those values stay sealed under it (the others of the entry move),
+    /// and its key records go only once no value names it any more.
+    /// "Delete them" is the way out for what stays.
     pub fn reseal_foreign(
         &self,
         store: &mut Store,
         key_id: &str,
         password: &MasterPassword,
-    ) -> Result<usize> {
+    ) -> Result<(usize, Vec<VaultEntryId>)> {
         if key_id == self.uuid {
             return Err(Error::Invalid("that is this vault's own key".into()));
         }
@@ -349,14 +350,21 @@ impl UnlockedVault {
         if wraps.is_empty() {
             return Err(Error::NotFound("that backup's key".into()));
         }
-        let mut foreign = Err(UnwrapError::Damaged);
+        // Any wrap that the password opens will do. When none does, a
+        // wrong password is the likelier story than damage, so it wins.
+        let mut foreign = None;
+        let mut failure = UnwrapError::Damaged;
         for wrap in &wraps {
-            foreign = VaultKey::unwrap(wrap, password.secret());
-            if foreign.is_ok() {
-                break;
+            match VaultKey::unwrap(wrap, password.secret()) {
+                Ok(key) => {
+                    foreign = Some(key);
+                    break;
+                }
+                Err(UnwrapError::Wrong) => failure = UnwrapError::Wrong,
+                Err(UnwrapError::Damaged) => {}
             }
         }
-        let foreign = foreign.map_err(unwrap_error)?;
+        let foreign = foreign.ok_or_else(|| unwrap_error(failure))?;
         let tx = store.write()?;
         let rows: Vec<(i64, i64, String, String, Vec<u8>)> = {
             let mut stmt = tx.prepare(
@@ -369,27 +377,32 @@ impl UnlockedVault {
             .collect::<rusqlite::Result<_>>()?
         };
         let now = now_ms();
-        let mut entries = std::collections::BTreeSet::new();
+        let mut moved = std::collections::BTreeSet::new();
+        let mut damaged = std::collections::BTreeSet::new();
         for (sid, eid, euuid, field, bytes) in rows {
-            let plain = foreign
-                .open(&euuid, &field, &bytes)
-                .ok_or_else(|| Error::SecretDamaged(VaultEntryId(eid).to_string()))?;
+            let Some(plain) = foreign.open(&euuid, &field, &bytes) else {
+                damaged.insert(eid);
+                continue;
+            };
             let again = self.key.seal(&euuid, &field, &plain)?;
             tx.execute(
                 "UPDATE vault_secrets SET key_id = ?2, sealed = ?3 WHERE id = ?1",
                 params![sid, self.uuid, again],
             )?;
-            entries.insert(eid);
+            moved.insert(eid);
         }
-        for eid in &entries {
+        for eid in &moved {
             touch(&tx, *eid, Author::Human, now)?;
         }
-        tx.execute(
-            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
-            [key_id],
-        )?;
+        if damaged.is_empty() {
+            tx.execute(
+                "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'foreign'",
+                [key_id],
+            )?;
+        }
         tx.commit()?;
-        Ok(entries.len())
+        let resealed = moved.difference(&damaged).count();
+        Ok((resealed, damaged.into_iter().map(VaultEntryId).collect()))
     }
 
     /// "Delete them": destroys the entries waiting for that backup's
