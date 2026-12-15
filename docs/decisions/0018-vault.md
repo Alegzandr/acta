@@ -132,3 +132,22 @@ The user asked why a master password is needed, when Apple's Passwords app only 
 - Stage 1a's master-password code becomes the recovery key on Windows and stays the master password on macOS and Linux; the Hello wrap moves from stage 4 to stage 1b. The design spec's creation and unlock dialogs are redone with the full-width rework.
 - Settled with the design rework (2026-12-15): the 24 words carry the checksum inside them (EFF list, 24 x 12.9 bits); the backup-passphrase wrap applies on all three systems; "Replace recovery key" (Windows, with the vault unlocked) makes a new key and drops the old wrap, so a lost key is fixable while Hello works. The recovery key is shown once with "Print..." and "Save as file...", under the line "Keep it off this computer: anything running as you, Claude Code included, can read files here." A saved file is the human's explicit act, like Save as for attachments, not a new plaintext exception; but a recovery key left on the machine lets a same-user process unwrap `VK`, which the line says.
 - Across systems (2026-12-15, design review): each system accepts every wrap a vault may carry. Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery wrap, then makes a recovery key (step 2 of creation) with the Hello enrolment; macOS and Linux accept the recovery key of a Windows vault. Settings says "No recovery key yet" with "Make a recovery key..." until one exists.
+
+## Amendment (2026-12-15): every kind of credential, not only logins
+The user asked that the vault hold API keys and other credentials, not only website logins. The storage already seals any named field; what changes is the set of kinds, each a template of named fields over the same model (public fields plus sealed fields, any number of custom fields, public or secret), so adding a kind never needs a migration (the kind is stored as text; an unknown kind reads as Other).
+
+| Kind | Public fields | Sealed fields | What Claude Code can do with it |
+|---|---|---|---|
+| Login | username, sites | password, one-time code seed | sign in (`fill_credential`), HTTP, run |
+| API token | key name or id, hosts | token | HTTP (`{{V-n.token}}`), run (`env`) |
+| Key pair (cloud and OAuth: AWS access key, client id and secret) | key id or client id, region, hosts | secret | HTTP, run (both values as variables, e.g. `AWS_ACCESS_KEY_ID` from the public id, `AWS_SECRET_ACCESS_KEY` from the secret) |
+| Database | host, port, database, username | password | run, with `DATABASE_URL` built by the app from the fields (the agent never assembles it) |
+| Environment variables (a `.env` set) | variable names | each variable's value | run: every variable of the entry at once |
+| SSH key | public key, comment, hosts | private key, passphrase | stored and shown to the human only, until an SSH agent run by the app exists (section 4) |
+| Secret note | | note | none (the human reads it) |
+| Other | any custom fields | any custom fields marked secret | HTTP and run by field name |
+
+- Any sealed field is addressed as `V-n.<field>` in `vault_http` placeholders and `vault_run` env mappings (`V-n.secret`, `V-n.DB_PASSWORD`); `vault_list` gives each shared entry's field names, never values.
+- Pasting a `.env` file's text into a new Environment variables entry, or importing a `.env` file, makes one variable per line, sealed; Acta offers to delete the source file afterwards, as for password-manager imports. A PEM or OpenSSH private key can be pasted or picked from a file (read by the app, never by the CLI).
+- Sealed values keep the 64 KiB cap (enough for keys and certificates).
+- Stage placement: the kinds and their editors ship with stage 1b (the vault views); their agent uses follow stages 3 (HTTP) and 4 (run).

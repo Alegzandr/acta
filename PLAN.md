@@ -74,6 +74,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault
 - [ ] Stage 2: agent browser `fill_credential`, `vault_list`, approval bar, audit
 - [ ] Stage 3: `vault_http`
+- [ ] Credential kinds beyond logins (API token, key pair, database, environment variables, SSH key, other; ADR 0018 amendment): spec, then built with the vault views
 - [ ] Stage 1b: Windows Hello unlock and the recovery key (ADR 0018 amendment), backup-passphrase wrap of the vault key
 - [ ] Stage 4: `vault_run`, import from other managers
 
