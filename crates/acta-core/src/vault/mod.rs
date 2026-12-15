@@ -400,15 +400,26 @@ mod tests {
     /// value. A structural check for the reviewer, not a boundary.
     #[test]
     fn the_cli_and_the_mcp_server_never_hold_an_unlocked_vault() {
-        fn walk(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        // Nor change who may use an entry or where (ADR 0018, 4 and 5):
+        // the access policy and the sites (only a patch changes them) are
+        // the person's, set in the app.
+        const BANNED: [&str; 4] = [
+            "UnlockedVault",
+            "set_vault_access",
+            "update_vault_entry",
+            "VaultEntryPatch",
+        ];
+        fn walk(dir: &std::path::Path, found: &mut Vec<(std::path::PathBuf, &'static str)>) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
                     walk(&path, found);
                 } else if path.extension().is_some_and(|e| e == "rs") {
                     let text = std::fs::read_to_string(&path).unwrap();
-                    if text.contains("UnlockedVault") {
-                        found.push(path);
+                    for name in BANNED {
+                        if text.contains(name) {
+                            found.push((path.clone(), name));
+                        }
                     }
                 }
             }
