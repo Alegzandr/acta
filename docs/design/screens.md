@@ -4,56 +4,59 @@ Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direc
 
 ## 8. Key screens
 
-Widths are for the default 1440 x 900 window. Every screen exists in both themes; the wireframes show structure, which is the same in both. Sidebars drawn in 8.2, 8.7 and 8.10 are excerpts from inside an expanded project node. `( )` is a status glyph, `[ ]` a control, `·` a separator rendered as 8 of space plus the next item, not a character.
+Widths are for the default 1440 x 900 window. Since 2026-12-15 pages are laid out on the page grid (layout.md 4.2.2): 8.1 and 8.37 draw the arrangement at 1440 and 1920; wireframes drawn before that on a single centred column (8.6, 8.7, 8.10, 8.14, 8.20 to 8.23, 8.28 and others) still give each section's parts, order and spacing, and the grid decides where the section stands. Grid wireframes are drawn at 12 px per character, while interface text is about 7 px per character, so real lines hold about 1.7 times what is drawn. Every screen exists in both themes; the wireframes show structure, which is the same in both. Sidebars drawn in 8.2, 8.7 and 8.10 are excerpts from inside an expanded project node. `( )` is a status glyph, `[ ]` a control, `·` a separator rendered as 8 of space plus the next item, not a character.
 
 ### 8.1 Main window, topic page
 
 ```
-+------------------------------------------------------------------------------------------------+
-| [=] [<] [>]  Acta / Terminal / Embed the terminal             [Search  Ctrl K] [o] [>_] - [] X | 36  titlebar
-+----------------------+-------------------------------------------------------------------------+
-| v Acta               |                               32                                        |
-|     [i] Inbox      4 |        Embed the terminal bound to the project   <- type.title 24/30    |
-|     [k] Knowledge    |    12                                                                   |
-|     (o) Naming       |        Status    [(.) Active v]            <- properties block: rows 28,|
-|   v Core UI          |        Due       15 Dec 2026  In 24 days      optional; no row if unset  |
-|       (v) App shell  |        Epic      Terminal                    label column as wide as its|
-|       (.) Sidebar t..|        Folders   > [f] ~\dev\acta-wt\embed-terminal  +1   longest label |
-|       ( ) Palette   *|        T-42 · Updated 2 h ago by Claude Code    <- meta line, small     |
-|   v Terminal         |                                                                         |
-|      [(.) Embed th..]|    24                                                                   |
-|       (=) Scrollback |        +--------------------------------------------------------+       |
-|       (-) Links      |        | Current state                                          |       |
-|       > 3 closed     |        | Rendering and input work on Windows. Resize still      |       |
-|   > Notes            |        | drops the last row; fix is in progress.                |       |
-| > Atlas              |        +--------------------------------------------------------+       |
-| > Field notes        |    24   bg.raised, border.subtle, radius.lg, padding 16, type.reading   |
-|                      |        Description                                  <- type.label       |
-|                      |        Run Claude Code inside Acta, in the project directory, so        |
-|                      |        the tracker and the agent share one window.                      |
-|                      |    32                                                                   |
-|                      |        Knowledge  3                                          [+]        |
-|                      |    4   [d] Resize protocol   How the grid reflows; read b..  [>] 2 h ago|
-|                      |        [m] ConPTY minimum    Needs Windows 10 1809 or later  [>] Mon    |
-|                      |        9 more from epic and project          <- ghost row, collapsed    |
-|                      |    32                                                                   |
-|                      |        Timeline            [All|Progress|Decisions|Discussion]          |
-|                      |    12   (no composer: only Claude Code adds entries)                    |
-|                      |        [>] Claude Code  Progress  2 h ago    <- square mark, mono name  |
-|                      |            Resize now reflows the grid; the last row is still cut       |
-|                      |            when the panel is under 12 rows.                             |
-|                      |    24                                                                   |
-|----------------------|        (A) Alexandre  Decision  Tue 14:05    <- circle mark, sans name  |
-|  [t] Trash           |            (.) Alexandre set status to Active  Tue 13:58  <- system     |
-|  [s] Settings        |                                                                         |
-+----------------------+-------------------------------------------------------------------------+
-| [p] Acta   (v) Claude Code: ready                                                   Acta 0.4.1 | 24  status bar
-+------------------------------------------------------------------------------------------------+
-  260 sidebar, bg.sunken        1180 page area, bg.base; content column 560 centred (310 each side)
-  rows 28, indent 16            [..] around a tree row = fill.selected; * = unread dot (accent, 6)
++-------------------------------------------------------------------------------------------------------------------------+
+| [=] [<] [>]  Acta / Terminal / Embed the terminal                                      [Search  Ctrl K] [o] [>_] - [] X | 36  titlebar
++----------------------+--------------------------------------------------------------------------------------------------+
+| v Acta               |                                                                                                  |
+|     [i] Inbox      4 |   Embed the terminal bound to the project                                                        |
+|     [k] Knowledge    |                                                                                                  |
+|     (o) Naming       |   +------------------------------------------------+    Status     [(.) Active v]                |
+|   v Core UI          |   | Current state     Updated 2 h ago, Claude Code |    Due        15 Dec 2026  In 24 days       |
+|       (v) App shell  |   | Rendering and input work on Windows. Resize    |    Report to  Marie                         |
+|       (.) Sidebar t..|   | still drops the last row; the fix is in        |    Epic       Terminal                      |
+|       ( ) Palette   *|   | progress.                                      |    Folders    > [f] ~\dev\acta-wt\emb.. +1  |
+|   v Terminal         |   +------------------------------------------------+    T-42 · Updated 2 h ago by Claude Code    |
+|      [(.) Embed th..]|                                                                                                  |
+|       (=) Scrollback |   Description                                           Transcripts  1                     [+]   |
+|       (-) Links      |   Run Claude Code inside Acta, in the project           [d] Weekly sync     12 Dec  To process   |
+|       > 3 closed     |   directory, so the tracker and the agent share                                                  |
+|   > Notes            |   one window.                                           Knowledge  3                             |
+| > Atlas              |                                                         [d] Resize protocol           2 h ago    |
+| > Field notes        |   Questions  2                                              How the grid reflows; read bef..     |
+|                      |   (?) Can we keep the v1 export format until  (A)       [m] ConPTY minimum                Mon    |
+|                      |       March, or must both formats ship together?            Needs Windows 10 1809 or later       |
+|                      |       Asked Marie · Answer by 12 Dec  Overdue 3 d       1 more from project Acta                 |
+|                      |   (?) Which Windows versions must the       * [>]                                                |
+|                      |       installer support?                                                                         |
+|                      |       Asked Legal team                                                                           |
+|                      |   > 2 closed                                                                                     |
+|                      |                                                                                                  |
+|                      |   Timeline   [All|Progress|Decisions|Discussion]                                                 |
+|                      |                                                                                                  |
+|                      |   [>] Claude Code  Progress  2 h ago                                                             |
+|                      |       Resize now reflows the grid; the last row                                                  |
+|                      |       is still cut when the panel is under 12                                                    |
+|                      |       rows.                                                                                      |
+|                      |                                                                                                  |
+|                      |   +---------------------------------------------+                                                |
+|                      |   | (A) Alexandre  Decision  Tue 14:05          |                                                |
+|                      |   |     One session per project. Navigating     |                                                |
+|                      |   |     never restarts it; Restart here does.   |                                                |
+|----------------------|   +---------------------------------------------+                                                |
+|  [t] Trash           |   (.) Alexandre set status to Active  Tue 13:58                                                  |
+|  [s] Settings        |                                                                                                  |
++----------------------+--------------------------------------------------------------------------------------------------+
+| [p] Acta   (v) Claude Code: ready                                                                            Acta 0.4.1 | 24  status bar
++-------------------------------------------------------------------------------------------------------------------------+
+  260 sidebar, bg.sunken  1180 page area: padding 32 | lead 600 | 48 | rail 468 | padding 32 (two tracks, W 1116)
 ```
 
-Annotations: one tab is open, so there is no tab bar. The tree follows 4.2.1: it lists every project; "Acta" is expanded because the open page belongs to it, "Atlas" and "Field notes" are folded. `[i]` is `inbox`, `[k]` is `library`, `[t]` `trash-2`, `[s]` `settings`, `[p]` `folder`; in the titlebar `[=]` is the sidebar toggle, `[o]` the chat toggle, `[>_]` the terminal toggle. Tree glyphs: `(o)` Draft, `( )` Planned, `(.)` Active, `(=)` Blocked, `(v)` Done, `(-)` Dropped. The page's location is in the titlebar breadcrumb and nowhere else; its title heads the page. `> [f]` is the folded working-folders row (5, 8.11), here as the value of the Folders property. The timeline has no composer (components-records.md 5, Who writes the timeline): entries come from Claude Code, and the human edits or deletes them from each entry's menu. Scrolling: title and properties scroll with the content; nothing is sticky except the "new entries" button. In the status bar, `(v)` is the `circle-check` glyph of the ready state.
+Annotations: the page grid's two-track tier (layout.md 4.2.2): content width 1116, the lead at the measure (600) holds the current state, description, questions and timeline; the rail (468) holds the properties, transcripts and knowledge, its knowledge rows in their two-line form because the rail is under 520. The title runs across both. Scrolling: the page scrolls as one; the rail is shorter than the lead, so it is pinned 24 under the top of the page area while the timeline scrolls past it (4.2.2, Pinned tracks); the "new entries" button is the only other thing that stays. Keyboard order is the one-track order of 4.2: title, properties, current state, description, questions, transcripts, knowledge, timeline. One tab is open, so there is no tab bar. The tree follows 4.2.1: it lists every project; "Acta" is expanded because the open page belongs to it, "Atlas" and "Field notes" are folded. `[i]` is `inbox`, `[k]` is `library`, `[t]` `trash-2`, `[s]` `settings`, `[p]` `folder`; in the titlebar `[=]` is the sidebar toggle, `[o]` the chat toggle, `[>_]` the terminal toggle. Tree glyphs: `(o)` Draft, `( )` Planned, `(.)` Active, `(=)` Blocked, `(v)` Done, `(-)` Dropped. The page's location is in the titlebar breadcrumb and nowhere else; its title heads the page. `> [f]` is the folded working-folders row (5, 8.11), here as the value of the Folders property. The timeline has no composer (components-records.md 5, Who writes the timeline): entries come from Claude Code, and the human edits or deletes them from each entry's menu. The decision entry's box sits inside the lead, its content inset by its padding. In the status bar, `(v)` is the `circle-check` glyph of the ready state.
 
 ### 8.2 Notes inbox
 
@@ -130,11 +133,11 @@ Annotations: empty query shows "Recent" (the last 5 topics) then the 5 most rele
 +----------------------+-------------------------------------+-----------------------------------+
 | [p] Acta   (v) Claude Code: ready                                                   Acta 0.4.1 | 24
 +------------------------------------------------------------------------------------------------+
-  260                    532 page (min 420), column fills     648 right dock = 80 cols, bg.sunken
-                         it with 32 side padding              header 28, then the grid, padding 12
+  260                    532 page (min 420): one-track tier, 648 right dock = 80 cols, bg.sunken
+                         content width 468 (4.2.2)            header 28, then the grid, padding 12
 ```
 
-Annotations: the terminal is a tool window in the right dock (4.5). Its header names what the session is on ("on topic Embed the terminal", truncated here), then the folder switcher with the folder the session runs in (`[g]` is `git-branch`, the automatic icon of a worktree), and holds Restart here `[r]` and hide `[-]`; the titlebar toggle shows `fill.selected` while it is visible. The divider is a resize handle. With the dock open the column is 468 wide, under the 520 threshold: the folder row takes its two-line form, the git state (`[b]` `git-branch` 12, branch, changed count) moving under the switcher (8.11). The session starts in the active folder of the page it was opened from, with the other folders it sees passed along (8.11 shows what the tool window says when there is no folder or the folder is gone); when the session ends, the grid shows one line, "Session ended. Enter to restart.", in `text.tertiary`, and restarting uses the folders of the page open at that moment. The current-state update written by Claude Code appears in the page with the highlight while focus stays in the terminal.
+Annotations: the terminal is a tool window in the right dock (4.5). Its header names what the session is on ("on topic Embed the terminal", truncated here), then the folder switcher with the folder the session runs in (`[g]` is `git-branch`, the automatic icon of a worktree), and holds Restart here `[r]` and hide `[-]`; the titlebar toggle shows `fill.selected` while it is visible. The divider is a resize handle. With the dock open the page's content width is 468, the one-track tier of the page grid (layout.md 4.2.2), and under the 520 threshold: the folder row takes its two-line form, the git state (`[b]` `git-branch` 12, branch, changed count) moving under the switcher (8.11). The session starts in the active folder of the page it was opened from, with the other folders it sees passed along (8.11 shows what the tool window says when there is no folder or the folder is gone); when the session ends, the grid shows one line, "Session ended. Enter to restart.", in `text.tertiary`, and restarting uses the folders of the page open at that moment. The current-state update written by Claude Code appears in the page with the highlight while focus stays in the terminal.
 
 ### 8.5 First run
 
@@ -154,7 +157,7 @@ Annotations: the terminal is a tool window in the right dock (4.5). Its header n
 |                 4  3  Open the terminal          Ctrl `                                        |
 |                                                                                                |
 +------------------------------------------------------------------------------------------------+
-  content column 560 centred; everything left-aligned inside it; no logo, no illustration
+  column 560 centred (the page grid's exception, 4.2.2); left-aligned inside it; no logo, no illustration
 ```
 
 Annotations: the three steps are plain text rows in `text.secondary` (not a checklist to tick, not a wizard); they become available as soon as the project exists and disappear for good once the project has one topic. Choosing a folder creates the project named after the folder, attaches the folder to the project as its working folder (active by default), and opens its inbox with the capture editor focused. Other empty states follow the same pattern at the top of their column: empty project ("No topics yet. Capture notes and let Claude Code file them, or start one yourself." [New topic]), empty epic, empty timeline, no search results.
@@ -214,7 +217,8 @@ Annotations: `[d]` is the `file-text` icon, `[m]` the `pin` icon; `[>]` last wri
 |                      |        Measure     view       1 ms                                      |
 |                      |        Reflow      grid       4 ms                                      |
 +----------------------+-------------------------------------------------------------------------+
-  260                           column 560 centred; nothing in the margins; no outline column
+  260                           drawn on the old single column: from 900 of content width the body, its Contents
+                                list and a rail with properties and history stand side by side (4.2.2, 8.37)
 ```
 
 Annotations: the tree keeps the owning topic selected. Edit turns this same page into the editor (title, summary and body become editable in place; a 44 Save bar appears at the bottom of the pane). History replaces everything under the rule with the revision list and the selected version. `Alt+Left` returns to the topic at its previous scroll position.
@@ -289,7 +293,8 @@ Annotations: the keychain is named as the platform names it (Windows Credential 
 |                      |               Written by Claude Code Mon 16:20                          |
 |                      |               [Edit] [History] [Move] [Delete]                          |
 +----------------------+-------------------------------------------------------------------------+
-  260; Knowledge row selected     column 560 centred; groups widest level first; rows as in 8.6
+  260; Knowledge row selected     one-track form (under 900); groups widest level first; rows as in 8.6;
+                                 from 900 the list and the reader stand side by side (8.37)
 ```
 
 Annotations: the view with two filters set (kind and author). Set filters show their value in `text.primary` weight 600. Group names link to the project, epic or topic. A memory unfolds in place, so the human can read, correct, move or delete what the agent recorded without leaving the list; a document row opens 8.7.
@@ -681,7 +686,7 @@ Annotations: no figure is drawn at zero and no line exists for a normal state; a
 
 ### 8.21 Topic page with questions and Report to
 
-Content column only (560); the drawing is made on Saturday 21 Nov 2026.
+The sections only, in their one-track order (their places on the page grid are in 8.37); the drawing is made on Saturday 21 Nov 2026.
 
 ```
         Embed the terminal bound to the project                     <- type.title
@@ -769,7 +774,7 @@ Annotations: groups are owners, widest first, as on the knowledge base page; row
 
 ### 8.23 Contact page (was the person page)
 
-Content column (560); Marie is a contact of Project Acta, created by Claude Code from triage, with details the human added.
+The sections in their one-track order (from 900 of content width: properties and How to address them in the rail, Questions asked and To report in the lead and second tracks, layout.md 4.2.2); Marie is a contact of Project Acta, created by Claude Code from triage, with details the human added.
 
 ```
         Marie                                                 [...]  <- type.title, as written
@@ -1203,12 +1208,11 @@ Annotations: widths in effective px; on screen everything is 1.5 times larger. T
         Everything in the window.
         Text size                                  [Small|Default|Large]
         Timelines, notes and documents.
-        Reading width                              [Narrow|Default|Wide]
         Layout                                          [Reset layout]
         Terminal text size                                    [- 13 +]
 ```
 
-Annotations: the Zoom stepper's minus is disabled at 90%, its plus at the largest step the window can take (4.9); French "Zoom", "Tout le contenu de la fenêtre.", value "150 %".
+Annotations: the Reading width row was removed on 2026-12-15 (typography.md 3.3). The Zoom stepper's minus is disabled at 90%, its plus at the largest step the window can take (4.9); French "Zoom", "Tout le contenu de la fenêtre.", value "150 %".
 
 ### 8.36 Tools follow the page (layout.md 4.5.1)
 
@@ -1232,6 +1236,208 @@ Topic T-42 with two sessions, then the same window after opening topic T-51, whi
 ```
 
 Annotations: `b` is `bot` 14 in the session's state colour. T-42's sessions keep running after the switch; T-42's tree row keeps its `bot` glyph, and the status bar still counts them. "Show terminal" in the Sessions view or on T-42's page line opens T-42 and shows them. The Chat and Agent browser tabs behave the same way. Claude Code (no project) is its own view (`terminal` icon, bottom panel by default), the same on every page: header "Claude Code (no project)", context "In your home folder, without Acta's context".
+
+### 8.37 The page grid at 1440 and 1920 (layout.md 4.2.2)
+
+Decided by the user on 2026-12-15. The same records at two window widths with the left sidebar shown (260) and nothing docked: page area 1180 (content width 1116, the two-track tier) and 1660 (content width 1596, the three-track tier). Only the page area is drawn; the drawing is made on Tuesday 15 Dec 2026. Captured before the change for comparison (debug build of 0.7.0, PrintWindow, 2026-12-15), the same pages put a 520 column in the middle of the page area with about 320 empty on each side at 1440 and 560 at 1920, and the epic's topic table had already dropped its Report to column.
+
+**Topic at 1920** (three tracks: lead 570, second 570, rail 360; 48 between them). The 1440 form is 8.1.
+
+```
++------------------------------------------------------------------------------------------------------------------------------------------+
+|                                                                                                                                          |
+|   Embed the terminal bound to the project                                                                                                |
+|                                                                                                                                          |
+|   +---------------------------------------------+    Timeline   [All|Progress|Decisions|Discussion]     Status     [(.) Active v]        |
+|   | Current state  Updated 2 h ago, Claude Code |                                                       Due        15 Dec 2026           |
+|   | Rendering and input work on Windows. Resize |    [>] Claude Code  Progress  2 h ago                            In 24 days            |
+|   | still drops the last row; the fix is in     |        Resize now reflows the grid; the last row      Report to  Marie                 |
+|   | progress.                                   |        is still cut when the panel is under 12        Epic       Terminal              |
+|   +---------------------------------------------+        rows.                                          Folders    > [f] embed-te.. +1   |
+|                                                                                                         T-42 · Updated 2 h ago           |
+|   Description                                        +---------------------------------------------+                                     |
+|   Run Claude Code inside Acta, in the project        | (A) Alexandre  Decision  Tue 14:05          |    Transcripts  1            [+]    |
+|   directory, so the tracker and the agent share      |     One session per project. Navigating     |    [d] Weekly sync        12 Dec    |
+|   one window.                                        |     never restarts it; Restart here does.   |        To process                   |
+|                                                      +---------------------------------------------+                                     |
+|   Questions  2                                       (.) Alexandre set status to Active  Tue 13:58      Knowledge  3                     |
+|   (?) Can we keep the v1 export format until  (A)                                                       [d] Resize protocol   2 h ago    |
+|       March, or must both formats ship together?     [>] Claude Code  Progress  Mon 16:20                   How the grid reflows; r..    |
+|       Asked Marie · Answer by 12 Dec  Overdue 3 d        ConPTY spike merged; minimum is Windows        [m] ConPTY minimum        Mon    |
+|   (?) Which Windows versions must the       * [>]        10 1809.                                           Needs Windows 10 1809 o..    |
+|       installer support?                                 ...                                            1 more from project Acta         |
+|       Asked Legal team                                                                                                                   |
+|   > 2 closed                                                                                                                             |
++------------------------------------------------------------------------------------------------------------------------------------------+
+  padding 32 | lead 570: state, description, questions | 48 | second 570: timeline | 48 | rail 360 | 32
+```
+
+The timeline has a track of its own, beside the current state it explains: reading the history never scrolls the state away. The rail at 360 keeps the properties' values on two lines where they do not fit and its knowledge rows in their two-line form. As the timeline scrolls, the lead and the rail are pinned (4.2.2). At 1656 of content width and beyond, the lead and the second reach the measure and the rail grows to 640; past 1936 the grid centres.
+
+**Epic at 1440** (two tracks, then the topic table as a span across 1116):
+
+```
++--------------------------------------------------------------------------------------------------+
+|                                                                                                  |
+|   Terminal                                                                                       |
+|                                                                                                  |
+|   > Needs attention  2                                  Progress   1 of 4 topics done [===----]  |
+|                                                         Due        18 Dec 2026  In 3 days        |
+|   Description                                           Report to  Legal team                    |
+|   Everything that runs Claude Code inside Acta.         Folders    > [f] ~\dev\acta  +1          |
+|                                                         E-2 · Updated 2 h ago by Claude Code     |
+|   Questions  2                                                                                   |
+|   (?) Who reviews the terminal colours for    (A)       Transcripts  0                     [+]   |
+|       contrast?                                                                                  |
+|       Asked Design review group                         Knowledge  0                             |
+|   (?) Is ConPTY acceptable as the minimum on [>]        No documents or memories yet.            |
+|       Windows?                                          1 more from project Acta                 |
+|       Asked Sami · Answer by 14 Dec  Overdue 1 d        2 more in the topics of this epic        |
+|   3 more open in the topics of this epic,                                                        |
+|   1 overdue                                                                                      |
+|                                                                                                  |
+|   Topics  [Open|Overdue|Next 7 days|All|Closed]  3 topics                                   [+]  |
+|       Title                          Current state          Due Quest. Report to  Entr. Updated  |
+|   ------------------------------------------------------------------------------------------
+  padding 32 | lead 600: needs attention, description, questions | 48 | rail 468: properties, transcripts,
+  knowledge | 32; then the span: the topic table, 1116 wide, with the Current state column (from 1000)
+```
+
+**Epic at 1920** (three tracks, then the span across 1596):
+
+```
++------------------------------------------------------------------------------------------------------------------------------------------+
+|                                                                                                                                          |
+|   Terminal                                                                                                                               |
+|                                                                                                                                          |
+|   > Needs attention  2                               Questions  2                                       Progress   1 of 4 done           |
+|                                                      (?) Who reviews the terminal colours for    (A)               [=====---------]      |
+|   Description                                            contrast?                                      Due        18 Dec 2026           |
+|   Everything that runs Claude Code inside Acta.          Asked Design review group                                 In 3 days             |
+|                                                      (?) Is ConPTY acceptable as the minimum on [>]     Report to  Legal team            |
+|                                                          Windows?                                       Folders    > [f] ~\dev\acta +1   |
+|                                                          Asked Sami · Answer by 14 Dec  Overdue 1 d     E-2 · Updated 2 h ago            |
+|                                                      3 more open in the topics of this epic,                                             |
+|                                                      1 overdue                                          Transcripts  0            [+]    |
+|                                                                                                                                          |
+|                                                                                                         Knowledge  0                     |
+|                                                                                                         No documents or memories yet.    |
+|                                                                                                         1 more from project Acta         |
+|                                                                                                         2 more in the topics of this     |
+|                                                                                                         epic                             |
+|                                                                                                                                          |
+|   Topics  [Open|Overdue|Next 7 days|All|Closed]  3 topics                                                                          [+]   |
+|       Title                                 Current state                                          Due Quest. Report to  Entr. Updated   |
+|   ---------------------------------------------------------------------------------------------------------------------------------
+  lead 570: needs attention, description | second 570: questions | rail 360 | span 1596: Title 440,
+  Current state fills (about 600), then Due 88, Questions 64, Report to 120, Entries 56, Updated 72
+```
+
+The table is the part of an epic that grows with the window: it now shows every column at both widths, and spends the extra width on each topic's current state (components-records.md 5, Topic table). Where the old page dropped Report to under 640 of column, at 1440 it has 1116. The band of tracks above it is as tall as its tallest track (here the rail); the span starts 32 under it.
+
+**Project at 1440 and 1920** (the same arrangement as the epic, the Overview in place of Needs attention, the table grouped by epic):
+
+```
++--------------------------------------------------------------------------------------------------+
+|                                                                                                  |
+|   Acta                                                                                           |
+|                                                                                                  |
+|   Overview                              [More v]        Progress   2 of 8 topics done [==-----]  |
+|   (=)  1 blocked topic                                  Folders    > [f] ~\dev\acta              |
+|   (!)  1 overdue topic                                  Updated 2 h ago by Alexandre             |
+|   (?)  2 questions past their answer date                                                        |
+|   (.)  3 active topics idle for 7 days                  Knowledge  1                             |
+|                                                         [m] Sample data                  Mon     |
+|   Description                                               Sample and test data uses the n..    |
+|   A project tracker for Alexandre and a                 2 more in this project's epics and       |
+|   structured memory for Claude Code.                    topics                                   |
+|                                                                                                  |
+|   Questions  1                                                                                   |
+|   (?) Do we keep a free tier on the website?  (A)                                                |
+|       Asked Alexandre's accountant                                                               |
+|       Answer by 28 Dec 2026  In 13 days                                                          |
+|   5 more open in this project's epics and                                                        |
+|   topics, 2 overdue                                                                              |
+|                                                                                                  |
+|   Topics  [Open|Overdue|Next 7 days|All|Closed]  3 topics                                   [+]  |
+|       Title                          Current state          Due Quest. Report to  Entr. Updated  |
+|   ------------------------------------------------------------------------------------------
+```
+
+```
++------------------------------------------------------------------------------------------------------------------------------------------+
+|                                                                                                                                          |
+|   Acta                                                                                                                                   |
+|                                                                                                                                          |
+|   Overview                              [More v]     Questions  1                                       Progress   2 of 8 done           |
+|   (=)  1 blocked topic                               (?) Do we keep a free tier on the website?  (A)               [===-----------]      |
+|   (!)  1 overdue topic                                   Asked Alexandre's accountant                   Folders    > [f] ~\dev\acta      |
+|   (?)  2 questions past their answer date                Answer by 28 Dec 2026  In 13 days              Updated 2 h ago by Alexandre     |
+|   (.)  3 active topics idle for 7 days               5 more open in this project's epics and                                             |
+|                                                      topics, 2 overdue                                  Knowledge  1                     |
+|   Description                                                                                           [m] Sample data           Mon    |
+|   A project tracker for Alexandre and a                                                                     Sample and test data use..   |
+|   structured memory for Claude Code.                                                                    2 more in this project's         |
+|                                                                                                         epics and topics                 |
+|                                                                                                                                          |
+|   Topics  [Open|Overdue|Next 7 days|All|Closed]  3 topics                                                                          [+]   |
+|       Title                                 Current state                                          Due Quest. Report to  Entr. Updated   |
+|   ---------------------------------------------------------------------------------------------------------------------------------
+```
+
+The Overview stays first in reading order and at the top left, where the eye starts; the properties are level with it in the rail; at 1920 the questions take the second track instead of following the description.
+
+**Knowledge base at 1440 and 1920** (a list page: list and reader, layout.md 4.2.2; components-knowledge.md 5):
+
+```
++--------------------------------------------------------------------------------------------------+
+|                                                                                                  |
+|   Knowledge                                                                                      |
+|   Acta · 12 documents, 43 memories                                                               |
+|                                                                                                  |
+|   [(s) Search knowledge               ]    Sample data                                           |
+|   [Level v] [Kind v] [Author v]            Sample and test data uses the name Alexandre          |
+|                                                                                                  |
+|   Project Acta                       14    Every sample, fixture and screenshot names one        |
+|   [[m] Sample data             3 Nov]      person, Alexandre. Never a real colleague, never      |
+|        Sample and test data uses..         a celebrity, never a placeholder like John Doe.       |
+|    [m] Commit style             2 Nov                                                            |
+|        Imperative subject, no tra..        Written by Claude Code 3 Nov · edited by              |
+|   Epic Terminal                       6    Alexandre 10 min ago                                  |
+|    [m] Shell detection    *    11 Nov      [Edit] [History] [Move] [Delete]                      |
+|        Use COMSPEC on Windows, S..                                                               |
+|   Topic Embed the terminal            2                                                          |
+|    [d] Resize protocol        2 h ago                                                            |
+|        How the grid reflows; rea..                                                               |
++--------------------------------------------------------------------------------------------------+
+  list 440 (two-line rows, under 520) | 48 | reader 628
+```
+
+```
++------------------------------------------------------------------------------------------------------------------------------------------+
+|                                                                                                                                          |
+|   Knowledge                                                                                                                              |
+|   Acta · 12 documents, 43 memories                                                                                                       |
+|                                                                                                                                          |
+|   [(s) Search knowledge                                                      ]    Sample data                                            |
+|   [Level: All v] [Kind: All v] [Author: All v]                                    Sample and test data uses the name Alexandre           |
+|                                                                                                                                          |
+|   Project Acta                                                              14    Every sample, fixture and screenshot names one         |
+|   [[m] Sample data      Sample and test data uses the name Alexandr     3 Nov]    person, Alexandre. Never a real colleague, never       |
+|    [m] Commit style     Imperative subject, no trailers                 2 Nov     a celebrity, never a placeholder like John Doe.        |
+|    [d] Architecture     Crates, data flow, where things live            9 Nov                                                            |
+|   Epic Terminal                                                              6    Written by Claude Code 3 Nov · edited by               |
+|    [m] Shell detection  Use COMSPEC on Windows, SHELL elsewhere     *  11 Nov     Alexandre 10 min ago                                   |
+|   Topic Embed the terminal                                                   2    [Edit] [History] [Move] [Delete]                       |
+|    [d] Resize protocol  How the grid reflows; read before touching    2 h ago                                                            |
+|    [m] ConPTY minimum   Needs Windows 10 1809 or later                    Mon                                                            |
++------------------------------------------------------------------------------------------------------------------------------------------+
+  list 908 (one-line rows: title, summary, signal, time) | 48 | reader 640 (the document measure)
+```
+
+The focused row (`[...]`, `fill.selected` while the list has focus) is shown in the reader; `J` / `K` move it and the reader follows in the same frame; `Enter` opens the entry as a page. The reader keeps the memory's own buttons, and they act there. The list and the reader scroll on their own. Under 900 of content width (the terminal docked at 1440, a split) the page is 8.10: the list alone, memories unfolding in place.
+
+**Under 900 of content width**, every page above is one track in the order of 4.2, at the full content width, prose wrapping at the measure: 8.4 is the topic in that form (content width 468, the terminal docked), and two page groups side by side in a 1920 window are in that form too (766 each, workbench.md 4.8.8).
 
 ### 8.50 Vault page (project Acta, unlocked, Default reading width)
 

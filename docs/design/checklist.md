@@ -11,7 +11,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] `accent` appears only on: focus, selection marker, the single primary action, links, Active, unread, cursor. Count accent elements at rest: three or fewer (in a list, the Active glyphs count as one element and the unread dots as one, since each is one signal repeated).
 - [ ] Every text style is a role from 3.2; only weights 400 and 600; no uppercase; nothing under 12px.
 - [ ] Digits that align or update use `tnum`.
-- [ ] Reading text is within the content column (the Reading width setting) and left-aligned.
+- [ ] Running prose (current state, description, timeline bodies, notes, question text, document bodies) wraps at the measure of 3.3 or its track, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists have no measure.
 - [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
 
 **Layout**
@@ -25,6 +25,15 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 - [ ] Hover and focus never move anything: every revealed control (chips, `ellipsis`, `plus`, `x`, chevrons) sits in space reserved or empty at rest; move the pointer slowly over the properties block, the folders row, every row and header, and nothing below shifts.
 - [ ] Menus set their items in `type.menu` (13 / 18) on rows of 28; the palette keeps `type.ui` on rows of 32.
+
+**Page grid** (layout.md 4.2.2; the user's decision of 2026-12-15)
+- [ ] Capture the page at 1440 x 900 and 1920 x 1080 with the sidebar shown, and at 1440 with the terminal docked: its tier and track widths match the formulas of 4.2.2 within 1 px, and every section is in the track the arrangement table gives it.
+- [ ] No empty margin: between the side padding and the grid there is nothing to see unless the page is past its widest arrangement (1936 for three tracks, 1288 for two, the stated maximum for a list page), and then the grid is centred, never left with the space on one side. A narrow column between empty margins is a defect (DESIGN, never-list).
+- [ ] Tracks are space only: no surface, outline, line or shadow marks a track; 48 between tracks; sections inside a track 32 apart with their 28 header rows.
+- [ ] Width is spent on data, not stretched: the topic table shows Current state from 1000 and drops columns only below the widths of components-records.md 5; knowledge rows are one line from a 520 track; list pages put fields in columns or show a reader from 900.
+- [ ] Keyboard order (`Up` / `Down`, `Tab`) follows the one-track order of 4.2 at every tier; resizing across a tier boundary keeps focus and the reader's place, and saves nothing.
+- [ ] Pinned tracks: scroll a long timeline and a long document; the shorter tracks stay in view beside it and never cover the span below; a remote write in a pinned track moves nothing.
+- [ ] Under 900 of content width (a docked terminal at 1440, a split, a zoom), the page is one track in the order of 4.2, with nothing cut and nothing scrolling sideways.
 
 **States**
 - [ ] Each interactive element has default, hover, pressed, keyboard focus and disabled, as specified in 5.
@@ -89,7 +98,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 **Attachments** (run with a note holding 20 files: images, a PDF, a text file, a 24 MB archive; a filed note; at 880 x 560)
 - [ ] No composer on the timeline: only Claude Code adds entries; every entry can be edited, retyped and deleted with undo.
-- [ ] One idea per line: no description wraps past one line at 560 in English; explanations of how something works live in tooltips or behind "Details".
+- [ ] One idea per line: no description wraps past one line at 560 in English (a settings column is at least 426 at 900 of content width: a description there may take two lines, never three); explanations of how something works live in tooltips or behind "Details".
 - [ ] Paste, drop and the `paperclip` button each add files in quick capture, the inbox capture, a note, a timeline entry being edited and a description; text on the clipboard always pastes as text; `Mod+Shift+A` exists only in those editors.
 - [ ] Every file action works from the keyboard (strip stop, `Left` / `Right`, `Enter`, `Mod+S`, `Delete`, `Shift+F10`); adding and removing are one `Mod+Z` step each, with a toast only for remove.
 - [ ] Nothing decrypted touches the disk except Save as, chosen by the person, and, only once ADR 0012, 8, is accepted, the Open copy under `<data dir>/open`, deleted at quit and at the next start.
