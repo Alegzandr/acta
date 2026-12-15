@@ -68,6 +68,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Fitted page layout
 - [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
+- [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture the topic page on the fitted layout, both themes, sample data, once the topic page is built
 
 ## Vault (ADR 0018)
 - [ ] Vault spec redone on the fitted full-width layout (after `product-designer/full-width-layout` merges), before any vault UI
