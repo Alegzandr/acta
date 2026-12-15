@@ -578,3 +578,38 @@ fn choices_go_with_a_purge_not_the_trash() {
     w.t.store.trash_purge(&[Record::Folder(w.folder)]).unwrap();
     assert_eq!(count(&w.t.store), 0);
 }
+
+/// ADR 0018, 8: `acta setup` denies Claude Code's file tools on the data
+/// files of the data directory, in Claude Code's absolute form.
+#[test]
+fn the_data_files_are_denied_in_claude_code_s_form() {
+    let rules = data_dir_denied(Path::new(r"C:\Users\Alexandre\AppData\Local\ActaData")).unwrap();
+    if cfg!(windows) {
+        let at = "//c/Users/Alexandre/AppData/Local/ActaData";
+        let names = [
+            "*.db",
+            "*.db-*",
+            "acta.key",
+            "snapshots/**",
+            "open/**",
+            "webview/**",
+            "agent-browser/**",
+        ];
+        let expected: Vec<String> = ["Read", "Edit"]
+            .iter()
+            .flat_map(|t| names.iter().map(move |n| format!("{t}({at}/{n})")))
+            .collect();
+        assert_eq!(rules, expected);
+    }
+    let unix = data_dir_denied(Path::new("/home/alexandre/.local/share/acta")).unwrap();
+    assert_eq!(unix[7], "Edit(//home/alexandre/.local/share/acta/*.db)");
+    // The plugin (its skills) stays readable: no rule covers the whole
+    // directory or the `claude` folder.
+    assert!(
+        unix.iter()
+            .all(|r| !r.ends_with("acta/**)") && !r.contains("/claude"))
+    );
+    assert!(data_dir_denied(Path::new("/home/alexandre/[acta]")).is_none());
+    assert!(data_dir_denied(Path::new(r"C:\Program Files (x86)\Acta")).is_none());
+    assert!(data_dir_denied(Path::new("/")).is_none());
+}

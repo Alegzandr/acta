@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::args::{Reply, Request};
-use crate::ops::{self, Host};
+use crate::ops::{self, Host, VaultCtx};
+use crate::vault::{Caller, VaultBroker};
 use crate::wire::{self, Conn, Hello, REQUEST_MAX};
 
 pub const IN_USE: &str = "the browser is in use by another Claude Code session";
@@ -23,6 +24,8 @@ pub const IN_USE: &str = "the browser is in use by another Claude Code session";
 pub const NO_PAGE: &str =
     "no Acta page for this session: start Claude Code from a project, epic or topic in Acta";
 pub const LEASE_IDLE: Duration = Duration::from_secs(300);
+/// `vault_list` where the app offers no vault.
+pub const NO_VAULT: &str = "Acta's vault is not available here";
 /// The longest a request line may be; longer ones are dropped whole.
 const LINE_MAX: u64 = REQUEST_MAX;
 
@@ -86,6 +89,9 @@ pub struct Server<P: Pages> {
     leases: Mutex<HashMap<(String, u8), Lease>>,
     next: AtomicU64,
     idle: Duration,
+    /// The app's vault (ADR 0018, 7): `None` answers the vault's operations
+    /// with one line.
+    vault: Option<Arc<dyn VaultBroker>>,
 }
 
 /// Releases the connection's leases when it ends, a panic included.
@@ -120,7 +126,14 @@ impl<P: Pages> Server<P> {
             leases: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
             idle: LEASE_IDLE,
+            vault: None,
         }
+    }
+
+    /// The vault the vault's operations go to.
+    pub fn with_vault(mut self, broker: Arc<dyn VaultBroker>) -> Self {
+        self.vault = Some(broker);
+        self
     }
 
     /// Tests: a shorter idle time before another session may take over.
@@ -221,6 +234,20 @@ impl<P: Pages> Server<P> {
         Ok((page, n, host))
     }
 
+    /// A vault operation that drives no browser (`vault_list`).
+    fn vault_request(&self, caller: &Caller, req: &Request) -> Reply {
+        let Some(broker) = &self.vault else {
+            return Reply::err(NO_VAULT);
+        };
+        match req {
+            Request::VaultList(a) => match broker.entries(caller) {
+                Ok(entries) => crate::vault::list(entries, a),
+                Err(why) => Reply::err(crate::policy::clip(&why, crate::render::budget::ERROR)),
+            },
+            _ => Reply::err("bad request: not a vault operation"),
+        }
+    }
+
     /// Serves one connection until it closes. `Err` only for a failed
     /// handshake, with the line to log.
     pub fn serve<R: Read, W: Write>(
@@ -234,17 +261,24 @@ impl<P: Pages> Server<P> {
         // else this connection.
         let me = hello.identity(id);
         let page = self.page_of(&hello);
+        let caller = Caller {
+            session: hello.session.clone(),
+            page: page.clone(),
+            claude_session: hello.claude_session.clone(),
+            launch: hello.launch.clone(),
+        };
         let _held = Held { server: self, id };
         loop {
             let req: Result<Option<Request>, _> = conn.recv(LINE_MAX);
             let reply = match req {
                 Ok(None) => return Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-                    Reply::err("bad request: not one of the nine operations")
+                    Reply::err("bad request: not one of Acta's operations")
                 }
                 Err(_) => return Ok(()),
                 Ok(Some(req)) => match req.check() {
                     Err(why) => Reply::err(why),
+                    Ok(()) if !req.needs_browser() => self.vault_request(&caller, &req),
                     Ok(()) => match self.target(&hello, page.clone(), &me, req.browser()) {
                         Err(line) => Reply::err(line),
                         Ok((page, n, host)) => {
@@ -252,7 +286,12 @@ impl<P: Pages> Server<P> {
                                 Reply::err(IN_USE)
                             } else {
                                 self.pages.busy(&page, n, true);
-                                let mut reply = ops::run(&*host, &req);
+                                let vault = self.vault.as_deref().map(|broker| VaultCtx {
+                                    broker,
+                                    caller: &caller,
+                                    browser: n,
+                                });
+                                let mut reply = ops::run_with(&*host, &req, vault);
                                 self.touch(id, &page, n);
                                 self.pages.busy(&page, n, false);
                                 let line = browsers_line(&self.pages.browsers(&page), &me);
@@ -384,6 +423,7 @@ mod tests {
             session: Some(session.into()),
             page: Some(page.into()),
             launch: Some(format!("tok-{page}/{launch}")),
+            claude_session: None,
         }
     }
 
@@ -617,6 +657,7 @@ mod tests {
             session: Some("T-51".into()),
             page: Some("T-51".into()),
             launch: Some("tok-real".into()),
+            claude_session: None,
         };
         let (mut c, _t) = connect(&s, key, forged);
         assert!(console(&mut c, Some(1)).ok);
@@ -627,6 +668,7 @@ mod tests {
             session: None,
             page: Some("T-51".into()),
             launch: Some("tok-gone".into()),
+            claude_session: None,
         };
         let (mut d, _t2) = connect(&s, key, unknown);
         let r = console(&mut d, Some(1));
@@ -636,6 +678,7 @@ mod tests {
             session: None,
             page: Some("T-51".into()),
             launch: None,
+            claude_session: None,
         };
         let (mut e, _t3) = connect(&s, key, outside);
         let r = console(&mut e, Some(1));

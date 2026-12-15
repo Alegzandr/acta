@@ -314,7 +314,8 @@ impl BrowserPanel {
         let (jobs, jobs_rx) = async_channel::unbounded();
         let (signals, signals_rx) = async_channel::unbounded();
         let shared = Arc::new(Shared {
-            events: Arc::new(Events::default()),
+            // ADR 0018, 6: one set of masks for every agent-browser view.
+            events: Arc::new(Events::with_masks(acta_browser::fill::app_masks())),
             stopped: AtomicBool::new(false),
             set_up: AtomicBool::new(false),
             policy: Mutex::new(Policy::default()),
@@ -959,6 +960,9 @@ impl BrowserPanel {
             Activity::Forward => (Key::BrowserActForward, None),
             Activity::Clicked(t) => (Key::BrowserActClicked, Some(t.as_str())),
             Activity::Typed(t) => (Key::BrowserActTyped, Some(t.as_str())),
+            // A fill from the vault (ADR 0018, 6); its own wording comes
+            // with the approval bar.
+            Activity::Filled(t) => (Key::BrowserActTyped, Some(t.as_str())),
             Activity::Screenshot => (Key::BrowserActScreenshot, None),
             Activity::Waiting => (Key::BrowserActWaiting, None),
         };

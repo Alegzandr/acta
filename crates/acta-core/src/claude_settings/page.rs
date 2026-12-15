@@ -328,6 +328,48 @@ pub fn copies_denied(data_dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The data files in Acta's data directory, for `acta setup` to deny in
+/// the user's settings (ADR 0018, 8): reading and editing them with
+/// Claude Code's file tools. Defence in depth against accidental reads,
+/// not a boundary: a shell command or a program can still read them. The
+/// rest of the directory stays readable: the Claude Code plugin and its
+/// skills live there. `None` when the path holds a character gitignore
+/// patterns or rules read as syntax (`*`, `?`, `[`, `]`, `(`, `)`, `\\`,
+/// `!`, `#`): such a rule would match something else, or not parse.
+pub fn data_dir_denied(data_dir: &Path) -> Option<Vec<String>> {
+    let path = rule_path(data_dir);
+    if path.contains(['*', '?', '[', ']', '(', ')', '\\', '!', '#']) || path.len() < 3 {
+        return None;
+    }
+    // The databases (`acta.db`, `presence.db`, the copies set aside when
+    // unreadable) and their journals, the key file, the snapshots, the
+    // working copies of opened attachments, the two web view profiles.
+    // A pattern with a slash before its last part is anchored: `*.db`
+    // matches in the data directory itself only.
+    let dirs = [
+        crate::snapshots::SNAPSHOT_DIR,
+        crate::paths::OPEN_COPIES,
+        crate::reset::CHAT_PROFILE_DIR,
+        crate::reset::BROWSER_PROFILE_DIR,
+    ];
+    let files = [
+        "*.db".to_owned(),
+        "*.db-*".to_owned(),
+        crate::keys::KEY_FILE.to_owned(),
+    ];
+    let names: Vec<String> = files
+        .into_iter()
+        .chain(dirs.iter().map(|d| format!("{d}/**")))
+        .collect();
+    let path = &path;
+    Some(
+        ["Read", "Edit"]
+            .iter()
+            .flat_map(|tool| names.iter().map(move |n| format!("{tool}({path}/{n})")))
+            .collect(),
+    )
+}
+
 /// An absolute path as Claude Code's permission rules write one: `//`
 /// then the path with `/`, a Windows drive as `/c` (Claude Code matches
 /// Windows paths in that POSIX form).

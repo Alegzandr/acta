@@ -21,6 +21,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT, COREWEBVIEW2_SCRIPT_DIALOG_KIND_BEFOREUNLOAD,
     COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM, COREWEBVIEW2_SCRIPT_DIALOG_KIND_PROMPT, ICoreWebView2,
     ICoreWebView2_10, ICoreWebView2_18, ICoreWebView2DevToolsProtocolEventReceiver,
+    ICoreWebView2Settings4,
 };
 use webview2_com::{
     BasicAuthenticationRequestedEventHandler, CallDevToolsProtocolMethodCompletedHandler,
@@ -185,6 +186,13 @@ pub fn install(
         // 2026-11-22): an in-process window, never a port; no pipe
         // operation opens or reads it. The chat keeps it off.
         settings.SetAreDevToolsEnabled(true)?;
+        // ADR 0018, 6: the browser never keeps or offers what was filled
+        // from the vault (no autofill suggestions, no "save password"),
+        // so a value never leaves the vault through the web view's own
+        // stores. Required: a runtime without these settings is not used.
+        let settings4 = settings.cast::<ICoreWebView2Settings4>()?;
+        settings4.SetIsGeneralAutofillEnabled(false)?;
+        settings4.SetIsPasswordAutosaveEnabled(false)?;
     }
     let sink = events.clone();
     let dialog_handler = ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {

@@ -12,6 +12,7 @@ use crate::args::*;
 use crate::events::{Events, Notice, Severity};
 use crate::policy::{Policy, clip, origin_of, secret_field};
 use crate::render::{self, Fence, Filter, budget, one_line};
+use crate::vault::{Caller, VaultBroker};
 
 /// Room the list replies keep for a `blocked:` line (its newline included),
 /// so a reply with notices still fits its budget. The short replies add it
@@ -32,8 +33,13 @@ pub fn budget_with_notices(req: &Request) -> usize {
         Request::Click(_) | Request::Type(_) => budget::ACK + NOTICE_ROOM,
         Request::Screenshot(_) => budget::CAPTION + NOTICE_ROOM,
         Request::Handoff(_) => budget::HANDOFF + NOTICE_ROOM,
+        Request::FillCredential(_) => budget::ACK + NOTICE_ROOM,
+        Request::VaultList(_) => crate::vault::LIST_BUDGET,
     }
 }
+
+/// `fill_credential` where the app offers no vault.
+pub const NO_VAULT: &str = "Acta's vault is not available here; call handoff so the user signs in";
 
 /// The one line every call gets while the user has pressed Stop.
 pub const STOPPED: &str = "stopped by the user; ask them before continuing";
@@ -66,6 +72,8 @@ pub enum Activity {
     Typed(String),
     Screenshot,
     Waiting,
+    /// A field filled from the vault: the element and `V-12 password`.
+    Filled(String),
 }
 
 /// What the operations need from the app.
@@ -127,9 +135,55 @@ pub fn setup(host: &dyn Host) -> Result<(), String> {
     Ok(())
 }
 
+/// The vault, for `fill_credential`: the app's broker, the session asking
+/// and the number of the browser it drives.
+#[derive(Clone, Copy)]
+pub struct VaultCtx<'a> {
+    pub broker: &'a dyn VaultBroker,
+    pub caller: &'a Caller,
+    pub browser: u8,
+}
+
 /// Runs one request and returns its reply, with the `blocked:` line of
 /// whatever the policy refused since the previous reply.
 pub fn run(host: &dyn Host, req: &Request) -> Reply {
+    run_with(host, req, None)
+}
+
+/// [`run`], with the vault when the app has one. Every reply is masked:
+/// no value filled from the vault, nor its encodings, comes back.
+pub fn run_with(host: &dyn Host, req: &Request, vault: Option<VaultCtx>) -> Reply {
+    let mut reply = run_inner(host, req, vault);
+    let filled = host.events().filled();
+    if !filled.is_empty() {
+        reply.text = filled.mask(&reply.text);
+        let max = budget_with_notices(req);
+        cut_masked(&mut reply.text, max);
+    }
+    reply
+}
+
+/// Brings masked `text` back within `max` bytes (a mask can be longer
+/// than the value it hides): cut at a line, or inside a one-line reply
+/// (masked already, so no part of a value is left), never to nothing.
+pub(crate) fn cut_masked(text: &mut String, max: usize) {
+    if text.len() <= max {
+        return;
+    }
+    let mut end = max.saturating_sub(3);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    match text[..end].rfind('\n') {
+        Some(cut) if cut > 0 => text.truncate(cut),
+        _ => {
+            text.truncate(end);
+            text.push_str("...");
+        }
+    }
+}
+
+fn run_inner(host: &dyn Host, req: &Request, vault: Option<VaultCtx>) -> Reply {
     if host.stopped() {
         return Reply::err(STOPPED);
     }
@@ -157,6 +211,11 @@ pub fn run(host: &dyn Host, req: &Request) -> Reply {
         Request::Console(a) => console(host, a),
         Request::Network(a) => network(host, a),
         Request::Handoff(a) => handoff(host, a),
+        Request::FillCredential(a) => match vault {
+            Some(v) => crate::fill::fill(host, v.broker, v.caller, v.browser, a),
+            None => Reply::err(NO_VAULT),
+        },
+        Request::VaultList(_) => Reply::err("vault_list is not a browser operation"),
     };
     if !reply.ok && host.stopped() {
         reply = Reply::err(STOPPED);
@@ -207,7 +266,7 @@ pub fn notices_line(notices: &[Notice]) -> Option<String> {
     Some(format!("blocked: {}", fence.inline(&one_line(&body, 200))))
 }
 
-fn backend(rf: &str) -> Result<i64, String> {
+pub(crate) fn backend(rf: &str) -> Result<i64, String> {
     rf.trim()
         .strip_prefix('e')
         .and_then(|n| n.parse().ok())
@@ -217,7 +276,7 @@ fn backend(rf: &str) -> Result<i64, String> {
 
 /// A DevTools error, as the agent reads it: a node that went away means the
 /// page changed.
-fn failed(what: &str, rf: Option<&str>, e: &str) -> Reply {
+pub(crate) fn failed(what: &str, rf: Option<&str>, e: &str) -> Reply {
     if let Some(rf) = rf
         && (e.contains("No node") || e.contains("Could not find node") || e.contains("not found"))
     {
@@ -242,6 +301,8 @@ fn location(host: &dyn Host) -> String {
         }
         Err(_) => (String::new(), String::new()),
     };
+    let filled = host.events().filled();
+    let (url, title) = (filled.mask(&url), filled.mask(&title));
     let fence = Fence::new();
     format!(
         "{}\n{}\n{}\n{}",
@@ -329,8 +390,12 @@ fn open(host: &dyn Host, a: &OpenArgs) -> Reply {
     Reply::ok(format!("{head}\n{}", location(host)))
 }
 
+/// The page's accessibility tree, every value filled from the vault
+/// masked before anything reads it.
 fn tree(host: &dyn Host) -> Result<Value, String> {
-    host.cdp("Accessibility.getFullAXTree", json!({}))
+    let mut t = host.cdp("Accessibility.getFullAXTree", json!({}))?;
+    host.events().filled().mask_json(&mut t);
+    Ok(t)
 }
 
 fn tree_has_text(tree: &Value, needle: &str) -> bool {
@@ -473,7 +538,16 @@ fn read(host: &dyn Host, a: &ReadArgs) -> Reply {
 /// (no script). `None` when it cannot be read or nothing in this document
 /// has focus.
 fn focused(host: &dyn Host) -> Option<(i64, String)> {
-    let tree = host.cdp("Accessibility.getFullAXTree", json!({})).ok()?;
+    focused_in(host, None)
+}
+
+/// [`focused`] in the frame `frame` (`None`: the main frame).
+pub(crate) fn focused_in(host: &dyn Host, frame: Option<&str>) -> Option<(i64, String)> {
+    let params = match frame {
+        Some(f) => json!({ "frameId": f }),
+        None => json!({}),
+    };
+    let tree = host.cdp("Accessibility.getFullAXTree", params).ok()?;
     tree["nodes"].as_array()?.iter().rev().find_map(|n| {
         let focused = n["properties"]
             .as_array()
@@ -542,7 +616,7 @@ fn label(host: &dyn Host, b: i64) -> String {
 }
 
 /// `e19 button "Greet"`.
-fn target(host: &dyn Host, rf: &str, b: i64) -> String {
+pub(crate) fn target(host: &dyn Host, rf: &str, b: i64) -> String {
     let what = label(host, b);
     if what.is_empty() {
         rf.to_string()
@@ -698,7 +772,7 @@ fn type_text(host: &dyn Host, a: &TypeArgs) -> Reply {
         .collect();
     if secret_field(name, &attrs) {
         return Reply::err(format!(
-            "refused: {rf} is a password, one-time code or card field. Call handoff so the user signs in by hand in Acta's browser; the session is kept."
+            "refused: {rf} is a password, one-time code or card field. Use fill_credential with an entry from vault_list, or call handoff so the user signs in."
         ));
     }
     host.highlight(b);
@@ -741,7 +815,7 @@ fn type_text(host: &dyn Host, a: &TypeArgs) -> Reply {
             .unwrap_or(true);
         if secret {
             return Reply::err(format!(
-                "refused: focus moved from {rf} to a password, one-time code or card field. Call handoff so the user signs in by hand."
+                "refused: focus moved from {rf} to a password, one-time code or card field. Use fill_credential, or call handoff."
             ));
         }
     }
@@ -792,6 +866,9 @@ fn type_text(host: &dyn Host, a: &TypeArgs) -> Reply {
 }
 
 fn screenshot(host: &dyn Host, a: &ScreenshotArgs) -> Reply {
+    if let Some(why) = crate::fill::screenshot_refusal(host) {
+        return Reply::err(why);
+    }
     let width = f64::from(a.width.unwrap_or(1024).clamp(320, 1568));
     let _ = host.cdp("Overlay.hideHighlight", json!({}));
     let target = match a.target.as_deref().map(backend).transpose() {
@@ -883,6 +960,7 @@ fn screenshot(host: &dyn Host, a: &ScreenshotArgs) -> Reply {
                     data.len() * 3 / 4 / 1024
                 ),
                 image: Some(data),
+                outcome: None,
             }
         }
         Err(e) => failed("screenshot", None, &e),

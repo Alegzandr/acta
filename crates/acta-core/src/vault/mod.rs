@@ -25,7 +25,7 @@ pub use generator::{
     CharSets, GenStrength, Generator, LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, Separator,
     WORDS_DEFAULT, WORDS_MAX, WORDS_MIN, gen_strength,
 };
-pub use site::{SITES_MAX, normalise_site, site_label};
+pub use site::{SITES_MAX, normalise_site, site_label, site_matches};
 pub use totp::{Totp, TotpAlgorithm, TotpCode, parse_totp};
 pub use unlocked::UnlockedVault;
 
@@ -329,6 +329,13 @@ impl VaultEntry {
     /// master password. Claude Code does not see such an entry.
     pub fn from_backup(&self) -> bool {
         self.secrets.iter().any(|s| s.from_backup)
+    }
+
+    /// Whether Claude Code may know the entry exists (ADR 0018, 5): access
+    /// On, and no secret waiting for a backup's master password. Every
+    /// other entry is "not found" to every tool.
+    pub fn shared_with_claude_code(&self) -> bool {
+        self.access.on && !self.from_backup()
     }
 }
 
