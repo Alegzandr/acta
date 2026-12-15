@@ -66,6 +66,13 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Meeting transcripts (ADR 0016)
 - [ ] UI follow-ups: find in page and text selection on the transcript page, the contact page's "In transcripts", the dialog's title and day as a Resume draft
 
+## Vault (ADR 0018)
+- [ ] Design spec `docs/design/components-vault.md` (product-designer)
+- [ ] Stage 1: storage, two-layer encryption, master password, lock and unlock, entry pages, generator, copy and reveal
+- [ ] Stage 2: agent browser `fill_credential`, `vault_list`, approval bar, audit
+- [ ] Stage 3: `vault_http`
+- [ ] Stage 4: `vault_run`, Windows Hello unlock, import from other managers
+
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
@@ -84,6 +91,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
+- [ ] Vault: Windows Hello unlock and re-enrolment, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 
 ## Settled with the user
