@@ -136,20 +136,20 @@ The user asked why a master password is needed, when Apple's Passwords app only 
 ## Amendment (2026-12-15): every kind of credential, not only logins
 The user asked that the vault hold API keys and other credentials, not only website logins. The storage already seals any named field; what changes is the set of kinds, each a template of named fields over the same model (public fields plus sealed fields, any number of custom fields, public or secret), so adding a kind never needs a migration (the kind is stored as text; an unknown kind reads as Other).
 
-| Kind | Public fields | Sealed fields | What Claude Code can do with it |
-|---|---|---|---|
-| Login | username, sites | password, one-time code seed | sign in (`fill_credential`), HTTP, run |
-| API token | key name or id, hosts | token | HTTP (`{{V-n.token}}`), run (`env`) |
-| Key pair (cloud and OAuth: AWS access key, client id and secret) | key id or client id, region, hosts | secret | HTTP, run (both values as variables, e.g. `AWS_ACCESS_KEY_ID` from the public id, `AWS_SECRET_ACCESS_KEY` from the secret) |
-| Database | host, port, database, username | password | run, with `DATABASE_URL` built by the app from the fields (the agent never assembles it) |
-| Environment variables (a `.env` set) | variable names | each variable's value | run: every variable of the entry at once |
-| SSH key | public key, comment, hosts | private key, passphrase | stored and shown to the human only, until an SSH agent run by the app exists (section 4) |
-| Certificate (TLS client or server certificate, code-signing, S/MIME; PEM, DER or a PKCS#12 `.pfx`/`.p12` bundle) | the certificate and its chain (PEM, public), and read from it: subject, issuer, serial, SHA-256 fingerprint, not-before and not-after, hosts | private key, its passphrase, or the whole PKCS#12 bundle and its password | HTTP with the certificate as TLS client identity (mutual TLS, done by the app's request); run (the PEM as a variable) |
-| Secret note | | note | none (the human reads it) |
-| Other | any custom fields | any custom fields marked secret | HTTP and run by field name |
+Revised the same day (user: "what an IT services company (ESN) meets, and not too complicated"): seven kinds, each covering a family, plus custom fields on any kind for the rest. One client is one project, so each client's credentials live on its project's Vault page and Claude Code, working on that client's topics, sees only them.
+
+| Kind | Covers | Public fields | Sealed fields | What Claude Code can do with it |
+|---|---|---|---|---|
+| Login | websites, client portals, SaaS admin consoles, mailboxes | username, sites | password, one-time code seed | sign in (`fill_credential`), HTTP, run |
+| API key | API tokens, cloud keys and OAuth clients (AWS access key, Azure service principal, GCP key, registry tokens) | key id or client id (optional), tenant or region (optional), hosts | secret (a JSON key file pasted whole is one secret) | HTTP (`{{V-n.secret}}`), run (variables named by the human, e.g. `AWS_SECRET_ACCESS_KEY`; the public id can be mapped too) |
+| Server | SSH and RDP access to client machines, jump hosts | host, port, protocol (SSH, RDP, other), username, SSH public key | password, SSH private key, its passphrase | run (values as variables); SSH signing waits for an agent run by the app (section 4) |
+| Database | PostgreSQL, MySQL, SQL Server, Oracle, MongoDB | engine, host, port, database, username | password | run, with `DATABASE_URL` built by the app from the fields |
+| Environment variables | a project's `.env` set | variable names | each variable's value | run: every variable at once |
+| Certificate or file | TLS client and server certificates (PEM, DER, PKCS#12), VPN profiles (`.ovpn`, WireGuard `.conf`), kubeconfig, licence files | file name, type; for a certificate: subject, issuer, serial, SHA-256 fingerprint, validity, hosts | the file (or the private key and the PKCS#12 bundle) and its password | HTTP with a certificate as TLS client identity (mutual TLS); run (the content as a variable) |
+| Secret note | licence keys, Wi-Fi, 2FA recovery codes, anything else | | note | none (the human reads it) |
 
 - Any sealed field is addressed as `V-n.<field>` in `vault_http` placeholders and `vault_run` env mappings (`V-n.secret`, `V-n.DB_PASSWORD`); `vault_list` gives each shared entry's field names, never values.
 - Pasting a `.env` file's text into a new Environment variables entry, or importing a `.env` file, makes one variable per line, sealed; Acta offers to delete the source file afterwards, as for password-manager imports. A PEM or OpenSSH private key can be pasted or picked from a file (read by the app, never by the CLI).
-- Certificates: a file is picked or dropped (PEM, CRT, CER, DER, KEY, PFX, P12) and read by the app, which splits the public certificate and chain from the private key; a PKCS#12 bundle is kept whole, sealed, with its password, and its certificate is read for the public fields once the password is given. Expiry is watched: an entry whose certificate ends within 30 days shows it in its row and page, and one line "2 certificates expire this month" joins the Overview's attention lines (only when non-zero). The app never writes a key or bundle to disk; for a program that needs a file, `vault_run` stays the only path and the value goes in a variable.
-- Sealed values are capped at 64 KiB, 256 KiB for a certificate bundle.
+- Certificates and files: a file is picked or dropped (any type; PEM, CRT, CER, DER, KEY, PFX and P12 are recognised as certificates) and read by the app, which splits the public certificate and chain from the private key; a PKCS#12 bundle is kept whole, sealed, with its password, and its certificate is read for the public fields once the password is given. Expiry is watched: an entry whose certificate ends within 30 days shows it in its row and page, and one line "2 certificates expire this month" joins the Overview's attention lines (only when non-zero). The app never writes a key or bundle to disk; for a program that needs a file, `vault_run` stays the only path and the value goes in a variable.
+- Sealed values are capped at 64 KiB, 256 KiB for a file.
 - Stage placement: the kinds and their editors ship with stage 1b (the vault views); their agent uses follow stages 3 (HTTP) and 4 (run).
