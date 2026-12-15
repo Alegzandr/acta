@@ -2192,7 +2192,7 @@ Before the vault exists the region is one row, "Vault", with "Create the vault..
 
 The macOS and Linux forms of the first case ("Its master password is the one in use when the backup was made." or "You choose a master password for it next.") and of a locked backup made there ("the master password in use when the backup was made opens it") are in components-vault.md 5, Backups and the vault. **Change master password** (macOS and Linux only) keeps its note: "Backups made before today still open with your previous master password."
 
-### 8.56 Certificate entry at 1440 (a PKCS#12 bundle, expiring, vault unlocked, stage 3)
+### 8.56 Certificate entry at 1440 (a PKCS#12 bundle, expiring, vault unlocked, stage 4)
 
 Drawn as the page group only (the window around it is 8.51's): `P` 1180, A 708, B 472 (layout.md 4.2.2, row "Vault entry").
 
@@ -2202,28 +2202,28 @@ Drawn as the page group only (the window around it is 8.51's): `P` 1180, A 708, 
 |--------------------------------------------------------------------------------------------------------------------|
 |                                                          |                                                         |
 |  Kind          [fb] Certificate or file                  |  Claude Code access                                     |
-|  File          client-acme.p12 · 4.2 KB                  |  Access                                      [Off|On]   |
-|  Type          PKCS#12 bundle                            |  Sessions working on Project Client Acme or below can   |
-|  Subject       CN=api-client.acme.fr, O=Client Acme SA   |  ask to use it. Claude Code never receives the value.   |
-|  Issuer        CN=Acme Issuing CA 2, O=Client Acme SA    |  Allowed uses                                           |
-|  Serial        4F:1A:09:C2:77:E0:3B:5D                   |  [x] Send HTTPS requests to its hosts with this         |
-|  Fingerprint   9C:2E:41:...:D7:08:6A               [cp]  |      certificate                                        |
-|  Valid from    3 Jan 2026                                |      Hosts: api.acme.fr                     Change...   |
-|  Valid until   3 Jan 2027  (!) in 19 days                |  [ ] Run a command with it                              |
-|  Chain         2 certificates                            |  Names for Claude Code: V-31.file, V-31.password        |
-|  Hosts         api.acme.fr                               |  Ask                       [Each time|Once per session] |
-|  Level         Project Client Acme                       +---------------------------------------------------------|
-|  V-31 · Added 3 Jan 2026 · Last used 2 d ago by Claude Code                                                        |
-|----------------------------------------------------------+  Activity                                            3  |
-|                                                          |  [ok] POST api.acme.fr/v2/orders                        |
-|  Secrets                                           [+]   |       Allowed for the session · Claude 1 on T-8 ·       |
-|  File       •••••••••••• · client-acme.p12   [...]      |       2 d ago                                           |
-|  Password   ••••••••••••       [Reveal] [Copy] [...]     |                                                         |
-|                                                          |                                                         |
+|  Type          PKCS#12 bundle                            |  Access                                      [Off|On]   |
+|  Subject       CN=api-client.acme.fr, O=Client Acme SA   |  Sessions working on Project Client Acme or below can   |
+|  Issuer        CN=Acme Issuing CA 2, O=Client Acme SA    |  ask to use it. Claude Code never receives the value.   |
+|  Serial        4F:1A:09:C2:77:E0:3B:5D                   |  Allowed uses                                           |
+|  Fingerprint   9C:2E:41:...:D7:08:6A               [cp]  |  [x] Send HTTPS requests to its hosts with this         |
+|  Valid from    3 Jan 2026                                |      certificate                                        |
+|  Valid until   3 Jan 2027  (!) in 19 days                |      Hosts: api.acme.fr                     Change...   |
+|  Hosts         api.acme.fr                               |  [ ] Run a command with it                              |
+|  Level         Project Client Acme                       |      The command receives the value. Acta asks you      |
+|  V-31 · Added 3 Jan 2026 · Last used 2 d ago by          |      every time, showing the exact command.             |
+|  Claude Code                                             |  Names for Claude Code: V-31.file (base64),             |
+|----------------------------------------------------------+  V-31.password                                          |
+|                                                          |  Ask                       [Each time|Once per session] |
+|  Secrets                                           [+]   +---------------------------------------------------------|
+|  File       •••••••••••• · client-acme.p12 · 4.2 KB [...]|  Activity                                            3  |
+|  Password   ••••••••••••       [Reveal] [Copy] [...]     |  [ok] POST api.acme.fr/v2/orders                        |
+|                                                          |       Allowed for the session · Claude 1 on T-8 ·       |
+|                                                          |       2 d ago                                           |
 +--------------------------------------------------------------------------------------------------------------------+
 ```
 
-Annotations: `[fb]` is `file-badge`; `(!)` is `clock-alert` 14 in `warning`, "in 19 days" in `type.small` `text.secondary` (components-vault.md 5, Certificate expiry); Serial and Fingerprint in mono at 12 / 16, the fingerprint truncated in the middle with a hover `copy`. Subject to Chain are read from the bundle once its password was given, and are not editable. The File row is a binary bundle, so it has no Reveal and no Copy, only the field menu (Replace file..., Copy name for Claude Code, Clear value); its place for the two buttons stays empty so the columns of the rows still align. The Secrets header's `[+]` offers Note and "Custom field...". On the Vault page the same entry's row reads "Client Acme API client certificate  (!) Expires 3 Jan" in its title cell, and the project's Overview gains "1 certificate expires within 30 days" with `file-badge` in `warning` (8.20's lines, at most five). Before the bundle's password is given (the password dialog cancelled), nothing of the file is kept, so this page is never drawn half-read. Right after picking the bundle, the Secrets region shows the notice "client-acme.p12 is still on this computer, readable by anything running as you." with "Move it to the trash" and "Keep it", above the rows, until one is chosen.
+Annotations: `[fb]` is `file-badge`; `(!)` is `clock-alert` 14 in `warning`, "in 19 days" in `type.small` `text.secondary`: the Valid until is within 30 days (components-vault.md 5, Certificate expiry). Serial and Fingerprint are in mono at 12 / 16, the fingerprint truncated in the middle with a hover `copy`; Type to Valid until are read from the bundle once its password was given, and are not editable. The meta line wraps inside its column. The File row is a binary bundle: no Reveal, no Copy, only the field menu (Replace file..., Save as..., Clear value); "Save as..." writes it where the person chooses and then shows, under the row, "Saved as client-acme.p12. Keep it off this computer: ...". Given to a command it goes base64-encoded, as its name for Claude Code says. The Secrets header's `[+]` offers Note and "Custom field...". On the Vault page the entry's row reads "Client Acme API client certificate  (!) Expires 3 Jan" in its title cell, and the project's Overview gains "1 certificate expires within 30 days" with `file-badge` in `warning` (8.20, at most five lines). If the bundle's password is cancelled, nothing of the file is kept. Right after picking, the Secrets region shows the notice "client-acme.p12 is still on this computer, readable by anything running as you." with "Move it to the trash" and "Keep it", above the rows, until one is chosen.
 
 ### 8.57 Environment variables entry at 1440, and the .env preview
 
@@ -2239,20 +2239,19 @@ The entry, unlocked, stage 4, Run a command allowed (page group only, as 8.56):
 |  V-33 · Added today                                      |  Sessions working on Project Client Acme or below can   |
 |----------------------------------------------------------+  ask to use it. Claude Code never receives the value.   |
 |                                                          |  Allowed uses                                           |
-|  Variables    [Paste .env] [Import .env file...]    [+]   |  [x] Run a command with it                              |
-|  API_URL            ••••••••••••   [Reveal] [Copy] [...] |      The command receives the value. Acta asks you      |
-|  DATABASE_URL       ••••••••••••   [Reveal] [Copy] [...] |      every time, showing the exact command.             |
-|  STRIPE_KEY         ••••••••••••   [Reveal] [Copy] [...] |  Names for Claude Code: V-33.API_URL,                   |
-|  STRIPE_WEBHO…      ••••••••••••   [Reveal] [Copy] [...] |  V-33.DATABASE_URL, V-33.STRIPE_KEY, +2                 |
-|                                                          |  The command receives every variable of this entry.     |
-|  SENTRY_DSN         ••••••••••••   [Reveal] [Copy] [...] |  Running a command always asks.                         |
+|  Variables    [Paste .env] [Import .env file...]    [+]  |  [x] Run a command with it                              |
+|  API_URL            ••••••••••••   [Reveal] [Copy] [...] |      The command receives every variable of this        |
+|  DATABASE_URL       ••••••••••••   [Reveal] [Copy] [...] |      entry. Acta asks you every time, showing the       |
+|  STRIPE_KEY         ••••••••••••   [Reveal] [Copy] [...] |      exact command.                                     |
+|  STRIPE_WEBHO…      ••••••••••••   [Reveal] [Copy] [...] |  Names for Claude Code: V-33.API_URL,                   |
+|  SENTRY_DSN         ••••••••••••   [Reveal] [Copy] [...] |  V-33.DATABASE_URL, V-33.STRIPE_KEY, +2                 |
 |                                                          +---------------------------------------------------------|
 |                                                          |  Activity                                               |
 |                                                          |  Claude Code has not asked to use this entry.           |
 +--------------------------------------------------------------------------------------------------------------------+
 ```
 
-`[vr]` is `variable`. Names are the row labels, in `type.code`; the label column takes the longest name but is capped at 40% of the region (here, narrowed for the drawing), and a longer name truncates at its end with the full name in its tooltip. The entry has no main secret: `Mod+C` on its table row does nothing and its menus have no "Copy password".
+`[vr]` is `variable`. Names are the row labels, in `type.code`; the label column takes the longest name but is capped at 40% of the region (here, narrowed for the drawing), and a longer name truncates at its end with the full name in its tooltip. The kind's hint is the Run checkbox's description, in place of the general one, and keeps its caveat. Only Run is checked, so there is no Ask row. The entry has no main secret: `Mod+C` on its table row does nothing and its menus have no "Copy password".
 
 The preview after "Paste .env" or "Import .env file..." (dialog of 520):
 
@@ -2260,11 +2259,11 @@ The preview after "Paste .env" or "Import .env file..." (dialog of 520):
 +--------------------------------------------------------------+
 |  5 variables read                                            |
 |                                                              |
-|  API_URL                                                     |
-|  DATABASE_URL               replaces the current value       |
-|  STRIPE_KEY                                                  |
-|  STRIPE_WEBHOOK_SECRET                                       |
-|  SENTRY_DSN                                                  |
+|  API_URL                                     28 characters   |
+|  DATABASE_URL    61 characters · replaces the current value  |
+|  STRIPE_KEY                                 107 characters   |
+|  STRIPE_WEBHOOK_SECRET                       38 characters   |
+|  SENTRY_DSN                                          empty   |
 |                                                              |
 |  2 lines are not variables and are skipped: lines 4 and 9.   |
 |                                                              |
@@ -2272,4 +2271,4 @@ The preview after "Paste .env" or "Import .env file..." (dialog of 520):
 +--------------------------------------------------------------+
 ```
 
-No value is ever drawn: the clipboard is read by the app, and emptied afterwards if it still holds the text. After an import from a file the body turns into "Added 5 variables." and "The file still holds every value in plain text." with "Keep the file" and "Move it to the trash" (focused), as the password import's result (components-vault.md 5, Importing from another password manager, Result).
+No value is ever drawn, only its length, so a value cut short by a stray `#` or quote shows before it is kept (components-vault.md 5, Environment variables, for the parsing rules). The clipboard is read by the app and emptied afterwards if it still holds the text. After an import from a file the body turns into "Added 5 variables." and "The file still holds every value in plain text." with "Keep the file" and "Move it to the trash" (focused), as the password import's result (components-vault.md 5, Importing from another password manager, Result).
