@@ -1,6 +1,6 @@
 # 0018 - Vault: a password manager Claude Code can use without reading
 
-Status: accepted (design, lead decision 2026-12-15); to build in stages (section 12); hand checks pending (unlock prompts, real sign-ins)
+Status: accepted (design, lead decision 2026-12-15; backups carry the vault, user request the same day); to build in stages (section 12); hand checks pending (unlock prompts, real sign-ins)
 Date: 2026-12-15
 
 ## Context
@@ -73,9 +73,18 @@ The app's pipe of ADR 0010 (same DACL, same mutual HMAC handshake) carries the v
 - While unlocked, a same-user process could read the app's memory. Not defended; stated in the vault's help line and here.
 
 ### 9. Backups, export, import
-- Snapshots and `.acta` backups (ADR 0006) carry vault entries as stored: sealed fields remain under `VK`, `vault_keys` comes along, so a restored backup unlocks with the master password of when it was made. The Windows Hello wrap is device-bound and dropped on restore elsewhere.
-- Import from other managers: CSV of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON. Only with the vault unlocked; the file is read by the app, never by the CLI; Acta then offers to delete the source file (sending it to the system trash).
-- Export: none in v1 (a plaintext file is what the vault exists to avoid). A backup is the way out.
+**The `.acta-backup` file carries the vault** (requested by the user, 2026-12-15): a backup is not complete without it, and there is no "without the vault" option.
+- **What goes in.** The payload (ADR 0006, amendment 2026-11-22) gets a `vault` section, and the payload version goes up by one: the vault's uuid, its key records (the scrypt-wrapped `VK`, never the Windows Hello wrap, which is bound to the device), and every entry, live or in the trash, with its public fields, policy and activity in clear inside the payload, and its sealed fields **still sealed under `VK`**, as stored. Writing a backup therefore never needs the vault unlocked and never decrypts a sealed field. Two layers protect a password in the file: the backup passphrase (age, scrypt), then the master password. Someone who opens the file with `age -d` sees titles, usernames and sites, never a password.
+- **Key ids.** Every sealed field names the key it is sealed under (`key_id`, the uuid of a `vault_keys` row). This is what lets a backup from another vault be imported without unlocking anything at import time.
+- **Import into an Acta with no vault.** The backup's key record becomes the vault's: it unlocks with the master password that was in force when the backup was made. The import dialog says so in one line.
+- **Import into an Acta whose vault is the same** (same vault uuid, e.g. restoring one's own backup): entries merge on uuid as everything else does; key records unknown locally (a master password changed since) are added.
+- **Import into an Acta with another vault.** The backup's key record is added as a *foreign* key and the entries are imported sealed under it. At the next unlock, the app says "12 entries from a backup need that backup's master password", asks it once, re-seals those fields under the local `VK` in one transaction and deletes the foreign key record. Until then those entries show "Locked: from a backup" and are invisible to Claude Code. "Skip" keeps them waiting; "Delete them" is offered with a confirmation.
+- **Changing the master password** rewraps `VK` only (sealed fields do not change). Backups written earlier still open with the old master password, and the dialog says so: "Backups made before today still open with your previous master password."
+- The CLI's `acta import` (outside Claude Code only, ADR 0006) follows the same rules: it never needs or asks for the master password, since re-sealing happens in the app at unlock.
+- Snapshots (whole encrypted database copies) carry the vault as stored, like everything else.
+- A fixture backup with a vault, written by the first build that has one, is opened by the tests of every later build (like the 0.7.0 backup fixture).
+- **Import from other managers**: CSV of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON. Only with the vault unlocked; the file is read by the app, never by the CLI; Acta then offers to delete the source file (sending it to the system trash).
+- **Export**: no plaintext export in v1 (a plaintext file is what the vault exists to avoid). The backup is the way out.
 
 ### 10. Where it shows
 A "Vault" page in the tree at each level that has entries (and in "All projects"), its entries in a table (title, username, sites, Claude Code access, last used). An entry page: fields, access policy, activity. Status item: lock state and pending requests. Palette: "Lock vault", "Unlock vault", "New vault entry". The design of these is owned by the product designer (`docs/design/components-vault.md`).
@@ -84,7 +93,7 @@ A "Vault" page in the tree at each level that has entries (and in "All projects"
 Server `vault`, 3 tools: `vault_list` (`level?`, `query?`; 400 tok), `vault_http` (`entry`, `method`, `url`, `headers?`, `body?` max 64 KB, `max?`; 1,500 tok), `vault_run` (`entry`, `env` (name -> `V-12.password`), `command`, `cwd`; 1,500 tok, output tail first). Browser server: `fill_credential` (60 tok). Fence of ADR 0005 on every value that came from outside. Refusals in one line with what to do next ("ask the user to give Claude Code access to V-12 in Acta").
 
 ### 12. Stages
-1. Storage, crypto, master password, lock and unlock, entry pages, generator, copy and reveal (no agent access).
+1. Storage, crypto, master password, lock and unlock, entry pages, generator, copy and reveal, the vault in backups and imports with re-sealing at unlock, the backup fixture (no agent access).
 2. Agent browser `fill_credential` and `vault_list`, approval bar, audit.
 3. `vault_http`.
 4. `vault_run`, Windows Hello unlock, import.
