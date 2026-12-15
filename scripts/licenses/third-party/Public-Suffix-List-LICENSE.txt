@@ -1,0 +1,13 @@
+The Public Suffix List (https://publicsuffix.org/list/public_suffix_list.dat), by
+Mozilla and its contributors, compiled into Acta through the psl crate (MIT or
+Apache-2.0, https://github.com/addr-rs/psl), which generates Rust code from the
+list unmodified, private domains included. Acta uses it to refuse vault site
+wildcards over a public suffix (crates/acta-core/src/vault/site.rs).
+
+The list is subject to the terms of the Mozilla Public License, v. 2.0. If a copy
+of the MPL was not distributed with this file, you can obtain one at
+https://mozilla.org/MPL/2.0/.
+
+Source form of the list: https://publicsuffix.org/list/public_suffix_list.dat
+(the version Acta ships is the one in the psl crate recorded in Cargo.lock, in its
+data/rules.txt).

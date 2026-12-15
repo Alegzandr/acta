@@ -66,6 +66,10 @@ miniz_oxide = "0.9"
 # Attachments (ADR 0012, 10): the text of a PDF for the agent. Pure Rust, MIT.
 pdf-extract = "0.12.1"
 png = "0.18.1"
+# Vault sites (ADR 0018, 6): the full Public Suffix List, private domains
+# included, compiled to code. MIT or Apache-2.0; republished daily from
+# publicsuffix.org. Refresh with `cargo update -p psl`.
+psl = "2.1.279"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: the settings writer keeps the user's key order.
