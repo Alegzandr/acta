@@ -78,6 +78,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 1b: Windows Hello unlock and the recovery key (ADR 0018 amendment), backup-passphrase wrap of the vault key
 - [ ] Stage 4: `vault_run`, import from other managers
 
+## Corporate networks (ADR 0019)
+- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
+
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
@@ -97,6 +100,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
 - [ ] Vault: Windows Hello unlock and re-enrolment, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
+- [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 
 ## Settled with the user

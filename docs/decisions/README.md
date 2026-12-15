@@ -24,6 +24,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0016](0016-meeting-transcripts.md) | Meeting transcripts | accepted |
 | [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | accepted |
 | [0018](0018-vault.md) | Vault: a password manager Claude Code can use without reading | accepted (design); built in stages |
+| [0019](0019-corporate-networks.md) | Corporate networks: proxies and TLS inspection | accepted; not built |
 
 
 Template:
