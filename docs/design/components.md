@@ -91,7 +91,7 @@ Behaviour:
 
 **Dialog**: centred, width 440, `bg.overlay`, 1px `border.default`, `radius.xl`, `shadow.overlay`, over `scrim`. Padding 24; title `type.heading`; body `type.ui` `text.secondary`, 8 below the title; buttons right-aligned, 24 below the body, gap 8, the confirming action last (first on Windows, following the platform). Focus starts on the safe button; `Esc` cancels; `Enter` activates the focused button only. Focus is trapped inside.
 
-**Empty state**: left-aligned at the top of the track or list it stands for (layout.md 4.2.2), never centred in the pane, never illustrated. Heading `type.heading`, one sentence in `type.reading` `text.secondary` (max 480 wide), then the one action that fixes it as a button with its kbd hint. See 8.5.
+**Empty state**: left-aligned at the top of the region or list it stands for (layout.md 4.2.2), never centred in the pane, never illustrated. Heading `type.heading`, one sentence in `type.reading` `text.secondary` (max 480 wide), then the one action that fixes it as a button with its kbd hint. See 8.5.
 
 **Scrollbar**: overlay, 8 wide track with no fill, thumb 4 wide (8 when hovered or dragged), fully rounded, `border.strong` at 50% opacity (100% hovered), minimum length 32. Appears while scrolling or when the pointer is within 12 of the edge, hides 800 ms after. Never takes layout space.
 

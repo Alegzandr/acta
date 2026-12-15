@@ -2086,8 +2086,8 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 |---|---|---|
 | `doc.contents` | Contents | Sommaire |
 
-`doc.contents` heads the Contents list of a document page in the three-track tier and its place in the rail in the two-track tier (layout.md 4.2.2).
+`doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2).
 
 **Removed** with the Reading width setting: `settings.reading_width`, `settings.reading_width.narrow`, `settings.reading_width.default`, `settings.reading_width.wide` and `cmd.reading_width` (rows of 10.4), and `settings.reading_width.hint` (10.4.10, never built; its row is gone from there).
 
-**Reused**, not duplicated: the topic table's Current state column is headed by `section.state`; the inbox's Filed rail section by `inbox.filter.filed`, with its count as a number after the label, as every section header shows one. The questions, trash and contacts columns have no headers: their contents name themselves, as the commit list's do (components-repo.md 5.R).
+**Reused**, not duplicated: the topic table's Current state column is headed by `section.state`; the inbox's Filed region by `inbox.filter.filed`, with its count as a number after the label, as every section header shows one. The questions, trash and contacts columns have no headers: their contents name themselves, as the commit list's do (components-repo.md 5.R).
