@@ -21,7 +21,7 @@ use super::exchange::{
 use super::people::check_level;
 use super::{Store, new_uuid, stamp};
 use crate::error::{Error, Result};
-use crate::model::{Author, ContactLevel, EpicId, Page, PageReq, ProjectId, VaultEntryId};
+use crate::model::{Author, ContactLevel, EpicId, Page, PageReq, Place, ProjectId, VaultEntryId};
 use crate::time::now_ms;
 use crate::vault::{
     FIELD_NAME_MAX, FIELD_VALUE_MAX, FIELDS_MAX, ForeignKey, NewVaultActivity, SITES_MAX,
@@ -428,6 +428,20 @@ impl Store {
         )?;
         rows.sort_by_key(|e| e.level.width());
         fill(&self.conn, &mut rows)?;
+        Ok(rows)
+    }
+
+    /// The live entries a Claude Code session on `place` sees (ADR 0018,
+    /// 1): those of all projects, of its project and of its epic; with no
+    /// place (a session Acta cannot put on a page), those of all projects
+    /// only. Whether access is On is the caller's to check
+    /// ([`VaultEntry::shared_with_claude_code`]).
+    pub fn vault_entries_seen_from(&self, place: Option<Place>) -> Result<Vec<VaultEntry>> {
+        let mut rows = self.vault_entries(place.map(|p| p.project))?;
+        rows.retain(|e| match place {
+            Some(place) => crate::model::visible(e.level, place),
+            None => e.level == ContactLevel::All,
+        });
         Ok(rows)
     }
 

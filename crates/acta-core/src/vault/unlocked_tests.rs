@@ -1250,3 +1250,61 @@ fn a_project_backup_carries_that_project_s_entries_only() {
     assert_eq!(v.entries[0].title, "npm token");
     assert_eq!(v.keys.len(), 1);
 }
+
+/// ADR 0018, 1 and 5: what a Claude Code session sees is its levels' live
+/// entries, and Claude Code knows only those shared with it.
+#[test]
+fn a_session_sees_its_levels_and_only_entries_shared_with_it() {
+    use crate::model::Place;
+    let (mut ts, _vault, github) = with_vault();
+    let s = &mut ts.store;
+    let acta = s.create_project("Acta", "", H).unwrap();
+    let garden = s.create_project("Alexandre's garden", "", H).unwrap();
+    let terminal = s.create_epic(acta, "Terminal", "", H).unwrap();
+    let docs = s.create_epic(acta, "Docs", "", H).unwrap();
+    let mk = |s: &mut crate::store::Store, title: &str, level| {
+        s.create_vault_entry(title, VaultKind::Login, level, H)
+            .unwrap()
+    };
+    let npm = mk(s, "npm", ContactLevel::Epic(acta, terminal));
+    let wiki = mk(s, "wiki", ContactLevel::Epic(acta, docs));
+    let ci = mk(s, "ci", ContactLevel::Project(acta));
+    let shed = mk(s, "shed", ContactLevel::Project(garden));
+    let ids = |place: Option<Place>, s: &crate::store::Store| {
+        let mut v: Vec<VaultEntryId> = s
+            .vault_entries_seen_from(place)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        v.sort();
+        v
+    };
+    let in_terminal = Place {
+        project: acta,
+        epic: Some(terminal),
+    };
+    assert_eq!(ids(Some(in_terminal), s), vec![github, npm, ci]);
+    let on_acta = Place {
+        project: acta,
+        epic: None,
+    };
+    assert_eq!(ids(Some(on_acta), s), vec![github, ci]);
+    assert_eq!(ids(None, s), vec![github]);
+    assert!(!ids(Some(in_terminal), s).contains(&wiki));
+    assert!(!ids(Some(in_terminal), s).contains(&shed));
+    // Shared only with access On.
+    assert!(!s.vault_entry(github).unwrap().shared_with_claude_code());
+    s.set_vault_access(
+        github,
+        &VaultAccess {
+            on: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(s.vault_entry(github).unwrap().shared_with_claude_code());
+    // In the trash: seen by nobody.
+    s.delete(Record::VaultEntry(npm), H).unwrap();
+    assert_eq!(ids(Some(in_terminal), s), vec![github, ci]);
+}

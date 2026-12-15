@@ -109,6 +109,54 @@ pub fn site_label(site: &str) -> &str {
     site.strip_prefix("https://").unwrap_or(site)
 }
 
+/// Whether a page's origin is one of an entry's sites (ADR 0018, 6): the
+/// same scheme, host and port, or for `*.example.com` the same scheme and
+/// port and a host strictly under `example.com` (`example.com` itself is
+/// not admitted). `origin` is the page's URL or origin as the browser
+/// reports it; `site` is a stored site, normalised again here, so a site
+/// the current rules refuse (a wildcard over a public suffix, say) never
+/// matches. A wildcard over a single label (`*.com`) or an address never
+/// matches either, whatever the stored form.
+pub fn site_matches(site: &str, origin: &str) -> bool {
+    let Ok(site) = normalise_site(site) else {
+        return false;
+    };
+    // Only a full origin: a bare host would be read as https.
+    if !origin.contains("://") {
+        return false;
+    }
+    let Ok(page) = normalise_site(origin) else {
+        return false;
+    };
+    if page.contains("://*.") {
+        return false;
+    }
+    let Some((scheme, rest)) = site.split_once("://*.") else {
+        return site == page;
+    };
+    let (base, port) = match rest.rsplit_once(':') {
+        Some((b, p)) => (b, Some(p)),
+        None => (rest, None),
+    };
+    // `*.com` or `*.1.2.3.4`-like bases are never a site's.
+    let labels: Vec<&str> = base.split('.').collect();
+    if labels.len() < 2 || labels.iter().all(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return false;
+    }
+    let Some((page_scheme, page_rest)) = page.split_once("://") else {
+        return false;
+    };
+    let (page_host, page_port) = match page_rest.rsplit_once(':') {
+        Some((h, p)) if !h.starts_with('[') || h.ends_with(']') => (h, Some(p)),
+        _ => (page_rest, None),
+    };
+    page_scheme == scheme
+        && page_port == port
+        && page_host.len() > base.len() + 1
+        && page_host.ends_with(base)
+        && page_host.as_bytes()[page_host.len() - base.len() - 1] == b'.'
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +219,47 @@ mod tests {
         assert_eq!(site_label("https://github.com"), "github.com");
         assert_eq!(site_label("http://localhost:5173"), "http://localhost:5173");
         assert_eq!(site_label("https://*.example.com"), "*.example.com");
+    }
+
+    #[test]
+    fn pages_match_sites_exactly_or_under_a_wildcard() {
+        let yes = [
+            ("https://github.com", "https://github.com/login?x=1"),
+            ("https://github.com", "https://GitHub.com:443/"),
+            ("http://localhost:5173", "http://localhost:5173/app"),
+            ("https://*.example.com", "https://login.example.com/"),
+            ("https://*.example.com", "https://a.b.example.com"),
+            ("https://*.example.com:8443", "https://id.example.com:8443/"),
+            ("http://[::1]:3000", "http://[::1]:3000/"),
+        ];
+        for (site, page) in yes {
+            assert!(site_matches(site, page), "{site} {page}");
+        }
+        let no = [
+            ("https://github.com", "http://github.com/"),
+            ("https://github.com", "https://github.com:8443/"),
+            ("https://github.com", "https://api.github.com/"),
+            ("https://github.com", "https://github.com.evil.example/"),
+            ("https://github.com", "https://evilgithub.com/"),
+            ("https://github.com", "https://alexandre@github.com/"),
+            ("https://github.com", "github.com"),
+            ("https://github.com", "about:blank"),
+            ("https://github.com", "data:text/html,x"),
+            ("https://*.example.com", "https://example.com/"),
+            ("https://*.example.com", "https://badexample.com/"),
+            ("https://*.example.com", "http://login.example.com/"),
+            ("https://*.example.com", "https://login.example.com:8443/"),
+            ("https://*.com", "https://github.com/"),
+            // Stored before the public suffix rule: normalised again, they
+            // never match.
+            ("https://*.co.uk", "https://bank.co.uk/"),
+            ("https://*.github.io", "https://alexandre.github.io/"),
+            ("https://*.0.1", "https://10.0.0.1/"),
+            ("not a site", "https://github.com/"),
+            ("https://github.com", "https://*.github.com/"),
+        ];
+        for (site, page) in no {
+            assert!(!site_matches(site, page), "{site} {page}");
+        }
     }
 }
