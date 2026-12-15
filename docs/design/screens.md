@@ -1809,162 +1809,384 @@ B: the focused contact's properties and How to address them (flexible); C: Quest
 
 **The same pages without room.** With the terminal docked in a 1440 window (`P` 532), in either half of a split 1920 window (830), or in a window under 600 of page height, every page above is stacked: one column in the order of 4.2, scrolling as a whole, prose at the measure, as the single-column wireframes of 8.6, 8.7 and 8.10 show.
 
-### 8.50 Vault page (project Acta, unlocked; drawn on the withdrawn single column)
+### 8.50 Vault page at 1440 and 1920, and without room (components-vault.md 5; layout.md 4.2.2)
 
-Pending rework on layout.md 4.2.2: 8.50 to 8.55 are drawn on the single centred column and the Reading width, both withdrawn on 2026-12-15; they are to be redrawn as fitted regions (8.37), and 4.2.2 wins where they disagree.
+Drawn as 8.37 is: whole windows, the left sidebar shown (260), nothing docked, one tab, the vault unlocked, data of a project with entries at the project, at an epic and inherited from all projects, on Tuesday 15 Dec 2026. The page does not scroll: the table region and the reader each scroll on their own. `[k]` in the tree is `key-round` (the project's Vault row, present because the project holds entries, selected; the pinned one opens all projects); `[li]`, `[k]`, `[f]` in the table are the kind glyphs `log-in`, `key`, `file-lock`; `[lo]` is `lock`.
 
-```
-+----------------------+-------------------------------------------------------------------------+
-| v Acta               |                               32                                        |
-|     [i] Inbox      4 |        Vault                                       <- type.title        |
-|     [l] Knowledge    |     8  Project Acta · 5 entries                    <- small, tertiary   |
-|     [k] Vault        |     4  Claude Code can use the entries you share with it. It never     |
-|                      |        reads their values. Details                 <- small, tertiary   |
-|   ...                |    24  [Search the vault            ]   [lo Lock vault] [+ New entry]   |
-|                      |    16  Project Acta                                          3          |
-|                      |     >  Title                          Claude Code   Last used  <- header|
-|                      |        [li] GitHub  alexandre · github.com    On          2 h           |
-|                      |        [k]  GitHub token  api.github.com      On          today         |
-|                      |        [k]  npm token  registry.npmjs.org     Off                       |
-|                      |        Epic Terminal                                         1          |
-|                      |        [f]  Signing notes                     Off         12 Nov        |
-|                      |        All projects                                          1          |
-|                      |        [li] Mail  alexandre@example.com · …   Off         3 Dec         |
-|----------------------|                                                                         |
-| [k] Vault            |                                                                         |
-| [u] Contacts         |                                                                         |
-| [t] Trash            |                                                                         |
-| [s] Settings         |                                                                         |
-+----------------------+-------------------------------------------------------------------------+
- Status bar: [folder] Acta   [cc] Claude Code: ready   [lo] Vault unlocked   5h 42% ...
-```
-
-Annotations: at 520 of content width the Username and Sites columns fold into the title cell (`type.small` `text.tertiary` after the title, truncated first); at Wide (680) they are columns of 128. `[k]` in the tree is `key-round`: the project's Vault row exists because the project holds entries; the pinned one opens all projects. `[li]`, `[k]`, `[f]` are the kind glyphs `log-in`, `key`, `file-lock`. "On" is `text.secondary`, "Off" `text.tertiary`; the column's tooltip lists the allowed uses. `Mod+C` on the row with the keyboard cursor (never over a text selection) copies its password or token, and that row reads "Clears in 28 s" in place of its Claude Code and Last used cells until the clipboard is cleared. The epic's group header links to Epic Terminal. No primary button on the page.
-
-### 8.51 Entry page (a login, unlocked, password revealed, then copied)
+**At 1440** (two columns: table 708, reader 472)
 
 ```
-                               32
-        GitHub                                             <- type.title, inline edit
-        Kind        [li] Login                             <- ghost button, menu of kinds
-        Username    alexandre                       [c]    <- copy on hover (public)
-        Sites       github.com
-                    *.github.com
-                    Add site
-        Level       Project Acta                           <- link
-        V-12 · Added 12 Dec 2026 · Last used 2 h ago by Claude Code
-                               32
-        Secrets
-        Password    k7#Qm2v!Lr9x_Tz4pW8e     12 s [eo Hide] [c Copy] [...]
-        One-time code ••••••••••••            [e Reveal] [c Copy] [...]
-        Recovery codes ••••••••••••           [e Reveal] [c Copy] [...]
-                               32
-        Claude Code access
-        Access                                             [Off|On]
-        Sessions working on Project Acta or below can ask to use it.
-        Claude Code never receives the value.
-        Allowed uses   [x] Sign in on its sites in Acta's browser
-                       [ ] Send HTTPS requests to its hosts
-        Ask                                    [Each time|Once per session]
-        Claude 1 on T-42 Embed the terminal: sign in, for this session    Revoke
-                               32
-        Activity                                                  12
-        [ok] Sign in to github.com
-             Allowed for the session · Claude 1 on T-42 Embed the terminal · today 14:05
-        [x]  Sign in to github.com
-             Denied · Claude 2 on T-51 Scrollback · yesterday 17:40
-        [cl] Sign in to github.com
-             Timed out · Claude 1 on T-42 Embed the terminal · yesterday 09:12
++-------------------------------------------------------------------------------------------------------------------------+
+| [=] [<] [>]  Acta / Vault                                                              [Search  Ctrl K] [o] [>_] - [] X |
++----------------------+--------------------------------------------------------------------------------------------------+
+| v Acta               |  Vault                                                                                           |
+|     [i] Inbox      4 |  Project Acta · 5 entries                                                                        |
+|     [l] Knowledge    |--------------------------------------------------------------------------------------------------|
+|    [[k] Vault       ]|                                                           |                                      |
+|     (o) Naming       |  [(s) Search the vault ] [lo Lock vault] [+ New entry]    |  [li] GitHub              Open [...] |
+|   v Core UI          |  Claude Code can use the entries you share with it.       |  Kind      [li] Login                |
+|       (v) App shell  |  It never reads their values. Details                     |  Username  alexandre                 |
+|       (.) Sidebar t..|                                                           |  Sites     github.com                |
+|   v Terminal         |  Project Acta                                          3  |            *.github.com              |
+|       (.) Embed th.. |                                    Claude Code Last used  |  Level     Project Acta              |
+|   > Notes            |  -------------------------------------------------------  |  V-12 · Added 12 Dec 2026 · Last     |
+| > Atlas              | [[li] GitHub  alexandre · github..          On       2 h] |  used 2 h ago by Claude Code         |
+| > Field notes        |  [k]  GitHub token  api.github.com          On     today  |                                      |
+|                      |  [k]  npm token  registry.npmj..   Clears in 28 s         |  Secrets                             |
+|                      |  Epic Terminal                                         1  |  Password    12 s [Hide] [Copy] [.]  |
+|                      |  [f]  Signing notes                        Off    12 Nov  |  k7#Qm2v!Lr9x_Tz4pW8e                |
+|                      |  All projects                                          1  |  One-time code  [Reveal] [Copy] [.]  |
+|                      |  [li] Mail  alexandre@example.com          Off     3 Dec  |  ••••••••••••                        |
+|                      |                                                           |  Security answer [Reveal] [Copy] [.] |
+|                      |                                                           |  ••••••••••••                        |
+|                      |                                                           |                                      |
+|                      |                                                           |                                      |
+|                      |                                                           |                                      |
+|                      |                                                           |                                      |
+|----------------------|                                                           |                                      |
+|  [k] Vault           |                                                           |                                      |
+|  [u] Contacts        |                                                           |                                      |
+|  [t] Trash           |                                                           |                                      |
+|  [s] Settings        |                                                           |                                      |
++----------------------+--------------------------------------------------------------------------------------------------+
+| [p] Acta   (v) Claude Code: ready   [lo] Vault unlocked                                                      Acta 0.8.0 |
++-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-Annotations: the revealed password is `type.code` `text.primary`; "12 s" counts down; at 0, on Hide, on leaving the page or on the window losing activation it is bullets again. After Copy the row reads "Clears in 28 s" before its buttons instead of the reveal count. The bullets are always 12. `[...]` is the field menu (Change..., Generate..., Clear value). Locked, each secret reads `[lock] Locked` in `text.tertiary`, the first row has "Unlock...", and a notice above Secrets says "The vault is locked. Titles, usernames and sites stay readable." The access section and the activity are from stage 2; "Send HTTPS requests" from stage 3.
+The table is 660 wide, under 760, so Username and Sites are folded into the title cell ("alexandre · github.com", `type.small` `text.tertiary`, truncated first). The selected row (in brackets) is the one the reader shows; the reader is under 560, so its secret rows take the narrow form, the value on its own line. GitHub's password is revealed: "12 s" in the countdown slot, the value in `type.code` under the row's first line, the row grown downward inside the reader. The npm token was copied from its row with `Mod+C`: "Clears in 28 s" takes the place of its Claude Code and Last used cells, at the row's height. The help line scrolls with the table; "Details" unfolds under it. No primary button on the page.
 
-### 8.52 Unlock dialog (opened from an approval bar), and its backup step
-
-```
-+------------------------------------------------+      +------------------------------------------------+
-|  Unlock the vault                              |      |  Entries from a backup                         |
-|  Claude Code on T-42 is waiting to sign in to  |      |  12 entries from a backup need that backup's   |
-|  github.com with GitHub (V-12).                |      |  master password.                              |
-|                                                |      |  Imported 14 Dec 2026                          |
-|  [Use Windows Hello]        <- stage 4, focused|      |                                                |
-|  [Master password                      ][eye]  |      |  [That backup's master password        ][eye]  |
-|  ! Wrong master password.     <- danger, small |      |                                                |
-|                                                |      |  Delete them...           [Skip] [Unlock]      |
-|                          [Cancel]  [Unlock]    |      +------------------------------------------------+
-+------------------------------------------------+
-```
-
-Annotations: dialogs of 440 over the scrim. Before stage 4, and on macOS and Linux, there is no Hello button and focus starts in the input. "Unlocking..." appears under the input after 400 ms of the second the derivation takes. The backup step follows a successful unlock only while such entries wait; "Skip" leaves the vault unlocked and the step returns at the next unlock; "Delete them..." asks first ("Delete 12 entries from a backup?", Cancel focused, "Delete entries").
-
-### 8.53 Creating the vault, two steps
+**At 1920** (two columns: table 1100, reader 560)
 
 ```
-+------------------------------------------------+      +------------------------------------------------+
-|  Create the vault                              |      |  Write it down                                 |
-|  Choose a master password. It seals every      |      |  If you forget your master password, the       |
-|  password and token you keep here.             |      |  values in the vault are lost for good. Acta   |
-|                                                |      |  cannot recover them, and nobody else can.     |
-|  [Master password                      ][eye]  |      |  Titles, usernames and sites stay readable.    |
-|  [Repeat the master password           ][eye]  |      |                                                |
-|  Fair: a few more words make it strong         |      |  [ ] I have written down my master password    |
-|                                                |      |      or stored it somewhere safe               |
-|                      [Cancel]  [Continue]      |      |                     [Back]  [Create vault]     |
-+------------------------------------------------+      +------------------------------------------------+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| [=] [<] [>]  Acta / Vault                                                                                                      [Search  Ctrl K] [o] [>_] - [] X |
++----------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| v Acta               |  Vault                                                                                                                                   |
+|     [i] Inbox      4 |  Project Acta · 5 entries                                                                                                                |
+|     [l] Knowledge    |------------------------------------------------------------------------------------------------------------------------------------------|
+|    [[k] Vault       ]|                                                                                           |                                              |
+|     (o) Naming       |  [(s) Search the vault                                ]   [lo Lock vault]  [+ New entry]  |  [f] Release signing key        Open [...]   |
+|   v Core UI          |  Claude Code can use the entries you share with it. It never reads their values. Details  |  Kind      [f] Secret note                   |
+|       (v) App shell  |                                                                                           |  Level     Project Acta                      |
+|       (.) Sidebar t..|  Project Acta                                                                          3  |  V-17 · Added 2 Dec 2026 · Last used Mon     |
+|   v Terminal         |       Title                Username             Sites              Claude Code Last used  |                                              |
+|       (.) Embed th.. |  ---------------------------------------------------------------------------------------  |  Secrets                                     |
+|   > Notes            |  [li] GitHub               alexandre            github.com +1               On       2 h  |  Note              12 s [Hide] [Copy] [...]  |
+| > Atlas              |  [k]  GitHub token                              api.github.com              On     today  |  -----BEGIN OPENSSH PRIVATE KEY-----         |
+| > Field notes        | [[f]  Release signing key                                                  Off       Mon] |  b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9u    |
+|                      |  Epic Terminal                                                                         1  |  ZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQyNTUxOQAA    |
+|                      |  [f]  Signing notes                                                        Off    12 Nov  |  ACB0aGlzIGlzIG5vdCBhIHJlYWwga2V5IGF0IGFs    |
+|                      |  All projects                                                                          1  |  bC4AAAAJYWxleGFuZHJlAAAACmFjdGEtcmVsZWFz    |
+|                      |  [li] Mail                 alexandre@example..  mail.example.com   Clears in 28 s         |  ZQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwd    |
+|                      |                                                                                           |  HR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6    |
+|                      |                                                                                           |  ...                     (wraps anywhere)    |
+|                      |                                                                                           |  -----END OPENSSH PRIVATE KEY-----           |
+|                      |                                                                                           |  Key password   [Reveal] [Copy] [...]        |
+|                      |                                                                                           |  ••••••••••••                                |
+|                      |                                                                                           |                                              |
+|                      |                                                                                           |    ... the region scrolls on its own         |
+|                      |                                                                                           |                                              |
+|                      |                                                                                           |                                              |
+|                      |                                                                                           |                                              |
+|                      |                                                                                           |                                              |
+|----------------------|                                                                                           |                                              |
+|  [k] Vault           |                                                                                           |                                              |
+|  [u] Contacts        |                                                                                           |                                              |
+|  [t] Trash           |                                                                                           |                                              |
+|  [s] Settings        |                                                                                           |                                              |
++----------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| [p] Acta   (v) Claude Code: ready   [lo] Vault unlocked                                                                                              Acta 0.8.0 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
 ```
 
-Annotations: "Continue" is enabled from 12 characters and an exact repeat; the strength line is a hint, never a rule. "Create vault" is enabled once the box is checked. The second step is the only place Acta ever says the vault cannot be recovered. After creation the vault is unlocked and the all-projects Vault page opens on "The vault is empty".
+The table is 1052 wide: Username (160) and Sites (160) are columns, and the empty Username cells are blank rather than dropped because some rows have one. The reader shows a secret note holding a private key, revealed: `type.code`, its line breaks kept, each line wrapping anywhere at the reader's width; the reader's content scrolls and no region changes size. Selecting another row masks the key first, in the same frame, then draws the other entry at the reader's top (4.2.2, Readers). Mail's password was copied from the row menu.
 
-### 8.54 Approval bar on the session's page (unlocked, then locked, then a command)
-
-```
- page group showing topic T-42                                                       (viewport ends here)
-+------------------------------------------------------------------------------------------------------+
-| [k] Claude Code on T-42 wants to sign in to github.com     1:42  [Allow] [Allow for this session] Deny |
-|     with GitHub (V-12).                                                                              |
-|     In Browser for Claude 1 · this sign-in: username, password, one-time code, for 2 minutes         |
-+------------------------------------------------------------------------------------------------------+
-
-+------------------------------------------------------------------------------------------------------+
-| [k] Claude Code on T-42 wants to sign in to github.com     1:12             [Unlock...]  Deny         |
-|     with GitHub (V-12).                                                                              |
-|     Unlock the vault to answer.                                                                      |
-+------------------------------------------------------------------------------------------------------+
-
-+------------------------------------------------------------------------------------------------------+
-| [k] Claude Code on T-42 wants to run this command with     1:55                    [Allow]  Deny     |
-|     npm token (V-15):                                                                                |
-|     +------------------------------------------------------------------------------------------+     |
-|     | npm publish --access public --registry https://registry.npmjs.org                        |     |
-|     +------------------------------------------------------------------------------------------+     |
-|     In F:\dev\acta · the value as NPM_TOKEN                                                          |
-|     This command receives the value.                                                                 |
-+------------------------------------------------------------------------------------------------------+
- Status bar: ... [k] Vault: Claude Code is asking ...
-```
-
-Annotations: `bg.raised`, 1px `border.subtle` on top, padding 8 x 16; `[k]` is `key-round` 16 in `warning`. For 600 ms after a bar appears, replaces another or leaves its locked form, Allow and Allow for this session are drawn disabled and ignore clicks, keys and the palette. One Allow covers the whole sign-in the detail line names; each fill is its own activity line, the later ones "Allowed by an earlier answer". The bar docks at the bottom of the page group showing the session's page and the page's viewport ends above it, so nothing the person reads moves; it never takes focus. "Allow for this session" is absent for an entry set to Each time and always for a command. The command block is `type.code` on `bg.sunken`, whole, wrapping, up to 8 lines then scrolling. While T-42 is in a background tab, the tab shows `key-round` in `warning`; T-42's tree row shows the session's `bot` in `warning` (waiting for you); on Windows the taskbar button carries the overlay badge. At 0:00 the bar reads "Claude Code on T-42 stopped waiting to sign in to github.com. It was told no." with Dismiss.
-
-### 8.55 Settings > Vault, and the vault line of the backup dialogs
+**Without room** (the page group 532 wide: a 1440 window with the terminal docked at the right; stacked)
 
 ```
-        Vault                                                              <- type.subtitle
-        Lock after                                              [30 minutes v]
-        Without use. It also locks when you lock your
-        computer or it sleeps.
-        Master password                           [Change master password...]
-        Changed 15 Dec 2026
-        Unlock with Windows Hello                                         [x]   <- stage 4, Windows
-        Your PIN, face or fingerprint instead of the master password.
-        Import from another password manager                         [Import...] <- stage 4
-        Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files.
-
- Back up dialog, under the scope:  The vault is included, still sealed: its passwords also
-                                   need your master password to open.
- Import preview, under the table:  12 vault entries come from another vault. They stay locked
-                                   until you unlock them with that backup's master password.
- Change master password dialog:    Backups made before today still open with your previous
-                                   master password.
++-----------------------------------------------+
+|                                               |
+|  Vault                                        |
+|  Project Acta · 5 entries                     |
+|                                               |
+|  [(s) Search the vault] [Lock vault] [+ New]  |
+|  Claude Code can use the entries you share    |
+|  with it. It never reads their values.        |
+|  Details                                      |
+|                                               |
+|  Project Acta                              3  |
+|  [li] GitHub  alexandre · git..   On     2 h  |
+|  [k]  GitHub token  api.github..  On   today  |
+|  [k]  npm token  regist..     Clears in 28 s  |
+|  Epic Terminal                             1  |
+|  [f]  Signing notes              Off  12 Nov  |
+|  All projects                              1  |
+|  [li] Mail  alexandre@example..  Off   3 Dec  |
+|                                               |
+|    ... the whole page scrolls                 |
++-----------------------------------------------+
 ```
 
-Annotations: before the vault exists the section is one row, "Vault", with "Create the vault...". The import preview shows the one line for its case only: no vault here ("The vault comes with this backup. It unlocks with the master password in use when the backup was made."), the same vault ("Vault entries merge with yours, as everything else does."), or another vault (above).
+One scrolling column with 32 of side padding, the table alone, no reader; `Enter` opens the entry page. Locked, the scope line reads "Project Acta · 5 entries · Locked" and the toolbar's "Lock vault" becomes "Unlock..." at the same width; nothing else moves.
+
+### 8.51 Entry page at 1440 (a login, unlocked, password revealed)
+
+```
++-------------------------------------------------------------------------------------------------------------------------+
+| [=] [<] [>]  Acta / Vault / GitHub                                                     [Search  Ctrl K] [o] [>_] - [] X |
++----------------------+--------------------------------------------------------------------------------------------------+
+| v Acta               |  GitHub                                                                                          |
+|     [i] Inbox      4 |--------------------------------------------------------------------------------------------------|
+|     [l] Knowledge    |                                                           |                                      |
+|    [[k] Vault       ]|  Kind            [li] Login                               |  Claude Code access                  |
+|     (o) Naming       |  Username        alexandre                                |  Access                   [Off|On]   |
+|   v Core UI          |  Sites           github.com                               |  Sessions working on Project Acta    |
+|       (v) App shell  |                  *.github.com                             |  or below can ask to use it. Claude  |
+|       (.) Sidebar t..|  Level           Project Acta                             |  Code never receives the value.      |
+|   v Terminal         |  V-12 · Added 12 Dec 2026 · Last used 2 h ago by          |  Allowed uses                        |
+|       (.) Embed th.. |  Claude Code                                              |  [x] Sign in on its sites in Acta's  |
+|   > Notes            |-----------------------------------------------------------+      browser                         |
+| > Atlas              |                                                           |  [ ] Send HTTPS requests to its      |
+| > Field notes        |  Secrets                                                  |      hosts                           |
+|                      |  Password                       12 s  [Hide] [Copy] [...] |  Ask  [Each time|Once per session]   |
+|                      |  ghp_2fK9xQm7Lr4Tz8pWe1Vb6Nc3Hs0Ja5Ud                     |  Claude 1 on T-42 Embed the term..:  |
+|                      |  One-time code   ••••••••••••       [Reveal] [Copy] [...] |  sign in, for this session   Revoke  |
+|                      |  Security answer ••••••••••••       [Reveal] [Copy] [...] +--------------------------------------|
+|                      |                                                           |                                      |
+|                      |                                                           |  Activity                         12 |
+|                      |                                                           |  [ok] Sign in to github.com          |
+|                      |                                                           |       Allowed for the session ·      |
+|                      |                                                           |       Claude 1 on T-42 · today 14:05 |
+|                      |                                                           |  [x]  Sign in to github.com          |
+|                      |                                                           |       Denied · Claude 2 on T-51 ·    |
+|----------------------|                                                           |       yesterday 17:40                |
+|  [k] Vault           |                                                           |  [cl] Sign in to github.com          |
+|  [u] Contacts        |                                                           |       Timed out · Claude 1 on T-42 · |
+|  [t] Trash           |                                                           |       yesterday 09:12                |
+|  [s] Settings        |                                                           |                                      |
++----------------------+--------------------------------------------------------------------------------------------------+
+| [p] Acta   (v) Claude Code: ready   [lo] Vault unlocked                                                      Acta 0.8.0 |
++-------------------------------------------------------------------------------------------------------------------------+
+```
+
+Two columns (A 708, B 472; layout.md 4.2.2, row "Vault entry"): A holds Properties (fitted, no header row) and Secrets (flexible); B holds Claude Code access (fitted, at most 45%) and Activity (flexible, scrolling on its own). A is 660 inside its padding, so its secret rows take the wide form: label, value, then the countdown slot and the actions at the right. Revealed, the password row takes the revealed form: the first line keeps the label, "12 s", Hide, Copy and the field menu; the value goes under it across the row's width and the row grows downward. After Copy, the slot reads "Clears in 28 s" instead of the seconds. Locked, the Secrets header shows `[lo] Locked` and "Unlock..." in its slot at the right, each value reads `[lo] Locked` at the bullets' height, the actions' place stays empty, and nothing moves. Turning access Off is the person's act on the access region: it shrinks at once and Activity takes the height. Before stage 2 the page has only Properties (A, 472) and Secrets (B, 708). At 1920 the same two columns are 1020 and 640: an entry has too little for three.
+
+### 8.52 Unlocking
+
+**(W) Windows Hello failed, and the recovery-key form** (dialogs of 440 over the scrim; in the common case there is no Acta dialog at all: the act calls Windows Hello, whose own prompt is the whole interaction)
+
+```
++--------------------------------------------------+      +--------------------------------------------------+
+|  Unlock the vault                                |      |  Unlock with your recovery key                   |
+|  Claude Code on T-42 is waiting to sign in to    |      |  Windows Hello was reset on this computer, so    |
+|  github.com with GitHub (V-12).                  |      |  it no longer opens the vault. Type your         |
+|                                                  |      |  recovery key to unlock it; then set up          |
+|  Windows Hello did not unlock the vault.         |      |  Windows Hello again.                            |
+|                                                  |      |                                                  |
+|  Use the recovery key...   [Cancel] [Try again]  |      |  +--------------------------------------------+  |
++--------------------------------------------------+      |  | cobalt unpaved gladly sprinkler ember      |  |
+                                                          |  | tundra oxidize hubcap lilac velvet quarry  |  |
+                                                          |  | nectar dimple pebble jaunt fondue ripple   |  |
+                                                          |  | wobbly kettle aflame sputter icing mammal_ |  |
+                                                          |  +--------------------------------------------+  |
+                                                          |  23 of 24 words          Open the saved file...  |
+                                                          |                                                  |
+                                                          |                              [Cancel]  [Unlock]  |
+                                                          +--------------------------------------------------+
+```
+
+The failed form appears only when Windows Hello answers with an error; a cancel leaves everything as it was, silently. The recovery-key form takes the 24 words typed, pasted, or read from the saved file with "Open the saved file..."; "Unlock" is enabled at 24 known words. It is reached when Windows Hello no longer opens the vault (here, reset), when it is not set up for the vault, by "Use the recovery key...", and by the palette's "Unlock with recovery key...".
+
+**(W) The set-up step after a recovery-key unlock, and (M/L) the master password dialog**
+
+```
++--------------------------------------------------+      +--------------------------------------------------+
+|  Set up Windows Hello again                      |      |  Unlock the vault                                |
+|  So that your PIN, face or fingerprint unlocks   |      |                                                  |
+|  the vault on this computer.                     |      |  [Master password                      ][eye]    |
+|                                                  |      |  ! Wrong master password.                        |
+|                 [Later]  [Set up Windows Hello]  |      |                                                  |
++--------------------------------------------------+      |                              [Cancel]  [Unlock]  |
+                                                          +--------------------------------------------------+
+```
+
+"Set up Windows Hello" shows the system's prompt and writes the new Windows Hello wrap; "Later" leaves the vault unlocked and the next unlock is the recovery-key form again. On macOS and Linux, "Unlocking..." appears under the input after 400 ms of the second the derivation takes; a vault that came from Windows adds a ghost "Use the recovery key..." at the left of the buttons.
+
+**The backup step** (every system, after a successful unlock while entries from another vault's backup wait)
+
+```
++--------------------------------------------------+
+|  Entries from a backup                           |
+|  Imported 14 Dec 2026                            |
+|  12 entries from a backup need that backup's     |
+|  passphrase.                                     |
+|                                                  |
+|  [That backup's passphrase             ][eye]    |
+|  Use that vault's recovery key instead           |
+|                                                  |
+|  Delete them...                [Skip]  [Unlock]  |
++--------------------------------------------------+
+```
+
+This backup was made while its vault was unlocked, so its passphrase opens its entries; "Use that vault's recovery key instead" switches the input to the recovery-key input (a backup made on macOS or Linux offers "Use that vault's master password instead"). Without a passphrase wrap, the step asks directly for the recovery key or the master password. "Skip" leaves the vault unlocked and the step returns at the next unlock; "Delete them..." asks first ("Delete 12 entries from a backup?", Cancel focused, "Delete entries").
+
+### 8.53 Creating the vault
+
+**(W) Windows: the PIN-first state, step 1, and step 2 with the recovery key** (dialogs of 440)
+
+```
++--------------------------------------------------+      +--------------------------------------------------+
+|  Set up a Windows Hello PIN first                |      |  Create the vault                                |
+|  The vault unlocks with Windows Hello: a PIN,    |      |  Windows Hello unlocks the vault: your PIN,      |
+|  your face or your fingerprint. Add a PIN in     |      |  face or fingerprint, as when you sign in to     |
+|  Windows' sign-in options, then come back:       |      |  Windows. Acta also gives you a recovery key,    |
+|  this dialog goes on by itself.                  |      |  for when Windows Hello is reset or you move     |
+|                                                  |      |  to another computer.                            |
+|                [Cancel]  [Open sign-in options]  |      |                                                  |
++--------------------------------------------------+      |                            [Cancel]  [Continue]  |
+                                                          +--------------------------------------------------+
+
++--------------------------------------------------+
+|  Your recovery key                               |
+|  If Windows Hello is reset or you move to        |
+|  another computer, these 24 words open the       |
+|  vault. Acta shows them only now and does not    |
+|  keep them. Without them and without Windows     |
+|  Hello, the values in the vault are lost for     |
+|  good; titles, usernames and sites stay          |
+|  readable.                                       |
+|                                                  |
+|  +--------------------------------------------+  |
+|  |  1  cobalt     2  unpaved    3  gladly     |  |
+|  |  4  sprinkler  5  ember      6  tundra     |  |
+|  |  7  oxidize    8  hubcap     9  lilac      |  |
+|  | 10  velvet    11  quarry    12  nectar     |  |
+|  | 13  dimple    14  pebble    15  jaunt      |  |
+|  | 16  fondue    17  ripple    18  wobbly     |  |
+|  | 19  kettle    20  aflame    21  sputter    |  |
+|  | 22  icing     23  mammal    24  zesty      |  |
+|  +--------------------------------------------+  |
+|  Keep a copy away from this computer: on paper,  |
+|  on a USB drive or in another password manager.  |
+|  Saved as Acta vault recovery key.txt            |
+|                                                  |
+|  [Save as file...]   [Cancel]  [I have kept it]  |
++--------------------------------------------------+
+```
+
+The first dialog appears only on a computer without Windows Hello; it turns into step 1 by itself when Acta's window becomes active again and Windows says Windows Hello is set up. The words sit on `bg.sunken` (`radius.md`, padding 12), numbered in reading order, `type.code`; they cannot be selected or copied. "Save as file..." is focused when the step opens; "Saved as Acta vault recovery key.txt" appears once the file is written, and focus moves to "I have kept it", which shows Windows Hello's prompt and then creates the vault. This step is the only place Acta ever says the vault cannot be recovered on Windows.
+
+**(M/L) macOS and Linux: the master password, two steps**
+
+```
++--------------------------------------------------+      +--------------------------------------------------+
+|  Create the vault                                |      |  Write it down                                   |
+|  Choose a master password. It seals every        |      |  If you forget your master password, the         |
+|  password and token you keep here.               |      |  values in the vault are lost for good. Acta     |
+|                                                  |      |  cannot recover them, and nobody else can.       |
+|  [Master password                      ][eye]    |      |  Titles, usernames and sites stay readable.      |
+|  [Repeat the master password           ][eye]    |      |                                                  |
+|  Fair: a few more words make it strong           |      |  [ ] I have written down my master password      |
+|                                                  |      |      or stored it somewhere safe                 |
+|                            [Cancel]  [Continue]  |      |                          [Back]  [Create vault]  |
++--------------------------------------------------+      +--------------------------------------------------+
+```
+
+"Continue" is enabled from 12 characters and an exact repeat; the strength line is a hint, never a rule. "Create vault" is enabled once the box is checked. The second step is the only place Acta ever says the vault cannot be recovered on macOS and Linux. On every system, after creation the vault is unlocked and the all-projects Vault page opens on "The vault is empty".
+
+### 8.54 Approval bar docked under the topic page at 1440 (waiting, locked, timed out, a command)
+
+```
++--------------------------------------------------------------+-----------------------------------+
+|  [>] Claude Code  Progress  Mon 16:20                        |  [m] ConPTY minimum          Mon  |
+|      ConPTY spike merged; the minimum is Windows 10          |      Needs Windows 10 1809 or l.. |
+|      1809.                                                   |  [m] One session              Tue |
+|  [>] Claude Code  Discussion  Mon 11:02                      |      One terminal per project     |
+|      Alacritty's grid keeps scrollback in a ring;            |  1 more from project Acta         |
+|      ... the Timeline region scrolls on its own              |                                   |
++--------------------------------------------------------------+-----------------------------------+
+| [k] Claude Code on T-42 wants      1 more waiting  1:42  [Allow] [Allow for this session] [Deny] |
+|     to sign in to github.com with GitHub (V-12).                                                 |
+|     In Browser for Claude 1 · this sign-in: username, password, one-time code, for 2 minutes     |
++--------------------------------------------------------------------------------------------------+
+
++--------------------------------------------------------------------------------------------------+
+| [k] Claude Code on T-42 wants      1 more waiting  1:12                      [Unlock...]  [Deny] |
+|     to sign in to github.com with GitHub (V-12).                                                 |
+|     Unlock the vault to answer.                                                                  |
++--------------------------------------------------------------------------------------------------+
+
++--------------------------------------------------------------------------------------------------+
+| [cl] Claude Code on T-42 stopped     1 more waiting                                    [Dismiss] |
+|      waiting to sign in to github.com. It was told no.                                           |
+|                                                                                                  |
++--------------------------------------------------------------------------------------------------+
+
++--------------------------------------------------------------------------------------------------+
+| [k] Claude Code on T-42 wants                        1:55                        [Allow]  [Deny] |
+|     to run this command with npm token (V-15):                                                   |
+|     +--------------------------------------------------------------------------------------+     |
+|     | npm publish --access public --registry https://registry.npmjs.org                    |     |
+|     +--------------------------------------------------------------------------------------+     |
+|     In F:\dev\acta · the value as NPM_TOKEN                                                      |
+|     This command receives the value.                                                             |
++--------------------------------------------------------------------------------------------------+
+```
+
+The bar is docked at the bottom of the page group showing the session's page (here topic T-42, fitted in two columns, A 755 and B 425) under the rules of layout.md 4.2.2 (Bars): showing it took its height from the bottom only, so every region kept its top and its scroll position and the band it covers scrolls into view. `[k]` is `key-round` 16 in `warning`, `[cl]` is `clock` in `text.tertiary`; `bg.raised`, 1px `border.subtle` above, padding 8 x 16. The bar's height was computed when the request appeared, as the tallest of its waiting, locked and timed-out forms, so the three forms of the sign-in request above have one height and turning from one to another moves nothing; the next request taking its place, or the bar going, is a layout act. "1 more waiting" sits in a slot always laid out, so a request arriving while the bar is shown changes no wrap. For 600 ms after a bar appears, replaces another or leaves its locked form, Allow and Allow for this session are drawn disabled and ignore clicks, keys and the palette. One Allow covers the whole sign-in the detail line names; each fill is its own activity line, the later ones "Allowed by an earlier answer". "Allow for this session" is absent for an entry set to Each time and always for a command; the command block is `type.code` on `bg.sunken`, whole, wrapping, up to 8 lines then scrolling inside; a bar is at most 40% of the group's height. While T-42 is in a background tab, the tab shows `key-round` in `warning`; its tree row shows the session's `bot` in `warning` (waiting for you); the status bar reads "[k] Vault: Claude Code is asking"; on Windows the taskbar button carries the overlay badge. "Unlock..." in the locked form calls Windows Hello on Windows and opens the master password dialog on macOS and Linux.
+
+### 8.55 Settings > Vault, and the vault lines of the backup dialogs
+
+**The Vault region of Settings at 1440** (the second of two columns, 589 wide; (W) at the left, (M/L) at the right)
+
+```
++-------------------------------------------------+    +-------------------------------------------------+
+|                                                 |    |                                                 |
+|  Vault                                          |    |  Vault                                          |
+|  Lock after                     [30 minutes v]  |    |  Lock after                     [30 minutes v]  |
+|  Without use. It also locks when you lock       |    |  Without use. It also locks when you lock       |
+|  your computer or it sleeps.                    |    |  your computer or it sleeps.                    |
+|  Windows Hello                                  |    |  Master password   [Change master password...]  |
+|  Your PIN, face or fingerprint unlocks the      |    |  Changed 15 Dec 2026                            |
+|  vault.                                         |    |  Import from another               [Import...]  |
+|  Recovery key        [Replace recovery key...]  |    |  password manager                               |
+|  Made 15 Dec 2026. Opens the vault if           |    |  Bitwarden, 1Password, KeePassXC, Chrome or     |
+|  Windows Hello is reset or on another           |    |  Firefox export files.                          |
+|  computer.                                      |    +-------------------------------------------------+
+|  Import from another               [Import...]  |
+|  password manager                               |
+|  Bitwarden, 1Password, KeePassXC, Chrome or     |
+|  Firefox export files.                          |
++-------------------------------------------------+
+```
+
+Before the vault exists the region is one row, "Vault", with "Create the vault...". On Windows, while Windows Hello is not set up for the vault, the Windows Hello row reads "Not set up: the vault asks for your recovery key." with a secondary "Set up Windows Hello". "Import from another password manager" is from stage 4.
+
+**Back up dialog**, under the scope control, for the vault's state when the dialog draws:
+
+```
+ Unlocked:             The vault is included, still sealed. This backup's passphrase opens it.
+ Locked, (W):          The vault is included, still sealed: only your recovery key opens it.
+                       Unlock the vault to include it in a way your backup passphrase opens. Unlock...
+ Locked, (M/L):        The vault is included, still sealed: only your master password opens it.
+                       Unlock the vault to include it in a way your backup passphrase opens.
+```
+
+"Unlock..." (Windows only) calls Windows Hello from the dialog, and the lines become the unlocked one; on macOS and Linux no dialog opens over this one.
+
+**Import preview**, under the table, one line for the case that applies:
+
+```
+ No vault here, passphrase wrap, (W):    The vault comes with this backup, opened by its passphrase.
+                                         Windows Hello is set up for it next.
+ No vault here, made while locked:       The vault comes with this backup, locked: its recovery key opens it.
+ The same vault:                         Vault entries merge with yours and open as the rest of your vault does.
+ Another vault, this one unlocked:       12 vault entries come from another vault. Acta re-seals them into
+                                         yours with this backup's passphrase.
+ Another vault, this one locked:         12 vault entries come from another vault. Unlock the vault after
+                                         the import to re-seal them into yours with this backup's passphrase.
+ Another vault, made while locked:       12 vault entries come from another vault. They stay locked until
+                                         you give that vault's recovery key or master password.
+```
+
+The macOS and Linux forms of the first case ("Its master password is the one in use when the backup was made." or "You choose a master password for it next.") and of a locked backup made there ("the master password in use when the backup was made opens it") are in components-vault.md 5, Backups and the vault. **Change master password** (macOS and Linux only) keeps its note: "Backups made before today still open with your previous master password."
