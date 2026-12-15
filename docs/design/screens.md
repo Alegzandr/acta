@@ -133,7 +133,7 @@ Annotations: empty query shows "Recent" (the last 5 topics) then the 5 most rele
                          content width 468 (4.2.2)            header 28, then the grid, padding 12
 ```
 
-Annotations: the terminal is a tool window in the right dock (4.5). Its header names what the session is on ("on topic Embed the terminal", truncated here), then the folder switcher with the folder the session runs in (`[g]` is `git-branch`, the automatic icon of a worktree), and holds Restart here `[r]` and hide `[-]`; the titlebar toggle shows `fill.selected` while it is visible. The divider is a resize handle. With the dock open the page's content width is 468, the one-track tier of the page grid (layout.md 4.2.2), and under the 520 threshold: the folder row takes its two-line form, the git state (`[b]` `git-branch` 12, branch, changed count) moving under the switcher (8.11). The session starts in the active folder of the page it was opened from, with the other folders it sees passed along (8.11 shows what the tool window says when there is no folder or the folder is gone); when the session ends, the grid shows one line, "Session ended. Enter to restart.", in `text.tertiary`, and restarting uses the folders of the page open at that moment. The current-state update written by Claude Code appears in the page with the highlight while focus stays in the terminal.
+Annotations: the terminal is a tool window in the right dock (4.5). Its header names what the session is on ("on topic Embed the terminal", truncated here), then the folder switcher with the folder the session runs in (`[g]` is `git-branch`, the automatic icon of a worktree), and holds Restart here `[r]` and hide `[-]`; the titlebar toggle shows `fill.selected` while it is visible. The divider is a resize handle. With the dock open the page group is 532 wide, so the page is stacked (`P` under 960, layout.md 4.2.2): one column, 468 inside its padding, so under the 520 threshold the folder row takes its two-line form, the git state (`[b]` `git-branch` 12, branch, changed count) moving under the switcher (8.11). The session starts in the active folder of the page it was opened from, with the other folders it sees passed along (8.11 shows what the tool window says when there is no folder or the folder is gone); when the session ends, the grid shows one line, "Session ended. Enter to restart.", in `text.tertiary`, and restarting uses the folders of the page open at that moment. The current-state update written by Claude Code appears in the page with the highlight while focus stays in the terminal.
 
 ### 8.5 First run
 
@@ -1544,7 +1544,7 @@ The view the user asked for: the whole project in one screen. Properties, Overvi
 +-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-Column A: the capture editor (fitted) and Open (flexible). Column B: Filed (flexible), its rows in two lines because the region is under 720. The fitted inbox has no Open / Filed control: both are shown. The scope line sits in the head under the title.
+Column A: the capture editor (fitted) and Open (flexible). Column B: Filed (flexible), its rows in two lines because the region is under 720 (components-records.md 5, Note card). The fitted inbox has no Open / Filed control: both are shown. The scope line sits in the head under the title.
 
 **Inbox at 1920** (two columns: A 720, B 940)
 
@@ -1615,22 +1615,22 @@ The inbox has no third kind of content, so it keeps two columns, wider; Filed ro
 |       (v) App shell  |  [Level: All v] [Kind: All v] [Author: All v]       |  Sample and test data uses the name        |
 |       (.) Sidebar t..|                                                     |  Alexandre                                 |
 |       ( ) Palette   *|  Project Acta                                   14  |                                            |
-|   v Terminal         |  [[m] Sample data                           3 Nov]  |  Every sample, fixture and screenshot      |
-|       (.) Embed th.. |       Sample and test data uses the name Alexand    |  names one person, Alexandre. Never a      |
-|       (=) Scrollback |   [m] Commit style                          2 Nov   |  real colleague, never a celebrity,        |
-|       (-) Links      |       Imperative subject, no trailers               |  never a placeholder like John Doe.        |
-|       > 3 closed     |   [d] Architecture                          9 Nov   |                                            |
-|   > Notes            |       Crates, data flow, where things live          |  Kind      Memory                          |
-| > Atlas              |  Epic Terminal                                   6  |  Level     Project Acta                    |
-| > Field notes        |   [m] Shell detection                      11 Nov   |  Written by Claude Code 3 Nov · edited by  |
-|                      |       Use COMSPEC on Windows, SHELL elsewhere       |  Alexandre 10 min ago                      |
-|                      |   [d] Terminal research                    12 Nov   |  [Edit] [History] [Move] [Delete]          |
-|                      |       What alacritty_terminal gives us and what     |                                            |
-|                      |  Topic Embed the terminal                        2  |                                            |
-|                      |   [d] Resize protocol                     2 h ago   |                                            |
-|                      |       How the grid reflows; read before touching    |                                            |
-|                      |   [m] ConPTY minimum                          Mon   |                                            |
-|                      |       Needs Windows 10 1809 or later                |                                            |
+|   v Terminal         |  [[m] Sample data      Sample and test ..   3 Nov]  |  Every sample, fixture and screenshot      |
+|       (.) Embed th.. |   [m] Commit style     Imperative subje..   2 Nov   |  names one person, Alexandre. Never a      |
+|       (=) Scrollback |   [d] Architecture     Crates, data flo..   9 Nov   |  real colleague, never a celebrity,        |
+|       (-) Links      |  Epic Terminal                                   6  |  never a placeholder like John Doe.        |
+|       > 3 closed     |   [m] Shell detection  Use COMSPEC on W..  11 Nov   |                                            |
+|   > Notes            |   [d] Terminal research What alacritty..  12 Nov   |  Kind      Memory                          |
+| > Atlas              |  Topic Embed the terminal                        2  |  Level     Project Acta                    |
+| > Field notes        |   [d] Resize protocol  How the grid ref.. 2 h ago   |  Written by Claude Code 3 Nov · edited by  |
+|                      |   [m] ConPTY minimum   Needs Windows 10..     Mon   |  Alexandre 10 min ago                      |
+|                      |                                                     |  [Edit] [History] [Move] [Delete]          |
+|                      |                                                     |                                            |
+|                      |                                                     |                                            |
+|                      |                                                     |                                            |
+|                      |                                                     |                                            |
+|                      |                                                     |                                            |
+|                      |                                                     |                                            |
 |                      |                                                     |                                            |
 |                      |                                                     |                                            |
 |                      |                                                     |                                            |
@@ -1647,7 +1647,7 @@ The inbox has no third kind of content, so it keeps two columns, wider; Filed ro
 +-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-The list (search and filters fixed at its top, then the level groups) and the reader, each flexible, each scrolling. The focused row is drawn in brackets; the reader shows it. Switching row clears the reader's transient state first (4.2.2, Readers).
+The list (search and filters fixed at its top, then the level groups; rows on one line, the region being over 520) and the reader, each flexible, each scrolling. The focused row is drawn in brackets; the reader shows it. Switching row clears the reader's transient state first (4.2.2, Readers).
 
 **Knowledge base at 1920** (two columns: list 940, reader 720)
 
@@ -1702,7 +1702,7 @@ The list (search and filters fixed at its top, then the level groups) and the re
 +-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
 ```
 
-The same two columns; the list grows and its rows go to one line (the region is over 520).
+The same two columns; the list grows, its rows on one line as at 1440 (the region is over 520).
 
 **Contacts at 1440** (two columns: list 401, reader 779)
 
@@ -1809,7 +1809,7 @@ B: the focused contact's properties and How to address them (flexible); C: Quest
 
 **The same pages without room.** With the terminal docked in a 1440 window (`P` 532), in either half of a split 1920 window (830), or in a window under 600 of page height, every page above is stacked: one column in the order of 4.2, scrolling as a whole, prose at the measure, as the single-column wireframes of 8.6, 8.7 and 8.10 show.
 
-### 8.50 Vault page (project Acta, unlocked, Default reading width)
+### 8.50 Vault page (project Acta, unlocked; drawn on the withdrawn single column)
 
 Pending rework on layout.md 4.2.2: 8.50 to 8.55 are drawn on the single centred column and the Reading width, both withdrawn on 2026-12-15; they are to be redrawn as fitted regions (8.37), and 4.2.2 wins where they disagree.
 

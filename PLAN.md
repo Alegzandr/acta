@@ -66,6 +66,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Meeting transcripts (ADR 0016)
 - [ ] UI follow-ups: find in page and text selection on the transcript page, the contact page's "In transcripts", the dialog's title and day as a Resume draft
 
+## Fitted page layout
+- [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
+
 ## Vault (ADR 0018)
 - [ ] Vault spec redone on the fitted full-width layout (after `product-designer/full-width-layout` merges), before any vault UI
 - [ ] Stage 1: storage, two-layer encryption, master password, lock and unlock, entry pages, generator, copy and reveal; the vault inside `.acta-backup` files (sealed, re-sealed at unlock when imported from another vault) with a fixture

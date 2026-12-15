@@ -33,6 +33,8 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Running prose wraps at the measure inside its region; tables and lists use the region's full width (the topic table shows Current state once its region is 1000 wide).
 - [ ] Keyboard: `F6` / `Shift+F6` stop at each region in reading order (columns left to right, each top to bottom); `Tab` follows the same order; focus returns to a region's last focused element; each region's scroll and focus come back with the tab and after a restart.
 - [ ] Nothing moves the reader: a remote write in any region (a timeline entry, a new question, a memory) adds content without resizing a region or moving another, and anchors the region being read; a revealed value, a countdown line, a lock or an unlock, an unfolded row resize nothing; a bar shown or hidden at the bottom of the group takes height from the bottom only.
+- [ ] The head of a fitted page is one line in every state (hover, focus, rename overlay); a remote page notice (deleted, edit conflict, newer version) arrives as a bar at the bottom, never in the head; a section created remotely shows only the head's "New: <section>" mark until it is activated.
+- [ ] Region heights come from the measure pass of 4.2.2 (caps bind only on overflow, flexible region at least 160, else stacked) and change only at a layout act; Collapse all folds every region and each folded region's height goes to its column's flexible region.
 - [ ] Little content: a record with only a title and properties is its head and one or two large regions; an empty list is one region with its empty state; notices and help lines sit inside a region, never in one of their own.
 - [ ] Stacked (under 960 of width or 600 of height: a docked terminal at 1440, a split at 1920, a short window): one scrolling column in the order of 4.2, prose at the measure, nothing cut, nothing scrolling sideways.
 
@@ -99,7 +101,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 **Attachments** (run with a note holding 20 files: images, a PDF, a text file, a 24 MB archive; a filed note; at 880 x 560)
 - [ ] No composer on the timeline: only Claude Code adds entries; every entry can be edited, retyped and deleted with undo.
-- [ ] One idea per line: no description wraps past one line at 560 in English (a settings column is at least 426 at 900 of content width: a description there may take two lines, never three); explanations of how something works live in tooltips or behind "Details".
+- [ ] One idea per line: no description wraps past one line at 560 in English (a settings region is at least 479 wide at 960 of page width and 499 at 1500, so 431 and 451 inside its padding, less the control: a description there may take two lines, never three); explanations of how something works live in tooltips or behind "Details".
 - [ ] Paste, drop and the `paperclip` button each add files in quick capture, the inbox capture, a note, a timeline entry being edited and a description; text on the clipboard always pastes as text; `Mod+Shift+A` exists only in those editors.
 - [ ] Every file action works from the keyboard (strip stop, `Left` / `Right`, `Enter`, `Mod+S`, `Delete`, `Shift+F10`); adding and removing are one `Mod+Z` step each, with a toast only for remove.
 - [ ] Nothing decrypted touches the disk except Save as, chosen by the person, and, only once ADR 0012, 8, is accepted, the Open copy under `<data dir>/open`, deleted at quit and at the next start.

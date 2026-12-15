@@ -2080,13 +2080,14 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 
 ### 10.4.25 Keys of the page grid
 
-From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new key into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
+From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new keys into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
 
 | Key | English | French |
 |---|---|---|
 | `doc.contents` | Contents | Sommaire |
+| `page.new_section` | New: {section} | Nouveau : {section} |
 
-`doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2).
+`doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2). `page.new_section` is the mark in the head's reserved slot that announces a section a remote write created (layout.md 4.2.2, Agent writes); `{section}` is the section's own header label (`transcript.section`, `section.*`), so French reads « Nouveau : Transcriptions »; it goes after `doc.contents` in 10.4.
 
 **Removed** with the Reading width setting: `settings.reading_width`, `settings.reading_width.narrow`, `settings.reading_width.default`, `settings.reading_width.wide` and `cmd.reading_width` (rows of 10.4), and `settings.reading_width.hint` (10.4.10, never built; its row is gone from there).
 
