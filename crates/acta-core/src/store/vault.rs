@@ -932,12 +932,6 @@ pub(super) fn export_vault(
     }))
 }
 
-/// Merges a file's vault, inside the import's transaction (ADR 0018, 9).
-/// Entries merge on uuid as every record does; a written entry takes the
-/// file's custom fields and sealed fields as they are. A key that a
-/// written sealed field needs and this database does not hold is added as
-/// foreign; this vault's own key records are never replaced, so an older
-/// master password never unlocks the live vault again.
 /// Refuses an id from a file that is not a uuid's 36 characters of hex
 /// digits and hyphens: entry and field uuids go into the AAD of the sealed
 /// values and into field names (`field:<uuid>`).
@@ -956,6 +950,12 @@ fn uuid_arg<'a>(what: &str, uuid: &'a str) -> Result<&'a str> {
     }
 }
 
+/// Merges a file's vault, inside the import's transaction (ADR 0018, 9).
+/// Entries merge on uuid as every record does; a written entry takes the
+/// file's custom fields and sealed fields as they are. A key that a
+/// written sealed field needs and this database does not hold is added as
+/// foreign; this vault's own key records are never replaced, so an older
+/// master password never unlocks the live vault again.
 pub(super) fn merge_vault(
     tx: &Connection,
     x: &XVault,
