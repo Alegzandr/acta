@@ -1,6 +1,6 @@
 # The `.acta-backup` format
 
-ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `crates/acta-core/src/store/backup.rs` (the container) and `crates/acta-core/src/store/exchange.rs` (the payload). This build writes payload version 5.
+ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `crates/acta-core/src/store/backup.rs` (the container) and `crates/acta-core/src/store/exchange.rs` (the payload). This build writes payload version 7.
 
 ## Container
 
@@ -19,7 +19,7 @@ One UTF-8 JSON object, pretty-printed, ending with a newline.
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | `"acta"` | Identifies the file. |
-| `version` | integer | `5`. An Acta refuses a payload whose version is above the one it writes. Versions 1 to 4 were plaintext `.acta.json` files (Acta 0.3 to 0.6); no Acta imports them. |
+| `version` | integer | `7` (`5` and `6` still import). An Acta refuses a payload whose version is above the one it writes. Versions 1 to 4 were plaintext `.acta.json` files (Acta 0.3 to 0.6); no Acta imports them. |
 | `exported_at` | integer | Unix milliseconds, UTC. |
 | `project` | string or null | UUID of the exported project, or null for a whole-database export. |
 | `projects`, `epics`, `topics`, `entries`, `notes`, `knowledge`, `folders` | arrays | The records, each array sorted by `uuid`. |
@@ -61,8 +61,16 @@ Also:
 
 Claude Code session ids and the quality log are local and never exported. A contact reference is always a UUID.
 
+Version 7 adds **vault** (ADR 0018, 9), present when the database has a vault:
+- `uuid` (the vault's, which also names its key), `created_at`.
+- `keys`: the key records, sorted by `uuid`: `uuid`, `key_id` (the uuid of the vault whose key it wraps), `kind` (`password`: this vault's master password; `foreign`: another vault's, imported from a backup and not re-sealed yet), `wrap` (standard base64 of an age v1 file with one scrypt recipient, N = 2^19, whose payload is the 32-byte vault key: `age -d` with that master password gives it back), `created_at`, `imported_at` (foreign only). Windows Hello's wrap is never exported.
+- `entries`: every vault entry, trashed ones included, sorted by `uuid`, with the common fields and `project`, `epic` (both null for all projects), `title`, `kind` (`login`, `api_token`, `secret_note`), `username`, `sites` (origins such as `https://github.com`, `https://*.example.com`), `access` (`on`, `sign_in`, `http`, `run`, `http_hosts` (absent: the sites), `ask` (`each_time`, `session`)), `last_used_at`, `last_used_by`, `created_by`; `fields` (custom fields: `uuid`, `name`, `secret`, `value` (public fields only), `position`); `secrets` (sealed fields: `field` (`password`, `totp`, `note`, or `field:<uuid>` of a secret custom field), `key_id`, `sealed`); `activity` (`uuid`, `at`, `actor`, `action`, `outcome`, `session`, `page` (a record uuid), `instance`, `target`; never a value).
+- A sealed field is standard base64 of `version (1) || nonce (24) || ciphertext || tag (16)`: XChaCha20-Poly1305 under the vault key, with associated data `entry uuid || field || version`. A one-time code's plaintext is an `otpauth://totp/` link. Writing a backup never decrypts one: a password in a backup is behind the backup passphrase, then the master password.
+
 ## Import
 
 A merge keyed on UUID, in one transaction, after an automatic `import` snapshot. Unknown records are created. A known record is updated only when the file's `updated_at` is newer; otherwise it is skipped. Nothing is deleted: a newer version may bring a trashed record back, never trash a live one. A revision whose UUID is known is skipped; one whose number is already taken in that entry's local history is kept under the next free number. After the merge an entry's `rev` points at the newest revision holding its current title, summary and body; if none does, that version is saved as a new revision first. An imported timeline entry whose `seq` is already taken in its topic gets the next free number (its UUID is unchanged). A folder whose path could name another computer (`\\server\share`, `//server`, a device path) is left out and reported. A backup whose payload is larger than 512 MiB is refused: by its file size before the passphrase is asked, and while it is decrypted in any case. A wrong passphrase, a damaged or a truncated file is refused before anything is imported. Importing the same file twice changes nothing. A dry run reports what would be created, updated and skipped, per kind, and keeps nothing.
+
+The vault merges as its entries do, by `uuid`, a written entry taking the file's custom and sealed fields as they are. Into a database with no vault, the file's vault is adopted with its master password record. Into the same vault (same `uuid`), its key records are not added, so a master password changed since never unlocks it again. Into another vault, the file's key is added as `foreign` and its entries wait, sealed, until the app re-seals them with that backup's master password. An import by Claude Code leaves the vault section out.
 
 A backup is the one place user data leaves the encrypted store, encrypted with a passphrase the user chooses, written only on an explicit user action, to a path the user chooses.

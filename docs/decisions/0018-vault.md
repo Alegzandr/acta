@@ -116,4 +116,7 @@ macOS and Linux get stages 1 to 3 with the master password; `fill_credential` fo
 - Revisit: passkeys, git push run by the app, SSH agent, sharing an entry for one session only, macOS Touch ID if signing ever becomes free.
 
 ## Evidence
-None yet. Stage 1 must prove: unwrap time of the scrypt wrap on the lead's machine; Hello signature determinism across reboots (stage 4, a hand check); a backup fixture with a vault that a later build opens.
+Stage 1 must prove: unwrap time of the scrypt wrap on the lead's machine; Hello signature determinism across reboots (stage 4, a hand check); a backup fixture with a vault that a later build opens.
+
+- **Work factor (2026-12-15, stage 1a).** Unwrap of the `age` scrypt wrap of `VK` (r = 8, p = 1), median of 5 on the lead's machine (AMD Ryzen 7 9850X3D, 32 GB, Windows 11; scrypt and salsa20 at opt-level 3 as in every build; cargo at below-normal priority with the machine in use): 2^18 0.48 s, **2^19 0.95 s**, 2^20 1.91 s. Chosen: N = 2^19 (512 MiB of memory while it runs), the one closest to the 1 s target above the 2^18 floor. An unwrap refuses a record asking more than 2^20 before scrypt runs. Measured by `vault::crypto::tests::unwrap_timing` (ignored; run by hand).
+- **Backup fixture (2026-12-15, stage 1a).** `crates/acta-core/tests/data/alexandre-vault-v7.acta-backup` (payload version 7, production work factors), opened by `crates/acta-core/tests/vault_fixture.rs`: adopted into an Acta with no vault and unlocked, imported into an Acta with another vault and re-sealed, including an entry that was itself waiting for a third vault's master password.
