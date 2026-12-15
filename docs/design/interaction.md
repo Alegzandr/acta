@@ -87,7 +87,7 @@ Palette commands for dictation (exact labels, 2026-11-22; components-voice.md 5)
 
 ### 6.2 Focus
 
-- **`F6` / `Shift+F6`** move focus to the next / previous visible area, in reading order: left sidebar, each shown page group (left to right, or top to bottom), bottom panel, right sidebar, then around. In an area with two groups each group is a stop. Focus lands on the element that last had it there, else the first focusable element of the active view or tab. Hidden areas and folded groups are skipped; the titlebar and status bar are not stops (they are reached by pointer and by the palette).
+- **`F6` / `Shift+F6`** move focus to the next / previous visible area, in reading order: left sidebar, each shown page group (left to right, or top to bottom), bottom panel, right sidebar, then around. In an area with two groups each group is a stop; inside a group, each region of a fitted page is a stop, in the page's reading order, before the next area (layout.md 4.2.2). Focus lands on the element that last had it there, else the first focusable element of the active view or tab. Hidden areas and folded groups are skipped; the titlebar and status bar are not stops (they are reached by pointer and by the palette).
 - **During a view drag** keyboard focus does not move; `Esc` cancels the drag (4.8.7) before it means anything else.
 - Exactly one pane is active. The active pane's selection uses `fill.selected`; in inactive panes the same fill stays and the keyboard ring is hidden. Nothing else marks the active pane.
 - Focus is always visible when moved by keyboard (2px `focus.ring`). Pointer clicks do not draw rings on buttons and rows but always do on text fields.
