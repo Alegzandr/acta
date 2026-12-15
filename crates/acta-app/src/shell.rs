@@ -1818,7 +1818,7 @@ impl Shell {
                         let _ = shell.update_in(cx, |shell, _, cx| {
                             if let Some(bench) = shell.bench() {
                                 let (ws, project) = (bench.ws.clone(), bench.active_project);
-                                ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+                                ws.update(cx, |ws, cx| ws.undo_active(project, cx).detach());
                             }
                         });
                         // Then `Esc`, as the person would: the editor
@@ -3575,6 +3575,11 @@ impl Shell {
             return;
         };
         let ws = bench.ws.clone();
+        // The page that asked for a topic (its table's `+`) hears of it.
+        let page = match (&bench.page, kind) {
+            (PageView::Record(page), CreateKind::Topic) => Some(page.downgrade()),
+            _ => None,
+        };
         // Undoable: undo sends the new record to the trash.
         let task = ws.update(cx, |ws, cx| {
             ws.write_undoable(cx, Some(project), None, move |store| {
@@ -3612,6 +3617,9 @@ impl Shell {
         });
         cx.spawn_in(window, async move |shell, cx| {
             if let Ok(route) = task.await {
+                if let Some(page) = page {
+                    let _ = page.update(cx, |page, cx| page.topic_created(cx));
+                }
                 let _ = shell.update_in(cx, |shell, window, cx| {
                     shell.navigate(route, true, window, cx)
                 });
@@ -3970,7 +3978,6 @@ impl Shell {
                     page.update(cx, |page, cx| page.command(command, window, cx));
                 }
             }
-            Command::ReadingWidth(width) => settings::set_reading_width(width, cx),
             Command::Language(locale) => settings::set_language(locale, cx),
             Command::Claude(setting, on) => {
                 use crate::commands::ClaudeSetting;
@@ -5263,7 +5270,8 @@ impl Shell {
             return self.undo_layout(window, cx);
         }
         bench.toast = None;
-        bench.ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+        let task = bench.ws.update(cx, |ws, cx| ws.undo_active(project, cx));
+        self.took_back(task, cx);
         cx.notify();
     }
 
@@ -5378,8 +5386,30 @@ impl Shell {
             return self.redo_layout(window, cx);
         }
         bench.toast = None;
-        bench.ws.update(cx, |ws, cx| ws.redo_active(project, cx));
+        let task = bench.ws.update(cx, |ws, cx| ws.redo_active(project, cx));
+        self.took_back(task, cx);
         cx.notify();
+    }
+
+    /// A step `Mod+Z` or `Mod+Shift+Z` took back in the focused group goes
+    /// to the page shown there: undoing a region's own rows is a layout
+    /// act of that page (layout.md 4.2.2), not of a page in another group.
+    fn took_back(&mut self, task: Task<Option<crate::workspace::Undo>>, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else {
+            task.detach();
+            return;
+        };
+        let PageView::Record(page) = &bench.page else {
+            task.detach();
+            return;
+        };
+        let page = page.downgrade();
+        cx.spawn(async move |_, cx| {
+            if let Some(step) = task.await {
+                let _ = page.update(cx, |page, cx| page.step_taken_back(&step, cx));
+            }
+        })
+        .detach();
     }
 
     // ---- tree ----
@@ -6425,7 +6455,7 @@ impl Shell {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::column_max()))
+                    .max_w(px(ui::STATEMENT_COLUMN))
                     .pt(px(96.))
                     .flex()
                     .flex_col()
@@ -6630,7 +6660,7 @@ impl Shell {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::column_max()))
+                    .max_w(px(ui::STATEMENT_COLUMN))
                     .pt(px(96.))
                     .flex()
                     .flex_col()

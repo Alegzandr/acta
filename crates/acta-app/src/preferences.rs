@@ -28,7 +28,6 @@ use crate::i18n::Locale;
 use crate::layout::{Old, Saved, migrate};
 use crate::theme::ThemeSetting;
 use crate::type_scale::TextSize;
-use crate::ui::ReadingWidth;
 
 pub const FILE_NAME: &str = "preferences.json";
 /// The schema version this build reads and writes.
@@ -63,10 +62,9 @@ pub struct Preferences {
     pub resuming: bool,
     /// Terminal text size, 11 to 18; `None` is the default 13.
     pub terminal_text_size: Option<u8>,
-    /// The size of reading text (typography.md 3.2) and the width of the
-    /// content column (3.3).
+    /// The size of reading text (typography.md 3.2); the measure follows
+    /// it (3.3).
     pub text_size: TextSize,
-    pub reading_width: ReadingWidth,
     /// The chosen zoom (layout.md 4.9), a step in percent; `None` is 100.
     pub zoom: Option<u16>,
     /// The user has opened claude.ai in the panel: showing it starts the
@@ -167,8 +165,6 @@ struct Stored {
     terminal_text_size: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text_size: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    reading_width: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Read on its own: a value that is not a number reads as 100 and
     /// leaves the rest of the file alone (layout.md 4.9).
@@ -309,23 +305,6 @@ fn text_size_name(size: TextSize) -> Option<String> {
     }
 }
 
-/// A stored Reading width; anything unknown is the default.
-fn reading_width_of(stored: Option<&str>) -> ReadingWidth {
-    match stored {
-        Some("narrow") => ReadingWidth::Narrow,
-        Some("wide") => ReadingWidth::Wide,
-        _ => ReadingWidth::Default,
-    }
-}
-
-fn reading_width_name(width: ReadingWidth) -> Option<String> {
-    match width {
-        ReadingWidth::Narrow => Some("narrow".into()),
-        ReadingWidth::Default => None,
-        ReadingWidth::Wide => Some("wide".into()),
-    }
-}
-
 /// Why the file was not used. Carries no text from the file or the system.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LoadError {
@@ -400,7 +379,6 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
             .terminal_text_size
             .filter(|size| (11..=18).contains(size)),
         text_size: text_size_of(stored.text_size.as_deref()),
-        reading_width: reading_width_of(stored.reading_width.as_deref()),
         zoom: stored
             .zoom
             .and_then(|v| v.as_f64())
@@ -495,7 +473,6 @@ pub fn serialize(prefs: &Preferences) -> String {
         sidebar_hidden: false,
         terminal_text_size: prefs.terminal_text_size,
         text_size: text_size_name(prefs.text_size),
-        reading_width: reading_width_name(prefs.reading_width),
         zoom: prefs
             .zoom
             .filter(|z| *z != crate::zoom::DEFAULT)
@@ -776,7 +753,6 @@ mod tests {
             resuming: true,
             terminal_text_size: Some(15),
             text_size: TextSize::Large,
-            reading_width: ReadingWidth::Narrow,
             chat_started: true,
             chat_help_dismissed: true,
             chat_clear_pending: true,
@@ -899,30 +875,30 @@ mod tests {
     }
 
     #[test]
-    fn reading_settings_round_trip_and_unknown_values_are_the_default() {
+    fn text_size_round_trips_and_unknown_values_are_the_default() {
         let text = serialize(&Preferences {
             text_size: TextSize::Small,
-            reading_width: ReadingWidth::Wide,
             ..Preferences::default()
         });
         assert!(text.contains("\"text_size\": \"small\""));
-        assert!(text.contains("\"reading_width\": \"wide\""));
-        let prefs = parse(&text).unwrap();
-        assert_eq!(
-            (prefs.text_size, prefs.reading_width),
-            (TextSize::Small, ReadingWidth::Wide)
-        );
-        let odd = parse(r#"{"version":1,"text_size":"huge","reading_width":7}"#);
-        assert_eq!(
-            odd,
-            Err(LoadError::Malformed),
-            "a non-string is malformed like any wrong type"
-        );
-        let odd = parse(r#"{"version":1,"text_size":"huge","reading_width":"vast"}"#).unwrap();
-        assert_eq!(
-            (odd.text_size, odd.reading_width),
-            (TextSize::Default, ReadingWidth::Default)
-        );
+        assert_eq!(parse(&text).unwrap().text_size, TextSize::Small);
+        let odd = parse(r#"{"version":1,"text_size":"huge"}"#).unwrap();
+        assert_eq!(odd.text_size, TextSize::Default);
+    }
+
+    #[test]
+    fn a_reading_width_from_an_older_version_is_ignored_and_dropped() {
+        // Reading width was removed on 2026-12-15 (layout.md 4.7): any
+        // value an older file holds, of any type, is read and ignored, and
+        // the next write leaves it out.
+        for old in [r#""wide""#, r#""narrow""#, "7", "null", r#"{"a":1}"#] {
+            let file = format!(r#"{{"version":1,"text_size":"large","reading_width":{old}}}"#);
+            let prefs = parse(&file).unwrap_or_else(|e| panic!("{old}: {e:?}"));
+            assert_eq!(prefs.text_size, TextSize::Large, "{old}");
+            let written = serialize(&prefs);
+            assert!(!written.contains("reading_width"), "{old}");
+            assert_eq!(parse(&written).unwrap(), prefs);
+        }
     }
 
     #[test]

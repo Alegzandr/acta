@@ -1776,13 +1776,22 @@ impl Workspace {
     /// folders to the trash: their Claude Code settings are taken out (and
     /// put back by the undo or a restore).
     pub fn delete(&mut self, record: Record, project: Option<ProjectId>, cx: &mut Context<Self>) {
+        self.delete_task(record, project, cx).detach();
+    }
+
+    /// [`Workspace::delete`], answering once it is written.
+    pub fn delete_task(
+        &mut self,
+        record: Record,
+        project: Option<ProjectId>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), WriteError>> {
         let locale = crate::settings::locale(cx);
         let message = deleted_key(record).map(|key| text(locale, key));
         self.write_folders(cx, project, message, move |store| {
             store.delete(record, Author::Human)?;
             Ok((Undo::Restore(record), ()))
         })
-        .detach();
     }
 
     /// Restore a record from the trash, undoably (its folders' settings
@@ -2037,27 +2046,25 @@ impl Workspace {
         cx.notify();
     }
 
-    /// `Mod+Z`: take back the newest action of `project`. The step leaves
-    /// the stack once written, or when something else changed it since
-    /// (then a toast says it was not undone); a failed write keeps it.
-    /// A step taken back goes on the redo stack as its inverse.
-    pub fn undo(&mut self, project: Option<ProjectId>, cx: &mut Context<Self>) {
-        self.take_back(project, false, cx);
-    }
-
-    /// `Mod+Shift+Z`: put back the newest undone step of `project`, with
-    /// the same check, so a redo never lands over a newer write.
-    pub fn redo(&mut self, project: Option<ProjectId>, cx: &mut Context<Self>) {
-        self.take_back(project, true, cx);
-    }
-
-    fn take_back(&mut self, project: Option<ProjectId>, redo: bool, cx: &mut Context<Self>) {
+    /// `Mod+Z` (`redo`: `Mod+Shift+Z`): take back the newest action of
+    /// `project`. The step leaves the stack once written, or when
+    /// something else changed it since (then a toast says it was not
+    /// undone); a failed write keeps it. A step taken back goes on the
+    /// other stack as its inverse, so a redo never lands over a newer
+    /// write. The task answers the step once it was applied, `None` when
+    /// nothing was.
+    fn take_back(
+        &mut self,
+        project: Option<ProjectId>,
+        redo: bool,
+        cx: &mut Context<Self>,
+    ) -> Task<Option<Undo>> {
         if self.undoing {
-            return;
+            return Task::ready(None);
         }
         let from = if redo { &self.redo } else { &self.undo };
         let Some(step) = from.get(&project).and_then(|s| s.last()).cloned() else {
-            return;
+            return Task::ready(None);
         };
         self.undoing = true;
         let started = self.actions.get(&project).copied().unwrap_or(0);
@@ -2071,11 +2078,11 @@ impl Workspace {
         });
         cx.spawn(async move |ws, cx| {
             let result = task.await;
-            let _ = ws.update(cx, |ws, cx| {
+            ws.update(cx, |ws, cx| {
                 ws.undoing = false;
                 // A failed write keeps the step for another try.
                 let Ok((inverse, touched)) = result else {
-                    return;
+                    return None;
                 };
                 ws.sync_folder_paths(touched, cx);
                 // A drag that lifted contacts went back; they stay.
@@ -2098,15 +2105,23 @@ impl Workspace {
                 let now = ws.actions.get(&project).copied().unwrap_or(0);
                 match inverse {
                     Some(inverse) if keeps_inverse(redo, started, now) => {
-                        to.entry(project).or_default().push(inverse)
+                        to.entry(project).or_default().push(inverse);
+                        Some(step)
                     }
-                    Some(_) => {}
-                    None if redo => ws.toast_error(Key::RedoChanged, cx),
-                    None => ws.toast_error(Key::UndoChanged, cx),
+                    Some(_) => Some(step),
+                    None if redo => {
+                        ws.toast_error(Key::RedoChanged, cx);
+                        None
+                    }
+                    None => {
+                        ws.toast_error(Key::UndoChanged, cx);
+                        None
+                    }
                 }
-            });
+            })
+            .ok()
+            .flatten()
         })
-        .detach();
     }
 
     /// The stack `Mod+Z` (or `Mod+Shift+Z`) takes on a page of `active`:
@@ -2121,15 +2136,24 @@ impl Workspace {
     }
 
     /// `Mod+Z` on a page of `active`.
-    pub fn undo_active(&mut self, active: Option<ProjectId>, cx: &mut Context<Self>) {
+    /// The task answers the step taken back (see [`Workspace::take_back`]).
+    pub fn undo_active(
+        &mut self,
+        active: Option<ProjectId>,
+        cx: &mut Context<Self>,
+    ) -> Task<Option<Undo>> {
         let key = Self::stack_key(&self.undo, active);
-        self.undo(key, cx);
+        self.take_back(key, false, cx)
     }
 
     /// `Mod+Shift+Z` on a page of `active`.
-    pub fn redo_active(&mut self, active: Option<ProjectId>, cx: &mut Context<Self>) {
+    pub fn redo_active(
+        &mut self,
+        active: Option<ProjectId>,
+        cx: &mut Context<Self>,
+    ) -> Task<Option<Undo>> {
         let key = Self::stack_key(&self.redo, active);
-        self.redo(key, cx);
+        self.take_back(key, true, cx)
     }
 
     /// The order of the step `Mod+Z` would take on a page of `active`.

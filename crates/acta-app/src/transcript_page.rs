@@ -642,7 +642,7 @@ impl TranscriptPage {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::column_max() + TIME_W + SPEAKER_W))
+                    .max_w(px(ui::prose_measure() + TIME_W + SPEAKER_W))
                     .child(inner),
             )
             .into_any_element()
