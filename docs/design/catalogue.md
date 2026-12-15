@@ -1774,9 +1774,9 @@ New with ADR 0016 (components-transcripts.md 5). Moved into 10.4 and `catalogue.
 
 ### 10.4.24 Keys of the vault (ADR 0018)
 
-New with the vault (2026-12-15; components-vault.md 5, wireframes 8.50 to 8.55). Pending implementation: each key moves into 10.4 and `catalogue.rs` with the stage that draws it (ADR 0018, 12): the `vault.*` family after the `contact.*` and `contacts.*` families, `settings.vault*` after the Claude Code settings, `export.vault_included` and `import.*vault*` beside the backup keys, `count.vault_entries` after `count.contacts`, `trash.kind_vault` after `trash.kind_transcript`, and the `cmd.vault_*` commands after `cmd.contact*`. Numbered 10.4.24 after 10.4.23; 10.4.18 and 10.4.19 stay free for the branches that reserved them.
+New with the vault (2026-12-15; components-vault.md 5, wireframes 8.50 to 8.55), reworked the same day for the fitted page grid and for ADR 0018's amendment (Windows Hello and a recovery key on Windows, the master password on macOS and Linux, backups that open with their passphrase). Pending implementation: each key moves into 10.4 and `catalogue.rs` with the stage that draws it (ADR 0018, 12): the `vault.*` family after the `contact.*` and `contacts.*` families, `settings.vault*` after the Claude Code settings, `export.vault_included` and `import.*vault*` beside the backup keys, `count.vault_entries` after `count.contacts`, `trash.kind_vault` after `trash.kind_transcript`, and the `cmd.vault_*` commands after `cmd.contact*`. Numbered 10.4.24 after 10.4.23; 10.4.18 and 10.4.19 stay free for the branches that reserved them.
 
-In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine; a username is always « nom d'utilisateur », a login (the kind) « compte », the kind itself « catégorie » (components-vault.md 5, Naming); strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
+In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine (« Entrée supprimée », « entrées importées »), *mot de passe principal* masculine, *clé de récupération* feminine (« Je l'ai conservée », « Créée le »), the backup's passphrase always « phrase secrète »; Windows Hello is never translated, and « code PIN » is what Windows says in French; a username is always « nom d'utilisateur », a login (the kind) « compte », the kind itself « catégorie » (components-vault.md 5, Naming); strength words agree with *mot de passe* (« Faible », « Moyen », « Solide »). An entry's title, a host and a command are user or agent text, shown as written; sentences put them after a verb or a preposition that does not contract (« avec », « à » before a host). `{session}` is "Claude Code", or the instance name `tool.claude_n` ("Claude 2") when the page has several sessions; `{record}` is the session's page by its id ("T-42"), or `level.project` for a project page; `{title}` and `{id}` name the entry ("GitHub", "V-12"); `{site}` and `{host}` are hosts as the entry stores them; `{level}` is a `level.*` string or `contact.level.all`; `{time}` is the short time of 10.2; `{m_ss}` is minutes and seconds ("1:42"), `tnum`. Agent-facing text (`vault_list` lines, refusals such as `not allowed: ask the user to give Claude Code access to V-12 in Acta`) is protocol, English only, and not in this catalogue (10).
 
 | Key | English | French |
 |---|---|---|
@@ -1786,7 +1786,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.count` | {n} entry · {n} entries | {n} entrée · {n} entrées |
 | `vault.scope_locked` | Locked | Verrouillé |
 | `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les entrées que vous partagez avec lui. Il n'en lit jamais les valeurs. |
-| `vault.help_stage1` | Passwords and tokens, sealed with your master password. | Mots de passe et jetons, scellés par votre mot de passe principal. |
+| `vault.help_stage1` | Passwords and tokens, sealed until you unlock the vault. | Mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
 | `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que le coffre est déverrouillé, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez le coffre quand vous vous absentez. |
 | `vault.help_details_stage1` | While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Tant que le coffre est déverrouillé, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez le coffre quand vous vous absentez. |
 | `vault.search` | Search the vault | Rechercher dans le coffre |
@@ -1794,6 +1794,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.unlock_ellipsis` | Unlock... | Déverrouiller... |
 | `vault.new` | New entry | Nouvelle entrée |
 | `vault.new_here` | New entry here | Nouvelle entrée ici |
+| `vault.open` | Open | Ouvrir |
 | `vault.col.title` | Title | Titre |
 | `vault.col.username` | Username | Nom d'utilisateur |
 | `vault.col.sites` | Sites | Sites |
@@ -1813,8 +1814,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.delete` | Delete entry | Supprimer l'entrée |
 | `vault.deleted` | Vault entry deleted. | Entrée du coffre supprimée. |
 | `vault.none.title` | No vault yet | Pas encore de coffre |
-| `vault.none.body` | Keep passwords and tokens here, sealed with a master password only you know. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe et jetons, scellés par un mot de passe principal que vous seul connaissez. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.none.body_stage1` | Keep passwords and tokens here, sealed with a master password only you know. | Gardez ici vos mots de passe et jetons, scellés par un mot de passe principal que vous seul connaissez. |
+| `vault.none.body` | Keep passwords and tokens here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. Claude Code peut utiliser ceux que vous partagez sans les lire. |
+| `vault.none.body_stage1` | Keep passwords and tokens here, sealed until you unlock the vault. | Gardez ici vos mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
 | `vault.create_ellipsis` | Create the vault... | Créer le coffre... |
 | `vault.empty.title` | The vault is empty | Le coffre est vide |
 | `vault.empty.body` | Add a login, an API token or a secret note. | Ajoutez un compte, un jeton d'API ou une note secrète. |
@@ -1839,8 +1840,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.meta` | {id} · Added {date} | {id} · Ajoutée le {date} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajoutée le {date} · Utilisée {when} |
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajoutée le {date} · Utilisée {when} par Claude Code |
-| `vault.locked_notice` | The vault is locked. Titles, usernames and sites stay readable. | Le coffre est verrouillé. Les titres, noms d'utilisateur et sites restent lisibles. |
-| `vault.foreign_notice` | This entry came from another vault's backup. Its secrets open with that backup's master password. | Cette entrée vient de la sauvegarde d'un autre coffre. Ses secrets s'ouvrent avec le mot de passe principal de cette sauvegarde. |
+| `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cette entrée vient de la sauvegarde d'un autre coffre. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cette entrée n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
 | `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
 | `vault.section.secrets` | Secrets | Secrets |
@@ -1867,6 +1867,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.make_readable` | Make readable... | Rendre lisible... |
 | `vault.make_secret` | Make secret | Rendre secret |
 | `vault.delete_field` | Delete field | Supprimer le champ |
+| `vault.add_secret_field` | Add a secret field | Ajouter un champ secret |
 | `vault.show_typing` | Show while typing | Afficher pendant la saisie |
 | `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
 | `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
@@ -1883,7 +1884,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.gen.another` | Another | Autre |
 | `vault.gen.use` | Use | Utiliser |
 | `vault.field_name` | Name | Nom |
-| `vault.field_name_placeholder` | Recovery codes | Codes de récupération |
+| `vault.field_name_placeholder` | Security answer | Réponse de sécurité |
 | `vault.field_value` | Value | Valeur |
 | `vault.field_secret` | Secret | Secret |
 | `vault.field_add` | Add field | Ajouter le champ |
@@ -1937,6 +1938,21 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.out.cancelled` | Cancelled: the session ended | Annulé : la session s'est terminée |
 | `vault.out.wrong_site` | Refused: the page is not one of its sites | Refusé : la page n'est pas l'un de ses sites |
 | `vault.create.title` | Create the vault | Créer le coffre |
+| `vault.create.pin_title` | Set up a Windows Hello PIN first | Configurez d'abord un code PIN Windows Hello |
+| `vault.create.pin_body` | The vault unlocks with Windows Hello: a PIN, your face or your fingerprint. Add a PIN in Windows' sign-in options, then come back: this dialog goes on by itself. | Le coffre se déverrouille avec Windows Hello : un code PIN, votre visage ou votre empreinte. Ajoutez un code PIN dans les options de connexion de Windows, puis revenez : cette fenêtre reprend d'elle-même. |
+| `vault.create.open_signin` | Open sign-in options | Ouvrir les options de connexion |
+| `vault.create.hello_body` | Windows Hello unlocks the vault: your PIN, face or fingerprint, as when you sign in to Windows. Acta also gives you a recovery key, for when Windows Hello is reset or you move to another computer. | Windows Hello déverrouille le coffre : votre code PIN, votre visage ou votre empreinte, comme à l'ouverture de session Windows. Acta vous donne aussi une clé de récupération, pour le cas où Windows Hello serait réinitialisé ou si vous changez d'ordinateur. |
+| `vault.create.hello_failed` | Windows Hello did not confirm, so the vault was not created. Try again. | Windows Hello n'a pas confirmé : le coffre n'a pas été créé. Réessayez. |
+| `vault.recovery.title` | Your recovery key | Votre clé de récupération |
+| `vault.recovery.title_new` | Your new recovery key | Votre nouvelle clé de récupération |
+| `vault.recovery.body` | If Windows Hello is reset or you move to another computer, these 24 words open the vault. Acta shows them only now and does not keep them. Without them and without Windows Hello, the values in the vault are lost for good; titles, usernames and sites stay readable. | Si Windows Hello est réinitialisé ou si vous changez d'ordinateur, ces 24 mots ouvrent le coffre. Acta ne les montre qu'ici et ne les garde pas. Sans eux et sans Windows Hello, les valeurs du coffre sont perdues pour de bon ; les titres, noms d'utilisateur et sites restent lisibles. |
+| `vault.recovery.hint` | Keep it off this computer: anything running as you, Claude Code included, can read files here. | Gardez-la hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s'y trouvent. |
+| `vault.recovery.print` | Print... | Imprimer... |
+| `vault.recovery.save` | Save as file... | Enregistrer dans un fichier... |
+| `vault.recovery.file_name` | Acta vault recovery key | Clé de récupération du coffre Acta |
+| `vault.recovery.saved` | Saved as {file} | Enregistrée sous {file} |
+| `vault.recovery.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
+| `vault.recovery.kept` | I have kept it | Je l'ai conservée |
 | `vault.create.body` | Choose a master password. It seals every password and token you keep here. | Choisissez un mot de passe principal. Il scelle chaque mot de passe et chaque jeton gardés ici. |
 | `vault.master` | Master password | Mot de passe principal |
 | `vault.master_repeat` | Repeat the master password | Répétez le mot de passe principal |
@@ -1958,9 +1974,31 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
-| `vault.unlock.hello` | Use Windows Hello | Utiliser Windows Hello |
-| `vault.unlock.hello_failed` | Windows Hello did not unlock the vault. Use your master password. | Windows Hello n'a pas déverrouillé le coffre. Utilisez votre mot de passe principal. |
-| `vault.unlock.hello_reset` | Windows Hello was reset on this computer. Unlock with your master password to set it up again. | Windows Hello a été réinitialisé sur cet ordinateur. Déverrouillez avec votre mot de passe principal pour le configurer à nouveau. |
+| `vault.unlock.hello_failed` | Windows Hello did not unlock the vault. | Windows Hello n'a pas déverrouillé le coffre. |
+| `vault.unlock.try_again` | Try again | Réessayer |
+| `vault.unlock.use_recovery` | Use the recovery key... | Utiliser la clé de récupération... |
+| `vault.unlock_recovery_ellipsis` | Unlock with recovery key... | Déverrouiller avec la clé de récupération... |
+| `vault.recovery.unlock_title` | Unlock with your recovery key | Déverrouiller avec votre clé de récupération |
+| `vault.recovery.body_reset` | Windows Hello was reset on this computer, so it no longer opens the vault. Type your recovery key to unlock it; then set up Windows Hello again. | Windows Hello a été réinitialisé sur cet ordinateur et n'ouvre plus le coffre. Saisissez votre clé de récupération pour le déverrouiller, puis configurez à nouveau Windows Hello. |
+| `vault.recovery.body_not_set` | Windows Hello does not unlock the vault on this computer yet. Type your recovery key to unlock it. | Windows Hello ne déverrouille pas encore le coffre sur cet ordinateur. Saisissez votre clé de récupération pour le déverrouiller. |
+| `vault.recovery.body_plain` | Type the 24 words of your recovery key. | Saisissez les 24 mots de votre clé de récupération. |
+| `vault.recovery.placeholder` | The 24 words, in order | Les 24 mots, dans l'ordre |
+| `vault.recovery.count` | {n} of 24 words | {n} mots sur 24 |
+| `vault.recovery.unknown_word` | “{word}” is not a word of a recovery key. | « {word} » n'est pas un mot de clé de récupération. |
+| `vault.recovery.invalid` | These words are not a recovery key. Check each one against your copy. | Ces mots ne forment pas une clé de récupération. Vérifiez-les un par un avec votre copie. |
+| `vault.recovery.wrong` | This is not the recovery key of this vault. | Ce n'est pas la clé de récupération de ce coffre. |
+| `vault.recovery.open_file` | Open the saved file... | Ouvrir le fichier enregistré... |
+| `vault.recovery.file_invalid` | This file holds no recovery key. | Ce fichier ne contient pas de clé de récupération. |
+| `vault.hello_setup.title` | Set up Windows Hello again | Configurer à nouveau Windows Hello |
+| `vault.hello_setup.title_new` | Set up Windows Hello for the vault | Configurer Windows Hello pour le coffre |
+| `vault.hello_setup.body` | So that your PIN, face or fingerprint unlocks the vault on this computer. | Pour que votre code PIN, votre visage ou votre empreinte déverrouille le coffre sur cet ordinateur. |
+| `vault.hello_setup.confirm` | Set up Windows Hello | Configurer Windows Hello |
+| `vault.hello_setup.failed` | Windows Hello did not confirm. Try again, or choose Later. | Windows Hello n'a pas confirmé. Réessayez, ou choisissez Plus tard. |
+| `vault.hello_setup.pin_needed` | Windows Hello is not set up on this computer. Add a PIN in Windows' sign-in options, then set it up here. | Windows Hello n'est pas configuré sur cet ordinateur. Ajoutez un code PIN dans les options de connexion de Windows, puis configurez-le ici. |
+| `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
+| `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille le coffre sur cet ordinateur. Votre clé de récupération l'ouvre toujours aussi. |
+| `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
+| `vault.setup.later` | Later | Plus tard |
 | `vault.unlock.confirm` | Unlock | Déverrouiller |
 | `vault.unlocking` | Unlocking... | Déverrouillage... |
 | `vault.unlock.wrong` | Wrong master password. | Mot de passe principal incorrect. |
@@ -1985,7 +2023,8 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.req.run_warning` | This command receives the value. | Cette commande reçoit la valeur. |
 | `vault.req.left` | {m_ss} | {m_ss} |
 | `vault.req.left_tip` | Claude Code waits up to 2 minutes, then is told no. | Claude Code attend jusqu'à 2 minutes, puis reçoit un refus. |
-| `vault.req.more` | {n} more request after this one · {n} more requests after this one | {n} autre demande après celle-ci · {n} autres demandes après celle-ci |
+| `vault.req.more` | {n} more waiting · {n} more waiting | {n} autre en attente · {n} autres en attente |
+| `vault.req.more_tip` | Requests are answered oldest first. | Les demandes sont traitées de la plus ancienne à la plus récente. |
 | `vault.req.unlock_first` | Unlock the vault to answer. | Déverrouillez le coffre pour répondre. |
 | `vault.req.timed_out` | {session} on {record} stopped waiting to {use_phrase}. It was told no. | {session} sur {record} a cessé d'attendre pour {use_phrase}. Il a reçu un refus. |
 | `vault.allow` | Allow | Autoriser |
@@ -2001,16 +2040,27 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.change.backups_note` | Backups made before today still open with your previous master password. | Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec votre ancien mot de passe principal. |
 | `vault.change.confirm` | Change master password | Modifier le mot de passe principal |
 | `vault.changing` | Changing... | Modification... |
+| `vault.replace_recovery_ellipsis` | Replace recovery key... | Remplacer la clé de récupération... |
+| `vault.make_recovery_ellipsis` | Make a recovery key... | Créer une clé de récupération... |
+| `vault.replace.title` | Replace the recovery key | Remplacer la clé de récupération |
+| `vault.replace.body` | Acta makes a new recovery key, and the current one stops opening the vault. Backups made before today still open with the current one, and with their own passphrase. | Acta crée une nouvelle clé de récupération, et l'actuelle cesse d'ouvrir le coffre. Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec l'actuelle, et avec leur propre phrase secrète. |
 | `vault.foreign.title` | Entries from a backup | Entrées d'une sauvegarde |
 | `vault.foreign.step` | Entries from a backup ({i} of {n}) | Entrées d'une sauvegarde ({i} sur {n}) |
-| `vault.foreign.body` | {n} entry from a backup needs that backup's master password. · {n} entries from a backup need that backup's master password. | {n} entrée d'une sauvegarde demande le mot de passe principal de cette sauvegarde. · {n} entrées d'une sauvegarde demandent le mot de passe principal de cette sauvegarde. |
+| `vault.foreign.body` | {n} entry from a backup needs that backup's passphrase. · {n} entries from a backup need that backup's passphrase. | {n} entrée d'une sauvegarde demande la phrase secrète de cette sauvegarde. · {n} entrées d'une sauvegarde demandent la phrase secrète de cette sauvegarde. |
+| `vault.foreign.body_recovery` | {n} entry from a backup needs that vault's recovery key. · {n} entries from a backup need that vault's recovery key. | {n} entrée d'une sauvegarde demande la clé de récupération de cet autre coffre. · {n} entrées d'une sauvegarde demandent la clé de récupération de cet autre coffre. |
+| `vault.foreign.body_master` | {n} entry from a backup needs that vault's master password. · {n} entries from a backup need that vault's master password. | {n} entrée d'une sauvegarde demande le mot de passe principal de cet autre coffre. · {n} entrées d'une sauvegarde demandent le mot de passe principal de cet autre coffre. |
 | `vault.foreign.imported` | Imported {date} | Importées le {date} |
-| `vault.foreign.placeholder` | That backup's master password | Mot de passe principal de cette sauvegarde |
+| `vault.foreign.placeholder` | That backup's passphrase | Phrase secrète de cette sauvegarde |
+| `vault.foreign.placeholder_master` | That vault's master password | Mot de passe principal de cet autre coffre |
+| `vault.foreign.use_recovery` | Use that vault's recovery key instead | Utiliser plutôt la clé de récupération de cet autre coffre |
+| `vault.foreign.use_master` | Use that vault's master password instead | Utiliser plutôt le mot de passe principal de cet autre coffre |
 | `vault.foreign.skip` | Skip | Plus tard |
 | `vault.foreign.delete` | Delete them... | Les supprimer... |
-| `vault.foreign.wrong` | Wrong master password for this backup. | Mot de passe principal incorrect pour cette sauvegarde. |
+| `vault.foreign.wrong` | Wrong passphrase for this backup. | Phrase secrète incorrecte pour cette sauvegarde. |
+| `vault.foreign.wrong_recovery` | This is not the recovery key of that backup's vault. | Ce n'est pas la clé de récupération du coffre de cette sauvegarde. |
+| `vault.foreign.wrong_master` | Wrong master password for that vault. | Mot de passe principal incorrect pour cet autre coffre. |
 | `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} entrée d'une sauvegarde ? · Supprimer {n} entrées d'une sauvegarde ? |
-| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
+| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
 | `vault.foreign.delete_confirm` | Delete entries | Supprimer les entrées |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
 | `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
@@ -2029,7 +2079,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `vault.copy_failed` | Could not copy: another program is holding the clipboard. Try again. | Copie impossible : un autre programme occupe le presse-papiers. Réessayez. |
 | `vault.clear_failed` | Could not clear the clipboard. Copy something else to replace the password. | Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe. |
 | `settings.vault` | Vault | Coffre |
-| `settings.vault.none_hint` | Passwords and tokens, sealed with a master password only you know. | Mots de passe et jetons, scellés par un mot de passe principal que vous seul connaissez. |
+| `settings.vault.none_hint` | Passwords and tokens, sealed until you unlock the vault. | Mots de passe et jetons, scellés jusqu'à ce que vous déverrouilliez le coffre. |
 | `settings.vault.lock_after` | Lock after | Verrouiller après |
 | `settings.vault.lock.5m` | 5 minutes | 5 minutes |
 | `settings.vault.lock.15m` | 15 minutes | 15 minutes |
@@ -2042,17 +2092,28 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `settings.vault.lock_hint` | Without use. It also locks when you lock your computer or it sleeps. | Sans utilisation. Il se verrouille aussi quand vous verrouillez votre ordinateur ou qu'il se met en veille. |
 | `settings.vault.master` | Master password | Mot de passe principal |
 | `settings.vault.master_changed` | Changed {when} | Modifié {when} |
-| `settings.vault.hello` | Unlock with Windows Hello | Déverrouiller avec Windows Hello |
-| `settings.vault.hello_hint` | Your PIN, face or fingerprint instead of the master password. | Votre code PIN, votre visage ou votre empreinte au lieu du mot de passe principal. |
-| `settings.vault.hello_unavailable` | Windows Hello is not set up on this computer. | Windows Hello n'est pas configuré sur cet ordinateur. |
-| `settings.vault.hello_failed` | Windows Hello did not confirm. Try again. | Windows Hello n'a pas confirmé. Réessayez. |
+| `settings.vault.hello` | Windows Hello | Windows Hello |
+| `settings.vault.hello_on` | Your PIN, face or fingerprint unlocks the vault. | Votre code PIN, votre visage ou votre empreinte déverrouille le coffre. |
+| `settings.vault.hello_off` | Not set up: the vault asks for your recovery key. | Non configuré : le coffre demande votre clé de récupération. |
+| `settings.vault.recovery` | Recovery key | Clé de récupération |
+| `settings.vault.recovery_none` | No recovery key yet | Pas encore de clé de récupération |
+| `settings.vault.recovery_hint` | Made {date}. Opens the vault if Windows Hello is reset or on another computer. | Créée le {date}. Ouvre le coffre si Windows Hello est réinitialisé, ou sur un autre ordinateur. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
-| `export.vault_included` | The vault is included, still sealed: its passwords also need your master password to open. | Le coffre est inclus, toujours scellé : ses mots de passe demandent aussi votre mot de passe principal pour s'ouvrir. |
+| `export.vault_included` | The vault is included, still sealed. This backup's passphrase opens it. | Le coffre est inclus, toujours scellé. La phrase secrète de cette sauvegarde l'ouvre. |
+| `export.vault_opens_recovery` | The vault is included, still sealed: only your recovery key opens it. | Le coffre est inclus, toujours scellé : seule votre clé de récupération l'ouvre. |
+| `export.vault_opens_master` | The vault is included, still sealed: only your master password opens it. | Le coffre est inclus, toujours scellé : seul votre mot de passe principal l'ouvre. |
+| `export.vault_unlock_hint` | Unlock the vault so that this backup's passphrase opens it too. | Déverrouillez le coffre pour que la phrase secrète de cette sauvegarde l'ouvre aussi. |
 | `import.kind.vault` | Vault entries | Entrées du coffre |
-| `import.vault_new` | The vault comes with this backup. It unlocks with the master password in use when the backup was made. | Le coffre vient avec cette sauvegarde. Il se déverrouille avec le mot de passe principal en vigueur quand elle a été faite. |
-| `import.vault_same` | Vault entries merge with yours. Your current master password unlocks them. | Les entrées du coffre se fusionnent avec les vôtres. Votre mot de passe principal actuel les déverrouille. |
-| `import.vault_other` | {n} vault entry comes from another vault. It stays locked until you unlock it with that backup's master password. · {n} vault entries come from another vault. They stay locked until you unlock them with that backup's master password. | {n} entrée du coffre vient d'un autre coffre. Elle reste verrouillée jusqu'à ce que vous la déverrouilliez avec le mot de passe principal de cette sauvegarde. · {n} entrées du coffre viennent d'un autre coffre. Elles restent verrouillées jusqu'à ce que vous les déverrouilliez avec le mot de passe principal de cette sauvegarde. |
+| `import.vault_new` | The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next. | Le coffre vient avec cette sauvegarde, ouvert par sa phrase secrète. Vous configurerez ensuite Windows Hello pour lui. |
+| `import.vault_new_master` | The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made. | Le coffre vient avec cette sauvegarde, ouvert par sa phrase secrète. Son mot de passe principal est celui en vigueur quand elle a été faite. |
+| `import.vault_new_choose` | The vault comes with this backup, opened by its passphrase. You choose a master password for it next. | Le coffre vient avec cette sauvegarde, ouvert par sa phrase secrète. Vous choisissez ensuite son mot de passe principal. |
+| `import.vault_new_recovery` | The vault comes with this backup, locked: its recovery key opens it. | Le coffre vient avec cette sauvegarde, verrouillé : sa clé de récupération l'ouvre. |
+| `import.vault_new_locked_master` | The vault comes with this backup, locked: the master password in use when the backup was made opens it. | Le coffre vient avec cette sauvegarde, verrouillé : le mot de passe principal en vigueur quand elle a été faite l'ouvre. |
+| `import.vault_same` | Vault entries merge with yours and open as the rest of your vault does. | Les entrées du coffre se fusionnent avec les vôtres et s'ouvrent comme le reste de votre coffre. |
+| `import.vault_other` | {n} vault entry comes from another vault. Acta re-seals it into yours with this backup's passphrase. · {n} vault entries come from another vault. Acta re-seals them into yours with this backup's passphrase. | {n} entrée du coffre vient d'un autre coffre. Acta la scelle à nouveau dans le vôtre avec la phrase secrète de cette sauvegarde. · {n} entrées du coffre viennent d'un autre coffre. Acta les scelle à nouveau dans le vôtre avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} entrée du coffre vient d'un autre coffre. Déverrouillez le coffre après l'import pour la sceller à nouveau dans le vôtre avec la phrase secrète de cette sauvegarde. · {n} entrées du coffre viennent d'un autre coffre. Déverrouillez le coffre après l'import pour les sceller à nouveau dans le vôtre avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} entrée du coffre vient d'un autre coffre. Elle reste verrouillée jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre coffre. · {n} entrées du coffre viennent d'un autre coffre. Elles restent verrouillées jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre coffre. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} entrée du coffre · {n} entrées du coffre |
 | `trash.kind_vault` | Vault entry | Entrée du coffre |
 | `cmd.vault_go` | Go to vault | Aller au coffre |
@@ -2060,8 +2121,11 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_new` | New vault entry | Nouvelle entrée du coffre |
 | `cmd.vault_lock` | Lock vault | Verrouiller le coffre |
 | `cmd.vault_unlock` | Unlock vault | Déverrouiller le coffre |
+| `cmd.vault_unlock_recovery` | Unlock with recovery key... | Déverrouiller avec la clé de récupération... |
 | `cmd.vault_create` | Create the vault... | Créer le coffre... |
 | `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |
+| `cmd.vault_replace_recovery` | Replace recovery key... | Remplacer la clé de récupération... |
+| `cmd.vault_make_recovery` | Make a recovery key... | Créer une clé de récupération... |
 | `cmd.vault_settings` | Vault settings | Paramètres du coffre |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
 | `cmd.vault_reveal` | Reveal password | Afficher le mot de passe |
@@ -2076,7 +2140,7 @@ In French, *coffre* is masculine (« Coffre verrouillé »), *entrée* feminine 
 | `cmd.vault_request_allow_session` | Allow vault request for this session | Autoriser la demande au coffre pour cette session |
 | `cmd.vault_request_deny` | Deny vault request | Refuser la demande au coffre |
 
-`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. Rows for Windows only (W): `vault.unlock.hello*`, `settings.vault.hello*`, `vault.badge`.
+`vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows. Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` and `cmd.vault_generate` have `.token` variants when the kind needs them, added with stage 1. **Platforms** (components-vault.md 5, Platform marks). Rows for Windows only (W): `vault.create.pin_title`, `vault.create.pin_body`, `vault.create.open_signin`, `vault.create.hello_body`, `vault.create.hello_failed`, `vault.recovery.title`, `vault.recovery.title_new`, `vault.recovery.body`, `vault.recovery.body_reset`, `vault.recovery.body_not_set`, `vault.unlock.hello_failed`, `vault.unlock.try_again`, `vault.hello_setup.*`, `settings.vault.hello*`, `settings.vault.recovery*`, `vault.replace_recovery_ellipsis`, `vault.make_recovery_ellipsis`, `vault.unlock_recovery_ellipsis`, `vault.replace.*`, `export.vault_opens_recovery`, `import.vault_new`, `cmd.vault_unlock_recovery`, `cmd.vault_replace_recovery`, `cmd.vault_make_recovery`, `vault.badge`. Rows for macOS and Linux only (M/L): `vault.create.body`, `vault.master_repeat`, `vault.master.*`, `vault.create.write_title`, `vault.create.write_body`, `vault.create.written`, `vault.create.back`, `vault.create.confirm`, `vault.creating`, `vault.master_setup.*`, `vault.change_master_ellipsis`, `vault.change.*`, `vault.changing`, `settings.vault.master`, `settings.vault.master_changed`, `export.vault_opens_master`, `import.vault_new_master`, `import.vault_new_choose`, `cmd.vault_change_master`. Every other row is drawn on the three systems (`vault.master` and `vault.unlock.wrong` included: Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery key yet): the recovery-key form, the backup step's keys and the import lines of a locked backup can meet a vault made on the other system. A row marked for one platform still has both languages and moves into 10.4 like the others; only the code that draws it is platform-bound. **Removed** by the amendment, never built: `vault.unlock.hello` (Windows Hello is no longer a button beside a password: it is the unlock), `vault.unlock.hello_reset` (now `vault.recovery.body_reset`), `settings.vault.hello_hint`, `settings.vault.hello_unavailable` and `settings.vault.hello_failed` (the checkbox is gone: Windows Hello is not optional on Windows); and, with the fitted grid, `vault.locked_notice` (an auto-lock must change no height, so the Secrets header's slot and the rows say "Locked" instead of a notice that would appear above them). `vault.recovery.count` reads "1 of 24 words" for every count, so it is one string, not a plural; `vault.req.more` is a plural whose English forms are the same. `vault.recovery.file_name` is also the saved file's first line, and the file's name with ".txt" added; its other lines are the date (10.2) and the numbered words.
 
 ### 10.4.25 Keys of the page grid
 
