@@ -67,6 +67,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] UI follow-ups: find in page and text selection on the transcript page, the contact page's "In transcripts", the dialog's title and day as a Resume draft
 
 ## Vault (ADR 0018)
+- [ ] Vault spec redone on the fitted full-width layout (after `product-designer/full-width-layout` merges), before any vault UI
 - [ ] Stage 1: storage, two-layer encryption, master password, lock and unlock, entry pages, generator, copy and reveal; the vault inside `.acta-backup` files (sealed, re-sealed at unlock when imported from another vault) with a fixture
 - [ ] Stage 2: agent browser `fill_credential`, `vault_list`, approval bar, audit
 - [ ] Stage 3: `vault_http`
