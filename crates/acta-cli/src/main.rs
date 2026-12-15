@@ -17,6 +17,7 @@ mod ready;
 mod setup;
 mod statusline;
 mod transcript;
+mod vault;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -57,6 +58,8 @@ struct TextSource {
 enum McpServer {
     /// The agent browser's server (Windows; drives Acta's browser view)
     Browser,
+    /// The vault's server (Windows; lists the entries shared with Claude Code)
+    Vault,
 }
 
 #[derive(Subcommand)]
@@ -545,6 +548,9 @@ fn run(command: Command) -> ExitCode {
         Command::Mcp {
             server: Some(McpServer::Browser),
         } => finish(browser::serve(opener).map(|_| String::new())),
+        Command::Mcp {
+            server: Some(McpServer::Vault),
+        } => finish(vault::serve(opener).map(|_| String::new())),
         Command::Hook { event } => {
             let Some(event) = hook::Event::parse(&event) else {
                 return ExitCode::SUCCESS;

@@ -7,10 +7,12 @@
 pub mod args;
 pub mod auth;
 pub mod events;
+pub mod fill;
 pub mod ops;
 pub mod policy;
 pub mod render;
 pub mod server;
+pub mod vault;
 pub mod wire;
 
 #[cfg(windows)]

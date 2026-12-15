@@ -89,6 +89,9 @@ pub struct Hello {
     /// `ACTA_LAUNCH`: the Acta terminal that started the session, which
     /// names its browser ("Browser for Claude 2").
     pub launch: Option<String>,
+    /// Claude Code's session id: what a vault approval "for this session"
+    /// is bound to (ADR 0018, 5).
+    pub claude_session: Option<String>,
 }
 
 impl Hello {
@@ -136,6 +139,7 @@ pub fn server_handshake<R: Read, W: Write>(
         session: field("session", 24),
         page: field("page", 24),
         launch: field("launch", 64),
+        claude_session: field("claude_session", 64),
     })
 }
 
@@ -150,6 +154,16 @@ pub fn client_handshake<R: Read, W: Write>(
         .map_err(|e| e.to_string())?
         .ok_or("closed before the handshake")?;
     if first["protocol"] != auth::PROTOCOL {
+        // Another version of the same pipe: an Acta started before an
+        // update, its operations not this client's.
+        if first["protocol"]
+            .as_str()
+            .is_some_and(|p| p.starts_with(auth::PROTOCOL_FAMILY))
+        {
+            return Err(
+                "the running Acta is another version; ask the user to quit and reopen Acta".into(),
+            );
+        }
         return Err("not Acta's browser (wrong protocol)".into());
     }
     let s = first["nonce"]
@@ -164,6 +178,7 @@ pub fn client_handshake<R: Read, W: Write>(
         "session": hello.session,
         "page": hello.page,
         "launch": hello.launch,
+        "claude_session": hello.claude_session,
     }))
     .map_err(|e| e.to_string())?;
     let r: Value = c

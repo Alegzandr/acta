@@ -177,7 +177,59 @@ pub struct HandoffArgs {
     pub browser: Option<u8>,
 }
 
+/// Which of an entry's values `fill_credential` puts in a field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FillField {
+    Username,
+    Password,
+    // The current one-time code. A doc comment here would turn the
+    // schema's enum into a longer oneOf.
+    Totp,
+}
+
+impl FillField {
+    pub fn name(self) -> &'static str {
+        match self {
+            FillField::Username => "username",
+            FillField::Password => "password",
+            FillField::Totp => "totp",
+        }
+    }
+
+    /// A value the agent must never read: masked in replies, and the
+    /// field it went into keeps screenshots out (ADR 0018, 6).
+    pub fn secret(self) -> bool {
+        self != FillField::Username
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FillCredentialArgs {
+    /// Field ref from snapshot.
+    #[serde(rename = "ref")]
+    pub target: String,
+    /// Vault entry id from vault_list, like V-12.
+    pub entry: String,
+    pub field: FillField,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<i64>")]
+    pub browser: Option<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct VaultListArgs {
+    /// Only this level: all, P-n or E-n.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    /// Text in the title, username or sites.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+
 /// One request over the pipe: an operation, never CDP (ADR 0010, decision 4).
+/// The vault's operations (ADR 0018, 7) are requests like the browser's:
+/// none of them, and no reply, carries a sealed value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "lowercase")]
 pub enum Request {
@@ -190,6 +242,10 @@ pub enum Request {
     Console(ConsoleArgs),
     Network(NetworkArgs),
     Handoff(HandoffArgs),
+    #[serde(rename = "fill_credential")]
+    FillCredential(FillCredentialArgs),
+    #[serde(rename = "vault_list")]
+    VaultList(VaultListArgs),
 }
 
 /// Field limits, in characters. `acta mcp browser` checks them before
@@ -200,6 +256,10 @@ pub mod limits {
     pub const MESSAGE: usize = 200;
     pub const REF: usize = 24;
     pub const QUERY: usize = 200;
+    /// `V-123456`.
+    pub const ENTRY: usize = 24;
+    /// `all`, `P-12`, `E-34`.
+    pub const LEVEL: usize = 24;
 }
 
 fn within(field: &str, value: Option<&str>, max: usize) -> Result<(), String> {
@@ -229,6 +289,14 @@ impl Request {
             Request::Console(a) => within("pattern", a.pattern.as_deref(), QUERY),
             Request::Network(a) => within("pattern", a.pattern.as_deref(), QUERY),
             Request::Handoff(a) => within("message", Some(&a.message), MESSAGE),
+            Request::FillCredential(a) => {
+                within("ref", Some(&a.target), REF)?;
+                within("entry", Some(&a.entry), ENTRY)
+            }
+            Request::VaultList(a) => {
+                within("level", a.level.as_deref(), LEVEL)?;
+                within("query", a.query.as_deref(), QUERY)
+            }
         }
     }
 
@@ -244,6 +312,8 @@ impl Request {
             Request::Console(a) => a.browser,
             Request::Network(a) => a.browser,
             Request::Handoff(a) => a.browser,
+            Request::FillCredential(a) => a.browser,
+            Request::VaultList(_) => None,
         }
     }
 
@@ -258,17 +328,76 @@ impl Request {
             Request::Console(_) => "console",
             Request::Network(_) => "network",
             Request::Handoff(_) => "handoff",
+            Request::FillCredential(_) => "fill_credential",
+            Request::VaultList(_) => "vault_list",
         }
+    }
+
+    /// Whether the request drives a browser (all but `vault_list`).
+    pub fn needs_browser(&self) -> bool {
+        !matches!(self, Request::VaultList(_))
     }
 }
 
-/// One reply: plain text, and a base64 JPEG for `screenshot`.
+/// How a vault request ended (ADR 0018, 5): the approval's answer, or why
+/// it never reached one. Fieldless, so a reply's outcome can never carry
+/// a value; what the agent reads is [`Reply::text`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// The person allowed this request.
+    Allowed,
+    /// Allowed for the rest of the session.
+    AllowedSession,
+    /// Covered by an earlier answer (the session's, or the same sign-in's).
+    AllowedEarlier,
+    Denied,
+    /// No answer within 2 minutes.
+    TimedOut,
+    /// The vault stayed locked.
+    Locked,
+    /// No such entry shared with Claude Code at the session's levels.
+    NotFound,
+    /// The entry does not allow this use.
+    NotAllowed,
+    /// The page is not one of the entry's sites.
+    WrongSite,
+    /// The session ended while it waited.
+    Cancelled,
+}
+
+impl Outcome {
+    pub const ALL: [Outcome; 10] = [
+        Outcome::Allowed,
+        Outcome::AllowedSession,
+        Outcome::AllowedEarlier,
+        Outcome::Denied,
+        Outcome::TimedOut,
+        Outcome::Locked,
+        Outcome::NotFound,
+        Outcome::NotAllowed,
+        Outcome::WrongSite,
+        Outcome::Cancelled,
+    ];
+
+    pub fn allowed(self) -> bool {
+        matches!(
+            self,
+            Outcome::Allowed | Outcome::AllowedSession | Outcome::AllowedEarlier
+        )
+    }
+}
+
+/// One reply: plain text, a base64 JPEG for `screenshot`, and how a vault
+/// request ended. Never a sealed value: the text is masked (ADR 0018, 6).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reply {
     pub ok: bool,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<Outcome>,
 }
 
 impl Reply {
@@ -276,7 +405,7 @@ impl Reply {
         Reply {
             ok: true,
             text: text.into(),
-            image: None,
+            ..Reply::default()
         }
     }
 
@@ -284,8 +413,13 @@ impl Reply {
         Reply {
             ok: false,
             text: text.into(),
-            image: None,
+            ..Reply::default()
         }
+    }
+
+    pub fn with_outcome(mut self, outcome: Outcome) -> Reply {
+        self.outcome = Some(outcome);
+        self
     }
 }
 

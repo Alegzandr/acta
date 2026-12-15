@@ -8,6 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::fill::Filled;
 use crate::policy::clip;
 
 /// The DevTools events the host subscribes to.
@@ -101,6 +102,9 @@ const MAX_NOTICES: usize = 50;
 pub struct Events {
     state: Mutex<State>,
     changed: Condvar,
+    /// Values filled from the vault and the fields holding them (ADR
+    /// 0018, 6): masked in what is kept here as it arrives.
+    filled: Filled,
 }
 
 fn text_of(arg: &Value) -> String {
@@ -123,7 +127,13 @@ impl Events {
     /// Forget everything (the web view was closed or recreated).
     pub fn reset(&self) {
         *self.lock() = State::default();
+        self.filled.reset();
         self.changed.notify_all();
+    }
+
+    /// The fills of this view and their masks.
+    pub fn filled(&self) -> &Filled {
+        &self.filled
     }
 
     pub fn set_main_frame(&self, id: Option<String>) {
@@ -161,7 +171,8 @@ impl Events {
                     .flatten()
                     .map(text_of)
                     .collect();
-                push_console(&mut s, severity, kind, &args.join(" "));
+                let text = self.filled.mask(&args.join(" "));
+                push_console(&mut s, severity, kind, &text);
             }
             "Runtime.exceptionThrown" => {
                 let d = &p["exceptionDetails"];
@@ -169,7 +180,8 @@ impl Events {
                     .as_str()
                     .or(d["text"].as_str())
                     .unwrap_or("exception");
-                push_console(&mut s, Severity::Error, "exception".into(), text);
+                let text = self.filled.mask(text);
+                push_console(&mut s, Severity::Error, "exception".into(), &text);
             }
             "Network.requestWillBeSent" => {
                 let Some(id) = p["requestId"].as_str() else {
@@ -177,7 +189,7 @@ impl Events {
                 };
                 let r = Request {
                     method: p["request"]["method"].as_str().unwrap_or("GET").into(),
-                    url: p["request"]["url"].as_str().unwrap_or("").into(),
+                    url: self.filled.mask(p["request"]["url"].as_str().unwrap_or("")),
                     kind: p["type"].as_str().unwrap_or("Other").into(),
                     ..Request::default()
                 };

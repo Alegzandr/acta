@@ -110,7 +110,7 @@ impl Drop for Mcp {
 }
 
 #[test]
-fn nine_tools_and_a_small_listing() {
+fn ten_tools_and_a_small_listing() {
     let tmp = tempfile::tempdir().unwrap();
     let mut m = Mcp::start(tmp.path());
     let list = m.request("tools/list", json!({}));
@@ -122,6 +122,7 @@ fn nine_tools_and_a_small_listing() {
         [
             "click",
             "console",
+            "fill_credential",
             "handoff",
             "network",
             "open",
@@ -139,9 +140,10 @@ fn nine_tools_and_a_small_listing() {
     assert_eq!(always, ["snapshot"]);
     let size = list["result"].to_string().len();
     println!("tools/list: {size} chars");
-    // Not larger than before the `browser` number (4,584 chars,
-    // layout.md 4.5.1: tools/list must not grow).
-    assert!(size <= 4_584, "tools/list is {size} chars");
+    // 4,584 chars before the vault (layout.md 4.5.1: tools/list must not
+    // grow); ADR 0018 added `fill_credential` (684) and inlined the
+    // enums' `$defs` (-228): 5,040 measured.
+    assert!(size <= 5_100, "tools/list is {size} chars");
     for t in tools {
         let schema = t["inputSchema"].to_string();
         assert!(
@@ -371,6 +373,13 @@ mod windows {
 
         let (err, text, _) = call("handoff", json!({"message": "Sign in, then press Done."}));
         assert!(!err && text.starts_with("done"), "{text}");
+
+        // An app with no vault says so in one line.
+        let (err, text, _) = call(
+            "fill_credential",
+            json!({"ref": "e3", "entry": "V-12", "field": "password"}),
+        );
+        assert!(err && text == acta_browser::ops::NO_VAULT, "{text}");
 
         drop(call);
         drop(m);

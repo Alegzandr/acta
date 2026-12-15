@@ -1,6 +1,7 @@
 //! `acta setup` (ADR 0005, section 1): the generated local plugin, its
-//! registration through the `claude` CLI, and the allow rules of its two
-//! servers (ADR 0005; ADR 0010 added the agent browser's).
+//! registration through the `claude` CLI, the allow rules of its three
+//! servers (ADR 0005; ADR 0010 added the agent browser's, ADR 0018 the
+//! vault's), and the deny rules on Acta's data files (ADR 0018, 8).
 //!
 //! Idempotent: every step checks before it writes. Reversible: `--remove`
 //! undoes only what setup wrote, using a record it keeps next to the plugin.
@@ -19,10 +20,13 @@ pub const PLUGIN_ID: &str = "acta@acta";
 pub const SERVER: &str = "acta";
 /// The agent browser's server (ADR 0010, decision 7).
 pub const BROWSER_SERVER: &str = "browser";
+/// The vault's server (ADR 0018, 7).
+pub const VAULT_SERVER: &str = "vault";
 pub const ALLOW_RULE: &str = "mcp__plugin_acta_acta__*";
 pub const BROWSER_ALLOW_RULE: &str = "mcp__plugin_acta_browser__*";
+pub const VAULT_ALLOW_RULE: &str = "mcp__plugin_acta_vault__*";
 /// Every rule setup adds, in order.
-pub const ALLOW_RULES: [&str; 2] = [ALLOW_RULE, BROWSER_ALLOW_RULE];
+pub const ALLOW_RULES: [&str; 3] = [ALLOW_RULE, BROWSER_ALLOW_RULE, VAULT_ALLOW_RULE];
 /// How a failure to start the `claude` CLI begins (the `claude` row of
 /// Ready for Claude Code then says why and how to install it).
 const NOT_RUN: &str = "cannot run claude";
@@ -198,6 +202,49 @@ impl Setup<'_> {
         self.claude_dir.join("settings.json")
     }
 
+    /// The deny rules on the data files of Acta's data directory (ADR
+    /// 0018, 8), the folder that holds the plugin root: the plugin stays
+    /// readable. `None` when its path cannot be written as a rule.
+    pub fn deny_rules(&self) -> Option<Vec<String>> {
+        let data_dir = self.plugin_root.parent()?;
+        acta_core::claude_settings::page::data_dir_denied(data_dir)
+    }
+
+    /// Adds the deny rules: defence in depth against reading Acta's data
+    /// by accident, not a boundary (a shell command still can).
+    fn deny_step(&self, record: &mut Value) -> Step {
+        let Some(rules) = self.deny_rules() else {
+            return Step::new(
+                "deny rules",
+                true,
+                "skipped: the data folder's path cannot be written as a rule",
+            );
+        };
+        match edit_deny_rules(&self.settings_path(), true, &rules, record) {
+            Ok(Edit::Added(made, added)) => {
+                for (k, v) in made {
+                    if v || record[k].is_null() {
+                        record[k] = json!(v);
+                    }
+                }
+                let mut all: Vec<String> = string_list(&record["deny_rules_added"]);
+                for r in added {
+                    if !all.contains(&r) {
+                        all.push(r);
+                    }
+                }
+                record["deny_rules_added"] = json!(all);
+                Step::new(
+                    "deny rules",
+                    true,
+                    "added: Claude Code's file tools cannot read or edit Acta's data folder",
+                )
+            }
+            Ok(_) => Step::new("deny rules", true, "already present"),
+            Err(e) => Step::new("deny rules", false, e),
+        }
+    }
+
     /// Every file of the plugin tree with its content.
     pub fn files(&self) -> Vec<(PathBuf, String)> {
         let exe = self.exe.to_string_lossy().into_owned();
@@ -250,7 +297,8 @@ impl Setup<'_> {
                 p.join(".mcp.json"),
                 pretty(json!({"mcpServers": {
                     SERVER: {"command": exe, "args": ["mcp"]},
-                    BROWSER_SERVER: {"command": exe, "args": ["mcp", "browser"]}
+                    BROWSER_SERVER: {"command": exe, "args": ["mcp", "browser"]},
+                    VAULT_SERVER: {"command": exe, "args": ["mcp", "vault"]}
                 }})),
             ),
             (
@@ -468,6 +516,13 @@ impl Setup<'_> {
         } else {
             steps.push(Step::new("allow rule", true, "skipped (--no-allow)"));
         }
+        // `--no-allow` leaves the settings file alone: the deny rules too.
+        if allow {
+            let deny = self.deny_step(&mut record);
+            steps.push(deny);
+        } else {
+            steps.push(Step::new("deny rules", true, "skipped (--no-allow)"));
+        }
         if statusline {
             let command = statusline_command(&self.exe);
             steps.push(
@@ -526,17 +581,23 @@ impl Setup<'_> {
         steps.push(Step::new("marketplace", ok, d));
         let (ok, d) = state(self.plugin_state(), "installed", "not installed");
         steps.push(Step::new("plugin", ok, d));
-        let allow = read_settings(&self.settings_path())
-            .ok()
-            .flatten()
-            .is_some_and(|v| has_allow_rules(&v));
+        // One row for both rule sets: the check stays under its 1,200
+        // chars (ADR 0013), and a setup from before the vault reads as
+        // not done, so the app offers to run it again.
+        let settings = read_settings(&self.settings_path()).ok().flatten();
+        let allow = settings.as_ref().is_some_and(has_allow_rules);
+        let denied = self.deny_rules().is_none_or(|rules| {
+            settings
+                .as_ref()
+                .is_some_and(|v| rules.iter().all(|r| has_in(v, "deny", r)))
+        });
         steps.push(Step::new(
             "allow rule",
-            allow,
-            if allow {
-                "present"
-            } else {
-                "absent: every Acta tool call will prompt"
+            allow && denied,
+            match (allow, denied) {
+                (false, _) => "absent: every Acta tool call will prompt",
+                (true, false) => "deny rules on Acta's data absent: run acta setup",
+                (true, true) => "present",
             },
         ));
         let ours = statusline_command(&self.exe);
@@ -628,6 +689,14 @@ impl Setup<'_> {
                 true,
                 "left as is (not added by setup)",
             ));
+        }
+        if !string_list(&record["deny_rules_added"]).is_empty() {
+            let rules = string_list(&record["deny_rules_added"]);
+            match edit_deny_rules(&self.settings_path(), false, &rules, &record) {
+                Ok(Edit::Removed) => steps.push(Step::new("deny rules", true, "removed")),
+                Ok(_) => steps.push(Step::new("deny rules", true, "already absent")),
+                Err(e) => steps.push(Step::new("deny rules", false, e)),
+            }
         }
         if record["backup_created"] == json!(true) {
             match fs::remove_file(backup_path(&self.settings_path())) {
@@ -728,9 +797,109 @@ pub fn read_settings(path: &Path) -> Result<Option<Value>, String> {
 }
 
 fn has_rule(v: &Value, rule: &str) -> bool {
-    v.pointer("/permissions/allow")
+    has_in(v, "allow", rule)
+}
+
+/// Whether `permissions.<list>` holds `rule`.
+fn has_in(v: &Value, list: &str, rule: &str) -> bool {
+    v.get("permissions")
+        .and_then(|p| p.get(list))
         .and_then(Value::as_array)
         .is_some_and(|a| a.iter().any(|x| x == rule))
+}
+
+fn string_list(v: &Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Adds the missing deny `rules` (`add`), or removes them, keeping
+/// everything else as it was. Removing takes out only the rules given
+/// (those setup recorded adding), then a `deny` list, a `permissions`
+/// object or a whole file that setup created and that are empty again.
+pub fn edit_deny_rules(
+    path: &Path,
+    add: bool,
+    rules: &[String],
+    record: &Value,
+) -> Result<Edit, String> {
+    let existing = read_settings(path)?;
+    let mut v = existing.clone().unwrap_or_else(|| json!({}));
+    let missing: Vec<&String> = rules.iter().filter(|r| !has_in(&v, "deny", r)).collect();
+    if add && missing.is_empty() || !add && !rules.iter().any(|r| has_in(&v, "deny", r)) {
+        return Ok(Edit::Unchanged);
+    }
+    let obj = v.as_object_mut().expect("object");
+    let mut made = Vec::new();
+    if add {
+        made.push(("created_settings", existing.is_none()));
+        made.push(("created_permissions", !obj.contains_key("permissions")));
+        let perms = obj
+            .entry("permissions")
+            .or_insert_with(|| Value::Object(Map::new()));
+        let Some(perms) = perms.as_object_mut() else {
+            return Err("settings.json has a permissions value that is not an object".into());
+        };
+        made.push(("created_deny", !perms.contains_key("deny")));
+        let deny = perms.entry("deny").or_insert_with(|| json!([]));
+        let Some(deny) = deny.as_array_mut() else {
+            return Err("settings.json has a permissions.deny value that is not a list".into());
+        };
+        for r in &missing {
+            deny.push(json!(r));
+        }
+    } else {
+        let created = |k: &str| record[k] == json!(true);
+        if let Some(perms) = obj.get_mut("permissions").and_then(Value::as_object_mut) {
+            if let Some(deny) = perms.get_mut("deny").and_then(Value::as_array_mut) {
+                deny.retain(|x| !rules.iter().any(|r| x == r));
+            }
+            if created("created_deny")
+                && perms
+                    .get("deny")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty)
+            {
+                perms.remove("deny");
+            }
+        }
+        if created("created_permissions")
+            && obj
+                .get("permissions")
+                .and_then(Value::as_object)
+                .is_some_and(Map::is_empty)
+        {
+            obj.remove("permissions");
+        }
+        if created("created_settings") && obj.is_empty() {
+            fs::remove_file(path)
+                .map_err(|e| format!("cannot remove settings.json: {}", e.kind()))?;
+            return Ok(Edit::Removed);
+        }
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create the settings folder: {}", e.kind()))?;
+    }
+    // A file setup itself created needs no backup.
+    if add && existing.is_some() && record["created_settings"] != json!(true) {
+        let backup = backup_path(path);
+        if !backup.exists() {
+            fs::copy(path, &backup)
+                .map_err(|e| format!("cannot back up settings.json: {}", e.kind()))?;
+            made.push(("backup_created", true));
+        }
+    }
+    let text = serde_json::to_string_pretty(&v).expect("json") + "\n";
+    write_atomic(path, &text).map_err(|e| format!("cannot write settings.json: {}", e.kind()))?;
+    Ok(if add {
+        Edit::Added(made, missing.iter().map(|r| r.to_string()).collect())
+    } else {
+        Edit::Removed
+    })
 }
 
 fn has_allow_rules(v: &Value) -> bool {
@@ -1091,7 +1260,20 @@ mod tests {
         let v: Value = serde_json::from_str(&after).unwrap();
         assert_eq!(
             v["permissions"]["allow"],
-            json!(["Bash(git status)", ALLOW_RULE, BROWSER_ALLOW_RULE])
+            json!([
+                "Bash(git status)",
+                ALLOW_RULE,
+                BROWSER_ALLOW_RULE,
+                VAULT_ALLOW_RULE
+            ])
+        );
+        // ADR 0018, 8: the data folder, in the user's own deny list.
+        assert_eq!(v["permissions"]["deny"], json!(s.deny_rules().unwrap()));
+        assert!(
+            v["permissions"]["deny"][0]
+                .as_str()
+                .unwrap()
+                .starts_with("Read(//")
         );
         // Key order and other keys are kept.
         let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
@@ -1198,6 +1380,78 @@ mod tests {
         assert_eq!(v, serde_json::from_str::<Value>(&user).unwrap());
     }
 
+    /// ADR 0018, 7 and 8: a setup from before the vault adds the vault's
+    /// allow rule and the deny rules; the user's own deny rules, and a
+    /// rule of theirs that is the same as one of ours, stay at removal.
+    #[test]
+    fn the_check_asks_for_the_deny_rules_once_the_allow_rules_are_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let claude = FakeClaude::default();
+        let s = setup(tmp.path(), &claude);
+        fs::create_dir_all(&s.claude_dir).unwrap();
+        let allow = json!({"permissions": {"allow": ALLOW_RULES}});
+        fs::write(s.settings_path(), allow.to_string()).unwrap();
+        let check = s.check();
+        let rule = check.iter().find(|x| x.name == "allow rule").unwrap();
+        assert!(!rule.ok && rule.detail.contains("deny rules"), "{rule:?}");
+        assert!(check.iter().all(|x| x.name != "deny rules"));
+        s.install_with(true, true);
+        let check = s.check();
+        let rule = check.iter().find(|x| x.name == "allow rule").unwrap();
+        assert!(rule.ok && rule.detail == "present", "{rule:?}");
+    }
+
+    #[test]
+    fn a_setup_from_before_the_vault_adds_its_rules_and_keeps_the_users() {
+        let tmp = tempfile::tempdir().unwrap();
+        let claude = FakeClaude::default();
+        let s = setup(tmp.path(), &claude);
+        let ours = s.deny_rules().unwrap();
+        fs::create_dir_all(&s.claude_dir).unwrap();
+        let user = json!({"permissions": {
+            "allow": [ALLOW_RULE, BROWSER_ALLOW_RULE],
+            "deny": ["Read(./.env)", ours[1]]
+        }});
+        fs::write(s.settings_path(), user.to_string()).unwrap();
+        fs::create_dir_all(&s.plugin_root).unwrap();
+        fs::write(
+            s.plugin_root.join(RECORD),
+            json!({"allow_rules_added": [ALLOW_RULE, BROWSER_ALLOW_RULE]}).to_string(),
+        )
+        .unwrap();
+        assert!(
+            !s.check()
+                .iter()
+                .find(|x| x.name == "allow rule")
+                .unwrap()
+                .ok
+        );
+        let steps = s.install_with(true, true);
+        let rule = steps.iter().find(|x| x.name == "allow rule").unwrap();
+        assert!(rule.detail.contains(VAULT_ALLOW_RULE), "{rule:?}");
+        let v: Value =
+            serde_json::from_str(&fs::read_to_string(s.settings_path()).unwrap()).unwrap();
+        let mut expected = vec!["Read(./.env)".to_owned(), ours[1].clone(), ours[0].clone()];
+        expected.extend(ours[2..].iter().cloned());
+        assert_eq!(v["permissions"]["deny"], json!(expected));
+        assert!(s.check().iter().all(|x| x.ok), "{:?}", s.check());
+        // Idempotent.
+        let before = fs::read_to_string(s.settings_path()).unwrap();
+        let again = s.install_with(true, true);
+        assert!(
+            again
+                .iter()
+                .any(|x| x.name == "deny rules" && x.detail == "already present")
+        );
+        assert_eq!(fs::read_to_string(s.settings_path()).unwrap(), before);
+        assert!(s.remove().iter().all(|x| x.ok));
+        let v: Value =
+            serde_json::from_str(&fs::read_to_string(s.settings_path()).unwrap()).unwrap();
+        // Only what setup added is gone: the user's `.env` rule stays, and
+        // so does the rule they had written themselves.
+        assert_eq!(v["permissions"]["deny"], json!(["Read(./.env)", ours[1]]));
+    }
+
     #[test]
     fn a_setup_from_before_the_agent_browser_adds_its_rule_and_removes_both() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1229,6 +1483,7 @@ mod tests {
             mcp["mcpServers"]["browser"]["args"],
             json!(["mcp", "browser"])
         );
+        assert_eq!(mcp["mcpServers"]["vault"]["args"], json!(["mcp", "vault"]));
         assert!(s.remove().iter().all(|x| x.ok));
         assert!(
             !s.settings_path().exists(),
@@ -1256,7 +1511,10 @@ mod tests {
         assert!(s.install_with(true, false).iter().all(|x| x.ok));
         let v: Value =
             serde_json::from_str(&fs::read_to_string(s.settings_path()).unwrap()).unwrap();
-        assert_eq!(v, json!({"permissions": {"allow": ALLOW_RULES}}));
+        assert_eq!(
+            v,
+            json!({"permissions": {"allow": ALLOW_RULES, "deny": s.deny_rules().unwrap()}})
+        );
         assert!(s.remove().iter().all(|x| x.ok));
         assert!(!s.settings_path().exists());
 

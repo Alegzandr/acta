@@ -9,7 +9,13 @@ use sha2::Sha256;
 
 type H = Hmac<Sha256>;
 
-pub const PROTOCOL: &str = "acta-agent-browser/1";
+/// The pipe's protocol, in the handshake and in every proof: version 2
+/// added the vault's operations (ADR 0018, 7), so a client and an app of
+/// different versions refuse each other at once instead of failing on an
+/// operation one of them does not know.
+pub const PROTOCOL: &str = "acta-agent-browser/2";
+/// What every version of [`PROTOCOL`] starts with.
+pub const PROTOCOL_FAMILY: &str = "acta-agent-browser/";
 /// The label of `Store::derive_secret` for the pipe key.
 pub const KEY_LABEL: &[u8] = b"acta agent-browser ipc v1";
 
@@ -94,11 +100,11 @@ mod tests {
         let (k, s, c) = ([1u8; 32], [2u8; 32], [3u8; 32]);
         assert_eq!(
             client_mac(&k, &s, &c),
-            "b8b669b8b4b2bb24926475966bd784f68adfac42c10c090087090e8a9021c40f"
+            "4cccf9858d7a0e14f9c606aeb26628cf9ad3d3d3a0e63ff981ab88fc7cca5a5c"
         );
         assert_eq!(
             server_mac(&k, &s, &c),
-            "5ecff43c60a21fcef25cd6c52d0d75d6ff2394eede3f59e424fb420b272ea46a"
+            "a074b8ba3c302df2686801645eaeaf44fb0fede099083350c0baf0dd82e0afbe"
         );
     }
 }

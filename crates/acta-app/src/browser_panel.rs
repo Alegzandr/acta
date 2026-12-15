@@ -959,6 +959,9 @@ impl BrowserPanel {
             Activity::Forward => (Key::BrowserActForward, None),
             Activity::Clicked(t) => (Key::BrowserActClicked, Some(t.as_str())),
             Activity::Typed(t) => (Key::BrowserActTyped, Some(t.as_str())),
+            // A fill from the vault (ADR 0018, 6); its own wording comes
+            // with the approval bar.
+            Activity::Filled(t) => (Key::BrowserActTyped, Some(t.as_str())),
             Activity::Screenshot => (Key::BrowserActScreenshot, None),
             Activity::Waiting => (Key::BrowserActWaiting, None),
         };
