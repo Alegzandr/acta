@@ -1,0 +1,7 @@
+EFF's Long Wordlist (eff_large_wordlist.txt, https://www.eff.org/dice), by the
+Electronic Frontier Foundation, embedded in Acta for the vault's passphrase
+generator (crates/acta-core/src/vault/eff_large_wordlist.txt). Changed: the dice
+numbers in front of each word were removed; the 7,776 words are unchanged.
+
+Licensed under the Creative Commons Attribution 3.0 United States licence
+(CC BY 3.0 US): https://creativecommons.org/licenses/by/3.0/us/

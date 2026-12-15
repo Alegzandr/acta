@@ -14,7 +14,7 @@ use super::Store;
 use crate::error::{Error, Result};
 use crate::model::{
     AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, KbId, NoteId, Page,
-    PageReq, ProjectId, QuestionId, Record, TopicId, TranscriptId,
+    PageReq, ProjectId, QuestionId, Record, TopicId, TranscriptId, VaultEntryId,
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
@@ -52,6 +52,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
             "contacts",
             "attachments",
             "transcripts",
+            "vault_entries",
         ]
         .iter()
         .map(|t| {
@@ -81,8 +82,10 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
                     "questions",
                     format!("epic_id = {id} OR topic_id IN ({topics})"),
                 ),
-                // An epic's contacts go with it (data.md request 22).
+                // An epic's contacts go with it (data.md request 22), and
+                // its vault entries (components-vault.md, Levels).
                 ("contacts", format!("epic_id = {id}")),
+                ("vault_entries", format!("epic_id = {id}")),
                 (
                     "transcripts",
                     format!("epic_id = {id} OR topic_id IN ({topics})"),
@@ -124,6 +127,7 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
         Record::Contact(ContactId(id)) => vec![("contacts", format!("id = {id}"))],
         Record::Attachment(AttachmentId(id)) => vec![("attachments", format!("id = {id}"))],
         Record::Transcript(TranscriptId(id)) => vec![("transcripts", format!("id = {id}"))],
+        Record::VaultEntry(VaultEntryId(id)) => vec![("vault_entries", format!("id = {id}"))],
     }
 }
 
@@ -140,6 +144,7 @@ pub(super) fn table_of(record: Record) -> (&'static str, i64) {
         Record::Contact(id) => ("contacts", id.0),
         Record::Attachment(id) => ("attachments", id.0),
         Record::Transcript(id) => ("transcripts", id.0),
+        Record::VaultEntry(id) => ("vault_entries", id.0),
     }
 }
 
@@ -207,6 +212,10 @@ fn parent_of(
             "SELECT project_id, epic_id, topic_id FROM transcripts WHERE id = ?1",
             id.0,
         )?,
+        Record::VaultEntry(id) => one(
+            "SELECT project_id, epic_id, NULL FROM vault_entries WHERE id = ?1",
+            id.0,
+        )?,
     };
     Ok(match (p, e, t) {
         (_, _, Some(t)) => Some(("topics", t, TopicId(t).to_string())),
@@ -222,6 +231,10 @@ impl Store {
         // ADR 0016, 4: only the user deletes a transcript.
         if matches!(record, Record::Transcript(_)) && author == Author::Claude {
             return Err(Error::Invalid("only the user deletes a transcript".into()));
+        }
+        // ADR 0018, 5: Claude Code never changes a vault entry.
+        if matches!(record, Record::VaultEntry(_)) && author == Author::Claude {
+            return Err(Error::Invalid("only the user deletes a vault entry".into()));
         }
         let (table, id) = table_of(record);
         let tx = self.write()?;
@@ -255,6 +268,11 @@ impl Store {
 
     /// Restores a trashed record where it was, with what was deleted with it.
     pub fn restore(&mut self, record: Record, author: Author) -> Result<()> {
+        if matches!(record, Record::VaultEntry(_)) && author == Author::Claude {
+            return Err(Error::Invalid(
+                "only the user restores a vault entry".into(),
+            ));
+        }
         let (table, id) = table_of(record);
         let tx = self.write()?;
         let batch: Option<String> = tx
@@ -390,6 +408,12 @@ impl Store {
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
+            UNION ALL
+            SELECT 'vault_entry', x.id, coalesce(x.project_id, 0), x.title, x.deleted_at, x.deleted_by FROM vault_entries x
+             LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
+             WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT))
+                   WHEN x.project_id IS NOT NULL THEN coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END)
+                   IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             ORDER BY 5 DESC, 1, 2 DESC";
         let mut stmt = self.conn.prepare(sql)?;
         let all: Vec<TrashItem> = stmt
@@ -407,6 +431,7 @@ impl Store {
                     "contact" => Record::Contact(ContactId(id)),
                     "attachment" => Record::Attachment(AttachmentId(id)),
                     "transcript" => Record::Transcript(TranscriptId(id)),
+                    "vault_entry" => Record::VaultEntry(VaultEntryId(id)),
                     _ => Record::Folder(FolderId(id)),
                 };
                 let deleted_at: i64 = r.get(4)?;

@@ -33,6 +33,7 @@ pub mod store;
 pub mod time;
 pub mod transcript;
 pub mod usage;
+pub mod vault;
 pub mod voice;
 pub mod vscode;
 

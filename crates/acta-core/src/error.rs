@@ -156,6 +156,26 @@ pub enum Error {
         size: u64,
         limit: u64,
     },
+    /// The vault (ADR 0018) does not exist yet.
+    NoVault,
+    /// The vault exists already: there is one per database.
+    VaultExists,
+    /// A new master password is shorter than the minimum, in characters.
+    MasterPasswordTooShort {
+        min: usize,
+    },
+    /// The master password does not unwrap the vault key (or the part of
+    /// the key record that checks it is damaged).
+    WrongMasterPassword,
+    /// The vault's key record cannot be read at all: the vault cannot be
+    /// unlocked; public fields are intact.
+    VaultKeyDamaged,
+    /// A sealed value of this entry does not open under the vault key: it
+    /// was altered or damaged.
+    SecretDamaged(String),
+    /// This entry's secrets are sealed under a backup's key and wait for
+    /// that backup's master password (ADR 0018, 9).
+    FromBackup(String),
     Io(std::io::Error),
     Json(serde_json::Error),
     Db(rusqlite::Error),
@@ -247,6 +267,22 @@ impl fmt::Display for Error {
             Error::TooManyFiles { limit } => write!(
                 f,
                 "{limit} files is the most a note, an entry or a description can hold"
+            ),
+            Error::NoVault => f.write_str("there is no vault yet; create it in Acta"),
+            Error::VaultExists => f.write_str("the vault exists already"),
+            Error::MasterPasswordTooShort { min } => {
+                write!(f, "a master password needs at least {min} characters")
+            }
+            Error::WrongMasterPassword => f.write_str("wrong master password"),
+            Error::VaultKeyDamaged => f.write_str(
+                "the vault's key record is damaged, so the vault cannot be unlocked; titles, usernames and sites are intact",
+            ),
+            Error::SecretDamaged(entry) => {
+                write!(f, "some values of {entry} could not be decrypted; they may be damaged")
+            }
+            Error::FromBackup(entry) => write!(
+                f,
+                "{entry} came from another vault's backup; its secrets open with that backup's master password"
             ),
             Error::Io(e) => write!(f, "{e}"),
             Error::Json(e) => write!(f, "{e}"),

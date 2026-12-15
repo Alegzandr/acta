@@ -413,6 +413,7 @@ fn is_live(store: &Store, record: Record) -> acta_core::Result<bool> {
         Record::Contact(id) => store.contact(id).map(|_| ()),
         Record::Attachment(id) => store.attachment(id).map(|_| ()),
         Record::Transcript(id) => store.transcript(id).map(|_| ()),
+        Record::VaultEntry(id) => store.vault_entry(id).map(|_| ()),
     };
     match found {
         Ok(()) => Ok(true),
@@ -2250,7 +2251,8 @@ pub fn deleted_key(record: Record) -> Option<Key> {
         Record::Contact(_) => Key::ContactDeleted,
         Record::Attachment(_) => Key::AttachRemoved,
         Record::Transcript(_) => Key::TranscriptDeleted,
-        Record::Folder(_) => return None,
+        // `vault.deleted` arrives with the vault's views, which delete.
+        Record::Folder(_) | Record::VaultEntry(_) => return None,
     })
 }
 
@@ -2389,7 +2391,8 @@ fn restore_rank(record: Record) -> u8 {
         | Record::Kb(_)
         | Record::Folder(_)
         | Record::Question(_)
-        | Record::Transcript(_) => 4,
+        | Record::Transcript(_)
+        | Record::VaultEntry(_) => 4,
         Record::Attachment(_) => 5,
     }
 }

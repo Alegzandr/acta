@@ -19,7 +19,8 @@ use crate::time::now_ms;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PurgeReport {
     /// Rows removed by kind (`project`, `epic`, `topic`, `entry`, `note`,
-    /// `kb`, `folder`, `question`, `contact`, `attachment`), cascaded ones
+    /// `kb`, `folder`, `question`, `contact`, `attachment`, `transcript`,
+    /// `vault_entry`), cascaded ones
     /// included; kinds with none are left out.
     pub counts: Vec<(&'static str, u64)>,
     /// Chosen ids that were not purged: no longer in the trash (restored
@@ -38,7 +39,7 @@ impl PurgeReport {
 }
 
 /// The kind name of a table, in the order of [`PurgeReport::counts`].
-const KINDS: [(&str, &str); 11] = [
+const KINDS: [(&str, &str); 12] = [
     ("projects", "project"),
     ("epics", "epic"),
     ("topics", "topic"),
@@ -50,6 +51,7 @@ const KINDS: [(&str, &str); 11] = [
     ("contacts", "contact"),
     ("attachments", "attachment"),
     ("transcripts", "transcript"),
+    ("vault_entries", "vault_entry"),
 ];
 
 /// `id IN (...)` for a set of row ids (integers only, so inlined).
@@ -214,6 +216,19 @@ impl Store {
             format!(
                 "DELETE FROM transcript_people WHERE transcript_id IN ({})",
                 set(&rows, "transcripts")
+            ),
+            // A vault entry's custom fields, sealed values and activity.
+            format!(
+                "DELETE FROM vault_fields WHERE entry_id IN ({v})",
+                v = set(&rows, "vault_entries")
+            ),
+            format!(
+                "DELETE FROM vault_secrets WHERE entry_id IN ({v})",
+                v = set(&rows, "vault_entries")
+            ),
+            format!(
+                "DELETE FROM vault_activity WHERE entry_id IN ({v})",
+                v = set(&rows, "vault_entries")
             ),
             format!(
                 "DELETE FROM read_markers WHERE (kind = 'topic' AND record_id IN ({}))

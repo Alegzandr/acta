@@ -1473,7 +1473,28 @@ fn import(
         0 => String::new(),
         1 => "; 1 file not in the backup".to_owned(),
         n => format!("; {n} files not in the backup"),
-    })
+    } + &vault_clause(report.vault))
+}
+
+/// What the import does with the backup's vault, as a clause of its line
+/// (ADR 0018, 9). Re-sealing needs the app: the CLI never asks for a
+/// master password.
+fn vault_clause(vault: acta_core::store::VaultImport) -> String {
+    use acta_core::store::VaultImport;
+    match vault {
+        VaultImport::None | VaultImport::Other { waiting: 0 } => String::new(),
+        VaultImport::Skipped => "; the vault left out".to_owned(),
+        VaultImport::Adopted => {
+            "; vault adopted: it opens with that backup's master password".to_owned()
+        }
+        VaultImport::Same => "; vault merged".to_owned(),
+        VaultImport::Other { waiting: 1 } => {
+            "; 1 vault entry waits for that backup's master password, open Acta".to_owned()
+        }
+        VaultImport::Other { waiting } => {
+            format!("; {waiting} vault entries wait for that backup's master password, open Acta")
+        }
+    }
 }
 
 fn snapshot(store: &mut acta_core::Store, action: SnapshotAction) -> Result<String, String> {
@@ -1538,6 +1559,23 @@ fn one_line(rendered: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_import_says_what_it_did_with_the_vault() {
+        use acta_core::store::VaultImport;
+        assert_eq!(vault_clause(VaultImport::None), "");
+        assert_eq!(vault_clause(VaultImport::Other { waiting: 0 }), "");
+        assert_eq!(
+            vault_clause(VaultImport::Adopted),
+            "; vault adopted: it opens with that backup's master password"
+        );
+        assert_eq!(vault_clause(VaultImport::Same), "; vault merged");
+        assert_eq!(
+            vault_clause(VaultImport::Other { waiting: 3 }),
+            "; 3 vault entries wait for that backup's master password, open Acta"
+        );
+        assert!(vault_clause(VaultImport::Other { waiting: 1 }).contains("1 vault entry waits"));
+    }
 
     #[test]
     fn any_claude_code_variable_makes_the_author_claude() {

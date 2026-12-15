@@ -164,6 +164,7 @@ version = "0.7.0"
 dependencies = [
  "age",
  "base64 0.23.1",
+ "chacha20poly1305",
  "chrono",
  "getrandom 0.4.4",
  "hmac",
@@ -175,10 +176,12 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "pdf-extract",
  "png 0.18.1",
+ "psl",
  "rusqlite",
  "schemars",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tempfile",
  "unicode-normalization",
@@ -6955,6 +6958,21 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "psl"
+version = "2.1.279"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88286b9288524f2cdb712ba7ad86955745bab536a600e93adde907f7a2abcc22"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
+name = "psl-types"
+version = "2.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
 
 [[package]]
 name = "pxfm"

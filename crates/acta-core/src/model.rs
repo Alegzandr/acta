@@ -48,6 +48,7 @@ id_type!(QuestionId, "Q");
 id_type!(ContactId, "C");
 id_type!(AttachmentId, "A");
 id_type!(TranscriptId, "R");
+id_type!(VaultEntryId, "V");
 
 /// Who made a write. Over MCP, and when `CLAUDECODE=1`, it is Claude Code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -179,6 +180,7 @@ pub enum Record {
     Contact(ContactId),
     Attachment(AttachmentId),
     Transcript(TranscriptId),
+    VaultEntry(VaultEntryId),
 }
 
 impl fmt::Display for Record {
@@ -195,6 +197,7 @@ impl fmt::Display for Record {
             Record::Contact(id) => id.fmt(f),
             Record::Attachment(id) => id.fmt(f),
             Record::Transcript(id) => id.fmt(f),
+            Record::VaultEntry(id) => id.fmt(f),
         }
     }
 }

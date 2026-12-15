@@ -36,9 +36,14 @@
 //! in the file (named as "not in the export"). Version 6 adds meeting
 //! transcripts (ADR 0016: details, text, processed mark, outputs by UUID,
 //! participants by contact UUID); a version 5 payload still reads, with
-//! none.
+//! none. Version 7 adds the vault (ADR 0018, 9; `vault.rs`): its uuid, its
+//! key records (the master password's scrypt wraps, never Windows
+//! Hello's), and every entry with its public fields, access policy and
+//! activity, its sealed fields still sealed under the key they name.
+//! Writing it never needs the vault unlocked.
 
 use super::Store;
+use super::vault::{VaultImport, XVault};
 use crate::date::Date;
 use crate::error::{Error, Result};
 use crate::model::{
@@ -52,7 +57,7 @@ use serde::{Deserialize, Serialize};
 /// The format name written in every file.
 pub const FORMAT_NAME: &str = "acta";
 /// The payload version this build writes and the newest it reads.
-pub const FORMAT_VERSION: i64 = 6;
+pub const FORMAT_VERSION: i64 = 7;
 /// The oldest payload version this build reads: the first one a backup
 /// held. Older versions only existed as plaintext files.
 pub const OLDEST_FORMAT_VERSION: i64 = 5;
@@ -92,6 +97,9 @@ pub struct ExportFile {
     /// Version 6: meeting transcripts (ADR 0016).
     #[serde(default)]
     pub transcripts: Vec<XTranscript>,
+    /// Version 7: the vault (ADR 0018, 9), when this database has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<XVault>,
 }
 
 /// Version 6: a meeting transcript (ADR 0016), on a topic or an epic.
@@ -531,6 +539,9 @@ pub struct ImportReport {
     pub lifted: i64,
     pub attachments: ImportCounts,
     pub transcripts: ImportCounts,
+    pub vault_entries: ImportCounts,
+    /// What became of the file's vault (ADR 0018, 9).
+    pub vault: VaultImport,
     /// Names of attachments whose content was in neither the file nor
     /// this database (an export without files): left out.
     pub files_not_in_export: Vec<String>,
@@ -551,6 +562,7 @@ impl ImportReport {
             self.contacts,
             self.attachments,
             self.transcripts,
+            self.vault_entries,
         ];
         all.iter()
             .fold(ImportCounts::default(), |a, c| ImportCounts {
@@ -564,7 +576,7 @@ impl ImportReport {
 const STAMP_SQL: &str =
     "x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by";
 
-fn xstamp(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<XStamp> {
+pub(super) fn xstamp(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<XStamp> {
     Ok(XStamp {
         uuid: r.get(at)?,
         created_at: r.get(at + 1)?,
@@ -651,7 +663,7 @@ fn export_blobs(
     Ok(out)
 }
 
-fn collect<T>(
+pub(super) fn collect<T>(
     conn: &rusqlite::Connection,
     sql: &str,
     map: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
@@ -1116,6 +1128,7 @@ impl Store {
             },
         )?;
         let blobs = export_blobs(conn, project, include_files)?;
+        let vault = super::vault::export_vault(conn, project)?;
         drop(read);
         Ok(ExportFile {
             format: FORMAT_NAME.into(),
@@ -1136,6 +1149,7 @@ impl Store {
             attachments,
             kb_pairs,
             transcripts,
+            vault,
         })
     }
 
@@ -1276,19 +1290,19 @@ fn reconcile_rev(tx: &rusqlite::Connection, id: i64) -> Result<()> {
 }
 
 /// What a known record looks like locally.
-struct Local {
-    id: i64,
+pub(super) struct Local {
+    pub(super) id: i64,
     updated_at: i64,
     deleted_at: Option<i64>,
 }
 
-enum Action {
+pub(super) enum Action {
     Insert,
     Update(Local),
     Skip,
 }
 
-fn decide(tx: &rusqlite::Connection, table: &str, stamp: &XStamp) -> Result<Action> {
+pub(super) fn decide(tx: &rusqlite::Connection, table: &str, stamp: &XStamp) -> Result<Action> {
     let local = tx
         .query_row(
             &format!("SELECT id, updated_at, deleted_at FROM {table} WHERE uuid = ?1"),
@@ -1310,7 +1324,7 @@ fn decide(tx: &rusqlite::Connection, table: &str, stamp: &XStamp) -> Result<Acti
 }
 
 /// The trash state after a merge: an import never trashes a live record.
-fn merged_deleted(local: &Local, stamp: &XStamp) -> (Option<i64>, Option<Author>) {
+pub(super) fn merged_deleted(local: &Local, stamp: &XStamp) -> (Option<i64>, Option<Author>) {
     if local.deleted_at.is_none() {
         (None, None)
     } else {
@@ -1318,7 +1332,7 @@ fn merged_deleted(local: &Local, stamp: &XStamp) -> (Option<i64>, Option<Author>
     }
 }
 
-fn local_id(tx: &rusqlite::Connection, table: &str, uuid: &str) -> Result<i64> {
+pub(super) fn local_id(tx: &rusqlite::Connection, table: &str, uuid: &str) -> Result<i64> {
     tx.query_row(
         &format!("SELECT id FROM {table} WHERE uuid = ?1"),
         [uuid],
@@ -1332,7 +1346,11 @@ fn local_id(tx: &rusqlite::Connection, table: &str, uuid: &str) -> Result<i64> {
     })
 }
 
-fn opt_id(tx: &rusqlite::Connection, table: &str, uuid: &Option<String>) -> Result<Option<i64>> {
+pub(super) fn opt_id(
+    tx: &rusqlite::Connection,
+    table: &str,
+    uuid: &Option<String>,
+) -> Result<Option<i64>> {
     uuid.as_deref().map(|u| local_id(tx, table, u)).transpose()
 }
 
@@ -1355,7 +1373,7 @@ fn icon(name: &str) -> &str {
     }
 }
 
-fn count(c: &mut ImportCounts, action: &Action) {
+pub(super) fn count(c: &mut ImportCounts, action: &Action) {
     match action {
         Action::Insert => c.created += 1,
         Action::Update(_) => c.updated += 1,
@@ -1941,6 +1959,9 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         pointers.clear();
     }
     merge_kb_quality(tx, f, &applied)?;
+    if let Some(vault) = &f.vault {
+        super::vault::merge_vault(tx, vault, author, &mut rep)?;
+    }
     for (table, id, folder) in pointers {
         let folder: Option<i64> = match folder {
             Some(uuid) => tx
