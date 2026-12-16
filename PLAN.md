@@ -20,8 +20,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
-- [ ] Working folders: drag reorder and the narrow two-line form (ADR 0008, in part superseded by ADR 0011)
-- [ ] Knowledge base: memory edit in place and change of kind
+- [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
+- [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
+- [ ] Document summary limit 120 (`limit::SUMMARY`) in the editor's counter, `warning` over it and Save refused (components-knowledge.md 5, Document editor; `kb_page.rs:2696` still uses 140) (gpui-engineer)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
@@ -36,22 +37,22 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
 
 ## M7 - Polish
-- [ ] Performance pass, empty and error states, onboarding
-- [ ] Documentation
-- [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane; folder drag to reorder; the neighbouring rows' 100 ms shift during drags
+- [ ] Performance pass (budgets of interaction.md 6.3), empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
+- [ ] Documentation: the Guide, written in `docs/guide/` (product-designer) and shown in the app with Help › Documentation (gpui-engineer) (components-app.md 5, Guide)
+- [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
 
 ## Attachments: Open with (ADR 0012)
-- [ ] A menu entry to open an old version (read-only); the status item in layout.md 4.9's give-way order and checklist.md; deny rules for sessions started outside Acta
+- [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta
 
 ## Memory quality (ADR 0015)
 - [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015 Evidence, then the ADR to accepted (lead)
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
 ## Files and commits
-- [ ] Follow-ups: Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
+- [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds
-- [ ] Group chevrons on the list pages and the topic table's epic groups (a feature of its own; fix the spec line in components-records.md 5)
+- [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer)
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
@@ -60,23 +61,23 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page; `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
-- [ ] Renderer follow-ups: attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
-- [ ] Editor follow-ups: the slash menu; long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
+- [ ] Renderer follow-ups (all in components-editor.md 5; code block focus written 2026-12-16): attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
+- [ ] Editor follow-ups: the slash menu (components.md 5 and components-editor.md 5, Slash menu, what each item writes); long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
 
 ## Meeting transcripts (ADR 0016)
-- [ ] UI follow-ups: find in page and text selection on the transcript page, the contact page's "In transcripts", the dialog's title and day as a Resume draft
+- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups) and the contact page's "In transcripts" (components-contacts.md 5)
 
 ## Fitted page layout
-- [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
+- [ ] Fitted regions for the remaining pages, one build each in the order of layout.md 4.2.2 (Build order, where the build stands): inbox, knowledge base, document, contacts, transcript, questions and trash, settings and shortcuts
 - [ ] Lazy region bodies: the 24 bottom padding sits outside the list's scroll (`ui/fitted.rs` `Body::Lazy`), against layout.md 4.2.2; move it inside before the vault list uses `Shape::lazy`; test the timeline empty predicate itself (`record_page.rs`)
 - [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
 - [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 
 ## Menus and commands
-- [ ] Context menus of 4.10.6 still to build: page tab menu, pinned tree rows (Contacts, Vault, Trash, Settings), inbox note menu, timeline entry menu as listed; "Start Claude Code here", "New topic" and "Set Report to..." in the tree's row menus
+- [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
-- [ ] Menu items not built yet because their command does not exist: New vault entry, New document from file, Copy as Markdown, Restart to update, New chat here, New browser here, Clear browser data, the inbox filters, the file viewer's items, Copy id (topic, epic, project), New branch... (Working folders), the document page's Edit, Show history, Restore this version and Change kind
+- [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13 (New vault entry goes with the vault views)
 - [ ] Access-key underlines only while `Alt` is held or in keyboard menu bar mode, never when a menu is opened with the pointer (menus.md 4.10.4; `shell_menu_bar.rs:723` underlines whenever the bar is active; the user found them unsightly, 2026-12-16); next build after the vault screens
 - [ ] Menu fades of 4.10.7, with the polish build
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
@@ -94,17 +95,13 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
-- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
+- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection (components-app.md 5, Settings > Network; catalogue 10.4.28)
 
 ## Handover to a colleague
-- [ ] Designer look at the whole-epic count line, which wraps a lone word at 520 (components-app.md 5)
-- [ ] Import placed under a chosen project on the colleague's side, and a summary of what a re-import changed (titles), beyond the preview's counts
-- [ ] Agent side: whether Claude Code may prepare a handover (today only the human, as for backups)
-- [ ] After 0.7.0: an import keeps the receiver's local pointers (`active_folder`, `context_folder`, `superseded_by`, `created_topic`, a contact's epic) when the file has none, instead of writing NULL (`exchange.rs` merge)
-- [ ] After 0.7.0: closed topics show their status glyph in the dialog's tree
-- [ ] After 0.7.0: the tree's checkbox column aligned with the body text
-- [ ] After 0.7.0: the tree's max height fits small windows
-- [ ] After 0.7.0: a topic created while the dialog is open is not swept into a whole epic (the selection names epics as whole only for the topics the dialog showed)
+- [ ] Whole-epic count line as two lines, the count with the epic and `handover.whole.note` (components-app.md 5, Hand over topics dialog; catalogue 10.4.28)
+- [ ] Import "Into" a chosen project and the per-record "Show what changes" list (components-app.md 5, Import; catalogue 10.4.28)
+- [ ] After 0.7.0: an import keeps the receiver's local pointers when the file has none (components-app.md 5, Import, Local pointers are kept; `exchange.rs` merge)
+- [ ] After 0.7.0: the dialog's tree rows (status glyph, checkbox aligned with the body text), its height in small windows, and only the topics it showed go (components-app.md 5, Hand over topics dialog: Rows, Height, What the dialog showed is what goes)
 
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
@@ -137,6 +134,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - 2026-11-21: v0.4.0 released (workbench layout, agent browser, visual polish, QA fixes). Self-update 0.3.0 -> 0.4.0 proven on Windows, macOS and Linux (update-e2e run 44919159521).
 - 2026-11-21: v0.4.1 released (agent browser crash fix, Claude Code integration both ways with plan usage meters, QA2 fixes, M7 leftovers). Self-update 0.4.0 -> 0.4.1 proven on the three OSes (update-e2e run 44944996674).
 - 2026-11-22: v0.5.0 released (folder sets with git actions and commit modes, pre-git guard, due dates and Overview, sidebar clarity, polish pass, questions/contacts store and agent, Ready for Claude Code detection). Self-update 0.4.1 -> 0.5.0 run 45001783823.
+- 2026-12-16: Claude Code never prepares a handover file; at most, later, a command that opens the Hand over dialog with topics ticked, the human typing the passphrase (components-app.md 5).
 - 2026-12-16: v0.7.0 released (official GPUI 0.3.0, fitted page grid, vault groundwork, hand topics over to a colleague, polish pass); tagged by the user's call without the hand check of the dry-run build. Self-update 0.6.0 -> 0.7.0 proven on Windows, macOS and Linux (update-e2e run 49783027901).
 - 2026-11-21: topics, epics and projects can carry an optional due date (one calendar day, no time, no recurrence); specified in the design docs, data model request 16.
 - 2026-11-21: project metrics are an Overview of exceptions, not a dashboard: at most five attention lines (the fifth, late answers, added with questions) shown only when non-zero, everything else one click away behind "More" or in the filtered lists, no charts, `warning` the only colour; specified in the design docs, data model request 17.
