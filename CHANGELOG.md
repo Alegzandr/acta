@@ -3,7 +3,7 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
-## 0.7.0 (2026-12-10)
+## 0.7.0 (2026-12-16)
 
 - Acta now runs on the official GPUI 0.3.0 from Zed Industries, from crates.io, instead
   of Longbridge's redistribution (`gpui-kit`, `gpui-pre`). Nothing visible is meant to
@@ -20,3 +20,16 @@ GitHub release.
   snapshot Acta used; report anything that looks or types differently. The main window
   opens a moment after the app starts (GPUI opens windows asynchronously); after an
   update the updater window stays until the main window is there.
+- Pages use the width of the window: a page is laid out as regions on a grid that fits
+  the window, and each region scrolls on its own. Narrow windows stack the regions in
+  one column. The project page is the first to follow it, and its Overview takes at
+  most 35% of the width, in three columns.
+- The Reading width setting is gone: the grid now decides widths from the window.
+- Groundwork for the vault (ADR 0018), the password manager Claude Code will use
+  without reading the secrets: storage, sealing and backups are in place, and backup
+  files now use payload version 7. Backups from 0.6.0 (versions 5 and 6) still import;
+  a backup written by this version cannot be imported by 0.6.0. On the agent side, `acta mcp vault` and the agent browser's
+  `fill_credential` are present, and `acta setup` adds deny rules on Acta's data
+  files. The vault screens and the app's approval step are not there yet, so nothing
+  can be stored or filled for now.
+- Dependencies: `age` 0.13, and `ureq` 3.6, which moves TLS from `ring` to `aws-lc-rs`.

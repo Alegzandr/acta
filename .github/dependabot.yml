@@ -26,3 +26,6 @@ updates:
       # Pinned with `=` to the vpk tool of the release workflow (ADR 0004): the crate
       # and the tool move together, by hand.
       - dependency-name: velopack
+      # Pinned with `=` to the version wry uses (crates/acta-app/Cargo.toml): the COM
+      # types at that boundary must match, so it moves with wry, by hand.
+      - dependency-name: webview2-com
