@@ -34,7 +34,7 @@ GitHub release.
   can be stored or filled for now.
 - Hand topics over to a colleague: "Hand over topics..." (in the palette and in the
   Projects tree's menu) lets you tick epics and topics of a project and save them as a
-  backup file sealed with a passphrase. Give the passphrase apart from the file; your
+  backup file sealed with a passphrase. Give the passphrase separately from the file; your
   colleague opens it with Import, and a later handover of the same topics updates
   their copy. The file carries the topics, their timeline, notes, questions, the
   knowledge written for them, their files and the contacts they name; never the

@@ -1113,12 +1113,12 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `export.show` | Show in folder | Afficher dans le dossier |
 | `export.suggest` | Everything is on this computer only. A backup is your copy if the keychain is lost. | Tout est sur cet ordinateur uniquement. Une sauvegarde est votre copie si le trousseau est perdu. |
 | `handover.title` | Hand over topics | Transmettre des sujets |
-| `handover.body` | Tick what your colleague takes over. They open the file with Import; the vault, working folders and the trash stay here. | Cochez ce que votre collègue reprend. Il ouvre le fichier avec Importer ; le coffre, les dossiers de travail et la corbeille restent ici. |
+| `handover.body` | Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out. | Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer ; rien ne change ici. Le coffre, les dossiers de travail et la corbeille n'en font pas partie. |
 | `handover.count` | {n} topic selected · {n} topics selected | {n} sujet sélectionné · {n} sujets sélectionnés |
 | `handover.empty` | This project has no topic to hand over. | Ce projet n'a aucun sujet à transmettre. |
-| `handover.apart` | Give the passphrase apart from the file: say it, or send it another way. | Donnez la phrase secrète à part du fichier : dites-la, ou envoyez-la par un autre moyen. |
+| `handover.apart` | Give your colleague the passphrase separately: say it, or send it another way than the file. | Donnez la phrase secrète séparément : dites-la, ou envoyez-la autrement que le fichier. |
 | `handover.choose` | Save handover... | Enregistrer la transmission... |
-| `handover.done` | Handed over {n} topic to {file}. · Handed over {n} topics to {file}. | {n} sujet transmis dans {file}. · {n} sujets transmis dans {file}. |
+| `handover.done` | Saved the handover of {n} topic to {file}. · Saved the handover of {n} topics to {file}. | Transmission de {n} sujet enregistrée dans {file}. · Transmission de {n} sujets enregistrée dans {file}. |
 | `import.title` | Import "{file}" | Importer « {file} » |
 | `import.meta` | Backed up {date} · format {n} · {projects} (`count.projects`) | Sauvegardé le {date} · format {n} · {projects} |
 | `import.created` | Created | Créés |
@@ -2274,4 +2274,4 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 
 ### 10.4.26 Keys of handing topics over
 
-From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ».
+From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ». Reviewed by the product designer on 2026-12-16: the body says the file is a copy and that nothing changes on the sender's side ("takes over" alone read as a move); "apart from the file" read as "except the file" and became "separately"; the toast says the handover was saved, not "handed over", which happens only when the colleague receives it; the French avoids « il » for the colleague.
