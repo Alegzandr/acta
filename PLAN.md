@@ -92,7 +92,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
-- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
+- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection (components-app.md 5, Settings > Network; catalogue 10.4.28)
 
 ## Handover to a colleague
 - [ ] Whole-epic count line as two lines, the count with the epic and `handover.whole.note` (components-app.md 5, Hand over topics dialog; catalogue 10.4.28)
