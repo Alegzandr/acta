@@ -1072,7 +1072,7 @@ impl BrowserPanel {
                         .children(tip(
                             self,
                             Tip::Menu,
-                            text(locale, Key::ChatMore),
+                            text(locale, Key::CommonMore),
                         )),
                     )
                     .children(menu),
@@ -1108,7 +1108,7 @@ impl BrowserPanel {
                     "browser-menu-devtools",
                     None,
                     devtools,
-                    Some(crate::ui::kbd(&["F12"], t).into_any_element()),
+                    Some(crate::ui::kbd_menu(&["F12"], t).into_any_element()),
                     false,
                     t,
                 )

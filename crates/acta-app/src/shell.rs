@@ -69,11 +69,15 @@ use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 
+#[path = "shell_commands.rs"]
+mod commands_ui;
 #[cfg(debug_assertions)]
 #[path = "shell_focus_walk.rs"]
 mod focus_walk;
 #[path = "shell_layout.rs"]
 mod layout_ui;
+#[path = "shell_menu_bar.rs"]
+pub(crate) mod menu_bar_ui;
 #[path = "shell_repo.rs"]
 mod repo_ui;
 #[path = "shell_tree.rs"]
@@ -148,6 +152,9 @@ actions!(
         GoInbox,
         /// `Mod+L`.
         GoKnowledge,
+        /// `Mod+D`: "Open document or memory...", the palette scoped to
+        /// knowledge (interaction.md 6.1).
+        OpenKnowledge,
         /// `Alt+Left` / `Cmd+[`.
         Back,
         /// `Alt+Right` / `Cmd+]`.
@@ -236,6 +243,16 @@ actions!(
         PreviousTab,
         /// `Mod+Enter` on a tree row: open it in a new tab.
         TreeOpenTab,
+        /// `Mod+Shift+T`: "Reopen closed tab" (menus.md 4.10.5, File).
+        ReopenTab,
+        /// macOS app menu: "Hide Acta" (`Cmd+H`), "Hide others"
+        /// (`Cmd+Option+H`), "Show all".
+        HideActa,
+        HideOthers,
+        ShowAll,
+        /// macOS Window menu: "Minimize" (`Cmd+M`), "Zoom".
+        MinimizeWindow,
+        ZoomWindow,
     ]
 );
 
@@ -304,9 +321,14 @@ pub fn request_quit(cx: &mut App) {
 }
 
 fn key_bindings() -> Vec<KeyBinding> {
+    key_bindings_for(cfg!(target_os = "macos"))
+}
+
+/// The keys of the workbench for macOS (`mac`) or Windows and Linux, so
+/// the registry's tests read both keymaps on any machine.
+pub fn key_bindings_for(mac: bool) -> Vec<KeyBinding> {
     // `Mod` is Cmd on macOS and Ctrl elsewhere; the pinned GPUI wants
     // static keystrokes, so both spellings are written out.
-    let mac = cfg!(target_os = "macos");
     let m = |macos: &'static str, other: &'static str| if mac { macos } else { other };
     // interaction.md 6.1: on Windows and Linux every Ctrl+letter goes to
     // the focused terminal (readline keys), so app keys stop at it; on
@@ -331,6 +353,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-/", "ctrl-/"), OpenShortcuts, app),
         // Mod+W only outside editors until drafts survive a closed tab.
         KeyBinding::new(m("cmd-w", "ctrl-w"), CloseTab, plain),
+        // The browsers' key; the terminal passes it through (6.1).
+        KeyBinding::new(m("cmd-shift-t", "ctrl-shift-t"), ReopenTab, app),
         // interaction.md 6.1: Ctrl+Tab is kept from the terminal too (its
         // key routing hands it to the app).
         KeyBinding::new("ctrl-tab", NextTab, None),
@@ -358,6 +382,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-n", "ctrl-n"), CaptureNote, app),
         KeyBinding::new(m("cmd-i", "ctrl-i"), GoInbox, app),
         KeyBinding::new(m("cmd-l", "ctrl-l"), GoKnowledge, app),
+        // Not from a terminal: Ctrl+D is the shell's end of input there.
+        KeyBinding::new(m("cmd-d", "ctrl-d"), OpenKnowledge, app),
         KeyBinding::new(m("cmd-z", "ctrl-z"), Undo, plain),
         KeyBinding::new(m("cmd-shift-z", "ctrl-shift-z"), Redo, plain),
         KeyBinding::new(m("cmd-shift-o", "ctrl-shift-o"), GoToHeading, app),
@@ -379,8 +405,9 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-shift-g", "ctrl-shift-g"), ToggleCommits, None),
         KeyBinding::new("s", OpenStatusMenu, Some("RecordPage && !Input")),
         KeyBinding::new("d", OpenDuePicker, Some("RecordPage && !Input")),
-        KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
+        // F2 first: Rename's hint (menus.md 4.10.6), `E` works too.
         KeyBinding::new("f2", EditTitle, Some("RecordPage && !Input")),
+        KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
         KeyBinding::new("escape", crate::dialogs::CancelDialog, Some("Dialog")),
         KeyBinding::new("up", TreeUp, Some("Tree")),
         KeyBinding::new("down", TreeDown, Some("Tree")),
@@ -417,17 +444,29 @@ fn key_bindings() -> Vec<KeyBinding> {
     out.extend(crate::due_picker::bindings());
     out.extend(crate::record_page::questions::bindings());
     // interaction.md 6.1: only Windows has a chat panel to focus.
-    if cfg!(windows) {
+    if cfg!(windows) && !mac {
         out.push(KeyBinding::new(m("cmd-4", "ctrl-4"), FocusChat, None));
     }
     if mac {
         out.push(KeyBinding::new("cmd-[", Back, app));
         out.push(KeyBinding::new("cmd-]", Forward, app));
         out.push(KeyBinding::new("cmd-backspace", TreeDelete, Some("Tree")));
+        // The app and Window menus (menus.md 4.10.5).
+        out.push(KeyBinding::new("cmd-q", QuitActa, None));
+        out.push(KeyBinding::new("cmd-h", HideActa, None));
+        out.push(KeyBinding::new("cmd-alt-h", HideOthers, None));
+        out.push(KeyBinding::new("cmd-m", MinimizeWindow, None));
     } else {
         out.push(KeyBinding::new("alt-left", Back, plain));
         out.push(KeyBinding::new("alt-right", Forward, plain));
         out.push(KeyBinding::new("ctrl-y", Redo, plain));
+        // The drawn menu bar (menus.md 4.10.7).
+        out.extend(menu_bar_ui::bindings());
+    }
+    // Linux: Ctrl+Q quits (menus.md 4.10.12), except from a terminal,
+    // where it is the shell's; Windows keeps Alt+F4.
+    if cfg!(target_os = "linux") && !mac {
+        out.push(KeyBinding::new("ctrl-q", QuitActa, app));
     }
     out
 }
@@ -716,6 +755,13 @@ pub struct Shell {
     /// its last frame (layout.md 4.9).
     zoom_applied: u16,
     effective_width: f32,
+    /// macOS: the menus last given to the system menu bar, rebuilt when
+    /// they change (menus.md 4.10.5).
+    app_menus: Vec<crate::menu_bar::BarMenu>,
+    app_menus_key: Option<u64>,
+    /// Windows and Linux: the menu bar drawn in the titlebar.
+    pub(crate) menu_bar: menu_bar_ui::MenuBarState,
+    _menu_keys: Subscription,
 }
 
 impl Shell {
@@ -761,6 +807,7 @@ impl Shell {
             if !window.is_window_active() {
                 shell.cancel_drag(window, cx);
             }
+            shell.menu_bar_activation(window, cx);
             if window.is_window_active()
                 && let Content::Workbench(bench) = &shell.content
             {
@@ -789,6 +836,10 @@ impl Shell {
             _open: Task::ready(()),
             zoom_applied: crate::zoom::DEFAULT,
             effective_width: 0.,
+            app_menus: Vec::new(),
+            app_menus_key: None,
+            menu_bar: Default::default(),
+            _menu_keys: menu_bar_ui::intercept(window, cx),
         }
     }
 
@@ -1452,6 +1503,13 @@ impl Shell {
                     .detach();
                 }
             }
+            // The drawn menu bar (menus.md 4.10.4), once the page has
+            // loaded: `menu-bar-2` opens View, `menu-bar-mode` enters menu
+            // bar mode, `menu-bar-button` opens the folded menu.
+            #[cfg(debug_assertions)]
+            Ok(which) if which.starts_with("menu-bar") => {
+                self.dev_menu_bar_later(which, window, cx)
+            }
             Ok("palette") => {
                 self.open_palette(None, None, window, cx);
                 // `ACTA_DEV_QUERY`: typed into it (the ranking of 8.3).
@@ -1612,7 +1670,7 @@ impl Shell {
                 self.open_palette(None, None, window, cx);
             }
             Ok("layout-menu") => {
-                self.open_menu_under(LayoutMenu::Layout, "titlebar-layout", Align::End, cx)
+                self.open_menu_under(LayoutMenu::Layout, "titlebar-area-left", Align::Start, cx)
             }
             // Menus hung from their buttons (components.md 5), once the
             // page has loaded: the status menu, the first entry's menu,
@@ -3212,8 +3270,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut context = self.command_context(window, cx);
-        context.due = self.due_target(window, cx).map(|(_, _, due)| due.is_some());
+        let context = self.menu_context(window, cx);
+        let locale = settings::locale(cx);
+        let focus = window.focused(cx);
+        let hints = Command::available(context)
+            .into_iter()
+            .map(|c| {
+                (
+                    c,
+                    crate::command_keys::hint(c, focus.as_ref(), window, locale),
+                )
+            })
+            .collect();
         let Some(bench) = self.bench() else { return };
         bench.on_pick = None;
         let ws = bench.ws.read(cx);
@@ -3224,6 +3292,7 @@ impl Shell {
             projects: ws.projects.clone(),
             recent: bench.recent.clone(),
             context,
+            hints,
             db: ws.db.clone(),
         };
         bench.return_focus = window.focused(cx);
@@ -3354,6 +3423,7 @@ impl Shell {
                     .map(|_| (files.show_ignored(), files.is_repo()))
             },
             vscode: crate::repo_ui::vscode().is_some(),
+            ..commands::Context::default()
         }
     }
 
@@ -3661,6 +3731,11 @@ impl Shell {
             Command::Capture => self.open_capture(window, cx),
             Command::GoInbox => self.go_project_page(Route::Inbox, window, cx),
             Command::GoKnowledge => self.go_project_page(Route::Knowledge, window, cx),
+            Command::OpenKnowledge => {
+                if self.bench().is_some_and(|b| b.active_project.is_some()) {
+                    self.open_palette(Some(Group::Knowledge), None, window, cx)
+                }
+            }
             Command::GoHeading | Command::SaveFile | Command::KbMoveTo => {
                 if let Some(bench) = self.bench()
                     && let PageView::Doc(page) = &bench.page
@@ -3848,8 +3923,8 @@ impl Shell {
             }
             Command::Back => self.back(window, cx),
             Command::Forward => self.forward(window, cx),
-            Command::Undo => self.undo(window, cx),
-            Command::Redo => self.redo(window, cx),
+            Command::Undo => self.edit_undo(false, window, cx),
+            Command::Redo => self.edit_undo(true, window, cx),
             Command::ToggleSidebar => self.toggle_sidebar(window, cx),
             Command::ToggleRight => self.toggle_area(Side::Right, window, cx),
             Command::ToggleBottom => self.toggle_area(Side::Bottom, window, cx),
@@ -3989,6 +4064,22 @@ impl Shell {
                     page.update(cx, |page, cx| page.command(command, window, cx));
                 }
             }
+            Command::Search
+            | Command::Quit
+            | Command::About
+            | Command::ReleaseNotes
+            | Command::SetUpClaude
+            | Command::Cut
+            | Command::Copy
+            | Command::Paste
+            | Command::SelectAll
+            | Command::Rename
+            | Command::MoveTo
+            | Command::Delete
+            | Command::NextTab
+            | Command::PreviousTab
+            | Command::Focus(_)
+            | Command::ToggleView(_) => self.run_menu_command(command, window, cx),
             Command::Language(locale) => settings::set_language(locale, cx),
             Command::Claude(setting, on) => {
                 use crate::commands::ClaudeSetting;
@@ -5883,6 +5974,7 @@ impl Shell {
             }
             MenuItem::Rename => self.start_rename(&row, window, cx),
             MenuItem::StatusMenu => self.open_tree_menu(MenuKind::Status, &rows, cx),
+            MenuItem::SetDue => self.open_tree_due(&row, window, cx),
             MenuItem::MoveMenu => self.open_tree_menu(MenuKind::Epics, &rows, cx),
             MenuItem::Status(status) => {
                 if let Row::Topic { id, .. } = row {
@@ -7507,9 +7599,11 @@ fn tree_menu(
             match item {
                 MenuItem::Open => (None, text(locale, Key::CommonOpen), None),
                 MenuItem::OpenInNewTab => (None, text(locale, Key::TabOpenNew), None),
-                MenuItem::Rename => (None, text(locale, Key::TreeRename), hint("E")),
+                // One hint per command (4.10.6): Rename is F2 everywhere.
+                MenuItem::Rename => (None, text(locale, Key::TreeRename), hint("F2")),
                 MenuItem::StatusMenu => (None, text(locale, Key::TreeSetStatus), hint("S")),
-                MenuItem::MoveMenu => (None, text(locale, Key::TreeMoveEpic), hint("M")),
+                MenuItem::SetDue => (None, text(locale, Key::CmdDueSet), hint("D")),
+                MenuItem::MoveMenu => (None, text(locale, Key::CmdMoveTo), hint("M")),
                 MenuItem::Status(s) => (
                     Some(ui::status_glyph(*s, 16., t).into_any_element()),
                     text(locale, ui::status_key(*s)),
@@ -7524,19 +7618,20 @@ fn tree_menu(
                 MenuItem::Delete => (None, text(locale, Key::CommonDelete), None),
             };
         let danger = *item == MenuItem::Delete;
-        if danger {
+        if i > 0 && items[i - 1].group() != item.group() {
             panel = panel.child(crate::menu::separator(t));
         }
         panel = panel.child(
-            crate::menu::item(
+            crate::menu::item_with(
                 ("tree-menu-item", i),
                 leading,
                 label,
+                None,
                 trailing,
                 i == menu.highlight,
+                danger,
                 t,
             )
-            .when(danger, |this| this.text_color(t.danger))
             .on_click(cx.listener(move |shell, _, window, cx| {
                 cx.stop_propagation();
                 shell.choose_menu_item(i, window, cx)
@@ -7561,6 +7656,9 @@ impl Render for Shell {
         self.zoom_applied = zoom::applied(settings::zoom(cx), w, h);
         zoom::set_factor(zoom::as_factor(self.zoom_applied));
         window.set_rem_size(zoom::rem_size());
+        if cfg!(target_os = "macos") && window.is_window_active() {
+            self.sync_app_menus(window, cx);
+        }
         #[cfg(windows)]
         crate::webview_build::set_zoom(zoom::factor());
         self.effective_width = zoom::eff(viewport.width);
@@ -7585,7 +7683,9 @@ impl Render for Shell {
                 route: None,
             }],
         };
+        self.menu_bar_frame();
         let titlebar = titlebar::render(self, crumbs, window, cx);
+        let menu_bar_overlay = self.menu_bar_overlay(window, cx);
         let is_bench = matches!(self.content, Content::Workbench(_));
 
         let body: AnyElement = match &self.content {
@@ -7637,6 +7737,8 @@ impl Render for Shell {
             .key_context("Workbench")
             .track_focus(&self.focus)
             .when(dragging, |this| this.key_context("Dragging"))
+            // First: the menu bar's guard and listeners (4.10.7).
+            .map(|this| self.menu_bar_listeners(this, cx))
             // 4.8.7: `Esc` cancels a drag before it means anything else,
             // whatever has focus.
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
@@ -7842,7 +7944,8 @@ impl Render for Shell {
             .child(titlebar)
             .child(body)
             .children(status_bar)
-            .children(overlay);
+            .children(overlay)
+            .children(menu_bar_overlay);
 
         if cfg!(target_os = "linux") {
             // Client-side decorations: resize edges and the window shadow.
@@ -7958,6 +8061,20 @@ mod tests {
         assert!(is::<TreeUp>(action_for("up", &tree)));
         // Outside the tree they mean nothing.
         assert!(action_for("alt-up", &["Workbench"]).is_none());
+    }
+
+    #[test]
+    fn mod_d_opens_knowledge_except_in_a_terminal() {
+        let key = if cfg!(target_os = "macos") {
+            "cmd-d"
+        } else {
+            "ctrl-d"
+        };
+        assert!(is::<OpenKnowledge>(action_for(key, &["Workbench"])));
+        if !cfg!(target_os = "macos") {
+            // Ctrl+D is the shell's end of input.
+            assert!(action_for(key, &["Workbench", "Terminal"]).is_none());
+        }
     }
 
     #[test]

@@ -19,6 +19,7 @@ mod chat_panel;
 mod chat_windows;
 mod claude_setup;
 mod cli_export;
+mod command_keys;
 mod commands;
 mod commits_view;
 mod contact_page;
@@ -57,6 +58,7 @@ mod log;
 mod markdown_view;
 mod md_editor;
 mod menu;
+mod menu_bar;
 mod open_with;
 mod open_with_ui;
 mod page_keep;
@@ -405,10 +407,20 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             // App-level quit asks first while an install runs (ADR 0013).
             cx.on_action(|_: &shell::QuitActa, cx| shell::request_quit(cx));
             if cfg!(target_os = "macos") {
-                let quit = i18n::text(settings::locale(cx), i18n::Key::QuitConfirm);
-                cx.set_menus([gpui::Menu::new(acta_core::APP_NAME)
-                    .items([gpui::MenuItem::action(quit, shell::QuitActa)])]);
-                cx.bind_keys([gpui::KeyBinding::new("cmd-q", shell::QuitActa, None)]);
+                // The system menu bar (menus.md 4.10.5), rebuilt by each
+                // window as its page changes.
+                let locale = settings::locale(cx);
+                let menus = menu_bar::build(
+                    &commands::Context::default(),
+                    None,
+                    locale,
+                    menu_bar::Platform::current(),
+                );
+                let bindings = shell::key_bindings_for(true);
+                cx.set_menus(command_keys::gpui_menus(&menus, &bindings, locale));
+                cx.on_action(|_: &shell::HideActa, cx| cx.hide());
+                cx.on_action(|_: &shell::HideOthers, cx| cx.hide_other_apps());
+                cx.on_action(|_: &shell::ShowAll, cx| cx.unhide_other_apps());
             }
 
             cx.on_window_closed(|cx, _| {

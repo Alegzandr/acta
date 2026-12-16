@@ -1,12 +1,14 @@
-//! Every command the palette lists (docs/design/interaction.md 6.1: "a
-//! feature without a palette command is not shipped"), with its label from
-//! the catalogue and its direct shortcut, shown so the palette teaches the
-//! keyboard.
+//! The command registry (docs/design/menus.md 4.10.3): every command, with
+//! its label from the catalogue, its home in the menu bar (or row-only),
+//! what it acts on, and when it applies. The menu bar, the palette, the
+//! context menus, the tooltips and the shortcuts page read it, so they
+//! cannot drift. Shortcut hints are not written here: they are read from
+//! the keymap (`command_keys.rs`).
 
 use acta_core::model::{KbId, Owner, Status};
 use acta_core::store::OverviewFilter;
 
-use crate::i18n::{Arg, Key, KeyName, Locale, text, tr};
+use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::layout::{Place, Side, ViewAction, ViewId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -21,6 +23,9 @@ pub enum Command {
     Capture,
     GoInbox,
     GoKnowledge,
+    /// "Open document or memory..." (`Mod+D`): the palette scoped to
+    /// knowledge.
+    OpenKnowledge,
     ReviewMemories,
     /// The open document's "Go to heading...", "Save as file...",
     /// "Move to..." (components-knowledge.md 5).
@@ -188,6 +193,162 @@ pub enum Command {
     Dictate,
     DictateStop,
     VoiceSettings,
+    /// "Search..." (`Mod+K`): the palette itself (menus.md 4.10.5, Go).
+    Search,
+    /// "Quit Acta" (Windows and Linux; macOS has it in the app menu).
+    Quit,
+    /// "About Acta": Settings, at About.
+    About,
+    /// "Release notes": the release page, as Settings opens it.
+    ReleaseNotes,
+    /// "Set up Claude Code" (Settings at Claude Code).
+    SetUpClaude,
+    /// Edit menu: the clipboard and selection of the focused editor or
+    /// field (menus.md 4.10.5).
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    /// Edit menu: "Rename", "Move to...", "Delete" on the focused row, else
+    /// on the open page (menus.md 4.10.5, Target).
+    Rename,
+    MoveTo,
+    Delete,
+    /// "Next tab", "Previous tab" (`Ctrl+Tab`, `Ctrl+Shift+Tab`).
+    NextTab,
+    PreviousTab,
+    /// "Focus Projects" and the others (`Mod+1` to `Mod+4`).
+    Focus(FocusArea),
+    /// A view of the View menu, shown or hidden (a toggle, named by the
+    /// view, checked while visible; the palette says "{view}: Show").
+    ToggleView(ViewId),
+}
+
+/// The places `Mod+1` to `Mod+4` focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FocusArea {
+    Projects,
+    Page,
+    Terminal,
+    Chat,
+}
+
+/// The seven menus of the menu bar, in order (menus.md 4.10.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MenuId {
+    File,
+    Edit,
+    View,
+    Go,
+    Page,
+    Tools,
+    Help,
+}
+
+impl MenuId {
+    pub const ALL: [MenuId; 7] = [
+        MenuId::File,
+        MenuId::Edit,
+        MenuId::View,
+        MenuId::Go,
+        MenuId::Page,
+        MenuId::Tools,
+        MenuId::Help,
+    ];
+
+    /// The title's catalogue key; macOS names View after the system
+    /// ("Présentation" in French, 4.10.8 rule 6).
+    pub fn title_key(self, macos: bool) -> Key {
+        match self {
+            MenuId::File => Key::MenuFile,
+            MenuId::Edit => Key::MenuEdit,
+            MenuId::View if macos => Key::MenuViewM,
+            MenuId::View => Key::MenuView,
+            MenuId::Go => Key::MenuGo,
+            MenuId::Page => Key::MenuPage,
+            MenuId::Tools => Key::MenuTools,
+            MenuId::Help => Key::MenuHelp,
+        }
+    }
+
+    /// The access key, underlined in the title while `Alt` is held or in
+    /// menu bar mode (4.10.4): its index among the title's characters, and
+    /// the letter `Alt` takes, lowercase.
+    pub fn access(self, locale: Locale) -> (usize, char) {
+        match (self, locale) {
+            (MenuId::File, _) => (0, 'f'),
+            (MenuId::Edit, Locale::En) => (0, 'e'),
+            (MenuId::Edit, Locale::Fr) => (0, '\u{e9}'),
+            (MenuId::View, Locale::En) => (0, 'v'),
+            (MenuId::View, Locale::Fr) => (0, 'a'),
+            (MenuId::Go, Locale::En) => (0, 'g'),
+            (MenuId::Go, Locale::Fr) => (1, 'l'),
+            (MenuId::Page, _) => (0, 'p'),
+            (MenuId::Tools, Locale::En) => (0, 't'),
+            (MenuId::Tools, Locale::Fr) => (0, 'o'),
+            (MenuId::Help, Locale::En) => (0, 'h'),
+            (MenuId::Help, Locale::Fr) => (1, 'i'),
+        }
+    }
+
+    /// The menu whose access key `letter` is (lowercase): French `Alt+E`
+    /// opens Édition too, the key that types `é` being absent from most
+    /// keyboards' `Alt` layer.
+    pub fn for_access(letter: char, locale: Locale) -> Option<MenuId> {
+        let letter = letter.to_lowercase().next()?;
+        MenuId::ALL.into_iter().find(|m| {
+            let own = m.access(locale).1;
+            own == letter || (own == '\u{e9}' && letter == 'e')
+        })
+    }
+}
+
+/// Where a command lives (menus.md 4.10.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Home {
+    /// One place in the menu bar.
+    Menu(MenuId),
+    /// Its row's context menu and the palette (4.10.6 rule 3).
+    RowOnly,
+    /// Set once rather than toggled while working: Settings and the
+    /// palette (4.10.5, after View).
+    Settings,
+}
+
+/// What the Edit menu's Rename, Move to... and Delete can act on now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EditTargets {
+    pub rename: bool,
+    pub move_to: bool,
+    pub delete: bool,
+    /// The focused element takes text: Cut, Paste, Select all.
+    pub text: bool,
+    /// ... and it has a selection: Cut, Copy.
+    pub selection: bool,
+    /// There is something to undo, or to redo, where focus is.
+    pub undo: bool,
+    pub redo: bool,
+}
+
+/// The kind of page the Page menu acts on (menus.md 4.10.5, Page).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PageKind {
+    #[default]
+    None,
+    Topic,
+    Epic,
+    Project,
+    Doc,
+    Knowledge,
+    Inbox,
+    Questions,
+    Contact,
+    Contacts,
+    Transcript,
+    Trash,
+    Settings,
+    Shortcuts,
+    Other,
 }
 
 /// What the palette does to the focused question.
@@ -367,6 +528,19 @@ pub struct Context {
     pub files: Option<(bool, bool)>,
     /// VS Code was found on this computer.
     pub vscode: bool,
+    /// What the Edit menu acts on.
+    pub edit: EditTargets,
+    /// The kind of page in the focused group's active tab.
+    pub page: PageKind,
+    /// Each view's toggle is checked (4.8.5: visible, or Inbox and
+    /// Knowledge shown by the active tab), by `ViewId as usize`.
+    pub view_checked: [bool; ViewId::ALL.len()],
+    /// The left sidebar, bottom panel and right sidebar are shown.
+    pub areas: [bool; 3],
+    /// The applied theme setting.
+    pub theme: crate::theme::ThemeSetting,
+    /// The open topic's status (the Set status submenu's dot).
+    pub status: Option<Status>,
 }
 
 /// The knowledge entry under the keyboard (a focused row), else the open
@@ -480,7 +654,7 @@ impl Command {
     /// The commands available now, in the order they are listed.
     pub fn available(ctx: Context) -> Vec<Command> {
         use crate::theme::ThemeSetting;
-        let mut out = vec![Command::GoTopic, Command::SwitchProject];
+        let mut out = vec![Command::Search, Command::GoTopic, Command::SwitchProject];
         if ctx.has_project {
             out.extend([
                 Command::NewTopic,
@@ -488,6 +662,7 @@ impl Command {
                 Command::Capture,
                 Command::GoInbox,
                 Command::GoKnowledge,
+                Command::OpenKnowledge,
                 Command::ReviewMemories,
             ]);
         }
@@ -704,8 +879,37 @@ impl Command {
         if ctx.closed_tab {
             out.push(Command::ReopenTab);
         }
-        out.push(Command::Undo);
-        out.push(Command::Redo);
+        if ctx.tabs {
+            out.extend([Command::NextTab, Command::PreviousTab]);
+        }
+        let e = ctx.edit;
+        if e.undo {
+            out.push(Command::Undo);
+        }
+        if e.redo {
+            out.push(Command::Redo);
+        }
+        out.extend(
+            [
+                (e.text && e.selection, Command::Cut),
+                (e.selection, Command::Copy),
+                (e.text, Command::Paste),
+                (e.text, Command::SelectAll),
+                (e.rename, Command::Rename),
+                (e.move_to, Command::MoveTo),
+                (e.delete, Command::Delete),
+            ]
+            .into_iter()
+            .filter_map(|(on, c)| on.then_some(c)),
+        );
+        out.extend([
+            Command::Focus(FocusArea::Projects),
+            Command::Focus(FocusArea::Page),
+            Command::Focus(FocusArea::Terminal),
+        ]);
+        if cfg!(windows) {
+            out.push(Command::Focus(FocusArea::Chat));
+        }
         // The workbench layout (4.8): the focused view's commands first,
         // then the areas, every other view, the page groups, recovery.
         if let Some(focused) = ctx.focused_view
@@ -780,8 +984,11 @@ impl Command {
         out.extend([
             Command::Snapshot,
             Command::Settings,
+            Command::SetUpClaude,
             Command::VoiceSettings,
             Command::Shortcuts,
+            Command::ReleaseNotes,
+            Command::About,
             Command::Theme(ThemeSetting::System),
             Command::Theme(ThemeSetting::Light),
             Command::Theme(ThemeSetting::Dark),
@@ -801,7 +1008,241 @@ impl Command {
                 Command::Claude(ClaudeSetting::Flash, false),
             ]);
         }
+        // macOS quits from the app menu (Cmd+Q), outside the registry.
+        if !cfg!(target_os = "macos") {
+            out.push(Command::Quit);
+        }
         out
+    }
+
+    /// Its home in the menu bar (menus.md 4.10.5), or row-only, or
+    /// Settings and the palette.
+    pub fn home(self) -> Home {
+        use MenuId as M;
+        let menu = match self {
+            Command::NewTopic
+            | Command::NewEpic
+            | Command::NewProject
+            | Command::ContactNew
+            | Command::Capture
+            | Command::TranscriptAdd
+            | Command::Attach
+            | Command::Export
+            | Command::Import
+            | Command::Handover
+            | Command::Snapshot
+            | Command::CloseTab
+            | Command::CloseOtherTabs
+            | Command::ReopenTab
+            | Command::Settings
+            | Command::Quit => M::File,
+            Command::Undo
+            | Command::Redo
+            | Command::Cut
+            | Command::Copy
+            | Command::Paste
+            | Command::SelectAll
+            | Command::Md(crate::md_editor::Format::PastePlain)
+            | Command::Rename
+            | Command::MoveTo
+            | Command::Delete => M::Edit,
+            Command::ToggleView(_)
+            | Command::ToggleTerminal
+            | Command::ToggleFiles
+            | Command::ToggleCommits
+            | Command::ToggleSidebar
+            | Command::ToggleBottom
+            | Command::ToggleRight
+            | Command::SplitRight
+            | Command::SplitDown
+            | Command::JoinGroups
+            | Command::TabNextGroup
+            | Command::TabPreviousGroup
+            | Command::Zoom
+            | Command::GrowArea
+            | Command::ShrinkArea
+            | Command::LayoutUndo
+            | Command::LayoutReset
+            | Command::Theme(_)
+            | Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ZoomReset
+            | Command::ZoomTo(_)
+            | Command::TerminalLarger
+            | Command::TerminalSmaller
+            | Command::SectionsCollapse
+            | Command::SectionsExpand
+            | Command::MdSource(_) => M::View,
+            #[cfg(windows)]
+            Command::ToggleChat => M::View,
+            Command::Search
+            | Command::GoTopic
+            | Command::SwitchProject
+            | Command::OpenKnowledge
+            | Command::ContactGo
+            | Command::GoToFile
+            | Command::GoHeading
+            | Command::GoInbox
+            | Command::GoKnowledge
+            | Command::QuestionsOpen
+            | Command::ContactsOpen
+            | Command::Trash
+            | Command::Back
+            | Command::Forward
+            | Command::NextTab
+            | Command::PreviousTab
+            | Command::Focus(_)
+            | Command::NextArea
+            | Command::PreviousArea => M::Go,
+            Command::SetStatus(_)
+            | Command::SetDue
+            | Command::ClearDue
+            | Command::ReportSet
+            | Command::ReportClear
+            | Command::Reported
+            | Command::Unreported
+            | Command::Show(_)
+            | Command::OverviewMore
+            | Command::OverviewLess
+            | Command::FolderSwitch
+            | Command::SetFolder
+            | Command::AddFolder
+            | Command::ShowFolders
+            | Command::CommitMode
+            | Command::FolderSettings
+            | Command::FolderPull
+            | Command::FolderFetch
+            | Command::FolderBranch
+            | Command::SaveFile
+            | Command::KbVerify
+            | Command::KbRetire
+            | Command::KbMakeLive
+            | Command::KbMerge
+            | Command::KbKeepBoth(..)
+            | Command::KbReplace(_)
+            | Command::ReviewMemories
+            | Command::ShowInactive
+            | Command::KbFindDuplicates
+            | Command::ShowQuestionsLate
+            | Command::Contact(
+                ContactCommand::JobTitle
+                | ContactCommand::Company
+                | ContactCommand::Address
+                | ContactCommand::Merge,
+            )
+            | Command::Transcript(
+                TranscriptCommand::Date
+                | TranscriptCommand::AddPerson
+                | TranscriptCommand::CopyCommand
+                | TranscriptCommand::MarkNotProcessed,
+            )
+            | Command::TrashRestore
+            | Command::TrashDelete
+            | Command::TrashEmpty => M::Page,
+            Command::ClaudeStart
+            | Command::ClaudeRestart
+            | Command::FreeNew
+            | Command::ChatBrowser
+            | Command::Dictate
+            | Command::DictateStop
+            | Command::OpenInVsCode
+            | Command::SetUpClaude
+            | Command::VoiceSettings => M::Tools,
+            #[cfg(windows)]
+            Command::ChatSignOut | Command::BrowserDevtools => M::Tools,
+            Command::Shortcuts | Command::ReleaseNotes | Command::About => M::Help,
+            Command::TextSize(_)
+            | Command::Language(_)
+            | Command::Claude(..)
+            | Command::ProfileName
+            | Command::ProfileJobTitle => return Home::Settings,
+            // The rows' own commands, and the views' own menus.
+            Command::TreeCollapseAll
+            | Command::KbMoveTo
+            | Command::Question(_)
+            | Command::Contact(_)
+            | Command::Transcript(_)
+            | Command::Folder(_)
+            | Command::Md(_)
+            | Command::AttachmentSave
+            | Command::AttachmentOpen
+            | Command::FilesIgnored(_)
+            | Command::FilesRefresh
+            | Command::FilesCollapse
+            | Command::View(..) => return Home::RowOnly,
+        };
+        Home::Menu(menu)
+    }
+
+    /// Its label in a menu (4.10.8 rule 2): a toggle is named by what it
+    /// shows, a choice by its value under its submenu; everything else
+    /// reads as in the palette.
+    pub fn menu_label(self, locale: Locale) -> String {
+        use crate::theme::ThemeSetting;
+        let key = match self {
+            Command::ToggleView(view) => crate::shell::view_name(view),
+            Command::ToggleTerminal => crate::shell::view_name(ViewId::Terminal),
+            Command::ToggleFiles => crate::shell::view_name(ViewId::Files),
+            Command::ToggleCommits => crate::shell::view_name(ViewId::Commits),
+            #[cfg(windows)]
+            Command::ToggleChat => crate::shell::view_name(ViewId::Chat),
+            Command::ToggleSidebar => Key::AreaLeft,
+            Command::ToggleBottom => Key::AreaBottom,
+            Command::ToggleRight => Key::AreaRight,
+            Command::Theme(ThemeSetting::System) => Key::SettingsThemeSystem,
+            Command::Theme(ThemeSetting::Light) => Key::SettingsThemeLight,
+            Command::Theme(ThemeSetting::Dark) => Key::SettingsThemeDark,
+            Command::SetStatus(status) => crate::ui::status_key(status),
+            Command::ZoomTo(step) => return crate::i18n::percent(locale, u64::from(step)),
+            // One item for the two palette labels (4.10.5, View).
+            Command::MdSource(_) => {
+                return crate::md_editor::format_label(
+                    crate::md_editor::Format::Source,
+                    locale,
+                    false,
+                );
+            }
+            _ => return self.label(locale),
+        };
+        text(locale, key)
+    }
+
+    /// A destructive command: `danger` in a menu (components.md 5).
+    pub fn is_destructive(self) -> bool {
+        matches!(
+            self,
+            Command::Delete
+                | Command::TrashDelete
+                | Command::TrashEmpty
+                | Command::Question(QuestionCommand::Delete)
+                | Command::Contact(ContactCommand::Delete)
+                | Command::Transcript(TranscriptCommand::Delete)
+        )
+    }
+
+    /// Its label in the palette (4.10.8 rule 3): a toggle is "{object}:
+    /// Show" or "{object}: Hide" by its state in `ctx`; anything else is
+    /// [`Self::label`].
+    pub fn palette_label(self, ctx: &Context, locale: Locale) -> String {
+        let shown = match self {
+            Command::ToggleSidebar => ctx.areas[0],
+            Command::ToggleBottom => ctx.areas[1],
+            Command::ToggleRight => ctx.areas[2],
+            Command::ToggleTerminal => ctx.view_checked[ViewId::Terminal as usize],
+            Command::ToggleFiles => ctx.view_checked[ViewId::Files as usize],
+            Command::ToggleCommits => ctx.view_checked[ViewId::Commits as usize],
+            #[cfg(windows)]
+            Command::ToggleChat => ctx.view_checked[ViewId::Chat as usize],
+            Command::ToggleView(view) => ctx.view_checked[view as usize],
+            _ => return self.label(locale),
+        };
+        let key = if shown {
+            Key::CmdViewHide
+        } else {
+            Key::CmdViewShow
+        };
+        let name = self.menu_label(locale);
+        tr(locale, key, &[("view", Arg::Text(&name))])
     }
 
     pub fn label(self, locale: Locale) -> String {
@@ -845,6 +1286,7 @@ impl Command {
             Command::Capture => Key::CmdCapture,
             Command::GoInbox => Key::CmdGoInbox,
             Command::GoKnowledge => Key::CmdKbGo,
+            Command::OpenKnowledge => Key::CmdKbOpen,
             Command::ReviewMemories => Key::CmdKbReview,
             Command::GoHeading => Key::CmdGoHeading,
             Command::SaveFile => Key::CmdSaveFile,
@@ -853,12 +1295,16 @@ impl Command {
             Command::Forward => Key::CmdForward,
             Command::Undo => Key::CmdUndo,
             Command::Redo => Key::CmdRedo,
-            Command::ToggleSidebar => Key::CmdToggleSidebar,
-            Command::ToggleRight => Key::CmdToggleRight,
-            Command::ToggleBottom => Key::CmdToggleBottom,
-            Command::ToggleTerminal => Key::CmdToggleTerminal,
-            Command::ToggleFiles => Key::CmdToggleFiles,
-            Command::ToggleCommits => Key::CmdToggleCommits,
+            // Out of a context, a toggle reads as showing its object.
+            Command::ToggleSidebar
+            | Command::ToggleRight
+            | Command::ToggleBottom
+            | Command::ToggleTerminal
+            | Command::ToggleFiles
+            | Command::ToggleCommits => {
+                let name = self.menu_label(locale);
+                return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
+            }
             Command::GoToFile => Key::CmdGoToFile,
             Command::FilesIgnored(false) => Key::FilesShowIgnored,
             Command::FilesIgnored(true) => Key::CmdFilesIgnoredHide,
@@ -866,7 +1312,10 @@ impl Command {
             Command::FilesCollapse => Key::CmdFilesCollapse,
             Command::OpenInVsCode => Key::FoldersOpenVscode,
             #[cfg(windows)]
-            Command::ToggleChat => Key::CmdToggleChat,
+            Command::ToggleChat => {
+                let name = self.menu_label(locale);
+                return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
+            }
             Command::SplitRight => Key::CmdSplitRight,
             Command::SplitDown => Key::CmdSplitDown,
             Command::TabNextGroup => Key::CmdTabNextGroup,
@@ -932,7 +1381,7 @@ impl Command {
             Command::Export => Key::CmdExport,
             Command::Handover => Key::CmdHandover,
             Command::Import => Key::CmdImport,
-            Command::Trash => Key::CmdTrash,
+            Command::Trash => Key::CmdGoTrash,
             Command::TrashRestore => Key::CmdTrashRestore,
             Command::TrashDelete => Key::CmdTrashDelete,
             Command::TrashEmpty => Key::CmdTrashEmpty,
@@ -1033,6 +1482,28 @@ impl Command {
                 let value = crate::i18n::percent(locale, u64::from(step));
                 return tr(locale, Key::CmdZoomTo, &[("value", Arg::Text(&value))]);
             }
+            Command::Search => Key::CmdSearch,
+            Command::Quit => Key::CmdQuit,
+            Command::About => Key::CmdAbout,
+            Command::ReleaseNotes => Key::SettingsReleaseNotes,
+            Command::SetUpClaude => Key::CmdSetup,
+            Command::Cut => Key::MdCut,
+            Command::Copy => Key::MdCopy,
+            Command::Paste => Key::MdPaste,
+            Command::SelectAll => Key::CmdSelectAll,
+            Command::Rename => Key::TreeRename,
+            Command::MoveTo => Key::CmdMoveTo,
+            Command::Delete => Key::CommonDelete,
+            Command::NextTab => Key::ShortcutsNextTab,
+            Command::PreviousTab => Key::ShortcutsPreviousTab,
+            Command::Focus(FocusArea::Projects) => Key::ShortcutsFocusProjects,
+            Command::Focus(FocusArea::Page) => Key::ShortcutsFocusPage,
+            Command::Focus(FocusArea::Terminal) => Key::ShortcutsFocusTerminal,
+            Command::Focus(FocusArea::Chat) => Key::ShortcutsFocusChat,
+            Command::ToggleView(view) => {
+                let name = text(locale, crate::shell::view_name(view));
+                return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
+            }
             Command::Language(target) => {
                 return tr(
                     locale,
@@ -1042,93 +1513,6 @@ impl Command {
             }
         };
         text(locale, key)
-    }
-
-    /// The direct shortcut, as kbd keys for this platform and language.
-    pub fn shortcut(self, locale: Locale, macos: bool) -> Vec<&'static str> {
-        let m = KeyName::Mod.label(locale, macos);
-        let shift = KeyName::Shift.label(locale, macos);
-        let alt = KeyName::Alt.label(locale, macos);
-        match self {
-            Command::GoTopic => vec![m, "P"],
-            Command::SwitchProject => vec![m, "O"],
-            Command::NewTopic => vec![m, "T"],
-            Command::Capture => vec![m, "N"],
-            Command::GoInbox => vec![m, "I"],
-            Command::GoKnowledge => vec![m, "L"],
-            Command::ToggleSidebar => vec![m, "B"],
-            Command::ToggleRight => vec![m, shift, "B"],
-            Command::ToggleBottom => vec![m, "J"],
-            Command::SplitRight => vec![m, "\\"],
-            Command::NextArea => vec!["F6"],
-            Command::PreviousArea => vec![shift, "F6"],
-            Command::Zoom => vec![m, shift, KeyName::Enter.label(locale, macos)],
-            Command::ToggleTerminal => vec![KeyName::Ctrl.label(locale, macos), "`"],
-            Command::ToggleFiles => vec![m, shift, "E"],
-            Command::ToggleCommits => vec![m, shift, "G"],
-            #[cfg(windows)]
-            Command::ToggleChat => vec![m, shift, "H"],
-            // macOS and Linux: Mod+Shift+H opens claude.ai in the browser.
-            #[cfg(not(windows))]
-            Command::ChatBrowser => vec![m, shift, "H"],
-            Command::Settings => vec![m, ","],
-            Command::Shortcuts => vec![m, "/"],
-            Command::Dictate | Command::DictateStop => vec![m, shift, "Space"],
-            Command::Md(f) => crate::md_editor::format_keys(f, locale),
-            Command::MdSource(_) => vec![m, shift, "M"],
-            Command::CloseTab => vec![m, "W"],
-            // components-app.md 5, Settings: never Ctrl+- (Claude Code's
-            // undo); Ctrl+Alt on Windows and Linux, Cmd+Shift on macOS.
-            Command::TerminalLarger if macos => vec![m, shift, "="],
-            Command::TerminalSmaller if macos => vec![m, shift, "-"],
-            Command::TerminalLarger => vec![KeyName::Ctrl.label(locale, macos), alt, "="],
-            Command::TerminalSmaller => vec![KeyName::Ctrl.label(locale, macos), alt, "-"],
-            Command::ZoomIn => vec![m, "="],
-            Command::ZoomOut => vec![m, "-"],
-            Command::ZoomReset => vec![m, "0"],
-            Command::SectionsCollapse => vec![m, shift, "["],
-            Command::SectionsExpand => vec![m, shift, "]"],
-            Command::TrashRestore => vec!["R"],
-            Command::TrashDelete => vec![KeyName::Delete.label(locale, macos)],
-            Command::Undo => vec![m, "Z"],
-            Command::Redo => vec![m, shift, "Z"],
-            Command::GoHeading => vec![m, shift, "O"],
-            Command::Back if macos => vec![m, "["],
-            Command::Forward if macos => vec![m, "]"],
-            Command::Back => vec![alt, "\u{2190}"],
-            Command::Forward => vec![alt, "\u{2192}"],
-            Command::SetStatus(_) => vec!["S"],
-            Command::KbVerify => vec!["V"],
-            Command::SetDue => vec!["D"],
-            Command::ReportSet => vec!["R"],
-            Command::Question(QuestionCommand::Answer) => vec!["A"],
-            Command::Question(QuestionCommand::Edit) => vec!["E"],
-            Command::Question(QuestionCommand::Date) => vec!["D"],
-            Command::Question(QuestionCommand::Move) => vec!["M"],
-            Command::Question(QuestionCommand::Delete) => {
-                vec![KeyName::Delete.label(locale, macos)]
-            }
-            Command::Folder(FolderCommand::Active) => vec!["Space"],
-            Command::Folder(FolderCommand::Settings) => vec!["F2"],
-            Command::Folder(FolderCommand::Up) => vec![alt, "\u{2191}"],
-            Command::Folder(FolderCommand::Down) => vec![alt, "\u{2193}"],
-            Command::Folder(FolderCommand::Other) => vec!["E"],
-            Command::Folder(FolderCommand::Copy) => vec![m, "C"],
-            Command::Folder(FolderCommand::Remove(_)) => {
-                vec![KeyName::Delete.label(locale, macos)]
-            }
-            Command::Attach => vec![m, shift, "A"],
-            Command::Contact(ContactCommand::Rename) => vec!["F2"],
-            Command::Contact(ContactCommand::Move) => vec!["M"],
-            Command::Transcript(TranscriptCommand::Rename) => vec!["F2"],
-            Command::Transcript(TranscriptCommand::Date) => vec!["D"],
-            Command::Transcript(TranscriptCommand::AddPerson) => vec!["P"],
-            Command::Transcript(TranscriptCommand::CopyCommand) => vec!["C"],
-            Command::Transcript(TranscriptCommand::Delete) => {
-                vec![KeyName::Delete.label(locale, macos)]
-            }
-            _ => vec![],
-        }
     }
 }
 
@@ -1195,7 +1579,7 @@ mod tests {
         assert!(take.contains(&Command::DictateStop));
         assert_eq!(Command::Dictate.label(Locale::Fr), "Dicter");
         assert_eq!(
-            Command::Dictate.shortcut(Locale::En, false),
+            crate::command_keys::first_keys(Command::Dictate, Locale::En, false),
             ["Ctrl", "Shift", "Space"]
         );
         assert_eq!(Command::VoiceSettings.label(Locale::En), "Voice settings");
@@ -1282,7 +1666,7 @@ mod tests {
             "Save file as\u{2026}"
         );
         assert_eq!(
-            Command::Attach.shortcut(Locale::En, false),
+            crate::command_keys::first_keys(Command::Attach, Locale::En, false),
             ["Ctrl", "Shift", "A"]
         );
     }
@@ -1371,7 +1755,10 @@ mod tests {
             Command::OverviewMore.label(Locale::Fr),
             "Vue d\u{2019}ensemble\u{a0}: afficher plus"
         );
-        assert_eq!(Command::SetDue.shortcut(Locale::En, false), ["D"]);
+        assert_eq!(
+            crate::command_keys::first_keys(Command::SetDue, Locale::En, false),
+            ["D"]
+        );
     }
 
     #[test]
@@ -1435,8 +1822,7 @@ mod tests {
         assert!(!Command::available(Context::default()).contains(&Command::Transcript(R::Rename)));
         for r in [R::Rename, R::Date, R::AddPerson, R::CopyCommand, R::Delete] {
             assert!(
-                !Command::Transcript(r)
-                    .shortcut(Locale::En, false)
+                !crate::command_keys::first_keys(Command::Transcript(r), Locale::En, false)
                     .is_empty(),
                 "{r:?}"
             );
@@ -1489,16 +1875,29 @@ mod tests {
             "Go to contact\u{2026}"
         );
         assert_eq!(
-            Command::Question(QuestionCommand::Answer).shortcut(Locale::En, false),
+            crate::command_keys::first_keys(
+                Command::Question(QuestionCommand::Answer),
+                Locale::En,
+                false
+            ),
             ["A"]
         );
     }
 
     #[test]
     fn shortcuts_name_the_platform_keys() {
-        assert_eq!(Command::NewTopic.shortcut(Locale::En, false), ["Ctrl", "T"]);
-        assert_eq!(Command::Capture.shortcut(Locale::Fr, false), ["Ctrl", "N"]);
-        assert_eq!(Command::Back.shortcut(Locale::En, true), ["\u{2318}", "["]);
+        assert_eq!(
+            crate::command_keys::first_keys(Command::NewTopic, Locale::En, false),
+            ["Ctrl", "T"]
+        );
+        assert_eq!(
+            crate::command_keys::first_keys(Command::Capture, Locale::Fr, false),
+            ["Ctrl", "N"]
+        );
+        assert_eq!(
+            crate::command_keys::first_keys(Command::Back, Locale::En, true),
+            ["\u{2318}", "["]
+        );
     }
 
     #[test]
@@ -1555,11 +1954,11 @@ mod tests {
             "Projects: Show"
         );
         assert_eq!(
-            Command::ToggleRight.shortcut(Locale::En, false),
+            crate::command_keys::first_keys(Command::ToggleRight, Locale::En, false),
             ["Ctrl", "Shift", "B"]
         );
         assert_eq!(
-            Command::SplitRight.shortcut(Locale::En, true),
+            crate::command_keys::first_keys(Command::SplitRight, Locale::En, true),
             ["\u{2318}", "\\"]
         );
     }
@@ -1570,12 +1969,24 @@ mod tests {
         let right = Command::available(Context::default());
         assert!(right.contains(&Command::ToggleChat));
         assert!(right.contains(&Command::ChatSignOut));
+        // 4.10.8 rule 3: a toggle reads by its state in the palette.
+        let mut ctx = Context::default();
         assert_eq!(
-            Command::ToggleChat.label(Locale::Fr),
-            "Afficher ou masquer le chat"
+            Command::ToggleChat.palette_label(&ctx, Locale::Fr),
+            "Chat\u{a0}: afficher"
+        );
+        ctx.view_checked[ViewId::Chat as usize] = true;
+        assert_eq!(
+            Command::ToggleChat.palette_label(&ctx, Locale::En),
+            "Chat: Hide"
+        );
+        ctx.areas[0] = true;
+        assert_eq!(
+            Command::ToggleSidebar.palette_label(&ctx, Locale::En),
+            "Left sidebar: Hide"
         );
         assert_eq!(
-            Command::ToggleChat.shortcut(Locale::En, false),
+            crate::command_keys::first_keys(Command::ToggleChat, Locale::En, false),
             ["Ctrl", "Shift", "H"]
         );
     }

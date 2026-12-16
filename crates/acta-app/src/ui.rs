@@ -98,9 +98,20 @@ pub fn tip(
     }
 }
 
+/// The tooltip of every `ellipsis` button: "More" (menus.md 4.10.6).
+/// Not shown while the button's menu is open (components.md 5, Tooltip).
+pub fn more_tip(
+    cx: &gpui::App,
+) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
+    tip(crate::i18n::text(
+        crate::settings::locale(cx),
+        Key::CommonMore,
+    ))
+}
+
 /// A tooltip with its shortcut as kbd hints after the label
 /// (docs/design/components.md 5, Tooltip).
-pub struct TipKeys(SharedString, Vec<&'static str>);
+pub struct TipKeys(SharedString, Vec<SharedString>);
 
 impl gpui::Render for TipKeys {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
@@ -121,16 +132,20 @@ impl gpui::Render for TipKeys {
             .shadow(vec![t.shadow_overlay()])
             .text_color(t.text_primary)
             .child(self.0.clone())
-            .child(kbd(&self.1, t))
+            .child(kbd(
+                &self.1.iter().map(|k| k.as_ref()).collect::<Vec<&str>>(),
+                t,
+            ))
     }
 }
 
 /// The builder `.tooltip()` takes, for `text` and its `keys`.
-pub fn tip_keys(
+pub fn tip_keys<K: Into<SharedString>>(
     text: impl Into<SharedString>,
-    keys: Vec<&'static str>,
+    keys: Vec<K>,
 ) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
+    let keys: Vec<SharedString> = keys.into_iter().map(Into::into).collect();
     move |_, cx| {
         use gpui::AppContext as _;
         let (text, keys) = (text.clone(), keys.clone());
@@ -141,6 +156,27 @@ pub fn tip_keys(
 /// Keyboard shortcut hint: each key in its own 18-high box, `type.small`
 /// with `tnum` in `text.tertiary`, 2 apart (docs/design/components.md 5, kbd).
 pub fn kbd(keys: &[&str], tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens).text_color(tokens.text_tertiary)
+}
+
+/// The kbd hint on a row that can be highlighted (a palette row):
+/// `text.secondary` while highlighted, where `text.tertiary` falls under
+/// AA on `fill.selected` (menus.md 4.10.5).
+pub fn kbd_on(keys: &[&str], highlighted: bool, tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens).text_color(if highlighted {
+        tokens.text_secondary
+    } else {
+        tokens.text_tertiary
+    })
+}
+
+/// The kbd hint inside a menu item: its text takes the item's hint colour
+/// (`menu::item`), which turns `text.secondary` on the highlighted row.
+pub fn kbd_menu(keys: &[&str], tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens)
+}
+
+fn kbd_in(keys: &[&str], tokens: &Tokens) -> Div {
     div()
         .flex()
         .flex_row()
@@ -159,7 +195,6 @@ pub fn kbd(keys: &[&str], tokens: &Tokens) -> Div {
                 .rounded(px(RADIUS_XS))
                 .border(px(1.))
                 .border_color(tokens.border_default)
-                .text_color(tokens.text_tertiary)
                 .child(key.to_string())
         }))
 }

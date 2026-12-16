@@ -487,7 +487,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `report.done` | Reported {date} | Rapporté le {date} |
 | `report.mark` | Mark reported | Marquer comme rapporté |
 | `report.unmark` | Mark not reported | Marquer comme non rapporté |
-| `report.change` | Change person... | Changer de personne... |
 | `report.reported_count` | {n} reported | {n} rapporté · {n} rapportés |
 | `report.filter` | Report to: {name} | À rapporter à : {name} |
 | `report.filter.all` | Report to: anyone | À rapporter à : tout le monde |
@@ -609,7 +608,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `folders.bulk_done` | {n} folder located. · {n} folders located. | {n} dossier localisé. · {n} dossiers localisés. |
 | `folders.picker` | Choose a working folder | Choisir un dossier de travail |
 | `folders.active` | Active | Actif |
-| `folders.set_active` | Set as active here | Définir comme actif ici |
 | `folders.edit` | Edit folders... | Modifier les dossiers... |
 | `folders.settings` | Folder settings... | Réglages du dossier... |
 | `folders.group.topic` | This topic | Ce sujet |
@@ -746,7 +744,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `chat.signout.title` | Sign out and clear chat data? | Se déconnecter et effacer les données du chat ? |
 | `chat.signout.body` | Signs you out of claude.ai here. Your conversations stay in your Claude account. | Vous déconnecte de claude.ai ici. Vos conversations restent dans votre compte Claude. |
 | `chat.signout.confirm` | Sign out and clear | Se déconnecter et effacer |
-| `chat.more` | More | Plus |
+| `common.more` | More | Plus |
 | `chat.clear_failed` | The chat data could not be deleted. Acta tries again at the next start. | Les données du chat n'ont pas pu être supprimées. Acta réessaiera au prochain démarrage. |
 | `tab.open_new` | Open in new tab | Ouvrir dans un nouvel onglet |
 | `tab.close` | Close tab | Fermer l'onglet |
@@ -854,11 +852,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.tree_collapse_all` | Projects: Collapse all | Projets : tout replier |
 | `cmd.new_epic` | New epic... | Nouvel epic... |
 | `cmd.switch_project` | Switch project... | Changer de projet... |
-| `cmd.toggle_sidebar` | Toggle left sidebar | Afficher ou masquer la barre latérale gauche |
-| `cmd.toggle_terminal` | Toggle terminal | Afficher ou masquer le terminal |
-| `cmd.toggle_chat` | Toggle chat | Afficher ou masquer le chat |
-| `cmd.toggle_right` | Toggle right sidebar | Afficher ou masquer la barre latérale droite |
-| `cmd.toggle_bottom` | Toggle bottom panel | Afficher ou masquer le panneau du bas |
 | `cmd.view_show` | {view}: Show | {view} : afficher |
 | `cmd.view_hide` | {view}: Hide | {view} : masquer |
 | `cmd.view_left` | {view}: Move to left sidebar | {view} : déplacer dans la barre latérale gauche |
@@ -906,7 +899,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.export` | Back up... | Sauvegarder... |
 | `cmd.handover` | Hand over topics... | Transmettre des sujets... |
 | `cmd.import` | Import... | Importer... |
-| `cmd.trash` | Open trash | Ouvrir la corbeille |
 | `cmd.snapshot` | Restore from snapshot... | Restaurer depuis un instantané... |
 | `cmd.folders_add` | Add working folder... | Ajouter un dossier de travail... |
 | `cmd.folders_show` | Show working folders | Afficher les dossiers de travail |
@@ -1222,8 +1214,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `firstrun.step3` | Open the terminal | Ouvrir le terminal |
 | `shortcuts.filter` | Filter shortcuts | Filtrer les raccourcis |
 | `shortcuts.none` | No shortcut matches "{query}". | Aucun raccourci ne correspond à « {query} ». |
-| `shortcuts.group.general` | General | Général |
-| `shortcuts.group.tabs` | Tabs, views and layout | Onglets, vues et disposition |
 | `shortcuts.group.lists` | Lists and tree | Listes et arborescence |
 | `shortcuts.group.editors` | Editors | Éditeurs |
 | `shortcuts.group.terminal` | Terminal and chat | Terminal et chat |
@@ -1234,9 +1224,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `shortcuts.focus_page` | Focus the page area | Aller à la zone des pages |
 | `shortcuts.focus_terminal` | Focus the terminal | Aller au terminal |
 | `shortcuts.focus_chat` | Focus the chat | Aller au chat |
-| `shortcuts.next_area` | Focus next area (reserved) | Aller à la zone suivante (réservé) |
-| `shortcuts.previous_area` | Focus previous area (reserved) | Aller à la zone précédente (réservé) |
-| `shortcuts.maximize` | Maximize focused area (reserved) | Agrandir au maximum la zone active (réservé) |
 | `shortcuts.list.move` | Move the cursor | Déplacer le curseur |
 | `shortcuts.list.ends` | First or last row | Première ou dernière ligne |
 | `shortcuts.list.fold` | Collapse or expand | Replier ou déplier |
@@ -1383,8 +1370,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.md_source_hide` | Show formatted text | Afficher le texte mis en forme |
 | `view.files` | Files | Fichiers |
 | `view.commits` | Commits | Commits |
-| `cmd.toggle_files` | Toggle files | Afficher ou masquer les fichiers |
-| `cmd.toggle_commits` | Toggle commits | Afficher ou masquer les commits |
 | `files.of.topic` | Folders of topic {name} | Dossiers du sujet {name} |
 | `files.of.epic` | Folders of epic {name} | Dossiers de l'epic {name} |
 | `files.of.project` | Folders of project {name} | Dossiers du projet {name} |
@@ -1540,6 +1525,38 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.transcript_rename` | Rename transcript | Renommer la transcription |
 | `cmd.transcript_date` | Set meeting date... | Définir la date de la réunion... |
 | `cmd.transcript_person` | Add a person... | Ajouter un participant... |
+| `menu.file` | File | Fichier |
+| `menu.edit` | Edit | Édition |
+| `menu.view` | View | Affichage |
+| `menu.view.m` | View (M) | Présentation |
+| `menu.go` | Go | Aller |
+| `menu.page` | Page | Page |
+| `menu.tools` | Tools | Outils |
+| `menu.window` | Window (M) | Fenêtre |
+| `menu.help` | Help | Aide |
+| `menu.button` | Menu | Menu |
+| `menu.theme` | Theme | Thème |
+| `menu.zoom` | Zoom | Zoom |
+| `menu.set_status` | Set status | Définir le statut |
+| `cmd.search` | Search... | Rechercher... |
+| `cmd.quit` | Quit Acta | Quitter Acta |
+| `cmd.about` | About Acta | À propos d'Acta |
+| `cmd.select_all` | Select all | Tout sélectionner |
+| `cmd.move_to` | Move to... | Déplacer vers... |
+| `cmd.go_trash` | Go to trash | Aller à la corbeille |
+| `cmd.inbox_open` | Show open notes | Afficher les notes à traiter |
+| `cmd.inbox_filed` | Show filed notes | Afficher les notes classées |
+| `cmd.unfile` | Unfile | Remettre à traiter |
+| `cmd.new_branch` | New branch... | Nouvelle branche... |
+| `cmd.clear_browser` | Clear browser data... | Effacer les données du navigateur... |
+| `menu.app.settings` | Settings... (M) | Réglages... |
+| `menu.app.services` | Services (M) | Services |
+| `menu.app.hide` | Hide Acta (M) | Masquer Acta |
+| `menu.app.hide_others` | Hide others (M) | Masquer les autres |
+| `menu.app.show_all` | Show all (M) | Tout afficher |
+| `menu.window.minimize` | Minimize (M) | Placer dans le Dock |
+| `menu.window.zoom` | Zoom (M) | Zoom |
+| `shortcuts.menu_bar` | Menu bar | Barre de menus |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -2283,7 +2300,7 @@ From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; component
 
 ### 10.4.27 Keys of the menu bar and the command registry
 
-Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
+Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `catalogue.rs` (branch `gpui-engineer/menus`), at the end of the table; the removed keys below are gone from both, with `folders.set_active` and `report.change` (their items now use `cmd.folder_active` and `cmd.report_set`, 4.10.6 rule 1), and `chat.more` is `common.more`. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
 
 | Key | English | French |
 |---|---|---|
@@ -2324,3 +2341,5 @@ Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: m
 **Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `shortcuts.next_area`, `shortcuts.previous_area` and `shortcuts.maximize` (their "(reserved)" forms: the commands exist, and the shortcuts page uses `cmd.next_area`, `cmd.prev_area`, `cmd.zoom`); `shortcuts.group.general` and `shortcuts.group.tabs` (the page groups by menu now, with the `menu.*` titles; `shortcuts.group.lists`, `.editors` and `.terminal` stay); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
 
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
+
+**Moved into 10.4** with the build (added at the design review of 2026-12-16): `shortcuts.menu_bar`, the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts).

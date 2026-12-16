@@ -1628,7 +1628,7 @@ impl RecordPage {
         ));
         for (i, item) in items.iter().enumerate() {
             let label = match item {
-                RItem::Change => text(locale, Key::ReportChange),
+                RItem::Change => text(locale, Key::CmdReportSet),
                 RItem::Mark if reported => text(locale, Key::ReportUnmark),
                 RItem::Mark => text(locale, Key::ReportMark),
                 RItem::Go => tr(locale, Key::ContactGo, &[("name", Arg::Text(name))]),
@@ -2030,6 +2030,7 @@ impl RecordPage {
             true,
             t,
         )
+        .tooltip(ui::more_tip(cx))
         .on_click(cx.listener(move |page, _, _, cx| {
             page.q.menu = Some((id, index, 0));
             cx.notify();

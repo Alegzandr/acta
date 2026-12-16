@@ -793,6 +793,7 @@ impl TranscriptPage {
                             true,
                             t,
                         )
+                        .when(self.menu.is_none(), |b| b.tooltip(ui::more_tip(cx)))
                         .on_click(cx.listener(|page, _, _, cx| {
                             page.menu = Some(0);
                             cx.notify();

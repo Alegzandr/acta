@@ -115,6 +115,9 @@ pub struct Palette {
     projects: Vec<ProjectTree>,
     recent: Vec<TopicId>,
     context: commands::Context,
+    /// Each command's shortcut where it will run, read from the keymap
+    /// when the palette opened (menus.md 4.10.3).
+    hints: std::collections::HashMap<commands::Command, Vec<String>>,
     db: Db,
     items: Vec<Item>,
     knowledge: Vec<Item>,
@@ -134,6 +137,7 @@ pub struct Setup {
     pub projects: Vec<ProjectTree>,
     pub recent: Vec<TopicId>,
     pub context: commands::Context,
+    pub hints: std::collections::HashMap<commands::Command, Vec<String>>,
     pub db: Db,
 }
 
@@ -173,6 +177,7 @@ impl Palette {
             projects: setup.projects,
             recent: setup.recent,
             context: setup.context,
+            hints: setup.hints,
             db: setup.db,
             items: Vec::new(),
             knowledge: Vec::new(),
@@ -328,7 +333,7 @@ impl Palette {
             }
         }
         for command in Command::available(self.context) {
-            let label = command.label(locale);
+            let label = command.palette_label(&self.context, locale);
             if let Some((score, matched)) = palette_model::fuzzy(query, &label) {
                 items.push(Item {
                     group: Group::Commands,
@@ -411,14 +416,7 @@ impl Palette {
         }
     }
 
-    fn row(
-        &self,
-        item: &Item,
-        index: usize,
-        locale: Locale,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn row(&self, item: &Item, index: usize, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let selected = index == self.selected;
         let leading: AnyElement = match &item.target {
             Target::Topic(_, status) => ui::status_glyph(*status, 16., t).into_any_element(),
@@ -490,8 +488,12 @@ impl Palette {
             .truncate()
             .text_color(rest)
             .child(gpui::StyledText::new(item.title.clone()).with_highlights(highlights));
-        let shortcut = match &item.target {
-            Target::Command(command) => command.shortcut(locale, cfg!(target_os = "macos")),
+        let shortcut: Vec<&str> = match &item.target {
+            Target::Command(command) => self
+                .hints
+                .get(command)
+                .map(|keys| keys.iter().map(String::as_str).collect())
+                .unwrap_or_default(),
             _ => vec![],
         };
         let trailing = match &item.target {
@@ -550,7 +552,7 @@ impl Palette {
                     .child(item.detail.clone()),
             )
             .when(!shortcut.is_empty(), |this| {
-                this.child(ui::kbd(&shortcut, t))
+                this.child(ui::kbd_on(&shortcut, selected, t))
             })
             .children(trailing)
             .into_any_element()
@@ -605,7 +607,7 @@ impl Render for Palette {
                         .child(self.group_label(locale, item.group)),
                 );
             }
-            results = results.child(self.row(item, i, locale, &t, cx));
+            results = results.child(self.row(item, i, &t, cx));
         }
         if shown.is_empty() && !query.is_empty() && self.picker.is_some() {
             results = results.child(

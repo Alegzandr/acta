@@ -309,6 +309,8 @@ pub enum MenuItem {
     Rename,
     /// "Set status", opening the status menu.
     StatusMenu,
+    /// "Set due date...", opening the due picker on the row.
+    SetDue,
     /// "Move to epic", opening the epic menu.
     MoveMenu,
     Status(Status),
@@ -318,6 +320,22 @@ pub enum MenuItem {
     /// 2026-12-16).
     Handover,
     Delete,
+}
+
+impl MenuItem {
+    /// Its group in a row menu (menus.md 4.10.6 rule 2): open, the Page
+    /// menu's commands, Tools, Edit, then Delete; a separator between two.
+    pub fn group(&self) -> u8 {
+        match self {
+            MenuItem::Open | MenuItem::OpenInNewTab => 0,
+            MenuItem::StatusMenu | MenuItem::SetDue => 1,
+            MenuItem::Handover => 2,
+            MenuItem::Rename | MenuItem::MoveMenu => 3,
+            MenuItem::Delete => 4,
+            // The status and epic menus are one group.
+            MenuItem::Status(_) | MenuItem::MoveTo(..) => 0,
+        }
+    }
 }
 
 /// Which menu of a row is open.
@@ -340,20 +358,23 @@ pub fn menu_items(
     no_epic: &str,
 ) -> Vec<MenuItem> {
     match (kind, row) {
+        // menus.md 4.10.6: open; the Page menu's; Tools; Edit; Delete.
         (MenuKind::Row, Row::Topic { .. }) => vec![
             MenuItem::Open,
             MenuItem::OpenInNewTab,
-            MenuItem::Rename,
             MenuItem::StatusMenu,
-            MenuItem::MoveMenu,
+            MenuItem::SetDue,
             MenuItem::Handover,
+            MenuItem::Rename,
+            MenuItem::MoveMenu,
             MenuItem::Delete,
         ],
         (MenuKind::Row, Row::Project { .. } | Row::Epic { .. }) => vec![
             MenuItem::Open,
             MenuItem::OpenInNewTab,
-            MenuItem::Rename,
+            MenuItem::SetDue,
             MenuItem::Handover,
+            MenuItem::Rename,
             MenuItem::Delete,
         ],
         (MenuKind::Row, Row::Inbox { .. } | Row::Knowledge { .. }) => {
@@ -1377,6 +1398,10 @@ mod tests {
         let menu = menu_items(&projects, embed, MenuKind::Row, "No epic");
         assert!(menu.contains(&MenuItem::StatusMenu) && menu.contains(&MenuItem::MoveMenu));
         assert_eq!(menu.last(), Some(&MenuItem::Delete));
+        // menus.md 4.10.6: open, Page, Tools, Edit, Delete, in that order.
+        assert!(menu.windows(2).all(|w| w[0].group() <= w[1].group()));
+        assert_eq!(menu[..2], [MenuItem::Open, MenuItem::OpenInNewTab]);
+        assert!(menu.contains(&MenuItem::SetDue));
         assert_eq!(
             menu_items(&projects, embed, MenuKind::Status, "No epic").len(),
             6

@@ -6,7 +6,7 @@ Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direc
 
 ### 4.10 Menu bar and commands
 
-**Status: approved by the user on 2026-12-16 (decisions in 4.10.12). Not built yet; the build comes after v0.7.0.** This section wins over 4.3 (titlebar), 4.8.5 (toggles and the Layout menu), 4.8.11 (recovery) and the palette command lists of 6.1 where they disagree; each of them carries a note saying so, and the full edits of 4.10.10 are made with the build.
+**Status: approved by the user on 2026-12-16 (decisions in 4.10.12). Built on 2026-12-16 (branch `gpui-engineer/menus`, design review the same day); the items whose command does not exist yet and the context menus still to build are listed in PLAN.md.** The rewrites of 4.10.10 are made: 4.3, 4.8.5, 4.8.11, 5 (menus, palette, Menu bar), 6.1, 6.2 and the shortcuts page now describe what runs; where one of them and this section disagree, this section wins.
 
 The user, 2026-12-16: "There are icons everywhere in our app; handy once you know them. But I think we now have enough features to design a good File, Edit… menu. Rethink how we arrange everything for the best UX."
 
@@ -92,7 +92,7 @@ The four surfaces:
 3. **Context menus** (4.10.6): the entries that act on what was right-clicked, with the same labels, the same hints and in the order of their home menus.
 4. **Tooltips** of the icon buttons that remain: the entry's label and hint, `ui::tip_keys` as today.
 
-The **Keyboard shortcuts page** (components-app.md 5) groups its rows by home menu (File, Edit, View, Go, Page, Tools, Help), then the row-only keys under "Lists and tree", "Editors", "Terminal and chat" as today. It is generated from the registry, so it is complete by construction.
+The **Keyboard shortcuts page** (components-app.md 5) groups its rows by home menu (File, Edit, View, Go, Page, Tools, Help), then the row-only keys under "Lists and tree", "Editors", "Terminal and chat" as today. It is generated from the registry, so it is complete by construction. A command is listed once, under its home menu; the row-only groups hold only what has no home. On Windows and Linux the Help group ends with "Menu bar" (`shortcuts.menu_bar`, pending in catalogue 10.4.27), keys `Alt` and `F10`: the menu bar's own keys are no registry entry, and without that row the page would not teach them.
 
 #### 4.10.4 The titlebar on Windows and Linux
 
@@ -100,11 +100,11 @@ Left to right (replacing the content list of 4.3; heights, drag region, double-c
 
 1. App icon 16, x = 12, then 8 (unchanged).
 2. **Menu bar**: File, Edit, View, Go, Page, Tools, Help (4.10.5), titles adjacent with no gap.
-3. 8, **Left sidebar toggle** (`panel-left`, 28 x 28 ghost, selected while the left sidebar is shown; tooltip "Left sidebar" `Mod+B`). It comes back to where it was before 2026-11-21: on the left, above the area it toggles.
+3. 12, **Left sidebar toggle** (`panel-left`, 28 x 28 ghost, selected while the left sidebar is shown; tooltip "Left sidebar" `Mod+B`; right click opens the Layout menu of 4.8.5, as the area toggles' right click did). It comes back to where it was before 2026-11-21: on the left, above the area it toggles. 12, not 8 (changed at the design review of 2026-12-16, to what was built): the titles carry 8 of padding, so 8 more would put the toggle 16 from "Help", the same step as between two titles, and it would read as an eighth title; 12 (20 from the text) marks the end of the menu bar.
 4. 4, **Back** and **Forward** (unchanged, gap 4), now with tooltips: "Back" `Alt+←`, "Forward" `Alt+→` (`cmd.back`, `cmd.forward`).
 5. 12, the **breadcrumb** (4.3, unchanged), then the drag region.
 6. **Search** pill (unchanged: icon only under 1040 of window width).
-7. 8, **Terminal** (`square-terminal`) and, on Windows, **Chat** (`message-circle`), gap 4: the view toggles of 4.8.5, unchanged in look, busy dot and right click (view menu).
+7. 12, **Terminal** (`square-terminal`) and, on Windows, **Chat** (`message-circle`), gap 4: the view toggles of 4.8.5, unchanged in look, busy dot and right click (view menu). 12 after the search pill, as the build has always drawn it (the old 4.3 said 8).
 8. 8, window controls (unchanged).
 
 **What leaves the titlebar, and where it goes.**
@@ -113,8 +113,8 @@ Left to right (replacing the content list of 4.3; heights, drag region, double-c
 |---|---|---|
 | Projects toggle | Left sidebar toggle (same thing in the default layout), View › Projects, `Mod+1` | Two buttons for one sidebar. |
 | Inbox, Knowledge toggles | Tree rows, `Mod+I`, `Mod+L`, Go menu, View menu while they are views | They are pages; the tree already lists them under every project. |
-| Agent browser toggle | View › Agent browser, palette | Claude Code opens it; a person rarely does. Its waiting handoff keeps its own signal (components-app.md 5). |
-| Claude Code (no project) toggle | View › Claude Code (no project), Tools › New Claude Code (no project), `Ctrl+Alt+J` | Weekly use; its icon was the easiest to confuse with Terminal's. |
+| Agent browser toggle | View › Agent browser, palette | Claude Code opens it; a person rarely does. Its busy dot, while it is hidden, moves to the Terminal toggle and to its View menu item (components-app.md 5; added at the design review of 2026-12-16, the first build having dropped it). |
+| Claude Code (no project) toggle | View › Claude Code (no project), Tools › New Claude Code (no project), `Ctrl+Alt+J` | Weekly use; its icon was the easiest to confuse with Terminal's. Its busy dot goes where the agent browser's does. |
 | Claude Code sessions toggle | Status bar Claude Code item (unchanged), View menu | The status bar item is the better signal and already opens it. |
 | Bottom and right sidebar toggles | View menu, `Mod+J`, `Mod+Shift+B`, the area header's `minus` to hide; the Terminal and Chat toggles show the right sidebar with their view | Rare by hand: views bring their area with them. |
 | Layout menu | The View menu holds its items (4.10.5) | Same menu, now named. |
@@ -136,7 +136,7 @@ From 15 controls to 6 (5 outside Windows): Back, Forward, Search, Left sidebar, 
 
 Access keys are underlined (1px under the letter, the text's colour) only while `Alt` is held or in menu bar mode, never at rest: English **F**ile, **E**dit, **V**iew, **G**o, **P**age, **T**ools, **H**elp; French **F**ichier, **É**dition (`Alt+E`), **A**ffichage, A**l**ler, **P**age, **O**utils, A**i**de. Titles are part of no drag region; a click on one opens its menu; with a menu open, moving the pointer over another title opens that one (no click), as every desktop menu bar does.
 
-**Widths** (Segoe UI at 13, measured with fontTools; Inter, on Linux, about 10% wider): English titles 19.4 + 21.8 + 27.4 + 16.5 + about 29 + 30.7 + 26.8 = about 172, plus 7 x 16 of padding = **about 284**; French 37.3 + 39.9 + 54.1 + 26.0 + about 29 + 33.4 + 26.0 = about 246, plus 112 = **about 358**. With the app icon, the left sidebar toggle, back and forward on the left (about 432 in all in English) and the search pill, Terminal, Chat and the window controls on the right (about 360), what is left for the breadcrumb and the drag region at 1440 x 900 is about 650 in English and 550 in French ("Rechercher" widens the pill); at 1920, about 1130 and 1030.
+**Widths** (Segoe UI at 13, measured with fontTools; Inter, on Linux, about 10% wider): English titles 19.4 + 21.8 + 27.4 + 16.5 + about 29 + 30.7 + 26.8 = about 172, plus 7 x 16 of padding = **about 284**; French 37.3 + 39.9 + 54.1 + 26.0 + about 29 + 33.4 + 26.0 = about 246, plus 112 = **about 358**. With the app icon, the left sidebar toggle, back and forward on the left (about 440 in all in English) and the search pill, Terminal, Chat and the window controls on the right (about 365), what is left for the breadcrumb and the drag region at 1440 x 900 is about 650 in English and 550 in French ("Rechercher" widens the pill); at 1920, about 1130 and 1030.
 
 **Narrow windows.** When the breadcrumb would have less than 240 (measured on the previous frame, as the view tabs are, 4.8.4; in practice under about 1000 of window width in English, 1100 in French, the search pill having turned into its icon under 1040), the seven titles fold into one **menu button** (`menu`, 28 x 28 ghost, tooltip "Menu" with `Alt` as its hint) in their place. It opens a menu listing the seven menus as submenus, in order, with the same keys: `Alt` and `F10` focus it, `Alt+F` opens File's submenu directly. Nothing else changes; the breadcrumb's own collapse (4.3) still applies under that.
 
@@ -146,11 +146,13 @@ Access keys are underlined (1px under the letter, the text's colour) only while 
 
 #### 4.10.5 The menus
 
-The menu panel is the context menu component of 5 with three additions for the menu bar: min width 220, max 360 (hints are wider than in a context menu); its top 2 below the title's bottom edge (y = 34) and its left edge 4 left of the title's, so the item text lines up under the title's text (title padding 8 = menu padding 4 + item padding 8, minus 4); and a **check slot**: in a menu whose items carry hints, a `check` (or a 6 dot for a choice among several) sits in a 16 leading slot reserved on every item of that menu, so labels align and hints keep the right edge. Menus of choices without hints (the status picker, value pickers) keep the trailing `check` of 5.
+The menu panel is the context menu component of 5 with three additions for the menu bar: min width 220, max 360 (hints are wider than in a context menu); its top 2 below the title's bottom edge (y = 34) and its left edge 4 left of the title's, so the items' leading slot lines up under the title's text (title padding 8 = menu padding 4 + item padding 8, minus 4) and the labels start one slot and its 8 gap further, 24 right of it, in every menu alike; and a **check slot**: a `check` (or a 6 dot for a choice among several) sits in a 16 leading slot reserved on every item of every menu and submenu of the bar, so labels align from one menu to the next and hints keep the right edge (the folded menu button's list of the seven menus has no slot: it holds no check). Context menus and menus of choices without hints (the status picker, value pickers) keep the trailing `check` of 5.
 
 **Submenus** (5 allowed them only for "Move to epic"; now one level, never deeper): the parent item has a trailing `chevron-right` 14 in `text.tertiary` instead of a hint; the submenu opens beside it at once on hover or `Right`, its first item level with the parent; it stays open while the pointer moves toward it (the triangle between the pointer and the submenu's near edge), and closes when the pointer rests on another item. No delay: principle 5.
 
-**Hints on the highlighted row** turn `text.secondary` (4.83 dark, 6.42 light on `fill.selected` over `bg.overlay`); at rest they stay `text.tertiary` (4.74 / 5.92 on `bg.overlay`). This fixes the 3.72 of 4.10.2 in every menu and in the palette's selected row. Disabled items and their hints: `text.disabled`.
+**Hints on the highlighted row** turn `text.secondary` (4.83 dark, 6.42 light on `fill.selected` over `bg.overlay`); at rest they stay `text.tertiary` (4.74 / 5.92 on `bg.overlay`). This fixes the 3.72 of 4.10.2 in every menu and in the palette's selected row. Disabled items and their hints: `text.disabled`. A disabled item under the keyboard (a stop, 4.10.7) is highlighted with the same `fill.selected` as any other, so the highlight never changes tone as it moves.
+
+**Destructive items** (Edit › Delete, the Trash page's Empty trash…, every context menu's Delete): `danger` text at rest (4.52 dark, 5.78 light on `bg.overlay`), last, after a separator. **Highlighted, the label turns `text.primary`** (8.08 / 11.37 on `fill.selected` over `bg.overlay`): `danger` on that row measures **3.54** in dark (4.90 light), under AA, and on `fill.hover` 3.85, so no fill keeps it readable. The item's place, its separator and its word carry the meaning while it is highlighted. Measured at the design review of 2026-12-16; this applies to every menu of 5, where the highlighted Delete was drawn in `danger` until then.
 
 Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS where it differs. **New** marks a command or key that does not exist today. "Off" says when the item is disabled. Labels are the catalogue's (10.4, 10.4.27 for the new ones). French labels follow in 4.10.8 for the titles and in the catalogue for the items.
 
@@ -269,7 +271,7 @@ Language, text size and the Claude Code options stay in Settings and the palette
 
 "Inbox" in View and "Go to inbox" in Go are one command each, not a duplicate: the first shows or hides a place in the layout, the second navigates (the same split 4.8.3 makes between Inbox as a view and as a page). With the default layout they do the same thing.
 
-**Page** — the commands of the page in the focused group's active tab. Its title is always "Page", in the same place, so `Alt+P` and the pointer always find it; what it acts on is named by its **first line**, a header row (24, padding 0 x 8, the page's glyph 14 then its level and title in `type.small` `text.tertiary`, truncated at 320; not an item, not focusable; a separator under it): "Topic T-42 Embed the terminal", "Contact Marie Dupont", "Trash". On Settings, Keyboard shortcuts and the Contacts page, which have nothing of their own, the title is disabled (4.10.4) and opens nothing.
+**Page** — the commands of the page in the focused group's active tab. Its title is always "Page", in the same place, so `Alt+P` and the pointer always find it; what it acts on is named by its **first line**, a header row (24, padding 0 x 8, the page's glyph 14 in `text.tertiary` then, 8 after it, its level and title in `type.small` `text.tertiary` (4.74 dark, 5.92 light on `bg.overlay`), truncated at 320; not an item, not focusable; a separator under it). The glyph is the one its tab shows (the status glyph of a topic, `layers`, `folder`, the knowledge kind icon, `user`, `trash-2`…). The words: a topic, epic or project by `level.topic`, `level.epic`, `level.project` with `{name}` = id and title ("Topic T-42 Embed the terminal", « Sujet T-42 Embed the terminal »); a document or memory by `kind.document` or `kind.memory`, then its id and title; any other page by its title alone, its glyph naming the kind ("Marie Dupont", "Trash"). The glyph sits in the 16 check slot's place, so the header's text starts where the items' labels do. On Settings, Keyboard shortcuts and the Contacts page, which have nothing of their own, the title is disabled (4.10.4) and opens nothing.
 
 | Page | Items |
 |---|---|
@@ -332,22 +334,26 @@ A Help › Documentation item comes when there is user documentation to open (PL
 - French titles on macOS follow the system: Fichier, Édition, Présentation, Aller, Page, Outils, Fenêtre, Aide.
 - macOS shows each item's key equivalent from the keymap by itself, so the hints cannot drift. **Only bindings with no context become native menu shortcuts.** GPUI 0.3.0's `set_menus` picks each item's key with `bindings_for_action(…).find_or_first(…)` against a fixed context (gpui_platform_macos platform.rs:346 to 414) and installs it as a key equivalent, and a `Cmd` key no view handles then falls through to the menu: a context-scoped key would fire its item from anywhere (`Cmd+Backspace`, bound only in the tree and inputs, shell.rs:426, would run Edit › Delete from the Markdown editor; `S`, `D`, `R` would become global). So an item whose keys are all context-scoped (Delete, Rename, Move to…, the Page menu's letters, Copy and Paste in the terminal) is given a menu-only action with no binding: it shows no hint on macOS, its keys keep working where they are bound, and the shortcuts page and the palette still teach them. The registry test checks it: no context-scoped binding on an action that a macOS menu item dispatches. Enabled state comes from `on_validate_app_menu_command`, asking the registry's availability; the checks, the Page menu's items and its header line need a rebuild, done with `set_menus` in `on_will_open_app_menu` and on navigation.
 
-**Windows and Linux**: GPUI 0.3.0's `set_menus` only stores the menus there (`gpui_platform_windows` platform.rs:971), and `get_menus` returns them: Acta draws them in its titlebar from the same `Menu` values it gives macOS, so one builder serves the three platforms.
+*As built (design review, 2026-12-16), accepted:*
+- **A disabled item has no key equivalent on macOS.** GPUI 0.3.0 validates an item through its action, so an item that does not apply is given an action no view handles, and that action has no binding: while it is disabled the system menu shows no hint for it. The key itself still works wherever it applies (it is in the keymap, not only in the menu), the menus are rebuilt when they change, and the shortcuts page and the palette teach every key. Windows and Linux keep the hint on disabled items, in `text.disabled`.
+- **Undo and Redo of the macOS Edit menu are Acta's**, not `OsAction::Undo` / `Redo`: they run the focused editor's undo, else Acta's (6.4). Cut, Copy, Paste and Select all are `OsAction`s and reach the first responder. This is right while macOS has no web view (the chat and the agent browser are Windows only); **when a web view comes to macOS**, Undo and Redo must reach the first responder while a web view has focus, else `Cmd+Z` typed in claude.ai would undo the last change in Acta. That is a condition of shipping a web view on macOS.
+
+**Windows and Linux**: GPUI 0.3.0's `set_menus` only stores the menus there (`gpui_platform_windows` platform.rs:971). Acta does not go through it: it draws the titlebar menus from its own model (`menu_bar.rs`: menus, items, submenus, the Page header, marks, enabled state), the same model that `command_keys::gpui_menus` turns into GPUI menus for macOS. One builder still serves the three platforms; the drawn bar reads the model directly because GPUI's `Menu` has no place for the header line, the marks or a disabled item that keeps its hint (accepted at the design review of 2026-12-16; it replaces "from the same `Menu` values it gives macOS"). The model is built when a menu opens (4.10.9); the titles' own state (the Page title disabled) follows the current page on every frame.
 
 #### 4.10.6 Context menus
 
 A context menu is the part of the menu bar that applies to what was right-clicked (or reached with `Shift+F10`, the menu key, or a row's `ellipsis`), with three rules:
 
 1. **Same command, same label, same hint** as in its home menu. The 2026-12-16 pairs that differ are renamed to the menu's label: "Set as active here" becomes "Make folder active", "Change person…" becomes "Set Report to…", "Edit" on a question stays "Edit" in its menu (its object is the row) and is "Edit question" in the palette (rule 3 of 4.10.8).
-2. **Order**: open commands first (Open, Open in new tab `Mod+Enter`), then the target's Page-menu commands in their Page-menu order, then Tools commands that apply ("Start Claude Code here" on a project, epic or topic row), then Edit's (Rename, Move to…, Copy…), then Delete, `danger`, last after a separator. A menu has at most about 12 items; what is in a submenu in the menu bar is a submenu here too.
+2. **Order**: open commands first (Open, Open in new tab `Mod+Enter`), then the target's Page-menu commands in their Page-menu order, then Tools commands that apply ("Start Claude Code here" on a project, epic or topic row), then File commands that act on the row ("Hand over topics…" on a project, epic or topic row, which ticks that row), then Edit's (Rename, Move to…, Copy…), then Delete, `danger`, last after a separator (highlighted, `text.primary`: 4.10.5). A separator between two groups. A menu has at most about 12 items; what is in a submenu in the menu bar is a submenu here too.
 3. **Row-only commands** (a question, a folder, a file chip, a Files row, a note, an entry) live in their context menu and the palette, not in the menu bar: there are too many kinds of rows to list in seven menus, and their keys work only on the focused row. The shortcuts page lists their keys under "Lists and tree". Each is still a registry entry, so its label and hint are shared.
 
 Changes this brings:
 
 | Menu | Becomes |
 |---|---|
-| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Rename `F2`, Move to… `M`; — ; Delete |
-| Tree, project and epic rows | Open, Open in new tab; — ; New topic `Mod+T` (in that project or epic), Set due date… `D`, (epic) Set Report to… `R`; — ; Start Claude Code here; — ; Rename `F2` (and Move to… for an epic, if moving epics between projects exists; not today); — ; Delete |
+| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2`, Move to… `M`; — ; Delete. Built 2026-12-16 without Set Report to… and Start Claude Code here (PLAN.md) |
+| Tree, project and epic rows | Open, Open in new tab; — ; New topic `Mod+T` (in that project or epic), Set due date… `D`, (epic) Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2` (and Move to… for an epic, if moving epics between projects exists; not today); — ; Delete. Built without New topic, Set Report to… and Start Claude Code here |
 | Tree, pinned rows (Contacts, Vault, Trash, Settings) | Open, Open in new tab (**new**: today none) |
 | Page tab (every page, **new**) | Close tab `Mod+W`, Close other tabs; — ; Split right `Mod+\`, Move tab to next group, Move tab to previous group; then for Inbox and Knowledge the four Move to (as today) |
 | Inbox note (**new**, replacing the five unlabelled hover icons as the complete path; the icons stay on hover, each with a tooltip) | Make topic, File…, Unfile (filed only), Edit `E`; — ; Delete (the labels of `inbox.make_topic`, `inbox.file_to` and the hover buttons). Each a new registry entry, row-only |
@@ -372,7 +378,7 @@ Rename's hint is `F2` everywhere; `E` keeps working on rows (6.1), but one hint 
 
 **Accessibility.** GPUI 0.3.0 exposes no accessibility tree on Windows and Linux, so the drawn menu bar is not announced by screen readers, exactly like the rest of Acta's UI; when GPUI gains one, the roles are `menubar`, `menuitem` (with `aria-haspopup`), `menu`, `menuitemcheckbox` and `menuitemradio`, disabled as `aria-disabled`. Until then the menu bar is fully keyboard operable, every state shows by tone and focus ring and never by colour alone (checks are glyphs), and every text pair meets AA (4.10.4, 4.10.5). macOS gets the system's accessibility for free, which is one more reason to use the native bar there.
 
-**Motion**: menus appear in the next frame, no fade or slide (principle 5; menus are not "from nowhere" overlays: they come from their title, which is visible).
+**Motion** (reconciled with 6.3 at the design review of 2026-12-16; the design system audit, decided by the user the same day, made every menu fade by opacity, and this line said no fade): a menu opened from a closed menu bar follows 6.3's menu row, opacity 0 to 1 over 120 ms ease-out, closing over 60 ms, nothing moving or scaling, and it takes keys from its first frame. **Moving to another title with a menu already open, and opening or changing a submenu, swap on the next frame with no fade**: sweeping the pointer or `Left` / `Right` across seven titles would otherwise flicker seven fades, and the panel is already there to explain where the next one comes from. With "reduce motion", nothing fades.
 
 #### 4.10.8 Copy rules for command names
 
@@ -394,11 +400,11 @@ Rename's hint is `F2` everywhere; `E` keeps working on rows (6.1), but one hint 
 
 #### 4.10.10 What changes elsewhere, with the build
 
-- DESIGN.md: done on 2026-12-16 (the JetBrains row and the amendment of 4.10.1). layout.md 4.3, workbench.md 4.8.5 and 4.8.11, interaction.md 6.1: a note at the head of each pointing here, done on 2026-12-16; the rewrites below wait for the build, so the docs describe what runs.
+All done on 2026-12-16: DESIGN.md (the JetBrains row and the amendment of 4.10.1) with the spec, the rest at the design review of the build, so the docs describe what runs.
 - layout.md 4.2 and 4.3: the titlebar's content list as 4.10.4.
 - workbench.md 4.8.5: the view toggles reduced to Terminal and Chat, the area toggles to the left one, the Layout menu replaced by View; 4.8.11 rule 1 becomes "every view is listed in the View menu, whose title is always visible, and keeps its key and palette command"; rule 2 "Reset layout is one click away in the open View menu, the palette, Settings and the move toast".
 - components.md 5: Context menu (check slot, submenus one level, hint colour on the highlighted row), Command palette (path names the home; hint colour on the selected row), a new **Menu bar** entry pointing here.
-- interaction.md 6.1: `Mod+Shift+T`, `Ctrl+Q` (Linux), `Alt`, `F10`, `Alt+letter`; the palette command lists replaced by "every registry entry"; `Mod+D` bound. 6.2: the menu bar is not an `F6` stop (it is reached by `Alt` and `F10`).
+- interaction.md 6.1: `Mod+Shift+T`, `Ctrl+Q` (Linux), `Alt`, `F10`, `Alt+letter`; the palette command lists replaced by "every registry entry"; `Mod+D` bound. 6.2: the menu bar is not an `F6` stop (it is reached by `Alt` and `F10`). 6.3: the menu bar's motion (4.10.7).
 - components-app.md 5, Keyboard shortcuts page: groups by home menu.
 - catalogue.md: 10.4.27.
 - screens.md: 8.58 points to the wireframes of 4.10.11.

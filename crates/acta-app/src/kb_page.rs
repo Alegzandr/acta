@@ -1431,6 +1431,11 @@ impl DocPage {
 
     /// The entry's owner and title, once loaded (the breadcrumb, and the
     /// tree row it selects).
+    /// Document or memory, once the entry has loaded.
+    pub fn kind(&self) -> Option<KbKind> {
+        self.entry.as_ref().map(|entry| entry.kind)
+    }
+
     pub fn located(&self) -> Option<(Owner, Option<String>)> {
         self.entry
             .as_ref()
@@ -2906,6 +2911,7 @@ impl Render for DocPage {
                                         true,
                                         &t,
                                     )
+                                    .when(!self.doc_menu, |b| b.tooltip(ui::more_tip(cx)))
                                     .on_click(cx.listener(
                                         |page, _, _, cx| {
                                             page.doc_menu = !page.doc_menu;
@@ -2928,7 +2934,7 @@ impl Render for DocPage {
                                                         None,
                                                         text(locale, Key::DocGoHeading),
                                                         Some(
-                                                            ui::kbd(
+                                                            ui::kbd_menu(
                                                                 &[
                                                                     KeyName::Mod.label(
                                                                         locale,

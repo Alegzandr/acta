@@ -46,6 +46,7 @@ icons! {
     ArrowLeft => "arrow-left",
     ChevronLeft => "chevron-left",
     ChevronRight => "chevron-right",
+    Menu => "menu",
     ChevronUp => "chevron-up",
     CircleDot => "circle-dot",
     CirclePause => "circle-pause",

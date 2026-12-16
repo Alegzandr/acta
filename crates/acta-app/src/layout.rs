@@ -34,12 +34,6 @@ pub enum ViewId {
 }
 
 impl ViewId {
-    /// Files and Commits, which have no titlebar toggle (components-repo
-    /// .md 5.R.2).
-    pub fn is_repo(self) -> bool {
-        matches!(self, ViewId::Files | ViewId::Commits)
-    }
-
     /// In the order of 4.8.3 (the titlebar's view toggles).
     pub const ALL: [ViewId; 10] = [
         ViewId::Projects,

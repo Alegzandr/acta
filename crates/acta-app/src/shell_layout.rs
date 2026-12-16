@@ -2410,9 +2410,7 @@ impl Shell {
                     .relative()
                     .children(view_menu_measure)
                     // No tooltip over the menu it opened (components.md 5).
-                    .when(!open, |this| {
-                        this.tooltip(ui::tip(text(locale, Key::ViewActions)))
-                    })
+                    .when(!open, |this| this.tooltip(ui::more_tip(cx)))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |shell, _, _, cx| {
                         shell.open_menu_under(
@@ -3825,7 +3823,7 @@ pub(super) fn menu_row(
         .flex_row()
         .items_center()
         .gap(px(8.))
-        .children(keys.map(|k| ui::kbd(&k, t)))
+        .children(keys.map(|k| ui::kbd_menu(&k, t)))
         .when(checked, |this| this.child(menu::check(t)));
     if enabled {
         menu::item(

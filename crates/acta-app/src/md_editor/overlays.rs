@@ -528,7 +528,8 @@ impl Menu {
                 }
                 Some(Ok(f)) => {
                     let hint = keys(f, locale);
-                    let trailing = (!hint.is_empty()).then(|| ui::kbd(&hint, t).into_any_element());
+                    let trailing =
+                        (!hint.is_empty()).then(|| ui::kbd_menu(&hint, t).into_any_element());
                     let item = crate::menu::item(
                         ("md-menu-row", row),
                         None,

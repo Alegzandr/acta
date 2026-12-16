@@ -572,6 +572,8 @@ Annotations: shown only when the main window is not ready 300 ms after launch; c
   area toggles: [L] left  [B] bottom  [R] right, then [#] the Layout menu; [L] and [R] fill.selected
 ```
 
+*The titlebar drawn here is the one before the menu bar (2026-12-16): it now reads app icon, File to Help, the left sidebar toggle, back, forward, the breadcrumb, Search, Terminal and Chat (layout.md 4.3; 8.58). The areas below are unchanged.*
+
 Annotations: the default layout once the terminal has been shown. Both sidebars carry an area header: "Projects" alone on the left, two view tabs on the right (Terminal active in `fill.selected`, Chat in `text.tertiary`), then the active view's context and buttons, `[.]` the view menu, `[-]` hide the area. In the titlebar the Projects and Terminal toggles are selected; Inbox, Knowledge and Chat are not, and stay visible: they are the way back. Hidden areas and views cost nothing but their 28 toggle.
 
 ### 8.18 Dragging the Chat to the bottom of the page area
@@ -2272,3 +2274,9 @@ The preview after "Paste .env" or "Import .env file..." (dialog of 520):
 ```
 
 No value is ever drawn, only its length, so a value cut short by a stray `#` or quote shows before it is kept (components-vault.md 5, Environment variables, for the parsing rules). The clipboard is read by the app and emptied afterwards if it still holds the text. After an import from a file the body turns into "Added 5 variables." and "The file still holds every value in plain text." with "Keep the file" and "Move it to the trash" (focused), as the password import's result (components-vault.md 5, Importing from another password manager, Result).
+
+### 8.58 Menu bar (menus.md 4.10)
+
+The wireframes are in menus.md 4.10.11, with the spec they draw: 1440 x 900 in English with the View menu open from the keyboard, 1920 x 1080 with the Page menu open on a topic (its header line naming the target), and the titlebar variants (French at 1440, the menu button on a narrow window, macOS with no titles). Pixel values are in 4.10.4 and 4.10.5, keys in 4.10.7.
+
+Built on 2026-12-16; the design review compared captures of the build in dark and light, English and French, at 1440 and 980 wide, with the View menu, the Theme submenu, the Page menu, menu bar mode and the folded menu open. What differs from the wireframes, by design: 12 (not 8) between Help and the left sidebar toggle and between Search and Terminal (4.10.4); the leading check slot on every item of the bar's menus, so labels start 24 right of the title's text (4.10.5).

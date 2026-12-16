@@ -1,11 +1,12 @@
 //! Client-side titlebar, docs/design/layout.md 4.3: 36 high, `bg.sunken`, bottom border
 //! `border.subtle`, the whole bar a drag region except its controls.
 //!
-//! Left to right: back and forward, the breadcrumb, the drag region,
-//! "Search" with the palette shortcut, the view toggles, the area toggles
-//! and the Layout menu (workbench.md 4.8.5), then the platform's window
-//! controls. A toggle whose view or area is visible is drawn selected;
-//! every toggle is always shown, because it is the way back (4.8.11).
+//! Left to right (menus.md 4.10.4): the menu bar (Windows and Linux), the
+//! left sidebar toggle, back and forward, the breadcrumb, the drag region,
+//! "Search" with the palette shortcut, the Terminal and (Windows) Chat
+//! toggles, then the platform's window controls. A toggle whose view or
+//! area is visible is drawn selected; every other view and area is in the
+//! View menu, which is the way back (4.8.11).
 //!
 //! acta-ui's `TitleBar` (from gpui-component) is not used: it is 34 high with 34 wide
 //! controls, a gradient fill and the `danger` colour on the close button,
@@ -29,7 +30,7 @@ use gpui::{
 
 use crate::i18n::{Key, KeyName, text};
 use crate::icons::{Icon, icon};
-use crate::layout::Side;
+use crate::layout::{Side, ViewId};
 use crate::route::Route;
 use crate::settings;
 use crate::shell::Shell;
@@ -95,7 +96,7 @@ fn app_icon(window: &Window) -> gpui::AnyElement {
 const GLYPH: f32 = 10.;
 
 /// Size of the titlebar's icon buttons: compact on macOS (docs/design/layout.md 4.1).
-const BUTTON: f32 = if cfg!(target_os = "macos") { 24. } else { 28. };
+pub(crate) const BUTTON: f32 = if cfg!(target_os = "macos") { 24. } else { 28. };
 /// layout.md 4.3: under 1040 of window width, "Search" is its icon only.
 const SEARCH_LABEL_MIN: f32 = 1040.;
 
@@ -284,6 +285,39 @@ pub fn render(
     // Windows and Linux show the app icon first; macOS has its traffic
     // lights there and no icon.
     let show_icon = !macos;
+    // 4.10.4: the left sidebar toggle, above the area it toggles; right
+    // click opens the Layout menu.
+    let left_measure = shell.menu_button_measure("titlebar-area-left");
+    let left_toggle = ui::ghost_icon_button(
+        "titlebar-area-left",
+        Icon::PanelLeft,
+        BUTTON,
+        shell.area_shown(Side::Left, window),
+        false,
+        active,
+        &tokens,
+    )
+    .relative()
+    .children(left_measure)
+    .tooltip(ui::tip_keys(
+        text(locale, Key::AreaLeft),
+        crate::shell::area_keys(Side::Left, macos, locale),
+    ))
+    .on_click(cx.listener(|shell, _, window, cx| shell.toggle_area(Side::Left, window, cx)))
+    .on_mouse_down(
+        MouseButton::Right,
+        cx.listener(|shell, e: &MouseDownEvent, _, cx| {
+            shell.open_menu(
+                crate::shell::LayoutMenu::Layout,
+                zoom::eff(e.position.x),
+                zoom::eff(e.position.y) + 8.,
+                cx,
+            )
+        }),
+    );
+    // 4.10.4: the menu bar after the icon (Windows and Linux).
+    let menu_titles = shell.menu_bar_titles(window, cx);
+    let has_menu_bar = menu_titles.is_some();
     let leading = div()
         .flex()
         .flex_row()
@@ -294,6 +328,9 @@ pub fn render(
         .when(show_icon, |this| {
             this.child(app_icon(window)).child(div().w(px(4.)))
         })
+        .children(menu_titles)
+        .when(has_menu_bar, |this| this.child(div().w(px(4.))))
+        .child(left_toggle)
         .child(
             button(
                 "titlebar-back",
@@ -301,6 +338,10 @@ pub fn render(
                 false,
                 !shell.can_go_back(),
             )
+            .tooltip(ui::tip_keys(
+                text(locale, Key::CmdBack),
+                crate::command_keys::hint(crate::commands::Command::Back, None, window, locale),
+            ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Back), cx)),
         )
         .child(
@@ -310,6 +351,10 @@ pub fn render(
                 false,
                 !shell.can_go_forward(),
             )
+            .tooltip(ui::tip_keys(
+                text(locale, Key::CmdForward),
+                crate::command_keys::hint(crate::commands::Command::Forward, None, window, locale),
+            ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Forward), cx)),
         );
 
@@ -320,11 +365,18 @@ pub fn render(
         .min_w_0()
         .h_full()
         .items_center()
+        .relative()
         .pl(px(if bare && !show_icon {
             content_start
+        } else if has_menu_bar {
+            12.
         } else {
             8.
         }))
+        // The room the breadcrumb has, for the menu bar's fold (4.10.4).
+        .child(crate::shell::menu_bar_ui::record_room(
+            shell.menu_bar.room.clone(),
+        ))
         .window_control_area(WindowControlArea::Drag)
         .when(!windows, |this| {
             // Windows moves and zooms the window itself from the drag
@@ -390,14 +442,11 @@ pub fn render(
             .child(ui::kbd(&[KeyName::Mod.label(locale, macos), "K"], &tokens))
         });
 
-    // 4.8.5: one toggle per view (the chat on Windows only, ADR 0009),
-    // then the area toggles and the Layout menu. Right click on a view
-    // toggle opens its view menu; on an area toggle, the Layout menu.
+    // 4.8.5 and 4.10.4: the Terminal and, on Windows, Chat toggles (ADR
+    // 0009). Right click on one opens its view menu.
     let menu_at = |e: &MouseDownEvent| (zoom::eff(e.position.x), zoom::eff(e.position.y) + 8.);
     let mut views = div().flex().flex_row().items_center().gap(px(4.));
-    // Files and Commits have none (components-repo.md 5.R.2): their key,
-    // the palette and the Layout menu.
-    for view in crate::shell::views().filter(|v| !v.is_repo()) {
+    for view in crate::shell::views().filter(|v| matches!(v, ViewId::Terminal | ViewId::Chat)) {
         let name = text(locale, crate::shell::view_name(view));
         views = views.child(
             ui::ghost_icon_button(
@@ -410,15 +459,22 @@ pub fn render(
                 &tokens,
             )
             .relative()
-            .when(shell.view_busy_hidden(view, window, cx), |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top(px(4.))
-                        .right(px(4.))
-                        .child(crate::shell::busy_dot(&tokens)),
-                )
-            })
+            .when(
+                if view == ViewId::Terminal {
+                    crate::shell::menu_bar_ui::busy_terminal(shell, window, cx)
+                } else {
+                    shell.view_busy_hidden(view, window, cx)
+                },
+                |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .top(px(4.))
+                            .right(px(4.))
+                            .child(crate::shell::busy_dot(&tokens)),
+                    )
+                },
+            )
             .tooltip(ui::tip_keys(
                 name,
                 crate::shell::view_keys(view, macos, locale),
@@ -433,56 +489,6 @@ pub fn render(
             ),
         );
     }
-    let mut areas = div().flex().flex_row().items_center().gap(px(4.));
-    for (side, glyph, key) in [
-        (Side::Left, Icon::PanelLeft, Key::AreaLeft),
-        (Side::Bottom, Icon::PanelBottom, Key::AreaBottom),
-        (Side::Right, Icon::PanelRight, Key::AreaRight),
-    ] {
-        areas = areas.child(
-            ui::ghost_icon_button(
-                format!("titlebar-area-{}", side.key()),
-                glyph,
-                BUTTON,
-                shell.area_shown(side, window),
-                false,
-                active,
-                &tokens,
-            )
-            .tooltip(ui::tip_keys(
-                text(locale, key),
-                crate::shell::area_keys(side, macos, locale),
-            ))
-            .on_click(cx.listener(move |shell, _, window, cx| shell.toggle_area(side, window, cx)))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |shell, e: &MouseDownEvent, _, cx| {
-                    let (x, y) = menu_at(e);
-                    shell.open_menu(crate::shell::LayoutMenu::Layout, x - 240., y, cx)
-                }),
-            ),
-        );
-    }
-    let layout_measure = shell.menu_button_measure("titlebar-layout");
-    let layout_open = layout_measure.is_some();
-    let layout_menu = button("titlebar-layout", Icon::PanelsTopLeft, layout_open, false)
-        .relative()
-        .children(layout_measure)
-        .when(!layout_open, |this| {
-            this.tooltip(ui::tip(text(locale, Key::LayoutMenu)))
-        })
-        .on_mouse_down(MouseButton::Left, |_, window, cx| {
-            window.prevent_default();
-            cx.stop_propagation();
-        })
-        .on_click(cx.listener(move |shell, _, _, cx| {
-            shell.open_menu_under(
-                crate::shell::LayoutMenu::Layout,
-                "titlebar-layout",
-                crate::menu::Align::End,
-                cx,
-            )
-        }));
     let trailing = div()
         .flex()
         .flex_row()
@@ -492,10 +498,7 @@ pub fn render(
         .pr(px(8.))
         .child(search)
         .child(div().w(px(4.)))
-        .child(views)
-        .child(div().w(px(4.)))
-        .child(areas)
-        .child(layout_menu);
+        .child(views);
 
     div()
         .id("titlebar")
