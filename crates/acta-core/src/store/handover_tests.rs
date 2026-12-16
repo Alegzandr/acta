@@ -7,8 +7,8 @@ use super::*;
 use crate::model::{AttachOwner, Author, ContactLevel, EntryKind, KbKind, Owner, Record, Status};
 use crate::store::test_support::{self, TestStore};
 use crate::store::{
-    AttachSource, KbSource, KbWriteCtx, NewEntry, NewKb, NewQuestion, NewTopic, Passphrase,
-    TopicPatch,
+    AttachSource, KbSource, KbWriteCtx, NewEntry, NewKb, NewQuestion, NewTopic, NewTranscript,
+    Passphrase, TopicPatch,
 };
 use crate::vault::{MasterPassword, UnlockedVault, VaultKind};
 
@@ -131,6 +131,37 @@ fn sample() -> Sample {
     )
     .unwrap();
     progress(s, hedge, "Trimmed the hedge");
+    // The Kitchen epic's own file and note: only a whole Kitchen takes them.
+    s.attach(
+        AttachOwner::Epic(kitchen),
+        "kitchen-plan.pdf",
+        AttachSource::Bytes(b"kitchen plan".to_vec()),
+        H,
+        &mut |_, _| {},
+    )
+    .unwrap();
+    let opening = s.add_note(project, "Kitchen opening hours", H).unwrap();
+    s.file_notes_in_epic(&[opening], kitchen, H).unwrap();
+    // A call about the tiles, turned into an entry here and one on Sink.
+    let call = s
+        .add_transcript(
+            NewTranscript {
+                owner: Owner::Topic(tiles),
+                title: "Tiler call".into(),
+                met_on: None,
+                participants: Vec::new(),
+                source: String::new(),
+                text: "Alexandre: the first row goes in tomorrow.".into(),
+            },
+            H,
+        )
+        .unwrap();
+    s.mark_transcript_processed(
+        call,
+        &[Record::Entry(laid.id), Record::Entry(sink_entry.id)],
+        H,
+    )
+    .unwrap();
 
     let filed = s.add_note(project, "Grout colour: grey", H).unwrap();
     s.file_notes(&[filed], tiles, H).unwrap();
@@ -160,7 +191,10 @@ fn sample() -> Sample {
         s,
         Owner::Topic(tiles),
         "Tile adhesive",
-        KbWriteCtx::default(),
+        KbWriteCtx {
+            branch: Some("alexandre/tiles".into()),
+            ..Default::default()
+        },
     );
     kb(s, Owner::Topic(sink), "Sink drain", KbWriteCtx::default());
     kb(
@@ -263,6 +297,26 @@ fn a_handover_carries_the_ticked_topics_and_what_belongs_to_them_only() {
     assert!(f.projects.iter().all(|p| p.active_folder.is_none()));
     assert!(f.topics.iter().all(|t| t.active_folder.is_none()));
     assert!(f.knowledge.iter().all(|k| k.context_folder.is_none()));
+    // Nor a branch of this computer's work.
+    assert!(
+        f.knowledge
+            .iter()
+            .flat_map(|k| &k.revisions)
+            .all(|r| r.branch.is_none())
+    );
+    // The transcript keeps only what it became among the carried records.
+    assert_eq!(titles(&f.transcripts, |x| &x.title), ["Tiler call"]);
+    let laid = f
+        .entries
+        .iter()
+        .find(|e| e.text == "Laid the first row of tiles")
+        .unwrap();
+    let outputs: Vec<&str> = f.transcripts[0]
+        .outputs
+        .iter()
+        .map(|o| o.uuid.as_str())
+        .collect();
+    assert_eq!(outputs, [laid.stamp.uuid.as_str()]);
     let json = f.to_json().unwrap();
     assert!(!json.contains("\"vault\""));
     assert!(!json.contains("Supplier portal"));
@@ -279,6 +333,9 @@ fn a_handover_carries_the_ticked_topics_and_what_belongs_to_them_only() {
         "Kitchen deadline",
         "Kitchen layout",
         "sink.pdf",
+        "kitchen-plan",
+        "Kitchen opening",
+        "alexandre/tiles",
     ] {
         assert!(!json.contains(left_out), "{left_out} is in the handover");
     }
@@ -300,6 +357,8 @@ fn a_whole_epic_brings_its_topics_and_its_own_records() {
     );
     assert!(f.knowledge.iter().any(|k| k.title == "Kitchen layout"));
     assert_eq!(titles(&f.contacts, |c| &c.name), ["Claire Dubois"]);
+    assert!(f.attachments.iter().any(|a| a.name == "kitchen-plan.pdf"));
+    assert!(f.notes.iter().any(|n| n.text == "Kitchen opening hours"));
     // Without files: the names stay, the content does not.
     assert!(f.blobs.iter().all(|b| b.content.is_none()));
     assert!(f.vault.is_none());
@@ -417,4 +476,41 @@ fn the_colleague_imports_merges_and_takes_later_changes_by_uuid() {
         ]
     );
     let _ = (s.garden, s.hedge);
+}
+
+#[test]
+fn a_whole_epic_arrives_with_its_own_records() {
+    let s = sample();
+    let sel = Handover {
+        project: s.project,
+        epics: vec![s.kitchen],
+        topics: Vec::new(),
+    };
+    let file = s.ts.store.export_handover(&sel, true).unwrap();
+    let mut colleague = test_support::open();
+    colleague.store.import(&file, false).unwrap();
+    let mine = colleague.store.export(None).unwrap();
+    assert_eq!(titles(&mine.epics, |e| &e.title), ["Kitchen"]);
+    assert_eq!(titles(&mine.topics, |t| &t.title), ["Sink", "Tiles"]);
+    assert!(
+        mine.questions
+            .iter()
+            .any(|q| q.text == "Kitchen deadline?" && q.topic.is_none() && q.epic.is_some())
+    );
+    assert!(
+        mine.knowledge
+            .iter()
+            .any(|k| k.title == "Kitchen layout" && k.epic.is_some())
+    );
+    assert!(
+        mine.notes
+            .iter()
+            .any(|n| n.text == "Kitchen opening hours" && n.filed_epic.is_some())
+    );
+    assert!(
+        mine.attachments
+            .iter()
+            .any(|a| a.name == "kitchen-plan.pdf" && a.epic.is_some())
+    );
+    assert!(mine.blobs.iter().all(|b| b.content.is_some()));
 }

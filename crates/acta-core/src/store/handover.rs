@@ -175,6 +175,10 @@ impl Store {
             k.superseded_by = kept(&kb, k.superseded_by.take());
             k.context_folder = None;
             k.context_branch = None;
+            // A branch names this computer's work, as a folder does.
+            for r in &mut k.revisions {
+                r.branch = None;
+            }
             // A file source names a path in a folder: it stays here, as
             // does a source that is a record left out.
             k.links.retain(|l| {
@@ -185,13 +189,17 @@ impl Store {
         }
         f.kb_pairs
             .retain(|p| kb.contains(&p.a) && kb.contains(&p.b));
+        // What a transcript was turned into, as far as it is carried.
+        for x in &mut f.transcripts {
+            x.outputs.retain(|o| carried(&Some(o.uuid.clone())));
+        }
 
         f.attachments.retain(|a| {
             live(&a.stamp)
                 && (within(&notes, &a.note)
                     || within(&entries, &a.entry)
                     || within(&topics, &a.topic)
-                    || within(&epics, &a.epic))
+                    || within(&whole_epics, &a.epic))
         });
         for a in &mut f.attachments {
             a.moved_from_note = kept(&notes, a.moved_from_note.take());
