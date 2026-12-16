@@ -2340,3 +2340,9 @@ Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `
 **Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `shortcuts.next_area`, `shortcuts.previous_area` and `shortcuts.maximize` (their "(reserved)" forms: the commands exist, and the shortcuts page uses `cmd.next_area`, `cmd.prev_area`, `cmd.zoom`); `shortcuts.group.general` and `shortcuts.group.tabs` (the page groups by menu now, with the `menu.*` titles; `shortcuts.group.lists`, `.editors` and `.terminal` stay); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
 
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
+
+**Pending** (added at the design review of 2026-12-16; move into 10.4 and `catalogue.rs` with the build that uses it): the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts page).
+
+| Key | English | French |
+|---|---|---|
+| `shortcuts.menu_bar` | Menu bar | Barre de menus |
