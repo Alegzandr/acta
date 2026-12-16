@@ -1293,21 +1293,31 @@ pub(crate) fn busy_terminal(shell: &Shell, window: &Window, cx: &gpui::App) -> b
         .any(|v| shell.view_busy_hidden(v, window, cx))
 }
 
-/// A title's text, its access key underlined while `Alt` is held or in
-/// menu bar mode (4.10.4).
+/// A title's text, its access key underlined while the keyboard drives
+/// the menu bar (4.10.4). One text run either way, so the title keeps its
+/// width and kerning when the underline comes and goes.
 fn title_text(title: &str, letter_at: usize, underline: bool) -> Vec<AnyElement> {
-    if !underline {
-        return vec![div().child(title.to_owned()).into_any_element()];
+    let mut text = gpui::StyledText::new(title.to_owned());
+    if underline && let Some(range) = access_range(title, letter_at) {
+        text = text.with_highlights([(
+            range,
+            gpui::HighlightStyle {
+                underline: Some(gpui::UnderlineStyle {
+                    thickness: px(1.),
+                    color: None,
+                    wavy: false,
+                }),
+                ..Default::default()
+            },
+        )]);
     }
-    let chars: Vec<char> = title.chars().collect();
-    let before: String = chars.iter().take(letter_at).collect();
-    let letter: String = chars.iter().skip(letter_at).take(1).collect();
-    let after: String = chars.iter().skip(letter_at + 1).collect();
-    vec![
-        div().child(before).into_any_element(),
-        div().underline().child(letter).into_any_element(),
-        div().child(after).into_any_element(),
-    ]
+    vec![text.into_any_element()]
+}
+
+/// The bytes of the `letter_at`th character of `title`.
+fn access_range(title: &str, letter_at: usize) -> Option<std::ops::Range<usize>> {
+    let (start, c) = title.char_indices().nth(letter_at)?;
+    Some(start..start + c.len_utf8())
 }
 
 /// The window's room for the breadcrumb, recorded by the titlebar.
@@ -1494,6 +1504,14 @@ mod tests {
         s.mode = Some(0);
         assert!(s.mouse_down(point(px(600.), px(400.))));
         assert!(!s.active());
+    }
+
+    #[test]
+    fn the_access_key_is_one_character_of_the_title() {
+        assert_eq!(access_range("File", 0), Some(0..1));
+        assert_eq!(access_range("Édition", 0), Some(0..2));
+        assert_eq!(access_range("Aller", 1), Some(1..2));
+        assert_eq!(access_range("Aide", 9), None);
     }
 
     #[test]
