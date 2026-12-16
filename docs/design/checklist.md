@@ -21,7 +21,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] No box inside a box; no divider where spacing already separates.
 - [ ] Works at 880 x 560 with the terminal open, and at 200% scale; no horizontal scroll outside code blocks.
 - [ ] Titlebar follows 4.3 on the platform under review; window controls are where the platform puts them.
-- [ ] Workbench: a page's location (project, epic) appears only in the titlebar breadcrumb; no tab bar with a single tab in a single group; every side area and the bottom panel has its 28 header per group, with view tabs when it holds two views or more; the status bar holds only project, Claude Code status, the vault status (once the vault exists), plan usage, zoom, update and version.
+- [ ] Workbench: a page's location (project, epic) appears only in the titlebar breadcrumb; no tab bar with a single tab in a single group; every side area and the bottom panel has its 28 header per group, with view tabs when it holds two views or more; the status bar holds only project, Claude Code status, the vault status (once the vault exists), plan usage, files being edited (while a copy is open in another app), zoom, update and version, and gives way in the order of layout.md 4.9 at 760 effective.
 - [ ] Layout (4.8): every area respects its size range and every view its minimum, in every area it can be moved to; the page area keeps 420 (400 per group); narrow windows give way in the order of 4.8.10 and nothing of it is saved; a page that is not Inbox or Knowledge never leaves the page area.
 
 - [ ] Hover and focus never move anything: every revealed control (chips, `ellipsis`, `plus`, `x`, chevrons) sits in space reserved or empty at rest; move the pointer slowly over the properties block, the folders row, every row and header, and nothing below shifts.
@@ -110,6 +110,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Every file action works from the keyboard (strip stop, `Left` / `Right`, `Enter`, `Mod+S`, `Delete`, `Shift+F10`); adding and removing are one `Mod+Z` step each, with a toast only for remove.
 - [ ] Nothing decrypted touches the disk except Save as, chosen by the person, and, only once ADR 0012, 8, is accepted, the Open copy under `<data dir>/open`, deleted at quit and at the next start.
 - [ ] Refusals name the file, its size and the limit; nothing over 400 ms spins; the UI never waits on a file being stored.
+- [ ] Open in another app: a saved-back file lists "Open an earlier version" with its kept versions; a version opens read-only, never saves back, and its name says it is a version.
 - [ ] Viewer: images fit and never upscale; GIFs do not animate; text shows at most 1 MB with the notice; `Esc` returns focus to the file; web views are hidden under it.
 - [ ] Agent side: names and sizes only in `find`, `brief` and `entries`; `attachment` returns fenced text within 6,000 chars, one image within the pixel cap, or one line for a binary.
 

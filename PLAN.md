@@ -40,7 +40,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane; folder drag to reorder; the neighbouring rows' 100 ms shift during drags
 
 ## Attachments: Open with (ADR 0012)
-- [ ] A menu entry to open an old version (read-only); the status item in layout.md 4.9's give-way order and checklist.md; deny rules for sessions started outside Acta
+- [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta
 
 ## Memory quality (ADR 0015)
 - [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015 Evidence, then the ADR to accepted (lead)

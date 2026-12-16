@@ -2400,3 +2400,13 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `cmd.viewer_actual` | Image at actual size | Image en taille réelle |
 
 Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.fit` and `attach.actual`, its own short words.
+
+#### Attachments: earlier versions (components-attachments.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `attach.versions` | Open an earlier version | Ouvrir une version antérieure |
+| `attach.version_name` | {stem} (version {date} {time}){ext} | {stem} (version du {date} {time}){ext} |
+| `cmd.attachment_versions` | Open an earlier version... | Ouvrir une version antérieure... |
+
+`attach.version_name` is a file name: `{date}` and `{time}` are `2026-11-21` and `14.05` in both languages, never localised (as `attach.pasted_name`); `{stem}` is the file's name without its extension and `{ext}` its extension with its dot, or nothing. Placement in 10.4: `attach.versions` and `attach.version_name` after `attach.open_failed`, `cmd.attachment_versions` after `cmd.attachment_open`.
