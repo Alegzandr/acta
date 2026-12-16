@@ -20,7 +20,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Next release: the menu bar build, the handover follow-ups, the reading pass
 
 ## M2 - Data model and core UI
-- [ ] Working folders: drag reorder and the narrow two-line form (ADR 0008, in part superseded by ADR 0011)
+- [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
@@ -47,7 +47,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
 ## Files and commits
-- [ ] Follow-ups: Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
+- [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds
 - [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
