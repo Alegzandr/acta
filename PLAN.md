@@ -84,7 +84,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
 
 ## Handover to a colleague
-- [ ] Design review of the built dialog (`gpui-engineer/handover`): the mixed checkbox, the tree rows, the body and count lines (components-app.md 5, Hand over topics dialog)
+- [ ] Designer look at the whole-epic count line, which wraps a lone word at 520 (components-app.md 5)
 - [ ] Import placed under a chosen project on the colleague's side, and a summary of what a re-import changed (titles), beyond the preview's counts
 - [ ] Agent side: whether Claude Code may prepare a handover (today only the human, as for backups)
 - [ ] After 0.7.0: an import keeps the receiver's local pointers (`active_folder`, `context_folder`, `superseded_by`, `created_topic`, a contact's epic) when the file has none, instead of writing NULL (`exchange.rs` merge)
