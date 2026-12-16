@@ -12,15 +12,15 @@ All values are sRGB hex. Alpha tokens are composited by the renderer (GPUI `hsla
 
 | Token | Dark | Light | Used for |
 |---|---|---|---|
-| `bg.sunken` | `#1B1B1A` | `#F4F3F0` | Sidebar, titlebar, tab bar, status bar, tool window headers, terminal (dark), inline code |
+| `bg.sunken` | `#1B1B1A` | `#F4F3F0` | Sidebar, titlebar, tab bar, status bar, tool window headers, terminal (dark) |
 | `bg.base` | `#212120` | `#FBFAF8` | Pages, the active tab |
 | `bg.raised` | `#292928` | `#FFFFFF` | Current-state panel, note cards, inputs, terminal (light) |
 | `bg.overlay` | `#30302E` | `#FFFFFF` | Command palette, menus, dialogs, tooltips, toasts |
 | `fill.hover` | `text.primary` @ 6% | same rule | Hovered row or ghost control |
-| `fill.selected` | `text.primary` @ 9% | same rule | Selected row, active segment, active tool window toggle, human author mark |
+| `fill.selected` | `text.primary` @ 9% | same rule | Selected row, active segment, active tool window toggle, human author mark, inline code in rendered Markdown |
 | `fill.pressed` | `text.primary` @ 10% | same rule | Pressed row or control |
 | `border.subtle` | `#353533` | `#E8E6E1` | Pane dividers, hairlines, panel outlines (on sunken, base and raised) |
-| `border.default` | `#424240` | `#D9D7D1` | Overlay outlines and hairlines inside overlays, decision entry box, kbd hint |
+| `border.default` | `#424240` | `#D9D7D1` | Overlay outlines and hairlines inside overlays, decision entry box, kbd hint, the rule of a Markdown quote |
 | `border.strong` | `#85847E` | `#8A8881` | Input and secondary-button outline, Claude Code author mark, scrollbar thumb |
 | `text.primary` | `#E4E3DF` | `#302F2B` | Titles, body, values |
 | `text.secondary` | `#B2B1AB` | `#56544E` | Tree rows at rest, entry type, icons at rest, metadata on selected rows |
@@ -88,6 +88,9 @@ Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice o
 | `text.on-accent` on `danger` | 5.76 | 5.54 | 4.5 |
 | `text.primary` on `fill.selected` over `sunken` / `base` / `overlay` | 10.73 / 9.93 / 8.08 | 10.28 / 10.91 / 11.37 | 4.5 |
 | `text.secondary` on `fill.selected` over `sunken` / `base` / `overlay` | 6.41 / 5.93 / 4.83 | 5.81 / 6.17 / 6.42 | 4.5 |
+| `text.primary` / `text.secondary` on `fill.selected` over `raised` (inline code in a stacked current-state panel or a note card; in a quote) | 8.90 / 5.32 | 11.37 / 6.42 | 4.5 |
+| `fill.selected` over `sunken` / `base` / `raised` vs that surface (the inline code chip) | 1.25 / 1.26 / 1.27 | 1.17 / 1.18 / 1.18 | none (a tint; the code's face carries it) |
+| `border.default` vs `base` / `raised` (the rule of a Markdown quote) | 1.60 / 1.45 | 1.38 / 1.44 | none (the quote's indent and colour carry it) |
 | `text.secondary` on `fill.hover` over `sunken` / `base` / `overlay` | 6.96 / 6.45 / 5.24 | 6.14 / 6.52 / 6.79 | 4.5 |
 | `text.tertiary` on `fill.hover` over `sunken` / `base` (tree counts, folder row label) | 5.36 / 4.97 | 4.79 / 5.09 | 4.5 |
 | `warning` glyph on `fill.hover` over `base` (folder not found) | 5.99 | 5.27 | 3.0 (glyph) |

@@ -11,7 +11,8 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] `accent` appears only on: focus, selection marker, the single primary action, links, Active, unread, cursor. Count accent elements at rest: three or fewer (in a list, the Active glyphs count as one element and the unread dots as one, since each is one signal repeated).
 - [ ] Every text style is a role from 3.2; only weights 400 and 600; no uppercase; nothing under 12px.
 - [ ] Digits that align or update use `tnum`.
-- [ ] Running prose (current state, description, timeline bodies, notes, question text, document bodies) wraps at the measure of 3.3 or its region, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists have no measure.
+- [ ] Running prose (current state, description, timeline bodies, notes, answers, question text, transcript words, document bodies, Markdown list items and quotes) wraps at the measure of 3.3, 34 em of its own size (510 `type.reading`, 544 `type.document`, 476 `type.ui` at Default), or its region, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists of records have no measure.
+- [ ] One text edge (3.3): in a column of prose every text starts at the same x; the decision box and a stacked current-state panel hang their padding outside it; a fitted current state has no panel. Text-to-text gaps follow the vertical rhythm of 3.3 (4, 8, 12, 24, 32) and never grow by a box's padding: measure them on a capture.
 - [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
 
 **Layout**
@@ -133,7 +134,8 @@ Run against every screen, in dark and in light, in English and in French. One fa
 **Markdown and the editor** (components-editor.md 5; run with the conformance corpus open as a document and as an entry, in both themes, at 100% and 150%, in the editor and in reading)
 - [ ] Every element of the corpus renders as the element table says; nothing is dropped or half-rendered, unknown syntax shows as typed, nested numbered lists keep their numbers.
 - [ ] No image loads from anywhere but an attachment (watch the network: none); raw HTML shows as text, `<br>` excepted; only `http`, `https`, `mailto` and `#anchor` links act, a middle click does nothing, a deceptive link asks first.
-- [ ] A wide code block and a wide table scroll inside their block with the scrollbar shown; the page never scrolls sideways.
+- [ ] A wide code block and a wide table scroll inside their block with the scrollbar shown; the page never scrolls sideways. In a document one wider than the measure first breaks out to its region's width.
+- [ ] Reading (2026-12-16 review): every inline code chip of a size has one height, centred on its line, its fill visible on the page and on a panel; nothing is added to the spaces typed around it. A quote shows its 2px rule; every alert shows its glyph and word. A heading that opens a text sits 16 under its section header; document h1 is smaller than the page title. A nested list's first item steps by the item gap like the others.
 - [ ] Open then save with no change writes nothing; an edit leaves every byte outside it identical (compare the stored text); a task toggle changes one byte and is one undo step.
 - [ ] Moving the caret between blocks never moves the line with the caret on screen; the active block shows its syntax in `text.tertiary` and nothing else changes style.
 - [ ] Every editor key of the table works on AZERTY too; the palette lists the formatting commands only while an editor has focus.
