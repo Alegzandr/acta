@@ -17,6 +17,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
+- [ ] Paused 2026-12-16 by the user: branch `gpui-engineer/page-states` (worktree F:/dev/acta-wt/page-states, four-states error fixes plus the once-only write retry d08a901/43b5fce) awaits its final re-review, then merge; then resume the queue below
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
