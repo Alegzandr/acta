@@ -22,6 +22,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
+- [ ] Document summary limit 120 (`limit::SUMMARY`) in the editor's counter, `warning` over it and Save refused (components-knowledge.md 5, Document editor; `kb_page.rs:2696` still uses 140) (gpui-engineer)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
@@ -99,7 +100,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Handover to a colleague
 - [ ] Whole-epic count line as two lines, the count with the epic and `handover.whole.note` (components-app.md 5, Hand over topics dialog; catalogue 10.4.28)
 - [ ] Import "Into" a chosen project and the per-record "Show what changes" list (components-app.md 5, Import; catalogue 10.4.28)
-- [ ] Agent side: whether Claude Code may prepare a handover; the user's call (designer's recommendation 2026-12-16: no file from Claude Code; at most, later, opening the dialog with topics ticked)
 - [ ] After 0.7.0: an import keeps the receiver's local pointers when the file has none (components-app.md 5, Import, Local pointers are kept; `exchange.rs` merge)
 - [ ] After 0.7.0: the dialog's tree rows (status glyph, checkbox aligned with the body text), its height in small windows, and only the topics it showed go (components-app.md 5, Hand over topics dialog: Rows, Height, What the dialog showed is what goes)
 
@@ -134,6 +134,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - 2026-11-21: v0.4.0 released (workbench layout, agent browser, visual polish, QA fixes). Self-update 0.3.0 -> 0.4.0 proven on Windows, macOS and Linux (update-e2e run 44919159521).
 - 2026-11-21: v0.4.1 released (agent browser crash fix, Claude Code integration both ways with plan usage meters, QA2 fixes, M7 leftovers). Self-update 0.4.0 -> 0.4.1 proven on the three OSes (update-e2e run 44944996674).
 - 2026-11-22: v0.5.0 released (folder sets with git actions and commit modes, pre-git guard, due dates and Overview, sidebar clarity, polish pass, questions/contacts store and agent, Ready for Claude Code detection). Self-update 0.4.1 -> 0.5.0 run 45001783823.
+- 2026-12-16: Claude Code never prepares a handover file; at most, later, a command that opens the Hand over dialog with topics ticked, the human typing the passphrase (components-app.md 5).
 - 2026-12-16: v0.7.0 released (official GPUI 0.3.0, fitted page grid, vault groundwork, hand topics over to a colleague, polish pass); tagged by the user's call without the hand check of the dry-run build. Self-update 0.6.0 -> 0.7.0 proven on Windows, macOS and Linux (update-e2e run 49783027901).
 - 2026-11-21: topics, epics and projects can carry an optional due date (one calendar day, no time, no recurrence); specified in the design docs, data model request 16.
 - 2026-11-21: project metrics are an Overview of exceptions, not a dashboard: at most five attention lines (the fifth, late answers, added with questions) shown only when non-zero, everything else one click away behind "More" or in the filtered lists, no charts, `warning` the only colour; specified in the design docs, data model request 17.

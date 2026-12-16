@@ -1476,7 +1476,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `viewer.indexing` | Indexing… {n} line so far · Indexing… {n} lines so far | Indexation… {n} ligne pour l'instant · Indexation… {n} lignes pour l'instant |
 | `viewer.line_cut` | Line cut | Ligne coupée |
 | `viewer.go_to_line` | Go to line | Aller à la ligne |
-| `viewer.copy_too_large` | This file is too large to copy ({size}). | Ce fichier est trop volumineux pour être copié ({size}). |
+| `viewer.selection_too_large` | This file is too large to copy ({size}). | Ce fichier est trop volumineux pour être copié ({size}). |
 | `viewer.large_markdown` | A large Markdown file: shown as source. | Un gros fichier Markdown : affiché en source. |
 | `viewer.show_rendered` | Show rendered (may be slow) | Afficher le rendu (peut être lent) |
 | `viewer.image_failed` | This image could not be decoded. | Cette image n'a pas pu être décodée. |
@@ -2388,6 +2388,7 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
 | `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
 | `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
+| `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
 
 `history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
@@ -2406,10 +2407,11 @@ Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.f
 | Key | English | French |
 |---|---|---|
 | `attach.versions` | Open an earlier version | Ouvrir une version antérieure |
+| `attach.versions_all` | All versions... | Toutes les versions... |
 | `attach.version_name` | {stem} (version {date} {time}){ext} | {stem} (version du {date} {time}){ext} |
 | `cmd.attachment_versions` | Open an earlier version... | Ouvrir une version antérieure... |
 
-`attach.version_name` is a file name: `{date}` and `{time}` are `2026-11-21` and `14.05` in both languages, never localised (as `attach.pasted_name`); `{stem}` is the file's name without its extension and `{ext}` its extension with its dot, or nothing. Placement in 10.4: `attach.versions` and `attach.version_name` after `attach.open_failed`, `cmd.attachment_versions` after `cmd.attachment_open`.
+`attach.version_name` is a file name: `{date}` and `{time}` are `2026-11-21` and `14.05` in both languages, never localised (as `attach.pasted_name`); `{stem}` is the file's name without its extension and `{ext}` its extension with its dot, or nothing. Placement in 10.4: `attach.versions`, `attach.versions_all` and `attach.version_name` after `attach.open_failed`, `cmd.attachment_versions` after `cmd.attachment_open`.
 
 #### Group folds (components-records.md 5, Group folds)
 
@@ -2470,9 +2472,9 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `settings.network.test` | Test connection | Tester la connexion |
 | `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
 | `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
-| `settings.network.link` | Settings > Network | Paramètres > Réseau |
+| `settings.network.link` | Settings › Network | Paramètres › Réseau |
 | `net.target.updates` | Updates | Mises à jour |
-| `net.target.models` | Voice models | Modèles de dictée |
+| `net.target.models` | Voice models | Modèles vocaux |
 | `net.target.claude` | Claude | Claude |
 | `net.ok` | Connected | Connecté |
 | `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
@@ -2485,7 +2487,7 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `cmd.network_test` | Test connection | Tester la connexion |
 | `cmd.proxy` | Proxy: {value} | Proxy : {value} |
 
-`{proxy}` is `host:port` as resolved, in `type.code`; `{variable}` the variable's name as set (`HTTPS_PROXY`, `ALL_PROXY`); `{entry}` the entry's id and title ("V-7 Proxy"), a link; `{issuer}` the certificate's issuer name as the system gives it; `{host}` a host name; `{s}` is 10; `{value}` one of the three segment labels. *Proxy* is used as is in French (the word IT departments use). `net.err.ntlm` replaces ADR 0019's draft sentence, adapted to the place it shows (the setting row "above"); outside Settings (a model download) it is followed by `settings.network.link`, so "above" is not used there: that place uses `net.err.ntlm_elsewhere`.
+`{proxy}` is `host:port` as resolved, in `type.code`; `{variable}` the variable's name as set (`HTTPS_PROXY`, `ALL_PROXY`); `{entry}` the entry's id and title ("V-7 Proxy"), a link; `{issuer}` the certificate's issuer name as the system gives it; `{host}` a host name; `{s}` is 10; `{value}` one of the three segment labels; `{reason}` in `net.err.other` has any `user:password@` removed before display. *Proxy* is used as is in French, and the voice models are « modèles vocaux », as in `reset.voice_models`, (the word IT departments use). `net.err.ntlm` replaces ADR 0019's draft sentence, adapted to the place it shows (the setting row "above"); outside Settings (a model download) it is followed by `settings.network.link`, so "above" is not used there: that place uses `net.err.ntlm_elsewhere`.
 
 | Key | English | French |
 |---|---|---|
