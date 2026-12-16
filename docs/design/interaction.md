@@ -44,6 +44,7 @@ Every command is one entry of the command registry (`commands.rs`, menus.md 4.10
 | Collapse all / expand all sections of the open page (components-records.md 5, Section fold) | `Ctrl+Shift+[` / `Ctrl+Shift+]` | `Cmd+Shift+[` / `Cmd+Shift+]` |
 | Settings | `Ctrl+,` | `Cmd+,` |
 | Keyboard shortcuts list | `Ctrl+/` | `Cmd+/` |
+| Documentation, the Guide (components-app.md 5; with its build) | `F1` (not while the terminal has focus: it goes to the shell) | none (the system's Help menu) |
 | Menu bar mode: the first title takes the focus ring and the access keys show (menus.md 4.10.7) | `Alt` pressed and released alone (never `AltGr`), or `F10` | the system's (`Ctrl+F2`) |
 | Open a menu directly by its underlined letter (`Alt+F` File, `Alt+E` Edit, `Alt+V` View, `Alt+G` Go, `Alt+P` Page, `Alt+T` Tools, `Alt+H` Help; French `Alt+F` Fichier, `Alt+E` Édition, `Alt+A` Affichage, `Alt+L` Aller, `Alt+P` Page, `Alt+O` Outils, `Alt+I` Aide) | `Alt+letter` (not from a terminal, where it is readline's) | |
 | Quit Acta (asks first while an install runs) | Linux `Ctrl+Q`; Windows `Alt+F4` closes the window | `Cmd+Q` |
