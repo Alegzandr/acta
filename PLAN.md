@@ -17,7 +17,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
-- [ ] Next release: the menu bar build, the handover follow-ups, the reading pass
+- [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder and the narrow two-line form (ADR 0008, in part superseded by ADR 0011)
