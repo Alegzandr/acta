@@ -2377,3 +2377,17 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
 
 **Changed rows**: `handover.whole.one` and `handover.whole.many` (the explanation moved to `handover.whole.note`, a line of its own). `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. Placement in 10.4: `handover.whole.note` after `handover.whole.many`; `import.into*` after `import.meta`; the `import.change.*` family after `import.show_changes`. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
+
+#### Knowledge: change kind and new document from file (components-knowledge.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `history.to_memory` | Changed to memory | Convertie en mémoire |
+| `history.to_document` | Changed to document | Converti en document |
+| `kb.kind.too_long` | A memory holds at most {max} characters; this document has {n}. | Une mémoire contient au plus {max} caractères ; ce document en a {n}. |
+| `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
+| `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
+| `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
+| `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
+
+`history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.

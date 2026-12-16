@@ -21,7 +21,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder and the narrow two-line form (ADR 0008, in part superseded by ADR 0011)
-- [ ] Knowledge base: memory edit in place and change of kind
+- [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
