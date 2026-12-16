@@ -10,7 +10,7 @@ description = "Acta domain layer: no GPUI, no Velopack. Shared by the app, the C
 # Storage engine and key handling: ADR 0003. SQLCipher on vendored OpenSSL off
 # macOS (needs Perl at build time), on CommonCrypto on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl", "backup"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl", "backup"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-sqlcipher", "backup"] }
