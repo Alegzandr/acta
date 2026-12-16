@@ -1004,29 +1004,35 @@ impl Render for KnowledgePage {
             .filter(|e| e.kind == KbKind::Document)
             .count();
         let memories = counted.len() - documents;
-        let scope = tr(
-            locale,
-            Key::KbScope,
-            &[
-                ("project", Arg::Text(&project_title)),
-                (
-                    "documents",
-                    Arg::Text(&tr(
-                        locale,
-                        Key::CountDocuments,
-                        &[("n", Arg::Count(documents as u64))],
-                    )),
-                ),
-                (
-                    "memories",
-                    Arg::Text(&tr(
-                        locale,
-                        Key::CountMemories,
-                        &[("n", Arg::Count(memories as u64))],
-                    )),
-                ),
-            ],
-        );
+        // The counts once the load has answered (components.md 5, Page
+        // states): the project's name alone before.
+        let scope = if !self.load.answered() {
+            project_title.clone()
+        } else {
+            tr(
+                locale,
+                Key::KbScope,
+                &[
+                    ("project", Arg::Text(&project_title)),
+                    (
+                        "documents",
+                        Arg::Text(&tr(
+                            locale,
+                            Key::CountDocuments,
+                            &[("n", Arg::Count(documents as u64))],
+                        )),
+                    ),
+                    (
+                        "memories",
+                        Arg::Text(&tr(
+                            locale,
+                            Key::CountMemories,
+                            &[("n", Arg::Count(memories as u64))],
+                        )),
+                    ),
+                ],
+            )
+        };
         let names: Vec<(Owner, String)> = {
             let ws = self.ws.read(cx);
             shown

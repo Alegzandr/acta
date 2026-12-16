@@ -755,11 +755,15 @@ impl Render for ContactsPage {
                     .mt(px(8.))
                     .text_color(t.text_tertiary)
                     .font_features(type_scale::tabular())
-                    .child(tr(
-                        locale,
-                        Key::ContactsCount,
-                        &[("n", Arg::Count(self.all.len() as u64))],
-                    )),
+                    // The count once the load has answered: never "0
+                    // contacts" before it, or after a failure.
+                    .when(self.load.answered(), |el| {
+                        el.child(tr(
+                            locale,
+                            Key::ContactsCount,
+                            &[("n", Arg::Count(self.all.len() as u64))],
+                        ))
+                    }),
             )
             .child(
                 div()
