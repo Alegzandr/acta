@@ -28,9 +28,13 @@ pub enum Hello {
     Failed,
 }
 
-/// The key's name in Windows Hello (ADR 0018, 2).
-#[cfg(windows)]
-const KEY_NAME: &str = "Acta vault";
+/// The key's name in Windows Hello (ADR 0018, 2 and amendment): one per
+/// vault, so two data directories on one account never replace each
+/// other's key.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn key_name(vault_uuid: &str) -> String {
+    format!("Acta vault {vault_uuid}")
+}
 
 /// The debug-only stand-in, when `ACTA_DEV_HELLO` asks for one.
 #[cfg(debug_assertions)]
@@ -83,9 +87,10 @@ pub fn supported() -> bool {
     false
 }
 
-/// Makes the key `Acta vault` (replacing any earlier one) and signs
-/// `challenge` with it: creation, re-enrolment. One prompt.
-pub fn enrol(challenge: &[u8]) -> Hello {
+/// Makes the vault's key ([`key_name`], replacing any earlier one) and
+/// signs its challenge with it: creation, re-enrolment. One prompt.
+pub fn enrol(vault_uuid: &str) -> Hello {
+    let challenge = &acta_core::vault::hello_challenge(vault_uuid)[..];
     if let Some(mode) = dev_mode() {
         return dev_answer(&mode, challenge);
     }
@@ -93,7 +98,7 @@ pub fn enrol(challenge: &[u8]) -> Hello {
     {
         use windows::Security::Credentials::{KeyCredentialCreationOption, KeyCredentialManager};
         let made = KeyCredentialManager::RequestCreateAsync(
-            &windows::core::HSTRING::from(KEY_NAME),
+            &windows::core::HSTRING::from(key_name(vault_uuid)),
             KeyCredentialCreationOption::ReplaceExisting,
         )
         .and_then(|op| op.join());
@@ -106,16 +111,19 @@ pub fn enrol(challenge: &[u8]) -> Hello {
     }
 }
 
-/// Signs `challenge` with the existing key: the unlock. One prompt.
-pub fn sign(challenge: &[u8]) -> Hello {
+/// Signs the vault's challenge with its existing key: the unlock. One
+/// prompt.
+pub fn sign(vault_uuid: &str) -> Hello {
+    let challenge = &acta_core::vault::hello_challenge(vault_uuid)[..];
     if let Some(mode) = dev_mode() {
         return dev_answer(&mode, challenge);
     }
     #[cfg(windows)]
     {
         use windows::Security::Credentials::KeyCredentialManager;
-        let opened = KeyCredentialManager::OpenAsync(&windows::core::HSTRING::from(KEY_NAME))
-            .and_then(|op| op.join());
+        let opened =
+            KeyCredentialManager::OpenAsync(&windows::core::HSTRING::from(key_name(vault_uuid)))
+                .and_then(|op| op.join());
         retrieved(opened, challenge)
     }
     #[cfg(not(windows))]
@@ -189,5 +197,11 @@ mod tests {
         assert!(matches!(dev_answer("cancel", b"x"), Hello::Cancelled));
         assert!(matches!(dev_answer("missing", b"x"), Hello::NoKey));
         assert!(matches!(dev_answer("fail", b"x"), Hello::Failed));
+    }
+
+    #[test]
+    fn each_vault_has_its_own_hello_key() {
+        assert_eq!(key_name("1234-ab"), "Acta vault 1234-ab");
+        assert_ne!(key_name("one"), key_name("two"));
     }
 }

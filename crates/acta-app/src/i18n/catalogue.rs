@@ -6890,6 +6890,10 @@ catalogue! {
         en: p("{n} line is not a variable and is skipped: line {lines}.", "{n} lines are not variables and are skipped: lines {lines}."),
         fr: p("{n} ligne n\u{2019}est pas une variable et est ignorée\u{a0}: ligne {lines}.", "{n} lignes ne sont pas des variables et sont ignorées\u{a0}: lignes {lines}."),
     }
+    VaultEnvReserved "vault.env.reserved" {
+        en: p("{n} name is kept for the entry\u{2019}s own fields and is skipped: {names}.", "{n} names are kept for the entry\u{2019}s own fields and are skipped: {names}."),
+        fr: p("{n} nom est réservé aux champs de l\u{2019}accès et est ignoré\u{a0}: {names}.", "{n} noms sont réservés aux champs de l\u{2019}accès et sont ignorés\u{a0}: {names}."),
+    }
     VaultEnvConfirm "vault.env.confirm" {
         en: t("Add variables"),
         fr: t("Ajouter les variables"),
@@ -6921,5 +6925,9 @@ catalogue! {
     VaultTotpInvalid "vault.totp_invalid" {
         en: t("Paste the otpauth:// link or the setup key the site shows."),
         fr: t("Collez le lien otpauth:// ou la clé de configuration que le site affiche."),
+    }
+    VaultTotpLeft "vault.totp_left" {
+        en: t("{n} s"),
+        fr: t("{n} s"),
     }
 }

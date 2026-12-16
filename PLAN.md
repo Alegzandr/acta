@@ -92,6 +92,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 3: `vault_http`
 - [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
 - [ ] Stage 1b, left: the backup-passphrase wrap of the vault key (the core has none yet)
+- [ ] "Make a recovery key..." enrols Windows Hello in a separate step after the words, and a cancelled Hello prompt there closes silently; components-vault.md line 327 wants the enrolment with the creation flow and its failed form
+- [ ] `session_locked` treats a persistent `OpenInputDesktop` failure as a locked session: over RDP or in some VMs the vault may lock again every second; tell a locked desktop from a denied call
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)

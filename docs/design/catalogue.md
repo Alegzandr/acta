@@ -1731,6 +1731,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.env.empty_value` | empty | vide |
 | `vault.env.replaces` | replaces the current value | remplace la valeur actuelle |
 | `vault.env.skipped` | {n} line is not a variable and is skipped: line {lines}. · {n} lines are not variables and are skipped: lines {lines}. | {n} ligne n'est pas une variable et est ignorée : ligne {lines}. · {n} lignes ne sont pas des variables et sont ignorées : lignes {lines}. |
+| `vault.env.reserved` | {n} name is kept for the entry's own fields and is skipped: {names}. · {n} names are kept for the entry's own fields and are skipped: {names}. | {n} nom est réservé aux champs de l'accès et est ignoré : {names}. · {n} noms sont réservés aux champs de l'accès et sont ignorés : {names}. |
 | `vault.env.confirm` | Add variables | Ajouter les variables |
 | `vault.env.none` | No variables found: lines look like NAME=value. | Aucune variable trouvée : les lignes ont la forme NOM=valeur. |
 | `vault.env.limit` | 200 variables at most. | 200 variables au maximum. |
@@ -1739,6 +1740,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.show_typing` | Show while typing | Afficher pendant la saisie |
 | `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
 | `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
+| `vault.totp_left` | {n} s | {n} s |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -2024,7 +2026,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
 | `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
-| `vault.totp_left` | {n} s | {n} s |
 | `vault.rename_field` | Rename field... | Renommer le champ... |
 | `vault.make_readable` | Make readable... | Rendre lisible... |
 | `vault.make_secret` | Make secret | Rendre secret |

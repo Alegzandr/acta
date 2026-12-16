@@ -82,6 +82,11 @@ impl VaultLock {
         self.unlocked.clone()
     }
 
+    /// The uuid of the vault the held key opens.
+    pub fn unlocked_uuid(&self) -> Option<&str> {
+        self.unlocked.as_ref().map(|v| v.vault_uuid())
+    }
+
     pub fn unlock(&mut self, vault: UnlockedVault) {
         self.unlocked = Some(Arc::new(vault));
         self.epoch += 1;
@@ -199,9 +204,19 @@ pub struct Revealed {
     pub field: SecretField,
     pub value: SecretValue,
     pub since: Instant,
+    /// A one-time code: its validity when read, and when that was.
+    pub code: Option<(u64, Instant)>,
+    /// The next code is being read.
+    refreshing: bool,
 }
 
 impl Revealed {
+    /// A one-time code's own seconds left ("18 s"), `None` for a value.
+    pub fn code_left(&self) -> Option<u64> {
+        self.code
+            .map(|(left, at)| left.saturating_sub(at.elapsed().as_secs()))
+    }
+
     /// Seconds left on screen ("12 s").
     pub fn seconds_left(&self) -> u64 {
         REVEAL_FOR
@@ -281,11 +296,27 @@ impl Workspace {
             self.vault_hide(cx);
             return;
         }
+        if self.vault.lock.key().is_none() {
+            return;
+        }
+        self.vault.revealed = None;
+        self.vault_used();
+        self.read_revealed(entry, field, None, cx);
+    }
+
+    /// Reads the value to reveal, off the UI thread. `since` is the reveal
+    /// a one-time code's next code continues (it keeps showing the current
+    /// code until the 15 s end); `None` starts a reveal and records the use.
+    fn read_revealed(
+        &mut self,
+        entry: VaultEntryId,
+        field: SecretField,
+        since: Option<Instant>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(key) = self.vault.lock.key() else {
             return;
         };
-        self.vault.revealed = None;
-        self.vault_used();
         let epoch = self.vault.lock.epoch;
         let wanted = field.clone();
         let task = self.db.run(cx, move |store| {
@@ -295,25 +326,39 @@ impl Workspace {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs();
-                key.totp(store, entry, now)?.map(|code| code.code)
+                key.totp(store, entry, now)?
+                    .map(|code| (code.code, Some(code.remaining)))
             } else {
-                key.secret(store, entry, &wanted)?
+                key.secret(store, entry, &wanted)?.map(|v| (v, None))
             };
-            store.record_vault_use(entry, Author::Human)?;
+            if since.is_none() {
+                store.record_vault_use(entry, Author::Human)?;
+            }
             Ok(value)
         });
         cx.spawn(async move |ws, cx| {
-            let Ok(Some(value)) = task.await else { return };
+            let Ok(Some((value, left))) = task.await else {
+                return;
+            };
             let _ = ws.update(cx, |ws, cx| {
-                if ws.vault.lock.epoch == epoch {
-                    ws.vault.revealed = Some(Revealed {
-                        entry,
-                        field,
-                        value,
-                        since: Instant::now(),
-                    });
-                    cx.notify();
+                if ws.vault.lock.epoch != epoch {
+                    return;
                 }
+                // A code read for a reveal hidden or replaced meanwhile
+                // is dropped.
+                let same = |r: &Revealed| r.entry == entry && r.field == field;
+                if since.is_some() && !ws.vault.revealed.as_ref().is_some_and(same) {
+                    return;
+                }
+                ws.vault.revealed = Some(Revealed {
+                    entry,
+                    field,
+                    value,
+                    since: since.unwrap_or_else(Instant::now),
+                    code: left.map(|l| (l, Instant::now())),
+                    refreshing: false,
+                });
+                cx.notify();
             });
         })
         .detach();
@@ -384,10 +429,15 @@ impl Workspace {
             return;
         }
         let mut redraw = false;
-        if let Some(r) = &self.vault.revealed {
+        if let Some(r) = &mut self.vault.revealed {
             redraw = true;
             if r.since.elapsed() >= REVEAL_FOR {
                 self.vault.revealed = None;
+            } else if r.code_left() == Some(0) && !r.refreshing {
+                // The code turned: the next one, until the 15 s end.
+                r.refreshing = true;
+                let (entry, field, since) = (r.entry, r.field.clone(), r.since);
+                self.read_revealed(entry, field, Some(since), cx);
             }
         }
         if let Some(c) = &mut self.vault.copied {
@@ -415,9 +465,28 @@ impl Workspace {
     }
 }
 
+/// Whether a reload of the store must drop the held key: the vault it
+/// opens is gone (Reset, a restore) or is another one. A key made or
+/// unlocked before the reload that names the same vault stays.
+pub fn stale_key(unlocked: Option<&str>, loaded: Option<&str>) -> bool {
+    unlocked.is_some() && unlocked != loaded
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reload_keeps_the_key_of_the_vault_it_finds() {
+        // Just created: the workspace knew no vault, the key is held, the
+        // reload finds that vault.
+        assert!(!stale_key(Some("u1"), Some("u1")));
+        // Gone or replaced.
+        assert!(stale_key(Some("u1"), None));
+        assert!(stale_key(Some("u1"), Some("u2")));
+        // Nothing held, nothing to drop.
+        assert!(!stale_key(None, Some("u1")));
+    }
 
     const S: fn(u64) -> Duration = Duration::from_secs;
 

@@ -143,7 +143,7 @@ pub fn hello_unlock(ws: &Entity<Workspace>, cx: &mut App) -> Task<HelloUnlock> {
             Ok(Some(info)) => info.uuid,
             _ => return HelloUnlock::Ask(Step::Damaged),
         };
-        match hello::sign(&v::hello_challenge(&uuid)) {
+        match hello::sign(&uuid) {
             Hello::Signed(sig) => match UnlockedVault::unlock_hello(&db.lock(), &sig) {
                 Ok(vault) => HelloUnlock::Unlocked(vault),
                 Err(Error::HelloMismatch | Error::NoHelloWrap) => {
@@ -379,11 +379,21 @@ impl VaultDialog {
         }
     }
 
-    fn value(&self, i: usize, cx: &App) -> String {
-        self.inputs
-            .get(i)
-            .map(|s| s.read(cx).value().to_string())
-            .unwrap_or_default()
+    /// An input's text, in a buffer wiped when dropped (a master password
+    /// is never held in a plain `String` here).
+    fn value(&self, i: usize, cx: &App) -> zeroize::Zeroizing<String> {
+        zeroize::Zeroizing::new(
+            self.inputs
+                .get(i)
+                .map(|s| s.read(cx).value().to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    /// An input's text as a master password, with no copy left behind.
+    fn password(&self, i: usize, cx: &App) -> MasterPassword {
+        let mut text = self.value(i, cx);
+        MasterPassword::new(std::mem::take(&mut *text))
     }
 
     /// The buttons wait; after 400 ms the step says it is working.
@@ -454,7 +464,7 @@ impl VaultDialog {
         let task = cx.background_executor().spawn(async move {
             match words {
                 Words::Create => {
-                    let sig = match hello::enrol(&v::hello_challenge(&uuid)) {
+                    let sig = match hello::enrol(&uuid) {
                         Hello::Signed(sig) => sig,
                         _ => return Err(Key::VaultCreateHelloFailed),
                     };
@@ -473,11 +483,11 @@ impl VaultDialog {
                         .map_err(|_| Key::VaultCreateFailed)?;
                     drop(store);
                     // A vault from macOS or Linux gets Windows Hello too.
-                    if words == Words::Make && hello::supported() {
-                        let challenge = v::hello_challenge(vault.vault_uuid());
-                        if let Hello::Signed(sig) = hello::enrol(&challenge) {
-                            let _ = vault.enrol_hello(&mut db.lock(), &sig);
-                        }
+                    if words == Words::Make
+                        && hello::supported()
+                        && let Hello::Signed(sig) = hello::enrol(vault.vault_uuid())
+                    {
+                        let _ = vault.enrol_hello(&mut db.lock(), &sig);
                     }
                     Ok(None)
                 }
@@ -514,10 +524,9 @@ impl VaultDialog {
         let heading = text(locale, Key::VaultRecoveryFileName);
         let name = format!("{heading}.txt");
         let date = crate::when::date(locale, acta_core::time::now_ms());
-        let dir = crate::paths_view::home()
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        // No folder suggested: the system's dialog opens where it opens,
+        // and the person chooses (ideally off this computer).
+        let chosen = cx.prompt_for_new_path(std::path::Path::new(""), Some(&name));
         self._task = cx.spawn(async move |d, cx| {
             let Ok(Ok(Some(path))) = chosen.await else {
                 return;
@@ -557,7 +566,7 @@ impl VaultDialog {
 
     fn master_ready(&self, cx: &App) -> bool {
         let (a, b) = (self.value(0, cx), self.value(1, cx));
-        a.chars().count() >= v::MIN_MASTER_PASSWORD_CHARS && a == b
+        a.chars().count() >= v::MIN_MASTER_PASSWORD_CHARS && *a == *b
     }
 
     fn master_continue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -574,7 +583,7 @@ impl VaultDialog {
         if !self.written || self.busy {
             return;
         }
-        let password = MasterPassword::new(self.value(0, cx));
+        let password = self.password(0, cx);
         self.start_busy(cx);
         let db = self.ws.read(cx).db.clone();
         let task = cx
@@ -604,11 +613,10 @@ impl VaultDialog {
     // ---- unlocking ----
 
     fn master_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.value(0, cx);
-        if typed.is_empty() || self.busy {
+        if self.value(0, cx).is_empty() || self.busy {
             return;
         }
-        let password = MasterPassword::new(typed);
+        let password = self.password(0, cx);
         self.start_busy(cx);
         let db = self.ws.read(cx).db.clone();
         let task = cx
@@ -636,6 +644,10 @@ impl VaultDialog {
                         }
                     }
                     Err(Error::VaultKeyDamaged) => d.enter(Step::Damaged, window, cx),
+                    // A vault made on Windows: its recovery key opens it.
+                    Err(Error::NoMasterPassword) => {
+                        d.enter(Step::RecoveryUnlock(RecoveryWhy::Plain), window, cx)
+                    }
                     Err(_) => {
                         d.error = Some(text(settings::locale(cx), Key::VaultUnlockWrong));
                         let input = d.inputs[0].clone();
@@ -765,7 +777,7 @@ impl VaultDialog {
         self.start_busy(cx);
         let db = self.ws.read(cx).db.clone();
         let task = cx.background_executor().spawn(async move {
-            match hello::enrol(&v::hello_challenge(vault.vault_uuid())) {
+            match hello::enrol(vault.vault_uuid()) {
                 Hello::Signed(sig) => vault.enrol_hello(&mut db.lock(), &sig).is_ok(),
                 _ => false,
             }

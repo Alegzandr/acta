@@ -109,6 +109,11 @@ pub struct VaultPage {
     preview: Option<EnvPreview>,
     /// A line under the Secrets header (a paste that found nothing).
     notice: Option<String>,
+    /// The value this page asked to reveal: only it draws the reveal.
+    revealing: Option<(VaultEntryId, SecretField)>,
+    /// The vault's lock epoch last seen: a lock or unlock drops an open
+    /// sealed editor and a `.env` preview, which hold values.
+    seen_epoch: u64,
     focus: FocusHandle,
     seen_revision: u64,
     _load: Task<()>,
@@ -143,6 +148,11 @@ impl VaultPage {
                     page.seen_revision = revision;
                     page.reload(cx);
                 }
+                let epoch = ws.read(cx).vault.lock.epoch;
+                if epoch != page.seen_epoch {
+                    page.seen_epoch = epoch;
+                    page.vault_turned();
+                }
                 cx.notify();
             }),
             cx.subscribe_in(&search, window, |page, _, event: &InputEvent, _, cx| {
@@ -170,7 +180,7 @@ impl VaultPage {
             }),
         ];
         let mut page = Self {
-            ws,
+            ws: ws.clone(),
             scope,
             entries: Vec::new(),
             loaded: false,
@@ -183,6 +193,8 @@ impl VaultPage {
             menu_anchor: Default::default(),
             preview: None,
             notice: None,
+            revealing: None,
+            seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
             seen_revision: 0,
             _load: Task::ready(()),
@@ -361,12 +373,26 @@ impl VaultPage {
 
     /// Reveal or hide, Copy: they need the vault unlocked, which unlocks
     /// first (the action itself is taken again by the person after).
-    fn reveal(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
         if !self.unlocked(cx) {
             self.run(Command::VaultUnlock, cx);
             return;
         }
+        self.revealing = Some((id, field.clone()));
         self.ws.update(cx, |ws, cx| ws.vault_reveal(id, field, cx));
+    }
+
+    /// The vault locked or unlocked: an open sealed editor closes without
+    /// its text and a `.env` preview goes with its values.
+    fn vault_turned(&mut self) {
+        if matches!(
+            self.edit.as_ref().map(|e| &e.target),
+            Some(Target::Secret(_))
+        ) {
+            self.edit = None;
+        }
+        self.preview = None;
+        self.revealing = None;
     }
 
     fn copy(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
@@ -631,7 +657,7 @@ impl VaultPage {
         let read = v::parse_env(&text_read);
         // The text held every value: emptied if still there.
         let _ = crate::vault_clipboard::clear_if_ours(&mark, cx);
-        if read.vars.is_empty() {
+        if read.vars.is_empty() && read.reserved.is_empty() {
             self.notice = Some(text(settings::locale(cx), Key::VaultEnvNone));
         } else {
             self.notice = None;
@@ -1241,17 +1267,20 @@ impl VaultPage {
         // Read out of the workspace before drawing: the revealed text and
         // the two counts.
         let side = &self.ws.read(cx).vault;
-        let revealed: Option<(u64, String)> = side
+        // Only the page that asked draws it: another group showing the
+        // same entry keeps it masked (one value on screen at a time).
+        let mine = self.revealing.as_ref() == Some(&(id, field.clone()));
+        let revealed: Option<(u64, String, Option<u64>)> = side
             .revealed
             .as_ref()
-            .filter(|r| r.entry == id && r.field == field)
+            .filter(|r| mine && r.entry == id && r.field == field)
             .map(|r| {
                 let shown = if field == SecretField::Totp {
                     vm::code_groups(r.value.expose())
                 } else {
                     r.value.expose().to_owned()
                 };
-                (r.seconds_left(), shown)
+                (r.seconds_left(), shown, r.code_left())
             });
         let copied: Option<u64> = side
             .copied
@@ -1263,7 +1292,7 @@ impl VaultPage {
         // The countdown slot: the copy's count wins.
         let slot = match (copied, &revealed) {
             (Some(n), _) => Some(tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))])),
-            (None, Some((n, _))) => {
+            (None, Some((n, _, _))) => {
                 Some(tr(locale, Key::VaultSecondsLeft, &[("n", Arg::Count(*n))]))
             }
             _ => None,
@@ -1399,14 +1428,30 @@ impl VaultPage {
             .text_color(t.text_tertiary)
             .font_features(type_scale::tabular())
             .children(slot);
-        let revealed_value = revealed.as_ref().map(|(_, shown)| {
+        let revealed_value = revealed.as_ref().map(|(_, shown, code_left)| {
             let shown = shown.clone();
-            type_scale::CODE
-                .el()
+            div()
                 .w_full()
-                .text_color(t.text_primary)
-                .whitespace_normal()
-                .child(shown)
+                .flex()
+                .flex_row()
+                .items_baseline()
+                .gap(px(8.))
+                .child(
+                    type_scale::CODE
+                        .el()
+                        .min_w_0()
+                        .text_color(t.text_primary)
+                        .whitespace_normal()
+                        .child(shown),
+                )
+                .children(code_left.map(|n| {
+                    type_scale::SMALL
+                        .el()
+                        .flex_shrink_0()
+                        .text_color(t.text_tertiary)
+                        .font_features(type_scale::tabular())
+                        .child(tr(locale, Key::VaultTotpLeft, &[("n", Arg::Count(n))]))
+                }))
         });
         let line = |children: Vec<AnyElement>| {
             div()
@@ -1784,6 +1829,20 @@ impl VaultPage {
                     ],
                 ))
         });
+        let reserved = (!preview.read.reserved.is_empty()).then(|| {
+            type_scale::SMALL
+                .el()
+                .mt(px(8.))
+                .text_color(t.text_secondary)
+                .child(tr(
+                    locale,
+                    Key::VaultEnvReserved,
+                    &[
+                        ("n", Arg::Count(preview.read.reserved.len() as u64)),
+                        ("names", Arg::Text(&preview.read.reserved.join(", "))),
+                    ],
+                ))
+        });
         let mut buttons = vec![
             ui::button(
                 "vault-env-cancel",
@@ -1855,6 +1914,7 @@ impl VaultPage {
                                     .children(rows),
                             )
                             .children(skipped)
+                            .children(reserved)
                             .child(
                                 div()
                                     .mt(px(24.))

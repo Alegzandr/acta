@@ -1405,6 +1405,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let Some(bench) = self.bench() else { return };
+        // Another tab comes forward: a revealed value masks
+        // (components-vault.md 5, Reveal).
+        bench.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         let Some(tab) = bench
             .layout
             .area(place)

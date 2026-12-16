@@ -383,9 +383,11 @@ impl Shell {
                         .await;
                     let _ = shell.update_in(cx, |shell, window, cx| {
                         if reveal {
-                            if let Some(bench) = shell.bench() {
-                                bench.ws.update(cx, |ws, cx| {
-                                    ws.vault_reveal(
+                            if let Some(bench) = shell.bench()
+                                && let super::PageView::Vault(page) = &bench.page
+                            {
+                                page.clone().update(cx, |page, cx| {
+                                    page.reveal(
                                         acta_core::model::VaultEntryId(1),
                                         acta_core::vault::SecretField::Password,
                                         cx,

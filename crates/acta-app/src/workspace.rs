@@ -1271,7 +1271,10 @@ impl Workspace {
                     crate::when::set_profile_name(name);
                     ws.contacts = contacts;
                     // A vault gone (Reset, a restore) takes its key with it.
-                    if vault.as_ref().map(|v| &v.uuid) != ws.vault.info.as_ref().map(|v| &v.uuid) {
+                    if crate::vault_lock::stale_key(
+                        ws.vault.lock.unlocked_uuid(),
+                        vault.as_ref().map(|v| v.uuid.as_str()),
+                    ) {
                         ws.lock_vault(cx);
                     }
                     ws.vault.info = vault;

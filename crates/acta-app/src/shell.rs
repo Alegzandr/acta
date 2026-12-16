@@ -2218,6 +2218,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let Some(bench) = self.bench() else { return };
+        // Leaving a page masks a revealed value (components-vault.md 5).
+        bench.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         if let Some(other) = bench.find_tab(route)
             && other != bench.current
             && let Some(spot) = bench.layout.locate(Tab::Page(other))
