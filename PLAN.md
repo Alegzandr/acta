@@ -50,7 +50,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Follow-ups: Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds
-- [ ] Group chevrons on the list pages and the topic table's epic groups (a feature of its own; fix the spec line in components-records.md 5)
+- [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer)
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
