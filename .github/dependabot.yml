@@ -23,6 +23,10 @@ updates:
       cargo:
         update-types: [minor, patch]
     ignore:
+      # Major versions are done by hand: they move with pins (wry with webview2-com,
+      # rusqlite with bundled SQLCipher, the windows crates with GPUI).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
       # Pinned with `=` to the vpk tool of the release workflow (ADR 0004): the crate
       # and the tool move together, by hand.
       - dependency-name: velopack
