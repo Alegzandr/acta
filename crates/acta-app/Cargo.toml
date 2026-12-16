@@ -68,6 +68,8 @@ ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 # CPU flags (.cargo/config.toml). Metal on Apple Silicon below.
 whisper-rs = "0.16"
 zeroize = "1"
+# The debug-only stand-in for Windows Hello signs with SHA-256 (vault_hello.rs).
+sha2 = "0.11"
 # The worker's private stdout and its crash-dump settings (voice_worker.rs).
 libc = "0.2"
 # Dictation capture (ADR 0014, 5): the microphone (WASAPI, CoreAudio, ALSA)
@@ -111,6 +113,15 @@ windows-core = "0.61"
 # The agent browser (ADR 0010): its operations, policy and pipe (its key is
 # wiped from memory with `zeroize`, a dependency above).
 acta-browser = { path = "../acta-browser" }
+# Windows Hello for the vault (ADR 0018, amendment of 2026-12-15): the
+# `KeyCredentialManager` key `Acta vault` signs the vault's challenge. The
+# `windows` version acta-browser uses; WinRT, nothing to install or sign.
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials",
+    "Security_Cryptography",
+    "Storage_Streams",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
@@ -123,6 +134,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_LibraryLoader",
     # Who holds a working copy open (open_with.rs, ADR 0012 amendment 2026-11-25).
     "Win32_System_RestartManager",
+    # Whether the session is locked: the vault locks with it (vault_lock.rs).
+    "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

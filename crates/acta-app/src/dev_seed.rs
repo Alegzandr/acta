@@ -1149,3 +1149,147 @@ pub fn transcripts(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     )?;
     Ok(())
 }
+
+/// `ACTA_DEV_SEED=vault`: the sample project and a vault (ADR 0018) with
+/// one entry of each kind, every value obviously fake. On Windows the
+/// vault opens with the debug Windows Hello (`ACTA_DEV_HELLO=ok`); with
+/// `ACTA_DEV_VAULT_PLATFORM=other` its master password is
+/// `alexandre-dev-password`.
+#[cfg(debug_assertions)]
+pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
+    use acta_core::model::ContactLevel;
+    use acta_core::vault::{
+        HelloSignature, MasterPassword, RecoveryKey, SecretField, SecretValue, UnlockedVault,
+        VaultEntryPatch, VaultKind, hello_challenge, new_vault_uuid,
+    };
+    if !store.projects()?.is_empty() {
+        return Ok(());
+    }
+    seed(store, folder)?;
+    let me = Author::Human;
+    let acta = store.projects()?[0].id;
+    let key = if crate::vault_dialog::windows() {
+        let uuid = new_vault_uuid();
+        let signature: HelloSignature = crate::vault_hello::dev_sign(&hello_challenge(&uuid));
+        UnlockedVault::create_with_recovery(
+            store,
+            &uuid,
+            &RecoveryKey::generate()?,
+            Some(&signature),
+        )?
+    } else {
+        UnlockedVault::create(store, &MasterPassword::new("alexandre-dev-password".into()))?
+    };
+    let secret = |s: &str| SecretValue::new(s.to_owned());
+    let project = ContactLevel::Project(acta);
+
+    let github = store.create_vault_entry("GitHub", VaultKind::Login, ContactLevel::All, me)?;
+    store.update_vault_entry(
+        github,
+        VaultEntryPatch {
+            username: Some(Some("alexandre".into())),
+            sites: Some(vec!["https://github.com".into()]),
+            ..Default::default()
+        },
+        me,
+    )?;
+    key.set_secret(
+        store,
+        github,
+        &SecretField::Password,
+        Some(&secret("fake-Pa55word-for-Alexandre")),
+        me,
+    )?;
+    key.set_secret(
+        store,
+        github,
+        &SecretField::Totp,
+        Some(&secret("JBSWY3DPEHPK3PXP")),
+        me,
+    )?;
+    store.record_vault_use(github, me)?;
+
+    let staging = store.create_vault_entry("Staging server", VaultKind::Server, project, me)?;
+    store.update_vault_entry(
+        staging,
+        VaultEntryPatch {
+            username: Some(Some("deploy".into())),
+            ..Default::default()
+        },
+        me,
+    )?;
+    store.add_vault_field(staging, acta_core::vault::PROP_PROTOCOL, "ssh", me)?;
+    store.add_vault_field(
+        staging,
+        acta_core::vault::PROP_HOST,
+        "staging.example.test",
+        me,
+    )?;
+    key.set_secret(
+        store,
+        staging,
+        &SecretField::Password,
+        Some(&secret("fake-staging-password")),
+        me,
+    )?;
+
+    let db = store.create_vault_entry("Acta database", VaultKind::Database, project, me)?;
+    store.update_vault_entry(
+        db,
+        VaultEntryPatch {
+            username: Some(Some("acta_app".into())),
+            ..Default::default()
+        },
+        me,
+    )?;
+    store.add_vault_field(db, acta_core::vault::PROP_ENGINE, "postgresql", me)?;
+    store.add_vault_field(db, acta_core::vault::PROP_HOST, "db.example.test", me)?;
+    store.add_vault_field(db, acta_core::vault::PROP_PORT, "5432", me)?;
+    store.add_vault_field(db, acta_core::vault::PROP_DATABASE, "acta", me)?;
+    key.set_secret(
+        store,
+        db,
+        &SecretField::Password,
+        Some(&secret("fake-db-password")),
+        me,
+    )?;
+
+    let api = store.create_vault_entry("Mail service API key", VaultKind::ApiToken, project, me)?;
+    key.set_secret(
+        store,
+        api,
+        &SecretField::Password,
+        Some(&secret("sk-fake-0000-0000-0000-alexandre")),
+        me,
+    )?;
+
+    let env = store.create_vault_entry("Acta .env", VaultKind::EnvVars, project, me)?;
+    for (name, value) in [
+        (
+            "DATABASE_URL",
+            "postgres://acta_app:fake@db.example.test/acta",
+        ),
+        ("MAIL_API_KEY", "sk-fake-0000-0000-0000-alexandre"),
+        ("SENTRY_DSN", "https://fake@example.test/1"),
+    ] {
+        key.add_secret_field(store, env, name, &secret(value), me)?;
+    }
+
+    store.create_vault_entry("Signing certificate", VaultKind::Certificate, project, me)?;
+    let note = store.create_vault_entry(
+        "Wi-Fi at the office",
+        VaultKind::SecretNote,
+        ContactLevel::All,
+        me,
+    )?;
+    key.set_secret(
+        store,
+        note,
+        &SecretField::Note,
+        Some(&secret(
+            "Network: Alexandre-Office\nPassword: fake-wifi-password",
+        )),
+        me,
+    )?;
+    Ok(())
+}

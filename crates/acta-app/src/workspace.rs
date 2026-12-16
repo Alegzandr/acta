@@ -1117,6 +1117,9 @@ pub struct Workspace {
     /// How many live contacts exist: the sidebar's Contacts row shows only
     /// once one does (components-contacts.md 5).
     pub contacts: usize,
+    /// The vault (ADR 0018): its info, the projects holding entries, the
+    /// unlocked key, the revealed and copied values (vault_lock.rs).
+    pub vault: crate::vault_lock::VaultSide,
     /// What Claude Code changed since this installation last showed it
     /// (the unread dots; data.md request 1), reloaded with the tree.
     pub unread: Unread,
@@ -1145,6 +1148,8 @@ pub struct Workspace {
     /// The next monitor pass is thorough (the window regained focus).
     thorough: Arc<AtomicBool>,
     _folders: Task<()>,
+    _vault_tick: Task<()>,
+    _vault_quit: gpui::Subscription,
 }
 
 impl EventEmitter<WorkspaceEvent> for Workspace {}
@@ -1211,6 +1216,7 @@ impl Workspace {
             bulk: None,
             projects: Vec::new(),
             contacts: 0,
+            vault: Default::default(),
             unread: Unread::default(),
             revision: 0,
             git_epoch: 0,
@@ -1226,6 +1232,21 @@ impl Workspace {
             known_folders: Vec::new(),
             thorough,
             _folders: folders,
+            _vault_tick: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(crate::vault_lock::TICK)
+                        .await;
+                    if this.update(cx, |ws, cx| ws.vault_tick(cx)).is_err() {
+                        return;
+                    }
+                }
+            }),
+            // Quitting locks: a copied value still waiting is cleared.
+            _vault_quit: cx.on_app_quit(|ws, cx| {
+                ws.lock_vault(cx);
+                async {}
+            }),
         };
         workspace.reload(cx);
         workspace
@@ -1240,14 +1261,24 @@ impl Workspace {
                 store.monitored_folders()?,
                 store.profile()?.name,
                 store.contact_count()?,
+                (store.vault_info()?, store.vault_projects()?),
             ))
         });
         self._reload = cx.spawn(async move |this, cx| {
             let loaded = task.await;
             let _ = this.update(cx, |ws, cx| match loaded {
-                Ok((projects, unread, folders, name, contacts)) => {
+                Ok((projects, unread, folders, name, contacts, (vault, vault_projects))) => {
                     crate::when::set_profile_name(name);
                     ws.contacts = contacts;
+                    // A vault gone (Reset, a restore) takes its key with it.
+                    if crate::vault_lock::stale_key(
+                        ws.vault.lock.unlocked_uuid(),
+                        vault.as_ref().map(|v| v.uuid.as_str()),
+                    ) {
+                        ws.lock_vault(cx);
+                    }
+                    ws.vault.info = vault;
+                    ws.vault.projects = vault_projects;
                     ws.projects = projects;
                     ws.unread = unread;
                     ws.known_folders = folders;
@@ -2275,8 +2306,8 @@ pub fn deleted_key(record: Record) -> Option<Key> {
         Record::Contact(_) => Key::ContactDeleted,
         Record::Attachment(_) => Key::AttachRemoved,
         Record::Transcript(_) => Key::TranscriptDeleted,
-        // `vault.deleted` arrives with the vault's views, which delete.
-        Record::Folder(_) | Record::VaultEntry(_) => return None,
+        Record::VaultEntry(_) => Key::VaultDeleted,
+        Record::Folder(_) => return None,
     })
 }
 

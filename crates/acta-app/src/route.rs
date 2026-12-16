@@ -4,7 +4,9 @@
 //! A route's key is what `preferences.json` may hold (docs/design/layout.md
 //! 4.7): a record id or a fixed page key with its project id, never a title.
 
-use acta_core::model::{ContactId, EpicId, KbId, Owner, ProjectId, TopicId, TranscriptId};
+use acta_core::model::{
+    ContactId, EpicId, KbId, Owner, ProjectId, TopicId, TranscriptId, VaultEntryId,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Route {
@@ -27,6 +29,10 @@ pub enum Route {
     Contact(ContactId),
     /// A meeting transcript's page (components-transcripts.md 5).
     Transcript(TranscriptId),
+    /// The Vault page of all projects (`None`) or of a project, and an
+    /// entry's page (components-vault.md 5).
+    Vault(Option<ProjectId>),
+    VaultEntry(VaultEntryId),
     /// The file viewer tab (components-repo.md 5.R.4): one, reused, never
     /// saved (its key does not parse back).
     Viewer,
@@ -50,6 +56,9 @@ impl Route {
             Route::Contacts => "contacts".into(),
             Route::Contact(id) => id.to_string(),
             Route::Transcript(id) => id.to_string(),
+            Route::Vault(None) => "vault".into(),
+            Route::Vault(Some(id)) => format!("vault:{id}"),
+            Route::VaultEntry(id) => id.to_string(),
             Route::Viewer => "viewer".into(),
         }
     }
@@ -57,6 +66,9 @@ impl Route {
     pub fn parse(key: &str) -> Option<Route> {
         if let Some(rest) = key.strip_prefix("inbox:") {
             return project_key(rest).map(Route::Inbox);
+        }
+        if let Some(rest) = key.strip_prefix("vault:") {
+            return project_key(rest).map(|p| Route::Vault(Some(p)));
         }
         if let Some(rest) = key.strip_prefix("knowledge:") {
             return project_key(rest).map(Route::Knowledge);
@@ -75,6 +87,7 @@ impl Route {
             "settings" => return Some(Route::Settings),
             "shortcuts" => return Some(Route::Shortcuts),
             "contacts" => return Some(Route::Contacts),
+            "vault" => return Some(Route::Vault(None)),
             // The viewer tab comes back with Resume; what it showed is
             // kept in the encrypted database, never here.
             "viewer" => return Some(Route::Viewer),
@@ -88,6 +101,7 @@ impl Route {
             "K" => KbId::parse(key).map(Route::Kb),
             "C" => ContactId::parse(key).map(Route::Contact),
             "R" => TranscriptId::parse(key).map(Route::Transcript),
+            "V" => VaultEntryId::parse(key).map(Route::VaultEntry),
             _ => None,
         }
     }
@@ -199,6 +213,9 @@ mod tests {
             Route::Contacts,
             Route::Contact(ContactId(3)),
             Route::Transcript(TranscriptId(3)),
+            Route::Vault(None),
+            Route::Vault(Some(ProjectId(2))),
+            Route::VaultEntry(VaultEntryId(12)),
         ];
         for route in routes {
             assert_eq!(Route::parse(&route.key()), Some(route), "{route:?}");
@@ -206,6 +223,8 @@ mod tests {
         assert_eq!(Route::Topic(TopicId(42)).key(), "T-42");
         assert_eq!(Route::Inbox(ProjectId(2)).key(), "inbox:P-2");
         assert_eq!(Route::Transcript(TranscriptId(3)).key(), "R-3");
+        assert_eq!(Route::Vault(Some(ProjectId(2))).key(), "vault:P-2");
+        assert_eq!(Route::VaultEntry(VaultEntryId(12)).key(), "V-12");
     }
 
     #[test]
@@ -225,6 +244,8 @@ mod tests {
             "questions:3",
             "R-",
             "R-0",
+            "vault:2",
+            "V-",
         ] {
             assert_eq!(Route::parse(key), None, "{key}");
         }

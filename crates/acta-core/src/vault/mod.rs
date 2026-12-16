@@ -7,27 +7,36 @@
 //! `vault_*` methods read and write them. Its sealed fields (password,
 //! one-time code seed, secret note, secret custom fields) are stored
 //! sealed under the vault key `VK` (`crypto.rs`), which only the master
-//! password unwraps.
+//! password, the recovery key or Windows Hello unwraps (`recovery.rs`,
+//! `unlocked.rs`).
 //!
 //! Every way to a sealed value goes through an [`UnlockedVault`], and the
-//! only way to one is the master password ([`UnlockedVault::unlock`],
-//! [`UnlockedVault::create`]). The app holds it; the CLI and the MCP server
+//! only ways to one are the master password ([`UnlockedVault::unlock`],
+//! [`UnlockedVault::create`]), the recovery key and Windows Hello's
+//! signature. The app holds it; the CLI and the MCP server
 //! never make one (ADR 0018, 3 and 4): no store method returns a sealed
 //! value, and backups copy sealed fields as they are stored.
 
 mod crypto;
+mod env;
 mod generator;
+mod recovery;
 mod site;
 mod totp;
 mod unlocked;
 
+pub use env::{ENV_MAX, EnvRead, parse_env};
 pub use generator::{
     CharSets, GenStrength, Generator, LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, Separator,
     WORDS_DEFAULT, WORDS_MAX, WORDS_MIN, gen_strength,
 };
+pub use recovery::{
+    RECOVERY_WORDS, RecoveryError, RecoveryInput, RecoveryKey, RecoveryWords, check_recovery_input,
+    file_holds_key, lines_form, parse_recovery_input,
+};
 pub use site::{SITES_MAX, normalise_site, site_label, site_matches};
 pub use totp::{Totp, TotpAlgorithm, TotpCode, parse_totp};
-pub use unlocked::UnlockedVault;
+pub use unlocked::{HelloSignature, UnlockedVault, hello_challenge, new_vault_uuid};
 
 use age::secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -140,12 +149,145 @@ pub fn master_password_strength(text: &str) -> Strength {
 #[serde(rename_all = "snake_case")]
 pub enum VaultKind {
     Login,
+    /// An API key; stored as `api_token`, its `password` field read as
+    /// its secret (components-vault.md 5, Kinds).
     ApiToken,
+    Server,
+    Database,
+    /// A `.env` set: one secret custom field per variable. `env` in the
+    /// database and in backups.
+    #[serde(rename = "env")]
+    EnvVars,
+    /// A certificate or any file, sealed whole.
+    Certificate,
     SecretNote,
 }
 
 impl VaultKind {
-    pub const ALL: [VaultKind; 3] = [VaultKind::Login, VaultKind::ApiToken, VaultKind::SecretNote];
+    /// In the order of the Kind menu.
+    pub const ALL: [VaultKind; 7] = [
+        VaultKind::Login,
+        VaultKind::ApiToken,
+        VaultKind::Server,
+        VaultKind::Database,
+        VaultKind::EnvVars,
+        VaultKind::Certificate,
+        VaultKind::SecretNote,
+    ];
+
+    /// The secret `Mod+C` and "Copy ..." copy; `None` for a `.env` set
+    /// and a file.
+    pub fn main_secret(self) -> Option<SecretField> {
+        match self {
+            VaultKind::Login | VaultKind::ApiToken | VaultKind::Server | VaultKind::Database => {
+                Some(SecretField::Password)
+            }
+            VaultKind::SecretNote => Some(SecretField::Note),
+            VaultKind::EnvVars | VaultKind::Certificate => None,
+        }
+    }
+
+    /// Whether it has a username row.
+    pub fn has_username(self) -> bool {
+        matches!(
+            self,
+            VaultKind::Login | VaultKind::Server | VaultKind::Database
+        )
+    }
+
+    /// Whether its password comes from the generator.
+    pub fn generated(self) -> bool {
+        matches!(
+            self,
+            VaultKind::Login | VaultKind::Server | VaultKind::Database
+        )
+    }
+
+    /// Its listed public rows other than Username and Sites, by their
+    /// names for Claude Code (stored as public fields of those names).
+    pub fn listed_props(self) -> &'static [&'static str] {
+        match self {
+            VaultKind::Server => &[PROP_PROTOCOL, PROP_HOST, PROP_PORT],
+            VaultKind::Database => &[PROP_ENGINE, PROP_HOST, PROP_PORT, PROP_DATABASE],
+            _ => &[],
+        }
+    }
+
+    /// Its listed secret rows (unset ones read "Not set").
+    pub fn listed_secrets(self) -> &'static [SecretField] {
+        match self {
+            VaultKind::Login | VaultKind::ApiToken | VaultKind::Database => {
+                &[SecretField::Password]
+            }
+            VaultKind::Server => &[SecretField::Password],
+            VaultKind::Certificate => &[SecretField::File],
+            VaultKind::SecretNote => &[SecretField::Note],
+            VaultKind::EnvVars => &[],
+        }
+    }
+
+    /// Whether its sites are labelled Sites (a login) or Hosts.
+    pub fn has_sites(self) -> bool {
+        matches!(
+            self,
+            VaultKind::Login | VaultKind::ApiToken | VaultKind::Certificate
+        )
+    }
+}
+
+/// The names of the public rows the templates store as fields
+/// (components-vault.md 5, Names for Claude Code). A custom field never
+/// takes one.
+pub const PROP_PROTOCOL: &str = "protocol";
+pub const PROP_HOST: &str = "host";
+pub const PROP_PORT: &str = "port";
+pub const PROP_DATABASE: &str = "database";
+pub const PROP_ENGINE: &str = "engine";
+pub const PROP_KEY_ID: &str = "key_id";
+pub const PROP_TENANT: &str = "tenant";
+pub const PROP_SSH_PUBLIC_KEY: &str = "ssh_public_key";
+
+/// Every name a custom field cannot take, compared without case.
+pub const BUILTIN_NAMES: [&str; 18] = [
+    "password",
+    "totp",
+    "secret",
+    "private_key",
+    "passphrase",
+    "file",
+    "note",
+    "username",
+    "sites",
+    PROP_KEY_ID,
+    PROP_TENANT,
+    PROP_HOST,
+    PROP_PORT,
+    PROP_DATABASE,
+    PROP_ENGINE,
+    PROP_PROTOCOL,
+    PROP_SSH_PUBLIC_KEY,
+    "hosts",
+];
+
+/// Whether `name` is one of [`BUILTIN_NAMES`].
+pub fn is_builtin_name(name: &str) -> bool {
+    BUILTIN_NAMES.iter().any(|b| b.eq_ignore_ascii_case(name))
+}
+
+/// The default port of a server's protocol or a database's engine,
+/// shown while the port is empty.
+pub fn default_port(kind: VaultKind, protocol_or_engine: Option<&str>) -> Option<u16> {
+    match (kind, protocol_or_engine.unwrap_or("")) {
+        (VaultKind::Server, "rdp") => Some(3389),
+        (VaultKind::Server, "other") => None,
+        (VaultKind::Server, _) => Some(22),
+        (VaultKind::Database, "mysql") => Some(3306),
+        (VaultKind::Database, "sqlserver") => Some(1433),
+        (VaultKind::Database, "oracle") => Some(1521),
+        (VaultKind::Database, "mongodb") => Some(27017),
+        (VaultKind::Database, _) => Some(5432),
+        _ => None,
+    }
 }
 
 /// A sealed field of an entry. The stored name is part of the seal's
@@ -159,6 +301,12 @@ pub enum SecretField {
     Totp,
     /// A secret note (the note of a secret note, or of a login or token).
     Note,
+    /// A server's or a certificate's private key (PEM or OpenSSH).
+    PrivateKey,
+    /// The passphrase of a private key.
+    Passphrase,
+    /// A certificate or file entry's file, sealed whole.
+    File,
     /// A custom field marked secret, by its uuid.
     Custom(String),
 }
@@ -169,6 +317,9 @@ impl SecretField {
             SecretField::Password => "password".into(),
             SecretField::Totp => "totp".into(),
             SecretField::Note => "note".into(),
+            SecretField::PrivateKey => "private_key".into(),
+            SecretField::Passphrase => "passphrase".into(),
+            SecretField::File => "file".into(),
             SecretField::Custom(uuid) => format!("field:{uuid}"),
         }
     }
@@ -178,6 +329,9 @@ impl SecretField {
             "password" => Some(SecretField::Password),
             "totp" => Some(SecretField::Totp),
             "note" => Some(SecretField::Note),
+            "private_key" => Some(SecretField::PrivateKey),
+            "passphrase" => Some(SecretField::Passphrase),
+            "file" => Some(SecretField::File),
             _ => text
                 .strip_prefix("field:")
                 .filter(|u| !u.is_empty())
@@ -320,6 +474,16 @@ pub struct VaultEntry {
 }
 
 impl VaultEntry {
+    /// A template's public row stored as a field (`host`, `port`...).
+    pub fn prop(&self, name: &str) -> Option<&VaultField> {
+        self.fields.iter().find(|f| !f.secret && f.name == name)
+    }
+
+    /// The custom fields: those whose name no template keeps.
+    pub fn custom_fields(&self) -> impl Iterator<Item = &VaultField> {
+        self.fields.iter().filter(|f| !is_builtin_name(&f.name))
+    }
+
     /// Whether the sealed field is set.
     pub fn has(&self, field: &SecretField) -> bool {
         self.secrets.iter().any(|s| &s.field == field)
@@ -356,8 +520,13 @@ pub struct VaultInfo {
     pub uuid: String,
     pub created_at: i64,
     /// When the current master password wrap was made ("Changed 15 Dec
-    /// 2026").
-    pub password_changed_at: i64,
+    /// 2026"); `None` for a vault made on Windows, which has none.
+    pub password_changed_at: Option<i64>,
+    /// When the current recovery key was made ("Made 15 Dec 2026");
+    /// `None` until the vault has one (made on macOS or Linux).
+    pub recovery_made_at: Option<i64>,
+    /// Whether Windows Hello unlocks the vault on this computer.
+    pub hello: bool,
     /// Live entries.
     pub entries: i64,
 }
@@ -438,11 +607,32 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_has_its_template() {
+        assert_eq!(VaultKind::ALL.len(), 7);
+        for k in VaultKind::ALL {
+            assert_eq!(VaultKind::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(VaultKind::Login.main_secret(), Some(SecretField::Password));
+        assert_eq!(VaultKind::EnvVars.main_secret(), None);
+        assert_eq!(VaultKind::Certificate.main_secret(), None);
+        assert_eq!(VaultKind::SecretNote.main_secret(), Some(SecretField::Note));
+        assert!(VaultKind::Server.has_username() && !VaultKind::ApiToken.has_username());
+        assert_eq!(default_port(VaultKind::Server, Some("rdp")), Some(3389));
+        assert_eq!(default_port(VaultKind::Database, None), Some(5432));
+        assert_eq!(default_port(VaultKind::Login, None), None);
+        assert!(is_builtin_name("Password") && is_builtin_name("HOST"));
+        assert!(!is_builtin_name("Security_answer"));
+    }
+
+    #[test]
     fn secret_field_names_round_trip() {
         for f in [
             SecretField::Password,
             SecretField::Totp,
             SecretField::Note,
+            SecretField::PrivateKey,
+            SecretField::Passphrase,
+            SecretField::File,
             SecretField::Custom("019b2a9e-6c7f-7000-8000-000000000001".into()),
         ] {
             assert_eq!(SecretField::from_stored(&f.stored()), Some(f));

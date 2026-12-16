@@ -78,6 +78,17 @@ pub enum Command {
     ContactNew,
     /// On the open contact page.
     Contact(ContactCommand),
+    /// The vault (components-vault.md 5, Keys and commands).
+    VaultGo,
+    /// "New vault entry": the Kind menu of the Vault page.
+    VaultNew,
+    VaultLock,
+    VaultUnlock,
+    VaultCreate,
+    /// (W) The recovery key's commands.
+    VaultUnlockRecovery,
+    VaultReplaceRecovery,
+    VaultMakeRecovery,
     /// The open transcript (components-transcripts.md 5).
     Transcript(TranscriptCommand),
     ProfileName,
@@ -541,6 +552,18 @@ pub struct Context {
     pub theme: crate::theme::ThemeSetting,
     /// The open topic's status (the Set status submenu's dot).
     pub status: Option<Status>,
+    /// The vault, once it exists.
+    pub vault: Option<VaultState>,
+}
+
+/// What the vault's commands need to know (components-vault.md 5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VaultState {
+    pub unlocked: bool,
+    /// It has a recovery key (W: "Replace" rather than "Make").
+    pub recovery: bool,
+    /// The Windows commands of the recovery key apply.
+    pub windows: bool,
 }
 
 /// The knowledge entry under the keyboard (a focused row), else the open
@@ -734,6 +757,27 @@ impl Command {
             Command::ContactGo,
             Command::ContactNew,
         ]);
+        match ctx.vault {
+            None => out.push(Command::VaultCreate),
+            Some(v) => {
+                out.extend([Command::VaultGo, Command::VaultNew]);
+                out.push(if v.unlocked {
+                    Command::VaultLock
+                } else {
+                    Command::VaultUnlock
+                });
+                if v.windows {
+                    if !v.unlocked {
+                        out.push(Command::VaultUnlockRecovery);
+                    }
+                    out.push(if v.recovery {
+                        Command::VaultReplaceRecovery
+                    } else {
+                        Command::VaultMakeRecovery
+                    });
+                }
+            }
+        }
         if ctx.on_contact {
             use ContactCommand as C;
             out.extend(
@@ -1024,6 +1068,7 @@ impl Command {
             | Command::NewEpic
             | Command::NewProject
             | Command::ContactNew
+            | Command::VaultNew
             | Command::Capture
             | Command::TranscriptAdd
             | Command::Attach
@@ -1086,6 +1131,7 @@ impl Command {
             | Command::GoKnowledge
             | Command::QuestionsOpen
             | Command::ContactsOpen
+            | Command::VaultGo
             | Command::Trash
             | Command::Back
             | Command::Forward
@@ -1146,6 +1192,9 @@ impl Command {
             | Command::Dictate
             | Command::DictateStop
             | Command::OpenInVsCode
+            | Command::VaultLock
+            | Command::VaultUnlock
+            | Command::VaultCreate
             | Command::SetUpClaude
             | Command::VoiceSettings => M::Tools,
             #[cfg(windows)]
@@ -1156,6 +1205,10 @@ impl Command {
             | Command::Claude(..)
             | Command::ProfileName
             | Command::ProfileJobTitle => return Home::Settings,
+            // Palette only (components-vault.md 5).
+            Command::VaultUnlockRecovery
+            | Command::VaultReplaceRecovery
+            | Command::VaultMakeRecovery => return Home::Settings,
             // The rows' own commands, and the views' own menus.
             Command::TreeCollapseAll
             | Command::KbMoveTo
@@ -1442,6 +1495,14 @@ impl Command {
                 QuestionCommand::Delete => Key::CmdQuestionDelete,
             },
             Command::ContactsOpen => Key::CmdContactsOpen,
+            Command::VaultGo => Key::CmdVaultGo,
+            Command::VaultNew => Key::CmdVaultNew,
+            Command::VaultLock => Key::CmdVaultLock,
+            Command::VaultUnlock => Key::CmdVaultUnlock,
+            Command::VaultCreate => Key::CmdVaultCreate,
+            Command::VaultUnlockRecovery => Key::CmdVaultUnlockRecovery,
+            Command::VaultReplaceRecovery => Key::CmdVaultReplaceRecovery,
+            Command::VaultMakeRecovery => Key::CmdVaultMakeRecovery,
             Command::ContactGo => Key::CmdContactGo,
             Command::ContactNew => Key::CmdContactNew,
             Command::Contact(c) => match c {

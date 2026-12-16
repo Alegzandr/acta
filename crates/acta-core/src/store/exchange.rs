@@ -40,7 +40,11 @@
 //! key records (the master password's scrypt wraps, never Windows
 //! Hello's), and every entry with its public fields, access policy and
 //! activity, its sealed fields still sealed under the key they name.
-//! Writing it never needs the vault unlocked.
+//! Writing it never needs the vault unlocked. Version 8 adds the
+//! recovery key's wrap (`kind` `recovery`), the entry kinds `server`,
+//! `database`, `env` and `certificate`, and the sealed fields
+//! `private_key`, `passphrase` and `file`: an Acta that reads 7 refuses it
+//! as made by a newer Acta instead of misreading those.
 
 use super::Store;
 use super::vault::{VaultImport, XVault};
@@ -57,7 +61,7 @@ use serde::{Deserialize, Serialize};
 /// The format name written in every file.
 pub const FORMAT_NAME: &str = "acta";
 /// The payload version this build writes and the newest it reads.
-pub const FORMAT_VERSION: i64 = 7;
+pub const FORMAT_VERSION: i64 = 8;
 /// The oldest payload version this build reads: the first one a backup
 /// held. Older versions only existed as plaintext files.
 pub const OLDEST_FORMAT_VERSION: i64 = 5;

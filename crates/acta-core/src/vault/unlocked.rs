@@ -1,6 +1,14 @@
 //! The unlocked vault: the one handle through which a sealed value is
-//! read or written (ADR 0018, 3). Only the master password makes one, so
+//! read or written (ADR 0018, 3). Only the master password, the recovery
+//! key or Windows Hello's signature makes one (ADR 0018, amendment), so
 //! only the app holds one; locking is dropping it (the key is wiped).
+//!
+//! Windows Hello itself is the app's: it asks Windows to sign
+//! [`hello_challenge`] with the key `Acta vault` and hands the signature
+//! here. HKDF-SHA256 over the signature gives the key that wraps `VK`
+//! (XChaCha20-Poly1305), so the signature is the secret and is wiped
+//! after use. The RSA signature Windows Hello makes (PKCS#1 v1.5) is the
+//! same each time for the same key and challenge.
 //!
 //! Unwrapping and wrapping take about a second (scrypt): the app calls
 //! [`UnlockedVault::create`], [`UnlockedVault::unlock`],
@@ -10,10 +18,12 @@
 
 use rusqlite::{OptionalExtension, params};
 
-use super::crypto::{LOG_N, UnwrapError, VaultKey};
+use zeroize::Zeroizing;
+
+use super::crypto::{KEY_BYTES, LOG_N, LOG_N_RECOVERY, UnwrapError, VaultKey};
 use super::{
-    MIN_MASTER_PASSWORD_CHARS, MasterPassword, SECRET_MAX_BYTES, SecretField, SecretValue,
-    TotpCode, parse_totp,
+    MIN_MASTER_PASSWORD_CHARS, MasterPassword, RecoveryKey, SECRET_MAX_BYTES, SecretField,
+    SecretValue, TotpCode, parse_totp,
 };
 use crate::error::{Error, Result};
 use crate::model::{Author, VaultEntryId};
@@ -54,7 +64,182 @@ fn check_new_password(password: &MasterPassword) -> Result<()> {
     Ok(())
 }
 
+/// What Windows Hello signs to unlock this vault (ADR 0018, 2): a fixed
+/// prefix and the vault's uuid, so one Hello key serves one vault.
+pub fn hello_challenge(vault_uuid: &str) -> Vec<u8> {
+    let mut c = HELLO_PREFIX.to_vec();
+    c.extend_from_slice(vault_uuid.as_bytes());
+    c
+}
+
+const HELLO_PREFIX: &[u8] = b"acta vault hello v1";
+
+/// Windows Hello's signature of [`hello_challenge`]. Wiped when dropped;
+/// its `Debug` shows nothing.
+pub struct HelloSignature(Zeroizing<Vec<u8>>);
+
+impl HelloSignature {
+    pub fn new(bytes: Vec<u8>) -> HelloSignature {
+        HelloSignature(Zeroizing::new(bytes))
+    }
+
+    /// HKDF-SHA256 (RFC 5869) over the signature: the key that wraps `VK`.
+    fn kek(&self) -> Zeroizing<[u8; KEY_BYTES]> {
+        use hmac::{Hmac, KeyInit, Mac};
+        type H = Hmac<sha2::Sha256>;
+        let mut extract = <H as KeyInit>::new_from_slice(HELLO_PREFIX).expect("any length");
+        extract.update(&self.0);
+        let prk = Zeroizing::new(extract.finalize().into_bytes());
+        let mut expand = <H as KeyInit>::new_from_slice(&prk).expect("any length");
+        expand.update(b"vault key wrap");
+        expand.update(&[1]);
+        let okm = expand.finalize().into_bytes();
+        let mut out = Zeroizing::new([0u8; KEY_BYTES]);
+        out.copy_from_slice(&okm[..KEY_BYTES]);
+        out
+    }
+}
+
+impl std::fmt::Debug for HelloSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HelloSignature(..)")
+    }
+}
+
+/// A new vault's uuid, made before the vault so Windows Hello can sign
+/// its challenge first.
+pub fn new_vault_uuid() -> String {
+    new_uuid()
+}
+
+fn insert_key(tx: &rusqlite::Connection, key_id: &str, kind: &str, wrap: &[u8]) -> Result<()> {
+    tx.execute(
+        "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![new_uuid(), key_id, kind, wrap, now_ms()],
+    )?;
+    Ok(())
+}
+
+fn own_wrap(store: &Store, uuid: &str, kind: &str) -> Result<Option<Vec<u8>>> {
+    Ok(store
+        .conn
+        .query_row(
+            "SELECT wrap FROM vault_keys WHERE key_id = ?1 AND kind = ?2
+             ORDER BY created_at DESC, id DESC LIMIT 1",
+            params![uuid, kind],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 impl UnlockedVault {
+    /// Creates the vault on Windows (ADR 0018, amendment): a new random
+    /// key wrapped by the recovery key and, when given, by Windows Hello's
+    /// signature of [`hello_challenge`] of `uuid` (from
+    /// [`new_vault_uuid`]). The vault is unlocked afterwards.
+    pub fn create_with_recovery(
+        store: &mut Store,
+        uuid: &str,
+        recovery: &RecoveryKey,
+        hello: Option<&HelloSignature>,
+    ) -> Result<UnlockedVault> {
+        if vault_uuid(&store.conn)?.is_some() {
+            return Err(Error::VaultExists);
+        }
+        let key = VaultKey::generate()?;
+        let wrap = key.wrap(&recovery.passphrase(), LOG_N_RECOVERY)?;
+        let hello_wrap = hello
+            .map(|sig| key.wrap_with(&sig.kek(), &hello_challenge(uuid)))
+            .transpose()?;
+        let tx = store.write()?;
+        if vault_uuid(&tx)?.is_some() {
+            return Err(Error::VaultExists);
+        }
+        tx.execute(
+            "INSERT INTO vault (id, uuid, created_at) VALUES (1, ?1, ?2)",
+            params![uuid, now_ms()],
+        )?;
+        insert_key(&tx, uuid, "recovery", &wrap)?;
+        if let Some(w) = hello_wrap {
+            insert_key(&tx, uuid, "hello", &w)?;
+        }
+        tx.commit()?;
+        Ok(UnlockedVault {
+            uuid: uuid.to_owned(),
+            key,
+        })
+    }
+
+    /// Unlocks the vault with its recovery key.
+    pub fn unlock_recovery(store: &Store, recovery: &RecoveryKey) -> Result<UnlockedVault> {
+        let uuid = vault_uuid(&store.conn)?.ok_or(Error::NoVault)?;
+        let wrap = own_wrap(store, &uuid, "recovery")?.ok_or(Error::NoRecoveryKey)?;
+        let key = VaultKey::unwrap(&wrap, &recovery.passphrase()).map_err(|e| match e {
+            UnwrapError::Wrong => Error::WrongRecoveryKey,
+            UnwrapError::Damaged => Error::VaultKeyDamaged,
+        })?;
+        Ok(UnlockedVault { uuid, key })
+    }
+
+    /// Unlocks the vault with Windows Hello's signature.
+    pub fn unlock_hello(store: &Store, signature: &HelloSignature) -> Result<UnlockedVault> {
+        let uuid = vault_uuid(&store.conn)?.ok_or(Error::NoVault)?;
+        let wrap = own_wrap(store, &uuid, "hello")?.ok_or(Error::NoHelloWrap)?;
+        let key = VaultKey::unwrap_with(&wrap, &signature.kek(), &hello_challenge(&uuid)).map_err(
+            |e| match e {
+                UnwrapError::Wrong => Error::HelloMismatch,
+                UnwrapError::Damaged => Error::VaultKeyDamaged,
+            },
+        )?;
+        Ok(UnlockedVault { uuid, key })
+    }
+
+    /// Enrols Windows Hello again (the set-up step): its wrap replaces any
+    /// earlier one.
+    pub fn enrol_hello(&self, store: &mut Store, signature: &HelloSignature) -> Result<()> {
+        let wrap = self
+            .key
+            .wrap_with(&signature.kek(), &hello_challenge(&self.uuid))?;
+        let tx = store.write()?;
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'hello'",
+            [&self.uuid],
+        )?;
+        insert_key(&tx, &self.uuid, "hello", &wrap)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Makes `recovery` the vault's recovery key: its wrap replaces the
+    /// current one, which stops opening the vault ("Replace recovery
+    /// key", or "Make a recovery key" for a vault that had none).
+    pub fn set_recovery_key(&self, store: &mut Store, recovery: &RecoveryKey) -> Result<()> {
+        let wrap = self.key.wrap(&recovery.passphrase(), LOG_N_RECOVERY)?;
+        let tx = store.write()?;
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'recovery'",
+            [&self.uuid],
+        )?;
+        insert_key(&tx, &self.uuid, "recovery", &wrap)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Sets a master password on a vault that came from Windows (the
+    /// set-up step on macOS and Linux); the recovery key still opens it.
+    pub fn set_master_password(&self, store: &mut Store, password: &MasterPassword) -> Result<()> {
+        check_new_password(password)?;
+        let wrap = self.key.wrap(password.secret(), LOG_N)?;
+        let tx = store.write()?;
+        tx.execute(
+            "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = 'password'",
+            [&self.uuid],
+        )?;
+        insert_key(&tx, &self.uuid, "password", &wrap)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Creates the vault: a new random key wrapped by `password`. The
     /// vault is unlocked afterwards.
     pub fn create(store: &mut Store, password: &MasterPassword) -> Result<UnlockedVault> {
@@ -95,7 +280,7 @@ impl UnlockedVault {
                 |r| r.get(0),
             )
             .optional()?
-            .ok_or(Error::VaultKeyDamaged)?;
+            .ok_or(Error::NoMasterPassword)?;
         let key = VaultKey::unwrap(&wrap, password.secret()).map_err(unwrap_error)?;
         Ok(UnlockedVault { uuid, key })
     }
@@ -352,6 +537,31 @@ impl UnlockedVault {
         key_id: &str,
         password: &MasterPassword,
     ) -> Result<(usize, Vec<VaultEntryId>)> {
+        self.reseal_foreign_with(store, key_id, password.secret())
+    }
+
+    /// [`UnlockedVault::reseal_foreign`] with that vault's recovery key
+    /// (its wrap travels in the backup like the master password's). A
+    /// key that opens none of its wraps reads as a wrong recovery key.
+    pub fn reseal_foreign_recovery(
+        &self,
+        store: &mut Store,
+        key_id: &str,
+        recovery: &RecoveryKey,
+    ) -> Result<(usize, Vec<VaultEntryId>)> {
+        self.reseal_foreign_with(store, key_id, &recovery.passphrase())
+            .map_err(|e| match e {
+                Error::WrongMasterPassword => Error::WrongRecoveryKey,
+                e => e,
+            })
+    }
+
+    fn reseal_foreign_with(
+        &self,
+        store: &mut Store,
+        key_id: &str,
+        password: &age::secrecy::SecretString,
+    ) -> Result<(usize, Vec<VaultEntryId>)> {
         if key_id == self.uuid {
             return Err(Error::Invalid("that is this vault's own key".into()));
         }
@@ -370,7 +580,7 @@ impl UnlockedVault {
         let mut foreign = None;
         let mut failure = UnwrapError::Damaged;
         for wrap in &wraps {
-            match VaultKey::unwrap(wrap, password.secret()) {
+            match VaultKey::unwrap(wrap, password) {
                 Ok(key) => {
                     foreign = Some(key);
                     break;

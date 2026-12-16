@@ -329,11 +329,16 @@ impl Store {
         let Some((uuid, created_at)) = row else {
             return Ok(None);
         };
-        let changed: Option<i64> = self.conn.query_row(
-            "SELECT max(created_at) FROM vault_keys WHERE key_id = ?1 AND kind = 'password'",
-            [&uuid],
-            |r| r.get(0),
-        )?;
+        let made = |kind: &str| -> Result<Option<i64>> {
+            Ok(self.conn.query_row(
+                "SELECT max(created_at) FROM vault_keys WHERE key_id = ?1 AND kind = ?2",
+                params![uuid, kind],
+                |r| r.get(0),
+            )?)
+        };
+        let changed = made("password")?;
+        let recovery = made("recovery")?;
+        let hello = made("hello")?.is_some();
         let entries: i64 = self.conn.query_row(
             "SELECT count(*) FROM vault_entries WHERE deleted_at IS NULL",
             [],
@@ -342,9 +347,22 @@ impl Store {
         Ok(Some(VaultInfo {
             uuid,
             created_at,
-            password_changed_at: changed.unwrap_or(created_at),
+            password_changed_at: changed,
+            recovery_made_at: recovery,
+            hello,
             entries,
         }))
+    }
+
+    /// The projects that hold a live entry, at the project or one of its
+    /// epics: they show a Vault row in the tree (components-vault.md 5).
+    pub fn vault_projects(&self) -> Result<Vec<ProjectId>> {
+        collect(
+            &self.conn,
+            "SELECT DISTINCT project_id FROM vault_entries
+             WHERE deleted_at IS NULL AND project_id IS NOT NULL ORDER BY 1",
+            |r| Ok(ProjectId(r.get(0)?)),
+        )
     }
 
     /// Other vaults' keys that came with backups, oldest import first,
@@ -748,7 +766,9 @@ pub struct XVault {
 pub struct XVaultKey {
     pub uuid: String,
     pub key_id: String,
-    /// `password` or `foreign`.
+    /// `password`, `recovery` (the recovery key's wrap, ADR 0018,
+    /// amendment) or `foreign`; never `hello`, which is bound to the
+    /// device.
     pub kind: String,
     pub wrap: String,
     pub created_at: i64,
@@ -841,7 +861,7 @@ pub(super) fn export_vault(
     let keys = collect(
         conn,
         "SELECT uuid, key_id, kind, wrap, created_at, imported_at FROM vault_keys
-         WHERE kind IN ('password', 'foreign') ORDER BY uuid",
+         WHERE kind IN ('password', 'recovery', 'foreign') ORDER BY uuid",
         |r| {
             let wrap: Vec<u8> = r.get(3)?;
             Ok(XVaultKey {
@@ -984,14 +1004,14 @@ pub(super) fn merge_vault(
     // file's own vault's password record first.
     let mut wraps: HashMap<&str, Vec<(&XVaultKey, Vec<u8>)>> = HashMap::new();
     for k in &x.keys {
-        if k.kind != "password" && k.kind != "foreign" {
+        if !matches!(k.kind.as_str(), "password" | "recovery" | "foreign") {
             continue;
         }
         let wrap = b64()
             .decode(&k.wrap)
             .map_err(|_| Error::Invalid(format!("the vault key {} is not base64", k.uuid)))?;
         let all = wraps.entry(&k.key_id).or_default();
-        if k.kind == "password" {
+        if k.kind != "foreign" {
             all.insert(0, (k, wrap));
         } else {
             all.push((k, wrap));
@@ -1000,21 +1020,27 @@ pub(super) fn merge_vault(
     let now = now_ms();
     let local = match vault_uuid(tx)? {
         None => {
-            let (k, wrap) = wraps
+            // Its own wraps: the master password's, the recovery key's,
+            // or both (a vault that went from one system to another).
+            let own: Vec<_> = wraps
                 .get(x.uuid.as_str())
-                .and_then(|all| all.first())
-                .filter(|(k, _)| k.kind == "password")
-                .ok_or_else(|| {
-                    Error::Invalid("the file's vault has no master password record".into())
-                })?;
+                .map(|all| all.iter().filter(|(k, _)| k.kind != "foreign").collect())
+                .unwrap_or_default();
+            if own.is_empty() {
+                return Err(Error::Invalid(
+                    "the file's vault has no master password or recovery key record".into(),
+                ));
+            }
             tx.execute(
                 "INSERT INTO vault (id, uuid, created_at) VALUES (1, ?1, ?2)",
                 params![x.uuid, x.created_at],
             )?;
-            tx.execute(
-                "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES (?1, ?2, 'password', ?3, ?4)",
-                params![new_uuid(), x.uuid, wrap, k.created_at],
-            )?;
+            for (k, wrap) in own {
+                tx.execute(
+                    "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![new_uuid(), x.uuid, k.kind, wrap, k.created_at],
+                )?;
+            }
             rep.vault = VaultImport::Adopted;
             x.uuid.clone()
         }

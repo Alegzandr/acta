@@ -361,6 +361,9 @@ mod tests {
                 | "voice.model.small_hint"
                 | "voice.model.turbo_hint"
                 | "diff.tab_uncommitted"
+                | "vault.scope_project"
+                | "vault.meta"
+                | "vault.scope_all"
         );
         if parts.len() == 2 && !one_string {
             parts.into_iter().map(typeset).collect()

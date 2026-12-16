@@ -41,6 +41,11 @@ pub const STACKED_MAX: f32 = FIT_MIN_WIDTH - 2. * 32.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GridPage {
     Project,
+    /// The Vault page: the table, then the reader (two columns at every
+    /// fitted width).
+    Vault,
+    /// A vault entry before stage 2: Properties, then Secrets.
+    VaultEntry,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +109,16 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
                 let a = clamp_share(p, 0.34, 360., 440.);
                 vec![a, p - a]
             }
+        }
+        // A the rest, B clamp(40% of P, 420, 560).
+        GridPage::Vault => {
+            let b = clamp_share(p, 0.40, 420., 560.);
+            vec![p - b, b]
+        }
+        // A clamp(40% of P, 400, 640), B the rest.
+        GridPage::VaultEntry => {
+            let a = clamp_share(p, 0.40, 400., 640.);
+            vec![a, p - a]
         }
     }
 }
@@ -224,6 +239,22 @@ mod tests {
                 columns: vec![480., 910., 910.]
             }
         );
+    }
+
+    #[test]
+    fn the_vault_pages_keep_two_columns_at_the_widths_of_their_table() {
+        let widths = |page, p| match decide(page, p, 840., TextSize::Default).layout {
+            Layout::Fitted { columns } => columns,
+            Layout::Stacked { .. } => Vec::new(),
+        };
+        // components-vault.md 5: at 1440 (P 1180) A 708 and B 472; at 1920
+        // (P 1660) A 1100 and B 560.
+        assert_eq!(widths(GridPage::Vault, 1180.), vec![708., 472.]);
+        assert_eq!(widths(GridPage::Vault, 1660.), vec![1100., 560.]);
+        // An entry before stage 2: A clamp(40%, 400, 640), the rest B.
+        assert_eq!(widths(GridPage::VaultEntry, 1180.), vec![472., 708.]);
+        assert_eq!(widths(GridPage::VaultEntry, 1660.), vec![640., 1020.]);
+        assert!(widths(GridPage::Vault, 900.).is_empty());
     }
 
     #[test]

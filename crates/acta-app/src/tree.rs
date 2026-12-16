@@ -50,6 +50,11 @@ pub enum Row {
     Knowledge {
         project: ProjectId,
     },
+    /// The project's Vault page, while the project holds a live entry
+    /// (components-vault.md 5, Where the vault shows).
+    Vault {
+        project: ProjectId,
+    },
     Epic {
         id: EpicId,
         project: ProjectId,
@@ -83,7 +88,7 @@ impl Row {
     pub fn depth(&self) -> u8 {
         match self {
             Row::Project { .. } => 0,
-            Row::Inbox { .. } | Row::Knowledge { .. } | Row::Epic { .. } => 1,
+            Row::Inbox { .. } | Row::Knowledge { .. } | Row::Vault { .. } | Row::Epic { .. } => 1,
             Row::Topic { depth, .. } | Row::Closed { depth, .. } => *depth,
             Row::NewTopic { .. } => 2,
         }
@@ -95,6 +100,7 @@ impl Row {
             Row::Project { id, .. } => Some(Route::Project(*id)),
             Row::Inbox { project, .. } => Some(Route::Inbox(*project)),
             Row::Knowledge { project, .. } => Some(Route::Knowledge(*project)),
+            Row::Vault { project } => Some(Route::Vault(Some(*project))),
             Row::Epic { id, .. } => Some(Route::Epic(*id)),
             Row::Topic { id, .. } => Some(Route::Topic(*id)),
             Row::Closed { .. } | Row::NewTopic { .. } => None,
@@ -377,7 +383,7 @@ pub fn menu_items(
             MenuItem::Rename,
             MenuItem::Delete,
         ],
-        (MenuKind::Row, Row::Inbox { .. } | Row::Knowledge { .. }) => {
+        (MenuKind::Row, Row::Inbox { .. } | Row::Knowledge { .. } | Row::Vault { .. }) => {
             vec![MenuItem::Open, MenuItem::OpenInNewTab]
         }
         (MenuKind::Status, Row::Topic { .. }) => {
@@ -464,6 +470,8 @@ impl Folds {
             | Route::Questions(_)
             | Route::Contacts
             | Route::Contact(_)
+            | Route::Vault(_)
+            | Route::VaultEntry(_)
             | Route::Viewer => None,
         };
         let Some(location) = location else { return };
@@ -527,7 +535,14 @@ fn topic_row(topic: &TopicSummary, depth: u8) -> Row {
 }
 
 /// The visible rows, top to bottom.
+#[cfg(test)]
 pub fn rows(projects: &[ProjectTree], folds: &Folds) -> Vec<Row> {
+    rows_with_vault(projects, folds, &[])
+}
+
+/// [`rows`], with a Vault row under each expanded project of `vault`
+/// (the projects holding a live entry).
+pub fn rows_with_vault(projects: &[ProjectTree], folds: &Folds, vault: &[ProjectId]) -> Vec<Row> {
     let mut rows = Vec::new();
     for tree in projects {
         let project = &tree.project;
@@ -548,6 +563,11 @@ pub fn rows(projects: &[ProjectTree], folds: &Folds) -> Vec<Row> {
         rows.push(Row::Knowledge {
             project: project.id,
         });
+        if vault.contains(&project.id) {
+            rows.push(Row::Vault {
+                project: project.id,
+            });
+        }
         push_topics(
             &mut rows,
             &tree.loose_topics,
@@ -606,7 +626,9 @@ impl Layout {
                 let previous = &rows[i - 1];
                 if row.is_project() && !previous.is_project() {
                     y += 8.;
-                } else if matches!(previous, Row::Knowledge { .. }) {
+                } else if matches!(previous, Row::Knowledge { .. } | Row::Vault { .. })
+                    && !matches!(row, Row::Vault { .. })
+                {
                     y += 4.;
                 }
             }
@@ -1229,6 +1251,7 @@ mod tests {
                 Row::Project { title, .. } => format!("P {title}"),
                 Row::Inbox { count, .. } => format!("  inbox {count}"),
                 Row::Knowledge { .. } => "  knowledge".to_string(),
+                Row::Vault { .. } => "  vault".to_string(),
                 Row::Epic { title, .. } => format!("  E {title}"),
                 Row::Topic { title, depth, .. } => {
                     format!("{}{title}", " ".repeat(*depth as usize * 2))
@@ -1280,6 +1303,37 @@ mod tests {
 
         folds.expand("P-2");
         assert!(folds.collapsed.is_empty());
+    }
+
+    #[test]
+    fn a_project_holding_vault_entries_gets_a_vault_row_after_knowledge() {
+        let projects = acta();
+        let id = projects[0].project.id;
+        let rows = rows_with_vault(&projects, &Folds::default(), &[id]);
+        let at = rows
+            .iter()
+            .position(|r| matches!(r, Row::Vault { .. }))
+            .unwrap();
+        assert!(matches!(rows[at - 1], Row::Knowledge { .. }));
+        assert_eq!(rows[at].route(), Some(Route::Vault(Some(id))));
+        assert_eq!(rows[at].depth(), 1);
+        // No space between Knowledge and Vault; 4 after Vault.
+        let layout = Layout::of(&rows);
+        assert_eq!(layout.top(at), layout.top(at - 1) + ROW);
+        assert_eq!(layout.top(at + 1), layout.top(at) + ROW + 4.);
+        // None without entries, or with the project folded.
+        assert!(
+            !rows_with_vault(&projects, &Folds::default(), &[])
+                .iter()
+                .any(|r| matches!(r, Row::Vault { .. }))
+        );
+        let mut folds = Folds::default();
+        folds.toggle(id.to_string());
+        assert!(
+            !rows_with_vault(&projects, &folds, &[id])
+                .iter()
+                .any(|r| matches!(r, Row::Vault { .. }))
+        );
     }
 
     #[test]

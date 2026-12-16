@@ -132,6 +132,18 @@ icons! {
     List => "list",
     ListChecks => "list-checks",
     TextQuote => "text-quote",
+    // The vault (components-vault.md 5): its rows and state, the seven
+    // kinds, Reveal and Hide.
+    KeyRound => "key-round",
+    Lock => "lock",
+    LockOpen => "lock-open",
+    LogIn => "log-in",
+    Key => "key",
+    Variable => "variable",
+    FileBadge => "file-badge",
+    FileLock => "file-lock",
+    Eye => "eye",
+    EyeOff => "eye-off",
 }
 
 /// The app mark, shown in the updater window only (docs/design/components-app.md 5).

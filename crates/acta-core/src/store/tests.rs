@@ -1339,7 +1339,7 @@ fn search_reports_whether_the_total_is_capped() {
 #[test]
 fn a_fresh_database_has_entry_numbers_unique_and_trash_batches() {
     let t = open();
-    assert_eq!(crate::schema::SCHEMA_VERSION, 12);
+    assert_eq!(crate::schema::SCHEMA_VERSION, 13);
     let count = |sql: &str| -> i64 { t.store.conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(
         count("SELECT count(*) FROM sqlite_master WHERE name = 'entries_topic_seq'"),
@@ -2722,4 +2722,87 @@ fn the_too_large_message_names_both_sizes() {
         ExportFile::from_json("{\"format\":\"acta\",\"version\":5}"),
         Err(Error::Json(_))
     ));
+}
+
+#[test]
+fn schema_13_keeps_the_vault_key_records_and_accepts_a_recovery_wrap() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let config = StoreConfig {
+        data_dir: dir.path().to_path_buf(),
+        keys: keys.stores(),
+    };
+    let v12 = Store::open_with(&config, &crate::schema::MIGRATIONS[..12]).unwrap();
+    assert_eq!(crate::db::user_version(&v12.conn).unwrap(), 12);
+    // As 0.7.0 wrote them: this vault's master password and a key of
+    // another vault from a backup.
+    v12.conn
+        .execute_batch(
+            "INSERT INTO vault (id, uuid, created_at) VALUES (1, 'vault-a', 1);
+             INSERT INTO vault_keys (id, uuid, key_id, kind, wrap, created_at, imported_at)
+                 VALUES (1, 'k1', 'vault-a', 'password', x'01', 10, NULL),
+                        (2, 'k2', 'vault-b', 'foreign', x'02', 20, 30);",
+        )
+        .unwrap();
+    // 0.7.0's table refuses a recovery wrap.
+    assert!(
+        v12.conn
+            .execute(
+                "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at)
+                 VALUES ('k3', 'vault-a', 'recovery', x'03', 40)",
+                [],
+            )
+            .is_err()
+    );
+    drop(v12);
+
+    let s = Store::open(&config).unwrap();
+    assert_eq!(
+        crate::db::user_version(&s.conn).unwrap(),
+        crate::schema::SCHEMA_VERSION
+    );
+    type Row = (i64, String, String, String, Vec<u8>, i64, Option<i64>);
+    let rows: Vec<Row> = s
+        .conn
+        .prepare("SELECT id, uuid, key_id, kind, wrap, created_at, imported_at FROM vault_keys ORDER BY id")
+        .unwrap()
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                1,
+                "k1".into(),
+                "vault-a".into(),
+                "password".into(),
+                vec![1],
+                10,
+                None
+            ),
+            (
+                2,
+                "k2".into(),
+                "vault-b".into(),
+                "foreign".into(),
+                vec![2],
+                20,
+                Some(30)
+            ),
+        ]
+    );
+    let insert = |kind: &str| {
+        s.conn.execute(
+            "INSERT INTO vault_keys (uuid, key_id, kind, wrap, created_at)
+             VALUES (?1, 'vault-a', ?2, x'03', 40)",
+            rusqlite::params![format!("new-{kind}"), kind],
+        )
+    };
+    assert!(insert("recovery").is_ok());
+    assert!(insert("hello").is_ok());
+    assert!(insert("bogus").is_err());
 }

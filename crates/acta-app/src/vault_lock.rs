@@ -1,0 +1,529 @@
+//! The app holding the vault (ADR 0018, 3; components-vault.md 5, Lock):
+//! the unlocked vault lives here, in the app process only, and nowhere
+//! else. Its key is the core's `VaultKey` (a page locked out of the swap
+//! file where the OS allows it, wiped when dropped); locking drops it.
+//!
+//! The vault locks after the time chosen without vault use (30 minutes by
+//! default), when the system session locks, on sleep, when Acta quits,
+//! and on "Lock vault". The checks are pure functions here; the workspace
+//! runs them on a timer.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use acta_core::model::{Author, ProjectId, VaultEntryId};
+use acta_core::vault::{SecretField, SecretValue, UnlockedVault, VaultInfo};
+use gpui::Context;
+
+use crate::i18n::{Key, text};
+use crate::settings;
+use crate::vault_clipboard::{self as clip, Mark};
+use crate::workspace::{ToastKind, Workspace};
+
+/// How often the vault's clock looks: the countdowns of a reveal and a
+/// copy show seconds, and a lock on sleep or on a locked session lands
+/// within a second of the return.
+pub const TICK: Duration = Duration::from_secs(1);
+/// How long a revealed value stays on screen (ADR 0018, 3).
+pub const REVEAL_FOR: Duration = Duration::from_secs(15);
+
+/// The default "Lock after": 30 minutes without vault use.
+pub const DEFAULT_LOCK_AFTER: Duration = Duration::from_secs(30 * 60);
+
+/// A wall-clock jump this much beyond the monotonic clock between two
+/// ticks is a sleep (the monotonic clock stops while the computer sleeps
+/// on Windows and macOS; a change of the clock by hand also locks, which
+/// is safe).
+const SLEEP_GAP: Duration = Duration::from_secs(20);
+
+/// The vault in the app: locked, or unlocked with its key.
+pub struct VaultLock {
+    unlocked: Option<Arc<UnlockedVault>>,
+    /// The last vault use: reveal, copy, change, generate, opening an
+    /// entry or selecting it in the reader.
+    last_use: Instant,
+    /// The last tick, on both clocks (sleep detection).
+    tick: (Instant, SystemTime),
+    /// "Lock after"; `None` locks only when Acta quits.
+    pub lock_after: Option<Duration>,
+    /// Bumped at each lock and unlock: work started before it is stale.
+    pub epoch: u64,
+}
+
+impl Default for VaultLock {
+    fn default() -> Self {
+        VaultLock {
+            unlocked: None,
+            last_use: Instant::now(),
+            tick: (Instant::now(), SystemTime::now()),
+            lock_after: Some(DEFAULT_LOCK_AFTER),
+            epoch: 0,
+        }
+    }
+}
+
+/// Why the vault locked by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoLock {
+    Idle,
+    Slept,
+    SessionLocked,
+}
+
+impl VaultLock {
+    pub fn is_unlocked(&self) -> bool {
+        self.unlocked.is_some()
+    }
+
+    /// The unlocked vault, for a store task off the UI thread. A task that
+    /// still holds it when the vault locks finishes with it; the key is
+    /// wiped when the last holder drops it.
+    pub fn key(&self) -> Option<Arc<UnlockedVault>> {
+        self.unlocked.clone()
+    }
+
+    /// The uuid of the vault the held key opens.
+    pub fn unlocked_uuid(&self) -> Option<&str> {
+        self.unlocked.as_ref().map(|v| v.vault_uuid())
+    }
+
+    pub fn unlock(&mut self, vault: UnlockedVault) {
+        self.unlocked = Some(Arc::new(vault));
+        self.epoch += 1;
+        self.touch();
+    }
+
+    /// Locks: the key is dropped (and wiped once no task holds it).
+    /// Whether it was unlocked.
+    pub fn lock(&mut self) -> bool {
+        let was = self.unlocked.take().is_some();
+        if was {
+            self.epoch += 1;
+        }
+        was
+    }
+
+    /// A vault use: the idle time starts again.
+    pub fn touch(&mut self) {
+        self.last_use = Instant::now();
+    }
+
+    /// When it locks if unused, for the status item's tooltip; `None`
+    /// when it locks only at quit or is locked.
+    pub fn locks_at(&self) -> Option<SystemTime> {
+        let after = self.lock_after?;
+        self.unlocked.as_ref()?;
+        let left = after.saturating_sub(self.last_use.elapsed());
+        Some(SystemTime::now() + left)
+    }
+
+    /// One tick of the auto-lock: whether to lock now, and why.
+    pub fn check(&mut self, session_locked: bool) -> Option<AutoLock> {
+        let now = (Instant::now(), SystemTime::now());
+        let (mono, wall) = self.tick;
+        self.tick = now;
+        self.unlocked.as_ref()?;
+        let wall_gap = now.1.duration_since(wall).unwrap_or_default();
+        decide(
+            self.last_use.elapsed(),
+            self.lock_after,
+            now.0.duration_since(mono),
+            wall_gap,
+            session_locked,
+        )
+    }
+}
+
+/// The auto-lock's rule: the session locked, a sleep, or idle beyond
+/// "Lock after".
+pub fn decide(
+    idle: Duration,
+    lock_after: Option<Duration>,
+    mono_gap: Duration,
+    wall_gap: Duration,
+    session_locked: bool,
+) -> Option<AutoLock> {
+    if session_locked {
+        return Some(AutoLock::SessionLocked);
+    }
+    // Either clock may or may not count the sleep, by system; a tick that
+    // came far too late, or a wall clock that ran ahead, is one.
+    if wall_gap > mono_gap + SLEEP_GAP || mono_gap > TICK + SLEEP_GAP {
+        return Some(AutoLock::Slept);
+    }
+    match lock_after {
+        Some(after) if idle >= after => Some(AutoLock::Idle),
+        _ => None,
+    }
+}
+
+/// Whether the system session is locked (Windows: the input desktop is
+/// the secure one, which a process cannot open). Elsewhere `false`: sleep
+/// and idle still lock.
+#[cfg(windows)]
+pub fn session_locked() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{
+        CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop,
+    };
+    // SAFETY: a plain call; the handle is closed at once.
+    unsafe {
+        let desk = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if desk.is_null() {
+            return true;
+        }
+        CloseDesktop(desk);
+        false
+    }
+}
+
+#[cfg(not(windows))]
+pub fn session_locked() -> bool {
+    false
+}
+
+/// The vault's part of the workspace: what the tree, the status item and
+/// the pages read, and the one revealed value and the one copied value of
+/// the window.
+#[derive(Default)]
+pub struct VaultSide {
+    /// The vault, if this database has one; reloaded with the tree.
+    pub info: Option<VaultInfo>,
+    /// Projects holding a live entry: their Vault row in the tree.
+    pub projects: Vec<ProjectId>,
+    pub lock: VaultLock,
+    /// The value on screen ("One value on screen at a time, in the
+    /// window"), wiped when hidden.
+    pub revealed: Option<Revealed>,
+    /// The value on the clipboard, until cleared or replaced.
+    pub copied: Option<Copied>,
+}
+
+/// A revealed value.
+pub struct Revealed {
+    pub entry: VaultEntryId,
+    pub field: SecretField,
+    pub value: SecretValue,
+    pub since: Instant,
+    /// A one-time code: its validity when read, and when that was.
+    pub code: Option<(u64, Instant)>,
+    /// The next code is being read.
+    refreshing: bool,
+}
+
+impl Revealed {
+    /// A one-time code's own seconds left ("18 s"), `None` for a value.
+    pub fn code_left(&self) -> Option<u64> {
+        self.code
+            .map(|(left, at)| left.saturating_sub(at.elapsed().as_secs()))
+    }
+
+    /// Seconds left on screen ("12 s").
+    pub fn seconds_left(&self) -> u64 {
+        REVEAL_FOR
+            .saturating_sub(self.since.elapsed())
+            .as_secs_f32()
+            .ceil() as u64
+    }
+}
+
+/// A copied value waiting to be cleared.
+pub struct Copied {
+    pub entry: VaultEntryId,
+    pub field: SecretField,
+    mark: Mark,
+    since: Instant,
+    /// The clipboard was busy at the clear: retried until this one's
+    /// `CLEAR_RETRY` runs out.
+    failing_since: Option<Instant>,
+}
+
+impl Copied {
+    /// Seconds before the clear ("Clears in 28 s").
+    pub fn seconds_left(&self) -> u64 {
+        clip::CLEAR_AFTER
+            .saturating_sub(self.since.elapsed())
+            .as_secs_f32()
+            .ceil() as u64
+    }
+}
+
+impl Workspace {
+    /// The vault was unlocked: the key is held here until it locks.
+    pub fn vault_unlocked(&mut self, vault: UnlockedVault, cx: &mut Context<Self>) {
+        self.vault.lock.unlock(vault);
+        cx.notify();
+    }
+
+    /// Locks the vault: a revealed value masks, a copied value still
+    /// waiting is cleared, the key is dropped. Silent (components-vault.md
+    /// 5, Lock).
+    pub fn lock_vault(&mut self, cx: &mut Context<Self>) {
+        self.vault.revealed = None;
+        if let Some(copied) = self.vault.copied.take() {
+            let _ = clip::clear_if_ours(&copied.mark, cx);
+        }
+        if self.vault.lock.lock() {
+            cx.notify();
+        }
+    }
+
+    /// A vault use: the auto-lock's idle time starts again.
+    pub fn vault_used(&mut self) {
+        self.vault.lock.touch();
+    }
+
+    /// Hides the revealed value (window deactivated, page left, `Esc`).
+    pub fn vault_hide(&mut self, cx: &mut Context<Self>) {
+        if self.vault.revealed.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Reveals a value for 15 s, masking any other; a second call on the
+    /// same value hides it. Records the use.
+    pub fn vault_reveal(
+        &mut self,
+        entry: VaultEntryId,
+        field: SecretField,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .vault
+            .revealed
+            .as_ref()
+            .is_some_and(|r| r.entry == entry && r.field == field)
+        {
+            self.vault_hide(cx);
+            return;
+        }
+        if self.vault.lock.key().is_none() {
+            return;
+        }
+        self.vault.revealed = None;
+        self.vault_used();
+        self.read_revealed(entry, field, None, cx);
+    }
+
+    /// Reads the value to reveal, off the UI thread. `since` is the reveal
+    /// a one-time code's next code continues (it keeps showing the current
+    /// code until the 15 s end); `None` starts a reveal and records the use.
+    fn read_revealed(
+        &mut self,
+        entry: VaultEntryId,
+        field: SecretField,
+        since: Option<Instant>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.vault.lock.key() else {
+            return;
+        };
+        let epoch = self.vault.lock.epoch;
+        let wanted = field.clone();
+        let task = self.db.run(cx, move |store| {
+            // A one-time code reveals its current digits, never its seed.
+            let value = if wanted == SecretField::Totp {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                key.totp(store, entry, now)?
+                    .map(|code| (code.code, Some(code.remaining)))
+            } else {
+                key.secret(store, entry, &wanted)?.map(|v| (v, None))
+            };
+            if since.is_none() {
+                store.record_vault_use(entry, Author::Human)?;
+            }
+            Ok(value)
+        });
+        cx.spawn(async move |ws, cx| {
+            let Ok(Some((value, left))) = task.await else {
+                return;
+            };
+            let _ = ws.update(cx, |ws, cx| {
+                if ws.vault.lock.epoch != epoch {
+                    return;
+                }
+                // A code read for a reveal hidden or replaced meanwhile
+                // is dropped.
+                let same = |r: &Revealed| r.entry == entry && r.field == field;
+                if since.is_some() && !ws.vault.revealed.as_ref().is_some_and(same) {
+                    return;
+                }
+                ws.vault.revealed = Some(Revealed {
+                    entry,
+                    field,
+                    value,
+                    since: since.unwrap_or_else(Instant::now),
+                    code: left.map(|l| (l, Instant::now())),
+                    refreshing: false,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Copies a value (a one-time code: its current digits), marked out of
+    /// clipboard history; cleared after 30 s if still there. `toast` when
+    /// no "Clears in" line is on screen to say it.
+    pub fn vault_copy(
+        &mut self,
+        entry: VaultEntryId,
+        field: SecretField,
+        toast: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.vault.lock.key() else {
+            return;
+        };
+        self.vault_used();
+        let epoch = self.vault.lock.epoch;
+        let wanted = field.clone();
+        let task = self.db.run(cx, move |store| {
+            let value = if wanted == SecretField::Totp {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                key.totp(store, entry, now)?.map(|code| code.code)
+            } else {
+                key.secret(store, entry, &wanted)?
+            };
+            store.record_vault_use(entry, Author::Human)?;
+            Ok(value)
+        });
+        cx.spawn(async move |ws, cx| {
+            let Ok(Some(value)) = task.await else { return };
+            let _ = ws.update(cx, |ws, cx| {
+                if ws.vault.lock.epoch != epoch {
+                    return;
+                }
+                let locale = settings::locale(cx);
+                match clip::copy_secret(value.expose(), cx) {
+                    Ok(mark) => {
+                        ws.vault.copied = Some(Copied {
+                            entry,
+                            field,
+                            mark,
+                            since: Instant::now(),
+                            failing_since: None,
+                        });
+                        if toast {
+                            ws.toast(text(locale, Key::VaultCopiedToast), ToastKind::Done, cx);
+                        }
+                    }
+                    Err(_) => ws.toast(text(locale, Key::VaultCopyFailed), ToastKind::Error, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// One tick of the vault's clock: the auto-lock, the reveal's 15 s and
+    /// the copy's 30 s. Redraws only while a countdown shows.
+    pub fn vault_tick(&mut self, cx: &mut Context<Self>) {
+        if self.vault.lock.check(session_locked()).is_some() {
+            self.lock_vault(cx);
+            return;
+        }
+        let mut redraw = false;
+        if let Some(r) = &mut self.vault.revealed {
+            redraw = true;
+            if r.since.elapsed() >= REVEAL_FOR {
+                self.vault.revealed = None;
+            } else if r.code_left() == Some(0) && !r.refreshing {
+                // The code turned: the next one, until the 15 s end.
+                r.refreshing = true;
+                let (entry, field, since) = (r.entry, r.field.clone(), r.since);
+                self.read_revealed(entry, field, Some(since), cx);
+            }
+        }
+        if let Some(c) = &mut self.vault.copied {
+            redraw = true;
+            if !clip::still_holds(&c.mark, cx) {
+                // Something else was copied: the line goes, nothing to clear.
+                self.vault.copied = None;
+            } else if c.since.elapsed() >= clip::CLEAR_AFTER {
+                match clip::clear_if_ours(&c.mark, cx) {
+                    Ok(()) => self.vault.copied = None,
+                    Err(_) => {
+                        let since = *c.failing_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= clip::CLEAR_RETRY {
+                            self.vault.copied = None;
+                            let locale = settings::locale(cx);
+                            self.toast(text(locale, Key::VaultClearFailed), ToastKind::Error, cx);
+                        }
+                    }
+                }
+            }
+        }
+        if redraw {
+            cx.notify();
+        }
+    }
+}
+
+/// Whether a reload of the store must drop the held key: the vault it
+/// opens is gone (Reset, a restore) or is another one. A key made or
+/// unlocked before the reload that names the same vault stays.
+pub fn stale_key(unlocked: Option<&str>, loaded: Option<&str>) -> bool {
+    unlocked.is_some() && unlocked != loaded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reload_keeps_the_key_of_the_vault_it_finds() {
+        // Just created: the workspace knew no vault, the key is held, the
+        // reload finds that vault.
+        assert!(!stale_key(Some("u1"), Some("u1")));
+        // Gone or replaced.
+        assert!(stale_key(Some("u1"), None));
+        assert!(stale_key(Some("u1"), Some("u2")));
+        // Nothing held, nothing to drop.
+        assert!(!stale_key(None, Some("u1")));
+    }
+
+    const S: fn(u64) -> Duration = Duration::from_secs;
+
+    #[test]
+    fn the_vault_locks_when_idle_past_lock_after() {
+        assert_eq!(decide(S(60), Some(S(1800)), S(5), S(5), false), None);
+        assert_eq!(
+            decide(S(1800), Some(S(1800)), S(5), S(5), false),
+            Some(AutoLock::Idle)
+        );
+        // "When Acta quits": never idle.
+        assert_eq!(decide(S(99_999), None, S(5), S(5), false), None);
+    }
+
+    #[test]
+    fn a_sleep_or_a_locked_session_locks_it() {
+        assert_eq!(
+            decide(S(1), Some(S(1800)), S(5), S(3600), false),
+            Some(AutoLock::Slept)
+        );
+        assert_eq!(
+            decide(S(1), Some(S(1800)), S(3600), S(3600), false),
+            Some(AutoLock::Slept)
+        );
+        assert_eq!(decide(S(1), Some(S(1800)), S(5), S(20), false), None);
+        assert_eq!(
+            decide(S(1), None, S(5), S(5), true),
+            Some(AutoLock::SessionLocked)
+        );
+    }
+
+    #[test]
+    fn locking_bumps_the_epoch_once() {
+        let mut lock = VaultLock::default();
+        assert!(!lock.lock());
+        assert_eq!(lock.epoch, 0);
+        assert!(lock.locks_at().is_none());
+        assert_eq!(lock.check(false), None);
+    }
+}

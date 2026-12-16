@@ -1,0 +1,415 @@
+//! The workbench's side of the vault (components-vault.md 5): creating
+//! and unlocking it through its dialog or Windows Hello, locking it, and
+//! the status bar item with its menu.
+
+use gpui::{
+    AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
+    StatefulInteractiveElement, Styled, Window,
+};
+
+use super::{Overlay, Shell};
+use crate::commands::VaultState;
+use crate::i18n::{Arg, Key, Locale, text, tr};
+use crate::icons::{Icon, icon};
+use crate::settings;
+use crate::theme::Tokens;
+use crate::type_scale;
+use crate::ui;
+use crate::vault_dialog::{self, HelloUnlock, Step, VaultDialog, VaultDialogEvent, Words};
+use crate::zoom::px;
+
+/// The status item's menu (above the item): Lock vault, Go to vault.
+pub struct VaultMenu {
+    at: Point<Pixels>,
+    highlight: usize,
+    focus: FocusHandle,
+}
+
+pub enum VaultMenuEvent {
+    Close,
+    Lock,
+    Go,
+}
+
+impl EventEmitter<VaultMenuEvent> for VaultMenu {}
+
+impl Focusable for VaultMenu {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl VaultMenu {
+    fn new(at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            at,
+            highlight: 0,
+            focus,
+        }
+    }
+
+    fn choose(&self, i: usize, cx: &mut Context<Self>) {
+        cx.emit(if i == 0 {
+            VaultMenuEvent::Lock
+        } else {
+            VaultMenuEvent::Go
+        });
+    }
+}
+
+impl Render for VaultMenu {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let labels = [
+            text(locale, Key::CmdVaultLock),
+            text(locale, Key::CmdVaultGo),
+        ];
+        let mut panel = crate::menu::panel("vault-menu", &t)
+            .track_focus(&self.focus)
+            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(VaultMenuEvent::Close)))
+            .on_key_down(cx.listener(|menu, event: &KeyDownEvent, _, cx| {
+                match event.keystroke.key.as_str() {
+                    "escape" => cx.emit(VaultMenuEvent::Close),
+                    "down" | "up" => menu.highlight = 1 - menu.highlight,
+                    "enter" | "space" => menu.choose(menu.highlight, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        for (i, label) in labels.into_iter().enumerate() {
+            panel = panel.child(
+                crate::menu::item(
+                    ("vault-menu-item", i),
+                    None,
+                    label,
+                    None,
+                    self.highlight == i,
+                    &t,
+                )
+                .on_click(cx.listener(move |menu, _, _, cx| menu.choose(i, cx))),
+            );
+        }
+        gpui::anchored()
+            .anchor(gpui::Anchor::BottomLeft)
+            .position(self.at)
+            .snap_to_window_with_margin(px(8.))
+            .child(panel)
+    }
+}
+
+impl Shell {
+    /// What the commands know of the vault.
+    pub(super) fn vault_state(&self, cx: &gpui::App) -> Option<VaultState> {
+        let super::Content::Workbench(bench) = &self.content else {
+            return None;
+        };
+        let ws = bench.ws.read(cx);
+        let info = ws.vault.info.as_ref()?;
+        Some(VaultState {
+            unlocked: ws.vault.lock.is_unlocked(),
+            recovery: info.recovery_made_at.is_some(),
+            windows: vault_dialog::windows(),
+        })
+    }
+
+    /// Opens the vault's dialog at `step`.
+    pub(super) fn open_vault_dialog(
+        &mut self,
+        step: Step,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<VaultDialog>> {
+        let return_focus = window.focused(cx);
+        let ws = self.bench()?.ws.clone();
+        let dialog = cx.new(|cx| VaultDialog::new(ws, step, window, cx));
+        let sub = cx.subscribe_in(
+            &dialog,
+            window,
+            |shell, _, event: &VaultDialogEvent, window, cx| match event {
+                VaultDialogEvent::Done => shell.close_overlay(window, cx),
+                VaultDialogEvent::Snapshots => {
+                    shell.close_overlay(window, cx);
+                    shell.open_snapshots(window, cx);
+                }
+            },
+        );
+        let bench = self.bench()?;
+        // A dialog that replaces another keeps the first focus to return to.
+        if !matches!(bench.overlay, Some(Overlay::Vault(_))) {
+            bench.return_focus = return_focus;
+        }
+        bench._subs.push(sub);
+        bench.overlay = Some(Overlay::Vault(dialog.clone()));
+        cx.notify();
+        Some(dialog)
+    }
+
+    /// "Create the vault...": (W) asks Windows whether Windows Hello is
+    /// set up, then opens the dialog on the answer.
+    pub(super) fn vault_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vault_state(cx).is_some() {
+            return;
+        }
+        let step = vault_dialog::create_step(cx);
+        cx.spawn_in(window, async move |shell, cx| {
+            let step = step.await;
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                shell.open_vault_dialog(step, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// "Unlock vault" (Unlocking): (W) Windows Hello's prompt with no
+    /// dialog of Acta's; the dialog only when it fails or cannot open the
+    /// vault, and for the master password.
+    pub(super) fn vault_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        let Some(info) = ws.read(cx).vault.info.clone() else {
+            return;
+        };
+        if ws.read(cx).vault.lock.is_unlocked() {
+            return;
+        }
+        if let Some(step) = vault_dialog::unlock_step(&info) {
+            self.open_vault_dialog(step, window, cx);
+            return;
+        }
+        let task = vault_dialog::hello_unlock(&ws, cx);
+        cx.spawn_in(window, async move |shell, cx| {
+            let done = task.await;
+            let _ = shell.update_in(cx, |shell, window, cx| match done {
+                HelloUnlock::Unlocked(vault) => {
+                    ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+                }
+                // The person said no: nothing.
+                HelloUnlock::Cancelled => {}
+                HelloUnlock::Ask(step) => {
+                    shell.open_vault_dialog(step, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn vault_lock(&mut self, cx: &mut Context<Self>) {
+        if let Some(bench) = self.bench() {
+            let ws = bench.ws.clone();
+            ws.update(cx, |ws, cx| ws.lock_vault(cx));
+        }
+    }
+
+    /// (W) "Unlock with recovery key...", "Replace recovery key...",
+    /// "Make a recovery key...": the last two unlock first.
+    pub(super) fn vault_recovery(
+        &mut self,
+        command: crate::commands::Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::commands::Command as C;
+        let Some(state) = self.vault_state(cx) else {
+            return;
+        };
+        match command {
+            C::VaultUnlockRecovery if !state.unlocked => {
+                self.open_vault_dialog(
+                    Step::RecoveryUnlock(vault_dialog::RecoveryWhy::Plain),
+                    window,
+                    cx,
+                );
+            }
+            C::VaultReplaceRecovery | C::VaultMakeRecovery if !state.unlocked => {
+                self.vault_unlock(window, cx)
+            }
+            C::VaultReplaceRecovery => {
+                self.open_vault_dialog(Step::ReplaceIntro, window, cx);
+            }
+            C::VaultMakeRecovery => {
+                if let Some(d) = self.open_vault_dialog(Step::ReplaceIntro, window, cx) {
+                    d.update(cx, |d, cx| d.show_words(Words::Make, window, cx));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The status item (Status item): present once the vault exists.
+    pub(super) fn vault_status_item(
+        &mut self,
+        t: &Tokens,
+        locale: Locale,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let bench = self.bench()?;
+        let ws = bench.ws.read(cx);
+        ws.vault.info.as_ref()?;
+        let lock = &ws.vault.lock;
+        if !lock.is_unlocked() {
+            return Some(
+                ui::bar_item("status-vault", t)
+                    .child(icon(Icon::Lock, 14., t.text_tertiary))
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .child(text(locale, Key::VaultStatusLocked)),
+                    )
+                    .on_click(cx.listener(|shell, _, window, cx| shell.vault_unlock(window, cx)))
+                    .into_any_element(),
+            );
+        }
+        let tip = match lock.locks_at() {
+            Some(at) => {
+                let ms = at
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                let time = crate::i18n::time::clock(crate::when::local(ms));
+                tr(
+                    locale,
+                    Key::VaultStatusLocksAt,
+                    &[("time", Arg::Text(&time))],
+                )
+            }
+            None => text(locale, Key::VaultStatusLocksQuit),
+        };
+        Some(
+            ui::bar_item("status-vault", t)
+                .child(icon(Icon::LockOpen, 14., t.text_secondary))
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_secondary)
+                        .child(text(locale, Key::VaultStatusUnlocked)),
+                )
+                .tooltip(ui::tip(tip))
+                .on_click(cx.listener(|shell, event: &gpui::ClickEvent, window, cx| {
+                    let at = gpui::point(
+                        event.position().x,
+                        window.viewport_size().height - px(super::STATUS_BAR_HEIGHT),
+                    );
+                    shell.open_vault_menu(at, window, cx);
+                }))
+                .into_any_element(),
+        )
+    }
+
+    fn open_vault_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let return_focus = window.focused(cx);
+        let menu = cx.new(|cx| VaultMenu::new(at, window, cx));
+        let sub = cx.subscribe_in(
+            &menu,
+            window,
+            |shell, _, event: &VaultMenuEvent, window, cx| {
+                shell.close_overlay(window, cx);
+                match event {
+                    VaultMenuEvent::Close => {}
+                    VaultMenuEvent::Lock => shell.vault_lock(cx),
+                    VaultMenuEvent::Go => {
+                        shell.run_command(crate::commands::Command::VaultGo, window, cx)
+                    }
+                }
+            },
+        );
+        let Some(bench) = self.bench() else { return };
+        bench.return_focus = return_focus;
+        bench._subs.push(sub);
+        bench.overlay = Some(Overlay::VaultMenu(menu));
+        cx.notify();
+    }
+
+    /// Debug builds, `ACTA_DEV_OVERLAY=vault-*`: a step of the dialog, for
+    /// captures (`vault-create`, `vault-pin`, `vault-words`, `vault-master`,
+    /// `vault-write`, `vault-unlock`, `vault-recovery`, `vault-hello-failed`,
+    /// `vault-hello-setup`, `vault-damaged`, `vault-menu`), and
+    /// `vault-unlocked`, the vault unlocked with the dev Windows Hello.
+    #[cfg(debug_assertions)]
+    pub(super) fn dev_vault(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use vault_dialog::RecoveryWhy;
+        let step = match which {
+            "vault-create" => Step::CreateIntro,
+            "vault-pin" => Step::PinFirst,
+            "vault-master" => Step::MasterCreate,
+            "vault-unlock" => Step::MasterUnlock,
+            "vault-recovery" => Step::RecoveryUnlock(RecoveryWhy::Reset),
+            "vault-hello-failed" => Step::HelloFailed,
+            "vault-hello-setup" => Step::HelloSetup { new: false },
+            "vault-damaged" => Step::Damaged,
+            "vault-words" => {
+                if let Some(d) = self.open_vault_dialog(Step::CreateIntro, window, cx) {
+                    d.update(cx, |d, cx| d.show_words(Words::Create, window, cx));
+                }
+                return;
+            }
+            "vault-write" => {
+                if let Some(d) = self.open_vault_dialog(Step::MasterCreate, window, cx) {
+                    d.update(cx, |d, cx| d.dev_write(window, cx));
+                }
+                return;
+            }
+            "vault-unlocked" | "vault-menu" => {
+                self.vault_unlock(window, cx);
+                if which == "vault-menu" {
+                    cx.spawn_in(window, async move |shell, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(1500))
+                            .await;
+                        let _ = shell.update_in(cx, |shell, window, cx| {
+                            let at = gpui::point(
+                                px(420.),
+                                window.viewport_size().height - px(super::STATUS_BAR_HEIGHT),
+                            );
+                            shell.open_vault_menu(at, window, cx);
+                        });
+                    })
+                    .detach();
+                }
+                return;
+            }
+            // The vault unlocked, then GitHub's password revealed (the
+            // `vault` seed's V-1) or the Kind menu of New entry open.
+            "vault-reveal" | "vault-kind" => {
+                self.vault_unlock(window, cx);
+                let reveal = which == "vault-reveal";
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(2500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        if reveal {
+                            if let Some(bench) = shell.bench()
+                                && let super::PageView::Vault(page) = &bench.page
+                            {
+                                page.clone().update(cx, |page, cx| {
+                                    page.reveal(
+                                        acta_core::model::VaultEntryId(1),
+                                        acta_core::vault::SecretField::Password,
+                                        cx,
+                                    )
+                                });
+                            }
+                        } else {
+                            shell.run_command(crate::commands::Command::VaultNew, window, cx);
+                        }
+                    });
+                })
+                .detach();
+                return;
+            }
+            _ => return,
+        };
+        self.open_vault_dialog(step, window, cx);
+    }
+}
+
+/// Whether `which` names a vault capture of [`Shell::dev_vault`].
+#[cfg(debug_assertions)]
+pub(super) fn is_dev_vault(which: &str) -> bool {
+    which.starts_with("vault-")
+}

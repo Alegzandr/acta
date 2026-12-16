@@ -348,6 +348,42 @@ pub fn button(
     disabled: bool,
     tokens: &Tokens,
 ) -> Stateful<Div> {
+    button_inner(id.into(), None, label.into(), variant, disabled, tokens)
+}
+
+/// A [`button`] with a leading glyph of 14, in the label's colour role
+/// (`text.secondary` on a secondary or ghost button).
+pub fn button_icon(
+    id: impl Into<ElementId>,
+    glyph: Icon,
+    label: impl Into<SharedString>,
+    variant: Variant,
+    disabled: bool,
+    tokens: &Tokens,
+) -> Stateful<Div> {
+    let color = match (variant, disabled) {
+        (_, true) => tokens.text_disabled,
+        (Variant::Primary, false) => tokens.text_on_accent,
+        _ => tokens.text_secondary,
+    };
+    button_inner(
+        id.into(),
+        Some(icon(glyph, 14., color)),
+        label.into(),
+        variant,
+        disabled,
+        tokens,
+    )
+}
+
+fn button_inner(
+    id: ElementId,
+    lead: Option<Svg>,
+    label: SharedString,
+    variant: Variant,
+    disabled: bool,
+    tokens: &Tokens,
+) -> Stateful<Div> {
     let role = if variant == Variant::Primary {
         type_scale::UI_STRONG
     } else {
@@ -356,7 +392,7 @@ pub fn button(
     let t = tokens;
     let base = role
         .el()
-        .id(id.into())
+        .id(id)
         .flex()
         .flex_row()
         .flex_shrink_0()
@@ -365,7 +401,8 @@ pub fn button(
         .h(px(28.))
         .px(px(12.))
         .rounded(px(RADIUS_SM))
-        .child(label.into());
+        .children(lead)
+        .child(label);
     let base = if disabled {
         base
     } else {

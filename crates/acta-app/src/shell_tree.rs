@@ -127,7 +127,11 @@ impl Shell {
         {
             return (cache.rows.clone(), cache.layout.clone());
         }
-        let rows = Rc::new(tree::rows(&ws.projects, &bench.folds));
+        let rows = Rc::new(tree::rows_with_vault(
+            &ws.projects,
+            &bench.folds,
+            &ws.vault.projects,
+        ));
         let layout = Rc::new(Layout::of(&rows));
         // interaction.md 6.5, rule 2: rows that come and go above the
         // first row in view do not move the rows on screen.
@@ -514,6 +518,7 @@ impl Shell {
         let renaming = bench.rename.as_ref().map(|r| (r.key, r.state.clone()));
         let active_project = bench.active_project;
         let has_contacts = bench.ws.read(cx).contacts > 0;
+        let has_vault = bench.ws.read(cx).vault.info.is_some();
         let menu_items = self.menu_items(&rows, cx);
         let Some(bench) = self.bench() else {
             return div().into_any_element();
@@ -689,6 +694,8 @@ impl Shell {
         let on_trash = current == Some(Route::Trash);
         let on_settings = current == Some(Route::Settings);
         let on_contacts = matches!(current, Some(Route::Contacts) | Some(Route::Contact(_)));
+        let on_vault = matches!(current, Some(Route::Vault(None)));
+
         // The Contacts row exists only once a contact does
         // (components-contacts.md 5).
         let pinned = div()
@@ -698,6 +705,22 @@ impl Shell {
             .p(px(8.))
             .border_t(px(1.))
             .border_color(t.border_subtle)
+            // The Vault row, above Contacts, once the vault exists
+            // (components-vault.md 5).
+            .when(has_vault, |this| {
+                this.child(
+                    sidebar_row(
+                        "sidebar-vault",
+                        Icon::KeyRound,
+                        text(locale, Key::VaultTitle),
+                        on_vault,
+                        t,
+                    )
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.navigate(Route::Vault(None), true, window, cx)
+                    })),
+                )
+            })
             .when(has_contacts, |this| {
                 this.child(
                     sidebar_row(
@@ -1172,6 +1195,13 @@ fn tree_row(
                     )
                 })
         }
+        Row::Vault { .. } => el.child(lead(Icon::KeyRound, 16., icon_rest)).child(title(
+            type_scale::UI,
+            text(locale, Key::VaultTitle),
+            rest,
+            0.,
+            cx,
+        )),
         Row::Knowledge { .. } => el
             .child(lead(Icon::Library, 16., icon_rest))
             .child(title(

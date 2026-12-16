@@ -1405,6 +1405,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let Some(bench) = self.bench() else { return };
+        // Another tab comes forward: a revealed value masks
+        // (components-vault.md 5, Reveal).
+        bench.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         let Some(tab) = bench
             .layout
             .area(place)
@@ -3728,6 +3731,7 @@ impl Shell {
         use crate::record_page::PageEvent;
         match event {
             PageEvent::Open(route) => self.navigate(*route, true, window, cx),
+            PageEvent::Run(command) => self.run_command(*command, window, cx),
             PageEvent::Answered(q, p) => self.capture_answer((*q, *p), window, cx),
             PageEvent::ShowTerminal(owner) => self.show_page_sessions(*owner, window, cx),
             PageEvent::Pick(picker, on_pick) => {
