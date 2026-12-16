@@ -2280,3 +2280,50 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 ### 10.4.26 Keys of handing topics over
 
 From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. After the review of 2026-12-16: `handover.count.epics` (only empty epics ticked), `handover.whole.one` and `handover.whole.many` (the count line when an epic goes whole; `{count}` is `handover.count`, `{epic}` the epic's title as written) after `handover.count`; `handover.done.epics` and `handover.too_large` (in place of `export.too_large`, which says to back up without files) after `handover.done`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ». Reviewed by the product designer on 2026-12-16: the body says the file is a copy and that nothing changes on the sender's side ("takes over" alone read as a move); "apart from the file" read as "except the file" and became "separately"; the toast says the handover was saved, not "handed over", which happens only when the colleague receives it; the French avoids « il » for the colleague.
+
+### 10.4.27 Keys of the menu bar and the command registry
+
+Proposed on 2026-12-16 with menus.md 4.10, waiting for the user's approval. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`.
+
+| Key | English | French |
+|---|---|---|
+| `menu.file` | File | Fichier |
+| `menu.edit` | Edit | Édition |
+| `menu.view` | View | Affichage |
+| `menu.view.m` | View (M) | Présentation |
+| `menu.go` | Go | Aller |
+| `menu.page` | Page | Page |
+| `menu.tools` | Tools | Outils |
+| `menu.window` | Window (M) | Fenêtre |
+| `menu.help` | Help | Aide |
+| `menu.button` | Menu | Menu |
+| `menu.theme` | Theme | Thème |
+| `menu.zoom` | Zoom | Zoom |
+| `menu.set_status` | Set status | Définir le statut |
+| `cmd.search` | Search... | Rechercher... |
+| `cmd.quit` | Quit Acta | Quitter Acta |
+| `cmd.about` | About Acta | À propos d'Acta |
+| `cmd.release_notes` | Release notes | Notes de version |
+| `cmd.select_all` | Select all | Tout sélectionner |
+| `cmd.rename` | Rename | Renommer |
+| `cmd.move_to` | Move to... | Déplacer vers... |
+| `cmd.copy_id` | Copy id | Copier l'identifiant |
+| `cmd.go_trash` | Go to trash | Aller à la corbeille |
+| `cmd.next_tab` | Next tab | Onglet suivant |
+| `cmd.prev_tab` | Previous tab | Onglet précédent |
+| `cmd.focus_projects` | Focus Projects | Aller à la vue Projets |
+| `cmd.focus_page` | Focus page | Aller à la page |
+| `cmd.focus_terminal` | Focus terminal | Aller au terminal |
+| `cmd.focus_chat` | Focus chat | Aller au chat |
+| `cmd.inbox_open` | Show open notes | Afficher les notes à traiter |
+| `cmd.inbox_filed` | Show filed notes | Afficher les notes classées |
+| `cmd.unfile` | Unfile | Remettre à traiter |
+| `cmd.new_branch` | New branch... | Nouvelle branche... |
+| `cmd.clear_browser` | Clear browser data... | Effacer les données du navigateur... |
+| `common.more` | More | Plus |
+
+**Reused**, not duplicated: the menu items use the existing `cmd.*` labels of 10.4 (and the pending ones of 10.4.7 to 10.4.25: "New chat here", "New browser here", "Set up Claude Code", "Open document or memory...", "Show history" and the rest of interaction.md 6.1), `tab.close`, `tab.close_others`, `tab.reopen`, `tab.open_new`, `md.cut`, `md.copy`, `md.paste`, `cmd.md_paste_plain`, `entry.copy_markdown`, `entry.change_type`, `inbox.make_topic`, `inbox.file_to`, `layout.menu` (the Layout submenu), `folders.title` (the Working folders submenu), the Overview section's header key (the Overview submenu), `common.delete`, `common.edit`.
+
+**Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
+
+**Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
