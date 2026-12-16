@@ -59,8 +59,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page; `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
-- [ ] Renderer follow-ups: attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
-- [ ] Editor follow-ups: the slash menu; long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
+- [ ] Renderer follow-ups (all in components-editor.md 5; code block focus written 2026-12-16): attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
+- [ ] Editor follow-ups: the slash menu (components.md 5 and components-editor.md 5, Slash menu, what each item writes); long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
 
 ## Meeting transcripts (ADR 0016)

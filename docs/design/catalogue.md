@@ -2419,3 +2419,11 @@ Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.f
 | `group.unfold` | Expand group {name} | Déplier le groupe {name} |
 
 `{name}` is the group's header as shown ("Epic Terminal", "No epic", "All projects"); French needs no article since « groupe » carries the gender. Placement in 10.4: after `section.unfold`.
+
+#### Slash menu (components-editor.md 5, Slash menu, what each item writes)
+
+| Key | English | French |
+|---|---|---|
+| `slash.table_header` | Column | Colonne |
+
+The header text of the Table skeleton's cells, written into the user's text in the interface language. Placement in 10.4: after `slash.divider`.
