@@ -74,6 +74,9 @@ pub struct FilesView {
     filter_open: bool,
     search: Option<Arc<Search>>,
     searching: bool,
+    /// When the walk for search started: its loading line shows after
+    /// 400 ms.
+    search_since: Instant,
     results: Vec<Ranked>,
     matches: usize,
     scroll: UniformListScrollHandle,
@@ -138,6 +141,7 @@ impl FilesView {
             filter_open: false,
             search: None,
             searching: false,
+            search_since: Instant::now(),
             results: Vec::new(),
             matches: 0,
             scroll: UniformListScrollHandle::new(),
@@ -300,6 +304,40 @@ impl FilesView {
             });
         })
         .detach();
+    }
+
+    /// Try again on a folder that could not be read (components.md 5, Page
+    /// states).
+    fn retry_dir(&mut self, rel: String, cx: &mut Context<Self>) {
+        self.dirs.insert(rel.clone(), Dir::Loading);
+        self.load(rel, cx);
+        cx.notify();
+    }
+
+    /// The ghost "Try again" after a folder's failure line.
+    fn try_again(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        rel: String,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let locale = settings::locale(cx);
+        div()
+            .ml(px(8.))
+            .child(
+                ui::button(
+                    id,
+                    text(locale, Key::CommonTryAgain),
+                    ui::Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.retry_dir(rel.clone(), cx);
+                })),
+            )
+            .into_any_element()
     }
 
     /// Reads every folder on screen again; a change appears in place.
@@ -494,6 +532,13 @@ impl FilesView {
             return;
         };
         self.searching = true;
+        self.search_since = Instant::now();
+        // A redraw when a slow search's "Loading..." is due.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOADING_SHOWN).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
         let show_ignored = self.show_ignored;
         let task = cx.background_executor().spawn(async move {
             acta_core::repo::fs::search_files(
@@ -712,6 +757,7 @@ impl FilesView {
                     .into_any_element();
             }
             RowKind::Failed => {
+                let dir = row.rel.trim_end_matches('/').to_owned();
                 return base
                     .child(icon(Icon::TriangleAlert, 14., t.danger))
                     .child(
@@ -719,6 +765,7 @@ impl FilesView {
                             .ml(px(4.))
                             .child(note(Key::FilesReadFailed, t.text_tertiary)),
                     )
+                    .child(self.try_again(("files-retry", i), dir, t, cx))
                     .into_any_element();
             }
         };
@@ -1265,7 +1312,10 @@ impl Render for FilesView {
         let body: AnyElement = if self.filter_open && !query.is_empty() {
             let mut lines: Vec<AnyElement> = Vec::new();
             if self.search.is_none() {
-                lines.push(empty_line(text(locale, Key::FilesLoading), &t).into_any_element());
+                // "Loading..." only past 400 ms (interaction.md 6.3).
+                if self.search_since.elapsed() >= LOADING_SHOWN {
+                    lines.push(empty_line(text(locale, Key::FilesLoading), &t).into_any_element());
+                }
             } else if self.results.is_empty() {
                 lines.push(
                     empty_line(
@@ -1309,6 +1359,28 @@ impl Render for FilesView {
                 .px(px(8.))
                 .children(lines)
                 .into_any_element()
+        } else if matches!(self.dirs.get(""), Some(Dir::Failed)) {
+            // The folder itself could not be read: its line and Try again.
+            div()
+                .p(px(12.))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.))
+                .child(icon(Icon::TriangleAlert, 14., t.danger))
+                .child(base_note(
+                    text(locale, Key::FilesReadFailed),
+                    t.text_tertiary,
+                ))
+                .child(self.try_again("files-retry-root", String::new(), &t, cx))
+                .into_any_element()
+        } else if matches!(self.dirs.get(""), Some(Dir::Loading))
+            && self
+                .loading_since
+                .get("")
+                .is_some_and(|at| at.elapsed() >= LOADING_SHOWN)
+        {
+            empty_line(text(locale, Key::FilesLoading), &t).into_any_element()
         } else {
             let count = self.rows.len();
             uniform_list(
@@ -1333,5 +1405,26 @@ impl Render for FilesView {
             .children(self.menu_element(&t, cx))
             .children(self.chooser_element(&t, cx))
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder that cannot be read is a failure row, which offers Try
+    /// again, and never an empty folder (components.md 5, Page states).
+    #[test]
+    fn a_folder_that_cannot_be_read_fails_and_is_not_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        assert!(matches!(read_dir(dir.path(), "gone", false), Dir::Failed));
+        let mut dirs = HashMap::new();
+        dirs.insert(String::new(), read_dir(dir.path(), "", false));
+        dirs.insert("src".to_string(), Dir::Failed);
+        let expanded = std::collections::BTreeSet::from(["src".to_string()]);
+        let rows = repo_ui::visible_rows(&dirs, &expanded);
+        assert_eq!(rows.last().map(|r| &r.kind), Some(&RowKind::Failed));
+        assert_eq!(rows.last().map(|r| r.rel.as_str()), Some("src/"));
     }
 }

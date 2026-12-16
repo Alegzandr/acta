@@ -82,6 +82,11 @@ pub struct CommitsView {
     more: bool,
     capped: bool,
     loading: bool,
+    /// When the list started loading from the top: its loading line shows
+    /// after 400 ms (interaction.md 6.3).
+    loading_since: Instant,
+    /// The last "load more" failed: its line and Try again end the list.
+    more_failed: bool,
     state: ListState,
     refs: Option<RefsSnapshot>,
     uncommitted: usize,
@@ -152,6 +157,8 @@ impl CommitsView {
             more: false,
             capped: false,
             loading: false,
+            loading_since: Instant::now(),
+            more_failed: false,
             state: ListState::Idle,
             refs: None,
             uncommitted: 0,
@@ -285,7 +292,17 @@ impl CommitsView {
         self.generation += 1;
         let generation = self.generation;
         self.loading = true;
+        self.loading_since = Instant::now();
+        self.more_failed = false;
         self.state = ListState::Idle;
+        // A redraw when a slow list's loading line is due.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(crate::page_state::OPENING_DELAY)
+                .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
         let query = self.query.clone();
         let task = cx.background_executor().spawn(async move {
             let refs = repo.refs().ok();
@@ -365,7 +382,12 @@ impl CommitsView {
                         view.capped = page.capped;
                         view.append(page.commits);
                     }
-                    Err(_) => view.more = false,
+                    // Said at the end of the list, with Try again
+                    // (components.md 5, Page states).
+                    Err(_) => {
+                        view.more = false;
+                        view.more_failed = true;
+                    }
                 }
                 cx.notify();
             });
@@ -464,7 +486,15 @@ impl CommitsView {
     }
 
     fn count(&self) -> usize {
-        self.offset() + self.commits.len() + usize::from(self.capped)
+        self.offset() + self.commits.len() + usize::from(self.capped || self.more_failed)
+    }
+
+    /// Try again after "load more" failed.
+    fn retry_more(&mut self, cx: &mut Context<Self>) {
+        self.more_failed = false;
+        self.more = true;
+        self.load_more(cx);
+        cx.notify();
     }
 
     fn pick_at(&self, i: usize) -> Option<Pick> {
@@ -857,6 +887,24 @@ impl CommitsView {
                 .into_any_element();
         }
         let Some(commit) = self.commits.get(i - offset) else {
+            if self.more_failed {
+                return div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .child(empty_line(text(locale, Key::CommitsMoreFailed), t))
+                    .child(
+                        ui::button(
+                            "commits-more-retry",
+                            text(locale, Key::CommonTryAgain),
+                            ui::Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| view.retry_more(cx))),
+                    )
+                    .into_any_element();
+            }
             // The capped row (5.R.5, Loading and paging).
             return empty_line(text(locale, Key::CommitsCapped), t).into_any_element();
         };
@@ -1434,6 +1482,25 @@ impl CommitsView {
             _ => String::new(),
         };
         let line = |s: String| empty_line(s, t).into_any_element();
+        // A failure that can pass: its line, then Try again.
+        let retry = |s: String, cx: &mut Context<Self>| {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .child(empty_line(s, t))
+                .child(
+                    ui::button(
+                        "commits-retry",
+                        text(locale, Key::CommonTryAgain),
+                        ui::Variant::Ghost,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| view.reload(cx))),
+                )
+                .into_any_element()
+        };
         match &self.state {
             ListState::NotRepo => Some(line(tr(
                 locale,
@@ -1441,18 +1508,26 @@ impl CommitsView {
                 &[("folder", Arg::Text(&folder))],
             ))),
             ListState::Failed(GitError::NoGit) => Some(line(text(locale, Key::FoldersGitErrNoGit))),
-            ListState::Failed(GitError::TimedOut) => Some(line(tr(
-                locale,
-                Key::CommitsTimedOut,
-                &[("seconds", Arg::Count(acta_core::repo::PAGE_LIMIT.as_secs()))],
-            ))),
-            ListState::Failed(e) => Some(line(tr(
-                locale,
-                Key::CommitsFailed,
-                &[("message", Arg::Text(&e.to_string()))],
-            ))),
+            ListState::Failed(GitError::TimedOut) => Some(retry(
+                tr(
+                    locale,
+                    Key::CommitsTimedOut,
+                    &[("seconds", Arg::Count(acta_core::repo::PAGE_LIMIT.as_secs()))],
+                ),
+                cx,
+            )),
+            ListState::Failed(e) => Some(retry(
+                tr(
+                    locale,
+                    Key::CommitsFailed,
+                    &[("message", Arg::Text(&e.to_string()))],
+                ),
+                cx,
+            )),
+            // "Loading..." only past 400 ms (interaction.md 6.3).
             ListState::Idle if self.loading && self.commits.is_empty() => {
-                Some(line(text(locale, Key::CommitsLoading)))
+                (self.loading_since.elapsed() >= crate::page_state::OPENING_DELAY)
+                    .then(|| line(text(locale, Key::CommitsLoading)))
             }
             ListState::Idle
                 if !self.loading && self.commits.is_empty() && !self.show_uncommitted() =>
