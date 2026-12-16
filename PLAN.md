@@ -68,6 +68,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Fitted page layout
 - [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
+- [ ] Lazy region bodies: the 24 bottom padding sits outside the list's scroll (`ui/fitted.rs` `Body::Lazy`), against layout.md 4.2.2; move it inside before the vault list uses `Shape::lazy`; test the timeline empty predicate itself (`record_page.rs`)
+- [ ] Reading pass (review 2026-12-16-reading.md on `product-designer/reading`): measure 34 em (~75 characters, user 2026-12-16), quote rule, inline code chips, rhythm; build after 0.7.0
 - [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 
 ## Vault (ADR 0018)
