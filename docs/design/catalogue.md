@@ -2492,3 +2492,17 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
 
 `{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6). Placement in 10.4: `settings.network*` and `settings.proxy*` after the Chat settings' keys, the `net.*` family after them, `cmd.network_test` and `cmd.proxy` with the other settings commands.
+
+#### Onboarding and the Guide (components-app.md 5, Onboarding, Guide)
+
+| Key | English | French |
+|---|---|---|
+| `firstrun.step1` | Set up Claude Code | Configurer Claude Code |
+| `firstrun.step3` | Start Claude Code | Démarrer Claude Code |
+| `onboarding.title` | Getting started | Pour commencer |
+| `onboarding.capture` | Capture a note | Saisir une note |
+| `onboarding.triage` | Claude Code turns your notes into topics: use File with Claude Code in the inbox. | Claude Code transforme vos notes en sujets : utilisez Classer avec Claude Code dans la boîte de réception. |
+| `cmd.guide` | Documentation | Documentation |
+| `guide.untranslated` | This chapter is not translated yet. | Ce chapitre n'est pas encore traduit. |
+
+**Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.untranslated` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.

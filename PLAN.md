@@ -35,9 +35,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
 
 ## M7 - Polish
-- [ ] Performance pass, empty and error states, onboarding
-- [ ] Documentation
-- [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane; folder drag to reorder; the neighbouring rows' 100 ms shift during drags
+- [ ] Performance pass (budgets of interaction.md 6.3), empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
+- [ ] Documentation: the Guide, written in `docs/guide/` (product-designer) and shown in the app with Help › Documentation (gpui-engineer) (components-app.md 5, Guide)
+- [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
 
 ## Attachments: Open with (ADR 0012)
 - [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta

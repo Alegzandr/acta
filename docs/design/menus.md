@@ -325,7 +325,7 @@ Rename, Move to… and Delete are not repeated here: their home is Edit, where t
 | — | | | |
 | About Acta | | Windows and Linux (macOS: app menu) | **New**: Settings at About |
 
-A Help › Documentation item comes when there is user documentation to open (PLAN.md M7), not before.
+Help › Documentation (`cmd.guide`, `F1` on Windows and Linux) opens the Guide (components-app.md 5, Guide), first in the Help menu, above Keyboard shortcuts; it is added with the Guide's build, not before (2026-12-16, backlog specs).
 
 **macOS** uses the system menu bar, built with GPUI 0.3.0's `cx.set_menus` from the same registry; Acta draws no menu titles in its titlebar. It adds the platform's own menus and moves three items:
 - **Acta** (the app menu): About Acta; — ; Settings… `Cmd+,`; — ; Services (`MenuItem::os_submenu`); — ; Hide Acta `Cmd+H`, Hide others `Cmd+Option+H`, Show all; — ; Quit Acta `Cmd+Q`. File loses Open settings and Quit, Help loses About.
