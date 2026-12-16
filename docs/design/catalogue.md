@@ -1476,7 +1476,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `viewer.indexing` | Indexing… {n} line so far · Indexing… {n} lines so far | Indexation… {n} ligne pour l'instant · Indexation… {n} lignes pour l'instant |
 | `viewer.line_cut` | Line cut | Ligne coupée |
 | `viewer.go_to_line` | Go to line | Aller à la ligne |
-| `viewer.selection_too_large` | This file is too large to copy ({size}). | Ce fichier est trop volumineux pour être copié ({size}). |
+| `viewer.copy_too_large` | This file is too large to copy ({size}). | Ce fichier est trop volumineux pour être copié ({size}). |
 | `viewer.large_markdown` | A large Markdown file: shown as source. | Un gros fichier Markdown : affiché en source. |
 | `viewer.show_rendered` | Show rendered (may be slow) | Afficher le rendu (peut être lent) |
 | `viewer.image_failed` | This image could not be decoded. | Cette image n'a pas pu être décodée. |
@@ -2513,6 +2513,6 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 
 | Key | English | French |
 |---|---|---|
-| `viewer.copy_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
+| `viewer.selection_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
 
 Placement in 10.4: after `viewer.find_none`.
