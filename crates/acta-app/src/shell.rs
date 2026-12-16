@@ -1525,7 +1525,8 @@ impl Shell {
                 }
             }
             // The drawn menu bar (menus.md 4.10.4), once the page has
-            // loaded: `menu-bar-2` opens View, `menu-bar-mode` enters menu
+            // loaded: `menu-bar-2` opens View as a click would,
+            // `menu-bar-key-2` as `Alt+V` would, `menu-bar-mode` enters menu
             // bar mode, `menu-bar-button` opens the folded menu.
             #[cfg(debug_assertions)]
             Ok(which) if which.starts_with("menu-bar") => {
