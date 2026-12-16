@@ -77,6 +77,11 @@ pub fn groups(locale: Locale, macos: bool, bindings: &[KeyBinding]) -> Vec<(Stri
                 rows.push(row);
             }
         }
+        // components-app.md 5: the menu bar's own keys end Help (Windows
+        // and Linux; macOS has the system's).
+        if menu == MenuId::Help && !macos {
+            rows.push(r(Key::ShortcutsMenuBar, vec![vec![alt], vec!["F10"]]));
+        }
         if !rows.is_empty() {
             out.push((text(locale, menu.title_key(macos)), rows));
         }
@@ -121,18 +126,29 @@ pub fn groups(locale: Locale, macos: bool, bindings: &[KeyBinding]) -> Vec<(Stri
             .filter_map(|c| command_row(*c)),
     );
 
-    let mut terminal: Vec<Row> = [Command::TerminalLarger, Command::TerminalSmaller]
-        .into_iter()
-        .filter_map(command_row)
-        .collect();
-    #[cfg(windows)]
-    terminal.extend(command_row(Command::ToggleChat));
-    #[cfg(not(windows))]
-    terminal.extend(command_row(Command::ChatBrowser));
+    // The terminal's own keys: what no menu group above lists already.
+    let listed = |label: &str| {
+        out.iter()
+            .any(|(_, rows)| rows.iter().any(|r| r.label == label))
+    };
+    let mut terminal: Vec<Row> = Vec::new();
+    for c in [
+        Command::TerminalLarger,
+        Command::TerminalSmaller,
+        Command::ChatBrowser,
+    ] {
+        if let Some(row) = command_row(c)
+            && !listed(&row.label)
+        {
+            terminal.push(row);
+        }
+    }
 
     out.push((text(locale, Key::ShortcutsGroupLists), lists));
     out.push((text(locale, Key::ShortcutsGroupEditors), editors));
-    out.push((text(locale, Key::ShortcutsGroupTerminal), terminal));
+    if !terminal.is_empty() {
+        out.push((text(locale, Key::ShortcutsGroupTerminal), terminal));
+    }
     out
 }
 

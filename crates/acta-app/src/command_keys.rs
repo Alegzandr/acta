@@ -266,8 +266,9 @@ pub fn gpui_menus(menus: &[BarMenu], bindings: &[KeyBinding], locale: Locale) ->
     use gpui::{Menu, MenuItem, OsAction, SystemMenuType};
     let item = |command: Command, label: &str, enabled: bool, mark: Mark| -> MenuItem {
         let os = match command {
-            Command::Undo => Some(OsAction::Undo),
-            Command::Redo => Some(OsAction::Redo),
+            // Undo and Redo are not the system's: GPUI sends those to its
+            // own handler, never the first responder, so they would only
+            // turn a scoped `Cmd+Z` into a menu key. They run Acta's.
             Command::Cut => Some(OsAction::Cut),
             Command::Copy => Some(OsAction::Copy),
             Command::Paste => Some(OsAction::Paste),
@@ -436,6 +437,8 @@ pub fn every() -> Vec<Command> {
             delete: true,
             text: true,
             selection: true,
+            undo: true,
+            redo: true,
         },
         page: PageKind::Topic,
         ..Context::default()
@@ -537,6 +540,7 @@ mod tests {
         "acta::PreviousInstance",
         "acta_dialog::CancelDialog",
         "acta_menu_bar::MenuBarMode",
+        "acta_menu_bar::MenuBarF10",
         "input::Escape",
         // The macOS app and Window menus, outside the seven.
         "acta::HideActa",
@@ -544,11 +548,55 @@ mod tests {
         "acta::MinimizeWindow",
     ];
 
+    /// The editor's caret and editing keys: typing, not commands. Every
+    /// other editor key (formats, clipboard, source, save) must reach the
+    /// registry.
+    const CARET: &[&str] = &[
+        "MoveLeft",
+        "MoveRight",
+        "MoveUp",
+        "MoveDown",
+        "SelectLeft",
+        "SelectRight",
+        "SelectUp",
+        "SelectDown",
+        "WordLeft",
+        "WordRight",
+        "SelectWordLeft",
+        "SelectWordRight",
+        "LineStart",
+        "LineEnd",
+        "SelectLineStart",
+        "SelectLineEnd",
+        "TextStart",
+        "TextEnd",
+        "SelectTextStart",
+        "SelectTextEnd",
+        "PageUp",
+        "PageDown",
+        "SelectPageUp",
+        "SelectPageDown",
+        "Backspace",
+        "Delete",
+        "DeleteWordLeft",
+        "DeleteWordRight",
+        "NewParagraph",
+        "LineBreak",
+        "IndentItem",
+        "OutdentItem",
+        // The editor's own keys of 4.10.6 rule 3, listed under Editors
+        // on the shortcuts page: commit (`Mod+Enter`) and its menu.
+        "Save",
+        "ContextMenu",
+    ];
+
     fn reachable(binding: &KeyBinding, commands: &[Command]) -> bool {
         let action = binding.action();
         let name = action.name();
         name.starts_with("acta_due::")
-            || name.starts_with("md_editor::")
+            || name
+                .strip_prefix("md_editor::")
+                .is_some_and(|n| CARET.contains(&n))
             || NAVIGATION.contains(&name)
             || commands
                 .iter()
@@ -567,12 +615,14 @@ mod tests {
                 );
             }
         }
-        for binding in crate::md_editor::bindings(false) {
-            assert!(
-                reachable(&binding, &commands),
-                "{}",
-                binding.action().name()
-            );
+        for mac in [false, true] {
+            for binding in crate::md_editor::bindings(mac) {
+                assert!(
+                    reachable(&binding, &commands),
+                    "{} (mac: {mac}) has no registry entry",
+                    binding.action().name()
+                );
+            }
         }
     }
 
@@ -593,7 +643,18 @@ mod tests {
     /// would fire from anywhere a view does not take the key.
     #[test]
     fn no_macos_menu_item_dispatches_a_context_scoped_binding() {
-        let bindings = shell::key_bindings_for(true);
+        // Acta's whole macOS keymap, read on any machine (no `cfg!` of
+        // the host leaks into it). acta-ui's own field keys are bound by
+        // `cfg!` and scoped to their fields; no menu item dispatches them
+        // but the system's clipboard items.
+        let mut bindings = shell::key_bindings_for(true);
+        bindings.extend(crate::md_editor::bindings(true));
+        assert!(
+            !bindings
+                .iter()
+                .any(|b| b.action().name() == "acta::FocusChat"),
+            "no chat on macOS"
+        );
         let platform = Platform {
             macos: true,
             windows: false,
@@ -610,12 +671,7 @@ mod tests {
             // view, a field): their key is the point.
             if matches!(
                 command,
-                Command::Undo
-                    | Command::Redo
-                    | Command::Cut
-                    | Command::Copy
-                    | Command::Paste
-                    | Command::SelectAll
+                Command::Cut | Command::Copy | Command::Paste | Command::SelectAll
             ) {
                 continue;
             }
@@ -668,8 +724,10 @@ mod tests {
 
     #[test]
     fn the_macos_menu_bar_has_the_app_edit_and_window_menus() {
+        let mut ctx = Context::default();
+        ctx.edit.undo = true;
         let menus = menu_bar::build(
-            &Context::default(),
+            &ctx,
             None,
             Locale::En,
             Platform {
@@ -694,15 +752,27 @@ mod tests {
                 _ => None,
             })
             .collect();
-        for wanted in [
-            gpui::OsAction::Undo,
-            gpui::OsAction::Redo,
-            gpui::OsAction::Cut,
-            gpui::OsAction::Copy,
-            gpui::OsAction::Paste,
-            gpui::OsAction::SelectAll,
-        ] {
-            assert!(os.contains(&wanted));
-        }
+        assert!(
+            os == [
+                gpui::OsAction::Cut,
+                gpui::OsAction::Copy,
+                gpui::OsAction::Paste,
+                gpui::OsAction::SelectAll,
+            ]
+        );
+        let action_of = |name: &str| {
+            edit.items.iter().find_map(|i| match i {
+                gpui::MenuItem::Action {
+                    name: n, action, ..
+                } if n.as_ref() == name => Some(action.boxed_clone()),
+                _ => None,
+            })
+        };
+        // Undo runs Acta's (enabled here); Redo has nothing to redo: an
+        // action no view handles, so GPUI's validation disables it.
+        let undo = action_of("Undo").expect("Undo");
+        assert!(undo.as_any().downcast_ref::<RunCommand>() == Some(&RunCommand(Command::Undo)));
+        let redo = action_of("Redo").expect("Redo");
+        assert!(redo.as_any().downcast_ref::<MenuOff>() == Some(&MenuOff(Command::Redo)));
     }
 }

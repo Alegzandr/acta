@@ -20,9 +20,9 @@ use gpui::{
     Subscription, Window, anchored, deferred, div, point,
 };
 
-use super::Shell;
+use super::{Content, Shell};
 use crate::commands::{Command, MenuId};
-use crate::i18n::{Key, text};
+use crate::i18n::{Key, Locale, text};
 use crate::icons::{Icon, icon};
 use crate::menu;
 use crate::menu_bar::{BarMenu, Entry, Mark};
@@ -40,8 +40,10 @@ const BUTTON: usize = 7;
 gpui::actions!(
     acta_menu_bar,
     [
-        /// `Alt` pressed and released alone, or `F10`: menu bar mode.
+        /// `Alt` pressed and released alone: menu bar mode.
         MenuBarMode,
+        /// `F10`: menu bar mode.
+        MenuBarF10,
     ]
 );
 
@@ -52,7 +54,7 @@ gpui::actions!(
 pub fn bindings() -> Vec<gpui::KeyBinding> {
     vec![
         gpui::KeyBinding::new("alt", MenuBarMode, None),
-        gpui::KeyBinding::new("f10", MenuBarMode, Some("!Terminal")),
+        gpui::KeyBinding::new("f10", MenuBarF10, Some("!Terminal")),
     ]
 }
 
@@ -96,6 +98,14 @@ pub struct MenuBarState {
     pub items: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     pub panel: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub sub_panel: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// An `Alt` press nothing spoiled yet (a click, a wheel, activation).
+    pub tap_clean: bool,
+    /// The interceptor took the key: the first key listener (the root's
+    /// guard) stops it, so no other listener sees it (GPUI runs one).
+    pub swallowed: bool,
+    /// The Page menu has something to do on the open page (its closed
+    /// title, drawn from now rather than from the last snapshot).
+    pub page_on: bool,
 }
 
 impl MenuBarState {
@@ -184,37 +194,46 @@ pub fn type_ahead(items: &[Entry], from: Option<usize>, letter: &str) -> Option<
         .find(|i| items[*i].is_stop() && items[*i].label().to_lowercase().starts_with(&letter))
 }
 
-impl Shell {
-    /// Windows and Linux: the menu bar applies (a workbench window).
-    fn menu_bar_shown(&self) -> bool {
-        !cfg!(target_os = "macos") && self.is_workbench() && !self.bare_titlebar()
-    }
+/// What the window knows when a key reaches the menu bar.
+#[derive(Clone, Copy, Debug)]
+pub struct KeyEnv {
+    pub locale: Locale,
+    /// A terminal has focus: `Alt+letter` is the shell's (4.10.7).
+    pub terminal: bool,
+    /// A dialog, the palette or another menu is open (4.10.9).
+    pub blocked: bool,
+}
 
-    fn open_items(&self) -> Option<(Open, Vec<Entry>)> {
-        let open = self.menu_bar.open?;
-        Some((open, panel_items(&self.menu_bar, open.menu)))
-    }
+/// What the window does after the menu bar read a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Not the menu bar's: the key goes on as if it were not there.
+    Pass,
+    /// Taken; the state changed (or not) and nothing else runs.
+    Swallow,
+    /// Open this title's menu (or the button's), read the menus first.
+    Open { menu: usize, highlight: bool },
+    /// Open the menu this access key names.
+    Access(MenuId),
+    /// Close everything, then run the command where focus is.
+    Run(Command),
+    /// Close everything.
+    Close,
+}
 
-    /// Open `menu` (a title's index, or the button), its menus read now.
-    pub(super) fn menu_bar_open(
-        &mut self,
-        menu: usize,
-        highlight: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.menu_bar.open.is_none() {
-            self.menu_bar.menus = self.bar_menus(window, cx);
+impl MenuBarState {
+    /// Open `menu` from the menus already read; nothing if it is the Page
+    /// menu with nothing to do.
+    pub fn open_menu(&mut self, menu: usize, highlight: bool) {
+        if self.open.is_none_or(|o| o.menu != menu) {
+            self.panel.set(None);
+            self.sub_panel.set(None);
         }
-        if self.menu_bar.open.is_none_or(|o| o.menu != menu) {
-            self.menu_bar.panel.set(None);
-            self.menu_bar.sub_panel.set(None);
-        }
-        if menu != BUTTON && !self.menu_bar.menus.get(menu).is_some_and(|m| m.enabled) {
+        if menu != BUTTON && !self.menus.get(menu).is_some_and(|m| m.enabled) {
             return;
         }
-        let items = panel_items(&self.menu_bar, menu);
-        self.menu_bar.open = Some(Open {
+        let items = panel_items(self, menu);
+        self.open = Some(Open {
             menu,
             hl: if highlight {
                 step(&items, None, 1)
@@ -223,143 +242,135 @@ impl Shell {
             },
             sub: None,
         });
-        self.menu_bar.mode = None;
-        cx.notify();
+        self.mode = None;
     }
 
-    /// Close every menu and leave menu bar mode; focus never left.
-    pub(super) fn menu_bar_close(&mut self, cx: &mut Context<Self>) {
-        if self.menu_bar.active() {
-            self.menu_bar.open = None;
-            self.menu_bar.mode = None;
-            cx.notify();
+    /// `Alt+F` and the others: the menu, or in the folded menu its
+    /// submenu directly (4.10.4).
+    pub fn open_access(&mut self, id: MenuId) {
+        let at = MenuId::ALL.iter().position(|m| *m == id).unwrap_or(0);
+        if !self.folded {
+            return self.open_menu(at, true);
         }
-    }
-
-    /// Run an item: the menus close first, then the command acts on the
-    /// element that had focus when the menu opened (4.10.7).
-    fn menu_bar_run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu_bar_close(cx);
-        self.run_command(command, window, cx);
-    }
-
-    /// `Alt` alone or `F10`: menu bar mode, or out of it.
-    pub(super) fn menu_bar_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.menu_bar_shown() || self.modal_overlay() {
-            return;
-        }
-        if self.menu_bar.active() {
-            self.menu_bar_close(cx);
-            return;
-        }
-        self.menu_bar.menus = self.bar_menus(window, cx);
-        self.menu_bar.mode = Some(if self.menu_bar.folded { BUTTON } else { 0 });
-        cx.notify();
-    }
-
-    /// `Alt` held shows the access keys.
-    pub(super) fn menu_bar_modifiers(&mut self, e: &ModifiersChangedEvent, cx: &mut Context<Self>) {
-        let held = e.modifiers.alt && !e.modifiers.control && !e.modifiers.platform;
-        if held != self.menu_bar.alt_held {
-            self.menu_bar.alt_held = held;
-            if self.menu_bar_shown() {
-                cx.notify();
-            }
-        }
-    }
-
-    /// The keys of the menu bar, taken before anything else sees them while
-    /// it is active; `Alt+letter` opens a menu from anywhere but a
-    /// terminal (its readline keys) and the web views (which keep them).
-    pub(super) fn menu_bar_key(
-        &mut self,
-        ks: &Keystroke,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // Modifier taps (`alt` alone) are the bindings' to handle.
-        if !self.menu_bar_shown()
-            || matches!(
-                ks.key.as_str(),
-                "alt" | "shift" | "control" | "platform" | "function"
-            )
+        self.open_menu(BUTTON, false);
+        let items = panel_items(self, BUTTON);
+        if let Some(open) = self.open.as_mut()
+            && let Some(Entry::Submenu {
+                items: sub,
+                enabled: true,
+                ..
+            }) = items.get(at)
         {
-            return;
+            open.hl = Some(at);
+            open.sub = Some(Sub {
+                at,
+                hl: step(sub, None, 1),
+            });
+        }
+    }
+
+    pub fn close(&mut self) {
+        self.open = None;
+        self.mode = None;
+    }
+
+    /// `Alt` went down or up. A press starts a tap that a click, a wheel
+    /// or the window's activation spoils (GPUI's tap sees keys only).
+    /// Returns whether the underlines change.
+    pub fn alt_changed(&mut self, held: bool) -> bool {
+        if held && !self.alt_held {
+            self.tap_clean = true;
+        }
+        let changed = held != self.alt_held;
+        self.alt_held = held;
+        changed
+    }
+
+    /// A click, a wheel or an activation change: the `Alt` held now is no
+    /// longer a tap.
+    pub fn spoil_tap(&mut self) {
+        self.tap_clean = false;
+    }
+
+    /// The `Alt` tap GPUI reported is a real one (and is used up).
+    pub fn take_tap(&mut self) -> bool {
+        std::mem::replace(&mut self.tap_clean, false)
+    }
+
+    /// A press anywhere in the window: one the menu bar does not own
+    /// closes it (the press then acts as usual). Returns whether it closed.
+    pub fn mouse_down(&mut self, at: gpui::Point<Pixels>) -> bool {
+        self.spoil_tap();
+        if self.active() && !self.owns(at) {
+            self.close();
+            return true;
+        }
+        false
+    }
+
+    /// Read a key (4.10.7). Opening a menu is the caller's, since the
+    /// menus are read then.
+    pub fn key(&mut self, ks: &Keystroke, env: &KeyEnv) -> Outcome {
+        // Modifier taps (`alt` alone) are the bindings' to handle.
+        if matches!(
+            ks.key.as_str(),
+            "alt" | "shift" | "control" | "platform" | "function"
+        ) {
+            return Outcome::Pass;
         }
         let m = ks.modifiers;
-        let locale = settings::locale(cx);
-        if !self.menu_bar.active() {
+        let key = ks.key.as_str();
+        let letter = (key.chars().count() == 1)
+            .then(|| key.chars().next())
+            .flatten();
+        let access = |c: Option<char>| c.and_then(|c| MenuId::for_access(c, env.locale));
+        if !self.active() {
+            // `AltGr` is `Ctrl+Alt`: never the menu bar's.
             if m.alt
                 && !m.control
                 && !m.platform
                 && !m.shift
-                && ks.key.chars().count() == 1
-                && !self.modal_overlay()
-                && !window
-                    .context_stack()
-                    .iter()
-                    .any(|c| c.contains(acta_terminal::view::KEY_CONTEXT))
-                && let Some(c) = ks.key.chars().next()
-                && let Some(id) = MenuId::for_access(c, locale)
+                && !env.terminal
+                && !env.blocked
+                && let Some(id) = access(letter)
             {
-                self.open_by_access(id, window, cx);
-                cx.stop_propagation();
+                return Outcome::Access(id);
             }
-            return;
+            return Outcome::Pass;
         }
-        cx.stop_propagation();
-        let key = ks.key.as_str();
-        if m.alt && key.chars().count() == 1 {
-            if let Some(id) = key
-                .chars()
-                .next()
-                .and_then(|c| MenuId::for_access(c, locale))
-            {
-                self.open_by_access(id, window, cx);
-            }
-            return;
+        if m.alt && letter.is_some() {
+            return access(letter).map_or(Outcome::Swallow, Outcome::Access);
         }
         if key == "f10" {
-            self.menu_bar_close(cx);
-            return;
+            return Outcome::Close;
         }
-        let titles = if self.menu_bar.folded {
-            1
-        } else {
-            MenuId::ALL.len()
-        };
+        let titles = if self.folded { 1 } else { MenuId::ALL.len() };
         let wrap = |i: usize, d: isize| ((i as isize + d).rem_euclid(titles as isize)) as usize;
         // Menu bar mode, nothing open.
-        if let Some(at) = self.menu_bar.mode {
-            match key {
-                "left" | "right" if !self.menu_bar.folded => {
-                    self.menu_bar.mode = Some(wrap(at, if key == "left" { -1 } else { 1 }));
-                    cx.notify();
+        if let Some(at) = self.mode {
+            return match key {
+                "left" | "right" if !self.folded => {
+                    self.mode = Some(wrap(at, if key == "left" { -1 } else { 1 }));
+                    Outcome::Swallow
                 }
-                "down" | "enter" | "space" => self.menu_bar_open(at, true, window, cx),
-                "escape" => self.menu_bar_close(cx),
-                k if k.chars().count() == 1 => {
-                    if let Some(id) = k.chars().next().and_then(|c| MenuId::for_access(c, locale)) {
-                        self.open_by_access(id, window, cx);
-                    }
-                }
-                _ => {}
-            }
-            return;
+                "down" | "enter" | "space" => Outcome::Open {
+                    menu: at,
+                    highlight: true,
+                },
+                "escape" => Outcome::Close,
+                _ => access(letter).map_or(Outcome::Swallow, Outcome::Access),
+            };
         }
-        let Some((open, items)) = self.open_items() else {
-            return;
+        let Some(open) = self.open else {
+            return Outcome::Swallow;
         };
-        // In a submenu with the keyboard, or in the menu.
+        let items = panel_items(self, open.menu);
         let sub_items = open.sub.and_then(|s| match items.get(s.at) {
             Some(Entry::Submenu { items, .. }) => Some((s, items.clone())),
             _ => None,
         });
         let in_sub = sub_items.as_ref().filter(|(s, _)| s.hl.is_some());
-        let set = |shell: &mut Shell, open: Open, cx: &mut Context<Shell>| {
-            shell.menu_bar.open = Some(open);
-            cx.notify();
-        };
+        let mut next = open;
         match key {
             "up" | "down" | "home" | "end" => {
                 let (d, from_none) = match key {
@@ -370,25 +381,10 @@ impl Shell {
                 };
                 if let Some((s, sub)) = in_sub {
                     let hl = step(sub, if from_none { None } else { s.hl }, d);
-                    set(
-                        self,
-                        Open {
-                            sub: Some(Sub { hl, ..*s }),
-                            ..open
-                        },
-                        cx,
-                    );
+                    next.sub = Some(Sub { hl, ..*s });
                 } else {
-                    let hl = step(&items, if from_none { None } else { open.hl }, d);
-                    set(
-                        self,
-                        Open {
-                            hl,
-                            sub: None,
-                            ..open
-                        },
-                        cx,
-                    );
+                    next.hl = step(&items, if from_none { None } else { open.hl }, d);
+                    next.sub = None;
                 }
             }
             "right" => {
@@ -400,128 +396,298 @@ impl Shell {
                         ..
                     }) = items.get(hl)
                 {
-                    let first = step(sub, None, 1);
-                    set(
-                        self,
-                        Open {
-                            sub: Some(Sub { at: hl, hl: first }),
-                            ..open
-                        },
-                        cx,
-                    );
+                    next.sub = Some(Sub {
+                        at: hl,
+                        hl: step(sub, None, 1),
+                    });
                 } else if open.menu != BUTTON {
-                    self.menu_bar_open(wrap(open.menu, 1), true, window, cx);
+                    return Outcome::Open {
+                        menu: wrap(open.menu, 1),
+                        highlight: true,
+                    };
                 }
             }
             "left" => {
                 if in_sub.is_some() {
-                    set(self, Open { sub: None, ..open }, cx);
+                    next.sub = None;
                 } else if open.menu != BUTTON {
-                    self.menu_bar_open(wrap(open.menu, -1), true, window, cx);
+                    return Outcome::Open {
+                        menu: wrap(open.menu, -1),
+                        highlight: true,
+                    };
                 }
             }
             "enter" | "space" => {
-                if let Some((s, sub)) = in_sub {
-                    if let Some(Entry::Item {
-                        command,
-                        enabled: true,
-                        ..
-                    }) = s.hl.and_then(|i| sub.get(i))
-                    {
-                        let command = *command;
-                        self.menu_bar_run(command, window, cx);
-                    }
-                    return;
-                }
-                match open.hl.and_then(|i| items.get(i)) {
+                let chosen = match in_sub {
+                    Some((s, sub)) => s.hl.and_then(|i| sub.get(i)),
+                    None => open.hl.and_then(|i| items.get(i)),
+                };
+                match chosen {
                     Some(Entry::Item {
                         command,
                         enabled: true,
                         ..
-                    }) => {
-                        let command = *command;
-                        self.menu_bar_run(command, window, cx);
-                    }
+                    }) => return Outcome::Run(*command),
                     Some(Entry::Submenu {
                         items: sub,
                         enabled: true,
                         ..
-                    }) => {
-                        let at = open.hl.unwrap_or(0);
-                        let first = step(sub, None, 1);
-                        set(
-                            self,
-                            Open {
-                                sub: Some(Sub { at, hl: first }),
-                                ..open
-                            },
-                            cx,
-                        );
+                    }) if in_sub.is_none() => {
+                        next.sub = Some(Sub {
+                            at: open.hl.unwrap_or(0),
+                            hl: step(sub, None, 1),
+                        });
                     }
                     // A disabled item does nothing; the menu stays.
                     _ => {}
                 }
             }
+            // One level: the submenu, the menu, then menu bar mode.
             "escape" => {
-                if in_sub.is_some() || open.sub.is_some() {
-                    set(self, Open { sub: None, ..open }, cx);
+                if open.sub.is_some() {
+                    next.sub = None;
                 } else {
-                    self.menu_bar.open = None;
-                    self.menu_bar.mode = Some(open.menu);
-                    cx.notify();
+                    self.open = None;
+                    self.mode = Some(open.menu);
+                    return Outcome::Swallow;
                 }
             }
-            k if k.chars().count() == 1 && !m.control && !m.platform => {
+            _ if letter.is_some() && !m.control && !m.platform => {
                 if let Some((s, sub)) = in_sub {
-                    let hl = type_ahead(sub, s.hl, k).or(s.hl);
-                    set(
-                        self,
-                        Open {
-                            sub: Some(Sub { hl, ..*s }),
-                            ..open
-                        },
-                        cx,
-                    );
+                    let hl = type_ahead(sub, s.hl, key).or(s.hl);
+                    next.sub = Some(Sub { hl, ..*s });
                 } else {
-                    let hl = type_ahead(&items, open.hl, k).or(open.hl);
-                    set(
-                        self,
-                        Open {
-                            hl,
-                            sub: None,
-                            ..open
-                        },
-                        cx,
-                    );
+                    next.hl = type_ahead(&items, open.hl, key).or(open.hl);
+                    next.sub = None;
                 }
             }
             _ => {}
         }
+        self.open = Some(next);
+        Outcome::Swallow
+    }
+}
+
+impl Shell {
+    /// Windows and Linux: the menu bar applies (a workbench window).
+    fn menu_bar_shown(&self) -> bool {
+        !cfg!(target_os = "macos") && self.is_workbench() && !self.bare_titlebar()
     }
 
-    /// `Alt+F` and the others: the menu, or in the folded menu its
-    /// submenu directly (4.10.4).
-    fn open_by_access(&mut self, id: MenuId, window: &mut Window, cx: &mut Context<Self>) {
-        let at = MenuId::ALL.iter().position(|m| *m == id).unwrap_or(0);
-        if self.menu_bar.folded {
-            self.menu_bar_open(BUTTON, false, window, cx);
-            let items = panel_items(&self.menu_bar, BUTTON);
-            if let Some(open) = self.menu_bar.open.as_mut()
-                && let Some(Entry::Submenu {
-                    items: sub,
-                    enabled: true,
-                    ..
-                }) = items.get(at)
-            {
-                open.hl = Some(at);
-                open.sub = Some(Sub {
-                    at,
-                    hl: step(sub, None, 1),
-                });
-            }
-        } else {
-            self.menu_bar_open(at, true, window, cx);
+    /// A dialog, the palette, quick capture, a viewer or another menu is
+    /// open: the menu bar neither opens nor stays open (4.10.9), so no
+    /// command runs behind a confirmation.
+    pub(super) fn menu_bar_blocked(&self) -> bool {
+        let Content::Workbench(bench) = &self.content else {
+            return true;
+        };
+        bench.overlay.is_some()
+            || bench.tree_menu.is_some()
+            || bench.tree_due.is_some()
+            || bench.ui.menu.is_some()
+    }
+
+    fn open_items(&self) -> Option<(Open, Vec<Entry>)> {
+        let open = self.menu_bar.open?;
+        Some((open, panel_items(&self.menu_bar, open.menu)))
+    }
+
+    /// The menus are read when one opens from closed (4.10.9).
+    fn menu_bar_read(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.menu_bar.open.is_none() {
+            self.menu_bar.menus = self.bar_menus(window, cx);
         }
+    }
+
+    /// Open `menu` (a title's index, or the button), its menus read now.
+    pub(super) fn menu_bar_open(
+        &mut self,
+        menu: usize,
+        highlight: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.menu_bar_blocked() {
+            return;
+        }
+        self.menu_bar_read(window, cx);
+        self.menu_bar.open_menu(menu, highlight);
+        cx.notify();
+    }
+
+    /// Close every menu and leave menu bar mode; focus never left.
+    pub(super) fn menu_bar_close(&mut self, cx: &mut Context<Self>) {
+        if self.menu_bar.active() {
+            self.menu_bar.close();
+            cx.notify();
+        }
+    }
+
+    /// Run an item: the menus close first, then the command acts on the
+    /// element that had focus when the menu opened (4.10.7).
+    fn menu_bar_run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_bar_close(cx);
+        self.run_command(command, window, cx);
+    }
+
+    /// `Alt` alone (`tap`, when no click, wheel or activation spoiled it)
+    /// or `F10`: menu bar mode, or out of it.
+    pub(super) fn menu_bar_mode(&mut self, tap: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if tap && !self.menu_bar.take_tap() {
+            return;
+        }
+        if !self.menu_bar_shown() {
+            return;
+        }
+        if self.menu_bar.active() {
+            self.menu_bar_close(cx);
+            return;
+        }
+        if self.menu_bar_blocked() {
+            return;
+        }
+        self.menu_bar.menus = self.bar_menus(window, cx);
+        self.menu_bar.mode = Some(if self.menu_bar.folded { BUTTON } else { 0 });
+        cx.notify();
+    }
+
+    /// `Alt` held shows the access keys.
+    pub(super) fn menu_bar_modifiers(&mut self, e: &ModifiersChangedEvent, cx: &mut Context<Self>) {
+        let held = e.modifiers.alt && !e.modifiers.control && !e.modifiers.platform;
+        if self.menu_bar.alt_changed(held) && self.menu_bar_shown() {
+            cx.notify();
+        }
+    }
+
+    /// The keys of the menu bar, taken before any binding sees them while
+    /// it is active; `Alt+letter` opens a menu from anywhere but a
+    /// terminal (its readline keys) and the web views (which keep them).
+    /// Returns whether the key was taken.
+    pub(super) fn menu_bar_key(
+        &mut self,
+        ks: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.menu_bar_shown() {
+            return false;
+        }
+        let env = KeyEnv {
+            locale: settings::locale(cx),
+            terminal: window
+                .context_stack()
+                .iter()
+                .any(|c| c.contains(acta_terminal::view::KEY_CONTEXT)),
+            blocked: self.menu_bar_blocked(),
+        };
+        match self.menu_bar.key(ks, &env) {
+            Outcome::Pass => return false,
+            Outcome::Swallow => {}
+            Outcome::Open { menu, highlight } => self.menu_bar_open(menu, highlight, window, cx),
+            Outcome::Access(id) => self.open_by_access(id, window, cx),
+            Outcome::Run(command) => self.menu_bar_run(command, window, cx),
+            Outcome::Close => self.menu_bar_close(cx),
+        }
+        self.menu_bar.swallowed = true;
+        cx.stop_propagation();
+        cx.notify();
+        true
+    }
+
+    /// Before the titlebar is drawn: the fold (4.10.4), the Page title's
+    /// state, and no menu over a dialog or another menu (4.10.9).
+    pub(super) fn menu_bar_frame(&mut self) {
+        self.menu_bar.update_fold(crate::titlebar::BUTTON);
+        self.menu_bar.page_on = crate::menu_bar::page_menu_on(self.page_kind());
+        if self.menu_bar.active() && self.menu_bar_blocked() {
+            self.menu_bar.close();
+        }
+    }
+
+    /// The window was activated or deactivated: an `Alt` held across it is
+    /// not a tap (Windows reports `Alt` again on activation), and the
+    /// menus close with the window's focus.
+    pub(super) fn menu_bar_activation(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.menu_bar.spoil_tap();
+        if !window.is_window_active() {
+            self.menu_bar_close(cx);
+        }
+    }
+
+    /// The root's menu bar listeners. The guard must be the root's first
+    /// key listener: GPUI still runs one key listener after an interceptor
+    /// stopped a key, and the guard is that one.
+    pub(super) fn menu_bar_listeners(
+        &self,
+        frame: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let shell = cx.entity();
+        frame
+            .capture_key_down(cx.listener(|s, _: &gpui::KeyDownEvent, _, cx| {
+                if std::mem::take(&mut s.menu_bar.swallowed) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_modifiers_changed(cx.listener(|s, e, _, cx| s.menu_bar_modifiers(e, cx)))
+            .on_action(cx.listener(|s, _: &MenuBarMode, w, cx| s.menu_bar_mode(true, w, cx)))
+            .on_action(cx.listener(|s, _: &MenuBarF10, w, cx| s.menu_bar_mode(false, w, cx)))
+            // The registry's actions with no older home (menus.md 4.10.3).
+            .on_action(
+                cx.listener(|s, a: &crate::command_keys::RunCommand, w, cx| {
+                    s.run_command(a.0, w, cx)
+                }),
+            )
+            .on_action(cx.listener(|s, _: &super::ReopenTab, w, cx| {
+                s.run_command(Command::ReopenTab, w, cx)
+            }))
+            .on_action(|_: &super::MinimizeWindow, w, _| w.minimize_window())
+            .on_action(|_: &super::ZoomWindow, w, _| w.zoom_window())
+            .on_action(cx.listener(|s, _: &super::OpenKnowledge, w, cx| {
+                s.run_command(Command::OpenKnowledge, w, cx)
+            }))
+            // Any press: it spoils an `Alt` tap; outside the menu bar it
+            // closes the menus, and acts on nothing else while one was open
+            // (4.10.7). A wheel spoils the tap too.
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let on_press = shell.clone();
+                        window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
+                            if phase != gpui::DispatchPhase::Capture {
+                                return;
+                            }
+                            on_press.update(cx, |s, cx| {
+                                let had_open = s.menu_bar.open.is_some();
+                                if s.menu_bar.mouse_down(e.position) {
+                                    cx.notify();
+                                    if had_open {
+                                        cx.stop_propagation();
+                                    }
+                                }
+                            });
+                        });
+                        let on_wheel = shell.clone();
+                        window.on_mouse_event(move |_: &gpui::ScrollEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Capture {
+                                on_wheel.update(cx, |s, _| s.menu_bar.spoil_tap());
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_0(),
+            )
+    }
+
+    fn open_by_access(&mut self, id: MenuId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu_bar_blocked() {
+            return;
+        }
+        self.menu_bar_read(window, cx);
+        self.menu_bar.open_access(id);
+        cx.notify();
     }
 
     /// The titles, or the menu button, for the titlebar (4.10.4).
@@ -585,18 +751,24 @@ impl Shell {
         row = row.child(ui::measure(move |bounds, _| {
             width.set(zoom::eff(bounds.size.width));
         }));
-        let titles: Vec<(String, bool)> = if state.menus.len() == MenuId::ALL.len() {
-            state
-                .menus
-                .iter()
-                .map(|m| (m.title.clone(), m.enabled))
-                .collect()
-        } else {
-            MenuId::ALL
-                .iter()
-                .map(|m| (text(locale, m.title_key(false)), true))
-                .collect()
-        };
+        // Open: the snapshot the menu shows; closed: now (the language, the
+        // page), never a stale snapshot (4.10.9).
+        let titles: Vec<(String, bool)> =
+            if state.active() && state.menus.len() == MenuId::ALL.len() {
+                state
+                    .menus
+                    .iter()
+                    .map(|m| (m.title.clone(), m.enabled))
+                    .collect()
+            } else {
+                MenuId::ALL
+                    .iter()
+                    .map(|m| {
+                        let on = *m != MenuId::Page || state.page_on;
+                        (text(locale, m.title_key(false)), on)
+                    })
+                    .collect()
+            };
         let any_open = state.open.is_some();
         for (at, (title, enabled)) in titles.into_iter().enumerate() {
             let id = MenuId::ALL[at];
@@ -680,6 +852,20 @@ impl Shell {
         let titles = self.menu_bar.titles.borrow();
         let title = *titles.get(open.menu)?;
         drop(titles);
+        // components-app.md 5, Busy dot: a hidden view that waits.
+        let mut busy: Vec<Command> = crate::layout::ViewId::ALL
+            .into_iter()
+            .filter(|v| self.view_busy_hidden(*v, window, cx))
+            .map(Command::ToggleView)
+            .collect();
+        if busy.contains(&Command::ToggleView(crate::layout::ViewId::Terminal)) {
+            busy.push(Command::ToggleTerminal);
+        }
+        let look = Look {
+            busy: &busy,
+            header: std::cell::RefCell::new(self.page_glyph(&t, cx)),
+            slot: open.menu != BUTTON,
+        };
         let focus = window.focused(cx);
         let hint = |command: Command| -> Vec<String> {
             crate::command_keys::hint(command, focus.as_ref(), window, locale)
@@ -703,6 +889,7 @@ impl Shell {
                 false,
                 Some(item_cells),
                 &hint,
+                &look,
                 &t,
                 cx,
             )
@@ -728,7 +915,18 @@ impl Shell {
             );
             let sub_cell = self.menu_bar.sub_panel.clone();
             let panel = self
-                .menu_panel("menu-bar-sub", sub, s.hl, None, true, None, &hint, &t, cx)
+                .menu_panel(
+                    "menu-bar-sub",
+                    sub,
+                    s.hl,
+                    None,
+                    true,
+                    None,
+                    &hint,
+                    &Look { slot: true, ..look },
+                    &t,
+                    cx,
+                )
                 .child(ui::measure(move |bounds, _| sub_cell.set(Some(bounds))));
             layers.push(
                 anchored()
@@ -758,21 +956,19 @@ impl Shell {
         is_sub: bool,
         record: Option<Rc<RefCell<Vec<Bounds<Pixels>>>>>,
         hint: &dyn Fn(Command) -> Vec<String>,
+        look: &Look,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let mut panel = menu::panel(id, t)
             .relative()
             .min_w(px(220.))
-            .max_w(px(360.))
-            .on_mouse_down_out(cx.listener(move |shell, e: &MouseDownEvent, _, cx| {
-                // A title handles its own press (it opens or closes); the
-                // other panel its own.
-                if !shell.menu_bar.owns(e.position) {
-                    shell.menu_bar_close(cx);
-                }
-            }));
-        let slot = |mark: Mark| -> AnyElement {
+            .max_w(px(360.));
+        // The folded menu's list of menus has no checks: no slot.
+        let slot = |mark: Mark| -> Option<AnyElement> {
+            if !look.slot {
+                return None;
+            }
             let glyph = match mark {
                 Mark::Check => Some(icon(Icon::Check, 16., t.text_secondary).into_any_element()),
                 Mark::Dot => Some(
@@ -792,6 +988,7 @@ impl Shell {
                 .justify_center()
                 .children(glyph)
                 .into_any_element()
+                .into()
         };
         for (i, entry) in items.iter().enumerate() {
             let highlighted = hl == Some(i) || open_sub == Some(i);
@@ -804,7 +1001,9 @@ impl Shell {
             });
             match entry {
                 Entry::Separator => panel = panel.child(menu::separator(t)),
+                // The page's tab glyph in the slot, then "Topic T-3 ...".
                 Entry::Header(text) => {
+                    let glyph = look.header.borrow_mut().take();
                     panel = panel.child(
                         type_scale::SMALL
                             .el()
@@ -812,10 +1011,19 @@ impl Shell {
                             .px(px(8.))
                             .flex()
                             .items_center()
+                            .gap(px(8.))
                             .max_w(px(320.))
-                            .truncate()
                             .text_color(t.text_tertiary)
-                            .child(text.clone()),
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .size(px(16.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .children(glyph),
+                            )
+                            .child(div().min_w_0().truncate().child(text.clone())),
                     )
                 }
                 Entry::Item {
@@ -829,27 +1037,30 @@ impl Shell {
                     let trailing =
                         (!keys.is_empty()).then(|| ui::kbd_menu(&keys, t).into_any_element());
                     let command = *command;
+                    let badge = look.busy.contains(&command).then(|| {
+                        div()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(t.accent)
+                            .into_any_element()
+                    });
                     let row = if *enabled {
-                        menu::item(
+                        menu::item_with(
                             (id, i),
-                            Some(slot(*mark)),
+                            slot(*mark),
                             label.clone(),
+                            badge,
                             trailing,
                             highlighted,
+                            command.is_destructive(),
                             t,
                         )
                         .on_click(cx.listener(
                             move |shell, _, window, cx| shell.menu_bar_run(command, window, cx),
                         ))
                     } else {
-                        menu::disabled_item_with(
-                            (id, i),
-                            Some(slot(*mark)),
-                            label.clone(),
-                            trailing,
-                            t,
-                        )
-                        .when(highlighted, |d| d.bg(t.fill_hover))
+                        menu::disabled_item_with((id, i), slot(*mark), label.clone(), trailing, t)
+                            .when(highlighted, |d| d.bg(t.fill_hover))
                     };
                     panel = panel.child(row.relative().children(recorder).on_hover(cx.listener(
                         move |shell, on: &bool, _, cx| {
@@ -877,7 +1088,7 @@ impl Shell {
                     let row = if *enabled {
                         menu::item(
                             (id, i),
-                            Some(slot(Mark::None)),
+                            slot(Mark::None),
                             label.clone(),
                             Some(trailing.into_any_element()),
                             highlighted,
@@ -889,7 +1100,7 @@ impl Shell {
                     } else {
                         menu::disabled_item_with(
                             (id, i),
-                            Some(slot(Mark::None)),
+                            slot(Mark::None),
                             label.clone(),
                             Some(trailing.into_any_element()),
                             t,
@@ -939,6 +1150,29 @@ impl Shell {
 }
 
 impl Shell {
+    /// Debug builds, `ACTA_DEV_OVERLAY=menu-bar-*`: once the page has
+    /// loaded (3 s), `menu-bar-2` opens View, `menu-bar-4-1` Page with its
+    /// second item highlighted, `menu-bar-mode` menu bar mode,
+    /// `menu-bar-button` the folded menu.
+    #[cfg(debug_assertions)]
+    pub(super) fn dev_menu_bar_later(
+        &mut self,
+        which: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let which = which.to_owned();
+        cx.spawn_in(window, async move |shell, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(3000))
+                .await;
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                shell.dev_menu_bar(&which, window, cx)
+            });
+        })
+        .detach();
+    }
+
     /// Debug builds: the menu bar's captures (`ACTA_DEV_OVERLAY`).
     #[cfg(debug_assertions)]
     pub(super) fn dev_menu_bar(
@@ -948,7 +1182,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match which {
-            "menu-bar-mode" => self.menu_bar_mode(window, cx),
+            "menu-bar-mode" => self.menu_bar_mode(false, window, cx),
             "menu-bar-button" => self.menu_bar_open(BUTTON, true, window, cx),
             _ => {
                 let mut parts = which.trim_start_matches("menu-bar-").split('-');
@@ -969,6 +1203,25 @@ impl Shell {
             }
         }
     }
+}
+
+/// How an open panel is drawn beyond its items.
+struct Look<'a> {
+    /// The commands whose hidden view waits (the busy dot).
+    busy: &'a [Command],
+    /// The page's glyph for the header line, taken once.
+    header: RefCell<Option<AnyElement>>,
+    /// The 16 check slot (not in the folded menu's list of menus).
+    slot: bool,
+}
+
+/// The Terminal titlebar toggle and its View item carry the busy dot of a
+/// hidden agent browser or Claude Code (no project) (components-app.md 5).
+pub(crate) fn busy_terminal(shell: &Shell, window: &Window, cx: &gpui::App) -> bool {
+    use crate::layout::ViewId;
+    [ViewId::Terminal, ViewId::AgentBrowser, ViewId::FreeClaude]
+        .into_iter()
+        .any(|v| shell.view_busy_hidden(v, window, cx))
 }
 
 /// A title's text, its access key underlined while `Alt` is held or in
@@ -1003,7 +1256,9 @@ pub fn intercept(window: &Window, cx: &mut Context<Shell>) -> Subscription {
             return;
         }
         if let Some(shell) = shell.upgrade() {
-            shell.update(cx, |shell, cx| shell.menu_bar_key(&e.keystroke, window, cx));
+            shell.update(cx, |shell, cx| {
+                shell.menu_bar_key(&e.keystroke, window, cx);
+            });
         }
     })
 }
@@ -1011,6 +1266,185 @@ pub fn intercept(window: &Window, cx: &mut Context<Shell>) -> Subscription {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::{Context as Ctx, PageKind};
+
+    fn ks(s: &'static str) -> Keystroke {
+        Keystroke::parse(s).unwrap()
+    }
+
+    fn env() -> KeyEnv {
+        KeyEnv {
+            locale: Locale::En,
+            terminal: false,
+            blocked: false,
+        }
+    }
+
+    /// A menu bar with the menus of a topic page read.
+    fn bar() -> MenuBarState {
+        let ctx = Ctx {
+            has_project: true,
+            on_topic: true,
+            on_record: true,
+            page: PageKind::Topic,
+            ..Ctx::default()
+        };
+        MenuBarState {
+            menus: crate::menu_bar::build(
+                &ctx,
+                Some("Topic T-3 Naming".into()),
+                Locale::En,
+                crate::menu_bar::Platform {
+                    macos: false,
+                    windows: true,
+                },
+            ),
+            ..MenuBarState::default()
+        }
+    }
+
+    #[test]
+    fn alt_letter_opens_a_menu_but_not_from_a_terminal_and_never_altgr() {
+        let mut s = bar();
+        assert_eq!(s.key(&ks("alt-f"), &env()), Outcome::Access(MenuId::File));
+        assert_eq!(
+            s.key(
+                &ks("alt-f"),
+                &KeyEnv {
+                    terminal: true,
+                    ..env()
+                }
+            ),
+            Outcome::Pass
+        );
+        // AltGr arrives as Ctrl+Alt: a French `@` or `{`, never a menu.
+        assert_eq!(s.key(&ks("ctrl-alt-e"), &env()), Outcome::Pass);
+        assert_eq!(s.key(&ks("alt-shift-f"), &env()), Outcome::Pass);
+        // A dialog or another menu is open: nothing opens.
+        assert_eq!(
+            s.key(
+                &ks("alt-f"),
+                &KeyEnv {
+                    blocked: true,
+                    ..env()
+                }
+            ),
+            Outcome::Pass
+        );
+        // Closed, plain keys are the page's.
+        assert_eq!(s.key(&ks("down"), &env()), Outcome::Pass);
+        assert_eq!(s.key(&ks("alt"), &env()), Outcome::Pass);
+    }
+
+    #[test]
+    fn menu_bar_mode_takes_every_key() {
+        let mut s = bar();
+        s.mode = Some(0);
+        assert_eq!(s.key(&ks("x"), &env()), Outcome::Swallow);
+        assert_eq!(s.key(&ks("ctrl-z"), &env()), Outcome::Swallow);
+        assert_eq!(s.key(&ks("right"), &env()), Outcome::Swallow);
+        assert_eq!(s.mode, Some(1));
+        assert_eq!(s.key(&ks("left"), &env()), Outcome::Swallow);
+        assert_eq!(s.key(&ks("left"), &env()), Outcome::Swallow);
+        assert_eq!(s.mode, Some(6), "wraps");
+        assert_eq!(s.key(&ks("v"), &env()), Outcome::Access(MenuId::View));
+        assert_eq!(
+            s.key(&ks("down"), &env()),
+            Outcome::Open {
+                menu: 6,
+                highlight: true
+            }
+        );
+        // The terminal's Alt+letter is the menu bar's while it is active.
+        assert_eq!(
+            s.key(
+                &ks("alt-g"),
+                &KeyEnv {
+                    terminal: true,
+                    ..env()
+                }
+            ),
+            Outcome::Access(MenuId::Go)
+        );
+        assert_eq!(s.key(&ks("f10"), &env()), Outcome::Close);
+        assert_eq!(s.key(&ks("escape"), &env()), Outcome::Close);
+    }
+
+    #[test]
+    fn escape_closes_one_level_at_a_time() {
+        let mut s = bar();
+        s.open_menu(2, true);
+        let items = panel_items(&s, 2);
+        let theme = items
+            .iter()
+            .position(|e| matches!(e, Entry::Submenu { enabled: true, .. }))
+            .expect("View has a submenu");
+        s.open.as_mut().unwrap().hl = Some(theme);
+        assert_eq!(s.key(&ks("right"), &env()), Outcome::Swallow);
+        assert!(s.open.unwrap().sub.is_some_and(|sub| sub.hl.is_some()));
+        assert_eq!(s.key(&ks("escape"), &env()), Outcome::Swallow);
+        assert!(s.open.is_some_and(|o| o.sub.is_none()));
+        assert_eq!(s.key(&ks("escape"), &env()), Outcome::Swallow);
+        assert!(s.open.is_none());
+        assert_eq!(s.mode, Some(2));
+        assert_eq!(s.key(&ks("escape"), &env()), Outcome::Close);
+    }
+
+    #[test]
+    fn enter_runs_an_enabled_item_and_nothing_on_a_disabled_one() {
+        let mut s = bar();
+        s.open_menu(0, true);
+        let items = panel_items(&s, 0);
+        let first = s.open.unwrap().hl.unwrap();
+        match &items[first] {
+            Entry::Item {
+                command,
+                enabled: true,
+                ..
+            } => assert_eq!(s.key(&ks("enter"), &env()), Outcome::Run(*command)),
+            other => panic!("{other:?}"),
+        }
+        if let Some(off) = items.iter().position(|e| e.is_stop() && !e.enabled()) {
+            s.open.as_mut().unwrap().hl = Some(off);
+            assert_eq!(s.key(&ks("enter"), &env()), Outcome::Swallow);
+            assert!(s.open.is_some(), "the menu stays");
+        }
+    }
+
+    #[test]
+    fn a_press_outside_closes_and_a_press_on_a_title_does_not() {
+        let mut s = bar();
+        let title = Bounds::new(point(px(40.), px(4.)), gpui::size(px(30.), px(28.)));
+        s.titles.borrow_mut().push(title);
+        s.open_menu(0, false);
+        assert!(!s.mouse_down(point(px(50.), px(10.))));
+        assert!(s.open.is_some());
+        assert!(s.mouse_down(point(px(600.), px(400.))));
+        assert!(!s.active());
+        // Menu bar mode closes the same way.
+        s.mode = Some(0);
+        assert!(s.mouse_down(point(px(600.), px(400.))));
+        assert!(!s.active());
+    }
+
+    #[test]
+    fn an_alt_tap_counts_only_when_nothing_came_between() {
+        let mut s = MenuBarState::default();
+        s.alt_changed(true);
+        s.alt_changed(false);
+        assert!(s.take_tap());
+        assert!(!s.take_tap(), "used once");
+        // Alt+click, Alt+wheel: no tap.
+        s.alt_changed(true);
+        s.mouse_down(point(px(1.), px(1.)));
+        s.alt_changed(false);
+        assert!(!s.take_tap());
+        // Alt+Tab: the window's activation spoils it.
+        s.alt_changed(true);
+        s.spoil_tap();
+        s.alt_changed(false);
+        assert!(!s.take_tap());
+    }
 
     fn item(label: &str, enabled: bool) -> Entry {
         Entry::Item {

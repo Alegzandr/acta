@@ -1556,6 +1556,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `menu.app.show_all` | Show all (M) | Tout afficher |
 | `menu.window.minimize` | Minimize (M) | Placer dans le Dock |
 | `menu.window.zoom` | Zoom (M) | Zoom |
+| `shortcuts.menu_bar` | Menu bar | Barre de menus |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -2341,8 +2342,4 @@ Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `
 
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
 
-**Pending** (added at the design review of 2026-12-16; move into 10.4 and `catalogue.rs` with the build that uses it): the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts page).
-
-| Key | English | French |
-|---|---|---|
-| `shortcuts.menu_bar` | Menu bar | Barre de menus |
+**Moved into 10.4** with the build (added at the design review of 2026-12-16): `shortcuts.menu_bar`, the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts).

@@ -69,6 +69,8 @@ use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 
+#[path = "shell_commands.rs"]
+mod commands_ui;
 #[cfg(debug_assertions)]
 #[path = "shell_focus_walk.rs"]
 mod focus_walk;
@@ -442,7 +444,7 @@ pub fn key_bindings_for(mac: bool) -> Vec<KeyBinding> {
     out.extend(crate::due_picker::bindings());
     out.extend(crate::record_page::questions::bindings());
     // interaction.md 6.1: only Windows has a chat panel to focus.
-    if cfg!(windows) {
+    if cfg!(windows) && !mac {
         out.push(KeyBinding::new(m("cmd-4", "ctrl-4"), FocusChat, None));
     }
     if mac {
@@ -756,6 +758,7 @@ pub struct Shell {
     /// macOS: the menus last given to the system menu bar, rebuilt when
     /// they change (menus.md 4.10.5).
     app_menus: Vec<crate::menu_bar::BarMenu>,
+    app_menus_key: Option<u64>,
     /// Windows and Linux: the menu bar drawn in the titlebar.
     pub(crate) menu_bar: menu_bar_ui::MenuBarState,
     _menu_keys: Subscription,
@@ -804,6 +807,7 @@ impl Shell {
             if !window.is_window_active() {
                 shell.cancel_drag(window, cx);
             }
+            shell.menu_bar_activation(window, cx);
             if window.is_window_active()
                 && let Content::Workbench(bench) = &shell.content
             {
@@ -833,6 +837,7 @@ impl Shell {
             zoom_applied: crate::zoom::DEFAULT,
             effective_width: 0.,
             app_menus: Vec::new(),
+            app_menus_key: None,
             menu_bar: Default::default(),
             _menu_keys: menu_bar_ui::intercept(window, cx),
         }
@@ -1503,16 +1508,7 @@ impl Shell {
             // bar mode, `menu-bar-button` opens the folded menu.
             #[cfg(debug_assertions)]
             Ok(which) if which.starts_with("menu-bar") => {
-                let which = which.to_owned();
-                cx.spawn_in(window, async move |shell, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(1500))
-                        .await;
-                    let _ = shell.update_in(cx, |shell, window, cx| {
-                        shell.dev_menu_bar(&which, window, cx)
-                    });
-                })
-                .detach();
+                self.dev_menu_bar_later(which, window, cx)
             }
             Ok("palette") => {
                 self.open_palette(None, None, window, cx);
@@ -3927,8 +3923,8 @@ impl Shell {
             }
             Command::Back => self.back(window, cx),
             Command::Forward => self.forward(window, cx),
-            Command::Undo => self.undo(window, cx),
-            Command::Redo => self.redo(window, cx),
+            Command::Undo => self.edit_undo(false, window, cx),
+            Command::Redo => self.edit_undo(true, window, cx),
             Command::ToggleSidebar => self.toggle_sidebar(window, cx),
             Command::ToggleRight => self.toggle_area(Side::Right, window, cx),
             Command::ToggleBottom => self.toggle_area(Side::Bottom, window, cx),
@@ -4068,36 +4064,22 @@ impl Shell {
                     page.update(cx, |page, cx| page.command(command, window, cx));
                 }
             }
-            Command::Search => self.open_palette(None, None, window, cx),
-            Command::Quit => request_quit(cx),
-            Command::About => self.open_settings(window, cx),
-            Command::ReleaseNotes => cx.open_url(crate::settings_page::RELEASES),
-            Command::SetUpClaude => self.confirm_setup(window, cx),
-            Command::Cut | Command::Copy | Command::Paste | Command::SelectAll => {
-                self.edit_clipboard(command, window, cx)
-            }
-            Command::Rename | Command::MoveTo | Command::Delete => {
-                self.edit_target_command(command, window, cx)
-            }
-            Command::NextTab | Command::PreviousTab => {
-                let focus = !self.terminal_focused(window, cx);
-                self.cycle_tab(command == Command::NextTab, focus, window, cx)
-            }
-            Command::Focus(area) => {
-                let action: Box<dyn gpui::Action> = match area {
-                    commands::FocusArea::Projects => Box::new(FocusSidebar),
-                    commands::FocusArea::Page => Box::new(FocusPage),
-                    commands::FocusArea::Terminal => Box::new(FocusTerminal),
-                    commands::FocusArea::Chat => Box::new(FocusChat),
-                };
-                window.dispatch_action(action, cx);
-            }
-            Command::ToggleView(view) => match view {
-                ViewId::Terminal => self.toggle_terminal(window, cx),
-                #[cfg(windows)]
-                ViewId::Chat => self.toggle_chat(window, cx),
-                view => self.toggle_view(view, window, cx),
-            },
+            Command::Search
+            | Command::Quit
+            | Command::About
+            | Command::ReleaseNotes
+            | Command::SetUpClaude
+            | Command::Cut
+            | Command::Copy
+            | Command::Paste
+            | Command::SelectAll
+            | Command::Rename
+            | Command::MoveTo
+            | Command::Delete
+            | Command::NextTab
+            | Command::PreviousTab
+            | Command::Focus(_)
+            | Command::ToggleView(_) => self.run_menu_command(command, window, cx),
             Command::Language(locale) => settings::set_language(locale, cx),
             Command::Claude(setting, on) => {
                 use crate::commands::ClaudeSetting;
@@ -4732,220 +4714,6 @@ impl Shell {
 
     fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_view(ViewId::Terminal, window, cx);
-    }
-
-    /// The tree row under the keyboard cursor while the tree has focus.
-    fn focused_tree_row(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Row> {
-        let rows = self.rows(cx);
-        let bench = self.bench()?;
-        (bench.tree_focus.contains_focused(window, cx) && !rows.is_empty())
-            .then(|| rows[bench.cursor.index(&rows)].clone())
-    }
-
-    /// What the Edit menu's commands act on now (menus.md 4.10.5): the
-    /// focused row, else the open page.
-    fn edit_targets(&mut self, window: &Window, cx: &mut Context<Self>) -> commands::EditTargets {
-        let mut out = commands::EditTargets::default();
-        let text = window.focused(cx).is_some_and(|_| {
-            crate::md_editor::MdEditor::last_focused(cx).is_some_and(|e| {
-                use gpui::Focusable as _;
-                e.read(cx).focus_handle(cx).contains_focused(window, cx)
-            }) || window.context_stack().iter().any(|c| c.contains("Input"))
-        });
-        out.text = text;
-        out.selection = text || self.terminal_focused(window, cx);
-        if let Some(row) = self.focused_tree_row(window, cx) {
-            let record = matches!(
-                row,
-                Row::Project { .. } | Row::Epic { .. } | Row::Topic { .. }
-            );
-            out.rename = record;
-            out.delete = record;
-            out.move_to = matches!(row, Row::Topic { .. });
-            return out;
-        }
-        let ctx = self.command_context(window, cx);
-        if let Some(q) = ctx.question {
-            out.move_to = q.open;
-            out.delete = true;
-            return out;
-        }
-        let Some(bench) = self.bench() else {
-            return out;
-        };
-        match &bench.page {
-            PageView::Contact(_) => (out.rename, out.move_to, out.delete) = (true, true, true),
-            PageView::Transcript(_) => (out.rename, out.delete) = (true, true),
-            PageView::Doc(_) => out.move_to = true,
-            PageView::Record(_) => out.rename = true,
-            _ => {}
-        }
-        out
-    }
-
-    /// Edit › Cut, Copy, Paste, Select all: the focused editor's, field's
-    /// or terminal's (menus.md 4.10.5).
-    fn edit_clipboard(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        use acta_ui::component::input as edit;
-        let terminal = self.terminal_focused(window, cx);
-        let action: Option<Box<dyn gpui::Action>> = match (command, terminal) {
-            (Command::Copy, true) => Some(Box::new(acta_terminal::view::Copy)),
-            (Command::Paste, true) => Some(Box::new(acta_terminal::view::Paste)),
-            (_, true) => None,
-            (Command::Cut, _) => Some(Box::new(edit::Cut)),
-            (Command::Copy, _) => Some(Box::new(edit::Copy)),
-            (Command::Paste, _) => Some(Box::new(edit::Paste)),
-            _ => Some(Box::new(edit::SelectAll)),
-        };
-        if let Some(action) = action {
-            window.dispatch_action(action, cx);
-        }
-    }
-
-    /// Edit › Rename, Move to..., Delete on the focused row, else the page.
-    fn edit_target_command(
-        &mut self,
-        command: Command,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use commands::{ContactCommand as C, QuestionCommand as Q, TranscriptCommand as R};
-        if let Some(row) = self.focused_tree_row(window, cx) {
-            match command {
-                Command::Rename => self.start_rename(&row, window, cx),
-                Command::MoveTo if matches!(row, Row::Topic { .. }) => {
-                    let rows = self.rows(cx);
-                    self.open_tree_menu(MenuKind::Epics, &rows, cx)
-                }
-                Command::Delete => self.delete_row(&row, cx),
-                _ => {}
-            }
-            return;
-        }
-        if self.command_context(window, cx).question.is_some() {
-            match command {
-                Command::MoveTo => self.run_command(Command::Question(Q::Move), window, cx),
-                Command::Delete => self.run_command(Command::Question(Q::Delete), window, cx),
-                _ => {}
-            }
-            return;
-        }
-        let Some(bench) = self.bench() else { return };
-        let next = match (&bench.page, command) {
-            (PageView::Contact(_), Command::Rename) => Some(Command::Contact(C::Rename)),
-            (PageView::Contact(_), Command::MoveTo) => Some(Command::Contact(C::Move)),
-            (PageView::Contact(_), Command::Delete) => Some(Command::Contact(C::Delete)),
-            (PageView::Transcript(_), Command::Rename) => Some(Command::Transcript(R::Rename)),
-            (PageView::Transcript(_), Command::Delete) => Some(Command::Transcript(R::Delete)),
-            (PageView::Doc(_), Command::MoveTo) => Some(Command::KbMoveTo),
-            (PageView::Record(page), Command::Rename) => {
-                let page = page.clone();
-                page.update(cx, |page, cx| page.edit_title(window, cx));
-                None
-            }
-            _ => None,
-        };
-        if let Some(next) = next {
-            self.run_command(next, window, cx);
-        }
-    }
-
-    /// The registry's context with what the menu bar also needs (menus.md
-    /// 4.10.5): the due date target, the Edit menu's targets, the page,
-    /// the toggles' checks.
-    pub(crate) fn menu_context(
-        &mut self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> commands::Context {
-        let mut ctx = self.command_context(window, cx);
-        ctx.due = self.due_target(window, cx).map(|(_, _, due)| due.is_some());
-        ctx.edit = self.edit_targets(window, cx);
-        for view in views() {
-            ctx.view_checked[view as usize] = self.view_selected(view, window);
-        }
-        ctx.areas = [
-            self.area_shown(Side::Left, window),
-            self.area_shown(Side::Bottom, window),
-            self.area_shown(Side::Right, window),
-        ];
-        ctx.theme = settings::current(cx).theme;
-        let Some(bench) = self.bench() else {
-            return ctx;
-        };
-        let route = bench.history.current();
-        ctx.page = match (route, &bench.page) {
-            (Some(Route::Topic(_)), PageView::Record(_)) => commands::PageKind::Topic,
-            (Some(Route::Epic(_)), PageView::Record(_)) => commands::PageKind::Epic,
-            (Some(Route::Project(_)), PageView::Record(_)) => commands::PageKind::Project,
-            (_, PageView::Doc(_)) => commands::PageKind::Doc,
-            (_, PageView::Knowledge(_)) => commands::PageKind::Knowledge,
-            (_, PageView::Inbox(_)) => commands::PageKind::Inbox,
-            (_, PageView::Questions(_)) => commands::PageKind::Questions,
-            (_, PageView::Contact(_)) => commands::PageKind::Contact,
-            (_, PageView::Contacts(_)) => commands::PageKind::Contacts,
-            (_, PageView::Transcript(_)) => commands::PageKind::Transcript,
-            (_, PageView::Trash(_)) => commands::PageKind::Trash,
-            (_, PageView::Settings(_)) => commands::PageKind::Settings,
-            (_, PageView::Shortcuts(_)) => commands::PageKind::Shortcuts,
-            (None, _) => commands::PageKind::None,
-            _ => commands::PageKind::Other,
-        };
-        if let Some(route @ Route::Topic(_)) = route {
-            ctx.status = self.tab_label(route, settings::locale(cx), cx).1;
-        }
-        ctx
-    }
-
-    /// The menus of this window, for its current page and focus.
-    pub(crate) fn bar_menus(
-        &mut self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<crate::menu_bar::BarMenu> {
-        let ctx = self.menu_context(window, cx);
-        let header = self.page_header(cx);
-        crate::menu_bar::build(
-            &ctx,
-            header,
-            settings::locale(cx),
-            crate::menu_bar::Platform::current(),
-        )
-    }
-
-    /// macOS: the system menu bar follows the key window's page; only a
-    /// change is given to the system (menus.md 4.10.5).
-    fn sync_app_menus(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if !self.is_workbench() {
-            return;
-        }
-        let menus = self.bar_menus(window, cx);
-        if menus != self.app_menus {
-            let bindings: Vec<KeyBinding> =
-                cx.key_bindings().borrow().bindings().cloned().collect();
-            cx.set_menus(crate::command_keys::gpui_menus(
-                &menus,
-                &bindings,
-                settings::locale(cx),
-            ));
-            self.app_menus = menus;
-        }
-    }
-
-    /// The Page menu's first line (menus.md 4.10.5): the page's id and
-    /// title, "T-42 Embed the terminal".
-    pub(crate) fn page_header(&self, cx: &App) -> Option<String> {
-        let Content::Workbench(bench) = &self.content else {
-            return None;
-        };
-        let route = bench.history.current()?;
-        let title = self.tab_label(route, settings::locale(cx), cx).2;
-        Some(match route {
-            Route::Project(_) | Route::Epic(_) | Route::Topic(_) | Route::Kb(_) => {
-                format!("{} {title}", route.key())
-            }
-            _ => title,
-        })
     }
 
     /// "Set up Claude Code": a confirmation that says how many folders of
@@ -7854,15 +7622,16 @@ fn tree_menu(
             panel = panel.child(crate::menu::separator(t));
         }
         panel = panel.child(
-            crate::menu::item(
+            crate::menu::item_with(
                 ("tree-menu-item", i),
                 leading,
                 label,
+                None,
                 trailing,
                 i == menu.highlight,
+                danger,
                 t,
             )
-            .when(danger, |this| this.text_color(t.danger))
             .on_click(cx.listener(move |shell, _, window, cx| {
                 cx.stop_propagation();
                 shell.choose_menu_item(i, window, cx)
@@ -7914,8 +7683,7 @@ impl Render for Shell {
                 route: None,
             }],
         };
-        // 4.10.4: the titles fold by the room the breadcrumb had.
-        self.menu_bar.update_fold(crate::titlebar::BUTTON);
+        self.menu_bar_frame();
         let titlebar = titlebar::render(self, crumbs, window, cx);
         let menu_bar_overlay = self.menu_bar_overlay(window, cx);
         let is_bench = matches!(self.content, Content::Workbench(_));
@@ -7969,6 +7737,8 @@ impl Render for Shell {
             .key_context("Workbench")
             .track_focus(&self.focus)
             .when(dragging, |this| this.key_context("Dragging"))
+            // First: the menu bar's guard and listeners (4.10.7).
+            .map(|this| self.menu_bar_listeners(this, cx))
             // 4.8.7: `Esc` cancels a drag before it means anything else,
             // whatever has focus.
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
@@ -8076,19 +7846,6 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &GoKnowledge, w, cx| s.toggle_view(ViewId::Knowledge, w, cx)),
             )
-            .on_action(
-                cx.listener(|s, a: &crate::command_keys::RunCommand, w, cx| {
-                    s.run_command(a.0, w, cx)
-                }),
-            )
-            .on_action(
-                cx.listener(|s, _: &ReopenTab, w, cx| s.run_command(Command::ReopenTab, w, cx)),
-            )
-            .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
-            .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
-            .on_action(cx.listener(|s, _: &OpenKnowledge, w, cx| {
-                s.run_command(Command::OpenKnowledge, w, cx)
-            }))
             .on_action(cx.listener(|s, _: &Back, w, cx| s.back(w, cx)))
             .on_action(cx.listener(|s, _: &Forward, w, cx| s.forward(w, cx)))
             .on_action(cx.listener(|s, _: &Undo, w, cx| s.undo(w, cx)))
@@ -8184,8 +7941,6 @@ impl Render for Shell {
             .when(outlined, |this| {
                 this.border(px(1.)).border_color(tokens.border_subtle)
             })
-            .on_modifiers_changed(cx.listener(|s, e, _, cx| s.menu_bar_modifiers(e, cx)))
-            .on_action(cx.listener(|s, _: &menu_bar_ui::MenuBarMode, w, cx| s.menu_bar_mode(w, cx)))
             .child(titlebar)
             .child(body)
             .children(status_bar)

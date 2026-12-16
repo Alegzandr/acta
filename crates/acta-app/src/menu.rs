@@ -43,11 +43,46 @@ pub fn item(
     highlighted: bool,
     tokens: &Tokens,
 ) -> Stateful<Div> {
+    item_with(
+        id,
+        leading,
+        label,
+        None,
+        trailing,
+        highlighted,
+        false,
+        tokens,
+    )
+}
+
+/// An item with a `badge` right after its label (the busy dot of a hidden
+/// view), and `danger` for a destructive one: its label `danger` at rest,
+/// `text.primary` on the highlighted or hovered row (menus.md 4.10.5).
+#[allow(clippy::too_many_arguments)]
+pub fn item_with(
+    id: impl Into<ElementId>,
+    leading: Option<AnyElement>,
+    label: impl Into<SharedString>,
+    badge: Option<AnyElement>,
+    trailing: Option<AnyElement>,
+    highlighted: bool,
+    danger: bool,
+    tokens: &Tokens,
+) -> Stateful<Div> {
     let selected = tokens.fill_selected;
     let secondary = tokens.text_secondary;
+    let primary = tokens.text_primary;
+    let label_color = if danger && !highlighted {
+        tokens.danger
+    } else {
+        primary
+    };
+    let id: ElementId = id.into();
+    let group: SharedString = format!("menu-item-{id}").into();
     type_scale::MENU
         .el()
-        .id(id.into())
+        .id(id)
+        .group(group.clone())
         .flex()
         .flex_row()
         .items_center()
@@ -71,9 +106,19 @@ pub fn item(
             div()
                 .flex_1()
                 .min_w_0()
-                .truncate()
-                .text_color(tokens.text_primary)
-                .child(label.into()),
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(label_color)
+                        .group_hover(group, move |style| style.text_color(primary))
+                        .child(label.into()),
+                )
+                .children(badge),
         )
         .children(trailing)
 }

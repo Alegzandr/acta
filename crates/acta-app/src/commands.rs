@@ -325,6 +325,9 @@ pub struct EditTargets {
     pub text: bool,
     /// ... and it has a selection: Cut, Copy.
     pub selection: bool,
+    /// There is something to undo, or to redo, where focus is.
+    pub undo: bool,
+    pub redo: bool,
 }
 
 /// The kind of page the Page menu acts on (menus.md 4.10.5, Page).
@@ -879,9 +882,13 @@ impl Command {
         if ctx.tabs {
             out.extend([Command::NextTab, Command::PreviousTab]);
         }
-        out.push(Command::Undo);
-        out.push(Command::Redo);
         let e = ctx.edit;
+        if e.undo {
+            out.push(Command::Undo);
+        }
+        if e.redo {
+            out.push(Command::Redo);
+        }
         out.extend(
             [
                 (e.text && e.selection, Command::Cut),
@@ -1198,6 +1205,19 @@ impl Command {
             _ => return self.label(locale),
         };
         text(locale, key)
+    }
+
+    /// A destructive command: `danger` in a menu (components.md 5).
+    pub fn is_destructive(self) -> bool {
+        matches!(
+            self,
+            Command::Delete
+                | Command::TrashDelete
+                | Command::TrashEmpty
+                | Command::Question(QuestionCommand::Delete)
+                | Command::Contact(ContactCommand::Delete)
+                | Command::Transcript(TranscriptCommand::Delete)
+        )
     }
 
     /// Its label in the palette (4.10.8 rule 3): a toggle is "{object}:

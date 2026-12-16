@@ -368,9 +368,10 @@ fn go(b: &mut Builder, ctx: &Context, platform: Platform) {
 }
 
 /// The Page menu: its header, then the page's own commands (4.10.5).
-fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
-    let kind = ctx.page;
-    if matches!(
+/// The Page menu has something to do on this kind of page (4.10.5);
+/// its title is disabled otherwise.
+pub fn page_menu_on(kind: PageKind) -> bool {
+    !matches!(
         kind,
         PageKind::None
             | PageKind::Settings
@@ -378,7 +379,12 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
             | PageKind::Contacts
             | PageKind::Inbox
             | PageKind::Other
-    ) {
+    )
+}
+
+fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
+    let kind = ctx.page;
+    if !page_menu_on(kind) {
         return;
     }
     if let Some(header) = header {
@@ -531,9 +537,10 @@ fn tools(b: &mut Builder, platform: Platform) {
         .item(Command::ClaudeRestart)
         .item(Command::FreeNew)
         .sep();
+    b.item(Command::ChatBrowser);
     #[cfg(windows)]
     b.item(Command::ChatSignOut);
-    b.item(Command::ChatBrowser).sep();
+    b.sep();
     #[cfg(windows)]
     b.item(Command::BrowserDevtools).sep();
     let _ = platform;
@@ -592,6 +599,59 @@ mod tests {
             macos: true,
             windows: false,
         }
+    }
+
+    /// Every page kind: a Page menu with its commands, or a disabled
+    /// title with nothing in it (4.10.5).
+    #[test]
+    fn every_page_kind_has_its_page_menu_or_none() {
+        for kind in [
+            PageKind::Topic,
+            PageKind::Epic,
+            PageKind::Project,
+            PageKind::Doc,
+            PageKind::Knowledge,
+            PageKind::Questions,
+            PageKind::Contact,
+            PageKind::Transcript,
+            PageKind::Trash,
+        ] {
+            let ctx = Context {
+                has_project: true,
+                page: kind,
+                ..Context::default()
+            };
+            let page = &build(&ctx, Some("Topic T-3 Naming".into()), Locale::En, win())[4];
+            assert!(page.enabled, "{kind:?}");
+            assert!(matches!(page.items[0], Entry::Header(_)), "{kind:?}");
+            assert!(
+                page.items
+                    .iter()
+                    .any(|e| matches!(e, Entry::Item { .. } | Entry::Submenu { .. })),
+                "{kind:?} has no command"
+            );
+        }
+        for kind in [
+            PageKind::None,
+            PageKind::Settings,
+            PageKind::Shortcuts,
+            PageKind::Contacts,
+            PageKind::Inbox,
+            PageKind::Other,
+        ] {
+            let ctx = Context {
+                page: kind,
+                ..Context::default()
+            };
+            let page = &build(&ctx, None, Locale::En, win())[4];
+            assert!(!page.enabled && page.items.is_empty(), "{kind:?}");
+            assert!(!page_menu_on(kind));
+        }
+        let trash = Context {
+            page: PageKind::Trash,
+            ..Context::default()
+        };
+        assert!(commands(&build(&trash, None, Locale::En, win())).contains(&Command::TrashEmpty));
     }
 
     #[test]

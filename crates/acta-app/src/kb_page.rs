@@ -1431,6 +1431,11 @@ impl DocPage {
 
     /// The entry's owner and title, once loaded (the breadcrumb, and the
     /// tree row it selects).
+    /// Document or memory, once the entry has loaded.
+    pub fn kind(&self) -> Option<KbKind> {
+        self.entry.as_ref().map(|entry| entry.kind)
+    }
+
     pub fn located(&self) -> Option<(Owner, Option<String>)> {
         self.entry
             .as_ref()

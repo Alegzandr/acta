@@ -6190,4 +6190,8 @@ catalogue! {
         en: t("Zoom"),
         fr: t("Zoom"),
     }
+    ShortcutsMenuBar "shortcuts.menu_bar" {
+        en: t("Menu bar"),
+        fr: t("Barre de menus"),
+    }
 }
