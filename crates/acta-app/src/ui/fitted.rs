@@ -57,10 +57,13 @@ use crate::zoom::{self, eff, px};
 /// state of 4.7 will).
 pub type RegionKey = &'static str;
 
-/// Padding of a region: 16 at the top, 24 at the sides, none at the
-/// bottom (content scrolls to the edge); 8 between header and content.
+/// Padding of a region: 16 at the top, 24 at the sides, 24 at the
+/// bottom, after the last content (inside the scroll, so the content
+/// still scrolls to the edge and its end keeps the 24); 8 between header
+/// and content.
 pub const REGION_TOP: f32 = 16.;
 pub const REGION_SIDE: f32 = 24.;
+pub const REGION_BOTTOM: f32 = 24.;
 pub const HEADER_GAP: f32 = 8.;
 /// The head of a fitted page: 20 above the title, 16 under it, 24 a side.
 pub const HEAD_TOP: f32 = 20.;
@@ -836,6 +839,7 @@ impl FitArea {
                 .flex()
                 .flex_col()
                 .when(has_header, |this| this.pt(px(HEADER_GAP)))
+                .pb(px(REGION_BOTTOM))
                 .child(
                     div()
                         .flex()
@@ -855,7 +859,11 @@ impl FitArea {
         });
         let mut s = self.state.borrow_mut();
         s.scroll(key);
-        s.header_h.insert(key, REGION_TOP + eff(header.size.height));
+        // A folded region (no body) ends 24 under its header, as an open
+        // one ends 24 under its content.
+        let bottom = if body.is_none() { REGION_BOTTOM } else { 0. };
+        s.header_h
+            .insert(key, REGION_TOP + eff(header.size.height) + bottom);
         let body_h = match &body {
             Some(Body::Measured(b)) => eff(b.size.height),
             _ => 0.,
@@ -973,6 +981,7 @@ impl FitArea {
         // Made when the region was measured.
         let scroll = state.scrolls.get(key).cloned().unwrap_or_default();
         let mut scrolled = false;
+        let folded = m.body.is_none();
         let body = m.body.map(|body| match body {
             Body::Measured(body) => {
                 scrolled = true;
@@ -995,6 +1004,7 @@ impl FitArea {
                     .flex()
                     .flex_col()
                     .pt(px(gap))
+                    .pb(px(REGION_BOTTOM))
                     .child(div().flex_1().min_h_0().flex().flex_col().child(el))
                     .into_any_element();
                 let body = window.with_element_namespace(key, |window| {
@@ -1026,6 +1036,7 @@ impl FitArea {
                 div()
                     .flex_none()
                     .pt(px(REGION_TOP))
+                    .when(folded, |this| this.pb(px(REGION_BOTTOM)))
                     .px(px(REGION_SIDE))
                     .child(m.header),
             )
@@ -1628,9 +1639,9 @@ mod tests {
         });
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-        // 584 high: 600 less the region's top padding.
+        // 560 high: 600 less the region's top (16) and bottom (24) padding.
         let viewport = f32::from(scroll.0.borrow().base_handle.bounds().size.height);
-        assert!((viewport - 584.).abs() < 1., "{viewport}");
+        assert!((viewport - 560.).abs() < 1., "{viewport}");
         // About 30 rows a frame, never the 10,000.
         let n = drawn.get();
         assert!((29..200).contains(&n), "{n} rows drawn");

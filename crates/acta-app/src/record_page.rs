@@ -3257,9 +3257,10 @@ impl RecordPage {
         let mut list = div().flex().flex_col().gap(px(32.)).mt(px(16.));
         let human = when::initial(&when::human_name(locale));
         let shown: Vec<Entry> = record::timeline_entries(&data.entries);
-        // The empty state is about what is shown: a timeline of hidden
-        // system events alone is empty too.
-        if shown.iter().all(|e| e.kind == EntryKind::System) {
+        // The empty state is about what is shown under the filter: the
+        // system events that have a line count (they show with All), the
+        // hidden ones do not (`timeline_entries` drops them).
+        if shown.is_empty() {
             list = list.child(
                 type_scale::UI
                     .el()
@@ -3515,13 +3516,16 @@ impl RecordPage {
             .flex_row()
             .gap(px(12.))
             // The box hangs into the gutter by its padding and border, so
-            // its author mark and text stay in the same columns as every
-            // other entry's; in a narrow page it sits inside the column.
+            // its author mark and text stay on the same lines as every
+            // other entry's (in a narrow page group it sits inside the
+            // column), and is as wide as its prose plus its padding
+            // (components-records.md 5; layout.md 4.2.2).
             .when(decision, |this| {
-                this.px(px(16.))
+                this.max_w(px(ui::decision_box()))
                     .when(ui::decision_hangs(ui::side_space()), |this| {
                         this.mx(px(-ui::DECISION_HANG))
                     })
+                    .px(px(16.))
                     .py(px(12.))
                     .rounded(px(RADIUS_LG))
                     .border(px(1.))
@@ -3741,9 +3745,12 @@ impl RecordPage {
                 )
             })
             .when(r_col, |this| {
+                // 16 from the column before it, a right-aligned count or
+                // date: the row gap and 8 more (components-questions.md 5).
                 this.child(
                     div()
                         .w(px(120.))
+                        .ml(px(8.))
                         .flex_shrink_0()
                         .child(text(locale, Key::TableReportTo)),
                 )
@@ -3861,6 +3868,7 @@ impl RecordPage {
                     .el()
                     .id(("table-report", row_index))
                     .w(px(120.))
+                    .ml(px(8.))
                     .flex_shrink_0()
                     .truncate()
                     .text_color(if topic.reported {

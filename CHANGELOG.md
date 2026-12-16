@@ -32,4 +32,9 @@ GitHub release.
   `fill_credential` are present, and `acta setup` adds deny rules on Acta's data
   files. The vault screens and the app's approval step are not there yet, so nothing
   can be stored or filled for now.
+- Polish: a topic whose timeline holds only status or Report to events no longer says
+  "No entries yet"; the Questions and Report to columns of the topic table no longer
+  touch; decision entries are no wider than their text; the Settings > Claude Code rows
+  line up on the right; "Co-Authored-By" no longer wraps; the inbox and trash meta lines
+  separate their items with " · ".
 - Dependencies: `age` 0.13, and `ureq` 3.6, which moves TLS from `ring` to `aws-lc-rs`.

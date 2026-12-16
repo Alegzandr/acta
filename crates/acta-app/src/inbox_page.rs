@@ -1623,16 +1623,12 @@ impl Render for InboxPage {
                         .child(text(locale, Key::TreeInbox)),
                 )
                 .child(
-                    // "4 notes · Acta": the separator is 8 of space (8.2).
+                    // "4 notes · Acta" (screens.md 8.2).
                     type_scale::SMALL
                         .el()
                         .mt(px(8.))
-                        .flex()
-                        .flex_row()
-                        .gap(px(8.))
                         .text_color(t.text_tertiary)
-                        .child(count)
-                        .child(self.project_title.clone()),
+                        .child(format!("{count} \u{b7} {}", self.project_title)),
                 )
                 .child(capture)
         }

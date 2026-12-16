@@ -666,20 +666,33 @@ pub fn page_group() -> Option<PageGroup> {
     PAGE_GROUP.with(|g| g.get())
 }
 
-/// How far a decision entry's box hangs into the column's gutter on each
-/// side (components-records.md 5).
+/// How far a decision entry's box hangs into the gutter on each side: its
+/// padding and border, so its author mark and text stay on the same
+/// vertical lines as every other entry's (components-records.md 5).
 pub const DECISION_HANG: f32 = 17.;
 
-/// Whether a decision box can hang into the gutter: only while the page
-/// keeps 24 beyond it on each side, so the box never comes within 24 of
-/// the page area's edge; otherwise it sits inside the column.
+/// Whether a decision box can hang: while the column has at least the
+/// hang beside it (32 on a stacked page, 24 in a fitted region), never
+/// in the 16 of a narrow page group, where it sits inside the column.
 pub fn decision_hangs(side_space: f32) -> bool {
-    side_space >= DECISION_HANG + 24.
+    side_space >= DECISION_HANG
 }
 
-/// The side space of the page being laid out (see [`decision_hangs`]).
+/// The side space of the column being laid out (see [`decision_hangs`]).
 pub fn side_space() -> f32 {
     SIDE_SPACE.with(|s| s.get())
+}
+
+/// The widest a decision entry's box gets: its prose plus its padding
+/// (layout.md 4.2.2), that is the author mark 20, the gap 12, the
+/// measure, and 16 of padding and a 1px border a side
+/// (components-records.md 5).
+pub fn decision_box() -> f32 {
+    decision_box_for(prose_measure())
+}
+
+fn decision_box_for(measure: f32) -> f32 {
+    20. + 12. + measure + 2. * 16. + 2. * 1.
 }
 
 /// Under this column width, knowledge rows and the folder row take their
@@ -1100,13 +1113,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_decision_box_hangs_only_with_24_to_spare() {
-        // 880 window, page group of 420: side padding 16, no hang.
+    fn a_decision_box_hangs_wherever_the_side_space_holds_it() {
+        // A narrow page group's 16: inside the column.
         assert!(!decision_hangs(16.));
-        assert!(!decision_hangs(40.));
-        assert!(decision_hangs(41.));
-        // A wide page: the column centres with plenty either side.
-        assert!(decision_hangs(155.));
+        // A fitted region's 24 and a stacked page's 32: it hangs.
+        assert!(decision_hangs(24.));
+        assert!(decision_hangs(32.));
+    }
+
+    #[test]
+    fn a_decision_box_is_its_prose_plus_its_padding() {
+        // At the default measure of 600: mark 20 + 12 + 600 + 32 + 2.
+        assert_eq!(decision_box_for(600.), 666.);
     }
 
     #[test]

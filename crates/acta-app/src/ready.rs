@@ -834,7 +834,16 @@ fn row_element<T: EventEmitter<E> + 'static, E: From<Request> + 'static>(
                 .child(text(locale, name_key(view.row))),
         )
         .children(state)
-        .child(buttons);
+        // The row's right edge is the column's: no empty slot after the
+        // state, and a trailing ghost's label (not its padding) ends there,
+        // as a ghost at the left starts at the column's edge.
+        .when(!view.buttons.is_empty(), |this| {
+            let ghost_last = view
+                .buttons
+                .last()
+                .is_some_and(|b| b.variant == model::Variant::Ghost);
+            this.child(buttons.when(ghost_last, |this| this.mr(px(-12.))))
+        });
     let mut under = div().flex().flex_col().pl(px(22.)).child(
         type_scale::SMALL
             .el()
