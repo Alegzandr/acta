@@ -1060,7 +1060,7 @@ impl Shell {
                         ))
                     } else {
                         menu::disabled_item_with((id, i), slot(*mark), label.clone(), trailing, t)
-                            .when(highlighted, |d| d.bg(t.fill_hover))
+                            .when(highlighted, |d| d.bg(t.fill_selected))
                     };
                     panel = panel.child(row.relative().children(recorder).on_hover(cx.listener(
                         move |shell, on: &bool, _, cx| {
@@ -1105,7 +1105,7 @@ impl Shell {
                             Some(trailing.into_any_element()),
                             t,
                         )
-                        .when(highlighted, |d| d.bg(t.fill_hover))
+                        .when(highlighted, |d| d.bg(t.fill_selected))
                     };
                     panel = panel.child(row.relative().children(recorder).on_hover(cx.listener(
                         move |shell, on: &bool, _, cx| {
