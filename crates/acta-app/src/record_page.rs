@@ -3421,6 +3421,7 @@ impl RecordPage {
                             true,
                             t,
                         )
+                        .when(!menu_open, |b| b.tooltip(ui::more_tip(cx)))
                         .on_click(cx.listener(
                             move |page, _, window, cx| {
                                 page.open_entry_menu(entry_for_menu.clone(), window, cx)

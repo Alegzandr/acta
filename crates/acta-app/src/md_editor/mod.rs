@@ -1115,6 +1115,28 @@ impl MdEditor {
             .on_action(cx.listener(|e, _: &Cut, w, cx| e.run(Format::Cut, w, cx)))
             .on_action(cx.listener(|e, _: &Paste, w, cx| e.paste(false, w, cx)))
             .on_action(cx.listener(|e, _: &PastePlain, w, cx| e.paste(true, w, cx)))
+            // The Edit menu's items (menus.md 4.10.5) dispatch the input's
+            // actions, one set for every text field: the editor takes them
+            // as its own.
+            .on_action(
+                cx.listener(|e, _: &acta_ui::component::input::SelectAll, _, cx| {
+                    let len = e.draft.text().len();
+                    e.select(Selection::new(0, len), false, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|e, _: &acta_ui::component::input::Copy, _, cx| {
+                    e.copy(cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|e, _: &acta_ui::component::input::Cut, w, cx| {
+                    e.run(Format::Cut, w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|e, _: &acta_ui::component::input::Paste, w, cx| e.paste(false, w, cx)),
+            )
             .on_action(cx.listener(|e, _: &Undo, _, cx| {
                 e.commit_composition(cx);
                 if e.draft.undo() {

@@ -550,7 +550,7 @@ impl Palette {
                     .child(item.detail.clone()),
             )
             .when(!shortcut.is_empty(), |this| {
-                this.child(ui::kbd(&shortcut, t))
+                this.child(ui::kbd_on(&shortcut, selected, t))
             })
             .children(trailing)
             .into_any_element()

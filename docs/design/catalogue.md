@@ -1540,6 +1540,37 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.transcript_rename` | Rename transcript | Renommer la transcription |
 | `cmd.transcript_date` | Set meeting date... | Définir la date de la réunion... |
 | `cmd.transcript_person` | Add a person... | Ajouter un participant... |
+| `menu.file` | File | Fichier |
+| `menu.edit` | Edit | Édition |
+| `menu.view` | View | Affichage |
+| `menu.view.m` | View (M) | Présentation |
+| `menu.go` | Go | Aller |
+| `menu.page` | Page | Page |
+| `menu.tools` | Tools | Outils |
+| `menu.window` | Window (M) | Fenêtre |
+| `menu.help` | Help | Aide |
+| `menu.button` | Menu | Menu |
+| `menu.theme` | Theme | Thème |
+| `menu.zoom` | Zoom | Zoom |
+| `menu.set_status` | Set status | Définir le statut |
+| `cmd.search` | Search... | Rechercher... |
+| `cmd.quit` | Quit Acta | Quitter Acta |
+| `cmd.about` | About Acta | À propos d'Acta |
+| `cmd.select_all` | Select all | Tout sélectionner |
+| `cmd.move_to` | Move to... | Déplacer vers... |
+| `cmd.go_trash` | Go to trash | Aller à la corbeille |
+| `cmd.inbox_open` | Show open notes | Afficher les notes à traiter |
+| `cmd.inbox_filed` | Show filed notes | Afficher les notes classées |
+| `cmd.unfile` | Unfile | Remettre à traiter |
+| `cmd.new_branch` | New branch... | Nouvelle branche... |
+| `cmd.clear_browser` | Clear browser data... | Effacer les données du navigateur... |
+| `menu.app.settings` | Settings... (M) | Réglages... |
+| `menu.app.services` | Services (M) | Services |
+| `menu.app.hide` | Hide Acta (M) | Masquer Acta |
+| `menu.app.hide_others` | Hide others (M) | Masquer les autres |
+| `menu.app.show_all` | Show all (M) | Tout afficher |
+| `menu.window.minimize` | Minimize (M) | Placer dans le Dock |
+| `menu.window.zoom` | Zoom (M) | Zoom |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)

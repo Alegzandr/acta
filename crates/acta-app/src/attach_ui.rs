@@ -1684,7 +1684,10 @@ impl Render for FileMenu {
                 }
                 MenuItem::SaveAs => (
                     text(locale, Key::AttachSaveAs),
-                    Some(ui::kbd(&[KeyName::Mod.label(locale, macos), "S"], &t).into_any_element()),
+                    Some(
+                        ui::kbd_menu(&[KeyName::Mod.label(locale, macos), "S"], &t)
+                            .into_any_element(),
+                    ),
                 ),
                 MenuItem::Remove => (text(locale, Key::AttachRemove), None),
             };

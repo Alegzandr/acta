@@ -391,6 +391,34 @@ fn integrate_with_desktop() {
     }
 }
 
+/// The macOS menu bar: the app menu, and the Edit menu whose items reach
+/// the first responder (interaction.md 6.1: without them `Cmd+C`, `Cmd+V`,
+/// `Cmd+X`, `Cmd+A` and `Cmd+Z` do nothing inside a web view).
+fn macos_menus(locale: i18n::Locale) -> Vec<gpui::Menu> {
+    use acta_ui::component::input as edit;
+    use gpui::{Menu, MenuItem, OsAction};
+    use i18n::{Key, text};
+    vec![
+        Menu::new(acta_core::APP_NAME).items([MenuItem::action(
+            text(locale, Key::CmdQuit),
+            shell::QuitActa,
+        )]),
+        Menu::new(text(locale, Key::MenuEdit)).items([
+            MenuItem::os_action(text(locale, Key::CmdUndo), shell::Undo, OsAction::Undo),
+            MenuItem::os_action(text(locale, Key::CmdRedo), shell::Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action(text(locale, Key::MdCut), edit::Cut, OsAction::Cut),
+            MenuItem::os_action(text(locale, Key::MdCopy), edit::Copy, OsAction::Copy),
+            MenuItem::os_action(text(locale, Key::MdPaste), edit::Paste, OsAction::Paste),
+            MenuItem::os_action(
+                text(locale, Key::CmdSelectAll),
+                edit::SelectAll,
+                OsAction::SelectAll,
+            ),
+        ]),
+    ]
+}
+
 fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instant) {
     gpui_platform::application()
         .with_assets(icons::Assets)
@@ -405,9 +433,7 @@ fn run_app(options: Options, pending: Option<Arc<LaunchState>>, launched: Instan
             // App-level quit asks first while an install runs (ADR 0013).
             cx.on_action(|_: &shell::QuitActa, cx| shell::request_quit(cx));
             if cfg!(target_os = "macos") {
-                let quit = i18n::text(settings::locale(cx), i18n::Key::QuitConfirm);
-                cx.set_menus([gpui::Menu::new(acta_core::APP_NAME)
-                    .items([gpui::MenuItem::action(quit, shell::QuitActa)])]);
+                cx.set_menus(macos_menus(settings::locale(cx)));
                 cx.bind_keys([gpui::KeyBinding::new("cmd-q", shell::QuitActa, None)]);
             }
 
@@ -616,6 +642,33 @@ fn open_main(options: Options, activate: bool, cx: &mut App) -> Task<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_macos_edit_menu_reaches_the_first_responder() {
+        let menus = macos_menus(i18n::Locale::En);
+        let edit = menus
+            .iter()
+            .find(|m| m.name.as_ref() == "Edit")
+            .expect("an Edit menu");
+        let os: Vec<gpui::OsAction> = edit
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                gpui::MenuItem::Action { os_action, .. } => *os_action,
+                _ => None,
+            })
+            .collect();
+        for wanted in [
+            gpui::OsAction::Undo,
+            gpui::OsAction::Redo,
+            gpui::OsAction::Cut,
+            gpui::OsAction::Copy,
+            gpui::OsAction::Paste,
+            gpui::OsAction::SelectAll,
+        ] {
+            assert!(os.contains(&wanted));
+        }
+    }
 
     /// The windows of a launch with the updater window showing, and every
     /// call in order. The app quits when its last window closes.

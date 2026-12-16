@@ -2166,6 +2166,7 @@ impl RecordPage {
                                 true,
                                 t,
                             )
+                            .when(!menu_open, |b| b.tooltip(ui::more_tip(cx)))
                             .on_click(cx.listener(
                                 move |page, _, _, cx| {
                                     cx.stop_propagation();

@@ -2906,6 +2906,7 @@ impl Render for DocPage {
                                         true,
                                         &t,
                                     )
+                                    .when(!self.doc_menu, |b| b.tooltip(ui::more_tip(cx)))
                                     .on_click(cx.listener(
                                         |page, _, _, cx| {
                                             page.doc_menu = !page.doc_menu;
@@ -2928,7 +2929,7 @@ impl Render for DocPage {
                                                         None,
                                                         text(locale, Key::DocGoHeading),
                                                         Some(
-                                                            ui::kbd(
+                                                            ui::kbd_menu(
                                                                 &[
                                                                     KeyName::Mod.label(
                                                                         locale,

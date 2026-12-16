@@ -98,6 +98,17 @@ pub fn tip(
     }
 }
 
+/// The tooltip of every `ellipsis` button: "More" (menus.md 4.10.6).
+/// Not shown while the button's menu is open (components.md 5, Tooltip).
+pub fn more_tip(
+    cx: &gpui::App,
+) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
+    tip(crate::i18n::text(
+        crate::settings::locale(cx),
+        Key::ChatMore,
+    ))
+}
+
 /// A tooltip with its shortcut as kbd hints after the label
 /// (docs/design/components.md 5, Tooltip).
 pub struct TipKeys(SharedString, Vec<&'static str>);
@@ -141,6 +152,27 @@ pub fn tip_keys(
 /// Keyboard shortcut hint: each key in its own 18-high box, `type.small`
 /// with `tnum` in `text.tertiary`, 2 apart (docs/design/components.md 5, kbd).
 pub fn kbd(keys: &[&str], tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens).text_color(tokens.text_tertiary)
+}
+
+/// The kbd hint on a row that can be highlighted (a palette row):
+/// `text.secondary` while highlighted, where `text.tertiary` falls under
+/// AA on `fill.selected` (menus.md 4.10.5).
+pub fn kbd_on(keys: &[&str], highlighted: bool, tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens).text_color(if highlighted {
+        tokens.text_secondary
+    } else {
+        tokens.text_tertiary
+    })
+}
+
+/// The kbd hint inside a menu item: its text takes the item's hint colour
+/// (`menu::item`), which turns `text.secondary` on the highlighted row.
+pub fn kbd_menu(keys: &[&str], tokens: &Tokens) -> Div {
+    kbd_in(keys, tokens)
+}
+
+fn kbd_in(keys: &[&str], tokens: &Tokens) -> Div {
     div()
         .flex()
         .flex_row()
@@ -159,7 +191,6 @@ pub fn kbd(keys: &[&str], tokens: &Tokens) -> Div {
                 .rounded(px(RADIUS_XS))
                 .border(px(1.))
                 .border_color(tokens.border_default)
-                .text_color(tokens.text_tertiary)
                 .child(key.to_string())
         }))
 }

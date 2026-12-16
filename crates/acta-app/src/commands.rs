@@ -21,6 +21,9 @@ pub enum Command {
     Capture,
     GoInbox,
     GoKnowledge,
+    /// "Open document or memory..." (`Mod+D`): the palette scoped to
+    /// knowledge.
+    OpenKnowledge,
     ReviewMemories,
     /// The open document's "Go to heading...", "Save as file...",
     /// "Move to..." (components-knowledge.md 5).
@@ -488,6 +491,7 @@ impl Command {
                 Command::Capture,
                 Command::GoInbox,
                 Command::GoKnowledge,
+                Command::OpenKnowledge,
                 Command::ReviewMemories,
             ]);
         }
@@ -845,6 +849,7 @@ impl Command {
             Command::Capture => Key::CmdCapture,
             Command::GoInbox => Key::CmdGoInbox,
             Command::GoKnowledge => Key::CmdKbGo,
+            Command::OpenKnowledge => Key::CmdKbOpen,
             Command::ReviewMemories => Key::CmdKbReview,
             Command::GoHeading => Key::CmdGoHeading,
             Command::SaveFile => Key::CmdSaveFile,
@@ -1056,6 +1061,7 @@ impl Command {
             Command::Capture => vec![m, "N"],
             Command::GoInbox => vec![m, "I"],
             Command::GoKnowledge => vec![m, "L"],
+            Command::OpenKnowledge => vec![m, "D"],
             Command::ToggleSidebar => vec![m, "B"],
             Command::ToggleRight => vec![m, shift, "B"],
             Command::ToggleBottom => vec![m, "J"],

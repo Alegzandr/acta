@@ -6126,4 +6126,128 @@ catalogue! {
         en: t("Add a person\u{2026}"),
         fr: t("Ajouter un participant\u{2026}"),
     }
+    MenuFile "menu.file" {
+        en: t("File"),
+        fr: t("Fichier"),
+    }
+    MenuEdit "menu.edit" {
+        en: t("Edit"),
+        fr: t("Édition"),
+    }
+    MenuView "menu.view" {
+        en: t("View"),
+        fr: t("Affichage"),
+    }
+    MenuViewM "menu.view.m" {
+        en: t("View"),
+        fr: t("Présentation"),
+    }
+    MenuGo "menu.go" {
+        en: t("Go"),
+        fr: t("Aller"),
+    }
+    MenuPage "menu.page" {
+        en: t("Page"),
+        fr: t("Page"),
+    }
+    MenuTools "menu.tools" {
+        en: t("Tools"),
+        fr: t("Outils"),
+    }
+    MenuWindow "menu.window" {
+        en: t("Window"),
+        fr: t("Fenêtre"),
+    }
+    MenuHelp "menu.help" {
+        en: t("Help"),
+        fr: t("Aide"),
+    }
+    MenuButton "menu.button" {
+        en: t("Menu"),
+        fr: t("Menu"),
+    }
+    MenuTheme "menu.theme" {
+        en: t("Theme"),
+        fr: t("Thème"),
+    }
+    MenuZoom "menu.zoom" {
+        en: t("Zoom"),
+        fr: t("Zoom"),
+    }
+    MenuSetStatus "menu.set_status" {
+        en: t("Set status"),
+        fr: t("Définir le statut"),
+    }
+    CmdSearch "cmd.search" {
+        en: t("Search\u{2026}"),
+        fr: t("Rechercher\u{2026}"),
+    }
+    CmdQuit "cmd.quit" {
+        en: t("Quit Acta"),
+        fr: t("Quitter Acta"),
+    }
+    CmdAbout "cmd.about" {
+        en: t("About Acta"),
+        fr: t("À propos d\u{2019}Acta"),
+    }
+    CmdSelectAll "cmd.select_all" {
+        en: t("Select all"),
+        fr: t("Tout sélectionner"),
+    }
+    CmdMoveTo "cmd.move_to" {
+        en: t("Move to\u{2026}"),
+        fr: t("Déplacer vers\u{2026}"),
+    }
+    CmdGoTrash "cmd.go_trash" {
+        en: t("Go to trash"),
+        fr: t("Aller à la corbeille"),
+    }
+    CmdInboxOpen "cmd.inbox_open" {
+        en: t("Show open notes"),
+        fr: t("Afficher les notes à traiter"),
+    }
+    CmdInboxFiled "cmd.inbox_filed" {
+        en: t("Show filed notes"),
+        fr: t("Afficher les notes classées"),
+    }
+    CmdUnfile "cmd.unfile" {
+        en: t("Unfile"),
+        fr: t("Remettre à traiter"),
+    }
+    CmdNewBranch "cmd.new_branch" {
+        en: t("New branch\u{2026}"),
+        fr: t("Nouvelle branche\u{2026}"),
+    }
+    CmdClearBrowser "cmd.clear_browser" {
+        en: t("Clear browser data\u{2026}"),
+        fr: t("Effacer les données du navigateur\u{2026}"),
+    }
+    MenuAppSettings "menu.app.settings" {
+        en: t("Settings\u{2026}"),
+        fr: t("Réglages\u{2026}"),
+    }
+    MenuAppServices "menu.app.services" {
+        en: t("Services"),
+        fr: t("Services"),
+    }
+    MenuAppHide "menu.app.hide" {
+        en: t("Hide Acta"),
+        fr: t("Masquer Acta"),
+    }
+    MenuAppHideOthers "menu.app.hide_others" {
+        en: t("Hide others"),
+        fr: t("Masquer les autres"),
+    }
+    MenuAppShowAll "menu.app.show_all" {
+        en: t("Show all"),
+        fr: t("Tout afficher"),
+    }
+    MenuWindowMinimize "menu.window.minimize" {
+        en: t("Minimize"),
+        fr: t("Placer dans le Dock"),
+    }
+    MenuWindowZoom "menu.window.zoom" {
+        en: t("Zoom"),
+        fr: t("Zoom"),
+    }
 }

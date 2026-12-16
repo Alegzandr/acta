@@ -2030,6 +2030,7 @@ impl RecordPage {
             true,
             t,
         )
+        .tooltip(ui::more_tip(cx))
         .on_click(cx.listener(move |page, _, _, cx| {
             page.q.menu = Some((id, index, 0));
             cx.notify();

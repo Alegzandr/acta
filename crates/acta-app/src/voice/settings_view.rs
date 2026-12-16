@@ -358,6 +358,7 @@ impl VoiceSettings {
                         true,
                         t,
                     )
+                    .when(!open, |b| b.tooltip(ui::more_tip(cx)))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.open = if s.open == Some(Menu::Model(model)) {
                             None

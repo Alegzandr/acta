@@ -148,6 +148,9 @@ actions!(
         GoInbox,
         /// `Mod+L`.
         GoKnowledge,
+        /// `Mod+D`: "Open document or memory...", the palette scoped to
+        /// knowledge (interaction.md 6.1).
+        OpenKnowledge,
         /// `Alt+Left` / `Cmd+[`.
         Back,
         /// `Alt+Right` / `Cmd+]`.
@@ -358,6 +361,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-n", "ctrl-n"), CaptureNote, app),
         KeyBinding::new(m("cmd-i", "ctrl-i"), GoInbox, app),
         KeyBinding::new(m("cmd-l", "ctrl-l"), GoKnowledge, app),
+        // Not from a terminal: Ctrl+D is the shell's end of input there.
+        KeyBinding::new(m("cmd-d", "ctrl-d"), OpenKnowledge, app),
         KeyBinding::new(m("cmd-z", "ctrl-z"), Undo, plain),
         KeyBinding::new(m("cmd-shift-z", "ctrl-shift-z"), Redo, plain),
         KeyBinding::new(m("cmd-shift-o", "ctrl-shift-o"), GoToHeading, app),
@@ -3661,6 +3666,11 @@ impl Shell {
             Command::Capture => self.open_capture(window, cx),
             Command::GoInbox => self.go_project_page(Route::Inbox, window, cx),
             Command::GoKnowledge => self.go_project_page(Route::Knowledge, window, cx),
+            Command::OpenKnowledge => {
+                if self.bench().is_some_and(|b| b.active_project.is_some()) {
+                    self.open_palette(Some(Group::Knowledge), None, window, cx)
+                }
+            }
             Command::GoHeading | Command::SaveFile | Command::KbMoveTo => {
                 if let Some(bench) = self.bench()
                     && let PageView::Doc(page) = &bench.page
@@ -7744,6 +7754,9 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &GoKnowledge, w, cx| s.toggle_view(ViewId::Knowledge, w, cx)),
             )
+            .on_action(cx.listener(|s, _: &OpenKnowledge, w, cx| {
+                s.run_command(Command::OpenKnowledge, w, cx)
+            }))
             .on_action(cx.listener(|s, _: &Back, w, cx| s.back(w, cx)))
             .on_action(cx.listener(|s, _: &Forward, w, cx| s.forward(w, cx)))
             .on_action(cx.listener(|s, _: &Undo, w, cx| s.undo(w, cx)))
@@ -7958,6 +7971,20 @@ mod tests {
         assert!(is::<TreeUp>(action_for("up", &tree)));
         // Outside the tree they mean nothing.
         assert!(action_for("alt-up", &["Workbench"]).is_none());
+    }
+
+    #[test]
+    fn mod_d_opens_knowledge_except_in_a_terminal() {
+        let key = if cfg!(target_os = "macos") {
+            "cmd-d"
+        } else {
+            "ctrl-d"
+        };
+        assert!(is::<OpenKnowledge>(action_for(key, &["Workbench"])));
+        if !cfg!(target_os = "macos") {
+            // Ctrl+D is the shell's end of input.
+            assert!(action_for(key, &["Workbench", "Terminal"]).is_none());
+        }
     }
 
     #[test]

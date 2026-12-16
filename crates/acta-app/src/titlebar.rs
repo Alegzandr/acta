@@ -301,6 +301,10 @@ pub fn render(
                 false,
                 !shell.can_go_back(),
             )
+            .tooltip(ui::tip_keys(
+                text(locale, Key::CmdBack),
+                crate::commands::Command::Back.shortcut(locale, macos),
+            ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Back), cx)),
         )
         .child(
@@ -310,6 +314,10 @@ pub fn render(
                 false,
                 !shell.can_go_forward(),
             )
+            .tooltip(ui::tip_keys(
+                text(locale, Key::CmdForward),
+                crate::commands::Command::Forward.shortcut(locale, macos),
+            ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Forward), cx)),
         );
 

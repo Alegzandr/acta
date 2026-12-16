@@ -44,6 +44,7 @@ pub fn item(
     tokens: &Tokens,
 ) -> Stateful<Div> {
     let selected = tokens.fill_selected;
+    let secondary = tokens.text_secondary;
     type_scale::MENU
         .el()
         .id(id.into())
@@ -54,11 +55,26 @@ pub fn item(
         .h(px(28.))
         .px(px(8.))
         .rounded(px(RADIUS_SM))
-        .text_color(tokens.text_primary)
+        // The item's own colour is its hints' (`hint`, `ui::kbd_menu`):
+        // `text.tertiary` at rest, `text.secondary` on the highlighted row,
+        // where tertiary falls under AA (menus.md 4.10.5). The label sets
+        // its own.
+        .text_color(if highlighted {
+            tokens.text_secondary
+        } else {
+            tokens.text_tertiary
+        })
         .when(highlighted, |this| this.bg(selected))
-        .hover(move |style| style.bg(selected))
+        .hover(move |style| style.bg(selected).text_color(secondary))
         .children(leading)
-        .child(div().flex_1().min_w_0().truncate().child(label.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(tokens.text_primary)
+                .child(label.into()),
+        )
         .children(trailing)
 }
 
@@ -95,13 +111,10 @@ pub fn check(tokens: &Tokens) -> AnyElement {
     icon(Icon::Check, 16., tokens.text_secondary).into_any_element()
 }
 
-/// A number hint ("1" to "6" in the status menu), `type.small` tertiary.
-pub fn hint(text: impl Into<SharedString>, tokens: &Tokens) -> AnyElement {
-    type_scale::SMALL
-        .el()
-        .text_color(tokens.text_tertiary)
-        .child(text.into())
-        .into_any_element()
+/// A number hint ("1" to "6" in the status menu), `type.small` in the
+/// item's hint colour (`item`: tertiary, secondary while highlighted).
+pub fn hint(text: impl Into<SharedString>, _tokens: &Tokens) -> AnyElement {
+    type_scale::SMALL.el().child(text.into()).into_any_element()
 }
 
 /// Which edge of its trigger a floating layer lines up with.
