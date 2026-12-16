@@ -7,16 +7,19 @@
 //! `vault_*` methods read and write them. Its sealed fields (password,
 //! one-time code seed, secret note, secret custom fields) are stored
 //! sealed under the vault key `VK` (`crypto.rs`), which only the master
-//! password unwraps.
+//! password, the recovery key or Windows Hello unwraps (`recovery.rs`,
+//! `unlocked.rs`).
 //!
 //! Every way to a sealed value goes through an [`UnlockedVault`], and the
-//! only way to one is the master password ([`UnlockedVault::unlock`],
-//! [`UnlockedVault::create`]). The app holds it; the CLI and the MCP server
+//! only ways to one are the master password ([`UnlockedVault::unlock`],
+//! [`UnlockedVault::create`]), the recovery key and Windows Hello's
+//! signature. The app holds it; the CLI and the MCP server
 //! never make one (ADR 0018, 3 and 4): no store method returns a sealed
 //! value, and backups copy sealed fields as they are stored.
 
 mod crypto;
 mod generator;
+mod recovery;
 mod site;
 mod totp;
 mod unlocked;
@@ -25,9 +28,13 @@ pub use generator::{
     CharSets, GenStrength, Generator, LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, Separator,
     WORDS_DEFAULT, WORDS_MAX, WORDS_MIN, gen_strength,
 };
+pub use recovery::{
+    RECOVERY_WORDS, RecoveryError, RecoveryInput, RecoveryKey, RecoveryWords, check_recovery_input,
+    file_holds_key, lines_form, parse_recovery_input,
+};
 pub use site::{SITES_MAX, normalise_site, site_label, site_matches};
 pub use totp::{Totp, TotpAlgorithm, TotpCode, parse_totp};
-pub use unlocked::UnlockedVault;
+pub use unlocked::{HelloSignature, UnlockedVault, hello_challenge, new_vault_uuid};
 
 use age::secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -356,8 +363,13 @@ pub struct VaultInfo {
     pub uuid: String,
     pub created_at: i64,
     /// When the current master password wrap was made ("Changed 15 Dec
-    /// 2026").
-    pub password_changed_at: i64,
+    /// 2026"); `None` for a vault made on Windows, which has none.
+    pub password_changed_at: Option<i64>,
+    /// When the current recovery key was made ("Made 15 Dec 2026");
+    /// `None` until the vault has one (made on macOS or Linux).
+    pub recovery_made_at: Option<i64>,
+    /// Whether Windows Hello unlocks the vault on this computer.
+    pub hello: bool,
     /// Live entries.
     pub entries: i64,
 }

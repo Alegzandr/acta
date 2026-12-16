@@ -36,6 +36,13 @@ pub(crate) const KEY_BYTES: usize = 32;
 pub(crate) const LOG_N: u8 = 19;
 #[cfg(test)]
 pub(crate) const LOG_N: u8 = 10;
+/// scrypt work factor of the recovery key's wrap: N = 2^15 (ADR 0018,
+/// amendment). The key is 256 random bits, so the work factor is not
+/// what protects it; unlocking with it is instant.
+#[cfg(not(test))]
+pub(crate) const LOG_N_RECOVERY: u8 = 15;
+#[cfg(test)]
+pub(crate) const LOG_N_RECOVERY: u8 = 10;
 /// The most work an unwrap accepts: N = 2^20, 1 GiB, as for a backup. A
 /// key record asking more (a hostile backup's) is refused as damaged
 /// before scrypt runs.
@@ -148,6 +155,49 @@ impl VaultKey {
         stream.write_all(&self.0.0)?;
         stream.finish()?;
         Ok(out)
+    }
+
+    /// This key sealed under `kek` (Windows Hello's derived key), with
+    /// `aad` binding it to its vault: `nonce (24) || ciphertext || tag`.
+    pub(crate) fn wrap_with(&self, kek: &[u8; KEY_BYTES], aad: &[u8]) -> Result<Vec<u8>> {
+        let mut nonce = [0u8; NONCE];
+        getrandom::fill(&mut nonce).map_err(|_| random_failed())?;
+        let cipher = XChaCha20Poly1305::new_from_slice(kek).expect("the key is 32 bytes");
+        let mut out = Vec::with_capacity(NONCE + KEY_BYTES + TAG);
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&self.0.0);
+        let tag = cipher
+            .encrypt_inout_detached(&XNonce::from(nonce), aad, (&mut out[NONCE..]).into())
+            .expect("32 bytes are far below the cipher's limit");
+        out.extend_from_slice(&tag);
+        Ok(out)
+    }
+
+    /// The key [`VaultKey::wrap_with`] sealed, or `Wrong` when `kek` or
+    /// `aad` differ (or the bytes were altered: the two cannot be told
+    /// apart), `Damaged` when the record has the wrong length.
+    pub(crate) fn unwrap_with(
+        wrap: &[u8],
+        kek: &[u8; KEY_BYTES],
+        aad: &[u8],
+    ) -> std::result::Result<VaultKey, UnwrapError> {
+        if wrap.len() != NONCE + KEY_BYTES + TAG {
+            return Err(UnwrapError::Damaged);
+        }
+        let (nonce, rest) = wrap.split_at(NONCE);
+        let (body, tag) = rest.split_at(KEY_BYTES);
+        let mut key = Self::zeroed();
+        key.0.0.copy_from_slice(body);
+        let cipher = XChaCha20Poly1305::new_from_slice(kek).expect("the key is 32 bytes");
+        cipher
+            .decrypt_inout_detached(
+                &XNonce::try_from(nonce).map_err(|_| UnwrapError::Damaged)?,
+                aad,
+                (&mut key.0.0[..]).into(),
+                &Tag::try_from(tag).map_err(|_| UnwrapError::Damaged)?,
+            )
+            .map_err(|_| UnwrapError::Wrong)?;
+        Ok(key)
     }
 
     /// The key a wrap holds, given its password.

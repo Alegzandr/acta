@@ -167,6 +167,17 @@ pub enum Error {
     /// The master password does not unwrap the vault key (or the part of
     /// the key record that checks it is damaged).
     WrongMasterPassword,
+    /// The recovery key does not unwrap the vault key: a valid key of
+    /// another vault (ADR 0018, amendment).
+    WrongRecoveryKey,
+    /// The vault has no recovery key yet (made on macOS or Linux).
+    NoRecoveryKey,
+    /// Windows Hello is not set up for the vault on this computer.
+    NoHelloWrap,
+    /// Windows Hello signed, but its signature does not open the vault:
+    /// Windows Hello was reset, the TPM cleared, or this is another
+    /// computer.
+    HelloMismatch,
     /// The vault's key record cannot be read at all: the vault cannot be
     /// unlocked; public fields are intact.
     VaultKeyDamaged,
@@ -274,6 +285,14 @@ impl fmt::Display for Error {
                 write!(f, "a master password needs at least {min} characters")
             }
             Error::WrongMasterPassword => f.write_str("wrong master password"),
+            Error::WrongRecoveryKey => f.write_str("this is not the recovery key of this vault"),
+            Error::NoRecoveryKey => f.write_str("the vault has no recovery key yet"),
+            Error::NoHelloWrap => {
+                f.write_str("Windows Hello is not set up for the vault on this computer")
+            }
+            Error::HelloMismatch => {
+                f.write_str("Windows Hello no longer opens the vault on this computer")
+            }
             Error::VaultKeyDamaged => f.write_str(
                 "the vault's key record is damaged, so the vault cannot be unlocked; titles, usernames and sites are intact",
             ),

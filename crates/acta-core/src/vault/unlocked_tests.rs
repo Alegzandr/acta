@@ -96,7 +96,8 @@ fn create_unlock_and_read_a_password() {
     let info = ts.store.vault_info().unwrap().unwrap();
     assert_eq!(info.uuid, uuid);
     assert_eq!(info.entries, 1);
-    assert_eq!(info.password_changed_at, info.created_at);
+    assert_eq!(info.password_changed_at, Some(info.created_at));
+    assert_eq!((info.recovery_made_at, info.hello), (None, false));
     // The stored bytes hold no plaintext.
     assert!(!contains(&sealed_bytes(&ts, id, "password"), b"hunter2"));
 }
@@ -1307,4 +1308,202 @@ fn a_session_sees_its_levels_and_only_entries_shared_with_it() {
     // In the trash: seen by nobody.
     s.delete(Record::VaultEntry(npm), H).unwrap();
     assert_eq!(ids(Some(in_terminal), s), vec![github, ci]);
+}
+
+// ---- Windows Hello and the recovery key (ADR 0018, amendment) ----
+
+/// What a fake Windows Hello signs: deterministic per device secret and
+/// challenge, as an RSA PKCS#1 v1.5 signature is.
+fn hello_sig(device: &str, uuid: &str) -> HelloSignature {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(device.as_bytes());
+    h.update(hello_challenge(uuid));
+    HelloSignature::new(h.finalize().to_vec())
+}
+
+fn words_of(key: &RecoveryKey) -> String {
+    key.words().iter().collect::<Vec<_>>().join(" ")
+}
+
+/// A Windows vault: a recovery key and Windows Hello on "pc-1".
+fn windows_vault() -> (TestStore, UnlockedVault, String, VaultEntryId) {
+    let mut ts = test_support::open();
+    let recovery = RecoveryKey::generate().unwrap();
+    let uuid = crate::vault::new_vault_uuid();
+    let vault = UnlockedVault::create_with_recovery(
+        &mut ts.store,
+        &uuid,
+        &recovery,
+        Some(&hello_sig("pc-1", &uuid)),
+    )
+    .unwrap();
+    let id = ts
+        .store
+        .create_vault_entry("Stripe live key", VaultKind::ApiToken, ContactLevel::All, H)
+        .unwrap();
+    vault
+        .set_secret(
+            &mut ts.store,
+            id,
+            &SecretField::Password,
+            Some(&sv("sk_test_Alexandre_fake")),
+            H,
+        )
+        .unwrap();
+    (ts, vault, words_of(&recovery), id)
+}
+
+#[test]
+fn a_windows_vault_unlocks_with_hello_and_with_its_recovery_key() {
+    let (ts, vault, words, id) = windows_vault();
+    let uuid = vault.vault_uuid().to_owned();
+    drop(vault);
+    let info = ts.store.vault_info().unwrap().unwrap();
+    assert!(info.hello);
+    assert!(info.recovery_made_at.is_some());
+    assert_eq!(info.password_changed_at, None);
+
+    let v = UnlockedVault::unlock_hello(&ts.store, &hello_sig("pc-1", &uuid)).unwrap();
+    let read = |v: &UnlockedVault| {
+        v.secret(&ts.store, id, &SecretField::Password)
+            .unwrap()
+            .unwrap()
+            .expose()
+            .to_owned()
+    };
+    assert_eq!(read(&v), "sk_test_Alexandre_fake");
+    drop(v);
+    // Windows Hello reset, or another computer: its signature differs.
+    assert!(matches!(
+        UnlockedVault::unlock_hello(&ts.store, &hello_sig("pc-2", &uuid)),
+        Err(Error::HelloMismatch)
+    ));
+    let key = RecoveryKey::from_words(&words).unwrap();
+    let v = UnlockedVault::unlock_recovery(&ts.store, &key).unwrap();
+    assert_eq!(read(&v), "sk_test_Alexandre_fake");
+    // A valid key of another vault.
+    let other = RecoveryKey::generate().unwrap();
+    assert!(matches!(
+        UnlockedVault::unlock_recovery(&ts.store, &other),
+        Err(Error::WrongRecoveryKey)
+    ));
+    // No master password on Windows.
+    assert!(matches!(
+        UnlockedVault::unlock(&ts.store, &mp(MASTER)),
+        Err(Error::VaultKeyDamaged)
+    ));
+}
+
+#[test]
+fn hello_is_re_enrolled_and_the_recovery_key_replaced() {
+    let (mut ts, vault, words, id) = windows_vault();
+    let uuid = vault.vault_uuid().to_owned();
+    vault
+        .enrol_hello(&mut ts.store, &hello_sig("pc-2", &uuid))
+        .unwrap();
+    assert!(matches!(
+        UnlockedVault::unlock_hello(&ts.store, &hello_sig("pc-1", &uuid)),
+        Err(Error::HelloMismatch)
+    ));
+    assert!(UnlockedVault::unlock_hello(&ts.store, &hello_sig("pc-2", &uuid)).is_ok());
+
+    let new = RecoveryKey::generate().unwrap();
+    vault.set_recovery_key(&mut ts.store, &new).unwrap();
+    let old = RecoveryKey::from_words(&words).unwrap();
+    assert!(matches!(
+        UnlockedVault::unlock_recovery(&ts.store, &old),
+        Err(Error::WrongRecoveryKey)
+    ));
+    let v = UnlockedVault::unlock_recovery(&ts.store, &new).unwrap();
+    assert!(
+        v.secret(&ts.store, id, &SecretField::Password)
+            .unwrap()
+            .is_some()
+    );
+    let keys: i64 = ts
+        .store
+        .conn
+        .query_row("SELECT count(*) FROM vault_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(keys, 2);
+}
+
+#[test]
+fn a_vault_without_hello_or_recovery_key_says_so() {
+    let (mut ts, vault, _) = with_vault();
+    let uuid = vault.vault_uuid().to_owned();
+    assert!(matches!(
+        UnlockedVault::unlock_hello(&ts.store, &hello_sig("pc-1", &uuid)),
+        Err(Error::NoHelloWrap)
+    ));
+    assert!(matches!(
+        UnlockedVault::unlock_recovery(&ts.store, &RecoveryKey::generate().unwrap()),
+        Err(Error::NoRecoveryKey)
+    ));
+    // A vault made on macOS gets a recovery key on Windows; its master
+    // password keeps opening it.
+    let key = RecoveryKey::generate().unwrap();
+    vault.set_recovery_key(&mut ts.store, &key).unwrap();
+    assert!(UnlockedVault::unlock_recovery(&ts.store, &key).is_ok());
+    assert!(UnlockedVault::unlock(&ts.store, &mp(MASTER)).is_ok());
+    let info = ts.store.vault_info().unwrap().unwrap();
+    assert!(info.password_changed_at.is_some() && info.recovery_made_at.is_some());
+}
+
+#[test]
+fn a_windows_backup_carries_the_recovery_wrap_never_hello() {
+    let (ts, vault, words, _) = windows_vault();
+    drop(vault);
+    let file = payload(&ts);
+    let v = file.vault.as_ref().unwrap();
+    let kinds: Vec<&str> = v.keys.iter().map(|k| k.kind.as_str()).collect();
+    assert_eq!(kinds, ["recovery"]);
+    // Restored on a new computer: the recovery key opens it, Hello does not.
+    let mut fresh = test_support::open();
+    assert_eq!(
+        fresh.store.import(&file, false).unwrap().vault,
+        VaultImport::Adopted
+    );
+    let info = fresh.store.vault_info().unwrap().unwrap();
+    assert!(!info.hello && info.recovery_made_at.is_some());
+    let key = RecoveryKey::from_words(&words).unwrap();
+    assert!(UnlockedVault::unlock_recovery(&fresh.store, &key).is_ok());
+}
+
+#[test]
+fn another_windows_vault_is_resealed_with_its_recovery_key() {
+    let (theirs, their_vault, words, _) = windows_vault();
+    let their_uuid = their_vault.vault_uuid().to_owned();
+    drop(their_vault);
+    let file = payload(&theirs);
+    let (mut ts, mine, _) = with_vault();
+    ts.store.import(&file, false).unwrap();
+    assert!(matches!(
+        mine.reseal_foreign_recovery(
+            &mut ts.store,
+            &their_uuid,
+            &RecoveryKey::generate().unwrap()
+        ),
+        Err(Error::WrongRecoveryKey)
+    ));
+    let key = RecoveryKey::from_words(&words).unwrap();
+    let (moved, damaged) = mine
+        .reseal_foreign_recovery(&mut ts.store, &their_uuid, &key)
+        .unwrap();
+    assert_eq!((moved, damaged.len()), (1, 0));
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+}
+
+#[test]
+fn the_projects_holding_entries_are_listed() {
+    let (mut ts, _vault, id) = with_vault();
+    assert!(ts.store.vault_projects().unwrap().is_empty());
+    let p = ts.store.create_project("Acta", "", H).unwrap();
+    ts.store
+        .move_vault_entry(id, ContactLevel::Project(p), H)
+        .unwrap();
+    assert_eq!(ts.store.vault_projects().unwrap(), vec![p]);
+    ts.store.delete(Record::VaultEntry(id), H).unwrap();
+    assert!(ts.store.vault_projects().unwrap().is_empty());
 }
