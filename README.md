@@ -19,7 +19,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/screenshot-light.png">
-  <img src="docs/images/screenshot-dark.png" alt="Acta showing a topic: the project tree on the left; on the page, its status, the current state written by Claude Code, linked knowledge and the timeline">
+  <img src="docs/images/screenshot-dark.png" alt="Acta showing a project page: the project tree on the left; on the page, progress, an overview of what needs attention, the description and knowledge in one column, and the open questions above the topic table grouped by epic in the other">
 </picture>
 
 ## Why
