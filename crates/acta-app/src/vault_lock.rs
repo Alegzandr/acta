@@ -196,6 +196,62 @@ pub struct VaultSide {
     pub revealed: Option<Revealed>,
     /// The value on the clipboard, until cleared or replaced.
     pub copied: Option<Copied>,
+    /// The reveal being read: a hide, a lock or a second click drops it.
+    pub reading: RevealGate,
+}
+
+/// Which read of a value to reveal is still wanted: each start, hide or
+/// lock moves the generation on, so a read that finishes after it is
+/// dropped instead of showing a value nobody asked for any more.
+#[derive(Default)]
+pub struct RevealGate {
+    generation: u64,
+    /// The first read in flight, by page, entry and field.
+    pending: Option<(EntityId, VaultEntryId, SecretField)>,
+}
+
+impl RevealGate {
+    /// A Reveal click: the generation of the read to start, or `None` when
+    /// the same value was already being read for that page (the click
+    /// cancels it).
+    pub fn start(
+        &mut self,
+        owner: EntityId,
+        entry: VaultEntryId,
+        field: &SecretField,
+    ) -> Option<u64> {
+        let same = self
+            .pending
+            .as_ref()
+            .is_some_and(|(o, e, f)| *o == owner && *e == entry && f == field);
+        self.generation += 1;
+        if same {
+            self.pending = None;
+            return None;
+        }
+        self.pending = Some((owner, entry, field.clone()));
+        Some(self.generation)
+    }
+
+    /// A hide or a lock: every read in flight is dropped.
+    pub fn cancel(&mut self) {
+        self.generation += 1;
+        self.pending = None;
+    }
+
+    /// The generation a next code's read (no new click) belongs to.
+    pub fn current(&self) -> u64 {
+        self.generation
+    }
+
+    /// A read of `generation` finished: whether it is still wanted.
+    pub fn finish(&mut self, generation: u64) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        self.pending = None;
+        true
+    }
 }
 
 /// A revealed value.
@@ -266,6 +322,7 @@ impl Workspace {
     /// waiting is cleared, the key is dropped. Silent (components-vault.md
     /// 5, Lock).
     pub fn lock_vault(&mut self, cx: &mut Context<Self>) {
+        self.vault.reading.cancel();
         self.vault.revealed = None;
         if let Some(copied) = self.vault.copied.take() {
             let _ = clip::clear_if_ours(&copied.mark, cx);
@@ -282,6 +339,7 @@ impl Workspace {
 
     /// Hides the revealed value (window deactivated, page left, `Esc`).
     pub fn vault_hide(&mut self, cx: &mut Context<Self>) {
+        self.vault.reading.cancel();
         if self.vault.revealed.take().is_some() {
             cx.notify();
         }
@@ -312,8 +370,12 @@ impl Workspace {
         if self.vault.revealed.take().is_some() {
             cx.notify();
         }
+        // A second click while the value is read cancels the reveal.
+        let Some(generation) = self.vault.reading.start(owner, entry, &field) else {
+            return;
+        };
         self.vault_used();
-        self.read_revealed(entry, field, owner, None, cx);
+        self.read_revealed(entry, field, owner, None, generation, cx);
     }
 
     /// Reads the value to reveal, off the UI thread. `since` is the reveal
@@ -327,6 +389,7 @@ impl Workspace {
         field: SecretField,
         owner: EntityId,
         since: Option<Instant>,
+        generation: u64,
         cx: &mut Context<Self>,
     ) {
         let Some(key) = self.vault.lock.key() else {
@@ -355,6 +418,10 @@ impl Workspace {
             let read = task.await;
             let _ = ws.update(cx, |ws, cx| {
                 if ws.vault.lock.epoch != epoch {
+                    return;
+                }
+                // Hidden, locked or clicked again while it was read.
+                if !ws.vault.reading.finish(generation) {
                     return;
                 }
                 let same = |r: &Revealed| r.shown_by(owner, entry, &field);
@@ -454,7 +521,8 @@ impl Workspace {
                 // The code turned: the next one, until the 15 s end.
                 r.refreshing = true;
                 let (entry, field, owner, since) = (r.entry, r.field.clone(), r.owner, r.since);
-                self.read_revealed(entry, field, owner, Some(since), cx);
+                let generation = self.vault.reading.current();
+                self.read_revealed(entry, field, owner, Some(since), generation, cx);
             }
         }
         if let Some(c) = &mut self.vault.copied {
@@ -536,6 +604,33 @@ mod tests {
         // A first reveal shows what it read, or nothing.
         assert_eq!(read_end(false, false, true), ReadEnd::Show);
         assert_eq!(read_end(false, false, false), ReadEnd::Drop);
+    }
+
+    #[test]
+    fn a_read_finishing_after_a_hide_a_lock_or_a_second_click_is_dropped() {
+        let (a, b) = (EntityId::from(1u64), EntityId::from(2u64));
+        let (e, f) = (VaultEntryId(7), SecretField::Password);
+        let mut gate = RevealGate::default();
+        // Read, then shown.
+        let g = gate.start(a, e, &f).unwrap();
+        assert!(gate.finish(g));
+        // Hidden (or locked) while read: dropped.
+        let g = gate.start(a, e, &f).unwrap();
+        gate.cancel();
+        assert!(!gate.finish(g));
+        // A second click on the same value while read: cancelled, no
+        // second read, and the first is dropped.
+        let g = gate.start(a, e, &f).unwrap();
+        assert_eq!(gate.start(a, e, &f), None);
+        assert!(!gate.finish(g));
+        // Another page's click replaces the first read.
+        let g1 = gate.start(a, e, &f).unwrap();
+        let g2 = gate.start(b, e, &f).unwrap();
+        assert!(!gate.finish(g1));
+        assert!(gate.finish(g2));
+        // A next code read in the current generation is kept.
+        let g = gate.current();
+        assert!(gate.finish(g));
     }
 
     #[test]
