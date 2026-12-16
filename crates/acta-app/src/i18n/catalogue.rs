@@ -2154,6 +2154,10 @@ catalogue! {
         en: t("A document needs a title and a summary."),
         fr: t("Un document doit avoir un titre et un résumé."),
     }
+    DocSummaryTooLong "doc.summary_too_long" {
+        en: t("A summary holds at most 120 characters."),
+        fr: t("Un résumé contient au plus 120 caractères."),
+    }
     DocGoHeading "doc.go_heading" {
         en: t("Go to heading"),
         fr: t("Aller au titre"),

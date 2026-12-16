@@ -546,6 +546,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `contact.in_trash` | In the trash | Dans la corbeille |
 | `doc.editing` | Editing | Modification en cours |
 | `doc.needs` | A document needs a title and a summary. | Un document doit avoir un titre et un résumé. |
+| `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `doc.go_heading` | Go to heading | Aller au titre |
 | `doc.section_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
 | `history.version` | Version from {datetime} by {author} | Version du {datetime} par {author} |
@@ -2389,7 +2390,6 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
 | `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
 | `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
-| `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
 
 `history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
