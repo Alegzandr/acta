@@ -1,6 +1,6 @@
 # Design system audit, 2026-12-16
 
-Scope: every rule of the design system the user wrote for their other projects (appendix A, verbatim), read against Acta's design docs (DESIGN.md, color.md 2, typography.md 3, layout.md 4.1, components.md 5, components-records.md 5, interaction.md 6.3, checklist.md 9) and spot-checked in the code of `main` at 194d102 (`crates/acta-app/src`). The user's question: "est-ce qu'on peut l'exploiter pour delight Acta ?". This is a proposal: nothing in the specs or the code changes until the user has answered the questions at the end.
+Scope: every rule of the design system the user wrote for their other projects (appendix A, verbatim), read against Acta's design docs (DESIGN.md, color.md 2, typography.md 3, layout.md 4.1, components.md 5, components-records.md 5, interaction.md 6.3, checklist.md 9) and spot-checked in the code of `main` at 194d102 (`crates/acta-app/src`). The user's question: "est-ce qu'on peut l'exploiter pour delight Acta ?". The user answered the four questions on 2026-12-16, each with the recommendation, and validated the delight list (section 4); the adopted rules are folded into the specs (section 5). The code is unchanged: the build is in PLAN.md.
 
 Constraints the user set the same day, applied as decisions, not reopened:
 - Acta keeps its verdigris accent. Rules are adopted, never the palette.
@@ -185,16 +185,31 @@ Patterns that hold for every screen:
 
 **Gaps in short**: loading, no screen says "Opening..." after 400 ms, and three say their loading line at once (Commits, file viewer, agent browser); empty, the unfiltered Knowledge base list draws nothing, and the Inbox shows its empty line before it has loaded; error, ten screens fail silently or with a log line (topic, epic, project, Inbox, Knowledge base and document, Questions, Settings, palette, updater), three show the **wrong state** on failure (Contacts and Trash show "empty", the transcript shows "deleted"), the contact page goes blank, and no write failure or Files, Commits or viewer failure offers Try again. Success has no gap.
 
-## 4. Questions for the user
+## 4. Questions for the user, decided 2026-12-16
+
+All four answered by the user on 2026-12-16 with the recommendation; the delight list of section 2 is validated as it stands.
 
 1. **Focus halo on text fields** (rule 37). In GPUI the halo is a shadow with a 3px spread and no blur; the never-list refuses "glow or coloured shadows". A flat band is not a glow, but it is coloured. *Recommendation: yes*, for text inputs and editors only, with the never-list reworded to "glow (a blurred or spreading coloured light)", so the halo is named as the one flat band it allows.
 2. **A muted dash in empty table cells** (rule 31), or blank cells as today. *Recommendation: the dash*, in record tables only (topic table, Questions, Contacts, Trash, Vault), never in the properties block.
 3. **Overlay motion: opacity only** (rule 50), dropping 6.3's 4px rise of the palette and dialogs and 8px of toasts, 120 ms in and 60 ms out. *Recommendation: opacity only*: it is the user's own rule, and it is what reads as calm.
 4. **Statuses stay glyph plus word, not soft badges** (rule 32). A badge on every row is a box inside a row, and Acta's status already reads in greyscale by its shape. *Recommendation: keep glyphs*; adopt only "never coloured words" (the overdue date).
 
-## 5. Lines for checklist.md 9 (after validation)
+## 5. Folded into the specs, 2026-12-16
 
-Proposed wording, to be merged into checklist.md once the questions are answered:
+Where each adopted rule now lives (the spec describes the target; the code follows in the polish build):
+- DESIGN.md never-list: glow reworded, the flat focus halo named as the one exception; "a status or due-date word set in colour" added.
+- color.md 2.1 (`accent.subtle` used for the halo) and 2.2 (two rows: halo against the page, ring against the halo).
+- components.md 5: Text input (the focus halo), Filter dropdown (new), Empty table cell (new), Toast (`error.save` carries Try again), Page states (new: the four states, the load-error layout, and the target per screen from section 3).
+- components-records.md 5: topic table rows pressed; Due column and Due row words in `text.secondary` beside a `warning` glyph; the dash for no date and no current state. components-questions.md 5: the Questions and Report to columns' dash, the roll-up's and the meta line's overdue words, the inbox filter as a filter dropdown. components-knowledge.md 5: the filter row as filter dropdowns. components-app.md 5 and layout.md 4.5.1: "waiting for you" in `text.secondary` after `bot` in `warning`. screens.md 8.14 and 8.21 annotations to match.
+- interaction.md 6.3: overlays and toasts by opacity only, 120 ms in and 60 ms out; the loading line appears after 400 ms (was "may").
+- layout.md 4.1: every spacing value on the scale, the derived centring padding as the one other kind.
+- checklist.md 9: the lines below, merged.
+
+**Left for later**, because the menu build (`gpui-engineer/menus`) is changing the files they would touch:
+- catalogue.md 10.4, three new keys for Page states, to add once the menu build is merged (English / French): `page.load_failed` "Could not open this page" / "Impossible d'ouvrir cette page"; `page.load_failed_body` "Acta could not read it from its database. Try again; if it keeps failing, Show log says why." / "Acta n'a pas pu la lire dans sa base de données. Réessayez ; si l'échec persiste, Afficher le journal en donne la raison."; `palette.search_failed` "Search failed. Try again." / "La recherche a échoué. Réessayez."
+- No rule touches layout.md 4.3, workbench.md 4.8.5 or 4.8.11, interaction.md 6.1 or menus.md.
+
+The checklist lines as merged (wording kept for the record):
 - Layout, replacing the first line: "Every gap, padding and margin is on the spacing scale of 4.1 (2, 4, 8, 12, 16, 24, 32, 48); the only other values are paddings that centre a line in a fixed row; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12."
 - Tokens and type, replacing the `tnum` line: "Digits that align or update use `tnum`; numeric and date columns are right-aligned, text columns left; an empty cell in a shown column is a `–` in `text.tertiary`."
 - States, replacing the second line: "Four states, each seen on screen: **loading** (old content kept; "Opening..." only after 400 ms; no skeleton, no spinner), **empty** (heading, one sentence, the one action, top-left of its region), **error** (what failed, the next step, "Try again" when the failure can pass; nothing technical), **success** (the change visible on the next frame; "Undo" in a toast only when something was removed). Plus long content: a 200-character title, a 500-entry timeline, 0 and 1,000 topics."

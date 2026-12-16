@@ -77,10 +77,10 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Build after v0.7.0 (docs/design/menus.md 4.10, approved by the user 2026-12-16): the command registry (hints read from the keymap, `Command::shortcut` removed, test that every binding has an entry), then the menu bar on Windows and Linux, the macOS menus, the context menus of 4.10.6, the titlebar reduced, the shortcuts page grouped by menu; with it, the rewrites of 4.10.10 in layout.md 4.3, workbench.md 4.8.5 and 4.8.11, interaction.md 6.1, components.md 5 and components-app.md 5, the keys of catalogue 10.4.27 moved into 10.4 and `catalogue.rs`, screens.md 8.58 and the checklist line
 
 ## Design system audit (2026-12-16)
-- [ ] User: answer the four questions of docs/design/reviews/2026-12-16-design-system-audit.md (focus halo, empty-cell dash, opacity-only overlays, glyphs not badges)
-- [ ] Designer, after the answers: fold the adopted rules into components.md, components-records.md, components-knowledge.md, interaction.md 6.3, layout.md 4.1, checklist.md 9 (the review's section 5) and, if the halo is accepted, the never-list wording
-- [ ] Polish build after the menu bar build (gpui-engineer): the review's delight list in its order (overlay fades, input focus halo, "Opening..." after 400 ms, Try again on failures, empty states, empty-cell dash, quiet filters, neutral overdue words, pressed rows, off-grid gaps)
-- [ ] Four-states gaps per screen (the review's section 3), closed screen by screen with M7's empty and error states
+Decided by the user 2026-12-16; spec folded in (docs/design/reviews/2026-12-16-design-system-audit.md, section 5).
+- [ ] Four-states error fixes, may go first as their own build (bugs; components.md 5, Page states): load failures that are silent or show the wrong state (Contacts and Trash "empty", transcript "deleted", contact page blank), Try again on `error.save` and on Files, Commits and viewer failures, "Opening..." after 400 ms, the Knowledge base empty state
+- [ ] Catalogue keys `page.load_failed`, `page.load_failed_body`, `palette.search_failed` into catalogue.md 10.4 once the menu build is merged (texts in the review, section 5)
+- [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
 - [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault

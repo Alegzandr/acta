@@ -116,7 +116,7 @@ Budget, measured from input event to presented frame on a mid-range laptop:
 
 Due dates: relative forms and due marks are recomputed at local midnight, on resume and on a clock or time zone change (10.2.1) as one pass over the records in memory, within the next frame with 10,000 topics; the change never animates and never moves a row.
 
-Nothing blocks the UI thread on disk, decryption or the network. If something exceeds its budget the old content stays in place until the new content is ready; a loading indicator (one line of `type.small` `text.tertiary` text, "Opening..." ) may appear only after 400 ms.
+Nothing blocks the UI thread on disk, decryption or the network. If something exceeds its budget the old content stays in place until the new content is ready; a loading indicator (one line of `type.small` `text.tertiary` text, "Opening...", or a view's own loading line) appears after 400 ms, never before, and stays until the content is ready (components.md 5, Page states).
 
 **Never animates**: hover, selection, focus ring, navigation between pages, tree expand and collapse, the tree revealing a row, the sticky project row, pane show, hide and resize, snap to hide, zoom, a page section folding or unfolding, the drag chip, the drop preview and its jumps between zones, a view landing after a drop or snapping back after a cancel, Reset layout, typing, scrolling to a keyboard target, theme switch, language switch, tab switch, status change.
 
@@ -124,13 +124,13 @@ Nothing blocks the UI thread on disk, decryption or the network. If something ex
 
 | What | Motion | Duration, easing |
 |---|---|---|
-| Palette, capture, menu, tooltip, dialog, due date picker in | opacity 0 to 1, plus 4px upward translate for palette and dialog | 100 ms, ease-out |
+| Palette, capture, menu, tooltip, dialog, due date picker in | opacity 0 to 1, nothing else | 120 ms, ease-out |
 | Same, out | opacity only | 60 ms, linear (input is already live underneath) |
-| Toast in / out | opacity plus 8px vertical translate | 140 ms ease-out / 100 ms linear |
+| Toast in / out | opacity only | 120 ms ease-out / 60 ms linear |
 | Remote-change highlight | `accent.subtle` background to transparent | holds 600 ms, fades 900 ms, linear |
 | Drag reorder | neighbouring rows shift to open the gap | 100 ms, ease-out |
 
-Typing into an overlay that is still fading in works from the first frame. With the OS "reduce motion" setting, everything in the table becomes instant except the remote-change highlight, which becomes a 1.5 s static tint.
+Overlays move by opacity only, never by position or scale (decided by the user on 2026-12-16, from the design system audit, replacing a 4px rise for the palette and dialogs and 8px for toasts): an overlay that appears is explained by fading in where it will stay. Hover, selection and focus never transition their colour (principle 5). Typing into an overlay that is still fading in works from the first frame. With the OS "reduce motion" setting, everything in the table becomes instant except the remote-change highlight, which becomes a 1.5 s static tint.
 
 ### 6.4 Writes, undo, confirmation
 

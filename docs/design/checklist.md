@@ -10,13 +10,13 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Every colour is a token from 2.1; no literal hex, no ad hoc alpha, no opacity on text to fake a text level.
 - [ ] `accent` appears only on: focus, selection marker, the single primary action, links, Active, unread, cursor. Count accent elements at rest: three or fewer (in a list, the Active glyphs count as one element and the unread dots as one, since each is one signal repeated).
 - [ ] Every text style is a role from 3.2; only weights 400 and 600; no uppercase; nothing under 12px.
-- [ ] Digits that align or update use `tnum`.
+- [ ] Digits that align or update use `tnum`; numeric and date columns are right-aligned, text columns left; an empty cell in a shown column of a record table is the muted `–` (5, Empty table cell).
 - [ ] Running prose (current state, description, timeline bodies, notes, answers, question text, transcript words, document bodies, Markdown list items and quotes) wraps at the measure of 3.3, 34 em of its own size (510 `type.reading`, 544 `type.document`, 476 `type.ui` at Default), or its region, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists of records have no measure.
 - [ ] One text edge (3.3): in a column of prose every text starts at the same x; the decision box and a stacked current-state panel hang their padding outside it; a fitted current state has no panel. Text-to-text gaps follow the vertical rhythm of 3.3 (short surfaces: 4 items, 8 header or heading to text, 12 paragraphs, 24 above headings; documents: 6 items, 8 under h3 and 12 under h1 and h2, 16 paragraphs, 24 above h3 and 32 above h1 and h2; 32 between entries and stacked sections; 12 between two decision boxes) and never grow by a box's padding: measure them on a capture.
 - [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
 
 **Layout**
-- [ ] Every gap is on the spacing scale; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12.
+- [ ] Every gap, padding and margin is on the spacing scale of 4.1 (2, 4, 8, 12, 16, 24, 32, 48), except a padding derived to centre a line in a fixed row; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12.
 - [ ] No shadow on anything that does not float; every floating layer has outline plus shadow.
 - [ ] No box inside a box; no divider where spacing already separates.
 - [ ] Works at 880 x 560 with the terminal open, and at 200% scale; no horizontal scroll outside code blocks.
@@ -40,8 +40,10 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Stacked (under 960 of width or 600 of height: a docked terminal at 1440, a split at 1920, a short window): one scrolling column in the order of 4.2, prose at the measure, nothing cut, nothing scrolling sideways.
 
 **States**
-- [ ] Each interactive element has default, hover, pressed, keyboard focus and disabled, as specified in 5.
-- [ ] Empty, loading (over 400 ms only), error and long-content states exist: a 200-character title, a 500-entry timeline, 0 and 1,000 topics.
+- [ ] Each interactive element has default, hover, pressed, keyboard focus and disabled, as specified in 5; table and list rows show `fill.pressed` under the pointer; a set filter has the chip look with its own `x`.
+- [ ] The four states of 5 (Page states), each seen on screen: **loading** (old content kept; "Opening..." or the view's loading line after 400 ms, never before; no spinner, no skeleton), **empty** (heading, one sentence, the one action, top-left of its region; never drawn before the load answers or after a failure), **error** (what failed, the next step, "Try again" when the failure can pass; never silent, never shown as "empty" or "deleted"), **success** (the change on the next frame; a toast only to undo a removal or report a failure). Run the error state by making the load fail.
+- [ ] Long content: a 200-character title, a 500-entry timeline, 0 and 1,000 topics.
+- [ ] A status or due-date word is never coloured: the colour sits on its glyph, the words are `text.primary`, `text.secondary` or `text.tertiary`.
 - [ ] Both themes: every colour comes from a token with a dark and a light value; the screen was looked at in both; switching theme moves nothing.
 - [ ] Status is identifiable with the screen in greyscale.
 - [ ] Human and Claude Code entries are distinguishable in greyscale and without reading the name.
@@ -142,6 +144,8 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 **Behaviour**
 - [ ] Feedback on the next frame; nothing in the "never animates" list animates; budgets in 6.3 hold with 10,000 topics.
+- [ ] Overlays (palette, capture, menu, tooltip, dialog, due date picker, toast) fade in over 120 ms and out over 60 ms, by opacity only; nothing moves or scales.
+- [ ] Text inputs and editors show the 2px ring and the flat 3px `accent.subtle` halo while they hold the caret, by pointer as by keyboard; nothing else has a halo.
 - [ ] Writes are optimistic; failure restores state and keeps the user's text.
 - [ ] Every destructive action is undoable, or is one of the confirmed cases in 6.4. No path deletes for good except the trash's confirmed "Delete permanently..." and "Empty trash..." and the typed confirmation of "Reset Acta?", none overwrites a document without a revision, or writes plaintext to disk without the warning.
 - [ ] Data-safety screens (back up, import, trash, snapshots, reset, key loss) state facts and the next step: no red fills, no alarm words, no blame, exact counts and dates.
