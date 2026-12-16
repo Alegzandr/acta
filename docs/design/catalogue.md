@@ -2299,7 +2299,7 @@ From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; component
 
 ### 10.4.27 Keys of the menu bar and the command registry
 
-Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
+Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `catalogue.rs` (branch `gpui-engineer/menus`), at the end of the table; the removed keys below are gone from both, with `folders.set_active` and `report.change` (their items now use `cmd.folder_active` and `cmd.report_set`, 4.10.6 rule 1), and `chat.more` is `common.more`. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
 
 | Key | English | French |
 |---|---|---|

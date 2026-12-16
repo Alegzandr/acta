@@ -3,6 +3,23 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
+  key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
+  by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow
+  window it folds into one menu button); on macOS it is the system menu bar.
+- The titlebar keeps six controls: Back, Forward, Search, Left sidebar, Terminal and
+  (Windows) Chat. The other view and area toggles and the Layout menu are in the View
+  menu.
+- New keys: `Ctrl+Shift+T` (`Cmd+Shift+T`) reopens the last closed tab, `Ctrl+D`
+  (`Cmd+D`) opens a document or memory, `Ctrl+Q` quits on Linux.
+- macOS: the Edit menu now carries cut, copy, paste and select all, so they work in the
+  chat and agent browser pages too.
+- The Keyboard shortcuts page is grouped by menu. Palette toggles read "Terminal: Show"
+  or "Terminal: Hide". Back, Forward and every "More" button have tooltips, and key
+  hints on a highlighted menu row are easier to read.
+
 ## 0.7.0 (2026-12-16)
 
 - Acta now runs on the official GPUI 0.3.0 from Zed Industries, from crates.io, instead

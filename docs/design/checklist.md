@@ -47,6 +47,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Human and Claude Code entries are distinguishable in greyscale and without reading the name.
 
 **Keyboard and focus**
+- [ ] Every new command has a registry entry (`commands.rs`) with a home menu, or is row-only; no hand-written hint (hints are read from the keymap, `command_keys.rs`); no new titlebar icon without the three conditions of menus.md 4.10.4.
 - [ ] Every action on the screen is reachable without a pointer and is in the palette with its shortcut shown.
 - [ ] Focus is visible at every step, moves in reading order, and returns to its origin when an overlay closes.
 - [ ] `Esc` goes one level out and never navigates; no shortcut steals a shell key while the terminal is focused.
