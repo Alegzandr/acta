@@ -292,6 +292,15 @@ impl MenuBarState {
         self.tap_clean = false;
     }
 
+    /// GPUI reported an `Alt` tap: `Alt` is up (GPUI stops the tap's key
+    /// event at the action, so no modifiers-changed listener sees the
+    /// release). Returns whether the tap counts (nothing spoiled it) and
+    /// whether the underlines change.
+    pub fn tap(&mut self) -> (bool, bool) {
+        let underlines = self.alt_changed(false);
+        (self.take_tap(), underlines)
+    }
+
     /// The `Alt` tap GPUI reported is a real one (and is used up).
     pub fn take_tap(&mut self) -> bool {
         std::mem::replace(&mut self.tap_clean, false)
@@ -533,8 +542,14 @@ impl Shell {
     /// `Alt` alone (`tap`, when no click, wheel or activation spoiled it)
     /// or `F10`: menu bar mode, or out of it.
     pub(super) fn menu_bar_mode(&mut self, tap: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if tap && !self.menu_bar.take_tap() {
-            return;
+        if tap {
+            let (counts, underlines) = self.menu_bar.tap();
+            if underlines {
+                cx.notify();
+            }
+            if !counts {
+                return;
+            }
         }
         if !self.menu_bar_shown() {
             return;
@@ -569,6 +584,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A guard flag left by a key no listener ran for is stale.
+        self.menu_bar.swallowed = false;
         if !self.menu_bar_shown() {
             return false;
         }
@@ -615,7 +632,7 @@ impl Shell {
     }
 
     /// The root's menu bar listeners. The guard must be the root's first
-    /// key listener: GPUI still runs one key listener after an interceptor
+    /// key listener (no ancestor of the root may register one before it): GPUI still runs one key listener after an interceptor
     /// stopped a key, and the guard is that one.
     pub(super) fn menu_bar_listeners(
         &self,
@@ -1439,6 +1456,21 @@ mod tests {
         s.mouse_down(point(px(1.), px(1.)));
         s.alt_changed(false);
         assert!(!s.take_tap());
+        // Two taps in a row, with no release reported between them (GPUI
+        // stops the tap's event at the action): `menu_bar_mode` reports
+        // the release itself, and both count.
+        s.alt_changed(true);
+        assert_eq!(s.tap(), (true, true));
+        assert!(!s.alt_held, "the tap releases Alt");
+        s.alt_changed(true);
+        assert_eq!(s.tap(), (true, true), "the second tap counts");
+        // Spoiled (Alt+click), then a clean tap: Alt is not left stuck.
+        s.alt_changed(true);
+        s.spoil_tap();
+        assert_eq!(s.tap(), (false, true));
+        assert!(!s.alt_held);
+        s.alt_changed(true);
+        assert_eq!(s.tap(), (true, true));
         // Alt+Tab: the window's activation spoils it.
         s.alt_changed(true);
         s.spoil_tap();
