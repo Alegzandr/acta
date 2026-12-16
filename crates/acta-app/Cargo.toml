@@ -102,7 +102,7 @@ winreg = "0.56"
 # reached through `acta_webview::wry`, so there is one version.
 acta-webview = { path = "../acta-webview" }
 # The WebView2 controller events wry does not expose: accelerator keys routed to
-# Acta, focus, and failed navigations (chat_windows.rs). The version wry 0.53.3 uses.
+# Acta, focus, and failed navigations (chat_windows.rs). The version wry 0.53.5 uses.
 webview2-com = "=0.38.2"
 # The COM types (HSTRING, PWSTR, BOOL, Result, Interface) at that boundary: they must be
 # the windows-core webview2-com is built on (0.61 for 0.38), not the `windows` crate the
