@@ -76,6 +76,12 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Defects to fix before the build: macOS Edit menu (6.1 requires it for the web views), `Mod+D` bound as 6.1 says, tooltips on Back, Forward and every `ellipsis`, kbd hints `text.secondary` on highlighted menu and palette rows (3.72 in dark today)
 - [ ] Build after v0.7.0 (docs/design/menus.md 4.10, approved by the user 2026-12-16): the command registry (hints read from the keymap, `Command::shortcut` removed, test that every binding has an entry), then the menu bar on Windows and Linux, the macOS menus, the context menus of 4.10.6, the titlebar reduced, the shortcuts page grouped by menu; with it, the rewrites of 4.10.10 in layout.md 4.3, workbench.md 4.8.5 and 4.8.11, interaction.md 6.1, components.md 5 and components-app.md 5, the keys of catalogue 10.4.27 moved into 10.4 and `catalogue.rs`, screens.md 8.58 and the checklist line
 
+## Design system audit (2026-12-16)
+- [ ] User: answer the four questions of docs/design/reviews/2026-12-16-design-system-audit.md (focus halo, empty-cell dash, opacity-only overlays, glyphs not badges)
+- [ ] Designer, after the answers: fold the adopted rules into components.md, components-records.md, components-knowledge.md, interaction.md 6.3, layout.md 4.1, checklist.md 9 (the review's section 5) and, if the halo is accepted, the never-list wording
+- [ ] Polish build after the menu bar build (gpui-engineer): the review's delight list in its order (overlay fades, input focus halo, "Opening..." after 400 ms, Try again on failures, empty states, empty-cell dash, quiet filters, neutral overdue words, pressed rows, off-grid gaps)
+- [ ] Four-states gaps per screen (the review's section 3), closed screen by screen with M7's empty and error states
+
 ## Vault (ADR 0018)
 - [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
