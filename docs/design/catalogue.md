@@ -2391,3 +2391,12 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
 
 `history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
+
+#### Menu commands still to build (menus.md 4.10.13)
+
+| Key | English | French |
+|---|---|---|
+| `cmd.viewer_fit` | Fit image | Ajuster l'image |
+| `cmd.viewer_actual` | Image at actual size | Image en taille réelle |
+
+Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.fit` and `attach.actual`, its own short words.

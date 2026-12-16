@@ -507,3 +507,34 @@ Decided by the user on 2026-12-16, each as recommended in the proposal; the two 
 3. **Six titlebar controls**: Back, Forward, Search, Left sidebar, Terminal, Chat (Chat on Windows only, so five elsewhere). The bottom and right sidebar toggles leave with the rest (4.10.4).
 4. **The menu bar is always visible on Windows and Linux**, folding into one menu button on narrow windows (4.10.4); there is no hidden-until-`Alt` mode and no setting for it.
 5. **Two new keys**: `Mod+Shift+T` reopens the closed tab; `Ctrl+Q` quits on Linux (Windows keeps `Alt+F4`).
+
+#### 4.10.13 Commands still to build (backlog specs, 2026-12-16)
+
+The menu items of 4.10.5 whose command does not exist yet, and the context menus of 4.10.6 not built, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
+
+| Command | Home | Label key | What it does, and where it is specified |
+|---|---|---|---|
+| New document from file… | File | `cmd.kb_from_file` | components-knowledge.md 5, New document from file |
+| Copy as Markdown | Edit | `entry.copy_markdown` | Copies the focused timeline entry's body as stored (its Markdown, no header, no author, no date), as the entry menu does; no toast (DESIGN.md never-list: the act is the user's own and immediate). Off unless a timeline entry has focus |
+| Restart to update | Help | `cmd.restart_update` | What the update indicator does when activated (components.md 5, Update indicator): restarts into the downloaded version and restores the window, tabs and sessions. Hidden unless an update is ready |
+| New chat here | Tools | `tool.chat_new` | What the Chat view's `plus` does (layout.md 4.5.1, Chats): a new chat instance owned by the active page, shown and focused. Off at 3 chats on the page; Windows only |
+| New browser here | Tools | `tool.browser_new` | What the Agent browser view's `plus` does (layout.md 4.5.1, Agent browsers). Off at 3 browsers on the page; Windows only |
+| Clear browser data… | Tools | `cmd.clear_browser` | The agent browser's menu item, with its confirmation (components-app.md 5, Agent browser, "Clear browser data..."); Windows only |
+| Show open notes, Show filed notes | Page (Inbox) | `cmd.inbox_open`, `cmd.inbox_filed` | Set the inbox's segmented filter (stacked page) to Open or Filed, a dot on the current one. On a fitted inbox both regions show at once, so the two items move the keyboard focus to the Open region or the Filed region instead (unfolding Filed when it is folded, components-records.md 5, Section fold), and carry no dot |
+| Show file history | Page (File viewer) | `files.history` | As the viewer strip's `history` button (components-repo.md 5.R.4) |
+| Show source / Show rendered | Page (File viewer) | `cmd.viewer_source`, `cmd.viewer_rendered` | One item, labelled by the state, as the strip's segmented control "Rendered" / "Source"; only on a Markdown file |
+| Fit image / Image at actual size | Page (File viewer) | `cmd.viewer_fit`, `cmd.viewer_actual` (new, catalogue 10.4.28) | One item, labelled by the state, as `0` and the strip's "Fit" / "Actual size"; only on an image. The palette and the shortcuts page use these labels, which read alone (4.10.8 rule 3); the strip keeps its short words |
+| Copy id | Page (topic, epic, project) | `meta.copy_id` | Copies the record's id ("T-42", "E-3", "P-1"; no title), as the meta line's id control does; that control, when it is shown, reads "Copied" for 1.5 s as when it is activated (components-records.md 5, Meta line). A project shows no id on its page, so there the command is the only way and shows nothing; no toast |
+| New branch… | Page › Working folders | `cmd.new_branch` | Opens the active folder's branch selector already turned into its name field (components-folders.md 5, Pull and branch), anchored under the folder row's branch; off when the active folder is not in git or not found. From the palette with the page's folder row not in view, the page first scrolls (or its Properties region does) to bring the row into view, as a reveal (components-records.md 5, Reveal) |
+| Edit | Page (document or memory) | `common.edit` | The reading view's Edit `E` (components-knowledge.md 5): the document editor, or the memory's in-place editor |
+| Show history | Page (document or memory) | `kb.show_history` | The reading view's History `H`; on a fitted page, focus moves to the History region and selects its newest row |
+| Restore this version | Page (document or memory) | `history.restore` | The history notice's button, on the revision selected; present only while a past revision is shown |
+| Change kind to memory / to document | Page (document or memory) | `cmd.kb_to_memory`, `cmd.kb_to_document` | components-knowledge.md 5, Change kind |
+| New vault entry | File | (components-vault.md 5) | Built with the vault views, not here |
+
+Context menus of 4.10.6 still to build, with what each item runs:
+- **Page tab** (right click on a tab, `Shift+F10` on a focused tab): Close tab, Close other tabs, Split right, Move tab to next group, Move tab to previous group: the registry's commands, acting on that tab, not on the active one (the target captured at open, 4.10.7); for Inbox and Knowledge the four "Move to" items of workbench.md 4.8.6, as today. Close other tabs is off with one tab; the two Move tab items are off unless the area is split (or, for Split right, off at three groups).
+- **Pinned tree rows** (Contacts, Vault, Trash, Settings): Open, Open in new tab `Mod+Enter`. Nothing else: these pages have no Page-menu commands that apply from the tree.
+- **Inbox note**: Make topic, File…, Unfile (filed notes only), Edit `E`; separator; Delete. Each runs the hover button of the same name (components-records.md 5, Note card; Filing a note by hand), on that note; `Delete` is `danger`, last, and its toast and undo are the card's.
+- **Timeline entry**: Edit `E`, Copy as Markdown, Change type ›; separator; Delete: as the entry's `ellipsis` menu today (components-records.md 5, Timeline entry), now registry entries, the submenu holding the entry types with a `check` on the current one.
+- **Tree rows, the missing items**: "New topic" `Mod+T` on a project row (a topic at the project's top level) and an epic row (in that epic), as the row's hover `plus`; "Set Report to…" `R` on epic and topic rows, the Report to popover of components-questions.md 5 anchored to the row; "Start Claude Code here" on project, epic and topic rows, as layout.md 4.5.1 (it opens that row's page first if it is not the active one, since a session belongs to the page it was started from, then starts the session there).
