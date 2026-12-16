@@ -3515,12 +3515,16 @@ impl RecordPage {
             .flex()
             .flex_row()
             .gap(px(12.))
-            // The box sits inside the column, its content inset by its own
-            // padding, and is as wide as its prose plus its padding: the
-            // author mark, 12, the measure, 16 and the border a side
+            // The box hangs into the gutter by its padding and border, so
+            // its author mark and text stay on the same lines as every
+            // other entry's (in a narrow page group it sits inside the
+            // column), and is as wide as its prose plus its padding
             // (components-records.md 5; layout.md 4.2.2).
             .when(decision, |this| {
                 this.max_w(px(ui::decision_box()))
+                    .when(ui::decision_hangs(ui::side_space()), |this| {
+                        this.mx(px(-ui::DECISION_HANG))
+                    })
                     .px(px(16.))
                     .py(px(12.))
                     .rounded(px(RADIUS_LG))

@@ -666,10 +666,27 @@ pub fn page_group() -> Option<PageGroup> {
     PAGE_GROUP.with(|g| g.get())
 }
 
+/// How far a decision entry's box hangs into the gutter on each side: its
+/// padding and border, so its author mark and text stay on the same
+/// vertical lines as every other entry's (components-records.md 5).
+pub const DECISION_HANG: f32 = 17.;
+
+/// Whether a decision box can hang: while the column has at least the
+/// hang beside it (32 on a stacked page, 24 in a fitted region), never
+/// in the 16 of a narrow page group, where it sits inside the column.
+pub fn decision_hangs(side_space: f32) -> bool {
+    side_space >= DECISION_HANG
+}
+
+/// The side space of the column being laid out (see [`decision_hangs`]).
+pub fn side_space() -> f32 {
+    SIDE_SPACE.with(|s| s.get())
+}
+
 /// The widest a decision entry's box gets: its prose plus its padding
 /// (layout.md 4.2.2), that is the author mark 20, the gap 12, the
 /// measure, and 16 of padding and a 1px border a side
-/// (components-records.md 5). It never hangs outside the column.
+/// (components-records.md 5).
 pub fn decision_box() -> f32 {
     decision_box_for(prose_measure())
 }
@@ -802,8 +819,7 @@ impl NarrowPage {
         self
     }
 
-    /// The space between the column and each edge (nothing reads it since
-    /// the decision box stopped hanging into it).
+    /// The space between the column and each edge (for the decision box).
     pub fn side(mut self, space: f32) -> Self {
         self.side = space;
         self
@@ -1095,6 +1111,15 @@ pub fn role_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_decision_box_hangs_wherever_the_side_space_holds_it() {
+        // A narrow page group's 16: inside the column.
+        assert!(!decision_hangs(16.));
+        // A fitted region's 24 and a stacked page's 32: it hangs.
+        assert!(decision_hangs(24.));
+        assert!(decision_hangs(32.));
+    }
 
     #[test]
     fn a_decision_box_is_its_prose_plus_its_padding() {
