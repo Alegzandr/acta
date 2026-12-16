@@ -30,7 +30,7 @@ tokio = { version = "1", default-features = false, features = ["rt", "macros", "
 
 [target.'cfg(windows)'.dependencies]
 # The job object that ends a status line command's whole process tree.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Diagnostics_ToolHelp",

@@ -111,7 +111,7 @@ windows-core = "0.61"
 # The agent browser (ADR 0010): its operations, policy and pipe (its key is
 # wiped from memory with `zeroize`, a dependency above).
 acta-browser = { path = "../acta-browser" }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     # The clipboard's "HTML Format" for the editor's paste (md_editor).
