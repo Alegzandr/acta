@@ -1820,11 +1820,17 @@ impl DocPage {
     }
 
     fn can_save(&self, cx: &Context<Self>) -> bool {
-        let filled = |s: &Option<Entity<InputState>>| {
+        self.save_blocked(cx).is_none()
+    }
+
+    /// Why Save is disabled, as its hint.
+    fn save_blocked(&self, cx: &Context<Self>) -> Option<Key> {
+        let value = |s: &Option<Entity<InputState>>| {
             s.as_ref()
-                .is_some_and(|s| !s.read(cx).value().trim().is_empty())
+                .map(|s| s.read(cx).value().to_string())
+                .unwrap_or_default()
         };
-        filled(&self.title) && filled(&self.summary)
+        save_blocked(&value(&self.title), &value(&self.summary))
     }
 
     fn claim_doc_draft(&self, cx: &mut Context<Self>) {
@@ -2613,7 +2619,7 @@ impl Render for DocPage {
             let count = self
                 .summary
                 .as_ref()
-                .map(|s| s.read(cx).value().chars().count())
+                .map(|s| s.read(cx).value().trim().chars().count())
                 .unwrap_or(0);
             if let Some(theirs) = &self.conflict {
                 let theirs_body = theirs.body.clone();
@@ -2692,8 +2698,16 @@ impl Render for DocPage {
                                     type_scale::SMALL
                                         .el()
                                         .font_features(type_scale::tabular())
-                                        .text_color(t.text_tertiary)
-                                        .child(format!("{} / 140", number(locale, count as u64))),
+                                        .text_color(if count > SUMMARY_MAX {
+                                            t.warning
+                                        } else {
+                                            t.text_tertiary
+                                        })
+                                        .child(format!(
+                                            "{} / {}",
+                                            number(locale, count as u64),
+                                            number(locale, SUMMARY_MAX as u64)
+                                        )),
                                 ),
                         )
                         .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
@@ -3053,14 +3067,12 @@ impl Render for DocPage {
                         .and_then(|b| crate::voice::ui::line_in_bar_for(b, cx)),
                 )
                 .child(div().flex_1())
-                .when(!can_save, |this| {
-                    this.child(
-                        type_scale::SMALL
-                            .el()
-                            .text_color(t.text_tertiary)
-                            .child(text(locale, Key::DocNeeds)),
-                    )
-                })
+                .children(self.save_blocked(cx).map(|why| {
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .child(text(locale, why))
+                }))
                 .child(
                     ui::button(
                         "doc-cancel",
@@ -3123,9 +3135,45 @@ impl Render for DocPage {
     }
 }
 
+/// The summary's limit, the one Claude Code writes under
+/// (components-knowledge.md 5, Document editor).
+const SUMMARY_MAX: usize = acta_core::agent::render::limit::SUMMARY;
+
+/// Why a document's editor cannot save, as Save's hint: a title and a
+/// summary are needed, and the summary holds at most [`SUMMARY_MAX`]
+/// characters (never cut).
+fn save_blocked(title: &str, summary: &str) -> Option<Key> {
+    if title.trim().is_empty() || summary.trim().is_empty() {
+        Some(Key::DocNeeds)
+    } else if summary.trim().chars().count() > SUMMARY_MAX {
+        Some(Key::DocSummaryTooLong)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_summary_over_120_characters_blocks_save() {
+        assert_eq!(SUMMARY_MAX, 120);
+        let at = "é".repeat(120);
+        assert_eq!(save_blocked("Alexandre's notes", &at), None);
+        // Counted as Save stores it, trimmed.
+        assert_eq!(
+            save_blocked("Alexandre's notes", &format!("  {at} \n")),
+            None
+        );
+        let over = format!("{at}x");
+        assert_eq!(
+            save_blocked("Alexandre's notes", &over),
+            Some(Key::DocSummaryTooLong)
+        );
+        assert_eq!(save_blocked(" ", "Short"), Some(Key::DocNeeds));
+        assert_eq!(save_blocked("Title", "  "), Some(Key::DocNeeds));
+    }
 
     #[test]
     fn the_first_version_reads_created() {

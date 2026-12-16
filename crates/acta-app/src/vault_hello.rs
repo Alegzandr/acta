@@ -11,7 +11,8 @@
 //! runs never raise a real prompt: `ACTA_DEV_HELLO` set to `ok` signs with
 //! a key derived from `ACTA_DEV_HELLO_DEVICE` (default `dev`), `cancel`,
 //! `fail`, `missing` (no key for the vault) or `none` (Windows Hello not
-//! set up). Release builds ignore it.
+//! set up). Release builds ignore it. With the fake, and in tests always,
+//! [`forget`] only records the key it would delete.
 
 use acta_core::vault::HelloSignature;
 
@@ -177,6 +178,37 @@ fn retrieved(
     Hello::Signed(sig)
 }
 
+/// The keys [`forget`] was asked to delete while the fake stood in.
+static FORGOTTEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The keys the fake recorded as deleted (development and tests).
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn dev_forgotten() -> Vec<String> {
+    FORGOTTEN.lock().map(|f| f.clone()).unwrap_or_default()
+}
+
+/// Deletes the vault's key from Windows Hello
+/// (`KeyCredentialManager.DeleteAsync`): Reset Acta removes the vault, so
+/// its key would only be left behind. No prompt; a key already gone is
+/// not an error. Tests and the fake never reach Windows.
+pub fn forget(vault_uuid: &str) {
+    let name = key_name(vault_uuid);
+    if cfg!(test) || dev_mode().is_some() {
+        if let Ok(mut f) = FORGOTTEN.lock() {
+            f.push(name);
+        }
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows::Security::Credentials::KeyCredentialManager;
+        let _ = KeyCredentialManager::DeleteAsync(&windows::core::HSTRING::from(name))
+            .and_then(|op| op.join());
+    }
+    #[cfg(not(windows))]
+    let _ = name;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +229,12 @@ mod tests {
         assert!(matches!(dev_answer("cancel", b"x"), Hello::Cancelled));
         assert!(matches!(dev_answer("missing", b"x"), Hello::NoKey));
         assert!(matches!(dev_answer("fail", b"x"), Hello::Failed));
+    }
+
+    #[test]
+    fn forgetting_a_vault_names_its_own_key_and_never_reaches_windows_in_tests() {
+        forget("5678-cd");
+        assert!(dev_forgotten().contains(&"Acta vault 5678-cd".to_owned()));
     }
 
     #[test]

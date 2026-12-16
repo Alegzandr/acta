@@ -22,7 +22,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Document summary limit 120 (`limit::SUMMARY`) in the editor's counter, `warning` over it and Save refused (components-knowledge.md 5, Document editor; `kb_page.rs:2696` still uses 140) (gpui-engineer)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
@@ -78,7 +77,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
 - [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13
-- [ ] Access-key underlines only while `Alt` is held or in keyboard menu bar mode, never when a menu is opened with the pointer (menus.md 4.10.4; `shell_menu_bar.rs:723` underlines whenever the bar is active; the user found them unsightly, 2026-12-16); next build after the vault screens
 - [ ] Menu fades of 4.10.7, with the polish build
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 

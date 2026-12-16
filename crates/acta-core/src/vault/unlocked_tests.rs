@@ -286,6 +286,31 @@ fn every_secret_field_round_trips_and_clears() {
 }
 
 #[test]
+fn a_secret_field_never_takes_a_built_in_name() {
+    let (mut ts, vault, id) = with_vault();
+    for name in ["password", "PASSWORD", " Host ", "totp", "note"] {
+        assert!(
+            matches!(
+                vault.add_secret_field(&mut ts.store, id, name, &sv("Alexandre-1"), H),
+                Err(Error::Invalid(_))
+            ),
+            "{name}"
+        );
+    }
+    assert!(
+        ts.store
+            .vault_entry(id)
+            .unwrap()
+            .custom_fields()
+            .next()
+            .is_none()
+    );
+    vault
+        .add_secret_field(&mut ts.store, id, "API_PASSWORD", &sv("Alexandre-2"), H)
+        .unwrap();
+}
+
+#[test]
 fn custom_fields_public_and_secret() {
     let (mut ts, vault, id) = with_vault();
     let s = &mut ts.store;

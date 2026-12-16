@@ -69,6 +69,17 @@ pub fn config() -> Option<StoreConfig> {
     Some(config)
 }
 
+/// The vault whose Windows Hello key a reset leaves behind: only from a
+/// wipe that erased the data.
+fn vault_to_forget(
+    wipe: &Result<Option<acta_core::reset::Wiped>, acta_core::reset::ResetError>,
+) -> Option<String> {
+    match wipe {
+        Ok(Some(wiped)) => wiped.vault.clone(),
+        _ => None,
+    }
+}
+
 /// A requested reset could not be done at this start (shown once as a
 /// toast by the shell).
 pub static RESET_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -83,7 +94,13 @@ pub fn open(config: Option<StoreConfig>) -> Opened {
     // Reset Acta (Settings, Data): erased now, before anything opens the
     // database. When another process holds it nothing is erased, and the
     // folder settings come back with the sync below.
-    match acta_core::reset::wipe_if_requested(&config.data_dir, &config.keys) {
+    let wipe = acta_core::reset::wipe_if_requested(&config.data_dir, &config.keys);
+    // The vault went with the data: its Windows Hello key too, off the
+    // start's path (never when nothing was erased).
+    if let Some(uuid) = vault_to_forget(&wipe) {
+        std::thread::spawn(move || crate::vault_hello::forget(&uuid));
+    }
+    match wipe {
         Ok(None) => {}
         Ok(Some(wiped)) => crate::log::line(&format!(
             "reset: data erased ({} item(s) could not be deleted{})",
@@ -198,6 +215,23 @@ pub mod test_support {
 mod tests {
     use super::test_support::temp_store;
     use super::*;
+
+    #[test]
+    fn a_reset_forgets_the_vault_only_once_the_data_is_erased() {
+        use acta_core::reset::{ResetError, Wiped};
+        let wiped = |vault: Option<&str>| {
+            Ok(Some(Wiped {
+                vault: vault.map(str::to_owned),
+                ..Wiped::default()
+            }))
+        };
+        assert_eq!(vault_to_forget(&wiped(Some("u-1"))).as_deref(), Some("u-1"));
+        assert_eq!(vault_to_forget(&wiped(None)), None);
+        // A session held the data: nothing erased, nothing forgotten.
+        assert_eq!(vault_to_forget(&Err(ResetError::InUse)), None);
+        assert_eq!(vault_to_forget(&Err(ResetError::Refused)), None);
+        assert_eq!(vault_to_forget(&Ok(None)), None);
+    }
 
     #[test]
     fn a_lost_key_is_key_loss_and_the_file_is_left_alone() {

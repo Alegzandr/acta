@@ -86,6 +86,10 @@ pub struct MenuBarState {
     pub mode: Option<usize>,
     /// `Alt` is held (the access keys are underlined).
     pub alt_held: bool,
+    /// The open menu came from the keyboard (an `Alt` tap, `F10`,
+    /// `Alt+letter`); one opened or switched to with the pointer shows no
+    /// underlines (4.10.4).
+    pub keyboard: bool,
     /// The titles folded into the menu button (4.10.4).
     pub folded: bool,
     /// The width the titles took when last shown unfolded.
@@ -118,6 +122,20 @@ impl MenuBarState {
 
     pub fn active(&self) -> bool {
         self.open.is_some() || self.mode.is_some()
+    }
+
+    /// The access keys are underlined: only while `Alt` is held or the
+    /// keyboard drives the menu bar, never at rest nor in a menu opened
+    /// with the pointer (4.10.4).
+    pub fn underlined(&self) -> bool {
+        self.alt_held || self.mode.is_some() || (self.open.is_some() && self.keyboard)
+    }
+
+    /// `Alt` alone or `F10`: menu bar mode on the title `at`.
+    pub fn enter_mode(&mut self, at: usize) {
+        self.open = None;
+        self.mode = Some(at);
+        self.keyboard = true;
     }
 
     /// Fold or unfold from the room the breadcrumb had in the last frame
@@ -250,9 +268,12 @@ impl MenuBarState {
     pub fn open_access(&mut self, id: MenuId) {
         let at = MenuId::ALL.iter().position(|m| *m == id).unwrap_or(0);
         if !self.folded {
-            return self.open_menu(at, true);
+            self.open_menu(at, true);
+            self.keyboard = true;
+            return;
         }
         self.open_menu(BUTTON, false);
+        self.keyboard = true;
         let items = panel_items(self, BUTTON);
         if let Some(open) = self.open.as_mut()
             && let Some(Entry::Submenu {
@@ -269,9 +290,18 @@ impl MenuBarState {
         }
     }
 
+    /// A click on a title (or the button), or the pointer moving to
+    /// another title while a menu is open: no underlines, even from menu
+    /// bar mode (4.10.4).
+    pub fn open_pointer(&mut self, menu: usize) {
+        self.open_menu(menu, false);
+        self.keyboard = false;
+    }
+
     pub fn close(&mut self) {
         self.open = None;
         self.mode = None;
+        self.keyboard = false;
     }
 
     /// `Alt` went down or up. A press starts a tap that a click, a wheel
@@ -373,6 +403,9 @@ impl MenuBarState {
         let Some(open) = self.open else {
             return Outcome::Swallow;
         };
+        // The keyboard in a menu the pointer opened: from now on it is the
+        // keyboard's, underlines included, as native menus do (4.10.4).
+        self.keyboard = true;
         let items = panel_items(self, open.menu);
         let sub_items = open.sub.and_then(|s| match items.get(s.at) {
             Some(Entry::Submenu { items, .. }) => Some((s, items.clone())),
@@ -456,8 +489,7 @@ impl MenuBarState {
                 if open.sub.is_some() {
                     next.sub = None;
                 } else {
-                    self.open = None;
-                    self.mode = Some(open.menu);
+                    self.enter_mode(open.menu);
                     return Outcome::Swallow;
                 }
             }
@@ -524,6 +556,21 @@ impl Shell {
         cx.notify();
     }
 
+    /// Open `menu` with the pointer: no underlines (4.10.4).
+    pub(super) fn menu_bar_open_pointer(
+        &mut self,
+        menu: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.menu_bar_blocked() {
+            return;
+        }
+        self.menu_bar_read(window, cx);
+        self.menu_bar.open_pointer(menu);
+        cx.notify();
+    }
+
     /// Close every menu and leave menu bar mode; focus never left.
     pub(super) fn menu_bar_close(&mut self, cx: &mut Context<Self>) {
         if self.menu_bar.active() {
@@ -562,7 +609,8 @@ impl Shell {
             return;
         }
         self.menu_bar.menus = self.bar_menus(window, cx);
-        self.menu_bar.mode = Some(if self.menu_bar.folded { BUTTON } else { 0 });
+        let first = if self.menu_bar.folded { BUTTON } else { 0 };
+        self.menu_bar.enter_mode(first);
         cx.notify();
     }
 
@@ -720,7 +768,7 @@ impl Shell {
         let locale = settings::locale(cx);
         let state = &self.menu_bar;
         let active_window = window.is_window_active();
-        let underline = state.alt_held || state.active();
+        let underline = state.underlined();
         let record = |at: usize| {
             let titles = state.titles.clone();
             ui::measure(move |bounds, _| {
@@ -757,7 +805,7 @@ impl Shell {
                     if shell.menu_bar.open.is_some_and(|o| o.menu == BUTTON) {
                         shell.menu_bar_close(cx);
                     } else {
-                        shell.menu_bar_open(BUTTON, false, window, cx);
+                        shell.menu_bar_open_pointer(BUTTON, window, cx);
                     }
                 }),
             );
@@ -831,7 +879,7 @@ impl Shell {
                             if shell.menu_bar.open.is_some_and(|o| o.menu == at) {
                                 shell.menu_bar_close(cx);
                             } else {
-                                shell.menu_bar_open(at, false, window, cx);
+                                shell.menu_bar_open_pointer(at, window, cx);
                             }
                         }),
                     )
@@ -844,7 +892,7 @@ impl Shell {
                                 .open
                                 .is_some_and(|o| o.menu != at && o.menu != BUTTON)
                         {
-                            shell.menu_bar_open(at, false, window, cx);
+                            shell.menu_bar_open_pointer(at, window, cx);
                         }
                     })),
             );
@@ -1168,9 +1216,10 @@ impl Shell {
 
 impl Shell {
     /// Debug builds, `ACTA_DEV_OVERLAY=menu-bar-*`: once the page has
-    /// loaded (3 s), `menu-bar-2` opens View, `menu-bar-4-1` Page with its
-    /// second item highlighted, `menu-bar-mode` menu bar mode,
-    /// `menu-bar-button` the folded menu.
+    /// loaded (3 s), `menu-bar-2` opens View as a click would,
+    /// `menu-bar-4-1` Page with its second item highlighted as the pointer
+    /// would, `menu-bar-key-2` View as `Alt+V` would, `menu-bar-mode` menu
+    /// bar mode, `menu-bar-button` the folded menu.
     #[cfg(debug_assertions)]
     pub(super) fn dev_menu_bar_later(
         &mut self,
@@ -1201,6 +1250,12 @@ impl Shell {
         match which {
             "menu-bar-mode" => self.menu_bar_mode(false, window, cx),
             "menu-bar-button" => self.menu_bar_open(BUTTON, true, window, cx),
+            _ if which.starts_with("menu-bar-key-") => {
+                let at = which.trim_start_matches("menu-bar-key-").parse::<usize>();
+                if let Some(id) = at.ok().and_then(|at| MenuId::ALL.get(at)) {
+                    self.open_by_access(*id, window, cx);
+                }
+            }
             _ => {
                 let mut parts = which.trim_start_matches("menu-bar-").split('-');
                 if let Some(at) = parts.next().and_then(|n| n.parse::<usize>().ok()) {
@@ -1210,7 +1265,7 @@ impl Shell {
                         }
                         return;
                     }
-                    self.menu_bar_open(at, true, window, cx);
+                    self.menu_bar_open_pointer(at, window, cx);
                     // `menu-bar-2-4`: the fifth item highlighted, its
                     // submenu open if it has one.
                     if let Some(i) = parts.next().and_then(|n| n.parse::<usize>().ok()) {
@@ -1241,21 +1296,31 @@ pub(crate) fn busy_terminal(shell: &Shell, window: &Window, cx: &gpui::App) -> b
         .any(|v| shell.view_busy_hidden(v, window, cx))
 }
 
-/// A title's text, its access key underlined while `Alt` is held or in
-/// menu bar mode (4.10.4).
+/// A title's text, its access key underlined while the keyboard drives
+/// the menu bar (4.10.4). One text run either way, so the title keeps its
+/// width and kerning when the underline comes and goes.
 fn title_text(title: &str, letter_at: usize, underline: bool) -> Vec<AnyElement> {
-    if !underline {
-        return vec![div().child(title.to_owned()).into_any_element()];
+    let mut text = gpui::StyledText::new(title.to_owned());
+    if underline && let Some(range) = access_range(title, letter_at) {
+        text = text.with_highlights([(
+            range,
+            gpui::HighlightStyle {
+                underline: Some(gpui::UnderlineStyle {
+                    thickness: px(1.),
+                    color: None,
+                    wavy: false,
+                }),
+                ..Default::default()
+            },
+        )]);
     }
-    let chars: Vec<char> = title.chars().collect();
-    let before: String = chars.iter().take(letter_at).collect();
-    let letter: String = chars.iter().skip(letter_at).take(1).collect();
-    let after: String = chars.iter().skip(letter_at + 1).collect();
-    vec![
-        div().child(before).into_any_element(),
-        div().underline().child(letter).into_any_element(),
-        div().child(after).into_any_element(),
-    ]
+    vec![text.into_any_element()]
+}
+
+/// The bytes of the `letter_at`th character of `title`.
+fn access_range(title: &str, letter_at: usize) -> Option<std::ops::Range<usize>> {
+    let (start, c) = title.char_indices().nth(letter_at)?;
+    Some(start..start + c.len_utf8())
 }
 
 /// The window's room for the breadcrumb, recorded by the titlebar.
@@ -1442,6 +1507,79 @@ mod tests {
         s.mode = Some(0);
         assert!(s.mouse_down(point(px(600.), px(400.))));
         assert!(!s.active());
+    }
+
+    #[test]
+    fn the_access_key_is_one_character_of_the_title() {
+        assert_eq!(access_range("File", 0), Some(0..1));
+        assert_eq!(access_range("Édition", 0), Some(0..2));
+        assert_eq!(access_range("Aller", 1), Some(1..2));
+        assert_eq!(access_range("Aide", 9), None);
+    }
+
+    #[test]
+    fn access_keys_are_underlined_only_from_the_keyboard() {
+        let mut s = bar();
+        assert!(!s.underlined(), "never at rest");
+        // A menu opened with the pointer: no underline.
+        s.open_pointer(2);
+        assert!(!s.underlined());
+        s.close();
+        // `Alt` held: underlined, gone with its release.
+        s.alt_changed(true);
+        assert!(s.underlined());
+        s.alt_changed(false);
+        assert!(!s.underlined());
+        // An `Alt` tap or `F10`: menu bar mode underlines, and so does the
+        // menu it opens with `Down` (Alt is up by then).
+        s.enter_mode(0);
+        assert!(s.underlined());
+        let Outcome::Open { menu, highlight } = s.key(&ks("down"), &env()) else {
+            panic!("Down opens the focused title");
+        };
+        s.open_menu(menu, highlight);
+        assert!(s.open.is_some() && s.underlined());
+        // `Right` to the next menu stays a keyboard menu.
+        let Outcome::Open { menu, highlight } = s.key(&ks("right"), &env()) else {
+            panic!("Right moves to the next menu");
+        };
+        s.open_menu(menu, highlight);
+        assert!(s.underlined());
+        // A click on a title while the keyboard drives the bar opens that
+        // menu as the pointer's: the underlines go (4.10.4).
+        s.open_pointer(3);
+        assert_eq!(s.open.map(|o| o.menu), Some(3));
+        assert!(!s.underlined());
+        // The keyboard then moving to the next menu turns them on, as
+        // native menus do; the pointer opening one turns them off again.
+        let Outcome::Open { menu, highlight } = s.key(&ks("right"), &env()) else {
+            panic!("Right moves to the next menu");
+        };
+        s.open_menu(menu, highlight);
+        assert_eq!(s.open.map(|o| o.menu), Some(4));
+        assert!(s.underlined());
+        s.open_pointer(3);
+        assert!(!s.underlined());
+        assert_eq!(s.key(&ks("down"), &env()), Outcome::Swallow);
+        assert!(s.underlined(), "any key in the menu");
+        s.open_pointer(3);
+        // `Esc` from a pointer menu leaves it for menu bar mode: underlined.
+        assert_eq!(s.key(&ks("escape"), &env()), Outcome::Swallow);
+        assert_eq!(s.mode, Some(3));
+        assert!(s.underlined());
+        s.close();
+        assert!(!s.underlined());
+        // `Alt+letter`, once `Alt` is up, keeps them in the menu it opened.
+        s.open_access(MenuId::Edit);
+        assert!(s.underlined());
+        // Folded: the same through the menu button.
+        s.close();
+        s.folded = true;
+        s.open_access(MenuId::View);
+        assert!(s.underlined());
+        s.close();
+        s.open_pointer(BUTTON);
+        assert!(!s.underlined());
     }
 
     #[test]
