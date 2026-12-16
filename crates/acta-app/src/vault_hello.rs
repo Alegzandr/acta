@@ -47,7 +47,7 @@ fn dev_mode() -> Option<String> {
 
 /// The fake's signature: deterministic per device and challenge, as an
 /// RSA PKCS#1 v1.5 signature is.
-fn dev_sign(challenge: &[u8]) -> HelloSignature {
+pub fn dev_sign(challenge: &[u8]) -> HelloSignature {
     use sha2::{Digest, Sha256};
     let device = std::env::var("ACTA_DEV_HELLO_DEVICE").unwrap_or_else(|_| "dev".into());
     let mut h = Sha256::new();

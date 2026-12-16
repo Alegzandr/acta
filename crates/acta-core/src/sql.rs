@@ -137,6 +137,10 @@ text_enum!(KbLinkKind {
 text_enum!(crate::vault::VaultKind {
     Login => "login",
     ApiToken => "api_token",
+    Server => "server",
+    Database => "database",
+    EnvVars => "env",
+    Certificate => "certificate",
     SecretNote => "secret_note",
 });
 text_enum!(crate::vault::VaultAsk { EachTime => "each_time", Session => "session" });

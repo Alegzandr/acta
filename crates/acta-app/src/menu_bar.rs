@@ -171,7 +171,7 @@ pub fn build(
                 items: Vec::new(),
             };
             match id {
-                MenuId::File => file(&mut b, platform),
+                MenuId::File => file(&mut b, ctx, platform),
                 MenuId::Edit => edit(&mut b),
                 MenuId::View => view(&mut b, ctx, platform),
                 MenuId::Go => go(&mut b, ctx, platform),
@@ -191,12 +191,16 @@ pub fn build(
         .collect()
 }
 
-fn file(b: &mut Builder, platform: Platform) {
+fn file(b: &mut Builder, ctx: &Context, platform: Platform) {
     b.item(Command::NewTopic)
         .item(Command::NewEpic)
         .item(Command::NewProject)
-        .item(Command::ContactNew)
-        .sep()
+        .item(Command::ContactNew);
+    // Hidden until the vault exists (menus.md 4.10.5).
+    if ctx.vault.is_some() {
+        b.item(Command::VaultNew);
+    }
+    b.sep()
         .item(Command::Capture)
         .item(Command::TranscriptAdd)
         .item(Command::Attach)

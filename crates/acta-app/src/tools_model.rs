@@ -45,6 +45,8 @@ pub fn owner_of(route: Route, kb_owner: Option<Owner>) -> Option<Owner> {
         | Route::Shortcuts
         | Route::Contacts
         | Route::Contact(_)
+        | Route::Vault(_)
+        | Route::VaultEntry(_)
         | Route::Viewer => None,
     }
 }

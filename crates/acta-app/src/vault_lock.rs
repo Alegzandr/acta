@@ -289,7 +289,16 @@ impl Workspace {
         let epoch = self.vault.lock.epoch;
         let wanted = field.clone();
         let task = self.db.run(cx, move |store| {
-            let value = key.secret(store, entry, &wanted)?;
+            // A one-time code reveals its current digits, never its seed.
+            let value = if wanted == SecretField::Totp {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                key.totp(store, entry, now)?.map(|code| code.code)
+            } else {
+                key.secret(store, entry, &wanted)?
+            };
             store.record_vault_use(entry, Author::Human)?;
             Ok(value)
         });

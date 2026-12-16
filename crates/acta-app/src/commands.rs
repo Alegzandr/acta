@@ -80,6 +80,8 @@ pub enum Command {
     Contact(ContactCommand),
     /// The vault (components-vault.md 5, Keys and commands).
     VaultGo,
+    /// "New vault entry": the Kind menu of the Vault page.
+    VaultNew,
     VaultLock,
     VaultUnlock,
     VaultCreate,
@@ -758,7 +760,7 @@ impl Command {
         match ctx.vault {
             None => out.push(Command::VaultCreate),
             Some(v) => {
-                out.push(Command::VaultGo);
+                out.extend([Command::VaultGo, Command::VaultNew]);
                 out.push(if v.unlocked {
                     Command::VaultLock
                 } else {
@@ -1066,6 +1068,7 @@ impl Command {
             | Command::NewEpic
             | Command::NewProject
             | Command::ContactNew
+            | Command::VaultNew
             | Command::Capture
             | Command::TranscriptAdd
             | Command::Attach
@@ -1493,6 +1496,7 @@ impl Command {
             },
             Command::ContactsOpen => Key::CmdContactsOpen,
             Command::VaultGo => Key::CmdVaultGo,
+            Command::VaultNew => Key::CmdVaultNew,
             Command::VaultLock => Key::CmdVaultLock,
             Command::VaultUnlock => Key::CmdVaultUnlock,
             Command::VaultCreate => Key::CmdVaultCreate,

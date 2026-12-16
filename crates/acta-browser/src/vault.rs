@@ -161,6 +161,10 @@ fn kind_name(k: VaultKind) -> &'static str {
     match k {
         VaultKind::Login => "login",
         VaultKind::ApiToken => "api token",
+        VaultKind::Server => "server",
+        VaultKind::Database => "database",
+        VaultKind::EnvVars => "env",
+        VaultKind::Certificate => "file",
         VaultKind::SecretNote => "note",
     }
 }

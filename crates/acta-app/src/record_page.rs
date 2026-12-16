@@ -103,6 +103,9 @@ pub enum PageEvent {
     /// "Add a transcript" on a topic or an epic, with a file dropped on
     /// the page (components-transcripts.md 5).
     AddTranscript(Owner, Option<std::path::PathBuf>),
+    /// A command of the registry, run by the shell (the vault's Unlock,
+    /// Lock and Create from its pages).
+    Run(crate::commands::Command),
 }
 
 gpui::actions!(

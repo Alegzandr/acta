@@ -6490,4 +6490,436 @@ catalogue! {
         en: t("Could not clear the clipboard. Copy something else to replace the password."),
         fr: t("Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe."),
     }
+    CmdVaultNew "cmd.vault_new" {
+        en: t("New vault entry"),
+        fr: t("Nouvel accès"),
+    }
+    CmdVaultRename "cmd.vault_rename" {
+        en: t("Rename vault entry"),
+        fr: t("Renommer l\u{2019}accès"),
+    }
+    CmdVaultDelete "cmd.vault_delete" {
+        en: t("Delete vault entry"),
+        fr: t("Supprimer l\u{2019}accès"),
+    }
+    CmdVaultEnvPaste "cmd.vault_env_paste" {
+        en: t("Paste .env"),
+        fr: t("Coller un .env"),
+    }
+    TrashKindVault "trash.kind_vault" {
+        en: t("Vault entry"),
+        fr: t("Accès"),
+    }
+    VaultTitle "vault.title" {
+        en: t("Vault"),
+        fr: t("Accès"),
+    }
+    VaultScopeProject "vault.scope_project" {
+        en: t("{level} · {entries}"),
+        fr: t("{level} · {entries}"),
+    }
+    VaultScopeAll "vault.scope_all" {
+        en: t("All projects · {entries}"),
+        fr: t("Tous les projets · {entries}"),
+    }
+    VaultCount "vault.count" {
+        en: p("{n} entry", "{n} entries"),
+        fr: p("{n} accès", "{n} accès"),
+    }
+    VaultScopeLocked "vault.scope_locked" {
+        en: t("Locked"),
+        fr: t("Verrouillés"),
+    }
+    VaultHelpStage1 "vault.help_stage1" {
+        en: t("Passwords, keys and certificates, sealed until you unlock the vault."),
+        fr: t("Mots de passe, clés et certificats, scellés jusqu\u{2019}à ce que vous déverrouilliez les accès."),
+    }
+    VaultHelpDetailsStage1 "vault.help_details_stage1" {
+        en: t("While the vault is unlocked, a program running as you could read Acta\u{2019}s memory: lock the vault when you step away."),
+        fr: t("Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d\u{2019}Acta\u{a0}: verrouillez les accès quand vous vous absentez."),
+    }
+    VaultSearch "vault.search" {
+        en: t("Search the vault"),
+        fr: t("Rechercher dans les accès"),
+    }
+    VaultUnlockEllipsis "vault.unlock_ellipsis" {
+        en: t("Unlock\u{2026}"),
+        fr: t("Déverrouiller\u{2026}"),
+    }
+    VaultNew "vault.new" {
+        en: t("New entry"),
+        fr: t("Nouvel accès"),
+    }
+    VaultOpen "vault.open" {
+        en: t("Open"),
+        fr: t("Ouvrir"),
+    }
+    VaultColTitle "vault.col.title" {
+        en: t("Title"),
+        fr: t("Titre"),
+    }
+    VaultColUsername "vault.col.username" {
+        en: t("Username"),
+        fr: t("Nom d\u{2019}utilisateur"),
+    }
+    VaultColHosts "vault.col.hosts" {
+        en: t("Hosts"),
+        fr: t("Hôtes"),
+    }
+    VaultColUsed "vault.col.used" {
+        en: t("Last used"),
+        fr: t("Dernière utilisation"),
+    }
+    VaultSitesMore "vault.sites_more" {
+        en: t("+{n}"),
+        fr: t("+{n}"),
+    }
+    VaultCopyMainLogin "vault.copy_main.login" {
+        en: t("Copy password"),
+        fr: t("Copier le mot de passe"),
+    }
+    VaultCopyMainSecret "vault.copy_main.secret" {
+        en: t("Copy secret"),
+        fr: t("Copier le secret"),
+    }
+    VaultCopyMainNote "vault.copy_main.note" {
+        en: t("Copy note"),
+        fr: t("Copier la note"),
+    }
+    VaultCopyUsername "vault.copy_username" {
+        en: t("Copy username"),
+        fr: t("Copier le nom d\u{2019}utilisateur"),
+    }
+    VaultDelete "vault.delete" {
+        en: t("Delete entry"),
+        fr: t("Supprimer l\u{2019}accès"),
+    }
+    VaultDeleted "vault.deleted" {
+        en: t("Vault entry deleted."),
+        fr: t("Accès supprimé."),
+    }
+    VaultNoneTitle "vault.none.title" {
+        en: t("No vault yet"),
+        fr: t("Accès pas encore activés"),
+    }
+    VaultNoneBodyStage1 "vault.none.body_stage1" {
+        en: t("Keep passwords, keys and certificates here, sealed until you unlock the vault."),
+        fr: t("Gardez ici vos mots de passe, clés et certificats, scellés jusqu\u{2019}à ce que vous déverrouilliez les accès."),
+    }
+    VaultCreateEllipsis "vault.create_ellipsis" {
+        en: t("Create the vault\u{2026}"),
+        fr: t("Activer les accès\u{2026}"),
+    }
+    VaultEmptyTitle "vault.empty.title" {
+        en: t("The vault is empty"),
+        fr: t("Aucun accès pour l\u{2019}instant"),
+    }
+    VaultEmptyBody "vault.empty.body" {
+        en: t("Add logins, API keys, servers, databases, .env variables, certificates and notes."),
+        fr: t("Ajoutez des comptes, des clés d\u{2019}API, des serveurs, des bases de données, des variables .env, des certificats et des notes."),
+    }
+    VaultEmptyBodyProject "vault.empty.body_project" {
+        en: t("Keep this project\u{2019}s logins, keys, servers and certificates here. Claude Code, working on it, sees only these and those of All projects."),
+        fr: t("Gardez ici les comptes, clés, serveurs et certificats de ce projet. Claude Code, quand il y travaille, ne voit que ceux-ci et ceux de Tous les projets."),
+    }
+    VaultNoMatch "vault.no_match" {
+        en: t("No entry matches “{query}”."),
+        fr: t("Aucun accès ne correspond à «\u{202f}{query}\u{202f}»."),
+    }
+    VaultKindLogin "vault.kind.login" {
+        en: t("Login"),
+        fr: t("Compte"),
+    }
+    VaultKindApiToken "vault.kind.api_key" {
+        en: t("API key"),
+        fr: t("Clé d\u{2019}API"),
+    }
+    VaultKindServer "vault.kind.server" {
+        en: t("Server"),
+        fr: t("Serveur"),
+    }
+    VaultKindDatabase "vault.kind.database" {
+        en: t("Database"),
+        fr: t("Base de données"),
+    }
+    VaultKindEnv "vault.kind.env" {
+        en: t("Environment variables"),
+        fr: t("Variables d\u{2019}environnement"),
+    }
+    VaultKindFile "vault.kind.file" {
+        en: t("Certificate or file"),
+        fr: t("Certificat ou fichier"),
+    }
+    VaultKindNote "vault.kind.note" {
+        en: t("Secret note"),
+        fr: t("Note secrète"),
+    }
+    VaultTitlePlaceholder "vault.title_placeholder" {
+        en: t("Title, such as GitHub"),
+        fr: t("Titre, par exemple GitHub"),
+    }
+    VaultTitlePlaceholderApiToken "vault.title_placeholder.api_key" {
+        en: t("Title, such as Stripe live key"),
+        fr: t("Titre, par exemple Clé Stripe de production"),
+    }
+    VaultTitlePlaceholderServer "vault.title_placeholder.server" {
+        en: t("Title, such as Client web server"),
+        fr: t("Titre, par exemple Serveur web du client"),
+    }
+    VaultTitlePlaceholderDatabase "vault.title_placeholder.database" {
+        en: t("Title, such as Orders database"),
+        fr: t("Titre, par exemple Base des commandes"),
+    }
+    VaultTitlePlaceholderEnv "vault.title_placeholder.env" {
+        en: t("Title, such as Shop .env"),
+        fr: t("Titre, par exemple .env de la boutique"),
+    }
+    VaultTitlePlaceholderFile "vault.title_placeholder.file" {
+        en: t("Title, such as Client VPN"),
+        fr: t("Titre, par exemple VPN du client"),
+    }
+    VaultTitlePlaceholderNote "vault.title_placeholder.note" {
+        en: t("Title, such as Office Wi-Fi"),
+        fr: t("Titre, par exemple Wi-Fi du bureau"),
+    }
+    VaultTitleRequired "vault.title_required" {
+        en: t("An entry needs a title."),
+        fr: t("Un accès doit avoir un titre."),
+    }
+    VaultPropKind "vault.prop.kind" {
+        en: t("Kind"),
+        fr: t("Catégorie"),
+    }
+    VaultPropUsername "vault.prop.username" {
+        en: t("Username"),
+        fr: t("Nom d\u{2019}utilisateur"),
+    }
+    VaultPropSites "vault.prop.sites" {
+        en: t("Sites"),
+        fr: t("Sites"),
+    }
+    VaultPropHosts "vault.prop.hosts" {
+        en: t("Hosts"),
+        fr: t("Hôtes"),
+    }
+    VaultPropKeyId "vault.prop.key_id" {
+        en: t("Key or client id"),
+        fr: t("ID de clé ou de client"),
+    }
+    VaultPropTenant "vault.prop.tenant" {
+        en: t("Tenant or region"),
+        fr: t("Locataire ou région"),
+    }
+    VaultPropProtocol "vault.prop.protocol" {
+        en: t("Protocol"),
+        fr: t("Protocole"),
+    }
+    VaultPropHost "vault.prop.host" {
+        en: t("Host"),
+        fr: t("Hôte"),
+    }
+    VaultPropPort "vault.prop.port" {
+        en: t("Port"),
+        fr: t("Port"),
+    }
+    VaultPropEngine "vault.prop.engine" {
+        en: t("Engine"),
+        fr: t("Moteur"),
+    }
+    VaultPropDatabase "vault.prop.database" {
+        en: t("Database"),
+        fr: t("Base de données"),
+    }
+    VaultPropLevel "vault.prop.level" {
+        en: t("Level"),
+        fr: t("Niveau"),
+    }
+    VaultProtocolOther "vault.protocol.other" {
+        en: t("Other"),
+        fr: t("Autre"),
+    }
+    VaultHostPlaceholder "vault.host_placeholder" {
+        en: t("db.example.com"),
+        fr: t("db.example.com"),
+    }
+    VaultHostInvalid "vault.host_invalid" {
+        en: t("Type a host name or an IP address, such as db.example.com."),
+        fr: t("Saisissez un nom d\u{2019}hôte ou une adresse IP, comme db.example.com."),
+    }
+    VaultPortInvalid "vault.port_invalid" {
+        en: t("A port is a number from 1 to 65535."),
+        fr: t("Un port est un nombre de 1 à 65535."),
+    }
+    VaultAddSite "vault.add_site" {
+        en: t("Add site"),
+        fr: t("Ajouter un site"),
+    }
+    VaultRemoveSite "vault.remove_site" {
+        en: t("Remove site"),
+        fr: t("Retirer le site"),
+    }
+    VaultSitePlaceholder "vault.site_placeholder" {
+        en: t("github.com or https://github.com"),
+        fr: t("github.com ou https://github.com"),
+    }
+    VaultSiteInvalid "vault.site_invalid" {
+        en: t("Type a host like github.com or an address like https://github.com."),
+        fr: t("Saisissez un hôte comme github.com ou une adresse comme https://github.com."),
+    }
+    VaultMeta "vault.meta" {
+        en: t("{id} · Added {date}"),
+        fr: t("{id} · Ajouté le {date}"),
+    }
+    VaultSectionSecrets "vault.section.secrets" {
+        en: t("Secrets"),
+        fr: t("Secrets"),
+    }
+    VaultFieldPassword "vault.field.password" {
+        en: t("Password"),
+        fr: t("Mot de passe"),
+    }
+    VaultFieldTotp "vault.field.totp" {
+        en: t("One-time code"),
+        fr: t("Code à usage unique"),
+    }
+    VaultFieldSecret "vault.field.secret" {
+        en: t("Secret"),
+        fr: t("Secret"),
+    }
+    VaultFieldPrivate "vault.field.private_key" {
+        en: t("Private key"),
+        fr: t("Clé privée"),
+    }
+    VaultFieldPassphrase "vault.field.passphrase" {
+        en: t("Passphrase"),
+        fr: t("Phrase secrète de la clé"),
+    }
+    VaultFieldFile "vault.field.file" {
+        en: t("File"),
+        fr: t("Fichier"),
+    }
+    VaultFieldNote "vault.field.note" {
+        en: t("Note"),
+        fr: t("Note"),
+    }
+    VaultNotSet "vault.not_set" {
+        en: t("Not set"),
+        fr: t("Non défini"),
+    }
+    VaultSetEllipsis "vault.set_ellipsis" {
+        en: t("Set\u{2026}"),
+        fr: t("Définir\u{2026}"),
+    }
+    VaultNoteLines "vault.note_lines" {
+        en: p("{n} line", "{n} lines"),
+        fr: p("{n} ligne", "{n} lignes"),
+    }
+    VaultLocked "vault.locked" {
+        en: t("Locked"),
+        fr: t("Verrouillé"),
+    }
+    VaultLockedForeign "vault.locked_foreign" {
+        en: t("Locked: from a backup"),
+        fr: t("Verrouillé\u{a0}: d\u{2019}une sauvegarde"),
+    }
+    VaultValueDamaged "vault.value_damaged" {
+        en: t("Could not be decrypted"),
+        fr: t("Déchiffrement impossible"),
+    }
+    VaultReveal "vault.reveal" {
+        en: t("Reveal"),
+        fr: t("Afficher"),
+    }
+    VaultHide "vault.hide" {
+        en: t("Hide"),
+        fr: t("Masquer"),
+    }
+    VaultSecondsLeft "vault.seconds_left" {
+        en: t("{n} s"),
+        fr: t("{n} s"),
+    }
+    VaultCopy "vault.copy" {
+        en: t("Copy"),
+        fr: t("Copier"),
+    }
+    VaultClearsIn "vault.clears_in" {
+        en: t("Clears in {n} s"),
+        fr: t("Effacement dans {n} s"),
+    }
+    VaultChangeEllipsis "vault.change_ellipsis" {
+        en: t("Change\u{2026}"),
+        fr: t("Modifier\u{2026}"),
+    }
+    VaultGenerateEllipsis "vault.generate_ellipsis" {
+        en: t("Generate\u{2026}"),
+        fr: t("Générer\u{2026}"),
+    }
+    VaultClearValue "vault.clear_value" {
+        en: t("Clear value"),
+        fr: t("Effacer la valeur"),
+    }
+    VaultSectionVariables "vault.section.variables" {
+        en: t("Variables"),
+        fr: t("Variables"),
+    }
+    VaultEnvEmpty "vault.env.empty" {
+        en: t("Paste the text of a .env file, or import the file."),
+        fr: t("Collez le texte d\u{2019}un fichier .env, ou importez le fichier."),
+    }
+    VaultEnvPaste "vault.env.paste" {
+        en: t("Paste .env"),
+        fr: t("Coller un .env"),
+    }
+    VaultEnvPreviewTitle "vault.env.preview_title" {
+        en: p("{n} variable read", "{n} variables read"),
+        fr: p("{n} variable lue", "{n} variables lues"),
+    }
+    VaultEnvLength "vault.env.length" {
+        en: p("{n} character", "{n} characters"),
+        fr: p("{n} caractère", "{n} caractères"),
+    }
+    VaultEnvEmptyValue "vault.env.empty_value" {
+        en: t("empty"),
+        fr: t("vide"),
+    }
+    VaultEnvReplaces "vault.env.replaces" {
+        en: t("replaces the current value"),
+        fr: t("remplace la valeur actuelle"),
+    }
+    VaultEnvSkipped "vault.env.skipped" {
+        en: p("{n} line is not a variable and is skipped: line {lines}.", "{n} lines are not variables and are skipped: lines {lines}."),
+        fr: p("{n} ligne n\u{2019}est pas une variable et est ignorée\u{a0}: ligne {lines}.", "{n} lignes ne sont pas des variables et sont ignorées\u{a0}: lignes {lines}."),
+    }
+    VaultEnvConfirm "vault.env.confirm" {
+        en: t("Add variables"),
+        fr: t("Ajouter les variables"),
+    }
+    VaultEnvNone "vault.env.none" {
+        en: t("No variables found: lines look like NAME=value."),
+        fr: t("Aucune variable trouvée\u{a0}: les lignes ont la forme NOM=valeur."),
+    }
+    VaultEnvLimit "vault.env.limit" {
+        en: t("200 variables at most."),
+        fr: t("200 variables au maximum."),
+    }
+    VaultUnlockRecoveryEllipsis "vault.unlock_recovery_ellipsis" {
+        en: t("Unlock with recovery key\u{2026}"),
+        fr: t("Déverrouiller avec la clé de récupération\u{2026}"),
+    }
+    VaultFileNone "vault.file.none" {
+        en: t("No file"),
+        fr: t("Aucun fichier"),
+    }
+    VaultShowTyping "vault.show_typing" {
+        en: t("Show while typing"),
+        fr: t("Afficher pendant la saisie"),
+    }
+    VaultTotpPlaceholder "vault.totp_placeholder" {
+        en: t("otpauth:// link or setup key"),
+        fr: t("Lien otpauth:// ou clé de configuration"),
+    }
+    VaultTotpInvalid "vault.totp_invalid" {
+        en: t("Paste the otpauth:// link or the setup key the site shows."),
+        fr: t("Collez le lien otpauth:// ou la clé de configuration que le site affiche."),
+    }
 }

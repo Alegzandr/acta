@@ -102,16 +102,15 @@ mod update;
 mod update_source;
 mod updater_window;
 mod user_path;
-mod viewer_image;
-mod viewer_text;
-mod voice;
-// Reveal and Copy are used by the entry page, the next step (TEMP).
-#[allow(dead_code)]
 mod vault_clipboard;
 mod vault_dialog;
 mod vault_hello;
-#[allow(dead_code)]
 mod vault_lock;
+mod vault_model;
+mod vault_page;
+mod viewer_image;
+mod viewer_text;
+mod voice;
 mod voice_worker;
 #[cfg(any(windows, target_os = "linux"))]
 mod vulkan_shim;

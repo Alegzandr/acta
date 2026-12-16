@@ -502,6 +502,8 @@ enum PageView {
     Contact(Entity<crate::contact_page::ContactPage>),
     /// A meeting transcript (components-transcripts.md 5).
     Transcript(Entity<crate::transcript_page::TranscriptPage>),
+    /// The Vault page and an entry's page (components-vault.md 5).
+    Vault(Entity<crate::vault_page::VaultPage>),
     /// The file viewer tab (components-repo.md 5.R.4): the one of the
     /// workbench, shown in whichever tab holds `Route::Viewer`.
     Viewer(Entity<crate::file_viewer::FileViewer>),
@@ -523,6 +525,13 @@ impl PageView {
             PageView::Contacts(p) => p.read(cx).kept_state(window, cx),
             PageView::Contact(p) => p.read(cx).kept_state(window, cx),
             PageView::Transcript(p) => p.read(cx).kept_state(window, cx),
+            PageView::Vault(p) => Some((
+                match p.read(cx).scope {
+                    crate::vault_page::Scope::List(project) => Route::Vault(project).key(),
+                    crate::vault_page::Scope::Entry(id) => Route::VaultEntry(id).key(),
+                },
+                None,
+            )),
             PageView::Viewer(p) => p.read(cx).kept_state(),
             _ => None,
         }
@@ -542,6 +551,7 @@ impl PageView {
             PageView::Contacts(v) => v.clone().into(),
             PageView::Contact(v) => v.clone().into(),
             PageView::Transcript(v) => v.clone().into(),
+            PageView::Vault(v) => v.clone().into(),
             PageView::Viewer(v) => v.clone().into(),
         }
     }
@@ -2332,6 +2342,30 @@ impl Shell {
                 let sub = Self::page_events(&page, tab, window, cx);
                 (PageView::Transcript(page), Some(sub))
             }
+            Route::Vault(project) => {
+                let page = cx.new(|cx| {
+                    crate::vault_page::VaultPage::new(
+                        ws,
+                        crate::vault_page::Scope::List(project),
+                        window,
+                        cx,
+                    )
+                });
+                let sub = Self::page_events(&page, tab, window, cx);
+                (PageView::Vault(page), Some(sub))
+            }
+            Route::VaultEntry(id) => {
+                let page = cx.new(|cx| {
+                    crate::vault_page::VaultPage::new(
+                        ws,
+                        crate::vault_page::Scope::Entry(id),
+                        window,
+                        cx,
+                    )
+                });
+                let sub = Self::page_events(&page, tab, window, cx);
+                (PageView::Vault(page), Some(sub))
+            }
             Route::Viewer => {
                 let viewer = bench.viewer.clone();
                 // Resume: the tab came back empty; what it showed is in
@@ -2411,6 +2445,8 @@ impl Shell {
                 tree::locate_epic(&projects, id).and_then(|l| l.project.map(|p| p.0))
             }
             Route::Questions(owner) => bench.ws.read(cx).project_of(owner),
+            Route::Vault(project) => project,
+            Route::VaultEntry(_) => None,
             Route::Kb(_)
             | Route::Trash
             | Route::Settings
@@ -2501,6 +2537,7 @@ impl Shell {
             PageEvent::AddTranscript(owner, file) => {
                 self.open_transcript_dialog(*owner, file.clone(), window, cx)
             }
+            PageEvent::Run(command) => self.run_command(*command, window, cx),
         }
     }
 
@@ -3017,6 +3054,27 @@ impl Shell {
                 text(locale, Key::SectionQuestions),
             ),
             Route::Contacts => (Icon::Users, None, text(locale, Key::ContactsTitle)),
+            Route::Vault(_) => (Icon::KeyRound, None, text(locale, Key::VaultTitle)),
+            Route::VaultEntry(id) => {
+                let of = |view: &PageView| match view {
+                    PageView::Vault(page) => page.read(cx).title(),
+                    _ => None,
+                };
+                let found = if bench.history.current() == Some(route) {
+                    of(&bench.page)
+                } else {
+                    bench
+                        .slots
+                        .values()
+                        .find(|s| s.history.current() == Some(route))
+                        .and_then(|s| s.view.as_ref())
+                        .and_then(of)
+                };
+                match found {
+                    Some((kind, title)) => (crate::vault_model::kind_icon(kind), None, title),
+                    None => (Icon::KeyRound, None, id.to_string()),
+                }
+            }
             Route::Viewer => {
                 let (icon, title) = bench.viewer.read(cx).title(cx);
                 (icon, None, title)
@@ -3913,9 +3971,32 @@ impl Shell {
             Command::VaultCreate => self.vault_create(window, cx),
             Command::VaultUnlock => self.vault_unlock(window, cx),
             Command::VaultLock => self.vault_lock(cx),
-            // The Vault page comes with the next step: until then, the
-            // Settings it is reached from.
-            Command::VaultGo => self.open_settings(window, cx),
+            Command::VaultGo => {
+                // The active project's Vault page when it has entries,
+                // else all projects.
+                let project = self.bench().and_then(|b| {
+                    let p = b.active_project?;
+                    b.ws.read(cx).vault.projects.contains(&p).then_some(p)
+                });
+                self.navigate(Route::Vault(project), true, window, cx)
+            }
+            Command::VaultNew => {
+                if self.vault_state(cx).is_none() {
+                    self.vault_create(window, cx);
+                } else {
+                    let project = self.bench().and_then(|b| b.active_project);
+                    let route = match self.bench().map(|b| b.history.current()) {
+                        Some(Some(Route::Vault(p))) => Route::Vault(p),
+                        _ => Route::Vault(project),
+                    };
+                    self.navigate(route, true, window, cx);
+                    if let Some(bench) = self.bench()
+                        && let PageView::Vault(page) = &bench.page
+                    {
+                        page.clone().update(cx, |p, cx| p.open_new_menu(cx));
+                    }
+                }
+            }
             Command::VaultUnlockRecovery
             | Command::VaultReplaceRecovery
             | Command::VaultMakeRecovery => self.vault_recovery(command, window, cx),
@@ -6620,6 +6701,10 @@ impl Shell {
                 text(locale, Key::ContactsTitle),
                 Some(Route::Contacts),
             )],
+            (Some(Route::Vault(_)), _) | (Some(Route::VaultEntry(_)), _) => vec![crumb(
+                text(locale, Key::VaultTitle),
+                Some(Route::Vault(None)),
+            )],
         }
     }
 
@@ -7434,7 +7519,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             || seed == "attachments"
             || seed == "quality"
             || seed == "markdown"
-            || seed == "transcripts")
+            || seed == "transcripts"
+            || seed == "vault")
         && let Some(dir) = crate::launch_dir()
         && let Err(err) = match seed.as_str() {
             "bare" => crate::dev_seed::bare(store, &dir),
@@ -7453,6 +7539,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             "markdown" => crate::dev_seed::markdown(store, &dir),
             #[cfg(debug_assertions)]
             "transcripts" => crate::dev_seed::transcripts(store, &dir),
+            #[cfg(debug_assertions)]
+            "vault" => crate::dev_seed::vault(store, &dir),
             _ => crate::dev_seed::seed(store, &dir),
         }
     {
@@ -7471,9 +7559,10 @@ fn row_project(projects: &[acta_core::model::ProjectTree], row: &Row) -> Option<
         Row::Topic { id, .. } => {
             tree::locate_topic(projects, *id).and_then(|l| l.project.map(|p| p.0))
         }
-        Row::Inbox { project, .. } | Row::Knowledge { project } | Row::NewTopic { project, .. } => {
-            Some(*project)
-        }
+        Row::Inbox { project, .. }
+        | Row::Knowledge { project }
+        | Row::Vault { project }
+        | Row::NewTopic { project, .. } => Some(*project),
         Row::Closed { .. } => None,
     }
 }

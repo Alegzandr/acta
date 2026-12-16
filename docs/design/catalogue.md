@@ -1631,6 +1631,114 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.copied_toast` | Copied. The clipboard clears in 30 s. | Copié. Le presse-papiers sera vidé dans 30 s. |
 | `vault.copy_failed` | Could not copy: another program is holding the clipboard. Try again. | Copie impossible : un autre programme occupe le presse-papiers. Réessayez. |
 | `vault.clear_failed` | Could not clear the clipboard. Copy something else to replace the password. | Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe. |
+| `cmd.vault_new` | New vault entry | Nouvel accès |
+| `cmd.vault_rename` | Rename vault entry | Renommer l'accès |
+| `cmd.vault_delete` | Delete vault entry | Supprimer l'accès |
+| `cmd.vault_env_paste` | Paste .env | Coller un .env |
+| `trash.kind_vault` | Vault entry | Accès |
+| `vault.title` | Vault | Accès |
+| `vault.scope_project` | {level} · {entries} (`vault.count`) | {level} · {entries} |
+| `vault.scope_all` | All projects · {entries} (`vault.count`) | Tous les projets · {entries} |
+| `vault.count` | {n} entry · {n} entries | {n} accès · {n} accès |
+| `vault.scope_locked` | Locked | Verrouillés |
+| `vault.help_stage1` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
+| `vault.help_details_stage1` | While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
+| `vault.search` | Search the vault | Rechercher dans les accès |
+| `vault.unlock_ellipsis` | Unlock... | Déverrouiller... |
+| `vault.new` | New entry | Nouvel accès |
+| `vault.open` | Open | Ouvrir |
+| `vault.col.title` | Title | Titre |
+| `vault.col.username` | Username | Nom d'utilisateur |
+| `vault.col.hosts` | Hosts | Hôtes |
+| `vault.col.used` | Last used | Dernière utilisation |
+| `vault.sites_more` | +{n} | +{n} |
+| `vault.copy_main.login` | Copy password | Copier le mot de passe |
+| `vault.copy_main.secret` | Copy secret | Copier le secret |
+| `vault.copy_main.note` | Copy note | Copier la note |
+| `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
+| `vault.delete` | Delete entry | Supprimer l'accès |
+| `vault.deleted` | Vault entry deleted. | Accès supprimé. |
+| `vault.none.title` | No vault yet | Accès pas encore activés |
+| `vault.none.body_stage1` | Keep passwords, keys and certificates here, sealed until you unlock the vault. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
+| `vault.create_ellipsis` | Create the vault... | Activer les accès... |
+| `vault.empty.title` | The vault is empty | Aucun accès pour l'instant |
+| `vault.empty.body` | Add logins, API keys, servers, databases, .env variables, certificates and notes. | Ajoutez des comptes, des clés d'API, des serveurs, des bases de données, des variables .env, des certificats et des notes. |
+| `vault.empty.body_project` | Keep this project's logins, keys, servers and certificates here. Claude Code, working on it, sees only these and those of All projects. | Gardez ici les comptes, clés, serveurs et certificats de ce projet. Claude Code, quand il y travaille, ne voit que ceux-ci et ceux de Tous les projets. |
+| `vault.no_match` | No entry matches “{query}”. | Aucun accès ne correspond à « {query} ». |
+| `vault.kind.login` | Login | Compte |
+| `vault.kind.api_key` | API key | Clé d'API |
+| `vault.kind.server` | Server | Serveur |
+| `vault.kind.database` | Database | Base de données |
+| `vault.kind.env` | Environment variables | Variables d'environnement |
+| `vault.kind.file` | Certificate or file | Certificat ou fichier |
+| `vault.kind.note` | Secret note | Note secrète |
+| `vault.title_placeholder` | Title, such as GitHub | Titre, par exemple GitHub |
+| `vault.title_placeholder.api_key` | Title, such as Stripe live key | Titre, par exemple Clé Stripe de production |
+| `vault.title_placeholder.server` | Title, such as Client web server | Titre, par exemple Serveur web du client |
+| `vault.title_placeholder.database` | Title, such as Orders database | Titre, par exemple Base des commandes |
+| `vault.title_placeholder.env` | Title, such as Shop .env | Titre, par exemple .env de la boutique |
+| `vault.title_placeholder.file` | Title, such as Client VPN | Titre, par exemple VPN du client |
+| `vault.title_placeholder.note` | Title, such as Office Wi-Fi | Titre, par exemple Wi-Fi du bureau |
+| `vault.title_required` | An entry needs a title. | Un accès doit avoir un titre. |
+| `vault.prop.kind` | Kind | Catégorie |
+| `vault.prop.username` | Username | Nom d'utilisateur |
+| `vault.prop.sites` | Sites | Sites |
+| `vault.prop.hosts` | Hosts | Hôtes |
+| `vault.prop.key_id` | Key or client id | ID de clé ou de client |
+| `vault.prop.tenant` | Tenant or region | Locataire ou région |
+| `vault.prop.protocol` | Protocol | Protocole |
+| `vault.prop.host` | Host | Hôte |
+| `vault.prop.port` | Port | Port |
+| `vault.prop.engine` | Engine | Moteur |
+| `vault.prop.database` | Database | Base de données |
+| `vault.prop.level` | Level | Niveau |
+| `vault.protocol.other` | Other | Autre |
+| `vault.host_placeholder` | db.example.com | db.example.com |
+| `vault.host_invalid` | Type a host name or an IP address, such as db.example.com. | Saisissez un nom d'hôte ou une adresse IP, comme db.example.com. |
+| `vault.port_invalid` | A port is a number from 1 to 65535. | Un port est un nombre de 1 à 65535. |
+| `vault.add_site` | Add site | Ajouter un site |
+| `vault.remove_site` | Remove site | Retirer le site |
+| `vault.site_placeholder` | github.com or https://github.com | github.com ou https://github.com |
+| `vault.site_invalid` | Type a host like github.com or an address like https://github.com. | Saisissez un hôte comme github.com ou une adresse comme https://github.com. |
+| `vault.meta` | {id} · Added {date} | {id} · Ajouté le {date} |
+| `vault.section.secrets` | Secrets | Secrets |
+| `vault.field.password` | Password | Mot de passe |
+| `vault.field.totp` | One-time code | Code à usage unique |
+| `vault.field.secret` | Secret | Secret |
+| `vault.field.private_key` | Private key | Clé privée |
+| `vault.field.passphrase` | Passphrase | Phrase secrète de la clé |
+| `vault.field.file` | File | Fichier |
+| `vault.field.note` | Note | Note |
+| `vault.not_set` | Not set | Non défini |
+| `vault.set_ellipsis` | Set... | Définir... |
+| `vault.note_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
+| `vault.locked` | Locked | Verrouillé |
+| `vault.locked_foreign` | Locked: from a backup | Verrouillé : d'une sauvegarde |
+| `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
+| `vault.reveal` | Reveal | Afficher |
+| `vault.hide` | Hide | Masquer |
+| `vault.seconds_left` | {n} s | {n} s |
+| `vault.copy` | Copy | Copier |
+| `vault.clears_in` | Clears in {n} s | Effacement dans {n} s |
+| `vault.change_ellipsis` | Change... | Modifier... |
+| `vault.generate_ellipsis` | Generate... | Générer... |
+| `vault.clear_value` | Clear value | Effacer la valeur |
+| `vault.section.variables` | Variables | Variables |
+| `vault.env.empty` | Paste the text of a .env file, or import the file. | Collez le texte d'un fichier .env, ou importez le fichier. |
+| `vault.env.paste` | Paste .env | Coller un .env |
+| `vault.env.preview_title` | {n} variable read · {n} variables read | {n} variable lue · {n} variables lues |
+| `vault.env.length` | {n} character · {n} characters | {n} caractère · {n} caractères |
+| `vault.env.empty_value` | empty | vide |
+| `vault.env.replaces` | replaces the current value | remplace la valeur actuelle |
+| `vault.env.skipped` | {n} line is not a variable and is skipped: line {lines}. · {n} lines are not variables and are skipped: lines {lines}. | {n} ligne n'est pas une variable et est ignorée : ligne {lines}. · {n} lignes ne sont pas des variables et sont ignorées : lignes {lines}. |
+| `vault.env.confirm` | Add variables | Ajouter les variables |
+| `vault.env.none` | No variables found: lines look like NAME=value. | Aucune variable trouvée : les lignes ont la forme NOM=valeur. |
+| `vault.env.limit` | 200 variables at most. | 200 variables au maximum. |
+| `vault.unlock_recovery_ellipsis` | Unlock with recovery key... | Déverrouiller avec la clé de récupération... |
+| `vault.file.none` | No file | Aucun fichier |
+| `vault.show_typing` | Show while typing | Afficher pendant la saisie |
+| `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
+| `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -1879,73 +1987,18 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 
 | Key | English | French |
 |---|---|---|
-| `vault.title` | Vault | Accès |
-| `vault.scope_project` | {level} · {entries} (`vault.count`) | {level} · {entries} |
-| `vault.scope_all` | All projects · {entries} (`vault.count`) | Tous les projets · {entries} |
-| `vault.count` | {n} entry · {n} entries | {n} accès · {n} accès |
-| `vault.scope_locked` | Locked | Verrouillés |
 | `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
-| `vault.help_stage1` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
 | `vault.help_project` | Claude Code, working on this project, can use the entries you share with it. It never reads their values. | Claude Code, quand il travaille sur ce projet, peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
 | `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
-| `vault.help_details_stage1` | While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
-| `vault.search` | Search the vault | Rechercher dans les accès |
-| `vault.unlock_ellipsis` | Unlock... | Déverrouiller... |
-| `vault.new` | New entry | Nouvel accès |
 | `vault.new_here` | New entry here | Nouvel accès ici |
-| `vault.open` | Open | Ouvrir |
-| `vault.col.title` | Title | Titre |
-| `vault.col.username` | Username | Nom d'utilisateur |
-| `vault.col.hosts` | Hosts | Hôtes |
 | `vault.col.access` | Claude Code | Claude Code |
-| `vault.col.used` | Last used | Dernière utilisation |
 | `vault.access.off` | Off | Désactivé |
 | `vault.access.on` | On | Activé |
 | `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
 | `vault.access.foreign` | From a backup | D'une sauvegarde |
-| `vault.sites_more` | +{n} | +{n} |
-| `vault.copy_main.login` | Copy password | Copier le mot de passe |
-| `vault.copy_main.secret` | Copy secret | Copier le secret |
-| `vault.copy_main.note` | Copy note | Copier la note |
-| `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
-| `vault.delete` | Delete entry | Supprimer l'accès |
-| `vault.deleted` | Vault entry deleted. | Accès supprimé. |
-| `vault.none.title` | No vault yet | Accès pas encore activés |
 | `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.none.body_stage1` | Keep passwords, keys and certificates here, sealed until you unlock the vault. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
-| `vault.create_ellipsis` | Create the vault... | Activer les accès... |
-| `vault.empty.title` | The vault is empty | Aucun accès pour l'instant |
-| `vault.empty.body` | Add logins, API keys, servers, databases, .env variables, certificates and notes. | Ajoutez des comptes, des clés d'API, des serveurs, des bases de données, des variables .env, des certificats et des notes. |
-| `vault.empty.body_project` | Keep this project's logins, keys, servers and certificates here. Claude Code, working on it, sees only these and those of All projects. | Gardez ici les comptes, clés, serveurs et certificats de ce projet. Claude Code, quand il y travaille, ne voit que ceux-ci et ceux de Tous les projets. |
-| `vault.no_match` | No entry matches “{query}”. | Aucun accès ne correspond à « {query} ». |
-| `vault.kind.login` | Login | Compte |
-| `vault.kind.api_key` | API key | Clé d'API |
-| `vault.kind.server` | Server | Serveur |
-| `vault.kind.database` | Database | Base de données |
-| `vault.kind.env` | Environment variables | Variables d'environnement |
-| `vault.kind.file` | Certificate or file | Certificat ou fichier |
-| `vault.kind.note` | Secret note | Note secrète |
-| `vault.title_placeholder` | Title, such as GitHub | Titre, par exemple GitHub |
-| `vault.title_placeholder.api_key` | Title, such as Stripe live key | Titre, par exemple Clé Stripe de production |
-| `vault.title_placeholder.server` | Title, such as Client web server | Titre, par exemple Serveur web du client |
-| `vault.title_placeholder.database` | Title, such as Orders database | Titre, par exemple Base des commandes |
-| `vault.title_placeholder.env` | Title, such as Shop .env | Titre, par exemple .env de la boutique |
-| `vault.title_placeholder.file` | Title, such as Client VPN | Titre, par exemple VPN du client |
-| `vault.title_placeholder.note` | Title, such as Office Wi-Fi | Titre, par exemple Wi-Fi du bureau |
-| `vault.title_required` | An entry needs a title. | Un accès doit avoir un titre. |
-| `vault.prop.kind` | Kind | Catégorie |
-| `vault.prop.username` | Username | Nom d'utilisateur |
-| `vault.prop.sites` | Sites | Sites |
-| `vault.prop.hosts` | Hosts | Hôtes |
-| `vault.prop.key_id` | Key or client id | ID de clé ou de client |
-| `vault.prop.tenant` | Tenant or region | Locataire ou région |
-| `vault.prop.protocol` | Protocol | Protocole |
-| `vault.prop.host` | Host | Hôte |
-| `vault.prop.port` | Port | Port |
-| `vault.prop.engine` | Engine | Moteur |
-| `vault.prop.database` | Database | Base de données |
 | `vault.prop.public_key` | SSH public key | Clé publique SSH |
 | `vault.prop.file_type` | Type | Format |
 | `vault.prop.subject` | Subject | Sujet |
@@ -1954,16 +2007,11 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.prop.fingerprint` | Fingerprint | Empreinte SHA-256 |
 | `vault.prop.valid_from` | Valid from | Valide à partir du |
 | `vault.prop.valid_until` | Valid until | Valide jusqu'au |
-| `vault.protocol.other` | Other | Autre |
-| `vault.host_placeholder` | db.example.com | db.example.com |
-| `vault.host_invalid` | Type a host name or an IP address, such as db.example.com. | Saisissez un nom d'hôte ou une adresse IP, comme db.example.com. |
-| `vault.port_invalid` | A port is a number from 1 to 65535. | Un port est un nombre de 1 à 65535. |
 | `vault.cert.in_days` | in {n} day · in {n} days | dans {n} jour · dans {n} jours |
 | `vault.cert.today` | today | aujourd'hui |
 | `vault.cert.expired_ago` | expired {n} day ago · expired {n} days ago | expiré depuis {n} jour · expiré depuis {n} jours |
 | `vault.cert.expires_short` | Expires {date} | Expire le {date} |
 | `vault.cert.expired` | Expired | Expiré |
-| `vault.prop.level` | Level | Niveau |
 | `vault.add.username` | Username | Nom d'utilisateur |
 | `vault.add.sites` | Sites | Sites |
 | `vault.add.field` | Field | Champ |
@@ -1971,39 +2019,12 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.add.key_id` | Key or client id | ID de clé ou de client |
 | `vault.add.tenant` | Tenant or region | Locataire ou région |
 | `vault.add.public_key` | SSH public key | Clé publique SSH |
-| `vault.add_site` | Add site | Ajouter un site |
-| `vault.remove_site` | Remove site | Retirer le site |
-| `vault.site_placeholder` | github.com or https://github.com | github.com ou https://github.com |
 | `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
-| `vault.site_invalid` | Type a host like github.com or an address like https://github.com. | Saisissez un hôte comme github.com ou une adresse comme https://github.com. |
-| `vault.meta` | {id} · Added {date} | {id} · Ajouté le {date} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
 | `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
-| `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
-| `vault.section.secrets` | Secrets | Secrets |
-| `vault.field.password` | Password | Mot de passe |
-| `vault.field.totp` | One-time code | Code à usage unique |
-| `vault.field.secret` | Secret | Secret |
-| `vault.field.private_key` | Private key | Clé privée |
-| `vault.field.passphrase` | Passphrase | Phrase secrète de la clé |
-| `vault.field.file` | File | Fichier |
-| `vault.field.note` | Note | Note |
-| `vault.not_set` | Not set | Non défini |
-| `vault.set_ellipsis` | Set... | Définir... |
-| `vault.note_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
-| `vault.locked` | Locked | Verrouillé |
-| `vault.locked_foreign` | Locked: from a backup | Verrouillé : d'une sauvegarde |
-| `vault.reveal` | Reveal | Afficher |
-| `vault.hide` | Hide | Masquer |
-| `vault.seconds_left` | {n} s | {n} s |
 | `vault.totp_left` | {n} s | {n} s |
-| `vault.copy` | Copy | Copier |
-| `vault.clears_in` | Clears in {n} s | Effacement dans {n} s |
-| `vault.change_ellipsis` | Change... | Modifier... |
-| `vault.generate_ellipsis` | Generate... | Générer... |
-| `vault.clear_value` | Clear value | Effacer la valeur |
 | `vault.rename_field` | Rename field... | Renommer le champ... |
 | `vault.make_readable` | Make readable... | Rendre lisible... |
 | `vault.make_secret` | Make secret | Rendre secret |
@@ -2014,25 +2035,13 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.field_name_taken` | This entry already has a field named {ref}. | Cet accès a déjà un champ nommé {ref}. |
 | `vault.field_name_builtin` | {ref} is a name Acta keeps for its own fields. Choose another. | {ref} est un nom qu'Acta réserve à ses propres champs. Choisissez-en un autre. |
 | `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
-| `vault.section.variables` | Variables | Variables |
-| `vault.env.empty` | Paste the text of a .env file, or import the file. | Collez le texte d'un fichier .env, ou importez le fichier. |
-| `vault.env.paste` | Paste .env | Coller un .env |
 | `vault.env.import` | Import .env file... | Importer un fichier .env... |
 | `vault.env.add` | Add variable | Ajouter une variable |
-| `vault.env.limit` | 200 variables at most. | 200 variables au maximum. |
 | `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
-| `vault.env.preview_title` | {n} variable read · {n} variables read | {n} variable lue · {n} variables lues |
-| `vault.env.replaces` | replaces the current value | remplace la valeur actuelle |
-| `vault.env.length` | {n} character · {n} characters | {n} caractère · {n} caractères |
-| `vault.env.empty_value` | empty | vide |
-| `vault.env.skipped` | {n} line is not a variable and is skipped: line {lines}. · {n} lines are not variables and are skipped: lines {lines}. | {n} ligne n'est pas une variable et est ignorée : ligne {lines}. · {n} lignes ne sont pas des variables et sont ignorées : lignes {lines}. |
-| `vault.env.confirm` | Add variables | Ajouter les variables |
-| `vault.env.none` | No variables found: lines look like NAME=value. | Aucune variable trouvée : les lignes ont la forme NOM=valeur. |
 | `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
 | `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
 | `vault.rename_variable` | Rename variable... | Renommer la variable... |
 | `vault.delete_variable` | Delete variable | Supprimer la variable |
-| `vault.file.none` | No file | Aucun fichier |
 | `vault.file.choose` | Choose file... | Choisir un fichier... |
 | `vault.file.summary` | {name} · {size} | {name} · {size} |
 | `vault.file.replace` | Replace file... | Remplacer le fichier... |
@@ -2057,9 +2066,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
 | `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
 | `vault.file.keep` | Keep it | Le garder |
-| `vault.show_typing` | Show while typing | Afficher pendant la saisie |
-| `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
-| `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
 | `vault.gen.chars` | Characters | Caractères |
 | `vault.gen.words` | Words | Mots |
 | `vault.gen.length` | Length | Longueur |
@@ -2138,7 +2144,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
-| `vault.unlock_recovery_ellipsis` | Unlock with recovery key... | Déverrouiller avec la clé de récupération... |
 | `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
 | `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
 | `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
@@ -2251,9 +2256,7 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
 | `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
-| `trash.kind_vault` | Vault entry | Accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
-| `cmd.vault_new` | New vault entry | Nouvel accès |
 | `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |
 | `cmd.vault_settings` | Vault settings | Paramètres des accès |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
@@ -2261,11 +2264,8 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `cmd.vault_reveal.secret` | Reveal secret | Afficher le secret |
 | `cmd.vault_reveal.note` | Reveal note | Afficher la note |
 | `cmd.vault_generate` | Generate password... | Générer un mot de passe... |
-| `cmd.vault_rename` | Rename vault entry | Renommer l'accès |
 | `cmd.vault_move` | Move vault entry to... | Déplacer l'accès vers... |
-| `cmd.vault_delete` | Delete vault entry | Supprimer l'accès |
 | `cmd.vault_change_kind` | Change kind... | Changer de catégorie... |
-| `cmd.vault_env_paste` | Paste .env | Coller un .env |
 | `cmd.vault_env_import` | Import .env file... | Importer un fichier .env... |
 | `cmd.vault_file_choose` | Choose file... | Choisir un fichier... |
 | `overview.certs` | {n} certificate expires within 30 days · {n} certificates expire within 30 days | {n} certificat expire dans les 30 jours · {n} certificats expirent dans les 30 jours |

@@ -372,6 +372,34 @@ impl Shell {
                 }
                 return;
             }
+            // The vault unlocked, then GitHub's password revealed (the
+            // `vault` seed's V-1) or the Kind menu of New entry open.
+            "vault-reveal" | "vault-kind" => {
+                self.vault_unlock(window, cx);
+                let reveal = which == "vault-reveal";
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(2500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        if reveal {
+                            if let Some(bench) = shell.bench() {
+                                bench.ws.update(cx, |ws, cx| {
+                                    ws.vault_reveal(
+                                        acta_core::model::VaultEntryId(1),
+                                        acta_core::vault::SecretField::Password,
+                                        cx,
+                                    )
+                                });
+                            }
+                        } else {
+                            shell.run_command(crate::commands::Command::VaultNew, window, cx);
+                        }
+                    });
+                })
+                .detach();
+                return;
+            }
             _ => return,
         };
         self.open_vault_dialog(step, window, cx);

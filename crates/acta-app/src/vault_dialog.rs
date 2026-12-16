@@ -1451,15 +1451,24 @@ impl Render for VaultDialog {
                     )
                     .children(body)
                     .child(
+                        // The leading buttons go on their own line when the
+                        // labels do not fit one (French is longer).
                         div()
                             .mt(px(24.))
                             .flex()
                             .flex_row()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(8.))
-                            .children(left)
-                            .child(div().flex_1())
-                            .children(right),
+                            .child(div().flex().flex_row().gap(px(8.)).children(left))
+                            .child(
+                                div()
+                                    .ml_auto()
+                                    .flex()
+                                    .flex_row()
+                                    .gap(px(8.))
+                                    .children(right),
+                            ),
                     ),
             )
     }

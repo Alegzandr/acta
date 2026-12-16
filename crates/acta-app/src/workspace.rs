@@ -2303,8 +2303,8 @@ pub fn deleted_key(record: Record) -> Option<Key> {
         Record::Contact(_) => Key::ContactDeleted,
         Record::Attachment(_) => Key::AttachRemoved,
         Record::Transcript(_) => Key::TranscriptDeleted,
-        // `vault.deleted` arrives with the vault's views, which delete.
-        Record::Folder(_) | Record::VaultEntry(_) => return None,
+        Record::VaultEntry(_) => Key::VaultDeleted,
+        Record::Folder(_) => return None,
     })
 }
 
