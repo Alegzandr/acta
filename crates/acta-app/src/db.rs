@@ -6,6 +6,7 @@
 //! time behind a mutex.
 
 use std::path::PathBuf;
+#[cfg(any(test, debug_assertions))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -17,17 +18,20 @@ pub struct Db {
     store: Arc<Mutex<Store>>,
     /// Every page load fails (tests, and a debug build started with
     /// `ACTA_DEV_FAIL_LOADS=1`): the load error of each page
-    /// (components.md 5, Page states) can be seen and checked.
+    /// (components.md 5, Page states) can be seen and checked. Not in a
+    /// release build.
+    #[cfg(any(test, debug_assertions))]
     fail_loads: Arc<AtomicBool>,
 }
 
 impl Db {
     pub fn new(store: Store) -> Self {
-        let fail = cfg!(debug_assertions)
-            && std::env::var_os("ACTA_DEV_FAIL_LOADS").is_some_and(|v| v == "1");
         Self {
             store: Arc::new(Mutex::new(store)),
-            fail_loads: Arc::new(AtomicBool::new(fail)),
+            #[cfg(any(test, debug_assertions))]
+            fail_loads: Arc::new(AtomicBool::new(
+                std::env::var_os("ACTA_DEV_FAIL_LOADS").is_some_and(|v| v == "1"),
+            )),
         }
     }
 
@@ -39,7 +43,7 @@ impl Db {
     }
 
     /// Make every page load fail, or stop doing so.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn fail_loads(&self, fail: bool) {
         self.fail_loads.store(fail, Ordering::Relaxed);
     }
@@ -51,6 +55,7 @@ impl Db {
         cx: &App,
         f: impl FnOnce(&mut Store) -> Result<R> + Send + 'static,
     ) -> Task<Result<R>> {
+        #[cfg(any(test, debug_assertions))]
         if self.fail_loads.load(Ordering::Relaxed) {
             return Task::ready(Err(acta_core::Error::Io(std::io::Error::other(
                 "a load made to fail",

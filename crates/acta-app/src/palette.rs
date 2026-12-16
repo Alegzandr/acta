@@ -776,11 +776,6 @@ impl Render for Palette {
     }
 }
 
-/// A search hit as a palette row: knowledge under Knowledge (its title
-/// and excerpt), every other kind under "In content", opening where the
-/// record lives. Titled records show the excerpt in place of the path;
-/// entries and notes show the excerpt as their title and where they are
-/// as the path.
 /// The content search: titles and content of every kind (the user's report
 /// of 2026-11-22): knowledge rows keep their group, the rest form "In
 /// content", each with its excerpt in place of the path.
@@ -801,6 +796,11 @@ fn search(db: &Db, query: String, cx: &gpui::App) -> Task<acta_core::Result<Vec<
     })
 }
 
+/// A search hit as a palette row: knowledge under Knowledge (its title
+/// and excerpt), every other kind under "In content", opening where the
+/// record lives. Titled records show the excerpt in place of the path;
+/// entries and notes show the excerpt as their title and where they are
+/// as the path.
 fn found_item(store: &acta_core::Store, hit: acta_core::store::SearchHit) -> Option<Item> {
     use crate::route::Route;
     use acta_core::model::{AttachOwner, Owner};

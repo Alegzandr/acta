@@ -566,9 +566,10 @@ impl Render for SettingsPage {
                     window.refresh();
                 }))
         });
-        // A failed load shows its error where the profile goes, and no
-        // profile fields, which would save empty values over the stored
-        // ones (components.md 5, Page states).
+        // The profile fields only once the load has answered: before it,
+        // or after a failure, they would save empty values over the stored
+        // ones. A failure shows its error where the profile goes
+        // (components.md 5, Page states).
         let (profile, data) = if self.load.failed() {
             let me = cx.entity().downgrade();
             let failed = page_state::load_failed("settings", locale, &t, move |_, cx| {
@@ -580,11 +581,13 @@ impl Render for SettingsPage {
             .mt(px(32.))
             .into_any_element();
             (vec![failed], Vec::new())
-        } else {
+        } else if self.load.answered() {
             (
                 self.profile_section(locale, &t, cx),
                 self.data_sections(locale, &t, cx),
             )
+        } else {
+            (Vec::new(), Vec::new())
         };
         let about = about_section(locale, &t);
 
@@ -738,7 +741,6 @@ pub struct DataFacts {
     pub as_user_default: bool,
 }
 
-/// Read the facts off the UI thread (existence checks touch the disk).
 /// The page's load: the profile and the facts of its Data sections.
 fn query(
     db: &crate::db::Db,
@@ -747,6 +749,7 @@ fn query(
     db.load(cx, |store| Ok((store.profile()?, load_facts(store)?)))
 }
 
+/// Read the facts off the UI thread (existence checks touch the disk).
 pub fn load_facts(store: &acta_core::Store) -> acta_core::Result<DataFacts> {
     use acta_core::model::{Owner, PageReq};
     let snapshots = store.snapshots()?;

@@ -31,7 +31,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `common.clear` | Clear | Effacer |
 | `common.opening` | Opening... | Ouverture... |
 | `page.load_failed` | Could not open this page | Impossible d'ouvrir cette page |
-| `page.load_failed_body` | Acta could not read it from its database. Try again; if it keeps failing, Show log says why. | Acta n'a pas pu la lire dans sa base de données. Réessayez ; si l'échec persiste, Afficher le journal en donne la raison. |
+| `page.load_failed_body` | Acta could not read it from its database. Try again; if it keeps failing, Show the log says why. | Acta n'a pas pu la lire dans sa base de données. Réessayez ; si l'échec persiste, Afficher le journal en donne la raison. |
 | `common.checking` | Checking... | Vérification... |
 | `common.show_all` | Show all | Tout afficher |
 | `common.show_all_n` | Show all {n} | Tout afficher ({n}) |

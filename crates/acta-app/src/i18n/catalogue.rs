@@ -95,7 +95,7 @@ catalogue! {
         fr: t("Impossible d\u{2019}ouvrir cette page"),
     }
     PageLoadFailedBody "page.load_failed_body" {
-        en: t("Acta could not read it from its database. Try again; if it keeps failing, Show log says why."),
+        en: t("Acta could not read it from its database. Try again; if it keeps failing, Show the log says why."),
         fr: t("Acta n\u{2019}a pas pu la lire dans sa base de données. Réessayez\u{202f}; si l\u{2019}échec persiste, Afficher le journal en donne la raison."),
     }
     CommonChecking "common.checking" {
