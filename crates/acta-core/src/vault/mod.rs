@@ -154,7 +154,9 @@ pub enum VaultKind {
     ApiToken,
     Server,
     Database,
-    /// A `.env` set: one secret custom field per variable.
+    /// A `.env` set: one secret custom field per variable. `env` in the
+    /// database and in backups.
+    #[serde(rename = "env")]
     EnvVars,
     /// A certificate or any file, sealed whole.
     Certificate,

@@ -143,7 +143,7 @@ fn a_damaged_key_record_is_not_a_wrong_password() {
     ts.store.conn.execute("DELETE FROM vault_keys", []).unwrap();
     assert!(matches!(
         UnlockedVault::unlock(&ts.store, &mp(MASTER)),
-        Err(Error::VaultKeyDamaged)
+        Err(Error::NoMasterPassword)
     ));
 }
 
@@ -1197,6 +1197,88 @@ fn an_import_by_claude_code_leaves_the_vault_out() {
 }
 
 #[test]
+fn the_newer_kinds_and_sealed_fields_round_trip_through_a_backup() {
+    let (mut ts, vault, _) = with_vault();
+    let s = &mut ts.store;
+    let server = s
+        .create_vault_entry("Staging server", VaultKind::Server, ContactLevel::All, H)
+        .unwrap();
+    vault
+        .set_secret(
+            s,
+            server,
+            &SecretField::PrivateKey,
+            Some(&sv("fake-key-Alexandre")),
+            H,
+        )
+        .unwrap();
+    vault
+        .set_secret(
+            s,
+            server,
+            &SecretField::Passphrase,
+            Some(&sv("fake-pass")),
+            H,
+        )
+        .unwrap();
+    for kind in [
+        VaultKind::ApiToken,
+        VaultKind::Database,
+        VaultKind::EnvVars,
+        VaultKind::Certificate,
+        VaultKind::SecretNote,
+    ] {
+        s.create_vault_entry("Other", kind, ContactLevel::All, H)
+            .unwrap();
+    }
+    drop(vault);
+    let file = payload(&ts);
+    assert_eq!(file.version, crate::store::FORMAT_VERSION);
+    let text = file.to_json().unwrap();
+    for word in [
+        "\"server\"",
+        "\"database\"",
+        "\"env\"",
+        "\"certificate\"",
+        "\"private_key\"",
+        "\"passphrase\"",
+    ] {
+        assert!(text.contains(word), "{word}");
+    }
+    let mut fresh = test_support::open();
+    fresh
+        .store
+        .import(&ExportFile::from_json(&text).unwrap(), false)
+        .unwrap();
+    let vault = UnlockedVault::unlock(&fresh.store, &mp(MASTER)).unwrap();
+    let e = fresh
+        .store
+        .vault_entries(None)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.kind == VaultKind::Server)
+        .unwrap();
+    assert_eq!(
+        vault
+            .secret(&fresh.store, e.id, &SecretField::PrivateKey)
+            .unwrap()
+            .unwrap()
+            .expose(),
+        "fake-key-Alexandre"
+    );
+    let kinds: Vec<VaultKind> = fresh
+        .store
+        .vault_entries(None)
+        .unwrap()
+        .iter()
+        .map(|e| e.kind)
+        .collect();
+    for kind in VaultKind::ALL {
+        assert!(kinds.contains(&kind), "{kind:?}");
+    }
+}
+
+#[test]
 fn a_backup_through_the_file_round_trips_the_vault() {
     let (ts, vault, _) = with_vault();
     drop(vault);
@@ -1391,7 +1473,7 @@ fn a_windows_vault_unlocks_with_hello_and_with_its_recovery_key() {
     // No master password on Windows.
     assert!(matches!(
         UnlockedVault::unlock(&ts.store, &mp(MASTER)),
-        Err(Error::VaultKeyDamaged)
+        Err(Error::NoMasterPassword)
     ));
 }
 
@@ -1441,6 +1523,12 @@ fn a_vault_without_hello_or_recovery_key_says_so() {
         UnlockedVault::unlock_recovery(&ts.store, &RecoveryKey::generate().unwrap()),
         Err(Error::NoRecoveryKey)
     ));
+    // A Windows vault has no master password: said so, not "damaged".
+    let (win, _, _, _) = windows_vault();
+    assert!(matches!(
+        UnlockedVault::unlock(&win.store, &mp(MASTER)),
+        Err(Error::NoMasterPassword)
+    ));
     // A vault made on macOS gets a recovery key on Windows; its master
     // password keeps opening it.
     let key = RecoveryKey::generate().unwrap();
@@ -1456,6 +1544,7 @@ fn a_windows_backup_carries_the_recovery_wrap_never_hello() {
     let (ts, vault, words, _) = windows_vault();
     drop(vault);
     let file = payload(&ts);
+    assert_eq!(file.version, 8, "a recovery wrap needs version 8");
     let v = file.vault.as_ref().unwrap();
     let kinds: Vec<&str> = v.keys.iter().map(|k| k.kind.as_str()).collect();
     assert_eq!(kinds, ["recovery"]);

@@ -167,9 +167,16 @@ impl RecoveryWords {
     /// The text of "Save as file...": a heading line, the date, then each
     /// word as `N. word`, one per line.
     pub fn file_text(&self, heading: &str, date: &str) -> Zeroizing<String> {
-        let mut out = Zeroizing::new(format!("{heading}\n{date}\n\n"));
+        use std::fmt::Write as _;
+        // Sized once ("NN. " and the longest word of the list, 9, each
+        // line), so the buffer never reallocates and leaves a copy behind;
+        // written in place, with no temporary string per word.
+        let mut out = Zeroizing::new(String::with_capacity(
+            heading.len() + date.len() + 3 + RECOVERY_WORDS * (4 + 9 + 1),
+        ));
+        let _ = write!(out, "{heading}\n{date}\n\n");
         for (i, w) in self.iter().enumerate() {
-            out.push_str(&format!("{}. {w}\n", i + 1));
+            let _ = writeln!(out, "{}. {w}", i + 1);
         }
         out
     }
@@ -402,6 +409,8 @@ mod tests {
             .words()
             .file_text("Acta vault recovery key", "16 Dec 2026");
         assert!(file.starts_with("Acta vault recovery key\n16 Dec 2026\n\n1. "));
+        // Never reallocated: the capacity it was made with.
+        assert_eq!(file.capacity(), 23 + 11 + 3 + RECOVERY_WORDS * 14);
         assert!(file_holds_key(&file));
         let back = parse_recovery_input(&file).unwrap();
         assert_eq!(&back.0[..], &key.0[..]);

@@ -280,7 +280,7 @@ impl UnlockedVault {
                 |r| r.get(0),
             )
             .optional()?
-            .ok_or(Error::VaultKeyDamaged)?;
+            .ok_or(Error::NoMasterPassword)?;
         let key = VaultKey::unwrap(&wrap, password.secret()).map_err(unwrap_error)?;
         Ok(UnlockedVault { uuid, key })
     }

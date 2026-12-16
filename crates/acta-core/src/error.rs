@@ -172,6 +172,9 @@ pub enum Error {
     WrongRecoveryKey,
     /// The vault has no recovery key yet (made on macOS or Linux).
     NoRecoveryKey,
+    /// The vault has no master password (made on Windows: it opens with
+    /// Windows Hello or its recovery key).
+    NoMasterPassword,
     /// Windows Hello is not set up for the vault on this computer.
     NoHelloWrap,
     /// Windows Hello signed, but its signature does not open the vault:
@@ -287,6 +290,9 @@ impl fmt::Display for Error {
             Error::WrongMasterPassword => f.write_str("wrong master password"),
             Error::WrongRecoveryKey => f.write_str("this is not the recovery key of this vault"),
             Error::NoRecoveryKey => f.write_str("the vault has no recovery key yet"),
+            Error::NoMasterPassword => {
+                f.write_str("the vault has no master password; open it with its recovery key")
+            }
             Error::NoHelloWrap => {
                 f.write_str("Windows Hello is not set up for the vault on this computer")
             }

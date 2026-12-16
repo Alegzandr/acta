@@ -19,6 +19,9 @@ pub struct EnvRead {
     pub vars: Vec<(String, SecretValue)>,
     /// The 1-based numbers of the lines that are not variables.
     pub skipped: Vec<usize>,
+    /// Names a custom field never takes ([`super::is_builtin_name`]),
+    /// left out, in the order of the text.
+    pub reserved: Vec<String>,
 }
 
 fn valid_name(name: &str) -> bool {
@@ -57,11 +60,19 @@ pub fn parse_env(text: &str) -> EnvRead {
             out.skipped.push(number);
             continue;
         }
+        // A built-in name: its value, quoted across lines or not, is read
+        // and dropped below like any other, so the next line is found.
+        if super::is_builtin_name(name) && !out.reserved.iter().any(|r| r == name) {
+            out.reserved.push(name.to_owned());
+        }
         let rest = rest.trim_start();
         let value = match rest.chars().next() {
             Some(q @ ('"' | '\'')) => {
-                // The value runs to the closing quote, across lines.
-                let mut value = Zeroizing::new(String::new());
+                // The value runs to the closing quote, across lines. Its
+                // buffer holds the rest of the text from the start, so it
+                // never grows: a reallocation would leave a copy unwiped.
+                let room = rest.len() + lines[i..].iter().map(|l| l.len() + 1).sum::<usize>();
+                let mut value = Zeroizing::new(String::with_capacity(room));
                 let mut body = &rest[1..];
                 let mut closed = false;
                 loop {
@@ -98,7 +109,10 @@ pub fn parse_env(text: &str) -> EnvRead {
                     i += 1;
                 }
                 if !closed {
+                    // Only the opening line is skipped: reading goes on at
+                    // the next one, so an unclosed quote takes nothing else.
                     out.skipped.push(number);
+                    i = number;
                     continue;
                 }
                 value
@@ -116,7 +130,11 @@ pub fn parse_env(text: &str) -> EnvRead {
                 Zeroizing::new(rest[..end].trim().to_owned())
             }
         };
-        let value = SecretValue::new(value.to_string());
+        if super::is_builtin_name(name) {
+            continue;
+        }
+        // An exact copy; the working buffer is wiped as it drops.
+        let value = SecretValue::new(value.as_str().to_owned());
         match out.vars.iter_mut().find(|(n, _)| n == name) {
             Some(slot) => slot.1 = value,
             None => out.vars.push((name.to_owned(), value)),
@@ -170,8 +188,17 @@ mod tests {
 
     #[test]
     fn bad_lines_are_skipped_by_number_and_the_last_value_wins() {
-        let read = parse_env("A=1\nnot a variable\n9BAD=2\nA=3\nC=\"never closed\nD=4\n");
-        assert_eq!(values(&read), vec![("A", "3")]);
-        assert_eq!(read.skipped, vec![2, 3, 5]);
+        let read =
+            parse_env("A=1\nnot a variable\n9BAD=2\nA=3\nC=\"never closed\nD=4\nE='x' junk\nF=5\n");
+        assert_eq!(values(&read), vec![("A", "3"), ("D", "4"), ("F", "5")]);
+        assert_eq!(read.skipped, vec![2, 3, 5, 7]);
+    }
+
+    #[test]
+    fn built_in_names_are_left_out_and_named() {
+        let read = parse_env("PORT=3000\nPassword=\"x\ny\"\nAPI_URL=fake\nport=1\n");
+        assert_eq!(values(&read), vec![("API_URL", "fake")]);
+        assert_eq!(read.reserved, vec!["PORT", "Password", "port"]);
+        assert!(read.skipped.is_empty());
     }
 }
