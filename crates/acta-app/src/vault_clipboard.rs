@@ -33,7 +33,8 @@ pub enum Mark {
 /// Why a write or a clear did not happen.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ClipError {
-    /// Another program holds the clipboard open.
+    /// Another program holds the clipboard open (only Windows reports it).
+    #[cfg_attr(not(windows), allow(dead_code))]
     Busy,
 }
 
