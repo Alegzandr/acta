@@ -75,7 +75,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Menus and commands
 - [ ] Context menus of 4.10.6 still to build: page tab menu, pinned tree rows (Contacts, Vault, Trash, Settings), inbox note menu, timeline entry menu as listed; "Start Claude Code here", "New topic" and "Set Report to..." in the tree's row menus
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
-- [ ] Menu items not built yet because their command does not exist: New vault entry, New document from file, Copy as Markdown, Restart to update, New chat here, New browser here, Clear browser data, the inbox filters, the file viewer's items, Copy id (topic, epic, project), New branch... (Working folders), the document page's Edit, Show history, Restore this version and Change kind
+- [ ] Menu items not built yet because their command does not exist: New document from file, Copy as Markdown, Restart to update, New chat here, New browser here, Clear browser data, the inbox filters, the file viewer's items, Copy id (topic, epic, project), New branch... (Working folders), the document page's Edit, Show history, Restore this version and Change kind
 - [ ] Menu fades of 4.10.7, with the polish build
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
@@ -84,11 +84,11 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
-- [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault
+- [ ] Stage 1 views, left: the generator popover (options, length) instead of the default value; custom fields (add, rename, remove, public or sealed); Settings > Vault (auto-lock time, Replace recovery key, Change master password); a command that needs the unlock completing after it; `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2); the list on `Shape::lazy` for long vaults
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
-- [ ] Credential kinds beyond logins (seven kinds for an IT services company: login, API key, server, database, environment variables, certificate or file with expiry watch, secret note; ADR 0018 amendment): spec merged, built with the vault views
-- [ ] Stage 1b: Windows Hello unlock and the recovery key (ADR 0018 amendment), backup-passphrase wrap of the vault key
+- [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
+- [ ] Stage 1b, left: the backup-passphrase wrap of the vault key (the core has none yet)
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
@@ -122,7 +122,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
-- [ ] Vault: Windows Hello unlock and re-enrolment, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
+- [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 

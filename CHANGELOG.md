@@ -5,6 +5,12 @@ GitHub release.
 
 ## Unreleased
 
+- The vault (French « Accès »): keep logins, API keys, servers, databases, `.env`
+  variables, certificates and secret notes, sealed until you unlock them. On Windows it
+  opens with Windows Hello and a recovery key you keep; on macOS and Linux with a master
+  password. It locks itself after 30 minutes without use, when the session locks and
+  when Acta quits. Reveal shows a value for 15 seconds; Copy clears the clipboard after
+  30 seconds. Find it under Go › Go to vault and in the sidebar.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
   key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
   by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow
