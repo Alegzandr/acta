@@ -333,7 +333,7 @@ impl Palette {
             }
         }
         for command in Command::available(self.context) {
-            let label = command.label(locale);
+            let label = command.palette_label(&self.context, locale);
             if let Some((score, matched)) = palette_model::fuzzy(query, &label) {
                 items.push(Item {
                     group: Group::Commands,

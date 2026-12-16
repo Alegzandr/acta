@@ -487,7 +487,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `report.done` | Reported {date} | Rapporté le {date} |
 | `report.mark` | Mark reported | Marquer comme rapporté |
 | `report.unmark` | Mark not reported | Marquer comme non rapporté |
-| `report.change` | Change person... | Changer de personne... |
 | `report.reported_count` | {n} reported | {n} rapporté · {n} rapportés |
 | `report.filter` | Report to: {name} | À rapporter à : {name} |
 | `report.filter.all` | Report to: anyone | À rapporter à : tout le monde |
@@ -609,7 +608,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `folders.bulk_done` | {n} folder located. · {n} folders located. | {n} dossier localisé. · {n} dossiers localisés. |
 | `folders.picker` | Choose a working folder | Choisir un dossier de travail |
 | `folders.active` | Active | Actif |
-| `folders.set_active` | Set as active here | Définir comme actif ici |
 | `folders.edit` | Edit folders... | Modifier les dossiers... |
 | `folders.settings` | Folder settings... | Réglages du dossier... |
 | `folders.group.topic` | This topic | Ce sujet |
@@ -746,7 +744,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `chat.signout.title` | Sign out and clear chat data? | Se déconnecter et effacer les données du chat ? |
 | `chat.signout.body` | Signs you out of claude.ai here. Your conversations stay in your Claude account. | Vous déconnecte de claude.ai ici. Vos conversations restent dans votre compte Claude. |
 | `chat.signout.confirm` | Sign out and clear | Se déconnecter et effacer |
-| `chat.more` | More | Plus |
+| `common.more` | More | Plus |
 | `chat.clear_failed` | The chat data could not be deleted. Acta tries again at the next start. | Les données du chat n'ont pas pu être supprimées. Acta réessaiera au prochain démarrage. |
 | `tab.open_new` | Open in new tab | Ouvrir dans un nouvel onglet |
 | `tab.close` | Close tab | Fermer l'onglet |
@@ -854,11 +852,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.tree_collapse_all` | Projects: Collapse all | Projets : tout replier |
 | `cmd.new_epic` | New epic... | Nouvel epic... |
 | `cmd.switch_project` | Switch project... | Changer de projet... |
-| `cmd.toggle_sidebar` | Toggle left sidebar | Afficher ou masquer la barre latérale gauche |
-| `cmd.toggle_terminal` | Toggle terminal | Afficher ou masquer le terminal |
-| `cmd.toggle_chat` | Toggle chat | Afficher ou masquer le chat |
-| `cmd.toggle_right` | Toggle right sidebar | Afficher ou masquer la barre latérale droite |
-| `cmd.toggle_bottom` | Toggle bottom panel | Afficher ou masquer le panneau du bas |
 | `cmd.view_show` | {view}: Show | {view} : afficher |
 | `cmd.view_hide` | {view}: Hide | {view} : masquer |
 | `cmd.view_left` | {view}: Move to left sidebar | {view} : déplacer dans la barre latérale gauche |
@@ -1221,8 +1214,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `firstrun.step3` | Open the terminal | Ouvrir le terminal |
 | `shortcuts.filter` | Filter shortcuts | Filtrer les raccourcis |
 | `shortcuts.none` | No shortcut matches "{query}". | Aucun raccourci ne correspond à « {query} ». |
-| `shortcuts.group.general` | General | Général |
-| `shortcuts.group.tabs` | Tabs, views and layout | Onglets, vues et disposition |
 | `shortcuts.group.lists` | Lists and tree | Listes et arborescence |
 | `shortcuts.group.editors` | Editors | Éditeurs |
 | `shortcuts.group.terminal` | Terminal and chat | Terminal et chat |
@@ -1233,9 +1224,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `shortcuts.focus_page` | Focus the page area | Aller à la zone des pages |
 | `shortcuts.focus_terminal` | Focus the terminal | Aller au terminal |
 | `shortcuts.focus_chat` | Focus the chat | Aller au chat |
-| `shortcuts.next_area` | Focus next area (reserved) | Aller à la zone suivante (réservé) |
-| `shortcuts.previous_area` | Focus previous area (reserved) | Aller à la zone précédente (réservé) |
-| `shortcuts.maximize` | Maximize focused area (reserved) | Agrandir au maximum la zone active (réservé) |
 | `shortcuts.list.move` | Move the cursor | Déplacer le curseur |
 | `shortcuts.list.ends` | First or last row | Première ou dernière ligne |
 | `shortcuts.list.fold` | Collapse or expand | Replier ou déplier |
@@ -1382,8 +1370,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.md_source_hide` | Show formatted text | Afficher le texte mis en forme |
 | `view.files` | Files | Fichiers |
 | `view.commits` | Commits | Commits |
-| `cmd.toggle_files` | Toggle files | Afficher ou masquer les fichiers |
-| `cmd.toggle_commits` | Toggle commits | Afficher ou masquer les commits |
 | `files.of.topic` | Folders of topic {name} | Dossiers du sujet {name} |
 | `files.of.epic` | Folders of epic {name} | Dossiers de l'epic {name} |
 | `files.of.project` | Folders of project {name} | Dossiers du projet {name} |

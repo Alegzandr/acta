@@ -1003,7 +1003,7 @@ impl ChatPanel {
             Tip::New => (text(locale, Key::ToolChatNew), None),
             Tip::Browser => (text(locale, Key::ChatOpenBrowser), None),
             Tip::Reload => (text(locale, Key::ChatReload), None),
-            Tip::Menu => (text(locale, Key::ChatMore), None::<[&str; 3]>),
+            Tip::Menu => (text(locale, Key::CommonMore), None::<[&str; 3]>),
         };
         Some(
             deferred(

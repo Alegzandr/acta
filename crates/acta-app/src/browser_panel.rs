@@ -1072,7 +1072,7 @@ impl BrowserPanel {
                         .children(tip(
                             self,
                             Tip::Menu,
-                            text(locale, Key::ChatMore),
+                            text(locale, Key::CommonMore),
                         )),
                     )
                     .children(menu),

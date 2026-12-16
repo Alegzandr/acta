@@ -1628,7 +1628,7 @@ impl RecordPage {
         ));
         for (i, item) in items.iter().enumerate() {
             let label = match item {
-                RItem::Change => text(locale, Key::ReportChange),
+                RItem::Change => text(locale, Key::CmdReportSet),
                 RItem::Mark if reported => text(locale, Key::ReportUnmark),
                 RItem::Mark => text(locale, Key::ReportMark),
                 RItem::Go => tr(locale, Key::ContactGo, &[("name", Arg::Text(name))]),

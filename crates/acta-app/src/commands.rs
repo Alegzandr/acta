@@ -1200,6 +1200,31 @@ impl Command {
         text(locale, key)
     }
 
+    /// Its label in the palette (4.10.8 rule 3): a toggle is "{object}:
+    /// Show" or "{object}: Hide" by its state in `ctx`; anything else is
+    /// [`Self::label`].
+    pub fn palette_label(self, ctx: &Context, locale: Locale) -> String {
+        let shown = match self {
+            Command::ToggleSidebar => ctx.areas[0],
+            Command::ToggleBottom => ctx.areas[1],
+            Command::ToggleRight => ctx.areas[2],
+            Command::ToggleTerminal => ctx.view_checked[ViewId::Terminal as usize],
+            Command::ToggleFiles => ctx.view_checked[ViewId::Files as usize],
+            Command::ToggleCommits => ctx.view_checked[ViewId::Commits as usize],
+            #[cfg(windows)]
+            Command::ToggleChat => ctx.view_checked[ViewId::Chat as usize],
+            Command::ToggleView(view) => ctx.view_checked[view as usize],
+            _ => return self.label(locale),
+        };
+        let key = if shown {
+            Key::CmdViewHide
+        } else {
+            Key::CmdViewShow
+        };
+        let name = self.menu_label(locale);
+        tr(locale, key, &[("view", Arg::Text(&name))])
+    }
+
     pub fn label(self, locale: Locale) -> String {
         use crate::theme::ThemeSetting;
         let key = match self {
@@ -1250,12 +1275,16 @@ impl Command {
             Command::Forward => Key::CmdForward,
             Command::Undo => Key::CmdUndo,
             Command::Redo => Key::CmdRedo,
-            Command::ToggleSidebar => Key::CmdToggleSidebar,
-            Command::ToggleRight => Key::CmdToggleRight,
-            Command::ToggleBottom => Key::CmdToggleBottom,
-            Command::ToggleTerminal => Key::CmdToggleTerminal,
-            Command::ToggleFiles => Key::CmdToggleFiles,
-            Command::ToggleCommits => Key::CmdToggleCommits,
+            // Out of a context, a toggle reads as showing its object.
+            Command::ToggleSidebar
+            | Command::ToggleRight
+            | Command::ToggleBottom
+            | Command::ToggleTerminal
+            | Command::ToggleFiles
+            | Command::ToggleCommits => {
+                let name = self.menu_label(locale);
+                return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
+            }
             Command::GoToFile => Key::CmdGoToFile,
             Command::FilesIgnored(false) => Key::FilesShowIgnored,
             Command::FilesIgnored(true) => Key::CmdFilesIgnoredHide,
@@ -1263,7 +1292,10 @@ impl Command {
             Command::FilesCollapse => Key::CmdFilesCollapse,
             Command::OpenInVsCode => Key::FoldersOpenVscode,
             #[cfg(windows)]
-            Command::ToggleChat => Key::CmdToggleChat,
+            Command::ToggleChat => {
+                let name = self.menu_label(locale);
+                return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
+            }
             Command::SplitRight => Key::CmdSplitRight,
             Command::SplitDown => Key::CmdSplitDown,
             Command::TabNextGroup => Key::CmdTabNextGroup,
@@ -1917,9 +1949,21 @@ mod tests {
         let right = Command::available(Context::default());
         assert!(right.contains(&Command::ToggleChat));
         assert!(right.contains(&Command::ChatSignOut));
+        // 4.10.8 rule 3: a toggle reads by its state in the palette.
+        let mut ctx = Context::default();
         assert_eq!(
-            Command::ToggleChat.label(Locale::Fr),
-            "Afficher ou masquer le chat"
+            Command::ToggleChat.palette_label(&ctx, Locale::Fr),
+            "Chat\u{a0}: afficher"
+        );
+        ctx.view_checked[ViewId::Chat as usize] = true;
+        assert_eq!(
+            Command::ToggleChat.palette_label(&ctx, Locale::En),
+            "Chat: Hide"
+        );
+        ctx.areas[0] = true;
+        assert_eq!(
+            Command::ToggleSidebar.palette_label(&ctx, Locale::En),
+            "Left sidebar: Hide"
         );
         assert_eq!(
             crate::command_keys::first_keys(Command::ToggleChat, Locale::En, false),

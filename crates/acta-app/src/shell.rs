@@ -6206,6 +6206,7 @@ impl Shell {
             }
             MenuItem::Rename => self.start_rename(&row, window, cx),
             MenuItem::StatusMenu => self.open_tree_menu(MenuKind::Status, &rows, cx),
+            MenuItem::SetDue => self.open_tree_due(&row, window, cx),
             MenuItem::MoveMenu => self.open_tree_menu(MenuKind::Epics, &rows, cx),
             MenuItem::Status(status) => {
                 if let Row::Topic { id, .. } = row {
@@ -7830,9 +7831,11 @@ fn tree_menu(
             match item {
                 MenuItem::Open => (None, text(locale, Key::CommonOpen), None),
                 MenuItem::OpenInNewTab => (None, text(locale, Key::TabOpenNew), None),
-                MenuItem::Rename => (None, text(locale, Key::TreeRename), hint("E")),
+                // One hint per command (4.10.6): Rename is F2 everywhere.
+                MenuItem::Rename => (None, text(locale, Key::TreeRename), hint("F2")),
                 MenuItem::StatusMenu => (None, text(locale, Key::TreeSetStatus), hint("S")),
-                MenuItem::MoveMenu => (None, text(locale, Key::TreeMoveEpic), hint("M")),
+                MenuItem::SetDue => (None, text(locale, Key::CmdDueSet), hint("D")),
+                MenuItem::MoveMenu => (None, text(locale, Key::CmdMoveTo), hint("M")),
                 MenuItem::Status(s) => (
                     Some(ui::status_glyph(*s, 16., t).into_any_element()),
                     text(locale, ui::status_key(*s)),
@@ -7847,7 +7850,7 @@ fn tree_menu(
                 MenuItem::Delete => (None, text(locale, Key::CommonDelete), None),
             };
         let danger = *item == MenuItem::Delete;
-        if danger {
+        if i > 0 && items[i - 1].group() != item.group() {
             panel = panel.child(crate::menu::separator(t));
         }
         panel = panel.child(

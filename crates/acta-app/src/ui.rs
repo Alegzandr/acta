@@ -105,7 +105,7 @@ pub fn more_tip(
 ) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     tip(crate::i18n::text(
         crate::settings::locale(cx),
-        Key::ChatMore,
+        Key::CommonMore,
     ))
 }
 

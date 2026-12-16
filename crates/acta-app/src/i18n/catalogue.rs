@@ -1918,10 +1918,6 @@ catalogue! {
         en: t("Mark not reported"),
         fr: t("Marquer comme non rapporté"),
     }
-    ReportChange "report.change" {
-        en: t("Change person…"),
-        fr: t("Changer de personne…"),
-    }
     ReportReportedCount "report.reported_count" {
         en: t("{n} reported"),
         fr: p("{n} rapporté", "{n} rapportés"),
@@ -2405,10 +2401,6 @@ catalogue! {
     FoldersActive "folders.active" {
         en: t("Active"),
         fr: t("Actif"),
-    }
-    FoldersSetActive "folders.set_active" {
-        en: t("Set as active here"),
-        fr: t("Définir comme actif ici"),
     }
     FoldersEdit "folders.edit" {
         en: t("Edit folders\u{2026}"),
@@ -2954,7 +2946,7 @@ catalogue! {
         en: t("Sign out and clear"),
         fr: t("Se déconnecter et effacer"),
     }
-    ChatMore "chat.more" {
+    CommonMore "common.more" {
         en: t("More"),
         fr: t("Plus"),
     }
@@ -3385,26 +3377,6 @@ catalogue! {
     CmdSwitchProject "cmd.switch_project" {
         en: t("Switch project\u{2026}"),
         fr: t("Changer de projet\u{2026}"),
-    }
-    CmdToggleSidebar "cmd.toggle_sidebar" {
-        en: t("Toggle left sidebar"),
-        fr: t("Afficher ou masquer la barre latérale gauche"),
-    }
-    CmdToggleTerminal "cmd.toggle_terminal" {
-        en: t("Toggle terminal"),
-        fr: t("Afficher ou masquer le terminal"),
-    }
-    CmdToggleChat "cmd.toggle_chat" {
-        en: t("Toggle chat"),
-        fr: t("Afficher ou masquer le chat"),
-    }
-    CmdToggleRight "cmd.toggle_right" {
-        en: t("Toggle right sidebar"),
-        fr: t("Afficher ou masquer la barre latérale droite"),
-    }
-    CmdToggleBottom "cmd.toggle_bottom" {
-        en: t("Toggle bottom panel"),
-        fr: t("Afficher ou masquer le panneau du bas"),
     }
     CmdViewShow "cmd.view_show" {
         en: t("{view}: Show"),
@@ -4854,14 +4826,6 @@ catalogue! {
         en: t("No shortcut matches \"{query}\"."),
         fr: t("Aucun raccourci ne correspond à «\u{202f}{query}\u{202f}»."),
     }
-    ShortcutsGroupGeneral "shortcuts.group.general" {
-        en: t("General"),
-        fr: t("Général"),
-    }
-    ShortcutsGroupTabs "shortcuts.group.tabs" {
-        en: t("Tabs, views and layout"),
-        fr: t("Onglets, vues et disposition"),
-    }
     ShortcutsGroupLists "shortcuts.group.lists" {
         en: t("Lists and tree"),
         fr: t("Listes et arborescence"),
@@ -4901,18 +4865,6 @@ catalogue! {
     ShortcutsFocusChat "shortcuts.focus_chat" {
         en: t("Focus the chat"),
         fr: t("Aller au chat"),
-    }
-    ShortcutsNextArea "shortcuts.next_area" {
-        en: t("Focus next area (reserved)"),
-        fr: t("Aller à la zone suivante (réservé)"),
-    }
-    ShortcutsPreviousArea "shortcuts.previous_area" {
-        en: t("Focus previous area (reserved)"),
-        fr: t("Aller à la zone précédente (réservé)"),
-    }
-    ShortcutsMaximize "shortcuts.maximize" {
-        en: t("Maximize focused area (reserved)"),
-        fr: t("Agrandir au maximum la zone active (réservé)"),
     }
     ShortcutsListMove "shortcuts.list.move" {
         en: t("Move the cursor"),
@@ -5493,14 +5445,6 @@ catalogue! {
     ViewCommits "view.commits" {
         en: t("Commits"),
         fr: t("Commits"),
-    }
-    CmdToggleFiles "cmd.toggle_files" {
-        en: t("Toggle files"),
-        fr: t("Afficher ou masquer les fichiers"),
-    }
-    CmdToggleCommits "cmd.toggle_commits" {
-        en: t("Toggle commits"),
-        fr: t("Afficher ou masquer les commits"),
     }
     FilesOfTopic "files.of.topic" {
         en: t("Folders of topic {name}"),

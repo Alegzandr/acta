@@ -2377,7 +2377,7 @@ impl RecordPage {
             }));
         if !f.active && !folders.is_missing(&f.path) {
             panel = panel.child(
-                item("fm-active", Key::FoldersSetActive)
+                item("fm-active", Key::CmdFolderActive)
                     .on_click(cx.listener(move |page, _, _, cx| page.set_active(id, cx))),
             );
         }
