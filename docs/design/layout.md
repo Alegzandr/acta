@@ -303,6 +303,8 @@ Fitted pages hold the headers "Contents" (`doc.contents`) and "Filed" (`inbox.fi
 4. Per-region anchoring and the per-region `pages` state (4.7), and the head's "New" slot.
 5. Region order: `F6` / `Shift+F6` stops, `Tab`, `Down` across regions, the accessible tree.
 6. The arrangements, page by page: topic, project, epic, then inbox, knowledge base, contacts, document, transcript, questions, trash, settings, shortcuts; folds per region.
+
+*Where the build stands, 2026-12-16 (0.7.0):* steps 1 to 5 are done and the topic, epic and project pages are fitted (`record_page.rs` on `ui/fitted.rs`); the vault pages are being built fitted with the vault views. The remaining pages follow, **one build each, in this order**, each with its rows of the table above and nothing else changed: (a) the lazy body fix first (the 24 bottom padding inside the list's scroll, `ui/fitted.rs` `Body::Lazy`, as Region heights says), since every list page below uses it; (b) inbox (the Filed region and its fold, `inbox.filed`); (c) knowledge base and its reader (step 7); (d) document or memory (Contents, body, properties and History; with the Save bar of step 8); (e) contacts and the contact page (its reader, the new In transcripts region); (f) transcript; (g) questions and trash; (h) settings (with Network) and shortcuts; then step 9 across all. The Guide (components-app.md 5) reuses (d) when it is built.
 7. Readers (knowledge base, contacts), clearing transient state.
 8. Docked bars and remote page notices (Bars, Notices), starting with the document editor's Save bar.
 9. The component geometry that follows the region width (the topic table's columns, knowledge rows, the decision box).
