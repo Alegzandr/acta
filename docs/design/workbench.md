@@ -81,6 +81,8 @@ Left to right:
 
 #### 4.8.5 Showing and hiding
 
+*Superseded in part by 4.10 ([menus.md](menus.md), approved by the user on 2026-12-16): the view toggles are reduced to Terminal and Chat, the area toggles to the left one, and the Layout menu becomes the View menu (4.10.4, 4.10.5). Where this section and 4.10 disagree, 4.10 wins; the section is rewritten with the build.*
+
 Two kinds of toggle, both in the titlebar (4.3) and both always visible, whatever is hidden.
 
 **View toggles**: one ghost icon button (28 x 28, icon 16; 24 x 24 on macOS, like every titlebar control there) per view, in the table order of 4.8.3, gap 4. Visible view: `fill.selected`, icon `text.primary`. Hidden view: no fill, icon `text.secondary`. Hover `fill.hover`, pressed `fill.pressed`, keyboard focus ring inside. Tooltip: the view's name and its shortcut. Right click opens the view menu. The chat toggle exists on Windows only (ADR 0009); the agent browser's too (ADR 0010). For Inbox and Knowledge while they are pages, the toggle is selected when the active tab of the focused group shows that page. Files and Commits have no titlebar toggle (lead decision of 2026-11-22, to keep the titlebar from reaching 13 icons, clarity review finding 14): their way back is the Layout menu, which is always visible, their key and the palette (rule 1 of 4.8.11).
@@ -163,6 +165,8 @@ The window minimum stays 880 x 560. Every width and height in this section is in
 Two groups in a sidebar stack vertically and need only height: at the minimum body of 500, two groups of 240 fit; when they do not, the second group folds behind the first the same way as step 2, its views listed in the header's `chevron-down` menu.
 
 #### 4.8.11 Recovering your layout
+
+*Superseded in part by 4.10 ([menus.md](menus.md), approved by the user on 2026-12-16): rule 1's "visible way back" is the View menu, whose title is always visible; rule 2's Reset layout is in the open View menu (4.10.4, 4.10.10). Where this section and 4.10 disagree, 4.10 wins; the section is rewritten with the build.*
 
 Rearranging must never be a way to lose something. These rules are absolute: a change that breaks one is a defect, whatever else it fixes.
 

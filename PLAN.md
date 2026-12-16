@@ -72,6 +72,10 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
 - [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 
+## Menus and commands
+- [ ] Defects to fix before the build: macOS Edit menu (6.1 requires it for the web views), `Mod+D` bound as 6.1 says, tooltips on Back, Forward and every `ellipsis`, kbd hints `text.secondary` on highlighted menu and palette rows (3.72 in dark today)
+- [ ] Build after v0.7.0 (docs/design/menus.md 4.10, approved by the user 2026-12-16): the command registry (hints read from the keymap, `Command::shortcut` removed, test that every binding has an entry), then the menu bar on Windows and Linux, the macOS menus, the context menus of 4.10.6, the titlebar reduced, the shortcuts page grouped by menu; with it, the rewrites of 4.10.10 in layout.md 4.3, workbench.md 4.8.5 and 4.8.11, interaction.md 6.1, components.md 5 and components-app.md 5, the keys of catalogue 10.4.27 moved into 10.4 and `catalogue.rs`, screens.md 8.58 and the checklist line
+
 ## Vault (ADR 0018)
 - [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime

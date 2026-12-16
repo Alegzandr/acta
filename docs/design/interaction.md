@@ -6,6 +6,8 @@ Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direc
 
 ### 6.1 Keyboard map
 
+*Superseded in part by 4.10 ([menus.md](menus.md), approved by the user on 2026-12-16): new keys `Mod+Shift+T`, `Ctrl+Q` (Linux), `Alt`, `F10` and `Alt+letter`; `Mod+D` to bind; every command is a registry entry with one label, and the palette lists below give way to it (4.10.3, 4.10.7, 4.10.8). Where this section and 4.10 disagree, 4.10 wins; the section is rewritten with the build.*
+
 | Action | Windows / Linux | macOS |
 |---|---|---|
 | Command palette (everything) | `Ctrl+K`, also `Ctrl+Shift+K` | `Cmd+K`, also `Cmd+Shift+K` |

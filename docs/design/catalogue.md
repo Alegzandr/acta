@@ -2280,3 +2280,47 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 ### 10.4.26 Keys of handing topics over
 
 From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. After the review of 2026-12-16: `handover.count.epics` (only empty epics ticked), `handover.whole.one` and `handover.whole.many` (the count line when an epic goes whole; `{count}` is `handover.count`, `{epic}` the epic's title as written) after `handover.count`; `handover.done.epics` and `handover.too_large` (in place of `export.too_large`, which says to back up without files) after `handover.done`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ». Reviewed by the product designer on 2026-12-16: the body says the file is a copy and that nothing changes on the sender's side ("takes over" alone read as a move); "apart from the file" read as "except the file" and became "separately"; the toast says the handover was saved, not "handed over", which happens only when the colleague receives it; the French avoids « il » for the colleague.
+
+### 10.4.27 Keys of the menu bar and the command registry
+
+Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
+
+| Key | English | French |
+|---|---|---|
+| `menu.file` | File | Fichier |
+| `menu.edit` | Edit | Édition |
+| `menu.view` | View | Affichage |
+| `menu.view.m` | View (M) | Présentation |
+| `menu.go` | Go | Aller |
+| `menu.page` | Page | Page |
+| `menu.tools` | Tools | Outils |
+| `menu.window` | Window (M) | Fenêtre |
+| `menu.help` | Help | Aide |
+| `menu.button` | Menu | Menu |
+| `menu.theme` | Theme | Thème |
+| `menu.zoom` | Zoom | Zoom |
+| `menu.set_status` | Set status | Définir le statut |
+| `cmd.search` | Search... | Rechercher... |
+| `cmd.quit` | Quit Acta | Quitter Acta |
+| `cmd.about` | About Acta | À propos d'Acta |
+| `cmd.select_all` | Select all | Tout sélectionner |
+| `cmd.move_to` | Move to... | Déplacer vers... |
+| `cmd.go_trash` | Go to trash | Aller à la corbeille |
+| `cmd.inbox_open` | Show open notes | Afficher les notes à traiter |
+| `cmd.inbox_filed` | Show filed notes | Afficher les notes classées |
+| `cmd.unfile` | Unfile | Remettre à traiter |
+| `cmd.new_branch` | New branch... | Nouvelle branche... |
+| `cmd.clear_browser` | Clear browser data... | Effacer les données du navigateur... |
+| `menu.app.settings` | Settings... (M) | Réglages... |
+| `menu.app.services` | Services (M) | Services |
+| `menu.app.hide` | Hide Acta (M) | Masquer Acta |
+| `menu.app.hide_others` | Hide others (M) | Masquer les autres |
+| `menu.app.show_all` | Show all (M) | Tout afficher |
+| `menu.window.minimize` | Minimize (M) | Placer dans le Dock |
+| `menu.window.zoom` | Zoom (M) | Zoom |
+
+**Reused**, not duplicated: the menu items use the existing `cmd.*` labels of 10.4 (and the pending ones of 10.4.7 to 10.4.25: "New chat here", "New browser here", "Set up Claude Code", "Open document or memory...", "Show history" and the rest of interaction.md 6.1), `tab.close`, `tab.close_others`, `tab.reopen`, `tab.open_new`, `md.cut`, `md.copy`, `md.paste`, `cmd.md_paste_plain`, `entry.copy_markdown`, `entry.change_type`, `inbox.make_topic`, `inbox.file_to`, `meta.copy_id` (Copy id), `tree.rename` (Rename), `shortcuts.next_tab` and `shortcuts.previous_tab` (Next tab, Previous tab), `shortcuts.focus_projects`, `shortcuts.focus_page`, `shortcuts.focus_terminal`, `shortcuts.focus_chat` (the Focus commands; French « Aller à la zone des pages » kept, since « Aller à la page » would read as a place of the Go menu), `settings.release_notes` (Release notes), `chat.more` (More: the tooltip of every `ellipsis`; rename the key `common.more` when it moves into 10.4), `layout.menu` (the Layout submenu), `folders.title` (the Working folders submenu), the Overview section's header key (the Overview submenu), `common.delete`, `common.edit`.
+
+**Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `shortcuts.next_area`, `shortcuts.previous_area` and `shortcuts.maximize` (their "(reserved)" forms: the commands exist, and the shortcuts page uses `cmd.next_area`, `cmd.prev_area`, `cmd.zoom`); `shortcuts.group.general` and `shortcuts.group.tabs` (the page groups by menu now, with the `menu.*` titles; `shortcuts.group.lists`, `.editors` and `.terminal` stay); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
+
+**Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
