@@ -26,6 +26,7 @@ use crate::due_picker::{DuePicker, DuePickerEvent};
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
+use crate::page_state::{self, Body, PageLoad};
 use crate::record_page::PageEvent;
 use crate::route::Route;
 use crate::settings;
@@ -98,6 +99,11 @@ fn load(store: &acta_core::Store, id: TranscriptId) -> acta_core::Result<Loaded>
     })
 }
 
+/// The page's load.
+fn query(db: &crate::db::Db, id: TranscriptId, cx: &App) -> Task<acta_core::Result<Loaded>> {
+    db.load(cx, move |store| load(store, id))
+}
+
 /// An output's row: its id and title, and where it opens while it lives.
 fn output(store: &acta_core::Store, record: Option<Record>) -> Output {
     let line = |s: &str| s.lines().next().unwrap_or_default().to_owned();
@@ -162,6 +168,7 @@ pub struct TranscriptPage {
     rows: Rc<Vec<Row>>,
     timed: bool,
     gone: bool,
+    load: PageLoad,
     list: ListState,
     focus: FocusHandle,
     title_edit: Option<Entity<InputState>>,
@@ -208,6 +215,7 @@ impl TranscriptPage {
             rows: Rc::new(Vec::new()),
             timed: false,
             gone: false,
+            load: PageLoad::new(),
             list,
             focus: cx.focus_handle(),
             title_edit: None,
@@ -278,22 +286,29 @@ impl TranscriptPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let id = self.id;
-        let task = self.ws.read(cx).db.run(cx, move |store| load(store, id));
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, self.id, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 match loaded {
-                    Ok(data) => {
-                        let first = page.data.is_none();
-                        let project = data.transcript.project;
-                        page.data = Some(data);
-                        page.gone = false;
-                        if first {
-                            cx.emit(PageEvent::Located(project));
+                    // Deleted (or purged): the deleted notice. Any other
+                    // failure is the load error, never "deleted".
+                    Err(acta_core::Error::NotFound(_)) => {
+                        page.load.answer("transcript", Ok(()));
+                        page.gone = true;
+                    }
+                    loaded => {
+                        if let Some(data) = page.load.answer("transcript", loaded) {
+                            let first = page.data.is_none();
+                            let project = data.transcript.project;
+                            page.data = Some(data);
+                            page.gone = false;
+                            if first {
+                                cx.emit(PageEvent::Located(project));
+                            }
                         }
                     }
-                    Err(_) => page.gone = true,
                 }
                 cx.notify();
             });
@@ -656,6 +671,26 @@ impl TranscriptPage {
     ) -> AnyElement {
         let locale = settings::locale(cx);
         let mut column = div().w_full().pt(px(32.)).pb(px(16.)).flex().flex_col();
+        match self.load.body(self.data.is_none()) {
+            Body::Failed => {
+                let me = cx.entity().downgrade();
+                return column
+                    .child(page_state::load_failed(
+                        "transcript",
+                        locale,
+                        t,
+                        move |_, cx| {
+                            let _ = me.update(cx, |page, cx| {
+                                page.load.retry(cx);
+                                page.reload(cx);
+                            });
+                        },
+                    ))
+                    .into_any_element();
+            }
+            Body::Opening => column = column.child(page_state::opening(locale, t)),
+            _ => {}
+        }
         if self.gone {
             column = column.child(
                 ui::notice(
@@ -1200,5 +1235,45 @@ impl Render for TranscriptPage {
                 )
                 .size_full(),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A failed load shows the load error, never the deleted notice; a
+    /// deleted transcript is NotFound, which keeps its notice
+    /// (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_deleted(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let id = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let e = store.create_epic(p, "Meetings", "", Author::Human).unwrap();
+            store
+                .add_transcript(
+                    acta_core::store::NewTranscript {
+                        owner: Owner::Epic(e),
+                        title: "Weekly with Alexandre".into(),
+                        met_on: None,
+                        participants: Vec::new(),
+                        source: String::new(),
+                        text: "Alexandre: hello".into(),
+                    },
+                    Author::Human,
+                )
+                .unwrap()
+        };
+        let loaded =
+            crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, id, cx))
+                .await;
+        assert_eq!(loaded.transcript.title, "Weekly with Alexandre");
+        db.lock()
+            .delete(Record::Transcript(id), Author::Human)
+            .unwrap();
+        let gone = cx.update(|cx| query(&db, id, cx)).await;
+        assert!(matches!(gone, Err(acta_core::Error::NotFound(_))));
     }
 }

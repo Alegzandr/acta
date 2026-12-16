@@ -38,6 +38,7 @@ use crate::icons::{Icon, icon};
 use crate::kb_model;
 use crate::markdown_view;
 use crate::menu;
+use crate::page_state::{self, Body, PageLoad};
 use crate::paths_view;
 use crate::record::{self, EntryFilterKind, Loaded};
 use crate::resume;
@@ -239,6 +240,7 @@ pub struct RecordPage {
     restore: Option<resume::PageState>,
     scroll_write: Task<()>,
     _load: Task<()>,
+    load: PageLoad,
     _subs: Vec<Subscription>,
 }
 
@@ -376,6 +378,7 @@ impl RecordPage {
             restore: settings::current(cx).pages.get(&owner.to_string()).cloned(),
             scroll_write: Task::ready(()),
             _load: Task::ready(()),
+            load: PageLoad::new(),
             _subs: subs,
         };
         page.reload(cx);
@@ -406,9 +409,8 @@ impl RecordPage {
         let filter = self.filter;
         let today = due::today(cx);
         let chip = self.chip;
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            record::load(store, owner, filter, today, chip)
-        });
+        let task = query(&self.ws.read(cx).db, (owner, filter, today, chip), cx);
+        self.load.begin(cx);
         self.loads += 1;
         let load = self.loads;
         self._load = cx.spawn(async move |page, cx| {
@@ -417,6 +419,7 @@ impl RecordPage {
             let _ = page.update(cx, |page, cx| {
                 match loaded {
                     Ok(mut data) => {
+                        page.load.answer("page", Ok(()));
                         // Until the check answers, folders render as before
                         // (found when new), so nothing flickers.
                         if let Some(old) = &page.data {
@@ -446,11 +449,16 @@ impl RecordPage {
                     }
                     // Deleted (here or by another process): stay readable
                     // with the notice, keep the last data.
-                    Err(acta_core::Error::NotFound(_)) => page.gone = true,
-                    Err(err) => crate::log::line(&format!(
-                        "page: load failed: {}",
-                        crate::workspace::err_kind(&err)
-                    )),
+                    Err(acta_core::Error::NotFound(_)) => {
+                        page.load.answer("page", Ok(()));
+                        page.gone = true;
+                    }
+                    // Any other failure is the load error (components.md
+                    // 5, Page states); a reload keeps the last data under
+                    // it, with its editors and drafts.
+                    Err(err) => {
+                        page.load.answer::<()>("page", Err(err));
+                    }
                 }
                 cx.notify();
             });
@@ -2814,7 +2822,7 @@ impl RecordPage {
 
     /// The unfolded memory's notice and body.
     fn load_kb_open(&mut self, id: KbId, cx: &mut Context<Self>) {
-        let task = crate::kbq_ui::load_entry(&self.ws, id, cx);
+        let task = crate::kbq_ui::load_entry(&self.ws.read(cx).db, id, cx);
         self._kb_open = cx.spawn(async move |page, cx| {
             if let Ok(q) = task.await {
                 let _ = page.update(cx, |page, cx| {
@@ -5111,13 +5119,29 @@ impl Render for RecordPage {
         // 4.2.2).
         let grid = self.grid();
         let fitted = match (grid, self.data.clone()) {
-            (Some(columns), Some(data)) => {
+            (Some(columns), Some(data)) if !self.load.failed() => {
                 self.render_fitted(&data, columns, due_focused, window, locale, &t, cx)
             }
             _ => None,
         };
         let mut column = ui::column();
         if fitted.is_none() {
+            match self.load.body(self.data.is_none()) {
+                Body::Failed => {
+                    let me = cx.entity().downgrade();
+                    column = column.child(
+                        page_state::load_failed("record", locale, &t, move |_, cx| {
+                            let _ = me.update(cx, |page, cx| {
+                                page.load.retry(cx);
+                                page.reload(cx);
+                            });
+                        })
+                        .when(self.data.is_some(), |el| el.mb(px(32.))),
+                    );
+                }
+                Body::Opening => column = column.child(page_state::opening(locale, &t)),
+                _ => {}
+            }
             column = column.children(self.render_gone(locale, &t, cx));
             if let Some(data) = self.data.clone() {
                 column = column
@@ -5308,9 +5332,49 @@ fn editable(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
+/// What a record page's load reads.
+type Ask = (
+    Owner,
+    record::EntryFilterKind,
+    acta_core::date::Date,
+    Option<acta_core::store::OverviewFilter>,
+);
+
+/// The page's load: its record and everything shown under it.
+fn query(
+    db: &crate::db::Db,
+    (owner, filter, today, chip): Ask,
+    cx: &App,
+) -> Task<acta_core::Result<record::Loaded>> {
+    db.load(cx, move |store| {
+        record::load(store, owner, filter, today, chip)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed load shows the load error: never silent, never the deleted
+    /// notice (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let p = db
+            .lock()
+            .create_project("Acta", "", acta_core::model::Author::Human)
+            .unwrap();
+        let ask = (
+            Owner::Project(p),
+            record::EntryFilterKind::All,
+            acta_core::date::Date::from_ymd(2026, 12, 16).unwrap(),
+            None,
+        );
+        let loaded =
+            crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, ask, cx))
+                .await;
+        assert_eq!(loaded.title, "Acta");
+    }
 
     #[test]
     fn a_draft_of_an_editor_gone_keeps_its_text_as_a_note() {

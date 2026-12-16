@@ -18,6 +18,7 @@ use crate::commands::Command;
 use crate::dialogs::Confirm;
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
+use crate::page_state::{self, Body, PageLoad};
 use crate::palette::OnPick;
 use crate::record_page::PageEvent;
 use crate::settings;
@@ -143,7 +144,7 @@ pub struct TrashPage {
     content: std::collections::HashMap<Record, (u64, u64)>,
     selection: Selection,
     focus: FocusHandle,
-    loaded: bool,
+    load: PageLoad,
     seen_revision: u64,
     _load: Task<()>,
     _purge: Task<()>,
@@ -231,7 +232,7 @@ impl TrashPage {
             content: std::collections::HashMap::new(),
             selection: Selection::default(),
             focus: cx.focus_handle(),
-            loaded: false,
+            load: PageLoad::new(),
             seen_revision: 0,
             _load: Task::ready(()),
             _purge: Task::ready(()),
@@ -242,49 +243,18 @@ impl TrashPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let task = self.ws.read(cx).db.run(cx, |store| {
-            let page = store.trash(PageReq::first(PageReq::MAX_LIMIT))?;
-            let mut notes = std::collections::HashMap::new();
-            let mut content = std::collections::HashMap::new();
-            for item in &page.items {
-                if let Record::Project(id) = item.record {
-                    content.insert(item.record, store.trash_project_content(id)?);
-                }
-                // A removed file's place is its owner (components-attachments.md 5).
-                if let Record::Attachment(id) = item.record {
-                    let owner = store.attachment_owner(id)?;
-                    notes.insert(item.record, ContactNote::Owner(owner.to_string()));
-                }
-                if let Record::Contact(id) = item.record {
-                    let c = store.contact_any(id)?;
-                    let note = match c.merged_into {
-                        Some(into) => store
-                            .contact_any(into)
-                            .ok()
-                            .map(|i| ContactNote::MergedInto(i.name)),
-                        None => {
-                            let n = store.contact_uses(id)?.len();
-                            (n > 0).then_some(ContactNote::KeptNamed(n))
-                        }
-                    };
-                    if let Some(note) = note {
-                        notes.insert(item.record, note);
-                    }
-                }
-            }
-            Ok((page, notes, content))
-        });
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok((items, contacts, content)) = loaded {
+                if let Some((items, contacts, content)) = page.load.answer("trash", loaded) {
                     page.items = items.items;
                     page.contacts = contacts;
                     page.content = content;
                     let rows = page.rows();
                     page.selection.retain(&rows);
                 }
-                page.loaded = true;
                 cx.notify();
             });
         });
@@ -703,7 +673,22 @@ impl Render for TrashPage {
                     .child(text(locale, Key::TrashHint)),
             )
             .child(toolbar);
-        if self.loaded && self.items.is_empty() {
+        let body = self.load.body(self.items.is_empty());
+        if body == Body::Failed {
+            let me = cx.entity().downgrade();
+            column = column.child(
+                page_state::load_failed("trash", locale, &t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                })
+                .mt(px(24.)),
+            );
+        } else if body == Body::Opening {
+            column = column.child(page_state::opening(locale, &t).mt(px(24.)));
+        }
+        if body == Body::Empty {
             // Empty states are never in the reading role (typography.md 3.2).
             column = column.child(
                 type_scale::UI
@@ -713,7 +698,11 @@ impl Render for TrashPage {
                     .child(text(locale, Key::TrashEmpty)),
             );
         }
-        let items = self.items.clone();
+        let items = if body == Body::Failed {
+            Vec::new()
+        } else {
+            self.items.clone()
+        };
         let mut index = 0;
         for (_, group) in by_day(&items) {
             let first = group[0].deleted_at;
@@ -738,10 +727,63 @@ impl Render for TrashPage {
     }
 }
 
+type Loaded = (
+    acta_core::model::Page<TrashItem>,
+    std::collections::HashMap<Record, ContactNote>,
+    std::collections::HashMap<Record, (u64, u64)>,
+);
+
+/// The page's load: the trash, a note for its contacts and files, and what
+/// each project held.
+fn query(db: &crate::db::Db, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> {
+    db.load(cx, |store| {
+        let page = store.trash(PageReq::first(PageReq::MAX_LIMIT))?;
+        let mut notes = std::collections::HashMap::new();
+        let mut content = std::collections::HashMap::new();
+        for item in &page.items {
+            if let Record::Project(id) = item.record {
+                content.insert(item.record, store.trash_project_content(id)?);
+            }
+            // A removed file's place is its owner (components-attachments.md 5).
+            if let Record::Attachment(id) = item.record {
+                let owner = store.attachment_owner(id)?;
+                notes.insert(item.record, ContactNote::Owner(owner.to_string()));
+            }
+            if let Record::Contact(id) = item.record {
+                let c = store.contact_any(id)?;
+                let note = match c.merged_into {
+                    Some(into) => store
+                        .contact_any(into)
+                        .ok()
+                        .map(|i| ContactNote::MergedInto(i.name)),
+                    None => {
+                        let n = store.contact_uses(id)?.len();
+                        (n > 0).then_some(ContactNote::KeptNamed(n))
+                    }
+                };
+                if let Some(note) = note {
+                    notes.insert(item.record, note);
+                }
+            }
+        }
+        Ok((page, notes, content))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::page_state::test_support::{check_failing_load, temp_db};
     use acta_core::model::{Author, TopicId};
+
+    /// A failed load shows the load error, never "Trash is empty."
+    /// (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let (page, _, _) = check_failing_load(cx, &db, |cx| query(&db, cx)).await;
+        assert!(page.items.is_empty());
+    }
 
     fn item(id: i64, deleted_at: i64) -> TrashItem {
         TrashItem {

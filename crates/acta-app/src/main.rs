@@ -62,6 +62,7 @@ mod menu_bar;
 mod open_with;
 mod open_with_ui;
 mod page_keep;
+mod page_state;
 mod palette;
 mod palette_model;
 mod paths_view;

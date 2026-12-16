@@ -6,22 +6,57 @@
 //! time behind a mutex.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use acta_core::{OpenError, Result, Store, StoreConfig};
 use gpui::{App, Task};
 
 #[derive(Clone)]
-pub struct Db(Arc<Mutex<Store>>);
+pub struct Db {
+    store: Arc<Mutex<Store>>,
+    /// Every page load fails (tests, and a debug build started with
+    /// `ACTA_DEV_FAIL_LOADS=1`): the load error of each page
+    /// (components.md 5, Page states) can be seen and checked.
+    fail_loads: Arc<AtomicBool>,
+}
 
 impl Db {
     pub fn new(store: Store) -> Self {
-        Self(Arc::new(Mutex::new(store)))
+        let fail = cfg!(debug_assertions)
+            && std::env::var_os("ACTA_DEV_FAIL_LOADS").is_some_and(|v| v == "1");
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            fail_loads: Arc::new(AtomicBool::new(fail)),
+        }
     }
 
     /// The store, for code already off the UI thread (and for tests).
     pub fn lock(&self) -> MutexGuard<'_, Store> {
-        self.0.lock().unwrap_or_else(|poison| poison.into_inner())
+        self.store
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    /// Make every page load fail, or stop doing so.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn fail_loads(&self, fail: bool) {
+        self.fail_loads.store(fail, Ordering::Relaxed);
+    }
+
+    /// Run a page's load: [`Db::run`], except that it fails while
+    /// [`Db::fail_loads`] is set. Writes use `run`.
+    pub fn load<R: Send + 'static>(
+        &self,
+        cx: &App,
+        f: impl FnOnce(&mut Store) -> Result<R> + Send + 'static,
+    ) -> Task<Result<R>> {
+        if self.fail_loads.load(Ordering::Relaxed) {
+            return Task::ready(Err(acta_core::Error::Io(std::io::Error::other(
+                "a load made to fail",
+            ))));
+        }
+        self.run(cx, f)
     }
 
     /// Run `f` against the store on a background thread.
