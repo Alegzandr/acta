@@ -2283,7 +2283,7 @@ From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; component
 
 ### 10.4.27 Keys of the menu bar and the command registry
 
-Proposed on 2026-12-16 with menus.md 4.10, waiting for the user's approval. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`.
+Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`.
 
 | Key | English | French |
 |---|---|---|

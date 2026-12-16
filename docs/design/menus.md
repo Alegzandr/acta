@@ -6,7 +6,7 @@ Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direc
 
 ### 4.10 Menu bar and commands
 
-**Status: proposed on 2026-12-16, waiting for the user's approval (4.10.12). Nothing here is built; the build comes after v0.7.0.** Until it is approved, 4.3 (titlebar), 4.8.5 (toggles and the Layout menu) and 4.8.11 (recovery) stand as written. On approval, the changes listed in 4.10.10 are made to those sections in the same change, and the Direction gets the amendment of 4.10.1.
+**Status: approved by the user on 2026-12-16 (decisions in 4.10.12). Not built yet; the build comes after v0.7.0.** This section wins over 4.3 (titlebar), 4.8.5 (toggles and the Layout menu), 4.8.11 (recovery) and the palette command lists of 6.1 where they disagree; each of them carries a note saying so, and the full edits of 4.10.10 are made with the build.
 
 The user, 2026-12-16: "There are icons everywhere in our app; handy once you know them. But I think we now have enough features to design a good File, Edit… menu. Rethink how we arrange everything for the best UX."
 
@@ -16,7 +16,7 @@ The Direction's JetBrains row left out the "menu bar" with the action toolbar an
 
 A menu bar is the opposite of that density when it is the **one named catalogue**: seven words in the titlebar, every command listed under them by name with its shortcut, nothing on screen until asked for. It costs about 290 px of titlebar on Windows and nothing on macOS, where the system bar exists anyway. It teaches: the palette needs you to guess a word, the menu shows you the words.
 
-**Proposed amendment** (to be added to the Direction on approval): *Decided by the user on [date]: Acta has a menu bar, as the catalogue of its commands. One registry of commands feeds the menu bar, the palette, the context menus, the tooltips and the shortcuts page, so they cannot drift. Icons stay only for the few toggles used many times an hour. What stays refused from the JetBrains row: the action toolbar, gutter icons, hover popups and double-Shift.*
+**The amendment**, added to the Direction: *Decided by the user on 2026-12-16: Acta has a menu bar, as the catalogue of its commands. One registry of commands feeds the menu bar, the palette, the context menus, the tooltips and the shortcuts page, so they cannot drift. Icons stay only for the few toggles used many times an hour. What stays refused from the JetBrains row: the action toolbar, gutter icons, hover popups and double-Shift.*
 
 #### 4.10.2 Inventory (2026-12-16, from `crates/acta-app/src` and the design docs)
 
@@ -171,6 +171,7 @@ Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS wh
 | — | | | |
 | Back up… | | | `cmd.export` |
 | Import… | | | |
+| Hand over topics… | | | `cmd.handover` (built 2026-12-16) |
 | Restore from snapshot… | | | |
 | — | | | |
 | Close tab | `Mod+W` | Off with one tab | |
@@ -181,7 +182,7 @@ Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS wh
 | — | | | |
 | Quit Acta | Linux `Ctrl+Q` **new**; Windows none (`Alt+F4` closes the window) | | **New** command; Windows and Linux only (macOS: app menu). Asks first while an install runs, as today |
 
-The handover to a colleague (PLAN.md, ADR pending) takes "Hand over…" and its import after "Import…" when it is built, not before.
+"Hand over topics…" (`cmd.handover`, components-app.md 5) sits after "Import…", with no key.
 
 **Edit** (Édition; macOS Édition too)
 
@@ -393,9 +394,9 @@ Rename's hint is `F2` everywhere; `E` keeps working on rows (6.1), but one hint 
 - **Zoom** (layout.md 4.9): the titlebar and the menus zoom with the window, as everything does; the breadcrumb threshold of 4.10.4 is in zoomed pixels, so 200% folds the titles into the menu button sooner.
 - **Errors**: a command that fails toasts as it does from the palette today; the menu adds no error state of its own.
 
-#### 4.10.10 What changes elsewhere, on approval
+#### 4.10.10 What changes elsewhere, with the build
 
-- DESIGN.md: the Direction's JetBrains row ("Menu bar" removed from what Acta leaves) and the amendment of 4.10.1.
+- DESIGN.md: done on 2026-12-16 (the JetBrains row and the amendment of 4.10.1). layout.md 4.3, workbench.md 4.8.5 and 4.8.11, interaction.md 6.1: a note at the head of each pointing here, done on 2026-12-16; the rewrites below wait for the build, so the docs describe what runs.
 - layout.md 4.2 and 4.3: the titlebar's content list as 4.10.4.
 - workbench.md 4.8.5: the view toggles reduced to Terminal and Chat, the area toggles to the left one, the Layout menu replaced by View; 4.8.11 rule 1 becomes "every view is listed in the View menu, whose title is always visible, and keeps its key and palette command"; rule 2 "Reset layout is one click away in the open View menu, the palette, Settings and the move toast".
 - components.md 5: Context menu (check slot, submenus one level, hint colour on the highlighted row), Command palette (path names the home; hint colour on the selected row), a new **Menu bar** entry pointing here.
@@ -493,10 +494,12 @@ Schematic: ASCII cannot hold the text at its size, so the drawings are not to sc
 +------------------------------------------------------------------------------------------------------------------------------------------+
 ```
 
-#### 4.10.12 Questions for the user
+#### 4.10.12 Decisions
 
-1. **Amend the Direction to allow a menu bar?** It reverses the 2026-11-20 refusal for the reason in 4.10.1. *Recommendation: yes*, with the limits of the amendment (no toolbar, no gutter icons, icons only under 4.10.4's rule).
-2. **The fifth menu: one fixed "Page" menu, or a title that follows the page ("Topic", "Epic", "Contact")?** A changing title moves Tools and Help a few pixels on every navigation and changes its access key; a fixed one stays put and names its target inside. *Recommendation: fixed "Page"*, with the header line.
-3. **Which titlebar icons stay?** Proposed: Back, Forward, Search, Left sidebar, Terminal, Chat (6 controls instead of 15; 5 outside Windows). Alternative: keep the bottom and right sidebar toggles too (8). *Recommendation: the 6*; the View menu and the keys cover the rest.
-4. **Menu bar always visible on Windows and Linux, or hidden until `Alt`** (as some Windows apps and VS Code's "toggle" mode do)? *Recommendation: always visible*: being seen is the whole point, and it costs 284 px of a bar that is mostly empty; it folds into one button on narrow windows.
-5. **Two new keys**: `Mod+Shift+T` for Reopen closed tab, and `Ctrl+Q` for Quit on Linux (Windows keeps `Alt+F4`). *Recommendation: yes to both*; they are what people's hands already do in browsers and on Linux.
+Decided by the user on 2026-12-16, each as recommended in the proposal; the two keys were accepted by the lead, the user not objecting.
+
+1. **The Direction is amended**: Acta has a menu bar, as the catalogue of its commands; the action toolbar and gutter icons stay refused (DESIGN.md, Direction).
+2. **The fifth menu is a fixed "Page"**, in the same place on every page, its target named on its first line (4.10.5). A title that followed the page ("Topic", "Epic") was refused: it would move Tools and Help and change its access key on every navigation.
+3. **Six titlebar controls**: Back, Forward, Search, Left sidebar, Terminal, Chat (Chat on Windows only, so five elsewhere). The bottom and right sidebar toggles leave with the rest (4.10.4).
+4. **The menu bar is always visible on Windows and Linux**, folding into one menu button on narrow windows (4.10.4); there is no hidden-until-`Alt` mode and no setting for it.
+5. **Two new keys**: `Mod+Shift+T` reopens the closed tab; `Ctrl+Q` quits on Linux (Windows keeps `Alt+F4`).
