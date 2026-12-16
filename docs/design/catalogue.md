@@ -2343,3 +2343,37 @@ Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
 
 **Moved into 10.4** with the build (added at the design review of 2026-12-16): `shortcuts.menu_bar`, the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts).
+
+### 10.4.28 Keys of the backlog specs (2026-12-16)
+
+Written with the specs that let every open PLAN.md item be built without waiting on design (branch `product-designer/backlog-specs`). Pending implementation: each group moves into 10.4 and `catalogue.rs` with the build that draws it, at the place its note says; a **changed** row replaces the text of a key already in 10.4. Rows marked (W), (M), (L) apply to Windows, macOS, Linux.
+
+#### Handover and import (components-app.md 5, Hand over topics dialog, Import)
+
+| Key | English | French |
+|---|---|---|
+| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
+| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
+| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
+| `import.into` | Into | Dans |
+| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
+| `import.into.own_here` | {project}, already here | {project}, déjà présent |
+| `import.change.new` | new | nouveau |
+| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
+| `import.change.status` | now {status} | désormais {status} |
+| `import.change.state` | current state updated | état actuel mis à jour |
+| `import.change.description` | description updated | description mise à jour |
+| `import.change.due` | due date changed | échéance modifiée |
+| `import.change.report` | Report to changed | « À rapporter à » modifié |
+| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
+| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
+| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
+| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
+| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
+| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
+| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
+| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
+| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
+| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
+
+**Changed rows**: `handover.whole.one` and `handover.whole.many` (the explanation moved to `handover.whole.note`, a line of its own). `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. Placement in 10.4: `handover.whole.note` after `handover.whole.many`; `import.into*` after `import.meta`; the `import.change.*` family after `import.show_changes`. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
