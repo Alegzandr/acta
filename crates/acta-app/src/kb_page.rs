@@ -2619,7 +2619,7 @@ impl Render for DocPage {
             let count = self
                 .summary
                 .as_ref()
-                .map(|s| s.read(cx).value().chars().count())
+                .map(|s| s.read(cx).value().trim().chars().count())
                 .unwrap_or(0);
             if let Some(theirs) = &self.conflict {
                 let theirs_body = theirs.body.clone();
@@ -3145,7 +3145,7 @@ const SUMMARY_MAX: usize = acta_core::agent::render::limit::SUMMARY;
 fn save_blocked(title: &str, summary: &str) -> Option<Key> {
     if title.trim().is_empty() || summary.trim().is_empty() {
         Some(Key::DocNeeds)
-    } else if summary.chars().count() > SUMMARY_MAX {
+    } else if summary.trim().chars().count() > SUMMARY_MAX {
         Some(Key::DocSummaryTooLong)
     } else {
         None
@@ -3161,6 +3161,11 @@ mod tests {
         assert_eq!(SUMMARY_MAX, 120);
         let at = "é".repeat(120);
         assert_eq!(save_blocked("Alexandre's notes", &at), None);
+        // Counted as Save stores it, trimmed.
+        assert_eq!(
+            save_blocked("Alexandre's notes", &format!("  {at} \n")),
+            None
+        );
         let over = format!("{at}x");
         assert_eq!(
             save_blocked("Alexandre's notes", &over),
