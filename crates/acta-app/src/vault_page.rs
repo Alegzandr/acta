@@ -311,7 +311,7 @@ impl VaultPage {
         };
         let title = text(settings::locale(cx), vm::kind_key(kind));
         let task = self.ws.update(cx, |ws, cx| {
-            ws.write(cx, Key::ErrorSave, move |store| {
+            ws.write_once(cx, move |store| {
                 store.create_vault_entry(&title, kind, level, Author::Human)
             })
         });
@@ -328,7 +328,7 @@ impl VaultPage {
 
     fn patch(&mut self, id: VaultEntryId, patch: VaultEntryPatch, cx: &mut Context<Self>) {
         self.ws.update(cx, |ws, cx| {
-            ws.write_detached(cx, Key::ErrorSave, move |store| {
+            ws.write_once_detached(cx, move |store| {
                 store.update_vault_entry(id, patch, Author::Human)
             })
         });
@@ -347,17 +347,15 @@ impl VaultPage {
             .and_then(|e| e.prop(name))
             .map(|f| f.uuid.clone());
         self.ws.update(cx, |ws, cx| {
-            ws.write_detached(cx, Key::ErrorSave, move |store| {
-                match (current, value.trim().is_empty()) {
-                    (Some(uuid), true) => store.delete_vault_field(id, &uuid, Author::Human),
-                    (Some(uuid), false) => {
-                        store.update_vault_field(id, &uuid, None, Some(value.trim()), Author::Human)
-                    }
-                    (None, true) => Ok(()),
-                    (None, false) => store
-                        .add_vault_field(id, name, value.trim(), Author::Human)
-                        .map(|_| ()),
+            ws.write_once_detached(cx, move |store| match (current, value.trim().is_empty()) {
+                (Some(uuid), true) => store.delete_vault_field(id, &uuid, Author::Human),
+                (Some(uuid), false) => {
+                    store.update_vault_field(id, &uuid, None, Some(value.trim()), Author::Human)
                 }
+                (None, true) => Ok(()),
+                (None, false) => store
+                    .add_vault_field(id, name, value.trim(), Author::Human)
+                    .map(|_| ()),
             })
         });
     }
@@ -410,7 +408,7 @@ impl VaultPage {
         };
         self.ws.update(cx, |ws, cx| {
             ws.vault_used();
-            ws.write_detached(cx, Key::ErrorSave, move |store| {
+            ws.write_once_detached(cx, move |store| {
                 key.set_secret(store, id, &field, None, Author::Human)
             })
         });
@@ -581,7 +579,7 @@ impl VaultPage {
             }
             Target::Field(uuid) => {
                 self.ws.update(cx, |ws, cx| {
-                    ws.write_detached(cx, Key::ErrorSave, move |store| {
+                    ws.write_once_detached(cx, move |store| {
                         store.update_vault_field(id, &uuid, None, Some(value.trim()), Author::Human)
                     })
                 });
@@ -626,7 +624,7 @@ impl VaultPage {
                 let secret = SecretValue::new(value);
                 self.ws.update(cx, |ws, cx| {
                     ws.vault_used();
-                    ws.write_detached(cx, Key::ErrorSave, move |store| {
+                    ws.write_once_detached(cx, move |store| {
                         key.set_secret(store, id, &field, Some(&secret), Author::Human)
                     })
                 });
@@ -699,7 +697,7 @@ impl VaultPage {
         }
         self.ws.update(cx, |ws, cx| {
             ws.vault_used();
-            ws.write_detached(cx, Key::ErrorSave, move |store| {
+            ws.write_once_detached(cx, move |store| {
                 for (name, value) in &vars {
                     match existing.iter().find(|(n, _)| n == name) {
                         Some((_, uuid)) => key.set_secret(

@@ -598,7 +598,7 @@ impl RecordPage {
         &mut self,
         id: QuestionId,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut acta_core::Store) -> acta_core::Result<()> + Send + 'static,
+        f: impl FnOnce(&mut acta_core::Store) -> acta_core::Result<()> + Clone + Send + 'static,
     ) -> gpui::Task<Result<(), WriteError>> {
         let project = self.q_project();
         self.ws.update(cx, |ws, cx| {

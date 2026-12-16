@@ -7184,6 +7184,22 @@ impl Shell {
                             );
                         }))
                         .into_any_element(),
+                        crate::workspace::ToastAction::RetryWrite(id) => ui::button(
+                            "toast-retry-write",
+                            text(locale, Key::CommonTryAgain),
+                            Variant::Ghost,
+                            false,
+                            &t,
+                        )
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            if let Some(bench) = shell.bench() {
+                                bench.toast = None;
+                                let ws = bench.ws.clone();
+                                ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element(),
                         crate::workspace::ToastAction::RetrySave(file, path) => ui::button(
                             "toast-retry",
                             text(locale, Key::CommonRetry),

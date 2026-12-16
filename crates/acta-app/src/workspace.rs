@@ -1046,7 +1046,13 @@ pub enum ToastAction {
     /// "{file} saved to the note. Done?": Done and Keep editing for the
     /// copy of this key (components-attachments.md 5).
     EditDone(u64),
+    /// "Try again" on `error.save`: the failed write of this number, run
+    /// again (components.md 5, Toast).
+    RetryWrite(u64),
 }
+
+/// A failed write, ready to run again.
+type Retry = Box<dyn FnOnce(&mut Workspace, &mut Context<Workspace>)>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastKind {
@@ -1107,6 +1113,10 @@ pub enum FolderRef {
 
 pub struct Workspace {
     pub db: Db,
+    /// The last write that failed with `error.save`, and its number: the
+    /// toast's Try again runs it again.
+    retry: Option<(u64, Retry)>,
+    retry_seq: u64,
     /// Git reads for knowledge flags (ADR 0015, 1), cached per folder and
     /// `HEAD`; used off the UI thread only.
     pub kb_git: Arc<Mutex<acta_core::agent::kbq::GitCache>>,
@@ -1225,6 +1235,8 @@ impl Workspace {
             actions: HashMap::new(),
             undoing: false,
             kb_git: Arc::default(),
+            retry: None,
+            retry_seq: 0,
             kb_scanning: false,
             _reload: Task::ready(()),
             _watch: watch,
@@ -1429,9 +1441,37 @@ impl Workspace {
         &mut self,
         cx: &mut Context<Self>,
         failure: Key,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Clone + Send + 'static,
+    ) -> Task<Result<R, WriteError>> {
+        let again = f.clone();
+        let retry: Retry = Box::new(move |ws, cx| ws.write(cx, failure, again).detach());
+        self.write_with(cx, failure, false, f, Some(retry))
+    }
+
+    /// A write with no Try again: a vault write, whose key and secrets are
+    /// never kept for a second run (ADR 0018).
+    pub fn write_once<R: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
         f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Send + 'static,
     ) -> Task<Result<R, WriteError>> {
-        self.write_with(cx, failure, false, f)
+        self.write_with(cx, Key::ErrorSave, false, f, None)
+    }
+
+    /// [`Workspace::write_once`] for callers that do not wait.
+    pub fn write_once_detached<R: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Send + 'static,
+    ) {
+        self.write_once(cx, f).detach();
+    }
+
+    /// Try again on a failed write's toast: the same write, once.
+    pub fn retry_write(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some((_, retry)) = self.retry.take_if(|(n, _)| *n == id) {
+            retry(self, cx);
+        }
     }
 
     /// [`Workspace::write`] for a write naming a contact chosen in a
@@ -1441,9 +1481,11 @@ impl Workspace {
     pub fn write_picked<R: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Clone + Send + 'static,
     ) -> Task<Result<R, WriteError>> {
-        self.write_with(cx, Key::ErrorSave, true, f)
+        let again = f.clone();
+        let retry: Retry = Box::new(move |ws, cx| ws.write_picked(cx, again).detach());
+        self.write_with(cx, Key::ErrorSave, true, f, Some(retry))
     }
 
     /// [`Workspace::write_undoable`] for a write naming a picked contact
@@ -1452,9 +1494,18 @@ impl Workspace {
         &mut self,
         cx: &mut Context<Self>,
         project: Option<ProjectId>,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Clone + Send + 'static,
     ) -> Task<Result<R, WriteError>> {
-        let task = self.write_picked(cx, move |store| store.atomically(f));
+        let again = f.clone();
+        let retry: Retry =
+            Box::new(move |ws, cx| ws.write_undoable_picked(cx, project, again).detach());
+        let task = self.write_with(
+            cx,
+            Key::ErrorSave,
+            true,
+            move |store| store.atomically(f),
+            Some(retry),
+        );
         self.push_undo(task, project, None, cx)
     }
 
@@ -1464,6 +1515,7 @@ impl Workspace {
         failure: Key,
         quiet_scope: bool,
         f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Send + 'static,
+        retry: Option<Retry>,
     ) -> Task<Result<R, WriteError>> {
         let task = self.db.run(cx, f);
         cx.spawn(async move |this, cx| {
@@ -1483,7 +1535,18 @@ impl Workspace {
                     }
                     Err(err) => {
                         crate::log::line(&format!("store: write failed: {}", err_kind(&err)));
-                        ws.toast_error(failure, cx);
+                        match retry {
+                            // `error.save` carries Try again (components.md
+                            // 5, Toast).
+                            Some(retry) if failure == Key::ErrorSave => {
+                                ws.retry_seq += 1;
+                                ws.retry = Some((ws.retry_seq, retry));
+                                let message = text(crate::settings::locale(cx), failure);
+                                let action = Some(ToastAction::RetryWrite(ws.retry_seq));
+                                ws.toast_with(message, ToastKind::Error, action, cx);
+                            }
+                            _ => ws.toast_error(failure, cx),
+                        }
                         Err(WriteError::Failed)
                     }
                 }
@@ -1497,7 +1560,7 @@ impl Workspace {
         &mut self,
         cx: &mut Context<Self>,
         failure: Key,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<R> + Clone + Send + 'static,
     ) {
         self.write(cx, failure, f).detach();
     }
@@ -1511,9 +1574,20 @@ impl Workspace {
         cx: &mut Context<Self>,
         project: Option<ProjectId>,
         message: Option<String>,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Clone + Send + 'static,
     ) -> Task<Result<R, WriteError>> {
-        let task = self.write(cx, Key::ErrorSave, move |store| store.atomically(f));
+        let (again, retry_message) = (f.clone(), message.clone());
+        let retry: Retry = Box::new(move |ws, cx| {
+            ws.write_undoable(cx, project, retry_message, again)
+                .detach()
+        });
+        let task = self.write_with(
+            cx,
+            Key::ErrorSave,
+            false,
+            move |store| store.atomically(f),
+            Some(retry),
+        );
         self.push_undo(task, project, message, cx)
     }
 
@@ -1551,13 +1625,20 @@ impl Workspace {
         cx: &mut Context<Self>,
         project: Option<ProjectId>,
         message: Option<String>,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Clone + Send + 'static,
     ) -> Task<Result<R, WriteError>> {
+        let (again, retry_message) = (f.clone(), message.clone());
+        let retry: Retry =
+            Box::new(move |ws, cx| ws.write_folders(cx, project, retry_message, again).detach());
         // The write commits first; the settings files of the paths it
         // touched are brought in line afterwards, in their own store task.
-        let task = self.write(cx, Key::ErrorSave, move |store| {
-            with_touched(store, |store| store.atomically(f))
-        });
+        let task = self.write_with(
+            cx,
+            Key::ErrorSave,
+            false,
+            move |store| with_touched(store, |store| store.atomically(f)),
+            Some(retry),
+        );
         let task = cx.spawn(async move |ws, cx| {
             let (done, touched) = task.await?;
             let _ = ws.update(cx, |ws, cx| ws.sync_folder_paths(touched, cx));
@@ -1586,7 +1667,7 @@ impl Workspace {
         cx: &mut Context<Self>,
         project: Option<ProjectId>,
         message: Option<String>,
-        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Send + 'static,
+        f: impl FnOnce(&mut Store) -> acta_core::Result<(Undo, R)> + Clone + Send + 'static,
     ) {
         self.write_undoable(cx, project, message, f).detach();
     }
@@ -2457,6 +2538,54 @@ mod tests {
     use super::*;
     use crate::db::test_support::temp_store;
     use acta_core::store::NewTopic;
+
+    /// A write that fails with `error.save` toasts with Try again, which
+    /// runs the same write again (components.md 5, Toast).
+    #[gpui::test]
+    async fn a_failed_write_toasts_try_again_which_runs_it_again(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        use std::sync::atomic::AtomicUsize;
+        cx.update(crate::settings::init_for_test);
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+        let toasts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = toasts.clone();
+        cx.update(|cx| {
+            cx.subscribe(&ws, move |_, event: &WorkspaceEvent, _| {
+                if let WorkspaceEvent::Toast(toast) = event {
+                    seen.borrow_mut().push(toast.clone());
+                }
+            })
+            .detach()
+        });
+        // Fails the first time, then creates the project.
+        let runs = Arc::new(AtomicUsize::new(0));
+        let counted = runs.clone();
+        let write = ws.update(cx, |ws, cx| {
+            ws.write(cx, Key::ErrorSave, move |store| {
+                if counted.fetch_add(1, Ordering::Relaxed) == 0 {
+                    return Err(acta_core::Error::ReadOnly);
+                }
+                store.create_project("Alexandre's garden", "", Author::Human)
+            })
+        });
+        assert!(write.await.is_err());
+        cx.run_until_parked();
+        let toast = toasts.borrow().last().cloned().expect("a toast");
+        assert_eq!(toast.kind, ToastKind::Error);
+        let Some(ToastAction::RetryWrite(id)) = toast.action else {
+            panic!("error.save carries Try again: {toast:?}");
+        };
+        ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+        cx.run_until_parked();
+        assert_eq!(runs.load(Ordering::Relaxed), 2);
+        let projects = db.lock().projects().unwrap();
+        assert_eq!(projects.len(), 1);
+        // Once only: a second click finds nothing to run.
+        ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+        cx.run_until_parked();
+        assert_eq!(runs.load(Ordering::Relaxed), 2);
+    }
 
     #[test]
     fn undoing_and_redoing_a_memory_edit_checks_its_pairs_again() {
