@@ -31,8 +31,8 @@ All values are sRGB hex. Alpha tokens are composited by the renderer (GPUI `hsla
 | `accent.pressed` | `#5E9F8D` | `#1C4E44` | Primary button pressed |
 | `accent.subtle` | `accent` @ 16% | same rule | Remote-change highlight, palette scope chip, matched-drop target |
 | `text.on-accent` | `#10201C` | `#FBFAF8` | Text and icons on `accent` and on `danger` fills |
-| `danger` | `#DE7B70` | `#AD4337` | Destructive button, error text and icon, invalid input outline |
-| `warning` | `#D4A24C` | `#85590A` | Blocked glyph, edit-conflict and update-failed icon, folder-not-found icon |
+| `danger` | `#DE7B70` | `#AD4337` | Destructive button, error text and icon, invalid input outline, Caution alert glyph |
+| `warning` | `#D4A24C` | `#85590A` | Blocked glyph, edit-conflict and update-failed icon, folder-not-found icon, Warning alert glyph |
 | `success` | `#9BB26B` | `#4C6A24` | Done glyph, confirmation toast icon, completed setup step |
 | `selection` | `accent` @ 30% | same rule | Text selection in editors, rendered Markdown and terminal |
 | `focus.ring` | = `accent` | = `accent` | 2px keyboard focus ring |
@@ -58,7 +58,7 @@ Why neutral greys: the surfaces are greys with a trace of warmth (blue one to th
 
 Why verdigris: the semantic colours (red, amber, green) are all warm, so a warm accent would collide with danger or warning on a focus ring next to an error. A grey-green copper patina stays calm on neutral greys, separates from all three semantics, and is neither the blue nor the purple of the three references, so nothing in Acta reads as borrowed.
 
-Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice of 2026-11-25: classic Monokai on its own dark block in the dark theme; in the light theme, because code must never be written in night mode there (the user, 2026-11-25), the block is `bg.sunken` like inline code and Monokai's hues are darkened until each role reaches 4.5:1 on it (comments 3:1). Italics are kept, bold is never used. The roles and their scopes are in components-editor.md 5 (Code).
+Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice of 2026-11-25: classic Monokai on its own dark block in the dark theme; in the light theme, because code must never be written in night mode there (the user, 2026-11-25), the block is `bg.sunken` and Monokai's hues are darkened until each role reaches 4.5:1 on it (comments 3:1). Italics are kept, bold is never used. The roles and their scopes are in components-editor.md 5 (Code).
 
 ### 2.2 Measured contrast (WCAG 2.x, computed from the hex values)
 
@@ -89,6 +89,7 @@ Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice o
 | `text.primary` on `fill.selected` over `sunken` / `base` / `overlay` | 10.73 / 9.93 / 8.08 | 10.28 / 10.91 / 11.37 | 4.5 |
 | `text.secondary` on `fill.selected` over `sunken` / `base` / `overlay` | 6.41 / 5.93 / 4.83 | 5.81 / 6.17 / 6.42 | 4.5 |
 | `text.primary` / `text.secondary` on `fill.selected` over `raised` (inline code in a stacked current-state panel or a note card; in a quote) | 8.90 / 5.32 | 11.37 / 6.42 | 4.5 |
+| `accent` on `fill.selected` over `sunken` / `base` / `raised` (inline code inside a link) | 5.81 / 5.37 / 4.82 | 4.54 / 4.82 / 5.02 | 4.5 |
 | `fill.selected` over `sunken` / `base` / `raised` vs that surface (the inline code chip) | 1.25 / 1.26 / 1.27 | 1.17 / 1.18 / 1.18 | none (a tint; the code's face carries it) |
 | `border.default` vs `base` / `raised` (the rule of a Markdown quote) | 1.60 / 1.45 | 1.38 / 1.44 | none (the quote's indent and colour carry it) |
 | `text.secondary` on `fill.hover` over `sunken` / `base` / `overlay` | 6.96 / 6.45 / 5.24 | 6.14 / 6.52 / 6.79 | 4.5 |

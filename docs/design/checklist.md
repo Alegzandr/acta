@@ -12,7 +12,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Every text style is a role from 3.2; only weights 400 and 600; no uppercase; nothing under 12px.
 - [ ] Digits that align or update use `tnum`.
 - [ ] Running prose (current state, description, timeline bodies, notes, answers, question text, transcript words, document bodies, Markdown list items and quotes) wraps at the measure of 3.3, 34 em of its own size (510 `type.reading`, 544 `type.document`, 476 `type.ui` at Default), or its region, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists of records have no measure.
-- [ ] One text edge (3.3): in a column of prose every text starts at the same x; the decision box and a stacked current-state panel hang their padding outside it; a fitted current state has no panel. Text-to-text gaps follow the vertical rhythm of 3.3 (4, 8, 12, 24, 32) and never grow by a box's padding: measure them on a capture.
+- [ ] One text edge (3.3): in a column of prose every text starts at the same x; the decision box and a stacked current-state panel hang their padding outside it; a fitted current state has no panel. Text-to-text gaps follow the vertical rhythm of 3.3 (short surfaces: 4 items, 8 header or heading to text, 12 paragraphs, 24 above headings; documents: 6 items, 8 under h3 and 12 under h1 and h2, 16 paragraphs, 24 above h3 and 32 above h1 and h2; 32 between entries and stacked sections; 12 between two decision boxes) and never grow by a box's padding: measure them on a capture.
 - [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
 
 **Layout**
