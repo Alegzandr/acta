@@ -29,7 +29,7 @@ All values are sRGB hex. Alpha tokens are composited by the renderer (GPUI `hsla
 | `accent` | `#72B5A2` | `#2B6F61` | Primary button fill, link text, focus ring, selection marker, Active glyph, unread dot, terminal cursor |
 | `accent.hover` | `#86C4B2` | `#235E52` | Primary button hover, link hover |
 | `accent.pressed` | `#5E9F8D` | `#1C4E44` | Primary button pressed |
-| `accent.subtle` | `accent` @ 16% | same rule | Remote-change highlight, palette scope chip, matched-drop target |
+| `accent.subtle` | `accent` @ 16% | same rule | Remote-change highlight, palette scope chip, matched-drop target, focus halo of a text field |
 | `text.on-accent` | `#10201C` | `#FBFAF8` | Text and icons on `accent` and on `danger` fills |
 | `danger` | `#DE7B70` | `#AD4337` | Destructive button, error text and icon, invalid input outline, Caution alert glyph |
 | `warning` | `#D4A24C` | `#85590A` | Blocked glyph, edit-conflict and update-failed icon, folder-not-found icon, Warning alert glyph |
@@ -100,6 +100,8 @@ Code blocks are highlighted in Monokai (`syntax.monokai.*`), the user's choice o
 | `warning` glyph on `fill.hover` / `fill.selected` over `sunken` (Blocked topic hovered, selected in the tree) | 6.46 / 5.96 | 4.96 / 4.70 | 3.0 (glyph) |
 | `text.primary` on `accent.subtle` over `sunken` / `base` / `overlay` | 10.09 / 9.37 / 7.73 | 9.72 / 10.28 / 10.69 | 4.5 |
 | `text.primary` on `accent.subtle` over `raised` (file drop target on a note card, components-attachments.md) | 8.46 | 10.69 | 4.5 |
+| `accent.subtle` halo over `sunken` / `base` / `raised` / `overlay` vs that surface (focus halo of a text field, components.md 5) | 1.34 / 1.35 / 1.34 / 1.33 | 1.24 / 1.25 / 1.25 / 1.25 | none (decoration: the 2px `focus.ring` inside carries the boundary) |
+| `focus.ring` vs the `accent.subtle` halo over `sunken` / `base` / `raised` / `overlay` | 5.43 / 5.05 / 4.59 / 4.19 | 4.30 / 4.55 / 4.72 / 4.72 | 3.0 |
 | `text.secondary` on `fill.hover` over `raised` (file chip hovered on a note card) | 5.78 | 6.79 | 4.5 |
 | `text.primary` on `selection` over `base` | 6.99 | 8.34 | 4.5 |
 | `border.strong` vs `sunken` / `base` / `raised` / `overlay` | 4.60 / 4.30 / 3.88 / 3.53 | 3.20 / 3.40 / 3.55 / 3.55 | 3.0 (control boundary) |
