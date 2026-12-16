@@ -344,11 +344,11 @@ pub fn import_done(locale: Locale, report: &ImportReport, missing_folders: u64) 
 }
 
 /// The export refused because, with its files, an import could not read
-/// it back (`export.too_large`).
-pub fn export_too_large(locale: Locale, size: u64, limit: u64) -> String {
+/// it back: `key` (`export.too_large`, `handover.too_large`) with the sizes.
+fn too_large(locale: Locale, key: Key, size: u64, limit: u64) -> String {
     tr(
         locale,
-        Key::ExportTooLarge,
+        key,
         &[
             ("size", Arg::Text(&crate::attach::size_label(locale, size))),
             (
@@ -510,6 +510,8 @@ impl Dialog {
         }
         let locale = settings::locale(cx);
         let placeholders: &[Key] = match &kind {
+            // A project with no topic has nothing to seal: no fields.
+            Kind::Handover { pick, .. } if pick.rows.is_empty() => &[],
             Kind::Export { .. } | Kind::Handover { .. } => {
                 &[Key::ExportPassphrase, Key::ExportPassphraseRepeat]
             }
@@ -554,7 +556,7 @@ impl Dialog {
         // The reset starts on Cancel, as every destructive confirmation;
         // the handover on its tree, the first thing to choose.
         let list = cx.focus_handle().tab_index(0).tab_stop(true);
-        if matches!(kind, Kind::Handover { .. }) {
+        if matches!(&kind, Kind::Handover { pick, .. } if !pick.rows.is_empty()) {
             window.focus(&list, cx);
         } else if let (Some(first), true) = (fields.first(), masked) {
             first.update(cx, |s, cx| s.focus(window, cx));
@@ -658,6 +660,7 @@ impl Dialog {
                     ],
                 )
             },
+            Key::ExportTooLarge,
             true,
             cx,
         );
@@ -682,15 +685,9 @@ impl Dialog {
             pass,
             move |store| store.export_handover(&selection, true),
             |locale, file, file_name| {
-                tr(
-                    locale,
-                    Key::HandoverDone,
-                    &[
-                        ("n", Arg::Count(file.topics.len() as u64)),
-                        ("file", Arg::Text(file_name)),
-                    ],
-                )
+                crate::handover::done_line(locale, file.topics.len(), file.epics.len(), file_name)
             },
+            Key::HandoverTooLarge,
             false,
             cx,
         );
@@ -698,7 +695,8 @@ impl Dialog {
 
     /// The system save dialog, then the payload `read` under the store,
     /// encrypted with `pass` and written without it; a toast says `done`.
-    /// `backup`: counts as the last backup (Settings, Data).
+    /// `too_large` says what to do when the file would be too large to
+    /// import; `backup`: counts as the last backup (Settings, Data).
     #[allow(clippy::too_many_arguments)]
     fn save_encrypted(
         &mut self,
@@ -707,6 +705,7 @@ impl Dialog {
         pass: Passphrase,
         read: impl FnOnce(&mut acta_core::Store) -> acta_core::Result<ExportFile> + Send + 'static,
         done: impl FnOnce(Locale, &ExportFile, &str) -> String + 'static,
+        too_large_key: Key,
         backup: bool,
         cx: &mut Context<Self>,
     ) {
@@ -728,10 +727,10 @@ impl Dialog {
             let file = match read.await {
                 Ok(file) => file,
                 // Too large with its files to import back: back up without
-                // them (ADR 0012, amendment).
+                // them (ADR 0012, amendment), or hand over less.
                 Err(acta_core::Error::ExportTooLarge { size, limit }) => {
                     ws.update(cx, |ws, cx| {
-                        let message = export_too_large(settings::locale(cx), size, limit);
+                        let message = too_large(settings::locale(cx), too_large_key, size, limit);
                         ws.toast(message, ToastKind::Error, cx);
                     });
                     return;
@@ -1084,6 +1083,27 @@ impl Dialog {
                     .into_any_element(),
                 ];
                 (text(locale, Key::ExportTitle), body, buttons, 440.)
+            }
+            // A project with no topic: the line and Close.
+            Kind::Handover { pick, .. } if pick.rows.is_empty() => {
+                let body = type_scale::UI
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(text(locale, Key::HandoverEmpty))
+                    .into_any_element();
+                let buttons = vec![
+                    ui::button(
+                        "dialog-cancel",
+                        text(locale, Key::CommonClose),
+                        Variant::Secondary,
+                        false,
+                        t,
+                    )
+                    .track_focus(&self.safe)
+                    .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                    .into_any_element(),
+                ];
+                (text(locale, Key::HandoverTitle), body, buttons, 440.)
             }
             Kind::Handover { pick, cursor, .. } => {
                 let body = self.handover_body(pick, *cursor, locale, t, cx);
@@ -1944,11 +1964,7 @@ impl Dialog {
                 .children(rows)
                 .into_any_element()
         };
-        let count = tr(
-            locale,
-            Key::HandoverCount,
-            &[("n", Arg::Count(pick.count() as u64))],
-        );
+        let count = crate::handover::count_line(locale, pick);
         div()
             .flex()
             .flex_col()

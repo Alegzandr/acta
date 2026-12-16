@@ -4430,6 +4430,18 @@ catalogue! {
         en: p("{n} topic selected", "{n} topics selected"),
         fr: p("{n} sujet sélectionné", "{n} sujets sélectionnés"),
     }
+    HandoverCountEpics "handover.count.epics" {
+        en: p("{n} epic selected", "{n} epics selected"),
+        fr: p("{n} epic sélectionné", "{n} epics sélectionnés"),
+    }
+    HandoverWholeOne "handover.whole.one" {
+        en: t("{count}, with {epic} as a whole: its own notes, questions, knowledge and files too"),
+        fr: t("{count}, avec {epic} en entier\u{a0}: ses propres notes, questions, connaissances et fichiers aussi"),
+    }
+    HandoverWholeMany "handover.whole.many" {
+        en: t("{count}, with {n} epics as a whole: their own notes, questions, knowledge and files too"),
+        fr: t("{count}, avec {n} epics en entier\u{a0}: leurs propres notes, questions, connaissances et fichiers aussi"),
+    }
     HandoverEmpty "handover.empty" {
         en: t("This project has no topic to hand over."),
         fr: t("Ce projet n\u{2019}a aucun sujet à transmettre."),
@@ -4445,6 +4457,14 @@ catalogue! {
     HandoverDone "handover.done" {
         en: p("Saved the handover of {n} topic to {file}.", "Saved the handover of {n} topics to {file}."),
         fr: p("Transmission de {n} sujet enregistrée dans {file}.", "Transmission de {n} sujets enregistrée dans {file}."),
+    }
+    HandoverDoneEpics "handover.done.epics" {
+        en: p("Saved the handover of {n} epic to {file}.", "Saved the handover of {n} epics to {file}."),
+        fr: p("Transmission de {n} epic enregistrée dans {file}.", "Transmission de {n} epics enregistrée dans {file}."),
+    }
+    HandoverTooLarge "handover.too_large" {
+        en: t("With its files this handover would be about {size}, more than an import can read ({limit}). Untick some topics, then save again."),
+        fr: t("Avec ses fichiers, cette transmission ferait environ {size}, plus qu\u{2019}un import ne peut en lire ({limit}). Décochez des sujets, puis enregistrez de nouveau."),
     }
     ImportTitle "import.title" {
         en: t("Import \"{file}\""),

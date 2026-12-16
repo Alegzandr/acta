@@ -87,6 +87,11 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Design review of the built dialog (`gpui-engineer/handover`): the mixed checkbox, the tree rows, the body and count lines (components-app.md 5, Hand over topics dialog)
 - [ ] Import placed under a chosen project on the colleague's side, and a summary of what a re-import changed (titles), beyond the preview's counts
 - [ ] Agent side: whether Claude Code may prepare a handover (today only the human, as for backups)
+- [ ] After 0.7.0: an import keeps the receiver's local pointers (`active_folder`, `context_folder`, `superseded_by`, `created_topic`, a contact's epic) when the file has none, instead of writing NULL (`exchange.rs` merge)
+- [ ] After 0.7.0: closed topics show their status glyph in the dialog's tree
+- [ ] After 0.7.0: the tree's checkbox column aligned with the body text
+- [ ] After 0.7.0: the tree's max height fits small windows
+- [ ] After 0.7.0: a topic created while the dialog is open is not swept into a whole epic (the selection names epics as whole only for the topics the dialog showed)
 
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
