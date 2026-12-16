@@ -176,7 +176,7 @@ pub fn build(
                 MenuId::View => view(&mut b, ctx, platform),
                 MenuId::Go => go(&mut b, ctx, platform),
                 MenuId::Page => page(&mut b, ctx, header.clone()),
-                MenuId::Tools => tools(&mut b, platform),
+                MenuId::Tools => tools(&mut b, ctx, platform),
                 MenuId::Help => help(&mut b, platform),
             }
             let items = b.done();
@@ -349,8 +349,12 @@ fn go(b: &mut Builder, ctx: &Context, platform: Platform) {
         .item(Command::GoInbox)
         .item(Command::GoKnowledge)
         .item(Command::QuestionsOpen)
-        .item(Command::ContactsOpen)
-        .item(Command::Trash)
+        .item(Command::ContactsOpen);
+    // Hidden until the vault exists (menus.md 4.10.5).
+    if ctx.vault.is_some() {
+        b.item(Command::VaultGo);
+    }
+    b.item(Command::Trash)
         .sep()
         .item(Command::Back)
         .item(Command::Forward)
@@ -532,7 +536,7 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
     }
 }
 
-fn tools(b: &mut Builder, platform: Platform) {
+fn tools(b: &mut Builder, ctx: &Context, platform: Platform) {
     b.item(Command::ClaudeStart)
         .item(Command::ClaudeRestart)
         .item(Command::FreeNew)
@@ -550,9 +554,14 @@ fn tools(b: &mut Builder, platform: Platform) {
     } else {
         b.item(Command::Dictate);
     }
+    b.sep().item(Command::OpenInVsCode).sep();
+    // One item by state; "Create the vault..." before it exists.
+    match ctx.vault {
+        None => b.item(Command::VaultCreate),
+        Some(v) if v.unlocked => b.item(Command::VaultLock),
+        Some(_) => b.item(Command::VaultUnlock),
+    };
     b.sep()
-        .item(Command::OpenInVsCode)
-        .sep()
         .item(Command::SetUpClaude)
         .item(Command::VoiceSettings);
 }

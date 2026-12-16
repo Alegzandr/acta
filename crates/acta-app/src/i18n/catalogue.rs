@@ -4392,7 +4392,7 @@ catalogue! {
     }
     HandoverBody "handover.body" {
         en: t("Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out."),
-        fr: t("Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer\u{202f}; rien ne change ici. Le coffre, les dossiers de travail et la corbeille n\u{2019}en font pas partie."),
+        fr: t("Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer\u{202f}; rien ne change ici. Les accès, les dossiers de travail et la corbeille n\u{2019}en font pas partie."),
     }
     HandoverCount "handover.count" {
         en: p("{n} topic selected", "{n} topics selected"),
@@ -6193,5 +6193,301 @@ catalogue! {
     ShortcutsMenuBar "shortcuts.menu_bar" {
         en: t("Menu bar"),
         fr: t("Barre de menus"),
+    }
+    VaultStatusLocked "vault.status.locked" {
+        en: t("Vault locked"),
+        fr: t("Accès verrouillés"),
+    }
+    VaultStatusUnlocked "vault.status.unlocked" {
+        en: t("Vault unlocked"),
+        fr: t("Accès déverrouillés"),
+    }
+    VaultStatusLocksAt "vault.status.locks_at" {
+        en: t("Locks at {time} if unused"),
+        fr: t("Se verrouillent à {time} sans utilisation"),
+    }
+    VaultStatusLocksQuit "vault.status.locks_quit" {
+        en: t("Locks when Acta quits"),
+        fr: t("Se verrouillent quand Acta se ferme"),
+    }
+    VaultLock "vault.lock" {
+        en: t("Lock vault"),
+        fr: t("Verrouiller les accès"),
+    }
+    CmdVaultGo "cmd.vault_go" {
+        en: t("Go to vault"),
+        fr: t("Aller aux accès"),
+    }
+    CmdVaultLock "cmd.vault_lock" {
+        en: t("Lock vault"),
+        fr: t("Verrouiller les accès"),
+    }
+    CmdVaultUnlock "cmd.vault_unlock" {
+        en: t("Unlock vault"),
+        fr: t("Déverrouiller les accès"),
+    }
+    CmdVaultCreate "cmd.vault_create" {
+        en: t("Create the vault\u{2026}"),
+        fr: t("Activer les accès\u{2026}"),
+    }
+    CmdVaultUnlockRecovery "cmd.vault_unlock_recovery" {
+        en: t("Unlock with recovery key\u{2026}"),
+        fr: t("Déverrouiller avec la clé de récupération\u{2026}"),
+    }
+    CmdVaultReplaceRecovery "cmd.vault_replace_recovery" {
+        en: t("Replace recovery key\u{2026}"),
+        fr: t("Remplacer la clé de récupération\u{2026}"),
+    }
+    CmdVaultMakeRecovery "cmd.vault_make_recovery" {
+        en: t("Make a recovery key\u{2026}"),
+        fr: t("Créer une clé de récupération\u{2026}"),
+    }
+    VaultCreateTitle "vault.create.title" {
+        en: t("Create the vault"),
+        fr: t("Activer les accès"),
+    }
+    VaultCreatePinTitle "vault.create.pin_title" {
+        en: t("Set up a Windows Hello PIN first"),
+        fr: t("Configurez d\u{2019}abord un code PIN Windows Hello"),
+    }
+    VaultCreatePinBody "vault.create.pin_body" {
+        en: t("The vault unlocks with Windows Hello: a PIN, your face or your fingerprint. Add a PIN in Windows\u{2019} sign-in options, then come back: this dialog goes on by itself."),
+        fr: t("Les accès se déverrouillent avec Windows Hello\u{a0}: un code PIN, votre visage ou votre empreinte. Ajoutez un code PIN dans les options de connexion de Windows, puis revenez\u{a0}: cette fenêtre reprend d\u{2019}elle-même."),
+    }
+    VaultCreateOpenSignin "vault.create.open_signin" {
+        en: t("Open sign-in options"),
+        fr: t("Ouvrir les options de connexion"),
+    }
+    VaultCreateHelloBody "vault.create.hello_body" {
+        en: t("Windows Hello unlocks the vault: your PIN, face or fingerprint, as when you sign in to Windows. Acta also gives you a recovery key, for when Windows Hello is reset or you move to another computer."),
+        fr: t("Windows Hello déverrouille les accès\u{a0}: votre code PIN, votre visage ou votre empreinte, comme à l\u{2019}ouverture de session Windows. Acta vous donne aussi une clé de récupération, pour le cas où Windows Hello serait réinitialisé ou si vous changez d\u{2019}ordinateur."),
+    }
+    VaultCreateContinue "vault.create.continue" {
+        en: t("Continue"),
+        fr: t("Continuer"),
+    }
+    VaultRecoveryTitle "vault.recovery.title" {
+        en: t("Your recovery key"),
+        fr: t("Votre clé de récupération"),
+    }
+    VaultRecoveryTitleNew "vault.recovery.title_new" {
+        en: t("Your new recovery key"),
+        fr: t("Votre nouvelle clé de récupération"),
+    }
+    VaultRecoveryBody "vault.recovery.body" {
+        en: t("If Windows Hello is reset or you move to another computer, these 24 words open the vault. Acta shows them only now and does not keep them. Without them and without Windows Hello, the values in the vault are lost for good; titles, usernames and sites stay readable."),
+        fr: t("Si Windows Hello est réinitialisé ou si vous changez d\u{2019}ordinateur, ces 24 mots ouvrent les accès. Acta ne les montre qu\u{2019}ici et ne les garde pas. Sans eux et sans Windows Hello, les valeurs des accès sont perdues pour de bon\u{202f}; les titres, noms d\u{2019}utilisateur et sites restent lisibles."),
+    }
+    VaultRecoveryHint "vault.recovery.hint" {
+        en: t("Keep it off this computer: anything running as you, Claude Code included, can read files here."),
+        fr: t("Gardez-la hors de cet ordinateur\u{a0}: tout ce qui s\u{2019}exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s\u{2019}y trouvent."),
+    }
+    VaultRecoverySave "vault.recovery.save" {
+        en: t("Save as file\u{2026}"),
+        fr: t("Enregistrer dans un fichier\u{2026}"),
+    }
+    VaultRecoveryFileName "vault.recovery.file_name" {
+        en: t("Acta vault recovery key"),
+        fr: t("Clé de récupération des accès Acta"),
+    }
+    VaultRecoverySaved "vault.recovery.saved" {
+        en: t("Saved as {file}"),
+        fr: t("Enregistrée sous {file}"),
+    }
+    VaultRecoverySaveFailed "vault.recovery.save_failed" {
+        en: t("Could not save the file. {reason}"),
+        fr: t("Impossible d\u{2019}enregistrer le fichier. {reason}"),
+    }
+    VaultRecoveryKept "vault.recovery.kept" {
+        en: t("I have kept it"),
+        fr: t("Je l\u{2019}ai conservée"),
+    }
+    VaultCreateHelloFailed "vault.create.hello_failed" {
+        en: t("Windows Hello did not confirm, so the vault was not created. Try again."),
+        fr: t("Windows Hello n\u{2019}a pas confirmé\u{a0}: les accès n\u{2019}ont pas été activés. Réessayez."),
+    }
+    VaultCreateFailed "vault.create.failed" {
+        en: t("The vault could not be created. Nothing was saved. Try again."),
+        fr: t("Les accès n\u{2019}ont pas pu être activés. Rien n\u{2019}a été enregistré. Réessayez."),
+    }
+    VaultCreateBody "vault.create.body" {
+        en: t("Choose a master password. It seals every secret you keep here."),
+        fr: t("Choisissez un mot de passe principal. Il scelle chaque secret gardé ici."),
+    }
+    VaultMaster "vault.master" {
+        en: t("Master password"),
+        fr: t("Mot de passe principal"),
+    }
+    VaultMasterRepeat "vault.master_repeat" {
+        en: t("Repeat the master password"),
+        fr: t("Répétez le mot de passe principal"),
+    }
+    VaultMasterShort "vault.master.short" {
+        en: t("At least {n} characters"),
+        fr: t("Au moins {n} caractères"),
+    }
+    VaultMasterWeak "vault.master.weak" {
+        en: t("Weak: a longer password is safer"),
+        fr: t("Faible\u{a0}: un mot de passe plus long est plus sûr"),
+    }
+    VaultMasterFair "vault.master.fair" {
+        en: t("Fair: a few more words make it strong"),
+        fr: t("Moyen\u{a0}: quelques mots de plus le rendent solide"),
+    }
+    VaultMasterStrong "vault.master.strong" {
+        en: t("Strong"),
+        fr: t("Solide"),
+    }
+    VaultMasterMismatch "vault.master.mismatch" {
+        en: t("The two passwords differ."),
+        fr: t("Les deux mots de passe diffèrent."),
+    }
+    VaultCreateWriteTitle "vault.create.write_title" {
+        en: t("Write it down"),
+        fr: t("Notez-le"),
+    }
+    VaultCreateWriteBody "vault.create.write_body" {
+        en: t("If you forget your master password, the values in the vault are lost for good. Acta cannot recover them, and nobody else can. Titles, usernames and sites stay readable."),
+        fr: t("Si vous oubliez votre mot de passe principal, les valeurs des accès sont perdues pour de bon. Acta ne peut pas les récupérer, et personne d\u{2019}autre non plus. Les titres, noms d\u{2019}utilisateur et sites restent lisibles."),
+    }
+    VaultCreateWritten "vault.create.written" {
+        en: t("I have written down my master password or stored it somewhere safe"),
+        fr: t("J\u{2019}ai noté mon mot de passe principal ou je l\u{2019}ai rangé en lieu sûr"),
+    }
+    VaultCreateBack "vault.create.back" {
+        en: t("Back"),
+        fr: t("Retour"),
+    }
+    VaultCreateConfirm "vault.create.confirm" {
+        en: t("Create vault"),
+        fr: t("Activer les accès"),
+    }
+    VaultCreating "vault.creating" {
+        en: t("Creating the vault\u{2026}"),
+        fr: t("Activation des accès\u{2026}"),
+    }
+    VaultUnlockTitle "vault.unlock.title" {
+        en: t("Unlock the vault"),
+        fr: t("Déverrouiller les accès"),
+    }
+    VaultUnlockHelloFailed "vault.unlock.hello_failed" {
+        en: t("Windows Hello did not unlock the vault."),
+        fr: t("Windows Hello n\u{2019}a pas déverrouillé les accès."),
+    }
+    VaultUnlockTryAgain "vault.unlock.try_again" {
+        en: t("Try again"),
+        fr: t("Réessayer"),
+    }
+    VaultUnlockUseRecovery "vault.unlock.use_recovery" {
+        en: t("Use the recovery key\u{2026}"),
+        fr: t("Utiliser la clé de récupération\u{2026}"),
+    }
+    VaultRecoveryUnlockTitle "vault.recovery.unlock_title" {
+        en: t("Unlock with your recovery key"),
+        fr: t("Déverrouiller avec votre clé de récupération"),
+    }
+    VaultRecoveryBodyReset "vault.recovery.body_reset" {
+        en: t("Windows Hello was reset on this computer, so it no longer opens the vault. Type your recovery key to unlock it; then set up Windows Hello again."),
+        fr: t("Windows Hello a été réinitialisé sur cet ordinateur et n\u{2019}ouvre plus les accès. Saisissez votre clé de récupération pour les déverrouiller, puis configurez à nouveau Windows Hello."),
+    }
+    VaultRecoveryBodyNotSet "vault.recovery.body_not_set" {
+        en: t("Windows Hello does not unlock the vault on this computer yet. Type your recovery key to unlock it."),
+        fr: t("Windows Hello ne déverrouille pas encore les accès sur cet ordinateur. Saisissez votre clé de récupération pour les déverrouiller."),
+    }
+    VaultRecoveryBodyPlain "vault.recovery.body_plain" {
+        en: t("Type the 24 words of your recovery key."),
+        fr: t("Saisissez les 24 mots de votre clé de récupération."),
+    }
+    VaultRecoveryPlaceholder "vault.recovery.placeholder" {
+        en: t("The 24 words, in order"),
+        fr: t("Les 24 mots, dans l\u{2019}ordre"),
+    }
+    VaultRecoveryCount "vault.recovery.count" {
+        en: t("{n} of 24 words"),
+        fr: t("{n} mots sur 24"),
+    }
+    VaultRecoveryUnknownWord "vault.recovery.unknown_word" {
+        en: t("“{word}” is not a word of a recovery key."),
+        fr: t("«\u{202f}{word}\u{202f}» n\u{2019}est pas un mot de clé de récupération."),
+    }
+    VaultRecoveryInvalid "vault.recovery.invalid" {
+        en: t("These words are not a recovery key. Check each one against your copy."),
+        fr: t("Ces mots ne forment pas une clé de récupération. Vérifiez-les un par un avec votre copie."),
+    }
+    VaultRecoveryWrong "vault.recovery.wrong" {
+        en: t("This is not the recovery key of this vault."),
+        fr: t("Ce n\u{2019}est pas la clé de récupération de vos accès."),
+    }
+    VaultRecoveryOpenFile "vault.recovery.open_file" {
+        en: t("Open the saved file\u{2026}"),
+        fr: t("Ouvrir le fichier enregistré\u{2026}"),
+    }
+    VaultRecoveryFileInvalid "vault.recovery.file_invalid" {
+        en: t("This file holds no recovery key."),
+        fr: t("Ce fichier ne contient pas de clé de récupération."),
+    }
+    VaultUnlockConfirm "vault.unlock.confirm" {
+        en: t("Unlock"),
+        fr: t("Déverrouiller"),
+    }
+    VaultUnlocking "vault.unlocking" {
+        en: t("Unlocking\u{2026}"),
+        fr: t("Déverrouillage\u{2026}"),
+    }
+    VaultUnlockWrong "vault.unlock.wrong" {
+        en: t("Wrong master password."),
+        fr: t("Mot de passe principal incorrect."),
+    }
+    VaultUnlockDamaged "vault.unlock.damaged" {
+        en: t("The vault\u{2019}s key record is damaged, so the vault cannot be unlocked. Titles, usernames and sites are intact. A snapshot from before the damage can bring it back."),
+        fr: t("L\u{2019}enregistrement de la clé des accès est endommagé\u{a0}: les accès ne peuvent pas être déverrouillés. Les titres, noms d\u{2019}utilisateur et sites sont intacts. Un instantané antérieur aux dégâts peut le rétablir."),
+    }
+    VaultHelloSetupTitle "vault.hello_setup.title" {
+        en: t("Set up Windows Hello again"),
+        fr: t("Configurer à nouveau Windows Hello"),
+    }
+    VaultHelloSetupTitleNew "vault.hello_setup.title_new" {
+        en: t("Set up Windows Hello for the vault"),
+        fr: t("Configurer Windows Hello pour les accès"),
+    }
+    VaultHelloSetupBody "vault.hello_setup.body" {
+        en: t("So that your PIN, face or fingerprint unlocks the vault on this computer."),
+        fr: t("Pour que votre code PIN, votre visage ou votre empreinte déverrouille les accès sur cet ordinateur."),
+    }
+    VaultHelloSetupConfirm "vault.hello_setup.confirm" {
+        en: t("Set up Windows Hello"),
+        fr: t("Configurer Windows Hello"),
+    }
+    VaultHelloSetupFailed "vault.hello_setup.failed" {
+        en: t("Windows Hello did not confirm. Try again, or choose Later."),
+        fr: t("Windows Hello n\u{2019}a pas confirmé. Réessayez, ou choisissez Plus tard."),
+    }
+    VaultHelloSetupPinNeeded "vault.hello_setup.pin_needed" {
+        en: t("Windows Hello is not set up on this computer. Add a PIN in Windows\u{2019} sign-in options, then set it up here."),
+        fr: t("Windows Hello n\u{2019}est pas configuré sur cet ordinateur. Ajoutez un code PIN dans les options de connexion de Windows, puis configurez-le ici."),
+    }
+    VaultSetupLater "vault.setup.later" {
+        en: t("Later"),
+        fr: t("Plus tard"),
+    }
+    VaultReplaceTitle "vault.replace.title" {
+        en: t("Replace the recovery key"),
+        fr: t("Remplacer la clé de récupération"),
+    }
+    VaultReplaceBody "vault.replace.body" {
+        en: t("Acta makes a new recovery key, and the current one stops opening the vault. Backups made before today still open with the current one, and with their own passphrase."),
+        fr: t("Acta crée une nouvelle clé de récupération, et l\u{2019}actuelle cesse d\u{2019}ouvrir les accès. Les sauvegardes faites avant aujourd\u{2019}hui s\u{2019}ouvrent toujours avec l\u{2019}actuelle, et avec leur propre phrase secrète."),
+    }
+    VaultCopiedToast "vault.copied_toast" {
+        en: t("Copied. The clipboard clears in 30 s."),
+        fr: t("Copié. Le presse-papiers sera vidé dans 30 s."),
+    }
+    VaultCopyFailed "vault.copy_failed" {
+        en: t("Could not copy: another program is holding the clipboard. Try again."),
+        fr: t("Copie impossible\u{a0}: un autre programme occupe le presse-papiers. Réessayez."),
+    }
+    VaultClearFailed "vault.clear_failed" {
+        en: t("Could not clear the clipboard. Copy something else to replace the password."),
+        fr: t("Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe."),
     }
 }

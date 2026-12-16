@@ -82,6 +82,8 @@ pub(crate) mod menu_bar_ui;
 mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
+#[path = "shell_vault.rs"]
+mod vault_ui;
 
 use layout_ui::{CHAT, LayoutUi, ResizeDrag};
 pub(crate) use layout_ui::{
@@ -581,6 +583,10 @@ enum Overlay {
     Viewer(Entity<crate::attach_ui::Viewer>),
     /// A file's menu: View, Save as..., Remove.
     FileMenu(Entity<crate::attach_ui::FileMenu>),
+    /// The vault's dialog (components-vault.md 5).
+    Vault(Entity<crate::vault_dialog::VaultDialog>),
+    /// The vault status item's menu.
+    VaultMenu(Entity<vault_ui::VaultMenu>),
 }
 
 /// A page tab that is not the checked-out one: its history, and its view
@@ -1477,6 +1483,11 @@ impl Shell {
         #[cfg(debug_assertions)]
         self.dev_voice(window, cx);
         match std::env::var("ACTA_DEV_OVERLAY").as_deref() {
+            #[cfg(debug_assertions)]
+            Ok(which) if vault_ui::is_dev_vault(which) => {
+                let which = which.to_string();
+                self.dev_vault(&which, window, cx);
+            }
             // "Add a transcript" on the page `ACTA_DEV_ROUTE` opened, with
             // a sample transcript pasted (components-transcripts.md 5).
             #[cfg(debug_assertions)]
@@ -3423,6 +3434,7 @@ impl Shell {
                     .map(|_| (files.show_ignored(), files.is_repo()))
             },
             vscode: crate::repo_ui::vscode().is_some(),
+            vault: self.vault_state(cx),
             ..commands::Context::default()
         }
     }
@@ -3898,6 +3910,15 @@ impl Shell {
             Command::AttachmentOpen => crate::attach_ui::open_focused(window, cx),
             Command::ContactsOpen => self.navigate(Route::Contacts, true, window, cx),
             Command::ContactGo => self.pick_contact(window, cx),
+            Command::VaultCreate => self.vault_create(window, cx),
+            Command::VaultUnlock => self.vault_unlock(window, cx),
+            Command::VaultLock => self.vault_lock(cx),
+            // The Vault page comes with the next step: until then, the
+            // Settings it is reached from.
+            Command::VaultGo => self.open_settings(window, cx),
+            Command::VaultUnlockRecovery
+            | Command::VaultReplaceRecovery
+            | Command::VaultMakeRecovery => self.vault_recovery(command, window, cx),
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
                 if let Some(bench) = self.bench()
@@ -6323,6 +6344,7 @@ impl Shell {
         } else {
             usage_items(&tokens, locale, cx)
         };
+        let vault_item = self.vault_status_item(&tokens, locale, cx);
         let chosen = settings::zoom(cx);
         let applied = self.zoom_applied;
         let zoom_item = (applied != zoom::DEFAULT).then(|| {
@@ -6404,6 +6426,7 @@ impl Shell {
                             }))
                     }))
                     .child(claude_item)
+                    .children(vault_item)
                     .children(usage_items),
             )
             .child(
@@ -6952,6 +6975,12 @@ impl Shell {
                 .with_priority(OVERLAY_PRIORITY)
                 .into_any_element(),
             Overlay::FileMenu(menu) => deferred(menu.clone())
+                .with_priority(OVERLAY_PRIORITY)
+                .into_any_element(),
+            Overlay::Vault(dialog) => deferred(dialog.clone())
+                .with_priority(OVERLAY_PRIORITY)
+                .into_any_element(),
+            Overlay::VaultMenu(menu) => deferred(menu.clone())
                 .with_priority(OVERLAY_PRIORITY)
                 .into_any_element(),
         })

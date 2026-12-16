@@ -1,0 +1,1528 @@
+//! The vault's dialogs (components-vault.md 5, Creating the vault,
+//! Unlocking, Settings > Vault; wireframes screens.md 8.50 to 8.52): every
+//! one 440 wide, focus trapped, `Esc` cancels, nothing written before the
+//! last button.
+//!
+//! (W) Windows: Windows Hello and the recovery key; (M/L) macOS and Linux:
+//! the master password. Every secret the dialog held (the recovery key,
+//! the master password) goes with it: the core's types wipe themselves
+//! when dropped. The text inputs are GPUI's and are not wiped, only
+//! dropped (PLAN).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use acta_core::Error;
+use acta_core::store::Strength;
+use acta_core::vault::{
+    self as v, MasterPassword, RecoveryInput, RecoveryKey, UnlockedVault, VaultInfo,
+};
+use acta_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
+};
+
+use crate::i18n::{Arg, Key, Locale, text, tr};
+use crate::icons::{Icon, icon};
+use crate::settings;
+use crate::theme::{RADIUS_MD, RADIUS_SM, RADIUS_XL, Tokens};
+use crate::type_scale;
+use crate::ui::{self, Variant};
+use crate::vault_hello::{self as hello, Hello};
+use crate::workspace::Workspace;
+use crate::zoom::px;
+
+/// Whether this build is the Windows one (Windows Hello and the recovery
+/// key). `ACTA_DEV_VAULT_PLATFORM=other` in a development build draws the
+/// macOS and Linux forms on Windows, for screenshots.
+pub fn windows() -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var("ACTA_DEV_VAULT_PLATFORM").as_deref() == Ok("other") {
+        return false;
+    }
+    cfg!(windows)
+}
+
+/// What the recovery key's words are shown for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Words {
+    /// Creation's step 2: "I have kept it" creates the vault.
+    Create,
+    /// "Replace recovery key...": the vault is unlocked.
+    Replace,
+    /// A vault with no recovery key yet (made on macOS or Linux): writes
+    /// it, with Windows Hello's wrap when missing.
+    Make,
+}
+
+/// Why the recovery-key form opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoveryWhy {
+    /// Windows Hello was reset: it no longer opens the vault.
+    Reset,
+    /// Windows Hello is not set up for the vault here.
+    NotSet,
+    /// Reached on purpose.
+    Plain,
+}
+
+/// A step of the dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// (W) The computer has no Windows Hello yet.
+    PinFirst,
+    /// (W) Creation's step 1.
+    CreateIntro,
+    /// (W) The 24 words.
+    RecoveryWords(Words),
+    /// (W) "Replace the recovery key": step 1.
+    ReplaceIntro,
+    /// (M/L) Creation's step 1: the master password twice.
+    MasterCreate,
+    /// (M/L) Creation's step 2: "Write it down".
+    WriteItDown,
+    /// (W) Windows Hello answered with an error.
+    HelloFailed,
+    RecoveryUnlock(RecoveryWhy),
+    /// The master password unlock.
+    MasterUnlock,
+    /// (W) "Set up Windows Hello again" (`new`: after an import).
+    HelloSetup {
+        new: bool,
+    },
+    /// The key record cannot be read.
+    Damaged,
+}
+
+pub enum VaultDialogEvent {
+    /// Closed, the vault unlocked or not.
+    Done,
+    /// "Restore from snapshot..." of the damaged form.
+    Snapshots,
+}
+
+/// The first step of an unlock, from what the vault holds (Unlocking):
+/// `None` asks Windows Hello first, with no dialog.
+pub fn unlock_step(info: &VaultInfo) -> Option<Step> {
+    if windows() {
+        if info.hello {
+            None
+        } else if info.recovery_made_at.is_some() {
+            Some(Step::RecoveryUnlock(RecoveryWhy::NotSet))
+        } else if info.password_changed_at.is_some() {
+            Some(Step::MasterUnlock)
+        } else {
+            Some(Step::Damaged)
+        }
+    } else if info.password_changed_at.is_some() {
+        Some(Step::MasterUnlock)
+    } else if info.recovery_made_at.is_some() {
+        Some(Step::RecoveryUnlock(RecoveryWhy::Plain))
+    } else {
+        Some(Step::Damaged)
+    }
+}
+
+/// How a Windows Hello unlock ended.
+pub enum HelloUnlock {
+    Unlocked(UnlockedVault),
+    Cancelled,
+    /// Open the dialog at this step.
+    Ask(Step),
+}
+
+/// Asks Windows Hello to sign and unlocks with its signature, off the UI
+/// thread (the prompt is the system's; Acta draws nothing meanwhile).
+pub fn hello_unlock(ws: &Entity<Workspace>, cx: &mut App) -> Task<HelloUnlock> {
+    let db = ws.read(cx).db.clone();
+    cx.background_executor().spawn(async move {
+        let uuid = match db.lock().vault_info() {
+            Ok(Some(info)) => info.uuid,
+            _ => return HelloUnlock::Ask(Step::Damaged),
+        };
+        match hello::sign(&v::hello_challenge(&uuid)) {
+            Hello::Signed(sig) => match UnlockedVault::unlock_hello(&db.lock(), &sig) {
+                Ok(vault) => HelloUnlock::Unlocked(vault),
+                Err(Error::HelloMismatch | Error::NoHelloWrap) => {
+                    HelloUnlock::Ask(Step::RecoveryUnlock(RecoveryWhy::Reset))
+                }
+                Err(_) => HelloUnlock::Ask(Step::Damaged),
+            },
+            Hello::Cancelled => HelloUnlock::Cancelled,
+            Hello::NoKey => HelloUnlock::Ask(Step::RecoveryUnlock(RecoveryWhy::Reset)),
+            Hello::Failed => HelloUnlock::Ask(Step::HelloFailed),
+        }
+    })
+}
+
+/// The first step of "Create the vault...": (W) asks Windows whether
+/// Windows Hello is set up first.
+pub fn create_step(cx: &mut App) -> Task<Step> {
+    if !windows() {
+        return Task::ready(Step::MasterCreate);
+    }
+    cx.background_executor().spawn(async move {
+        if hello::supported() {
+            Step::CreateIntro
+        } else {
+            Step::PinFirst
+        }
+    })
+}
+
+/// The line under the master password inputs.
+fn strength_line(first: &str, second: &str) -> Option<(Key, bool)> {
+    if first.is_empty() {
+        return None;
+    }
+    if !second.is_empty() && second.chars().count() >= first.chars().count() && first != second {
+        return Some((Key::VaultMasterMismatch, true));
+    }
+    Some(match v::master_password_strength(first) {
+        Strength::TooShort => (Key::VaultMasterShort, false),
+        Strength::Weak => (Key::VaultMasterWeak, true),
+        Strength::Fair => (Key::VaultMasterFair, false),
+        Strength::Strong => (Key::VaultMasterStrong, false),
+    })
+}
+
+pub struct VaultDialog {
+    ws: Entity<Workspace>,
+    step: Step,
+    focus: FocusHandle,
+    /// The recovery key being shown, and the uuid the new vault takes.
+    key: Option<Arc<RecoveryKey>>,
+    uuid: String,
+    /// "Saved as ..." under the hint: the file's name and path.
+    saved: Option<(String, PathBuf)>,
+    /// The 5 inline error of the step.
+    error: Option<String>,
+    /// A write or an unwrap is running: the buttons wait.
+    busy: bool,
+    /// "Creating the vault..." / "Unlocking..." after 400 ms of `busy`.
+    slow: bool,
+    written: bool,
+    /// The recovery-key input's state line.
+    recovery: RecoveryInput,
+    /// (W) Whether Windows says Windows Hello is set up, asked off the UI
+    /// thread when a step needs it; unknown reads as set up.
+    hello_ready: Option<bool>,
+    inputs: Vec<Entity<InputState>>,
+    /// The recovery-key form's multi-line input.
+    words_input: Option<Entity<TextareaState>>,
+    _subs: Vec<Subscription>,
+    _task: Task<()>,
+}
+
+impl EventEmitter<VaultDialogEvent> for VaultDialog {}
+
+impl Focusable for VaultDialog {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl VaultDialog {
+    pub fn new(
+        ws: Entity<Workspace>,
+        step: Step,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        // (W) The PIN-first step goes on by itself once Windows says
+        // Windows Hello is set up, checked when Acta's window is active
+        // again; so does the set-up step's "Open sign-in options".
+        let activation = cx.observe_window_activation(window, |d, window, cx| {
+            if window.is_window_active()
+                && matches!(d.step, Step::PinFirst | Step::HelloSetup { .. })
+            {
+                d.recheck_hello(window, cx);
+            }
+        });
+        let mut d = Self {
+            ws,
+            step,
+            focus,
+            key: None,
+            uuid: String::new(),
+            saved: None,
+            error: None,
+            busy: false,
+            slow: false,
+            written: false,
+            recovery: RecoveryInput::Typing(0),
+            hello_ready: None,
+            inputs: Vec::new(),
+            words_input: None,
+            _subs: vec![activation],
+            _task: Task::ready(()),
+        };
+        d.enter(step, window, cx);
+        d
+    }
+
+    /// Opens on the recovery key's words (`Make` after an unlock,
+    /// captures).
+    pub fn show_words(&mut self, words: Words, window: &mut Window, cx: &mut Context<Self>) {
+        self.create_continue(words, window, cx);
+    }
+
+    /// Debug builds: the master password's step 2 with a sample typed.
+    #[cfg(debug_assertions)]
+    pub fn dev_write(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for input in self.inputs.clone() {
+            input.update(cx, |s, cx| {
+                s.set_value("violet anchor pebble trumpet", window, cx)
+            });
+        }
+        self.master_continue(window, cx);
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.key = None;
+        cx.emit(VaultDialogEvent::Done);
+    }
+
+    /// Moves to `step`: its inputs, its focus.
+    fn enter(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+        let locale = settings::locale(cx);
+        self.step = step;
+        self.error = None;
+        self.busy = false;
+        self.slow = false;
+        let keep_master = step == Step::MasterCreate && self.inputs.len() == 2;
+        if !keep_master {
+            self.inputs.clear();
+            self.words_input = None;
+            self._subs.truncate(1);
+        }
+        let placeholders: Vec<(Key, bool)> = match step {
+            Step::MasterCreate if !keep_master => {
+                vec![(Key::VaultMaster, true), (Key::VaultMasterRepeat, true)]
+            }
+            Step::MasterUnlock => vec![(Key::VaultMaster, true)],
+            _ => Vec::new(),
+        };
+        if let Step::RecoveryUnlock(_) = step {
+            let placeholder = text(locale, Key::VaultRecoveryPlaceholder);
+            let input = cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .auto_grow(4, 4)
+                    .placeholder(placeholder)
+            });
+            let sub = cx.subscribe_in(
+                &input,
+                window,
+                |d: &mut VaultDialog, input, event: &InputEvent, _, cx| {
+                    if let InputEvent::Change = event {
+                        let value = zeroize::Zeroizing::new(input.read(cx).value().to_string());
+                        d.recovery = v::check_recovery_input(&value);
+                        d.error = None;
+                        cx.notify();
+                    }
+                },
+            );
+            self._subs.push(sub);
+            input.update(cx, |s, cx| s.focus(window, cx));
+            self.words_input = Some(input);
+        }
+        for (i, (key, masked)) in placeholders.into_iter().enumerate() {
+            let placeholder = text(locale, key);
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(placeholder)
+                    .masked(masked)
+            });
+            let sub = cx.subscribe_in(
+                &input,
+                window,
+                move |d: &mut VaultDialog, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => d.enter_pressed(i, window, cx),
+                    InputEvent::Change => {
+                        d.error = None;
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            );
+            self._subs.push(sub);
+            self.inputs.push(input);
+        }
+        if let Some(first) = self.inputs.first() {
+            first.update(cx, |s, cx| s.focus(window, cx));
+        } else if self.words_input.is_none() {
+            window.focus(&self.focus, cx);
+        }
+        if matches!(step, Step::RecoveryUnlock(_)) {
+            self.recovery = RecoveryInput::Typing(0);
+        }
+        if matches!(step, Step::HelloSetup { .. }) {
+            self.recheck_hello(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn enter_pressed(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        match self.step {
+            Step::MasterCreate if i == 0 => {
+                let next = self.inputs[1].clone();
+                next.update(cx, |s, cx| s.focus(window, cx));
+            }
+            Step::MasterCreate => self.master_continue(window, cx),
+            Step::MasterUnlock => self.master_unlock(window, cx),
+            _ => {}
+        }
+    }
+
+    fn value(&self, i: usize, cx: &App) -> String {
+        self.inputs
+            .get(i)
+            .map(|s| s.read(cx).value().to_string())
+            .unwrap_or_default()
+    }
+
+    /// The buttons wait; after 400 ms the step says it is working.
+    fn start_busy(&mut self, cx: &mut Context<Self>) {
+        self.busy = true;
+        self.slow = false;
+        cx.spawn(async move |d, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            let _ = d.update(cx, |d, cx| {
+                if d.busy {
+                    d.slow = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn recheck_hello(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let task = cx
+            .background_executor()
+            .spawn(async move { hello::supported() });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let ok = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.hello_ready = Some(ok);
+                if ok && d.step == Step::PinFirst {
+                    d.enter(Step::CreateIntro, window, cx);
+                } else {
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    // ---- creation, (W) ----
+
+    fn create_continue(&mut self, words: Words, window: &mut Window, cx: &mut Context<Self>) {
+        match RecoveryKey::generate() {
+            Ok(key) => {
+                self.key = Some(Arc::new(key));
+                if words == Words::Create {
+                    self.uuid = v::new_vault_uuid();
+                }
+                self.saved = None;
+                self.enter(Step::RecoveryWords(words), window, cx);
+            }
+            Err(_) => {
+                self.error = Some(text(settings::locale(cx), Key::VaultCreateFailed));
+                cx.notify();
+            }
+        }
+    }
+
+    /// "I have kept it".
+    fn kept(&mut self, words: Words, cx: &mut Context<Self>) {
+        let Some(key) = self.key.clone() else { return };
+        if self.busy {
+            return;
+        }
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let vault = self.ws.read(cx).vault.lock.key();
+        let uuid = self.uuid.clone();
+        let task = cx.background_executor().spawn(async move {
+            match words {
+                Words::Create => {
+                    let sig = match hello::enrol(&v::hello_challenge(&uuid)) {
+                        Hello::Signed(sig) => sig,
+                        _ => return Err(Key::VaultCreateHelloFailed),
+                    };
+                    let mut store = db.lock();
+                    UnlockedVault::create_with_recovery(&mut store, &uuid, &key, Some(&sig))
+                        .map(Some)
+                        .map_err(|_| Key::VaultCreateFailed)
+                }
+                Words::Replace | Words::Make => {
+                    let Some(vault) = vault else {
+                        return Err(Key::VaultCreateFailed);
+                    };
+                    let mut store = db.lock();
+                    vault
+                        .set_recovery_key(&mut store, &key)
+                        .map_err(|_| Key::VaultCreateFailed)?;
+                    drop(store);
+                    // A vault from macOS or Linux gets Windows Hello too.
+                    if words == Words::Make && hello::supported() {
+                        let challenge = v::hello_challenge(vault.vault_uuid());
+                        if let Hello::Signed(sig) = hello::enrol(&challenge) {
+                            let _ = vault.enrol_hello(&mut db.lock(), &sig);
+                        }
+                    }
+                    Ok(None)
+                }
+            }
+        });
+        self._task = cx.spawn(async move |d, cx| {
+            let done = task.await;
+            let _ = d.update(cx, |d, cx| {
+                d.busy = false;
+                match done {
+                    Ok(made) => {
+                        d.key = None;
+                        d.ws.update(cx, |ws, cx| {
+                            if let Some(vault) = made {
+                                ws.vault_unlocked(vault, cx);
+                            }
+                            ws.reload(cx);
+                        });
+                        d.close(cx);
+                    }
+                    Err(key) => {
+                        d.error = Some(text(settings::locale(cx), key));
+                        cx.notify();
+                    }
+                }
+            });
+        });
+    }
+
+    /// "Save as file...": the person's own copy, where they choose.
+    fn save_words(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.key.clone() else { return };
+        let locale = settings::locale(cx);
+        let heading = text(locale, Key::VaultRecoveryFileName);
+        let name = format!("{heading}.txt");
+        let date = crate::when::date(locale, acta_core::time::now_ms());
+        let dir = crate::paths_view::home()
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        self._task = cx.spawn(async move |d, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let target = path.clone();
+            let written = cx
+                .background_executor()
+                .spawn(async move {
+                    let body = key.words().file_text(&heading, &date);
+                    std::fs::write(&target, body.as_bytes())
+                })
+                .await;
+            let _ = d.update(cx, |d, cx| {
+                match written {
+                    Ok(()) => {
+                        let file = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        d.saved = Some((file, path));
+                        d.error = None;
+                    }
+                    Err(e) => {
+                        d.error = Some(tr(
+                            settings::locale(cx),
+                            Key::VaultRecoverySaveFailed,
+                            &[("reason", Arg::Text(&e.to_string()))],
+                        ));
+                    }
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    // ---- creation, (M/L) ----
+
+    fn master_ready(&self, cx: &App) -> bool {
+        let (a, b) = (self.value(0, cx), self.value(1, cx));
+        a.chars().count() >= v::MIN_MASTER_PASSWORD_CHARS && a == b
+    }
+
+    fn master_continue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.master_ready(cx) {
+            self.written = false;
+            self.step = Step::WriteItDown;
+            self.error = None;
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn master_create(&mut self, cx: &mut Context<Self>) {
+        if !self.written || self.busy {
+            return;
+        }
+        let password = MasterPassword::new(self.value(0, cx));
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { UnlockedVault::create(&mut db.lock(), &password) });
+        self._task = cx.spawn(async move |d, cx| {
+            let made = task.await;
+            let _ = d.update(cx, |d, cx| {
+                d.busy = false;
+                match made {
+                    Ok(vault) => {
+                        d.ws.update(cx, |ws, cx| {
+                            ws.vault_unlocked(vault, cx);
+                            ws.reload(cx);
+                        });
+                        d.close(cx);
+                    }
+                    Err(_) => {
+                        d.error = Some(text(settings::locale(cx), Key::VaultCreateFailed));
+                        cx.notify();
+                    }
+                }
+            });
+        });
+    }
+
+    // ---- unlocking ----
+
+    fn master_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.value(0, cx);
+        if typed.is_empty() || self.busy {
+            return;
+        }
+        let password = MasterPassword::new(typed);
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { UnlockedVault::unlock(&db.lock(), &password) });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                match done {
+                    Ok(vault) => {
+                        let no_recovery =
+                            d.ws.read(cx)
+                                .vault
+                                .info
+                                .as_ref()
+                                .is_some_and(|i| i.recovery_made_at.is_none());
+                        d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+                        // (W) A vault from macOS or Linux: its recovery key
+                        // now (the set-up step).
+                        if windows() && no_recovery {
+                            d.create_continue(Words::Make, window, cx);
+                        } else {
+                            d.close(cx);
+                        }
+                    }
+                    Err(Error::VaultKeyDamaged) => d.enter(Step::Damaged, window, cx),
+                    Err(_) => {
+                        d.error = Some(text(settings::locale(cx), Key::VaultUnlockWrong));
+                        let input = d.inputs[0].clone();
+                        input.update(cx, |s, cx| s.select_all(window, cx));
+                        cx.notify();
+                    }
+                }
+            });
+        });
+    }
+
+    fn recovery_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.recovery != RecoveryInput::Valid || self.busy {
+            return;
+        }
+        let Some(input) = &self.words_input else {
+            return;
+        };
+        let typed = zeroize::Zeroizing::new(input.read(cx).value().to_string());
+        let Ok(key) = v::parse_recovery_input(&typed) else {
+            return;
+        };
+        let reset = matches!(
+            self.step,
+            Step::RecoveryUnlock(RecoveryWhy::Reset | RecoveryWhy::NotSet)
+        );
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { UnlockedVault::unlock_recovery(&db.lock(), &key) });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                match done {
+                    Ok(vault) => {
+                        d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+                        if windows() && reset {
+                            d.enter(Step::HelloSetup { new: false }, window, cx);
+                        } else {
+                            d.close(cx);
+                        }
+                    }
+                    Err(Error::WrongRecoveryKey) => {
+                        d.error = Some(text(settings::locale(cx), Key::VaultRecoveryWrong));
+                        cx.notify();
+                    }
+                    Err(_) => d.enter(Step::Damaged, window, cx),
+                }
+            });
+        });
+    }
+
+    /// "Open the saved file...": the words of its `N. word` lines.
+    fn open_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let Ok(Ok(Some(paths))) = chosen.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    // A key file is a few hundred bytes: anything large is
+                    // not one.
+                    let meta = std::fs::metadata(&path).ok()?;
+                    if meta.len() > 64 * 1024 {
+                        return None;
+                    }
+                    let text = zeroize::Zeroizing::new(std::fs::read_to_string(&path).ok()?);
+                    v::file_holds_key(&text)
+                        .then(|| v::lines_form(&text))
+                        .flatten()
+                })
+                .await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                match read {
+                    Some(words) => {
+                        if let Some(input) = d.words_input.clone() {
+                            input.update(cx, |s, cx| s.set_value(words.to_string(), window, cx));
+                        }
+                        d.recovery = v::check_recovery_input(&words);
+                        d.error = None;
+                    }
+                    None => {
+                        d.error = Some(text(settings::locale(cx), Key::VaultRecoveryFileInvalid));
+                    }
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    fn try_hello_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let task = hello_unlock(&self.ws, cx);
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| match done {
+                HelloUnlock::Unlocked(vault) => {
+                    d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+                    d.close(cx);
+                }
+                HelloUnlock::Cancelled => d.close(cx),
+                HelloUnlock::Ask(step) => d.enter(step, window, cx),
+            });
+        });
+    }
+
+    /// "Set up Windows Hello": a new key, its wrap replaces the old one.
+    fn hello_setup(&mut self, cx: &mut Context<Self>) {
+        let Some(vault) = self.ws.read(cx).vault.lock.key() else {
+            self.close(cx);
+            return;
+        };
+        if self.busy {
+            return;
+        }
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx.background_executor().spawn(async move {
+            match hello::enrol(&v::hello_challenge(vault.vault_uuid())) {
+                Hello::Signed(sig) => vault.enrol_hello(&mut db.lock(), &sig).is_ok(),
+                _ => false,
+            }
+        });
+        self._task = cx.spawn(async move |d, cx| {
+            let ok = task.await;
+            let _ = d.update(cx, |d, cx| {
+                d.busy = false;
+                if ok {
+                    d.ws.update(cx, |ws, cx| ws.reload(cx));
+                    d.close(cx);
+                } else {
+                    d.error = Some(text(settings::locale(cx), Key::VaultHelloSetupFailed));
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    // ---- drawing ----
+
+    fn words_block(&self, t: &Tokens) -> AnyElement {
+        let Some(key) = &self.key else {
+            return div().into_any_element();
+        };
+        let words: Vec<&'static str> = key.words().iter().collect();
+        // Three columns of eight, numbered row by row (1 2 3, then 4 5 6).
+        let rows = words.chunks(3).enumerate().map(|(r, row)| {
+            div()
+                .flex()
+                .flex_row()
+                .children(row.iter().enumerate().map(|(c, w)| {
+                    let n = r * 3 + c + 1;
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_row()
+                        .items_baseline()
+                        .gap(px(8.))
+                        .child(
+                            type_scale::SMALL
+                                .el()
+                                .w(px(20.))
+                                .flex()
+                                .justify_end()
+                                .text_color(t.text_tertiary)
+                                .font_features(type_scale::tabular())
+                                .child(n.to_string()),
+                        )
+                        .child(type_scale::CODE.el().text_color(t.text_primary).child(*w))
+                }))
+        });
+        div()
+            .mt(px(12.))
+            .p(px(12.))
+            .bg(t.bg_sunken)
+            .rounded(px(RADIUS_MD))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .children(rows)
+            .into_any_element()
+    }
+
+    fn frame(focused: bool, invalid: bool, t: &Tokens) -> gpui::Div {
+        let border = if invalid {
+            t.danger
+        } else if focused {
+            t.focus_ring
+        } else {
+            t.border_strong
+        };
+        div()
+            .px(px(if focused { 7. } else { 8. }))
+            .rounded(px(RADIUS_SM))
+            .bg(t.bg_raised)
+            .when(focused, |d| d.border_2())
+            .when(!focused, |d| d.border_1())
+            .border_color(border)
+    }
+
+    /// A masked input with its `eye` toggle.
+    fn field(&self, i: usize, invalid: bool, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
+        let Some(input) = self.inputs.get(i) else {
+            return div().into_any_element();
+        };
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
+        Self::frame(focused, invalid, t)
+            .h(px(28.))
+            .flex()
+            .items_center()
+            .child(
+                Input::new(input)
+                    .appearance(false)
+                    .px(px(0.))
+                    .text_size(px(type_scale::UI.size()))
+                    .mask_toggle(),
+            )
+            .into_any_element()
+    }
+
+    /// The recovery key's input: 4 lines of `type.code`.
+    fn words_field(&self, invalid: bool, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
+        let Some(input) = &self.words_input else {
+            return div().into_any_element();
+        };
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
+        Self::frame(focused, invalid, t)
+            .py(px(6.))
+            .font_family(crate::theme::FONT_MONO)
+            .child(
+                Textarea::new(input)
+                    .appearance(false)
+                    .text_size(px(type_scale::CODE.size()))
+                    .line_height(px(type_scale::CODE.line())),
+            )
+            .into_any_element()
+    }
+
+    fn error_line(&self, t: &Tokens) -> Option<AnyElement> {
+        self.error.as_ref().map(|e| {
+            type_scale::SMALL
+                .el()
+                .mt(px(8.))
+                .flex()
+                .flex_row()
+                .gap(px(4.))
+                .text_color(t.danger)
+                .child(icon(Icon::TriangleAlert, 14., t.danger))
+                .child(div().flex_1().min_w_0().child(e.clone()))
+                .into_any_element()
+        })
+    }
+
+    fn body_text(&self, s: String, t: &Tokens) -> AnyElement {
+        type_scale::UI
+            .el()
+            .mt(px(8.))
+            .text_color(t.text_secondary)
+            .child(s)
+            .into_any_element()
+    }
+
+    fn render_step(
+        &mut self,
+        locale: Locale,
+        window: &Window,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> (String, Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>) {
+        // (title, body, buttons at the left, buttons at the right)
+        let btn = |id: &'static str, key: Key, variant, disabled: bool| {
+            ui::button(id, text(locale, key), variant, disabled, t)
+        };
+        let busy = self.busy;
+        let cancel = btn("vault-cancel", Key::CommonCancel, Variant::Secondary, false)
+            .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+            .into_any_element();
+        match self.step {
+            Step::PinFirst => (
+                text(locale, Key::VaultCreatePinTitle),
+                vec![self.body_text(text(locale, Key::VaultCreatePinBody), t)],
+                vec![],
+                vec![
+                    cancel,
+                    btn(
+                        "vault-signin",
+                        Key::VaultCreateOpenSignin,
+                        Variant::Primary,
+                        false,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.open_url("ms-settings:signinoptions")))
+                    .into_any_element(),
+                ],
+            ),
+            Step::CreateIntro => {
+                (
+                    text(locale, Key::VaultCreateTitle),
+                    vec![self.body_text(text(locale, Key::VaultCreateHelloBody), t)],
+                    vec![],
+                    vec![
+                        cancel,
+                        btn(
+                            "vault-continue",
+                            Key::VaultCreateContinue,
+                            Variant::Primary,
+                            false,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| {
+                            d.create_continue(Words::Create, window, cx)
+                        }))
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::ReplaceIntro => {
+                (
+                    text(locale, Key::VaultReplaceTitle),
+                    vec![self.body_text(text(locale, Key::VaultReplaceBody), t)],
+                    vec![],
+                    vec![
+                        cancel,
+                        btn(
+                            "vault-continue",
+                            Key::VaultCreateContinue,
+                            Variant::Primary,
+                            false,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| {
+                            d.create_continue(Words::Replace, window, cx)
+                        }))
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::RecoveryWords(words) => {
+                let title = if words == Words::Replace {
+                    Key::VaultRecoveryTitleNew
+                } else {
+                    Key::VaultRecoveryTitle
+                };
+                let saved = self.saved.as_ref().map(|(file, path)| {
+                    type_scale::SMALL
+                        .el()
+                        .id("vault-saved")
+                        .mt(px(4.))
+                        .text_color(t.text_tertiary)
+                        .child(tr(
+                            locale,
+                            Key::VaultRecoverySaved,
+                            &[("file", Arg::Text(file))],
+                        ))
+                        .tooltip(ui::tip(path.display().to_string()))
+                        .into_any_element()
+                });
+                let mut body = vec![
+                    self.body_text(text(locale, Key::VaultRecoveryBody), t),
+                    self.words_block(t),
+                    type_scale::SMALL
+                        .el()
+                        .mt(px(8.))
+                        .text_color(t.text_secondary)
+                        .child(text(locale, Key::VaultRecoveryHint))
+                        .into_any_element(),
+                ];
+                body.extend(saved);
+                (
+                    text(locale, title),
+                    body,
+                    vec![
+                        btn(
+                            "vault-save",
+                            Key::VaultRecoverySave,
+                            Variant::Secondary,
+                            busy,
+                        )
+                        .on_click(cx.listener(|d, _, _, cx| d.save_words(cx)))
+                        .into_any_element(),
+                    ],
+                    vec![
+                        cancel,
+                        btn("vault-kept", Key::VaultRecoveryKept, Variant::Primary, busy)
+                            .on_click(cx.listener(move |d, _, _, cx| d.kept(words, cx)))
+                            .into_any_element(),
+                    ],
+                )
+            }
+            Step::MasterCreate => {
+                let (a, b) = (self.value(0, cx), self.value(1, cx));
+                let line = strength_line(&a, &b);
+                let mismatch = matches!(line, Some((Key::VaultMasterMismatch, _)));
+                let ready = self.master_ready(cx);
+                let line = line.map(|(key, alarm)| {
+                    let color = match key {
+                        Key::VaultMasterMismatch => t.danger,
+                        _ if alarm => t.warning,
+                        _ => t.text_secondary,
+                    };
+                    type_scale::SMALL
+                        .el()
+                        .text_color(color)
+                        .child(tr(
+                            locale,
+                            key,
+                            &[("n", Arg::Count(v::MIN_MASTER_PASSWORD_CHARS as u64))],
+                        ))
+                        .into_any_element()
+                });
+                let fields = div()
+                    .mt(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(self.field(0, false, window, t, cx))
+                    .child(self.field(1, mismatch, window, t, cx))
+                    .children(line)
+                    .into_any_element();
+                (
+                    text(locale, Key::VaultCreateTitle),
+                    vec![
+                        self.body_text(text(locale, Key::VaultCreateBody), t),
+                        fields,
+                    ],
+                    vec![],
+                    vec![
+                        cancel,
+                        btn(
+                            "vault-continue",
+                            Key::VaultCreateContinue,
+                            Variant::Primary,
+                            !ready,
+                        )
+                        .when(ready, |b| {
+                            b.on_click(
+                                cx.listener(|d, _, window, cx| d.master_continue(window, cx)),
+                            )
+                        })
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::WriteItDown => {
+                let written = self.written;
+                let check = div()
+                    .id("vault-written")
+                    .mt(px(12.))
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .items_start()
+                    .cursor_pointer()
+                    .child(ui::checkbox(written, t))
+                    .child(
+                        type_scale::UI
+                            .el()
+                            .text_color(t.text_primary)
+                            .child(text(locale, Key::VaultCreateWritten)),
+                    )
+                    .on_click(cx.listener(|d, _, _, cx| {
+                        d.written = !d.written;
+                        cx.notify();
+                    }))
+                    .into_any_element();
+                let mut body = vec![
+                    self.body_text(text(locale, Key::VaultCreateWriteBody), t),
+                    check,
+                ];
+                if self.slow {
+                    body.push(
+                        type_scale::SMALL
+                            .el()
+                            .mt(px(8.))
+                            .text_color(t.text_tertiary)
+                            .child(text(locale, Key::VaultCreating))
+                            .into_any_element(),
+                    );
+                }
+                (
+                    text(locale, Key::VaultCreateWriteTitle),
+                    body,
+                    vec![],
+                    vec![
+                        btn("vault-back", Key::VaultCreateBack, Variant::Secondary, busy)
+                            .on_click(cx.listener(|d, _, window, cx| {
+                                d.enter(Step::MasterCreate, window, cx)
+                            }))
+                            .into_any_element(),
+                        btn(
+                            "vault-create",
+                            Key::VaultCreateConfirm,
+                            Variant::Primary,
+                            !written || busy,
+                        )
+                        .on_click(cx.listener(|d, _, _, cx| d.master_create(cx)))
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::HelloFailed => (
+                text(locale, Key::VaultUnlockTitle),
+                vec![self.body_text(text(locale, Key::VaultUnlockHelloFailed), t)],
+                vec![
+                    btn(
+                        "vault-use-recovery",
+                        Key::VaultUnlockUseRecovery,
+                        Variant::Ghost,
+                        false,
+                    )
+                    .on_click(cx.listener(|d, _, window, cx| {
+                        d.enter(Step::RecoveryUnlock(RecoveryWhy::Plain), window, cx)
+                    }))
+                    .into_any_element(),
+                ],
+                vec![
+                    cancel,
+                    btn(
+                        "vault-try-again",
+                        Key::VaultUnlockTryAgain,
+                        Variant::Primary,
+                        false,
+                    )
+                    .on_click(cx.listener(|d, _, window, cx| d.try_hello_again(window, cx)))
+                    .into_any_element(),
+                ],
+            ),
+            Step::RecoveryUnlock(why) => {
+                let body_key = match why {
+                    RecoveryWhy::Reset => Key::VaultRecoveryBodyReset,
+                    RecoveryWhy::NotSet => Key::VaultRecoveryBodyNotSet,
+                    RecoveryWhy::Plain => Key::VaultRecoveryBodyPlain,
+                };
+                let (line, danger) = match (&self.error, &self.recovery) {
+                    (Some(e), _) => (e.clone(), true),
+                    (None, RecoveryInput::Typing(n)) => (
+                        tr(
+                            locale,
+                            Key::VaultRecoveryCount,
+                            &[("n", Arg::Count(*n as u64))],
+                        ),
+                        false,
+                    ),
+                    (None, RecoveryInput::UnknownWord(w)) => (
+                        tr(
+                            locale,
+                            Key::VaultRecoveryUnknownWord,
+                            &[("word", Arg::Text(w))],
+                        ),
+                        true,
+                    ),
+                    (None, RecoveryInput::Invalid) => {
+                        (text(locale, Key::VaultRecoveryInvalid), true)
+                    }
+                    (None, RecoveryInput::Valid) => (
+                        tr(locale, Key::VaultRecoveryCount, &[("n", Arg::Count(24))]),
+                        false,
+                    ),
+                };
+                let line_el = div()
+                    .mt(px(4.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_row()
+                            .gap(px(4.))
+                            .text_color(if danger { t.danger } else { t.text_tertiary })
+                            .when(danger, |d| {
+                                d.child(icon(Icon::TriangleAlert, 14., t.danger))
+                            })
+                            .when(!danger, |d| d.font_features(type_scale::tabular()))
+                            .child(line),
+                    )
+                    .child(
+                        ui::button(
+                            "vault-open-file",
+                            text(locale, Key::VaultRecoveryOpenFile),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.open_saved(window, cx))),
+                    )
+                    .into_any_element();
+                let ready = self.recovery == RecoveryInput::Valid && !busy;
+                (
+                    text(locale, Key::VaultRecoveryUnlockTitle),
+                    vec![
+                        self.body_text(text(locale, body_key), t),
+                        div()
+                            .mt(px(12.))
+                            .child(self.words_field(danger && self.error.is_some(), window, t, cx))
+                            .into_any_element(),
+                        line_el,
+                    ],
+                    vec![],
+                    vec![
+                        cancel,
+                        btn(
+                            "vault-unlock",
+                            Key::VaultUnlockConfirm,
+                            Variant::Primary,
+                            !ready,
+                        )
+                        .when(ready, |b| {
+                            b.on_click(
+                                cx.listener(|d, _, window, cx| d.recovery_unlock(window, cx)),
+                            )
+                        })
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::MasterUnlock => {
+                let empty = self.value(0, cx).is_empty();
+                let wrong = self.error.is_some();
+                let mut body = vec![
+                    div()
+                        .mt(px(12.))
+                        .child(self.field(0, wrong, window, t, cx))
+                        .into_any_element(),
+                ];
+                body.extend(self.error_line(t));
+                if self.slow {
+                    body.push(
+                        type_scale::SMALL
+                            .el()
+                            .mt(px(8.))
+                            .text_color(t.text_tertiary)
+                            .child(text(locale, Key::VaultUnlocking))
+                            .into_any_element(),
+                    );
+                }
+                let has_recovery = self
+                    .ws
+                    .read(cx)
+                    .vault
+                    .info
+                    .as_ref()
+                    .is_some_and(|i| i.recovery_made_at.is_some());
+                let left = if has_recovery {
+                    vec![
+                        btn(
+                            "vault-use-recovery",
+                            Key::VaultUnlockUseRecovery,
+                            Variant::Ghost,
+                            false,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| {
+                            d.enter(Step::RecoveryUnlock(RecoveryWhy::Plain), window, cx)
+                        }))
+                        .into_any_element(),
+                    ]
+                } else {
+                    vec![]
+                };
+                (
+                    text(locale, Key::VaultUnlockTitle),
+                    body,
+                    left,
+                    vec![
+                        cancel,
+                        btn(
+                            "vault-unlock",
+                            Key::VaultUnlockConfirm,
+                            Variant::Primary,
+                            empty || busy,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.master_unlock(window, cx)))
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::HelloSetup { new } => {
+                let supported = self.hello_ready.unwrap_or(true);
+                let title = if new {
+                    Key::VaultHelloSetupTitleNew
+                } else {
+                    Key::VaultHelloSetupTitle
+                };
+                let body = if supported {
+                    Key::VaultHelloSetupBody
+                } else {
+                    Key::VaultHelloSetupPinNeeded
+                };
+                let mut body = vec![self.body_text(text(locale, body), t)];
+                body.extend(self.error_line(t));
+                let primary = if supported {
+                    btn(
+                        "vault-hello-setup",
+                        Key::VaultHelloSetupConfirm,
+                        Variant::Primary,
+                        busy,
+                    )
+                    .on_click(cx.listener(|d, _, _, cx| d.hello_setup(cx)))
+                    .into_any_element()
+                } else {
+                    btn(
+                        "vault-signin",
+                        Key::VaultCreateOpenSignin,
+                        Variant::Primary,
+                        false,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.open_url("ms-settings:signinoptions")))
+                    .into_any_element()
+                };
+                (
+                    text(locale, title),
+                    body,
+                    vec![],
+                    vec![
+                        btn(
+                            "vault-later",
+                            Key::VaultSetupLater,
+                            Variant::Secondary,
+                            busy,
+                        )
+                        .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                        .into_any_element(),
+                        primary,
+                    ],
+                )
+            }
+            Step::Damaged => (
+                text(locale, Key::VaultUnlockTitle),
+                vec![
+                    div()
+                        .mt(px(8.))
+                        .child(ui::notice(
+                            Some((Icon::TriangleAlert, t.danger)),
+                            text(locale, Key::VaultUnlockDamaged),
+                            t,
+                        ))
+                        .into_any_element(),
+                ],
+                vec![],
+                vec![
+                    btn("vault-close", Key::CommonClose, Variant::Secondary, false)
+                        .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                        .into_any_element(),
+                    btn("vault-snapshots", Key::CmdSnapshot, Variant::Primary, false)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(VaultDialogEvent::Snapshots)))
+                        .into_any_element(),
+                ],
+            ),
+        }
+    }
+}
+
+impl Render for VaultDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let (title, mut body, left, mut right) = self.render_step(locale, window, &t, cx);
+        if !matches!(
+            self.step,
+            Step::MasterUnlock | Step::HelloSetup { .. } | Step::RecoveryUnlock(_)
+        ) {
+            body.extend(self.error_line(&t));
+        }
+        // The confirming action is last, first on Windows (platform order).
+        if cfg!(windows) {
+            right.reverse();
+        }
+        div()
+            .id("vault-dialog-scrim")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.scrim)
+            .occlude()
+            .child(
+                div()
+                    .id("vault-dialog")
+                    .track_focus(&self.focus)
+                    .key_context("Dialog")
+                    .on_action(
+                        cx.listener(|d, _: &crate::dialogs::CancelDialog, _, cx| d.close(cx)),
+                    )
+                    .w(px(440.))
+                    .max_h(gpui::relative(0.9))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .p(px(24.))
+                    .bg(t.bg_overlay)
+                    .border(px(1.))
+                    .border_color(t.border_default)
+                    .rounded(px(RADIUS_XL))
+                    .shadow(vec![t.shadow_overlay()])
+                    .child(
+                        type_scale::HEADING
+                            .el()
+                            .text_color(t.text_primary)
+                            .child(title),
+                    )
+                    .children(body)
+                    .child(
+                        div()
+                            .mt(px(24.))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .children(left)
+                            .child(div().flex_1())
+                            .children(right),
+                    ),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(password: bool, recovery: bool, hello: bool) -> VaultInfo {
+        VaultInfo {
+            uuid: "u".into(),
+            created_at: 0,
+            password_changed_at: password.then_some(1),
+            recovery_made_at: recovery.then_some(1),
+            hello,
+            entries: 0,
+        }
+    }
+
+    #[test]
+    fn the_unlock_starts_where_this_computer_can_open_the_vault() {
+        if cfg!(windows) {
+            assert_eq!(unlock_step(&info(false, true, true)), None);
+            assert_eq!(
+                unlock_step(&info(false, true, false)),
+                Some(Step::RecoveryUnlock(RecoveryWhy::NotSet))
+            );
+            assert_eq!(
+                unlock_step(&info(true, false, false)),
+                Some(Step::MasterUnlock)
+            );
+        } else {
+            assert_eq!(
+                unlock_step(&info(true, true, false)),
+                Some(Step::MasterUnlock)
+            );
+            assert_eq!(
+                unlock_step(&info(false, true, false)),
+                Some(Step::RecoveryUnlock(RecoveryWhy::Plain))
+            );
+        }
+        assert_eq!(unlock_step(&info(false, false, false)), Some(Step::Damaged));
+    }
+
+    #[test]
+    fn the_strength_line_follows_the_typing() {
+        assert_eq!(strength_line("", ""), None);
+        assert_eq!(
+            strength_line("short", ""),
+            Some((Key::VaultMasterShort, false))
+        );
+        assert_eq!(
+            strength_line(
+                "violet anchor pebble trumpet",
+                "violet anchor pebble trumpeX"
+            ),
+            Some((Key::VaultMasterMismatch, true))
+        );
+        // The repeat shorter than the first: not yet a mismatch.
+        assert_ne!(
+            strength_line("violet anchor pebble trumpet", "violet"),
+            Some((Key::VaultMasterMismatch, true))
+        );
+    }
+}
