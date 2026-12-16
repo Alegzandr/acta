@@ -3586,6 +3586,10 @@ catalogue! {
         en: t("Back up\u{2026}"),
         fr: t("Sauvegarder\u{2026}"),
     }
+    CmdHandover "cmd.handover" {
+        en: t("Hand over topics\u{2026}"),
+        fr: t("Transmettre des sujets\u{2026}"),
+    }
     CmdImport "cmd.import" {
         en: t("Import\u{2026}"),
         fr: t("Importer\u{2026}"),
@@ -4413,6 +4417,54 @@ catalogue! {
     ExportSuggest "export.suggest" {
         en: t("Everything is on this computer only. A backup is your copy if the keychain is lost."),
         fr: t("Tout est sur cet ordinateur uniquement. Une sauvegarde est votre copie si le trousseau est perdu."),
+    }
+    HandoverTitle "handover.title" {
+        en: t("Hand over topics"),
+        fr: t("Transmettre des sujets"),
+    }
+    HandoverBody "handover.body" {
+        en: t("Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out."),
+        fr: t("Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer\u{202f}; rien ne change ici. Le coffre, les dossiers de travail et la corbeille n\u{2019}en font pas partie."),
+    }
+    HandoverCount "handover.count" {
+        en: p("{n} topic selected", "{n} topics selected"),
+        fr: p("{n} sujet sélectionné", "{n} sujets sélectionnés"),
+    }
+    HandoverCountEpics "handover.count.epics" {
+        en: p("{n} epic selected", "{n} epics selected"),
+        fr: p("{n} epic sélectionné", "{n} epics sélectionnés"),
+    }
+    HandoverWholeOne "handover.whole.one" {
+        en: t("{count}, with {epic} as a whole: its own notes, questions, knowledge and files too"),
+        fr: t("{count}, avec {epic} en entier\u{a0}: ses propres notes, questions, connaissances et fichiers aussi"),
+    }
+    HandoverWholeMany "handover.whole.many" {
+        en: t("{count}, with {n} epics as a whole: their own notes, questions, knowledge and files too"),
+        fr: t("{count}, avec {n} epics en entier\u{a0}: leurs propres notes, questions, connaissances et fichiers aussi"),
+    }
+    HandoverEmpty "handover.empty" {
+        en: t("This project has no topic to hand over."),
+        fr: t("Ce projet n\u{2019}a aucun sujet à transmettre."),
+    }
+    HandoverApart "handover.apart" {
+        en: t("Give your colleague the passphrase separately: say it, or send it another way than the file."),
+        fr: t("Donnez la phrase secrète séparément\u{a0}: dites-la, ou envoyez-la autrement que le fichier."),
+    }
+    HandoverChoose "handover.choose" {
+        en: t("Save handover\u{2026}"),
+        fr: t("Enregistrer la transmission\u{2026}"),
+    }
+    HandoverDone "handover.done" {
+        en: p("Saved the handover of {n} topic to {file}.", "Saved the handover of {n} topics to {file}."),
+        fr: p("Transmission de {n} sujet enregistrée dans {file}.", "Transmission de {n} sujets enregistrée dans {file}."),
+    }
+    HandoverDoneEpics "handover.done.epics" {
+        en: p("Saved the handover of {n} epic to {file}.", "Saved the handover of {n} epics to {file}."),
+        fr: p("Transmission de {n} epic enregistrée dans {file}.", "Transmission de {n} epics enregistrée dans {file}."),
+    }
+    HandoverTooLarge "handover.too_large" {
+        en: t("With its files this handover would be about {size}, more than an import can read ({limit}). Untick some topics, then save again."),
+        fr: t("Avec ses fichiers, cette transmission ferait environ {size}, plus qu\u{2019}un import ne peut en lire ({limit}). Décochez des sujets, puis enregistrez de nouveau."),
     }
     ImportTitle "import.title" {
         en: t("Import \"{file}\""),

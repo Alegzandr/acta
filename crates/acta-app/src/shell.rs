@@ -1411,7 +1411,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Debug builds: `ACTA_DEV_OVERLAY=palette|capture|terminal|chat|chat-palette|browser|browser-palette|export|snapshots`
+    /// Debug builds: `ACTA_DEV_OVERLAY=palette|capture|terminal|chat|chat-palette|browser|browser-palette|export|handover|snapshots`
     /// opens that surface at launch, so captures need no input.
     fn dev_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !cfg!(debug_assertions) {
@@ -1798,6 +1798,16 @@ impl Shell {
                 .detach();
             }
             Ok("export") => self.open_export(window, cx),
+            // The open project's handover, once the tree has loaded.
+            Ok("handover") => {
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| shell.dev_handover(window, cx));
+                })
+                .detach();
+            }
             Ok("snapshots") => self.open_snapshots(window, cx),
             // Memory quality (components-knowledge.md 5), once the page
             // has loaded: the knowledge page with a chip, an unfolded
@@ -3949,6 +3959,7 @@ impl Shell {
                 window,
             ),
             Command::Export => self.open_export(window, cx),
+            Command::Handover => self.open_handover(None, None, None, window, cx),
             Command::Import => self.import(window, cx),
             Command::Trash => self.navigate(Route::Trash, true, window, cx),
             Command::Snapshot => self.open_snapshots(window, cx),
@@ -4341,6 +4352,76 @@ impl Shell {
             window,
             cx,
         );
+    }
+
+    /// "Hand over topics..." (ADR 0006, amendment 2026-12-16) on `project`,
+    /// else the open one; the tree's menu ticks its epic or topic.
+    pub fn open_handover(
+        &mut self,
+        project: Option<ProjectId>,
+        epic: Option<EpicId>,
+        topic: Option<TopicId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let Some(id) = project.or(bench.active_project) else {
+            return;
+        };
+        let found = bench
+            .ws
+            .read(cx)
+            .projects
+            .iter()
+            .find(|t| t.project.id == id)
+            .map(|tree| {
+                let mut pick = crate::handover::Pick::new(tree);
+                pick.preselect(epic, topic);
+                (tree.project.title.clone(), pick)
+            });
+        let Some((title, pick)) = found else { return };
+        self.open_dialog(
+            DialogKind::Handover {
+                project: (id, title),
+                pick,
+                cursor: 0,
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Debug builds, `ACTA_DEV_OVERLAY=handover`: the open project's
+    /// handover, its first epic ticked and one topic of the second, so a
+    /// partial epic shows.
+    fn dev_handover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.bench().and_then(|b| {
+            let id = b.active_project?;
+            let ws = b.ws.read(cx);
+            let tree = ws.projects.iter().find(|t| t.project.id == id)?;
+            Some((
+                tree.epics.first().map(|(e, _)| e.id),
+                tree.epics
+                    .get(1)
+                    .and_then(|(e, ts)| ts.first().map(|t| (e.id, t.id))),
+            ))
+        });
+        self.open_handover(None, None, None, window, cx);
+        let dialog = self.bench().and_then(|b| match &b.overlay {
+            Some(Overlay::Dialog(d)) => Some(d.clone()),
+            _ => None,
+        });
+        if let (Some((first, partial)), Some(dialog)) = (rows, dialog) {
+            dialog.update(cx, |d, cx| {
+                if let DialogKind::Handover { pick, .. } = &mut d.kind {
+                    pick.preselect(first, None);
+                    if let Some((e, t)) = partial {
+                        pick.preselect(Some(e), Some(t));
+                    }
+                }
+                cx.notify();
+            });
+        }
     }
 
     /// "Import...": the system open dialog, then the backup's passphrase
@@ -5811,6 +5892,21 @@ impl Shell {
             MenuItem::MoveTo(epic, _) => {
                 if let Row::Topic { id, .. } = row {
                     ws.update(cx, |ws, cx| ws.move_topic(id, epic, cx));
+                }
+            }
+            MenuItem::Handover => {
+                let at = match &row {
+                    Row::Project { id, .. } => Some((*id, None, None)),
+                    Row::Epic { id, project, .. } => Some((*project, Some(*id), None)),
+                    Row::Topic { id, .. } => tree::locate_topic(&ws.read(cx).projects, *id)
+                        .and_then(|at| {
+                            at.project
+                                .map(|(p, _)| (p, at.epic.map(|(e, _)| e), Some(*id)))
+                        }),
+                    _ => None,
+                };
+                if let Some((project, epic, topic)) = at {
+                    self.open_handover(Some(project), epic, topic, window, cx);
                 }
             }
             MenuItem::Delete => self.delete_row(&row, cx),
@@ -7424,6 +7520,7 @@ fn tree_menu(
                     },
                 ),
                 MenuItem::MoveTo(_, name) => (None, name.clone(), None),
+                MenuItem::Handover => (None, text(locale, Key::CmdHandover), None),
                 MenuItem::Delete => (None, text(locale, Key::CommonDelete), None),
             };
         let danger = *item == MenuItem::Delete;

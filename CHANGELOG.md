@@ -32,6 +32,13 @@ GitHub release.
   `fill_credential` are present, and `acta setup` adds deny rules on Acta's data
   files. The vault screens and the app's approval step are not there yet, so nothing
   can be stored or filled for now.
+- Hand topics over to a colleague: "Hand over topics..." (in the palette and in the
+  Projects tree's menu) lets you tick epics and topics of a project and save them as a
+  backup file sealed with a passphrase. Give the passphrase separately from the file; your
+  colleague opens it with Import, and a later handover of the same topics updates
+  their copy. The file carries the topics, their timeline, notes, questions, the
+  knowledge written for them, their files and the contacts they name; never the
+  vault, your working folders or the trash.
 - Polish: a topic whose timeline holds only status or Report to events no longer says
   "No entries yet"; the Questions and Report to columns of the topic table no longer
   touch; decision entries are no wider than their text; the Settings > Claude Code rows

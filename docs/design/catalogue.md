@@ -904,6 +904,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.attachment_save` | Save file as... | Enregistrer le fichier sous... |
 | `cmd.attachment_open` | Open file in another app | Ouvrir le fichier dans une autre application |
 | `cmd.export` | Back up... | Sauvegarder... |
+| `cmd.handover` | Hand over topics... | Transmettre des sujets... |
 | `cmd.import` | Import... | Importer... |
 | `cmd.trash` | Open trash | Ouvrir la corbeille |
 | `cmd.snapshot` | Restore from snapshot... | Restaurer depuis un instantané... |
@@ -1111,6 +1112,18 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `export.done` | Backed up {n} project to {file}. · Backed up {n} projects to {file}. | {n} projet sauvegardé dans {file}. · {n} projets sauvegardés dans {file}. |
 | `export.show` | Show in folder | Afficher dans le dossier |
 | `export.suggest` | Everything is on this computer only. A backup is your copy if the keychain is lost. | Tout est sur cet ordinateur uniquement. Une sauvegarde est votre copie si le trousseau est perdu. |
+| `handover.title` | Hand over topics | Transmettre des sujets |
+| `handover.body` | Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out. | Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer ; rien ne change ici. Le coffre, les dossiers de travail et la corbeille n'en font pas partie. |
+| `handover.count` | {n} topic selected · {n} topics selected | {n} sujet sélectionné · {n} sujets sélectionnés |
+| `handover.count.epics` | {n} epic selected · {n} epics selected | {n} epic sélectionné · {n} epics sélectionnés |
+| `handover.whole.one` | {count}, with {epic} as a whole: its own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {epic} en entier : ses propres notes, questions, connaissances et fichiers aussi |
+| `handover.whole.many` | {count}, with {n} epics as a whole: their own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {n} epics en entier : leurs propres notes, questions, connaissances et fichiers aussi |
+| `handover.empty` | This project has no topic to hand over. | Ce projet n'a aucun sujet à transmettre. |
+| `handover.apart` | Give your colleague the passphrase separately: say it, or send it another way than the file. | Donnez la phrase secrète séparément : dites-la, ou envoyez-la autrement que le fichier. |
+| `handover.choose` | Save handover... | Enregistrer la transmission... |
+| `handover.done` | Saved the handover of {n} topic to {file}. · Saved the handover of {n} topics to {file}. | Transmission de {n} sujet enregistrée dans {file}. · Transmission de {n} sujets enregistrée dans {file}. |
+| `handover.done.epics` | Saved the handover of {n} epic to {file}. · Saved the handover of {n} epics to {file}. | Transmission de {n} epic enregistrée dans {file}. · Transmission de {n} epics enregistrée dans {file}. |
+| `handover.too_large` | With its files this handover would be about {size}, more than an import can read ({limit}). Untick some topics, then save again. | Avec ses fichiers, cette transmission ferait environ {size}, plus qu'un import ne peut en lire ({limit}). Décochez des sujets, puis enregistrez de nouveau. |
 | `import.title` | Import "{file}" | Importer « {file} » |
 | `import.meta` | Backed up {date} · format {n} · {projects} (`count.projects`) | Sauvegardé le {date} · format {n} · {projects} |
 | `import.created` | Created | Créés |
@@ -2263,3 +2276,7 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 **Removed** with the Reading width setting: `settings.reading_width`, `settings.reading_width.narrow`, `settings.reading_width.default`, `settings.reading_width.wide` and `cmd.reading_width` (rows of 10.4), and `settings.reading_width.hint` (10.4.10, never built; its row is gone from there).
 
 **Reused**, not duplicated: the topic table's Current state column is headed by `section.state`; the inbox's Filed region by `inbox.filter.filed`, with its count as a number after the label, as every section header shows one. The questions, trash and contacts columns have no headers: their contents name themselves, as the commit list's do (components-repo.md 5.R).
+
+### 10.4.26 Keys of handing topics over
+
+From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. After the review of 2026-12-16: `handover.count.epics` (only empty epics ticked), `handover.whole.one` and `handover.whole.many` (the count line when an epic goes whole; `{count}` is `handover.count`, `{epic}` the epic's title as written) after `handover.count`; `handover.done.epics` and `handover.too_large` (in place of `export.too_large`, which says to back up without files) after `handover.done`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ». Reviewed by the product designer on 2026-12-16: the body says the file is a copy and that nothing changes on the sender's side ("takes over" alone read as a move); "apart from the file" read as "except the file" and became "separately"; the toast says the handover was saved, not "handed over", which happens only when the colleague receives it; the French avoids « il » for the colleague.

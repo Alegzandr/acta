@@ -84,8 +84,14 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
 
 ## Handover to a colleague
-- [ ] ADR (product-designer with integration-engineer): export ticked topics, epics or a project for another person, sealed with a passphrase given apart; what goes (timeline, questions, linked knowledge, attachments) and what never does (vault, folder paths and commit settings, contacts unless chosen); import placed under a chosen project, a re-import updating by UUID
-- [ ] Screens: tick and export, import with placement and a summary of what changed; then the build
+- [ ] Design review of the built dialog (`gpui-engineer/handover`): the mixed checkbox, the tree rows, the body and count lines (components-app.md 5, Hand over topics dialog)
+- [ ] Import placed under a chosen project on the colleague's side, and a summary of what a re-import changed (titles), beyond the preview's counts
+- [ ] Agent side: whether Claude Code may prepare a handover (today only the human, as for backups)
+- [ ] After 0.7.0: an import keeps the receiver's local pointers (`active_folder`, `context_folder`, `superseded_by`, `created_topic`, a contact's epic) when the file has none, instead of writing NULL (`exchange.rs` merge)
+- [ ] After 0.7.0: closed topics show their status glyph in the dialog's tree
+- [ ] After 0.7.0: the tree's checkbox column aligned with the body text
+- [ ] After 0.7.0: the tree's max height fits small windows
+- [ ] After 0.7.0: a topic created while the dialog is open is not swept into a whole epic (the selection names epics as whole only for the topics the dialog showed)
 
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
@@ -100,7 +106,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
-- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
+- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`

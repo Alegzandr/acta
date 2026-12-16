@@ -314,6 +314,9 @@ pub enum MenuItem {
     Status(Status),
     /// Move the topic to this epic (`None`: out of any epic).
     MoveTo(Option<EpicId>, String),
+    /// "Hand over topics...", this row ticked (ADR 0006, amendment
+    /// 2026-12-16).
+    Handover,
     Delete,
 }
 
@@ -343,12 +346,14 @@ pub fn menu_items(
             MenuItem::Rename,
             MenuItem::StatusMenu,
             MenuItem::MoveMenu,
+            MenuItem::Handover,
             MenuItem::Delete,
         ],
         (MenuKind::Row, Row::Project { .. } | Row::Epic { .. }) => vec![
             MenuItem::Open,
             MenuItem::OpenInNewTab,
             MenuItem::Rename,
+            MenuItem::Handover,
             MenuItem::Delete,
         ],
         (MenuKind::Row, Row::Inbox { .. } | Row::Knowledge { .. }) => {

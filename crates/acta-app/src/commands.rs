@@ -159,6 +159,8 @@ pub enum Command {
     /// "Open file in another app" on the focused file.
     AttachmentOpen,
     Export,
+    /// "Hand over topics..." of the open project.
+    Handover,
     Import,
     Trash,
     Snapshot,
@@ -762,7 +764,11 @@ impl Command {
             out.push(Command::LayoutUndo);
         }
         out.push(Command::LayoutReset);
-        out.extend([Command::Export, Command::Import, Command::Trash]);
+        out.push(Command::Export);
+        if ctx.has_project {
+            out.push(Command::Handover);
+        }
+        out.extend([Command::Import, Command::Trash]);
         if let Some((selected, any)) = ctx.trash {
             if selected {
                 out.extend([Command::TrashRestore, Command::TrashDelete]);
@@ -924,6 +930,7 @@ impl Command {
             Command::AttachmentSave => Key::CmdAttachmentSave,
             Command::AttachmentOpen => Key::CmdAttachmentOpen,
             Command::Export => Key::CmdExport,
+            Command::Handover => Key::CmdHandover,
             Command::Import => Key::CmdImport,
             Command::Trash => Key::CmdTrash,
             Command::TrashRestore => Key::CmdTrashRestore,

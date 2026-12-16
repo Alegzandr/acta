@@ -618,7 +618,6 @@ fn export_blobs(
     project: Option<ProjectId>,
     include_files: bool,
 ) -> Result<Vec<XBlob>> {
-    use base64::Engine as _;
     let only = project.map_or(String::new(), |p| format!(" WHERE project_id = {}", p.0));
     let heads = collect(
         conn,
@@ -641,26 +640,33 @@ fn export_blobs(
     let mut out = Vec::with_capacity(heads.len());
     for (id, mut blob) in heads {
         if include_files {
-            let mut stmt =
-                conn.prepare("SELECT data FROM attachment_chunks WHERE blob_id = ?1 ORDER BY seq")?;
-            let mut rows = stmt.query([id])?;
-            let mut text = String::with_capacity((blob.size as usize).div_ceil(3) * 4);
-            // 1 MiB is not a multiple of 3: bytes left over from a chunk
-            // are encoded with the next one.
-            let mut carry: Vec<u8> = Vec::new();
-            while let Some(row) = rows.next()? {
-                let data: Vec<u8> = row.get(0)?;
-                carry.extend_from_slice(&data);
-                let whole = carry.len() / 3 * 3;
-                base64::engine::general_purpose::STANDARD.encode_string(&carry[..whole], &mut text);
-                carry.drain(..whole);
-            }
-            base64::engine::general_purpose::STANDARD.encode_string(&carry, &mut text);
-            blob.content = Some(text);
+            blob.content = Some(blob_content(conn, id, blob.size)?);
         }
         out.push(blob);
     }
     Ok(out)
+}
+
+/// The content of blob `id` (of `size` bytes) in standard base64, read
+/// chunk by chunk.
+pub(super) fn blob_content(conn: &rusqlite::Connection, id: i64, size: i64) -> Result<String> {
+    use base64::Engine as _;
+    let mut stmt =
+        conn.prepare("SELECT data FROM attachment_chunks WHERE blob_id = ?1 ORDER BY seq")?;
+    let mut rows = stmt.query([id])?;
+    let mut text = String::with_capacity((size.max(0) as usize).div_ceil(3) * 4);
+    // 1 MiB is not a multiple of 3: bytes left over from a chunk are
+    // encoded with the next one.
+    let mut carry: Vec<u8> = Vec::new();
+    while let Some(row) = rows.next()? {
+        let data: Vec<u8> = row.get(0)?;
+        carry.extend_from_slice(&data);
+        let whole = carry.len() / 3 * 3;
+        base64::engine::general_purpose::STANDARD.encode_string(&carry[..whole], &mut text);
+        carry.drain(..whole);
+    }
+    base64::engine::general_purpose::STANDARD.encode_string(&carry, &mut text);
+    Ok(text)
 }
 
 pub(super) fn collect<T>(
