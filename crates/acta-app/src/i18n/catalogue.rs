@@ -3586,6 +3586,10 @@ catalogue! {
         en: t("Back up\u{2026}"),
         fr: t("Sauvegarder\u{2026}"),
     }
+    CmdHandover "cmd.handover" {
+        en: t("Hand over topics\u{2026}"),
+        fr: t("Transmettre des sujets\u{2026}"),
+    }
     CmdImport "cmd.import" {
         en: t("Import\u{2026}"),
         fr: t("Importer\u{2026}"),
@@ -4413,6 +4417,34 @@ catalogue! {
     ExportSuggest "export.suggest" {
         en: t("Everything is on this computer only. A backup is your copy if the keychain is lost."),
         fr: t("Tout est sur cet ordinateur uniquement. Une sauvegarde est votre copie si le trousseau est perdu."),
+    }
+    HandoverTitle "handover.title" {
+        en: t("Hand over topics"),
+        fr: t("Transmettre des sujets"),
+    }
+    HandoverBody "handover.body" {
+        en: t("Tick what your colleague takes over. They open the file with Import; the vault, working folders and the trash stay here."),
+        fr: t("Cochez ce que votre collègue reprend. Il ouvre le fichier avec Importer\u{202f}; le coffre, les dossiers de travail et la corbeille restent ici."),
+    }
+    HandoverCount "handover.count" {
+        en: p("{n} topic selected", "{n} topics selected"),
+        fr: p("{n} sujet sélectionné", "{n} sujets sélectionnés"),
+    }
+    HandoverEmpty "handover.empty" {
+        en: t("This project has no topic to hand over."),
+        fr: t("Ce projet n\u{2019}a aucun sujet à transmettre."),
+    }
+    HandoverApart "handover.apart" {
+        en: t("Give the passphrase apart from the file: say it, or send it another way."),
+        fr: t("Donnez la phrase secrète à part du fichier\u{a0}: dites-la, ou envoyez-la par un autre moyen."),
+    }
+    HandoverChoose "handover.choose" {
+        en: t("Save handover\u{2026}"),
+        fr: t("Enregistrer la transmission\u{2026}"),
+    }
+    HandoverDone "handover.done" {
+        en: p("Handed over {n} topic to {file}.", "Handed over {n} topics to {file}."),
+        fr: p("{n} sujet transmis dans {file}.", "{n} sujets transmis dans {file}."),
     }
     ImportTitle "import.title" {
         en: t("Import \"{file}\""),

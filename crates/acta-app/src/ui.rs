@@ -468,6 +468,20 @@ pub fn checkbox(checked: bool, t: &Tokens) -> Div {
         })
 }
 
+/// A checkbox standing for several, some of them ticked (an epic in the
+/// handover's tree): the checked box with `minus` for `check`.
+pub fn checkbox_mixed(t: &Tokens) -> Div {
+    div()
+        .size(px(16.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(crate::theme::RADIUS_XS))
+        .bg(t.accent)
+        .child(icon(Icon::Minus, 12., t.text_on_accent))
+}
+
 /// The header of a page section ("Current state", "Description",
 /// "Knowledge", "Timeline", "Overview"): `type.ui-strong` in
 /// `text.secondary`, one step under the title and over the rows

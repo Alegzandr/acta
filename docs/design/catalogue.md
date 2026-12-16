@@ -904,6 +904,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.attachment_save` | Save file as... | Enregistrer le fichier sous... |
 | `cmd.attachment_open` | Open file in another app | Ouvrir le fichier dans une autre application |
 | `cmd.export` | Back up... | Sauvegarder... |
+| `cmd.handover` | Hand over topics... | Transmettre des sujets... |
 | `cmd.import` | Import... | Importer... |
 | `cmd.trash` | Open trash | Ouvrir la corbeille |
 | `cmd.snapshot` | Restore from snapshot... | Restaurer depuis un instantané... |
@@ -1111,6 +1112,13 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `export.done` | Backed up {n} project to {file}. · Backed up {n} projects to {file}. | {n} projet sauvegardé dans {file}. · {n} projets sauvegardés dans {file}. |
 | `export.show` | Show in folder | Afficher dans le dossier |
 | `export.suggest` | Everything is on this computer only. A backup is your copy if the keychain is lost. | Tout est sur cet ordinateur uniquement. Une sauvegarde est votre copie si le trousseau est perdu. |
+| `handover.title` | Hand over topics | Transmettre des sujets |
+| `handover.body` | Tick what your colleague takes over. They open the file with Import; the vault, working folders and the trash stay here. | Cochez ce que votre collègue reprend. Il ouvre le fichier avec Importer ; le coffre, les dossiers de travail et la corbeille restent ici. |
+| `handover.count` | {n} topic selected · {n} topics selected | {n} sujet sélectionné · {n} sujets sélectionnés |
+| `handover.empty` | This project has no topic to hand over. | Ce projet n'a aucun sujet à transmettre. |
+| `handover.apart` | Give the passphrase apart from the file: say it, or send it another way. | Donnez la phrase secrète à part du fichier : dites-la, ou envoyez-la par un autre moyen. |
+| `handover.choose` | Save handover... | Enregistrer la transmission... |
+| `handover.done` | Handed over {n} topic to {file}. · Handed over {n} topics to {file}. | {n} sujet transmis dans {file}. · {n} sujets transmis dans {file}. |
 | `import.title` | Import "{file}" | Importer « {file} » |
 | `import.meta` | Backed up {date} · format {n} · {projects} (`count.projects`) | Sauvegardé le {date} · format {n} · {projects} |
 | `import.created` | Created | Créés |
@@ -2263,3 +2271,7 @@ From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use 
 **Removed** with the Reading width setting: `settings.reading_width`, `settings.reading_width.narrow`, `settings.reading_width.default`, `settings.reading_width.wide` and `cmd.reading_width` (rows of 10.4), and `settings.reading_width.hint` (10.4.10, never built; its row is gone from there).
 
 **Reused**, not duplicated: the topic table's Current state column is headed by `section.state`; the inbox's Filed region by `inbox.filter.filed`, with its count as a number after the label, as every section header shows one. The questions, trash and contacts columns have no headers: their contents name themselves, as the commit list's do (components-repo.md 5.R).
+
+### 10.4.26 Keys of handing topics over
+
+From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; components-app.md 5, Hand over topics dialog). Moved into 10.4 and `catalogue.rs` with the implementation (branch `gpui-engineer/handover`): `cmd.handover` after `cmd.export`; `handover.title`, `handover.body`, `handover.count`, `handover.empty`, `handover.apart`, `handover.choose` and `handover.done` after `export.suggest`. The passphrase fields and their hints reuse the `export.passphrase*` keys. In French a handover is « transmettre » / « transmission », never « passation » (too formal) nor « export ».

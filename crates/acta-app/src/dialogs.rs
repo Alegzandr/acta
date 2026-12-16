@@ -52,6 +52,15 @@ pub enum Kind {
         /// The attached files of everything and of the project, once read.
         files: Option<(FileTotals, Option<FileTotals>)>,
     },
+    /// "Hand over topics..." (ADR 0006, amendment 2026-12-16): the
+    /// project's epics and topics to tick, then a passphrase as for a
+    /// backup.
+    Handover {
+        project: (ProjectId, String),
+        pick: crate::handover::Pick,
+        /// The row the keyboard is on.
+        cursor: usize,
+    },
     /// "Import": the backup's passphrase, asked before the preview.
     ImportPassphrase {
         path: PathBuf,
@@ -172,6 +181,11 @@ pub struct Dialog {
     /// The passphrase fields of "Back up" (passphrase, repeat) and of
     /// "Import" (one), masked. Dropped as soon as the dialog moves on.
     fields: Vec<Entity<InputState>>,
+    /// The handover's tree of checkboxes: arrows move, Space ticks.
+    list: FocusHandle,
+    list_scroll: gpui::ScrollHandle,
+    /// The tree has focus: its cursor row shows.
+    list_focused: bool,
     /// Which field has focus, read at render for its ring.
     focused_field: Option<usize>,
     /// What the fields hold, read once per change, never per frame: the
@@ -496,7 +510,9 @@ impl Dialog {
         }
         let locale = settings::locale(cx);
         let placeholders: &[Key] = match &kind {
-            Kind::Export { .. } => &[Key::ExportPassphrase, Key::ExportPassphraseRepeat],
+            Kind::Export { .. } | Kind::Handover { .. } => {
+                &[Key::ExportPassphrase, Key::ExportPassphraseRepeat]
+            }
             Kind::ImportPassphrase { .. } => &[Key::ExportPassphrase],
             Kind::Reset { .. } => &[Key::ResetWord],
             _ => &[],
@@ -516,11 +532,12 @@ impl Dialog {
                 window,
                 move |d: &mut Dialog, _, event: &InputEvent, window, cx| match event {
                     InputEvent::PressEnter { .. } => match &d.kind {
-                        Kind::Export { .. } if i + 1 < d.fields.len() => {
+                        Kind::Export { .. } | Kind::Handover { .. } if i + 1 < d.fields.len() => {
                             let next = d.fields[i + 1].clone();
                             next.update(cx, |s, cx| s.focus(window, cx));
                         }
                         Kind::Export { .. } => d.export(cx),
+                        Kind::Handover { .. } => d.handover(cx),
                         Kind::ImportPassphrase { .. } => d.open_backup(window, cx),
                         Kind::Reset { .. } => d.reset(cx),
                         _ => {}
@@ -534,8 +551,12 @@ impl Dialog {
             ));
             fields.push(field);
         }
-        // The reset starts on Cancel, as every destructive confirmation.
-        if let (Some(first), true) = (fields.first(), masked) {
+        // The reset starts on Cancel, as every destructive confirmation;
+        // the handover on its tree, the first thing to choose.
+        let list = cx.focus_handle().tab_index(0).tab_stop(true);
+        if matches!(kind, Kind::Handover { .. }) {
+            window.focus(&list, cx);
+        } else if let (Some(first), true) = (fields.first(), masked) {
             first.update(cx, |s, cx| s.focus(window, cx));
         }
         Self {
@@ -545,6 +566,9 @@ impl Dialog {
             safe,
             details_open: false,
             fields,
+            list,
+            list_scroll: gpui::ScrollHandle::new(),
+            list_focused: false,
             focused_field: None,
             typed: Typed::default(),
             _subs: subs,
@@ -556,7 +580,7 @@ impl Dialog {
         let locale = settings::locale(cx);
         let first = self.field(0, cx);
         self.typed = match &self.kind {
-            Kind::Export { .. } => {
+            Kind::Export { .. } | Kind::Handover { .. } => {
                 let repeat = self.field(1, cx);
                 Typed {
                     hint: passphrase_hint(&first, &repeat),
@@ -619,6 +643,73 @@ impl Dialog {
         };
         self.drop_fields();
         let name = export_name(acta_core::time::now_ms());
+        self.save_encrypted(
+            ws,
+            name,
+            pass,
+            move |store| store.export_with(scope, include_files),
+            |locale, file, file_name| {
+                tr(
+                    locale,
+                    Key::ExportDone,
+                    &[
+                        ("n", Arg::Count(file.projects.len() as u64)),
+                        ("file", Arg::Text(file_name)),
+                    ],
+                )
+            },
+            true,
+            cx,
+        );
+    }
+
+    /// "Save handover...": the ticked topics, encrypted as a backup is.
+    fn handover(&mut self, cx: &mut Context<Self>) {
+        let Kind::Handover { project, pick, .. } = &self.kind else {
+            return;
+        };
+        if !self.typed.ready || !pick.any() {
+            return;
+        }
+        let selection = pick.selection(project.0);
+        let name = crate::handover::file_name(&project.1, acta_core::time::now_ms());
+        let pass = Passphrase::new(self.field(0, cx).to_string());
+        let Some(ws) = self.ws.clone() else { return };
+        self.drop_fields();
+        self.save_encrypted(
+            ws,
+            name,
+            pass,
+            move |store| store.export_handover(&selection, true),
+            |locale, file, file_name| {
+                tr(
+                    locale,
+                    Key::HandoverDone,
+                    &[
+                        ("n", Arg::Count(file.topics.len() as u64)),
+                        ("file", Arg::Text(file_name)),
+                    ],
+                )
+            },
+            false,
+            cx,
+        );
+    }
+
+    /// The system save dialog, then the payload `read` under the store,
+    /// encrypted with `pass` and written without it; a toast says `done`.
+    /// `backup`: counts as the last backup (Settings, Data).
+    #[allow(clippy::too_many_arguments)]
+    fn save_encrypted(
+        &mut self,
+        ws: Entity<Workspace>,
+        name: String,
+        pass: Passphrase,
+        read: impl FnOnce(&mut acta_core::Store) -> acta_core::Result<ExportFile> + Send + 'static,
+        done: impl FnOnce(Locale, &ExportFile, &str) -> String + 'static,
+        backup: bool,
+        cx: &mut Context<Self>,
+    ) {
         let dir = crate::paths_view::home()
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
@@ -633,10 +724,7 @@ impl Dialog {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             // Read under the store, encrypt and write without it.
-            let read = ws.update(cx, |ws, cx| {
-                ws.db
-                    .run(cx, move |store| store.export_with(scope, include_files))
-            });
+            let read = ws.update(cx, |ws, cx| ws.db.run(cx, read));
             let file = match read.await {
                 Ok(file) => file,
                 // Too large with its files to import back: back up without
@@ -653,23 +741,23 @@ impl Dialog {
                     return;
                 }
             };
-            let count = file.projects.len() as u64;
+            let file = Arc::new(file);
             let written = cx
                 .background_executor()
-                .spawn(async move { file.save_backup(&path, &pass) })
+                .spawn({
+                    let file = Arc::clone(&file);
+                    async move { file.save_backup(&path, &pass) }
+                })
                 .await;
             if written.is_err() {
                 ws.update(cx, |ws, cx| ws.toast_error(Key::ErrorSave, cx));
                 return;
             }
             ws.update(cx, |ws, cx| {
-                ws.write_detached(cx, Key::ErrorSave, |store| store.record_export());
-                let locale = settings::locale(cx);
-                let message = tr(
-                    locale,
-                    Key::ExportDone,
-                    &[("n", Arg::Count(count)), ("file", Arg::Text(&file_name))],
-                );
+                if backup {
+                    ws.write_detached(cx, Key::ErrorSave, |store| store.record_export());
+                }
+                let message = done(settings::locale(cx), &file, &file_name);
                 ws.toast(message, ToastKind::Done, cx);
             });
         })
@@ -996,6 +1084,32 @@ impl Dialog {
                     .into_any_element(),
                 ];
                 (text(locale, Key::ExportTitle), body, buttons, 440.)
+            }
+            Kind::Handover { pick, cursor, .. } => {
+                let body = self.handover_body(pick, *cursor, locale, t, cx);
+                let ready = self.typed.ready && pick.any();
+                let buttons = vec![
+                    ui::button(
+                        "dialog-cancel",
+                        text(locale, Key::CommonCancel),
+                        Variant::Secondary,
+                        false,
+                        t,
+                    )
+                    .track_focus(&self.safe)
+                    .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                    .into_any_element(),
+                    ui::button(
+                        "handover-choose",
+                        text(locale, Key::HandoverChoose),
+                        Variant::Primary,
+                        !ready,
+                        t,
+                    )
+                    .on_click(cx.listener(|d, _, _, cx| d.handover(cx)))
+                    .into_any_element(),
+                ];
+                (text(locale, Key::HandoverTitle), body, buttons, 520.)
             }
             Kind::ImportPassphrase {
                 file_name,
@@ -1728,6 +1842,148 @@ impl Dialog {
 }
 
 impl Dialog {
+    /// "Hand over topics": what goes and what stays, the tree of epics and
+    /// topics with their checkboxes, the count, the passphrase, and that
+    /// it travels apart from the file.
+    fn handover_body(
+        &self,
+        pick: &crate::handover::Pick,
+        cursor: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::handover::{PickRow, Tick};
+        let focused = self.list_focused;
+        let rows = pick.rows.iter().enumerate().map(|(i, row)| {
+            let (title, epic, indent) = match row {
+                PickRow::Epic { title, .. } => (title.clone(), true, 0.),
+                PickRow::Topic { title, nested, .. } => {
+                    (title.clone(), false, if *nested { 24. } else { 0. })
+                }
+            };
+            let check = match pick.tick(i) {
+                Tick::On => ui::checkbox(true, t),
+                Tick::Mixed => ui::checkbox_mixed(t),
+                Tick::Off => ui::checkbox(false, t),
+            };
+            let role = if epic {
+                type_scale::UI_STRONG
+            } else {
+                type_scale::UI
+            };
+            let (hover, selected) = (t.fill_hover, t.fill_selected);
+            div()
+                .id(("handover-row", i))
+                .flex()
+                .flex_row()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(8.))
+                .h(px(28.))
+                .pl(px(8. + indent))
+                .pr(px(8.))
+                .rounded(px(RADIUS_SM))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .when(focused && i == cursor, move |d| d.bg(selected))
+                .child(check)
+                .child(
+                    role.el()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(t.text_primary)
+                        .child(title),
+                )
+                .on_click(cx.listener(move |d, _, window, cx| {
+                    if let Kind::Handover { pick, cursor, .. } = &mut d.kind {
+                        pick.toggle(i);
+                        *cursor = i;
+                    }
+                    window.focus(&d.list, cx);
+                    cx.notify();
+                }))
+        });
+        let ring = ui::ring_shadow(t, false);
+        let list = if pick.rows.is_empty() {
+            type_scale::UI
+                .el()
+                .text_color(t.text_secondary)
+                .child(text(locale, Key::HandoverEmpty))
+                .into_any_element()
+        } else {
+            div()
+                .id("handover-list")
+                .track_focus(&self.list)
+                .focus_visible(move |s| s.shadow(ring))
+                .rounded(px(RADIUS_SM))
+                .flex()
+                .flex_col()
+                .max_h(px(280.))
+                .overflow_y_scroll()
+                .track_scroll(&self.list_scroll)
+                .on_key_down(cx.listener(|d, event: &gpui::KeyDownEvent, _, cx| {
+                    let Kind::Handover { pick, cursor, .. } = &mut d.kind else {
+                        return;
+                    };
+                    let last = pick.rows.len().saturating_sub(1);
+                    match event.keystroke.key.as_str() {
+                        "down" => *cursor = (*cursor + 1).min(last),
+                        "up" => *cursor = cursor.saturating_sub(1),
+                        "home" => *cursor = 0,
+                        "end" => *cursor = last,
+                        "space" => pick.toggle(*cursor),
+                        _ => return,
+                    }
+                    let at = *cursor;
+                    d.list_scroll.scroll_to_item(at);
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .children(rows)
+                .into_any_element()
+        };
+        let count = tr(
+            locale,
+            Key::HandoverCount,
+            &[("n", Arg::Count(pick.count() as u64))],
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(
+                type_scale::UI
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(text(locale, Key::HandoverBody)),
+            )
+            .child(
+                div().flex().flex_col().gap(px(8.)).child(list).child(
+                    type_scale::SMALL
+                        .el()
+                        .font_features(type_scale::tabular())
+                        .text_color(t.text_secondary)
+                        .child(count),
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(self.passphrase_fields(locale, t))
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .text_color(t.text_secondary)
+                            .child(text(locale, Key::HandoverApart)),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// "Back up": the two masked fields, the hint line under them, and
     /// that a lost passphrase cannot be recovered.
     fn passphrase_fields(&self, locale: Locale, t: &Tokens) -> AnyElement {
@@ -1810,6 +2066,7 @@ impl Render for Dialog {
             .fields
             .iter()
             .position(|f| f.read(cx).focus_handle(cx).is_focused(window));
+        self.list_focused = self.list.is_focused(window);
         let locale = settings::locale(cx);
         let (title, body, mut buttons, width) = self.body(locale, &t, cx);
         // The confirming action is last, first on Windows (platform order).
