@@ -403,6 +403,9 @@ impl MenuBarState {
         let Some(open) = self.open else {
             return Outcome::Swallow;
         };
+        // The keyboard in a menu the pointer opened: from now on it is the
+        // keyboard's, underlines included, as native menus do (4.10.4).
+        self.keyboard = true;
         let items = panel_items(self, open.menu);
         let sub_items = open.sub.and_then(|s| match items.get(s.at) {
             Some(Entry::Submenu { items, .. }) => Some((s, items.clone())),
@@ -1547,6 +1550,19 @@ mod tests {
         s.open_pointer(3);
         assert_eq!(s.open.map(|o| o.menu), Some(3));
         assert!(!s.underlined());
+        // The keyboard then moving to the next menu turns them on, as
+        // native menus do; the pointer opening one turns them off again.
+        let Outcome::Open { menu, highlight } = s.key(&ks("right"), &env()) else {
+            panic!("Right moves to the next menu");
+        };
+        s.open_menu(menu, highlight);
+        assert_eq!(s.open.map(|o| o.menu), Some(4));
+        assert!(s.underlined());
+        s.open_pointer(3);
+        assert!(!s.underlined());
+        assert_eq!(s.key(&ks("down"), &env()), Outcome::Swallow);
+        assert!(s.underlined(), "any key in the menu");
+        s.open_pointer(3);
         // `Esc` from a pointer menu leaves it for menu bar mode: underlined.
         assert_eq!(s.key(&ks("escape"), &env()), Outcome::Swallow);
         assert_eq!(s.mode, Some(3));
