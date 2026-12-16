@@ -438,6 +438,13 @@ impl UnlockedVault {
         author: Author,
     ) -> Result<String> {
         let name = field_name_arg(name)?;
+        // A template's own name would be read as that row, not as this
+        // field (`custom_fields`).
+        if super::is_builtin_name(&name) {
+            return Err(Error::Invalid(format!(
+                "{name} is a built-in field name; choose another"
+            )));
+        }
         if value.expose().len() > SECRET_MAX_BYTES {
             return Err(Error::Invalid("a secret is too long".into()));
         }

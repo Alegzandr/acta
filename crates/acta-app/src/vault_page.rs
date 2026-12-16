@@ -109,8 +109,6 @@ pub struct VaultPage {
     preview: Option<EnvPreview>,
     /// A line under the Secrets header (a paste that found nothing).
     notice: Option<String>,
-    /// The value this page asked to reveal: only it draws the reveal.
-    revealing: Option<(VaultEntryId, SecretField)>,
     /// The vault's lock epoch last seen: a lock or unlock drops an open
     /// sealed editor and a `.env` preview, which hold values.
     seen_epoch: u64,
@@ -193,7 +191,6 @@ impl VaultPage {
             menu_anchor: Default::default(),
             preview: None,
             notice: None,
-            revealing: None,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
             seen_revision: 0,
@@ -378,8 +375,9 @@ impl VaultPage {
             self.run(Command::VaultUnlock, cx);
             return;
         }
-        self.revealing = Some((id, field.clone()));
-        self.ws.update(cx, |ws, cx| ws.vault_reveal(id, field, cx));
+        let owner = cx.entity_id();
+        self.ws
+            .update(cx, |ws, cx| ws.vault_reveal(id, field, owner, cx));
     }
 
     /// The vault locked or unlocked: an open sealed editor closes without
@@ -392,7 +390,6 @@ impl VaultPage {
             self.edit = None;
         }
         self.preview = None;
-        self.revealing = None;
     }
 
     fn copy(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
@@ -670,6 +667,10 @@ impl VaultPage {
         let Some(preview) = self.preview.take() else {
             return;
         };
+        if preview.read.vars.is_empty() {
+            cx.notify();
+            return;
+        }
         let Some(key) = self.ws.read(cx).vault.lock.key() else {
             self.run(Command::VaultUnlock, cx);
             return;
@@ -1269,11 +1270,11 @@ impl VaultPage {
         let side = &self.ws.read(cx).vault;
         // Only the page that asked draws it: another group showing the
         // same entry keeps it masked (one value on screen at a time).
-        let mine = self.revealing.as_ref() == Some(&(id, field.clone()));
+        let owner = cx.entity_id();
         let revealed: Option<(u64, String, Option<u64>)> = side
             .revealed
             .as_ref()
-            .filter(|r| mine && r.entry == id && r.field == field)
+            .filter(|r| r.shown_by(owner, id, &field))
             .map(|r| {
                 let shown = if field == SecretField::Totp {
                     vm::code_groups(r.value.expose())
@@ -1843,10 +1844,17 @@ impl VaultPage {
                     ],
                 ))
         });
+        // Only built-in names read: nothing to add, Close only (as
+        // `vault.env.none`).
+        let dismiss = if n == 0 {
+            Key::CommonClose
+        } else {
+            Key::CommonCancel
+        };
         let mut buttons = vec![
             ui::button(
                 "vault-env-cancel",
-                text(locale, Key::CommonCancel),
+                text(locale, dismiss),
                 Variant::Secondary,
                 false,
                 t,
@@ -1856,16 +1864,20 @@ impl VaultPage {
                 cx.notify();
             }))
             .into_any_element(),
-            ui::button(
-                "vault-env-add",
-                text(locale, Key::VaultEnvConfirm),
-                Variant::Primary,
-                false,
-                t,
-            )
-            .on_click(cx.listener(|page, _, _, cx| page.add_env(cx)))
-            .into_any_element(),
         ];
+        if n > 0 {
+            buttons.push(
+                ui::button(
+                    "vault-env-add",
+                    text(locale, Key::VaultEnvConfirm),
+                    Variant::Primary,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.add_env(cx)))
+                .into_any_element(),
+            );
+        }
         if cfg!(windows) {
             buttons.reverse();
         }

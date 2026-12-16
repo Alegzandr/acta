@@ -60,11 +60,6 @@ pub fn parse_env(text: &str) -> EnvRead {
             out.skipped.push(number);
             continue;
         }
-        // A built-in name: its value, quoted across lines or not, is read
-        // and dropped below like any other, so the next line is found.
-        if super::is_builtin_name(name) && !out.reserved.iter().any(|r| r == name) {
-            out.reserved.push(name.to_owned());
-        }
         let rest = rest.trim_start();
         let value = match rest.chars().next() {
             Some(q @ ('"' | '\'')) => {
@@ -130,7 +125,13 @@ pub fn parse_env(text: &str) -> EnvRead {
                 Zeroizing::new(rest[..end].trim().to_owned())
             }
         };
+        // A built-in name: its value, quoted across lines or not, was read
+        // like any other, so the next line is found; it is dropped and
+        // listed once (an unclosed quote is a skipped line instead).
         if super::is_builtin_name(name) {
+            if !out.reserved.iter().any(|r| r == name) {
+                out.reserved.push(name.to_owned());
+            }
             continue;
         }
         // An exact copy; the working buffer is wiped as it drops.
@@ -200,5 +201,15 @@ mod tests {
         assert_eq!(values(&read), vec![("API_URL", "fake")]);
         assert_eq!(read.reserved, vec!["PORT", "Password", "port"]);
         assert!(read.skipped.is_empty());
+    }
+
+    #[test]
+    fn a_built_in_name_with_an_unclosed_quote_is_listed_once() {
+        // Skipped (its line), not also named as reserved; the next line
+        // is still read.
+        let read = parse_env("PASSWORD=\"never closed\nUSER=Alexandre\n");
+        assert_eq!(values(&read), vec![("USER", "Alexandre")]);
+        assert_eq!(read.skipped, vec![1]);
+        assert!(read.reserved.is_empty());
     }
 }
