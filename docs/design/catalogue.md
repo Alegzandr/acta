@@ -2427,3 +2427,13 @@ Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.f
 | `slash.table_header` | Column | Colonne |
 
 The header text of the Table skeleton's cells, written into the user's text in the interface language. Placement in 10.4: after `slash.divider`.
+
+#### Transcripts: find, selection, the dialog's draft, the contact's section (components-transcripts.md 5, Follow-ups; components-contacts.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `cmd.transcript_find` | Find in transcript | Rechercher dans la transcription |
+| `transcript.searching` | Searching... | Recherche... |
+| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
+
+The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`, `contact.section.transcripts` after `person.section.report`.

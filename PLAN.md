@@ -64,7 +64,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
 
 ## Meeting transcripts (ADR 0016)
-- [ ] UI follow-ups: find in page and text selection on the transcript page, the contact page's "In transcripts", the dialog's title and day as a Resume draft
+- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups) and the contact page's "In transcripts" (components-contacts.md 5)
 
 ## Fitted page layout
 - [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
