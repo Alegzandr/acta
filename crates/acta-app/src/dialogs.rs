@@ -899,8 +899,6 @@ impl Dialog {
             cx.emit(DialogEvent::ResetHere(options));
             return;
         };
-        // The vault goes with the data: its Windows Hello key too.
-        let vault = ws.read(cx).vault.info.as_ref().map(|v| v.uuid.clone());
         let task = ws.update(cx, |ws, cx| {
             ws.write(cx, Key::ErrorSave, move |store| {
                 acta_core::reset::request(store, options, anyway)
@@ -909,11 +907,6 @@ impl Dialog {
         cx.spawn(async move |dialog, cx| match task.await {
             Ok(acta_core::reset::Requested::Done { .. }) => {
                 let _ = dialog.update(cx, |_, cx| cx.emit(DialogEvent::Close));
-                if let Some(uuid) = vault {
-                    cx.background_executor()
-                        .spawn(async move { crate::vault_hello::forget(&uuid) })
-                        .await;
-                }
                 cx.update(|cx| {
                     crate::settings::change(cx, |prefs| {
                         crate::preferences::forget_records(prefs, sign_out)

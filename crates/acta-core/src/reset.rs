@@ -68,6 +68,10 @@ struct RequestFile {
     #[serde(flatten)]
     options: ResetOptions,
     token: String,
+    /// The vault's uuid (an opaque id, never content): once the data is
+    /// erased the app deletes its Windows Hello key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vault: Option<String>,
 }
 
 #[derive(Debug)]
@@ -153,7 +157,12 @@ pub fn request(store: &mut Store, options: ResetOptions, anyway: bool) -> crate:
     getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
     let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
     store.set_local_value(TOKEN_KEY, Some(&token))?;
-    let text = serde_json::to_string(&RequestFile { options, token })?;
+    let vault = store.vault_info()?.map(|v| v.uuid);
+    let text = serde_json::to_string(&RequestFile {
+        options,
+        token,
+        vault,
+    })?;
     crate::fsutil::write_private_atomic(&store.data_dir().join(REQUEST_FILE), text.as_bytes())?;
     Ok(Requested::Done { restored })
 }
@@ -166,6 +175,10 @@ pub struct Wiped {
     /// A database appeared after the key was deleted: the key and its
     /// marker were put back so it stays readable.
     pub db_reappeared: bool,
+    /// The uuid of the vault the erased data held, from the request: its
+    /// Windows Hello key is left to delete. `None` from the key-loss
+    /// screen, which has no store to read it from.
+    pub vault: Option<String>,
 }
 
 /// Step 2: when a reset was requested, erases the data before the store is
@@ -186,7 +199,12 @@ pub fn wipe_if_requested(data_dir: &Path, keys: &KeyStores) -> Result<Option<Wip
     if !matches!(wiped, Err(ResetError::InUse)) {
         let _ = fs::remove_file(&request_file);
     }
-    wiped.map(Some)
+    wiped.map(|w| {
+        Some(Wiped {
+            vault: request.vault,
+            ..w
+        })
+    })
 }
 
 /// The key-loss screen's reset: erases now, in this process, with no
@@ -495,6 +513,32 @@ mod tests {
                 .is_some()
         );
         assert!(!dir.join("acta.db").exists());
+    }
+
+    /// The vault's uuid comes back only from a wipe that erased the data,
+    /// so its Windows Hello key is never deleted while the data stays.
+    #[test]
+    fn the_vault_to_forget_comes_back_only_once_erased() {
+        let mut ts = filled();
+        let dir = ts.dir.path().to_path_buf();
+        crate::vault::UnlockedVault::create(
+            &mut ts.store,
+            &crate::vault::MasterPassword::new("Alexandre's long master".into()),
+        )
+        .unwrap();
+        let uuid = ts.store.vault_info().unwrap().unwrap().uuid;
+        done(request(&mut ts.store, ResetOptions::default(), false).unwrap());
+        let text = fs::read_to_string(dir.join(REQUEST_FILE)).unwrap();
+        assert!(text.contains(&uuid), "an opaque id: {text}");
+        let other = Store::open(&ts.config()).unwrap();
+        drop(ts.store);
+        assert!(matches!(
+            wipe_if_requested(&dir, &ts.keys.stores()),
+            Err(ResetError::InUse)
+        ));
+        drop(other);
+        let wiped = wipe_if_requested(&dir, &ts.keys.stores()).unwrap().unwrap();
+        assert_eq!(wiped.vault.as_deref(), Some(uuid.as_str()));
     }
 
     #[test]
