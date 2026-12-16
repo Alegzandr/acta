@@ -83,6 +83,10 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Corporate networks (ADR 0019)
 - [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection
 
+## Handover to a colleague
+- [ ] ADR (product-designer with integration-engineer): export ticked topics, epics or a project for another person, sealed with a passphrase given apart; what goes (timeline, questions, linked knowledge, attachments) and what never does (vault, folder paths and commit settings, contacts unless chosen); import placed under a chosen project, a re-import updating by UUID
+- [ ] Screens: tick and export, import with placement and a summary of what changed; then the build
+
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
