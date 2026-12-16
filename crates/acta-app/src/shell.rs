@@ -1674,7 +1674,7 @@ impl Shell {
                 self.open_palette(None, None, window, cx);
             }
             Ok("layout-menu") => {
-                self.open_menu_under(LayoutMenu::Layout, "titlebar-layout", Align::End, cx)
+                self.open_menu_under(LayoutMenu::Layout, "titlebar-area-left", Align::Start, cx)
             }
             // Menus hung from their buttons (components.md 5), once the
             // page has loaded: the status menu, the first entry's menu,
