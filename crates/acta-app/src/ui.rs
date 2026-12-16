@@ -111,7 +111,7 @@ pub fn more_tip(
 
 /// A tooltip with its shortcut as kbd hints after the label
 /// (docs/design/components.md 5, Tooltip).
-pub struct TipKeys(SharedString, Vec<&'static str>);
+pub struct TipKeys(SharedString, Vec<SharedString>);
 
 impl gpui::Render for TipKeys {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
@@ -132,16 +132,20 @@ impl gpui::Render for TipKeys {
             .shadow(vec![t.shadow_overlay()])
             .text_color(t.text_primary)
             .child(self.0.clone())
-            .child(kbd(&self.1, t))
+            .child(kbd(
+                &self.1.iter().map(|k| k.as_ref()).collect::<Vec<&str>>(),
+                t,
+            ))
     }
 }
 
 /// The builder `.tooltip()` takes, for `text` and its `keys`.
-pub fn tip_keys(
+pub fn tip_keys<K: Into<SharedString>>(
     text: impl Into<SharedString>,
-    keys: Vec<&'static str>,
+    keys: Vec<K>,
 ) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
+    let keys: Vec<SharedString> = keys.into_iter().map(Into::into).collect();
     move |_, cx| {
         use gpui::AppContext as _;
         let (text, keys) = (text.clone(), keys.clone());

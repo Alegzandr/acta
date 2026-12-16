@@ -906,7 +906,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.export` | Back up... | Sauvegarder... |
 | `cmd.handover` | Hand over topics... | Transmettre des sujets... |
 | `cmd.import` | Import... | Importer... |
-| `cmd.trash` | Open trash | Ouvrir la corbeille |
 | `cmd.snapshot` | Restore from snapshot... | Restaurer depuis un instantané... |
 | `cmd.folders_add` | Add working folder... | Ajouter un dossier de travail... |
 | `cmd.folders_show` | Show working folders | Afficher les dossiers de travail |

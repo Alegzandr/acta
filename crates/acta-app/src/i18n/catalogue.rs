@@ -3594,10 +3594,6 @@ catalogue! {
         en: t("Import\u{2026}"),
         fr: t("Importer\u{2026}"),
     }
-    CmdTrash "cmd.trash" {
-        en: t("Open trash"),
-        fr: t("Ouvrir la corbeille"),
-    }
     CmdSnapshot "cmd.snapshot" {
         en: t("Restore from snapshot\u{2026}"),
         fr: t("Restaurer depuis un instantané\u{2026}"),

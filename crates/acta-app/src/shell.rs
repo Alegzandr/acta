@@ -239,6 +239,16 @@ actions!(
         PreviousTab,
         /// `Mod+Enter` on a tree row: open it in a new tab.
         TreeOpenTab,
+        /// `Mod+Shift+T`: "Reopen closed tab" (menus.md 4.10.5, File).
+        ReopenTab,
+        /// macOS app menu: "Hide Acta" (`Cmd+H`), "Hide others"
+        /// (`Cmd+Option+H`), "Show all".
+        HideActa,
+        HideOthers,
+        ShowAll,
+        /// macOS Window menu: "Minimize" (`Cmd+M`), "Zoom".
+        MinimizeWindow,
+        ZoomWindow,
     ]
 );
 
@@ -307,9 +317,14 @@ pub fn request_quit(cx: &mut App) {
 }
 
 fn key_bindings() -> Vec<KeyBinding> {
+    key_bindings_for(cfg!(target_os = "macos"))
+}
+
+/// The keys of the workbench for macOS (`mac`) or Windows and Linux, so
+/// the registry's tests read both keymaps on any machine.
+pub fn key_bindings_for(mac: bool) -> Vec<KeyBinding> {
     // `Mod` is Cmd on macOS and Ctrl elsewhere; the pinned GPUI wants
     // static keystrokes, so both spellings are written out.
-    let mac = cfg!(target_os = "macos");
     let m = |macos: &'static str, other: &'static str| if mac { macos } else { other };
     // interaction.md 6.1: on Windows and Linux every Ctrl+letter goes to
     // the focused terminal (readline keys), so app keys stop at it; on
@@ -334,6 +349,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-/", "ctrl-/"), OpenShortcuts, app),
         // Mod+W only outside editors until drafts survive a closed tab.
         KeyBinding::new(m("cmd-w", "ctrl-w"), CloseTab, plain),
+        // The browsers' key; the terminal passes it through (6.1).
+        KeyBinding::new(m("cmd-shift-t", "ctrl-shift-t"), ReopenTab, app),
         // interaction.md 6.1: Ctrl+Tab is kept from the terminal too (its
         // key routing hands it to the app).
         KeyBinding::new("ctrl-tab", NextTab, None),
@@ -384,8 +401,9 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(m("cmd-shift-g", "ctrl-shift-g"), ToggleCommits, None),
         KeyBinding::new("s", OpenStatusMenu, Some("RecordPage && !Input")),
         KeyBinding::new("d", OpenDuePicker, Some("RecordPage && !Input")),
-        KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
+        // F2 first: Rename's hint (menus.md 4.10.6), `E` works too.
         KeyBinding::new("f2", EditTitle, Some("RecordPage && !Input")),
+        KeyBinding::new("e", EditTitle, Some("RecordPage && !Input")),
         KeyBinding::new("escape", crate::dialogs::CancelDialog, Some("Dialog")),
         KeyBinding::new("up", TreeUp, Some("Tree")),
         KeyBinding::new("down", TreeDown, Some("Tree")),
@@ -429,10 +447,20 @@ fn key_bindings() -> Vec<KeyBinding> {
         out.push(KeyBinding::new("cmd-[", Back, app));
         out.push(KeyBinding::new("cmd-]", Forward, app));
         out.push(KeyBinding::new("cmd-backspace", TreeDelete, Some("Tree")));
+        // The app and Window menus (menus.md 4.10.5).
+        out.push(KeyBinding::new("cmd-q", QuitActa, None));
+        out.push(KeyBinding::new("cmd-h", HideActa, None));
+        out.push(KeyBinding::new("cmd-alt-h", HideOthers, None));
+        out.push(KeyBinding::new("cmd-m", MinimizeWindow, None));
     } else {
         out.push(KeyBinding::new("alt-left", Back, plain));
         out.push(KeyBinding::new("alt-right", Forward, plain));
         out.push(KeyBinding::new("ctrl-y", Redo, plain));
+    }
+    // Linux: Ctrl+Q quits (menus.md 4.10.12), except from a terminal,
+    // where it is the shell's; Windows keeps Alt+F4.
+    if cfg!(target_os = "linux") && !mac {
+        out.push(KeyBinding::new("ctrl-q", QuitActa, app));
     }
     out
 }
@@ -721,6 +749,9 @@ pub struct Shell {
     /// its last frame (layout.md 4.9).
     zoom_applied: u16,
     effective_width: f32,
+    /// macOS: the menus last given to the system menu bar, rebuilt when
+    /// they change (menus.md 4.10.5).
+    app_menus: Vec<crate::menu_bar::BarMenu>,
 }
 
 impl Shell {
@@ -794,6 +825,7 @@ impl Shell {
             _open: Task::ready(()),
             zoom_applied: crate::zoom::DEFAULT,
             effective_width: 0.,
+            app_menus: Vec::new(),
         }
     }
 
@@ -3217,8 +3249,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut context = self.command_context(window, cx);
-        context.due = self.due_target(window, cx).map(|(_, _, due)| due.is_some());
+        let context = self.menu_context(window, cx);
+        let locale = settings::locale(cx);
+        let focus = window.focused(cx);
+        let hints = Command::available(context)
+            .into_iter()
+            .map(|c| {
+                (
+                    c,
+                    crate::command_keys::hint(c, focus.as_ref(), window, locale),
+                )
+            })
+            .collect();
         let Some(bench) = self.bench() else { return };
         bench.on_pick = None;
         let ws = bench.ws.read(cx);
@@ -3229,6 +3271,7 @@ impl Shell {
             projects: ws.projects.clone(),
             recent: bench.recent.clone(),
             context,
+            hints,
             db: ws.db.clone(),
         };
         bench.return_focus = window.focused(cx);
@@ -3359,6 +3402,7 @@ impl Shell {
                     .map(|_| (files.show_ignored(), files.is_repo()))
             },
             vscode: crate::repo_ui::vscode().is_some(),
+            ..commands::Context::default()
         }
     }
 
@@ -3999,6 +4043,36 @@ impl Shell {
                     page.update(cx, |page, cx| page.command(command, window, cx));
                 }
             }
+            Command::Search => self.open_palette(None, None, window, cx),
+            Command::Quit => request_quit(cx),
+            Command::About => self.open_settings(window, cx),
+            Command::ReleaseNotes => cx.open_url(crate::settings_page::RELEASES),
+            Command::SetUpClaude => self.confirm_setup(window, cx),
+            Command::Cut | Command::Copy | Command::Paste | Command::SelectAll => {
+                self.edit_clipboard(command, window, cx)
+            }
+            Command::Rename | Command::MoveTo | Command::Delete => {
+                self.edit_target_command(command, window, cx)
+            }
+            Command::NextTab | Command::PreviousTab => {
+                let focus = !self.terminal_focused(window, cx);
+                self.cycle_tab(command == Command::NextTab, focus, window, cx)
+            }
+            Command::Focus(area) => {
+                let action: Box<dyn gpui::Action> = match area {
+                    commands::FocusArea::Projects => Box::new(FocusSidebar),
+                    commands::FocusArea::Page => Box::new(FocusPage),
+                    commands::FocusArea::Terminal => Box::new(FocusTerminal),
+                    commands::FocusArea::Chat => Box::new(FocusChat),
+                };
+                window.dispatch_action(action, cx);
+            }
+            Command::ToggleView(view) => match view {
+                ViewId::Terminal => self.toggle_terminal(window, cx),
+                #[cfg(windows)]
+                ViewId::Chat => self.toggle_chat(window, cx),
+                view => self.toggle_view(view, window, cx),
+            },
             Command::Language(locale) => settings::set_language(locale, cx),
             Command::Claude(setting, on) => {
                 use crate::commands::ClaudeSetting;
@@ -4633,6 +4707,220 @@ impl Shell {
 
     fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_view(ViewId::Terminal, window, cx);
+    }
+
+    /// The tree row under the keyboard cursor while the tree has focus.
+    fn focused_tree_row(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Row> {
+        let rows = self.rows(cx);
+        let bench = self.bench()?;
+        (bench.tree_focus.contains_focused(window, cx) && !rows.is_empty())
+            .then(|| rows[bench.cursor.index(&rows)].clone())
+    }
+
+    /// What the Edit menu's commands act on now (menus.md 4.10.5): the
+    /// focused row, else the open page.
+    fn edit_targets(&mut self, window: &Window, cx: &mut Context<Self>) -> commands::EditTargets {
+        let mut out = commands::EditTargets::default();
+        let text = window.focused(cx).is_some_and(|_| {
+            crate::md_editor::MdEditor::last_focused(cx).is_some_and(|e| {
+                use gpui::Focusable as _;
+                e.read(cx).focus_handle(cx).contains_focused(window, cx)
+            }) || window.context_stack().iter().any(|c| c.contains("Input"))
+        });
+        out.text = text;
+        out.selection = text || self.terminal_focused(window, cx);
+        if let Some(row) = self.focused_tree_row(window, cx) {
+            let record = matches!(
+                row,
+                Row::Project { .. } | Row::Epic { .. } | Row::Topic { .. }
+            );
+            out.rename = record;
+            out.delete = record;
+            out.move_to = matches!(row, Row::Topic { .. });
+            return out;
+        }
+        let ctx = self.command_context(window, cx);
+        if let Some(q) = ctx.question {
+            out.move_to = q.open;
+            out.delete = true;
+            return out;
+        }
+        let Some(bench) = self.bench() else {
+            return out;
+        };
+        match &bench.page {
+            PageView::Contact(_) => (out.rename, out.move_to, out.delete) = (true, true, true),
+            PageView::Transcript(_) => (out.rename, out.delete) = (true, true),
+            PageView::Doc(_) => out.move_to = true,
+            PageView::Record(_) => out.rename = true,
+            _ => {}
+        }
+        out
+    }
+
+    /// Edit › Cut, Copy, Paste, Select all: the focused editor's, field's
+    /// or terminal's (menus.md 4.10.5).
+    fn edit_clipboard(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        use acta_ui::component::input as edit;
+        let terminal = self.terminal_focused(window, cx);
+        let action: Option<Box<dyn gpui::Action>> = match (command, terminal) {
+            (Command::Copy, true) => Some(Box::new(acta_terminal::view::Copy)),
+            (Command::Paste, true) => Some(Box::new(acta_terminal::view::Paste)),
+            (_, true) => None,
+            (Command::Cut, _) => Some(Box::new(edit::Cut)),
+            (Command::Copy, _) => Some(Box::new(edit::Copy)),
+            (Command::Paste, _) => Some(Box::new(edit::Paste)),
+            _ => Some(Box::new(edit::SelectAll)),
+        };
+        if let Some(action) = action {
+            window.dispatch_action(action, cx);
+        }
+    }
+
+    /// Edit › Rename, Move to..., Delete on the focused row, else the page.
+    fn edit_target_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use commands::{ContactCommand as C, QuestionCommand as Q, TranscriptCommand as R};
+        if let Some(row) = self.focused_tree_row(window, cx) {
+            match command {
+                Command::Rename => self.start_rename(&row, window, cx),
+                Command::MoveTo if matches!(row, Row::Topic { .. }) => {
+                    let rows = self.rows(cx);
+                    self.open_tree_menu(MenuKind::Epics, &rows, cx)
+                }
+                Command::Delete => self.delete_row(&row, cx),
+                _ => {}
+            }
+            return;
+        }
+        if self.command_context(window, cx).question.is_some() {
+            match command {
+                Command::MoveTo => self.run_command(Command::Question(Q::Move), window, cx),
+                Command::Delete => self.run_command(Command::Question(Q::Delete), window, cx),
+                _ => {}
+            }
+            return;
+        }
+        let Some(bench) = self.bench() else { return };
+        let next = match (&bench.page, command) {
+            (PageView::Contact(_), Command::Rename) => Some(Command::Contact(C::Rename)),
+            (PageView::Contact(_), Command::MoveTo) => Some(Command::Contact(C::Move)),
+            (PageView::Contact(_), Command::Delete) => Some(Command::Contact(C::Delete)),
+            (PageView::Transcript(_), Command::Rename) => Some(Command::Transcript(R::Rename)),
+            (PageView::Transcript(_), Command::Delete) => Some(Command::Transcript(R::Delete)),
+            (PageView::Doc(_), Command::MoveTo) => Some(Command::KbMoveTo),
+            (PageView::Record(page), Command::Rename) => {
+                let page = page.clone();
+                page.update(cx, |page, cx| page.edit_title(window, cx));
+                None
+            }
+            _ => None,
+        };
+        if let Some(next) = next {
+            self.run_command(next, window, cx);
+        }
+    }
+
+    /// The registry's context with what the menu bar also needs (menus.md
+    /// 4.10.5): the due date target, the Edit menu's targets, the page,
+    /// the toggles' checks.
+    pub(crate) fn menu_context(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> commands::Context {
+        let mut ctx = self.command_context(window, cx);
+        ctx.due = self.due_target(window, cx).map(|(_, _, due)| due.is_some());
+        ctx.edit = self.edit_targets(window, cx);
+        for view in views() {
+            ctx.view_checked[view as usize] = self.view_selected(view, window);
+        }
+        ctx.areas = [
+            self.area_shown(Side::Left, window),
+            self.area_shown(Side::Bottom, window),
+            self.area_shown(Side::Right, window),
+        ];
+        ctx.theme = settings::current(cx).theme;
+        let Some(bench) = self.bench() else {
+            return ctx;
+        };
+        let route = bench.history.current();
+        ctx.page = match (route, &bench.page) {
+            (Some(Route::Topic(_)), PageView::Record(_)) => commands::PageKind::Topic,
+            (Some(Route::Epic(_)), PageView::Record(_)) => commands::PageKind::Epic,
+            (Some(Route::Project(_)), PageView::Record(_)) => commands::PageKind::Project,
+            (_, PageView::Doc(_)) => commands::PageKind::Doc,
+            (_, PageView::Knowledge(_)) => commands::PageKind::Knowledge,
+            (_, PageView::Inbox(_)) => commands::PageKind::Inbox,
+            (_, PageView::Questions(_)) => commands::PageKind::Questions,
+            (_, PageView::Contact(_)) => commands::PageKind::Contact,
+            (_, PageView::Contacts(_)) => commands::PageKind::Contacts,
+            (_, PageView::Transcript(_)) => commands::PageKind::Transcript,
+            (_, PageView::Trash(_)) => commands::PageKind::Trash,
+            (_, PageView::Settings(_)) => commands::PageKind::Settings,
+            (_, PageView::Shortcuts(_)) => commands::PageKind::Shortcuts,
+            (None, _) => commands::PageKind::None,
+            _ => commands::PageKind::Other,
+        };
+        if let Some(route @ Route::Topic(_)) = route {
+            ctx.status = self.tab_label(route, settings::locale(cx), cx).1;
+        }
+        ctx
+    }
+
+    /// The menus of this window, for its current page and focus.
+    pub(crate) fn bar_menus(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<crate::menu_bar::BarMenu> {
+        let ctx = self.menu_context(window, cx);
+        let header = self.page_header(cx);
+        crate::menu_bar::build(
+            &ctx,
+            header,
+            settings::locale(cx),
+            crate::menu_bar::Platform::current(),
+        )
+    }
+
+    /// macOS: the system menu bar follows the key window's page; only a
+    /// change is given to the system (menus.md 4.10.5).
+    fn sync_app_menus(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.is_workbench() {
+            return;
+        }
+        let menus = self.bar_menus(window, cx);
+        if menus != self.app_menus {
+            let bindings: Vec<KeyBinding> =
+                cx.key_bindings().borrow().bindings().cloned().collect();
+            cx.set_menus(crate::command_keys::gpui_menus(
+                &menus,
+                &bindings,
+                settings::locale(cx),
+            ));
+            self.app_menus = menus;
+        }
+    }
+
+    /// The Page menu's first line (menus.md 4.10.5): the page's id and
+    /// title, "T-42 Embed the terminal".
+    pub(crate) fn page_header(&self, cx: &App) -> Option<String> {
+        let Content::Workbench(bench) = &self.content else {
+            return None;
+        };
+        let route = bench.history.current()?;
+        let title = self.tab_label(route, settings::locale(cx), cx).2;
+        Some(match route {
+            Route::Project(_) | Route::Epic(_) | Route::Topic(_) | Route::Kb(_) => {
+                format!("{} {title}", route.key())
+            }
+            _ => title,
+        })
     }
 
     /// "Set up Claude Code": a confirmation that says how many folders of
@@ -7571,6 +7859,9 @@ impl Render for Shell {
         self.zoom_applied = zoom::applied(settings::zoom(cx), w, h);
         zoom::set_factor(zoom::as_factor(self.zoom_applied));
         window.set_rem_size(zoom::rem_size());
+        if cfg!(target_os = "macos") && window.is_window_active() {
+            self.sync_app_menus(window, cx);
+        }
         #[cfg(windows)]
         crate::webview_build::set_zoom(zoom::factor());
         self.effective_width = zoom::eff(viewport.width);
@@ -7754,6 +8045,16 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &GoKnowledge, w, cx| s.toggle_view(ViewId::Knowledge, w, cx)),
             )
+            .on_action(
+                cx.listener(|s, a: &crate::command_keys::RunCommand, w, cx| {
+                    s.run_command(a.0, w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|s, _: &ReopenTab, w, cx| s.run_command(Command::ReopenTab, w, cx)),
+            )
+            .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
+            .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
             .on_action(cx.listener(|s, _: &OpenKnowledge, w, cx| {
                 s.run_command(Command::OpenKnowledge, w, cx)
             }))

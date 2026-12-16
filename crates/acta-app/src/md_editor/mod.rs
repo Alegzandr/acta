@@ -50,7 +50,7 @@ use crate::settings;
 use crate::theme::Tokens;
 
 pub use element::MdEditorElement;
-pub(crate) use overlays::{keys as format_keys, label as format_label};
+pub(crate) use overlays::label as format_label;
 
 actions!(
     md_editor,
@@ -118,15 +118,14 @@ pub const CONTEXT: &str = "MdEditor";
 
 /// Binds the editor's keys.
 pub fn init(cx: &mut App) {
+    cx.bind_keys(bindings(cfg!(target_os = "macos")));
+}
+
+/// The editor's keys on macOS (`mac`) or Windows and Linux.
+pub fn bindings(mac: bool) -> Vec<KeyBinding> {
     let c = Some(CONTEXT);
-    let m = |mac: &'static str, other: &'static str| {
-        if cfg!(target_os = "macos") {
-            mac
-        } else {
-            other
-        }
-    };
-    cx.bind_keys([
+    let m = |macos: &'static str, other: &'static str| if mac { macos } else { other };
+    let mut out = vec![
         KeyBinding::new("left", MoveLeft, c),
         KeyBinding::new("right", MoveRight, c),
         KeyBinding::new("up", MoveUp, c),
@@ -182,14 +181,14 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-f10", ContextMenu, c),
         KeyBinding::new("menu", ContextMenu, c),
         KeyBinding::new("escape", Escape, c),
-    ]);
-    #[cfg(target_os = "macos")]
-    cx.bind_keys([
-        KeyBinding::new("cmd-left", LineStart, c),
-        KeyBinding::new("cmd-right", LineEnd, c),
-    ]);
-    #[cfg(not(target_os = "macos"))]
-    cx.bind_keys([KeyBinding::new("ctrl-y", Redo, c)]);
+    ];
+    if mac {
+        out.push(KeyBinding::new("cmd-left", LineStart, c));
+        out.push(KeyBinding::new("cmd-right", LineEnd, c));
+    } else {
+        out.push(KeyBinding::new("ctrl-y", Redo, c));
+    }
+    out
 }
 
 /// One edit of the text, as dictation follows them (the `InputEditsEvent`

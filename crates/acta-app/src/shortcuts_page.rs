@@ -4,19 +4,19 @@
 //! headings, rows of 28 with the keys as kbd hints. Read-only: no
 //! rebinding in v1.
 //!
-//! Rows are the palette commands with a direct key, with the labels and
-//! keys the palette shows, and the keys that have no command (tabs, focus,
-//! lists and the tree, editors). Keys that do nothing yet are left out,
-//! except the area keys the spec lists as reserved.
+//! Grouped by home menu (menus.md 4.10.3), generated from the command
+//! registry and the keymap, then the keys of lists and the tree, editors
+//! and the terminal.
 
 use crate::zoom::px;
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::{
-    AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div,
+    AppContext, Context, Entity, EventEmitter, IntoElement, KeyBinding, ParentElement, Render,
+    Styled, Subscription, Window, div,
 };
 
-use crate::commands::Command;
+use crate::command_keys;
+use crate::commands::{Command, Home, MenuId};
 use crate::i18n::{Arg, Key, KeyName, Locale, text, tr};
 use crate::record_page::PageEvent;
 use crate::settings;
@@ -29,90 +29,58 @@ use crate::ui;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub label: String,
-    pub keys: Vec<Vec<&'static str>>,
+    pub keys: Vec<Vec<String>>,
 }
 
-fn command(c: Command, locale: Locale, macos: bool) -> Row {
-    Row {
-        label: c.label(locale),
-        keys: vec![c.shortcut(locale, macos)],
-    }
-}
-
-fn row(locale: Locale, key: Key, keys: Vec<Vec<&'static str>>) -> Row {
+fn row(locale: Locale, key: Key, keys: Vec<Vec<&str>>) -> Row {
     Row {
         label: text(locale, key),
-        keys,
+        keys: keys
+            .into_iter()
+            .map(|k| k.into_iter().map(str::to_owned).collect())
+            .collect(),
     }
 }
 
-/// The groups of the page, in order, with their rows.
-pub fn groups(locale: Locale, macos: bool) -> Vec<(Key, Vec<Row>)> {
+/// The groups of the page, in order (menus.md 4.10.3): one per home menu,
+/// generated from the registry with every key the keymap binds to each
+/// command, so the page is complete by construction; then the row-only
+/// keys of lists, editors and the terminal.
+pub fn groups(locale: Locale, macos: bool, bindings: &[KeyBinding]) -> Vec<(String, Vec<Row>)> {
     let m = KeyName::Mod.label(locale, macos);
-    let ctrl = KeyName::Ctrl.label(locale, macos);
     let shift = KeyName::Shift.label(locale, macos);
     let alt = KeyName::Alt.label(locale, macos);
     let enter = KeyName::Enter.label(locale, macos);
     let esc = KeyName::Esc.label(locale, macos);
-    let tab = KeyName::Tab.label(locale, macos);
     let delete = KeyName::Delete.label(locale, macos);
     let (up, down, left, right) = ("\u{2191}", "\u{2193}", "\u{2190}", "\u{2192}");
-    let c = |c: Command| command(c, locale, macos);
-    let r = |key: Key, keys: Vec<Vec<&'static str>>| row(locale, key, keys);
+    let r = |key: Key, keys: Vec<Vec<&str>>| row(locale, key, keys);
+    let command_row = |c: Command| -> Option<Row> {
+        let keys = command_keys::all_keys(c, bindings, locale, macos);
+        (!keys.is_empty()).then(|| Row {
+            label: match c {
+                Command::SetStatus(_) => text(locale, Key::MenuSetStatus),
+                c => c.menu_label(locale),
+            },
+            keys,
+        })
+    };
 
-    let mut general = vec![r(
-        Key::ShortcutsPalette,
-        vec![vec![m, "K"], vec![m, shift, "K"]],
-    )];
-    general.extend(
-        [
-            Command::GoTopic,
-            Command::SwitchProject,
-            Command::NewTopic,
-            Command::Capture,
-            Command::GoInbox,
-            Command::GoKnowledge,
-            Command::GoHeading,
-            Command::Back,
-            Command::Forward,
-            Command::Undo,
-        ]
-        .map(c),
-    );
-    // interaction.md 6.1: Ctrl+Y as well on Windows and Linux.
-    let mut redo = c(Command::Redo);
-    if !macos {
-        redo.keys.push(vec![ctrl, "Y"]);
+    let every = command_keys::every();
+    let mut out: Vec<(String, Vec<Row>)> = Vec::new();
+    for menu in MenuId::ALL {
+        let mut rows: Vec<Row> = Vec::new();
+        for c in every.iter().filter(|c| c.home() == Home::Menu(menu)) {
+            if let Some(row) = command_row(*c)
+                && !rows.iter().any(|r| r.label == row.label)
+            {
+                rows.push(row);
+            }
+        }
+        if !rows.is_empty() {
+            out.push((text(locale, menu.title_key(macos)), rows));
+        }
     }
-    general.push(redo);
-    general.extend([Command::Settings, Command::Shortcuts].map(c));
-
-    let mut tabs = vec![
-        r(Key::TabOpenNew, vec![vec![m, enter]]),
-        c(Command::CloseTab),
-        r(Key::ShortcutsNextTab, vec![vec![ctrl, tab]]),
-        r(Key::ShortcutsPreviousTab, vec![vec![ctrl, shift, tab]]),
-        c(Command::ToggleSidebar),
-        c(Command::ToggleRight),
-        c(Command::ToggleBottom),
-        c(Command::SplitRight),
-        Row {
-            label: Command::ToggleTerminal.label(locale),
-            keys: vec![vec![ctrl, "`"], vec![m, shift, "J"]],
-        },
-        r(Key::ShortcutsFocusProjects, vec![vec![m, "1"]]),
-        r(Key::ShortcutsFocusPage, vec![vec![m, "2"]]),
-        r(Key::ShortcutsFocusTerminal, vec![vec![m, "3"]]),
-    ];
-    // interaction.md 6.1: only the Windows panel can take focus.
-    if cfg!(windows) {
-        tabs.push(r(Key::ShortcutsFocusChat, vec![vec![m, "4"]]));
-    }
-    tabs.extend([
-        r(Key::ShortcutsNextArea, vec![vec!["F6"]]),
-        r(Key::ShortcutsPreviousArea, vec![vec![shift, "F6"]]),
-        r(Key::ShortcutsMaximize, vec![vec![m, shift, enter]]),
-    ]);
 
     let lists = vec![
         r(
@@ -124,9 +92,8 @@ pub fn groups(locale: Locale, macos: bool) -> Vec<(Key, Vec<Row>)> {
         r(Key::CommonOpen, vec![vec![enter]]),
         r(Key::ShortcutsListPreview, vec![vec!["Space"]]),
         r(Key::TabOpenNew, vec![vec![m, enter]]),
-        r(Key::TreeRename, vec![vec!["E"], vec!["F2"]]),
+        r(Key::TreeRename, vec![vec!["F2"], vec!["E"]]),
         r(Key::ShortcutsListStatus, vec![vec!["S"]]),
-        c(Command::SetDue),
         r(Key::TreeMoveEpic, vec![vec!["M"]]),
         r(
             Key::ShortcutsListReorder,
@@ -143,26 +110,30 @@ pub fn groups(locale: Locale, macos: bool) -> Vec<(Key, Vec<Row>)> {
         r(Key::ShortcutsListMenu, vec![vec![shift, "F10"]]),
     ];
 
-    let editors = vec![
+    let mut editors = vec![
         r(Key::ShortcutsEditorSave, vec![vec![m, enter]]),
         r(Key::ShortcutsEditorCancel, vec![vec![esc]]),
-        // components-voice.md 5: tap to toggle, hold to talk.
-        c(Command::Dictate),
     ];
+    editors.extend(
+        every
+            .iter()
+            .filter(|c| matches!(c, Command::Md(_)))
+            .filter_map(|c| command_row(*c)),
+    );
 
-    let mut terminal = vec![c(Command::TerminalLarger), c(Command::TerminalSmaller)];
+    let mut terminal: Vec<Row> = [Command::TerminalLarger, Command::TerminalSmaller]
+        .into_iter()
+        .filter_map(command_row)
+        .collect();
     #[cfg(windows)]
-    terminal.push(c(Command::ToggleChat));
+    terminal.extend(command_row(Command::ToggleChat));
     #[cfg(not(windows))]
-    terminal.push(c(Command::ChatBrowser));
+    terminal.extend(command_row(Command::ChatBrowser));
 
-    vec![
-        (Key::ShortcutsGroupGeneral, general),
-        (Key::ShortcutsGroupTabs, tabs),
-        (Key::ShortcutsGroupLists, lists),
-        (Key::ShortcutsGroupEditors, editors),
-        (Key::ShortcutsGroupTerminal, terminal),
-    ]
+    out.push((text(locale, Key::ShortcutsGroupLists), lists));
+    out.push((text(locale, Key::ShortcutsGroupEditors), editors));
+    out.push((text(locale, Key::ShortcutsGroupTerminal), terminal));
+    out
 }
 
 /// The rows whose label matches `query` (case-insensitive, anywhere in
@@ -229,8 +200,9 @@ impl Render for ShortcutsPage {
                             .text_size(px(type_scale::UI.size)),
                     ),
             );
+        let bindings: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
         let mut any = false;
-        for (group, rows) in groups(locale, macos) {
+        for (group, rows) in groups(locale, macos, &bindings) {
             let rows = matching(&rows, &query);
             if rows.is_empty() {
                 continue;
@@ -242,30 +214,30 @@ impl Render for ShortcutsPage {
                     .mt(px(24.))
                     .mb(px(4.))
                     .text_color(t.text_secondary)
-                    .child(text(locale, group)),
+                    .child(group),
             );
             for row in rows {
-                column = column.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .h(px(28.))
-                        .child(
-                            type_scale::UI
-                                .el()
-                                .text_color(t.text_primary)
-                                .child(row.label),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .gap(px(8.))
-                                .children(row.keys.iter().map(|keys| ui::kbd(keys, &t))),
-                        ),
-                );
+                column =
+                    column.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .h(px(28.))
+                            .child(
+                                type_scale::UI
+                                    .el()
+                                    .text_color(t.text_primary)
+                                    .child(row.label),
+                            )
+                            .child(div().flex().flex_row().gap(px(8.)).children(
+                                row.keys.iter().map(|keys| {
+                                    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+                                    ui::kbd(&keys, &t)
+                                }),
+                            )),
+                    );
             }
         }
         if !any {
@@ -289,11 +261,17 @@ impl Render for ShortcutsPage {
 mod tests {
     use super::*;
 
+    fn bindings(mac: bool) -> Vec<KeyBinding> {
+        let mut all = crate::shell::key_bindings_for(mac);
+        all.extend(crate::md_editor::bindings(mac));
+        all
+    }
+
     #[test]
     fn every_row_has_keys_and_the_filter_matches_labels() {
         for locale in Locale::ALL {
             for macos in [false, true] {
-                for (_, rows) in groups(locale, macos) {
+                for (_, rows) in groups(locale, macos, &bindings(macos)) {
                     for row in rows {
                         assert!(
                             !row.keys.is_empty() && row.keys.iter().all(|k| !k.is_empty()),
@@ -304,21 +282,19 @@ mod tests {
                 }
             }
         }
-        let all: Vec<Row> = groups(Locale::En, false)
+        let all: Vec<Row> = groups(Locale::En, false, &bindings(false))
             .into_iter()
             .flat_map(|(_, r)| r)
             .collect();
         let hits = matching(&all, "TERMINAL");
-        assert!(hits.iter().any(|r| r.label == "Toggle terminal"));
+        assert!(hits.iter().any(|r| r.label == "Terminal"));
         assert!(!hits.iter().any(|r| r.label == "New topic"));
         assert!(matching(&all, "zzz").is_empty());
     }
 
     #[test]
-    fn the_page_lists_the_keys_of_6_1() {
-        // The palette with both keys, the terminal's second key, tabs,
-        // focus, and the groups that had no rows.
-        let groups = groups(Locale::En, false);
+    fn the_page_groups_by_menu_with_every_key_of_the_keymap() {
+        let groups = groups(Locale::En, false, &bindings(false));
         let find = |label: &str| {
             groups
                 .iter()
@@ -327,33 +303,41 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("{label} missing"))
         };
+        let keys = |k: &[&[&str]]| -> Vec<Vec<String>> {
+            k.iter()
+                .map(|k| k.iter().map(|s| s.to_string()).collect())
+                .collect()
+        };
         assert_eq!(
-            find("Command palette").keys,
-            [vec!["Ctrl", "K"], vec!["Ctrl", "Shift", "K"]]
+            find("Search\u{2026}").keys,
+            keys(&[&["Ctrl", "K"], &["Ctrl", "Shift", "K"]])
         );
-        assert!(
-            find("Toggle terminal")
-                .keys
-                .contains(&vec!["Ctrl", "Shift", "J"])
+        assert!(find("Terminal").keys.contains(&vec![
+            "Ctrl".to_string(),
+            "Shift".into(),
+            "J".into()
+        ]));
+        assert_eq!(find("Close tab").keys, keys(&[&["Ctrl", "W"]]));
+        assert_eq!(
+            find("Reopen closed tab").keys,
+            keys(&[&["Ctrl", "Shift", "T"]])
         );
-        assert_eq!(find("Close tab").keys, [vec!["Ctrl", "W"]]);
         assert_eq!(
             find("Redo").keys,
-            [vec!["Ctrl", "Shift", "Z"], vec!["Ctrl", "Y"]]
+            keys(&[&["Ctrl", "Shift", "Z"], &["Ctrl", "Y"]])
         );
-        assert_eq!(find("Next tab").keys, [vec!["Ctrl", "Tab"]]);
+        assert_eq!(find("Next tab").keys, keys(&[&["Ctrl", "Tab"]]));
+        assert_eq!(
+            find("Open document or memory\u{2026}").keys,
+            keys(&[&["Ctrl", "D"]])
+        );
         assert_eq!(
             find("Save the editor in focus").keys,
-            [vec!["Ctrl", "Enter"]]
+            keys(&[&["Ctrl", "Enter"]])
         );
-        assert_eq!(find("Focus Projects").keys, [vec!["Ctrl", "1"]]);
-        assert!(
-            find("Open in new tab")
-                .keys
-                .contains(&vec!["Ctrl", "Enter"])
-        );
-        let names: Vec<Key> = groups.iter().map(|(k, _)| *k).collect();
-        assert!(names.contains(&Key::ShortcutsGroupLists));
-        assert!(names.contains(&Key::ShortcutsGroupEditors));
+        assert_eq!(find("Focus Projects").keys, keys(&[&["Ctrl", "1"]]));
+        let names: Vec<&str> = groups.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(&names[..4], ["File", "Edit", "View", "Go"]);
+        assert!(names.contains(&"Lists and tree"));
     }
 }

@@ -303,7 +303,7 @@ pub fn render(
             )
             .tooltip(ui::tip_keys(
                 text(locale, Key::CmdBack),
-                crate::commands::Command::Back.shortcut(locale, macos),
+                crate::command_keys::hint(crate::commands::Command::Back, None, window, locale),
             ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Back), cx)),
         )
@@ -316,7 +316,7 @@ pub fn render(
             )
             .tooltip(ui::tip_keys(
                 text(locale, Key::CmdForward),
-                crate::commands::Command::Forward.shortcut(locale, macos),
+                crate::command_keys::hint(crate::commands::Command::Forward, None, window, locale),
             ))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::Forward), cx)),
         );
