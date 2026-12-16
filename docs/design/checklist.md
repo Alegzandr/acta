@@ -16,7 +16,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
 
 **Layout**
-- [ ] Every gap, padding and margin is on the spacing scale of 4.1 (2, 4, 8, 12, 16, 24, 32, 48), except a padding derived to centre a line in a fixed row; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12.
+- [ ] Every gap, padding and margin is on the spacing scale of 4.1 (2, 4, 8, 12, 16, 24, 32, 48), except a padding derived to centre a line in a fixed row; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12, except the focus halo's, derived as its field's plus 3 (9, 13).
 - [ ] No shadow on anything that does not float; every floating layer has outline plus shadow.
 - [ ] No box inside a box; no divider where spacing already separates.
 - [ ] Works at 880 x 560 with the terminal open, and at 200% scale; no horizontal scroll outside code blocks.
@@ -41,7 +41,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 **States**
 - [ ] Each interactive element has default, hover, pressed, keyboard focus and disabled, as specified in 5; table and list rows show `fill.pressed` under the pointer; a set filter has the chip look with its own `x`.
-- [ ] The four states of 5 (Page states), each seen on screen: **loading** (old content kept; "Opening..." or the view's loading line after 400 ms, never before; no spinner, no skeleton), **empty** (heading, one sentence, the one action, top-left of its region; never drawn before the load answers or after a failure), **error** (what failed, the next step, "Try again" when the failure can pass; never silent, never shown as "empty" or "deleted"), **success** (the change on the next frame; a toast only to undo a removal or report a failure). Run the error state by making the load fail.
+- [ ] The four states of 5 (Page states), each seen on screen: **loading** (old content kept; "Opening..." or the view's loading line after 400 ms, never before; no spinner, no skeleton), **empty** (heading, one sentence, the one action, top-left of its region, or the list's one muted line where its spec says so; never drawn before the load answers or after a failure), **error** (what failed, the next step, "Try again" when the failure can pass; never silent, never shown as "empty" or "deleted"), **success** (the change on the next frame; a toast only to undo a removal or report a failure). Run the error state by making the load fail.
 - [ ] Long content: a 200-character title, a 500-entry timeline, 0 and 1,000 topics.
 - [ ] A status or due-date word is never coloured: the colour sits on its glyph, the words are `text.primary`, `text.secondary` or `text.tertiary`.
 - [ ] Both themes: every colour comes from a token with a dark and a light value; the screen was looked at in both; switching theme moves nothing.
@@ -145,7 +145,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 **Behaviour**
 - [ ] Feedback on the next frame; nothing in the "never animates" list animates; budgets in 6.3 hold with 10,000 topics.
 - [ ] Overlays (palette, capture, menu, tooltip, dialog, due date picker, toast) fade in over 120 ms and out over 60 ms, by opacity only; nothing moves or scales.
-- [ ] Text inputs and editors show the 2px ring and the flat 3px `accent.subtle` halo while they hold the caret, by pointer as by keyboard; nothing else has a halo.
+- [ ] Boxed text inputs and editors show the 2px ring and the flat 3px `accent.subtle` halo while they hold the caret, by pointer as by keyboard; the palette, quick capture, the document editor and everything else have no halo.
 - [ ] Writes are optimistic; failure restores state and keeps the user's text.
 - [ ] Every destructive action is undoable, or is one of the confirmed cases in 6.4. No path deletes for good except the trash's confirmed "Delete permanently..." and "Empty trash..." and the typed confirmation of "Reset Acta?", none overwrites a document without a revision, or writes plaintext to disk without the warning.
 - [ ] Data-safety screens (back up, import, trash, snapshots, reset, key loss) state facts and the next step: no red fills, no alarm words, no blame, exact counts and dates.

@@ -293,7 +293,7 @@ Annotations: the keychain is named as the platform names it (Windows Credential 
                                  fitted, the list and the reader are two regions (8.37)
 ```
 
-Annotations: the view with two filters set (kind and author). Set filters show their value in `text.primary` weight 600. Group names link to the project, epic or topic. A memory unfolds in place, so the human can read, correct, move or delete what the agent recorded without leaving the list; a document row opens 8.7.
+Annotations: the view with two filters set (kind and author). Set filters take the chip look, `fill.selected` with their own `x` (components.md 5, Filter dropdown; 2026-12-16). Group names link to the project, epic or topic. A memory unfolds in place, so the human can read, correct, move or delete what the agent recorded without leaving the list; a document row opens 8.7.
 
 ### 8.11 Working folders
 
@@ -656,7 +656,7 @@ At rest, nothing needs attention:
      4  [4 topics done] · [2 decisions] · [3 new topics]           28  inline ghost links
     16  Epics
      4  No epic           [==========--]   5 of 6                  28
-        Terminal          [====--------]   3 of 7   ! 18 Nov       28  overdue epic date, warning
+        Terminal          [====--------]   3 of 7   ! 18 Nov       28  overdue epic date: glyph warning, date text.secondary
         Core UI           [=-----------]   1 of 9      Tue         28
         2 complete epics                                           28  text.tertiary, not a control
     16  Knowledge
@@ -701,7 +701,7 @@ The sections only, in their stacked order (their regions on a fitted page are in
     32  Questions  2                                          [+]   28 header, count = open
      4  (?) Can we keep the v1 export format until March,     (A)   text wraps, never cut
             or must both formats ship together?
-            Asked Marie · Answer by 18 Nov 2026  Overdue by 3 days  <- last run in warning
+            Asked Marie · Answer by 18 Nov 2026  Overdue by 3 days  <- last run text.secondary after clock-alert in warning
      4  (?) Which Windows versions must the installer       * [>]   Claude Code asked it;
             support?                                                unread dot
             Asked Legal team
