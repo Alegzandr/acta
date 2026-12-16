@@ -4,7 +4,8 @@
 //!
 //! Typography is applied here, not in the table: U+2026 for "...", the
 //! typographic apostrophe, and in French U+00A0 before :, U+202F before
-//! ; ! ? » and after « and before units.
+//! ; ! ? » and after « and before units; in both languages "Co-Authored-By"
+//! takes non-breaking hyphens (U+2011), so the trailer's name never wraps.
 
 use super::{Msg, p, p_by, t};
 
@@ -2558,8 +2559,8 @@ catalogue! {
         fr: t("Puis pousse vers la branche amont, jamais en force. Il s\u{2019}arrête si un push échoue."),
     }
     FoldersCommitAsUser "folders.commit.as_user" {
-        en: t("Commit in my name, without Co-Authored-By Claude"),
-        fr: t("Commiter en mon nom, sans Co-Authored-By Claude"),
+        en: t("Commit in my name, without Co\u{2011}Authored\u{2011}By Claude"),
+        fr: t("Commiter en mon nom, sans Co\u{2011}Authored\u{2011}By Claude"),
     }
     FoldersCommitOnDefault "folders.commit.on_default" {
         en: t("Also on {branch}"),

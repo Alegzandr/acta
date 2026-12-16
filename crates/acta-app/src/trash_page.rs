@@ -602,14 +602,13 @@ impl TrashPage {
                     .text_color(t.text_primary)
                     .child(item.label.lines().next().unwrap_or_default().to_owned()),
             )
-            .child(type_scale::SMALL.el().text_color(meta).child(place))
-            .child(type_scale::SMALL.el().text_color(meta).child(by))
+            // "Acta · by Claude Code · 28 days left" (components-app.md 5).
             .child(
                 type_scale::SMALL
                     .el()
                     .font_features(type_scale::tabular())
                     .text_color(meta)
-                    .child(left),
+                    .child(format!("{place} \u{b7} {by} \u{b7} {left}")),
             )
             .into_any_element()
     }

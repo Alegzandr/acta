@@ -1435,12 +1435,15 @@ impl SettingsPage {
                     )
                 })
                 .child(
+                    // Its chevron, not its padding, ends at the column's
+                    // right edge, as every other control of the block.
                     disclosure(
                         "settings-check-details",
                         text(locale, Key::CommonDetails),
                         unfolded,
                         t,
                     )
+                    .mr(px(-12.))
                     .on_click(cx.listener(move |page, _, _, cx| {
                         page.checks_open = Some(!unfolded);
                         cx.notify();
@@ -1523,6 +1526,7 @@ impl SettingsPage {
                                 false,
                                 t,
                             )
+                            .mr(px(-12.))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
                             }),

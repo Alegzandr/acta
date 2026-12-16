@@ -1000,6 +1000,42 @@ mod tests {
     }
 
     #[test]
+    fn a_timeline_is_empty_only_when_it_shows_nothing_under_its_filter() {
+        // The page shows "No entries yet." exactly when `timeline_entries`
+        // is empty (components-records.md 5).
+        let mut temp = temp_store();
+        let s = &mut temp.store;
+        let me = Author::Human;
+        let project = s.create_project("Acta", "", me).unwrap();
+        let topic = s
+            .create_topic(
+                NewTopic {
+                    project,
+                    epic: None,
+                    title: "Sidebar tree".into(),
+                    description: String::new(),
+                    status: Status::Planned,
+                },
+                me,
+            )
+            .unwrap();
+        let shown = |s: &Store, filter: EntryFilterKind| {
+            let page = load(s, Owner::Topic(topic), filter, today(), None).unwrap();
+            timeline_entries(&page.entries)
+        };
+        // Only its creation, which has no line: empty.
+        assert!(shown(s, EntryFilterKind::All).is_empty());
+        // A due date set by Alexandre: a system line, so not empty with
+        // All, and still empty with Progress, which lists no system event.
+        let day = acta_core::date::Date::parse_iso("2026-12-15");
+        s.set_due(Owner::Topic(topic), day, me).unwrap();
+        let all = shown(s, EntryFilterKind::All);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].kind, EntryKind::System);
+        assert!(shown(s, EntryFilterKind::Progress).is_empty());
+    }
+
+    #[test]
     fn due_date_changes_collapse_into_the_last_and_an_undo_leaves_nothing() {
         // Newest first: set at 10, changed at 12, changed at 13.
         let entries = vec![

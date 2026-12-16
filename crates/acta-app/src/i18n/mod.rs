@@ -320,7 +320,10 @@ mod tests {
         text.push_str(rest);
 
         let typeset = |part: &str| {
-            let mut part = part.replace("...", "\u{2026}").replace('\'', "\u{2019}");
+            let mut part = part
+                .replace("...", "\u{2026}")
+                .replace('\'', "\u{2019}")
+                .replace("Co-Authored-By", "Co\u{2011}Authored\u{2011}By");
             if french {
                 for mark in [";", "!", "?", "\u{bb}"] {
                     part = part.replace(&format!(" {mark}"), &format!("\u{202f}{mark}"));
