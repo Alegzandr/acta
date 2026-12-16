@@ -11,6 +11,7 @@ mod attachments;
 mod backup;
 mod exchange;
 mod folders;
+mod handover;
 mod kb;
 mod kb_quality;
 mod overview;
@@ -41,6 +42,7 @@ pub use exchange::{
     XTranscriptOutput,
 };
 pub use folders::{AUTO_MEMORY_PREFIX, FolderResolution, VisibleFolder, VisibleFolders};
+pub use handover::Handover;
 pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
 };
