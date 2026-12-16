@@ -63,7 +63,7 @@ How often each is used is a judgment from the workflow the docs describe (readin
 **Icon-only buttons inside pages**, outside menus: the inbox note row's five hover icons, `corner-down-right` (make a topic), `arrow-right` (file to…), `inbox` (unfile), `pencil` (edit), `trash-2` (delete), **all without a tooltip and without a menu or a palette command**: the worst orphans in the app, reachable only by an unlabelled icon. Also without tooltips: the topic table's `plus`, toast `x`, the Settings zoom and text size `minus`/`plus`, every row `ellipsis` above.
 
 **Keys and the palette.**
-- *Hints written twice.* `Command::shortcut` (commands.rs:1041) hand-writes each command's keys beside the real bindings (shell.rs:320 to 430). They have already drifted: `Mod+D` "Open knowledge" is in 6.1 and on the shortcuts page's source, and **bound nowhere**.
+- *Hints written twice.* `Command::shortcut` (its keys from commands.rs:1047) hand-writes each command's keys beside the real bindings (shell.rs:320 to 430), and the spec is a third copy. They have already drifted: 6.1 gives `Mod+D` to "Open knowledge", and the keymap binds it **nowhere**.
 - *Keys with no command* (no palette row, no menu, so no name and no way to learn them): `Mod+1` to `Mod+4` (focus Projects, page, terminal, chat), `Ctrl+Tab` / `Ctrl+Shift+Tab`, `Ctrl+PageUp/PageDown` (instances), `Mod+Enter` (open in new tab; 6.1 lists "Open in new tab" as a palette command, `commands.rs` has none).
 - *No Quit* on Windows and Linux except the window's close button; on macOS the app menu holds only "Quit" (main.rs:408). **macOS has no Edit menu**, which 6.1 requires ("without it `Cmd+C`, `Cmd+V`, `Cmd+X`, `Cmd+A` and `Cmd+Z` do nothing inside the web view"): a defect to fix even if the rest of this spec were refused.
 - *Three naming patterns* for the same kind of command: "Toggle terminal" (verb first), "Terminal: Show" (`{view}: Show`), "Projects: Collapse all" (object first). "Open trash", "Open settings" beside "Go to inbox", "Go to contacts".
@@ -84,7 +84,7 @@ Every command is one entry of one registry (the `Command` enum of `commands.rs`,
 | Availability | From the existing `Context`: hidden, disabled or enabled, and checked or not | Menus disable, the palette hides (below) |
 | Target | What it acts on: nothing, the page, the focused row else the page (6.1's rule for due dates) | Page menu header, palette path |
 
-**Shortcut hints are read from the keymap**, never written by hand: the hint of a command is the first binding of its action valid in the context it will run in (GPUI's `bindings_for_action`), formatted by the existing kbd rules (5, Keyboard shortcut hint). `Command::shortcut` is deleted. A test asserts that every key binding of `shell.rs`, `md_editor`, `due_picker` and the record pages is reachable from a registry entry or is listed as a navigation key (arrows, `Home`, `End`, `Esc`, `Tab`, type-ahead), and that every entry with a home has a label in both languages.
+**Shortcut hints are read from the keymap**, never written by hand: on Windows and Linux, the hint of a command is the first binding of its action valid in the context it will run in (GPUI's `bindings_for_action`); on macOS the system draws the hints, under the rule of 4.10.5 (only bindings with no context); both formatted by the existing kbd rules (5, Keyboard shortcut hint). `Command::shortcut` is deleted. A test asserts that every key binding of `shell.rs`, `md_editor`, `due_picker` and the record pages is reachable from a registry entry or is listed as a navigation key (arrows, `Home`, `End`, `Esc`, `Tab`, type-ahead), and that every entry with a home has a label in both languages.
 
 The four surfaces:
 1. **The menu bar** (4.10.4, 4.10.5): every command with a home, in its place, **disabled rather than hidden** when it does not apply now, so the menu always shows where things are. Hidden only for what does not exist on this platform or has not been set up yet (the chat outside Windows; "Lock vault" before a vault exists).
@@ -180,9 +180,7 @@ Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS wh
 | — | | | |
 | Open settings | `Mod+,` | | macOS: in the app menu as "Settings…" |
 | — | | | |
-| Quit Acta | Linux `Ctrl+Q` **new**; Windows none (`Alt+F4` closes the window) | | **New** command; Windows and Linux only (macOS: app menu). Asks first while an install runs, as today |
-
-"Hand over topics…" (`cmd.handover`, components-app.md 5) sits after "Import…", with no key.
+| Quit Acta | Linux `Ctrl+Q` **new**, none while the terminal has focus (`Ctrl+Q` goes to the shell there, 6.1, so the hint follows the focus as Copy's does); Windows none (`Alt+F4` closes the window) | | **New** command; Windows and Linux only (macOS: app menu). Asks first while an install runs, as today |
 
 **Edit** (Édition; macOS Édition too)
 
@@ -210,8 +208,8 @@ Find in page goes in Edit, after Select all, with `Mod+F`, when the file viewer'
 | Item | Hint | Off, or hidden | Note |
 |---|---|---|---|
 | Projects | | | Check while visible; choosing toggles (4.8.5 rule) |
-| Inbox | `Mod+I` | | Checked while the active tab shows it or it is a visible view |
-| Knowledge | `Mod+L` | | Same |
+| Inbox | | | Checked while the active tab shows it or it is a visible view. No hint: `Mod+I` is Go to inbox's key |
+| Knowledge | | | Same; `Mod+L` is Go to knowledge base's |
 | Terminal | ``Ctrl+` `` | | |
 | Chat | `Mod+Shift+H` | Hidden outside Windows | |
 | Agent browser | | Hidden outside Windows | |
@@ -262,10 +260,10 @@ Language, text size and the Claude Code options stay in Settings and the palette
 | Next tab | `Ctrl+Tab` | Off with one tab | **New** command (the key exists) |
 | Previous tab | `Ctrl+Shift+Tab` | Same | **New** command |
 | — | | | |
-| Focus Projects | `Mod+1` | | **New** commands for the existing keys |
-| Focus page | `Mod+2` | | |
-| Focus terminal | `Mod+3` | | |
-| Focus chat | `Mod+4` | Hidden outside Windows | |
+| Focus Projects | `Mod+1` | | **New** commands for the existing keys, with the shortcuts page's labels (`shortcuts.focus_*`) |
+| Focus the page area | `Mod+2` | | « Aller à la zone des pages »: not "Focus page", which would read as a place of the Go list (4.10.8 rule 4) |
+| Focus the terminal | `Mod+3` | | |
+| Focus the chat | `Mod+4` | Hidden outside Windows | |
 | Focus next area | `F6` | | Moved here from the palette's layout list |
 | Focus previous area | `Shift+F6` | | |
 
@@ -332,7 +330,7 @@ A Help › Documentation item comes when there is user documentation to open (PL
 - **Edit** uses `MenuItem::os_action` with `OsAction::Undo`, `Redo`, `Cut`, `Copy`, `Paste`, `SelectAll`, so they reach the first responder, which the web views need (6.1).
 - **Window**, between Tools and Help: Minimize `Cmd+M`, Zoom; — ; the window's name. Bring all to front is left out: Acta has one main window.
 - French titles on macOS follow the system: Fichier, Édition, Présentation, Aller, Page, Outils, Fenêtre, Aide.
-- macOS shows each item's key equivalent from the keymap by itself, so the hints cannot drift. Enabled state comes from `on_validate_app_menu_command`, asking the registry's availability; the checks, the Page menu's items and its header line need a rebuild, done with `set_menus` in `on_will_open_app_menu` and on navigation.
+- macOS shows each item's key equivalent from the keymap by itself, so the hints cannot drift. **Only bindings with no context become native menu shortcuts.** GPUI 0.3.0's `set_menus` picks each item's key with `bindings_for_action(…).find_or_first(…)` against a fixed context (gpui_platform_macos platform.rs:346 to 414) and installs it as a key equivalent, and a `Cmd` key no view handles then falls through to the menu: a context-scoped key would fire its item from anywhere (`Cmd+Backspace`, bound only in the tree and inputs, shell.rs:426, would run Edit › Delete from the Markdown editor; `S`, `D`, `R` would become global). So an item whose keys are all context-scoped (Delete, Rename, Move to…, the Page menu's letters, Copy and Paste in the terminal) is given a menu-only action with no binding: it shows no hint on macOS, its keys keep working where they are bound, and the shortcuts page and the palette still teach them. The registry test checks it: no context-scoped binding on an action that a macOS menu item dispatches. Enabled state comes from `on_validate_app_menu_command`, asking the registry's availability; the checks, the Page menu's items and its header line need a rebuild, done with `set_menus` in `on_will_open_app_menu` and on navigation.
 
 **Windows and Linux**: GPUI 0.3.0's `set_menus` only stores the menus there (`gpui_platform_windows` platform.rs:971), and `get_menus` returns them: Acta draws them in its titlebar from the same `Menu` values it gives macOS, so one builder serves the three platforms.
 
@@ -354,7 +352,7 @@ Changes this brings:
 | Page tab (every page, **new**) | Close tab `Mod+W`, Close other tabs; — ; Split right `Mod+\`, Move tab to next group, Move tab to previous group; then for Inbox and Knowledge the four Move to (as today) |
 | Inbox note (**new**, replacing the five unlabelled hover icons as the complete path; the icons stay on hover, each with a tooltip) | Make topic, File…, Unfile (filed only), Edit `E`; — ; Delete (the labels of `inbox.make_topic`, `inbox.file_to` and the hover buttons). Each a new registry entry, row-only |
 | Timeline entry | Edit `E`, Copy as Markdown, Change type ›; — ; Delete |
-| Every `ellipsis` button | Tooltip "More" (`common.more`, **new**), and the same menu as right click |
+| Every `ellipsis` button | Tooltip "More" (`chat.more`, reused; renamed `common.more` when 10.4.27 moves into 10.4), and the same menu as right click |
 
 Rename's hint is `F2` everywhere; `E` keeps working on rows (6.1), but one hint per command (`F2` works in every context, `E` not in a text field).
 
@@ -418,8 +416,8 @@ Schematic: ASCII cannot hold the text at its size, so the drawings are not to sc
 +----------------------+-------------------------------------------------------------------------------------------------------------------+
 | v Acta     +------------------------------------------+project                                                                           |
 |     [i] Inb| v Projects                               |----------------------------                                                      |
-|     [k] Kno|   Inbox                           Ctrl I |ude Code                                                                          |
-|   v Core UI|   Knowledge                       Ctrl L |ows.                                                                              |
+|     [k] Kno|   Inbox                                  |ude Code                                                                          |
+|   v Core UI|   Knowledge                              |ows.                                                                              |
 |       (v) A| v Terminal                        Ctrl ` | the fix                                                                          |
 |       (.) S|   Chat                      Ctrl Shift H |                                                                                  |
 |   v Termina|   Agent browser                          |                                                                                  |

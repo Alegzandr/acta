@@ -2283,7 +2283,7 @@ From the user's request of 2026-12-16 (ADR 0006, amendment 2026-12-16; component
 
 ### 10.4.27 Keys of the menu bar and the command registry
 
-Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`.
+Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: move the new keys into 10.4 and `catalogue.rs`, and delete the removed ones from both, in the branch that builds the registry. An English cell ending in "(M)" is the macOS form, as for `cmd.folder_show.*`; the `menu.app.*` and `menu.window.*` rows are the app menu and Window menu that only macOS has (menus.md 4.10.5).
 
 | Key | English | French |
 |---|---|---|
@@ -2303,27 +2303,24 @@ Approved by the user on 2026-12-16 with menus.md 4.10. Pending implementation: m
 | `cmd.search` | Search... | Rechercher... |
 | `cmd.quit` | Quit Acta | Quitter Acta |
 | `cmd.about` | About Acta | À propos d'Acta |
-| `cmd.release_notes` | Release notes | Notes de version |
 | `cmd.select_all` | Select all | Tout sélectionner |
-| `cmd.rename` | Rename | Renommer |
 | `cmd.move_to` | Move to... | Déplacer vers... |
-| `cmd.copy_id` | Copy id | Copier l'identifiant |
 | `cmd.go_trash` | Go to trash | Aller à la corbeille |
-| `cmd.next_tab` | Next tab | Onglet suivant |
-| `cmd.prev_tab` | Previous tab | Onglet précédent |
-| `cmd.focus_projects` | Focus Projects | Aller à la vue Projets |
-| `cmd.focus_page` | Focus page | Aller à la page |
-| `cmd.focus_terminal` | Focus terminal | Aller au terminal |
-| `cmd.focus_chat` | Focus chat | Aller au chat |
 | `cmd.inbox_open` | Show open notes | Afficher les notes à traiter |
 | `cmd.inbox_filed` | Show filed notes | Afficher les notes classées |
 | `cmd.unfile` | Unfile | Remettre à traiter |
 | `cmd.new_branch` | New branch... | Nouvelle branche... |
 | `cmd.clear_browser` | Clear browser data... | Effacer les données du navigateur... |
-| `common.more` | More | Plus |
+| `menu.app.settings` | Settings... (M) | Réglages... |
+| `menu.app.services` | Services (M) | Services |
+| `menu.app.hide` | Hide Acta (M) | Masquer Acta |
+| `menu.app.hide_others` | Hide others (M) | Masquer les autres |
+| `menu.app.show_all` | Show all (M) | Tout afficher |
+| `menu.window.minimize` | Minimize (M) | Placer dans le Dock |
+| `menu.window.zoom` | Zoom (M) | Zoom |
 
-**Reused**, not duplicated: the menu items use the existing `cmd.*` labels of 10.4 (and the pending ones of 10.4.7 to 10.4.25: "New chat here", "New browser here", "Set up Claude Code", "Open document or memory...", "Show history" and the rest of interaction.md 6.1), `tab.close`, `tab.close_others`, `tab.reopen`, `tab.open_new`, `md.cut`, `md.copy`, `md.paste`, `cmd.md_paste_plain`, `entry.copy_markdown`, `entry.change_type`, `inbox.make_topic`, `inbox.file_to`, `layout.menu` (the Layout submenu), `folders.title` (the Working folders submenu), the Overview section's header key (the Overview submenu), `common.delete`, `common.edit`.
+**Reused**, not duplicated: the menu items use the existing `cmd.*` labels of 10.4 (and the pending ones of 10.4.7 to 10.4.25: "New chat here", "New browser here", "Set up Claude Code", "Open document or memory...", "Show history" and the rest of interaction.md 6.1), `tab.close`, `tab.close_others`, `tab.reopen`, `tab.open_new`, `md.cut`, `md.copy`, `md.paste`, `cmd.md_paste_plain`, `entry.copy_markdown`, `entry.change_type`, `inbox.make_topic`, `inbox.file_to`, `meta.copy_id` (Copy id), `tree.rename` (Rename), `shortcuts.next_tab` and `shortcuts.previous_tab` (Next tab, Previous tab), `shortcuts.focus_projects`, `shortcuts.focus_page`, `shortcuts.focus_terminal`, `shortcuts.focus_chat` (the Focus commands; French « Aller à la zone des pages » kept, since « Aller à la page » would read as a place of the Go menu), `settings.release_notes` (Release notes), `chat.more` (More: the tooltip of every `ellipsis`; rename the key `common.more` when it moves into 10.4), `layout.menu` (the Layout submenu), `folders.title` (the Working folders submenu), the Overview section's header key (the Overview submenu), `common.delete`, `common.edit`.
 
-**Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
+**Removed**, with the registry: `cmd.trash` (replaced by `cmd.go_trash`); `shortcuts.next_area`, `shortcuts.previous_area` and `shortcuts.maximize` (their "(reserved)" forms: the commands exist, and the shortcuts page uses `cmd.next_area`, `cmd.prev_area`, `cmd.zoom`); `shortcuts.group.general` and `shortcuts.group.tabs` (the page groups by menu now, with the `menu.*` titles; `shortcuts.group.lists`, `.editors` and `.terminal` stay); `cmd.toggle_sidebar`, `cmd.toggle_terminal`, `cmd.toggle_chat`, `cmd.toggle_right`, `cmd.toggle_bottom`, `cmd.toggle_files`, `cmd.toggle_commits` (the palette says "{view}: Show" and "{view}: Hide" with `cmd.view_show` and `cmd.view_hide`, the areas included, menus.md 4.10.8 rule 3).
 
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
