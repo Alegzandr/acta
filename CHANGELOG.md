@@ -25,6 +25,16 @@ GitHub release.
 - The Keyboard shortcuts page is grouped by menu. Palette toggles read "Terminal: Show"
   or "Terminal: Hide". Back, Forward and every "More" button have tooltips, and key
   hints on a highlighted menu row are easier to read.
+- The menu bar's underlined letters show only when you use the keyboard (`Alt` held,
+  an `Alt` tap or `F10`), no longer when you open a menu with the mouse.
+- Vault: a value revealed in one tab group stays hidden in another showing the same
+  entry, and Reveal there shows it there instead of hiding it; a one-time code that
+  cannot be read again hides instead of staying at 0 s; a `.env` holding only names
+  the entry keeps for itself (such as `PASSWORD`) offers nothing to add; Reset Acta
+  also removes the vault's Windows Hello key.
+- A document's summary counter reads "/ 120", the limit Claude Code writes under; over
+  it the counter takes the warning colour and Save waits until the summary is short
+  enough.
 
 ## 0.7.0 (2026-12-16)
 
