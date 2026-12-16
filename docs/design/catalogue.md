@@ -2343,3 +2343,176 @@ Approved by the user on 2026-12-16 with menus.md 4.10. **Moved into 10.4** and `
 **Renamed in context menus to the command's label** (menus.md 4.10.6): the folder row's "Set as active here" to `cmd.folder_active`, the Report to row's "Change person..." to `cmd.report_set`.
 
 **Moved into 10.4** with the build (added at the design review of 2026-12-16): `shortcuts.menu_bar`, the last row of the shortcuts page's Help group on Windows and Linux, keys `Alt` and `F10` (components-app.md 5, Keyboard shortcuts).
+
+### 10.4.28 Keys of the backlog specs (2026-12-16)
+
+Written with the specs that let every open PLAN.md item be built without waiting on design (branch `product-designer/backlog-specs`). Pending implementation: each group moves into 10.4 and `catalogue.rs` with the build that draws it, at the place its note says; a **changed** row replaces the text of a key already in 10.4. Rows marked (W), (M), (L) apply to Windows, macOS, Linux.
+
+#### Handover and import (components-app.md 5, Hand over topics dialog, Import)
+
+| Key | English | French |
+|---|---|---|
+| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
+| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
+| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
+| `import.into` | Into | Dans |
+| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
+| `import.into.own_here` | {project}, already here | {project}, déjà présent |
+| `import.change.new` | new | nouveau |
+| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
+| `import.change.status` | now {status} | désormais {status} |
+| `import.change.state` | current state updated | état actuel mis à jour |
+| `import.change.description` | description updated | description mise à jour |
+| `import.change.due` | due date changed | échéance modifiée |
+| `import.change.report` | Report to changed | « À rapporter à » modifié |
+| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
+| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
+| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
+| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
+| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
+| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
+| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
+| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
+| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
+| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
+
+**Changed rows**: `handover.whole.one` and `handover.whole.many` (the explanation moved to `handover.whole.note`, a line of its own). `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. Placement in 10.4: `handover.whole.note` after `handover.whole.many`; `import.into*` after `import.meta`; the `import.change.*` family after `import.show_changes`. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
+
+#### Knowledge: change kind and new document from file (components-knowledge.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `history.to_memory` | Changed to memory | Convertie en mémoire |
+| `history.to_document` | Changed to document | Converti en document |
+| `kb.kind.too_long` | A memory holds at most {max} characters; this document has {n}. | Une mémoire contient au plus {max} caractères ; ce document en a {n}. |
+| `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
+| `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
+| `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
+| `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
+| `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
+
+`history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
+
+#### Menu commands still to build (menus.md 4.10.13)
+
+| Key | English | French |
+|---|---|---|
+| `cmd.viewer_fit` | Fit image | Ajuster l'image |
+| `cmd.viewer_actual` | Image at actual size | Image en taille réelle |
+
+Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.fit` and `attach.actual`, its own short words.
+
+#### Attachments: earlier versions (components-attachments.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `attach.versions` | Open an earlier version | Ouvrir une version antérieure |
+| `attach.versions_all` | All versions... | Toutes les versions... |
+| `attach.version_name` | {stem} (version {date} {time}){ext} | {stem} (version du {date} {time}){ext} |
+| `cmd.attachment_versions` | Open an earlier version... | Ouvrir une version antérieure... |
+
+`attach.version_name` is a file name: `{date}` and `{time}` are `2026-11-21` and `14.05` in both languages, never localised (as `attach.pasted_name`); `{stem}` is the file's name without its extension and `{ext}` its extension with its dot, or nothing. Placement in 10.4: `attach.versions`, `attach.versions_all` and `attach.version_name` after `attach.open_failed`, `cmd.attachment_versions` after `cmd.attachment_open`.
+
+#### Group folds (components-records.md 5, Group folds)
+
+| Key | English | French |
+|---|---|---|
+| `group.fold` | Collapse group {name} | Replier le groupe {name} |
+| `group.unfold` | Expand group {name} | Déplier le groupe {name} |
+
+`{name}` is the group's header as shown ("Epic Terminal", "No epic", "All projects"); French needs no article since « groupe » carries the gender. Placement in 10.4: after `section.unfold`.
+
+#### Slash menu (components-editor.md 5, Slash menu, what each item writes)
+
+| Key | English | French |
+|---|---|---|
+| `slash.table_header` | Column | Colonne |
+
+The header text of the Table skeleton's cells, written into the user's text in the interface language. Placement in 10.4: after `slash.divider`.
+
+#### Transcripts: find, selection, the dialog's draft, the contact's section (components-transcripts.md 5, Follow-ups; components-contacts.md 5)
+
+| Key | English | French |
+|---|---|---|
+| `cmd.transcript_find` | Find in transcript | Rechercher dans la transcription |
+| `transcript.searching` | Searching... | Recherche... |
+| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
+
+The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`, `contact.section.transcripts` after `person.section.report`.
+
+#### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
+
+| Key | English | French |
+|---|---|---|
+| `settings.network` | Network | Réseau |
+| `settings.proxy` | Proxy | Proxy |
+| `settings.proxy.system` | System | Système |
+| `settings.proxy.none` | None | Aucun |
+| `settings.proxy.manual` | Manual | Manuel |
+| `settings.proxy.direct` | Acta connects directly. | Acta se connecte directement. |
+| `settings.proxy.through` | Acta goes through {proxy}, {source}. | Acta passe par {proxy}, {source}. |
+| `settings.proxy.from_pac` | from a PAC file | d'après un fichier PAC |
+| `settings.proxy.from_env` | from {variable} | d'après {variable} |
+| `settings.proxy.from_system` | from this computer's settings | d'après les réglages de cet ordinateur |
+| `settings.proxy.from_here` | set here | réglé ici |
+| `settings.proxy.no_address` | No address yet: Acta connects directly. | Pas encore d'adresse : Acta se connecte directement. |
+| `settings.proxy.address` | Address | Adresse |
+| `settings.proxy.address_invalid` | Type an address like proxy.example.com:8080. | Saisissez une adresse comme proxy.example.com:8080. |
+| `settings.proxy.bypass` | Bypass | Exceptions |
+| `settings.proxy.username` | Username | Nom d'utilisateur |
+| `settings.proxy.password` | Password | Mot de passe |
+| `settings.proxy.entry_title` | Proxy | Proxy |
+| `settings.proxy.in_vault` | In the vault: {entry} | Dans le coffre : {entry} |
+| `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
+| `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
+| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans le coffre, qui est verrouillé. |
+| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans le coffre. |
+| `settings.network.test_label` | Test connection | Tester la connexion |
+| `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
+| `settings.network.test` | Test connection | Tester la connexion |
+| `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
+| `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
+| `settings.network.link` | Settings › Network | Paramètres › Réseau |
+| `net.target.updates` | Updates | Mises à jour |
+| `net.target.models` | Voice models | Modèles vocaux |
+| `net.target.claude` | Claude | Claude |
+| `net.ok` | Connected | Connecté |
+| `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
+| `net.err.proxy_auth` | The proxy asks for a username and password. | Le proxy demande un nom d'utilisateur et un mot de passe. |
+| `net.err.ntlm` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus. |
+| `net.err.cert` | The certificate is not trusted (issued by {issuer}). | Le certificat n'est pas reconnu (émis par {issuer}). |
+| `net.err.dns` | {host} could not be found. | {host} est introuvable. |
+| `net.err.timeout` | No answer after {s} s. | Pas de réponse après {s} s. |
+| `net.err.other` | {reason} | {reason} |
+| `cmd.network_test` | Test connection | Tester la connexion |
+| `cmd.proxy` | Proxy: {value} | Proxy : {value} |
+
+`{proxy}` is `host:port` as resolved, in `type.code`; `{variable}` the variable's name as set (`HTTPS_PROXY`, `ALL_PROXY`); `{entry}` the entry's id and title ("V-7 Proxy"), a link; `{issuer}` the certificate's issuer name as the system gives it; `{host}` a host name; `{s}` is 10; `{value}` one of the three segment labels; `{reason}` in `net.err.other` has any `user:password@` removed before display. *Proxy* is used as is in French, and the voice models are « modèles vocaux », as in `reset.voice_models`, (the word IT departments use). `net.err.ntlm` replaces ADR 0019's draft sentence, adapted to the place it shows (the setting row "above"); outside Settings (a model download) it is followed by `settings.network.link`, so "above" is not used there: that place uses `net.err.ntlm_elsewhere`.
+
+| Key | English | French |
+|---|---|---|
+| `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
+
+`{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6). Placement in 10.4: `settings.network*` and `settings.proxy*` after the Chat settings' keys, the `net.*` family after them, `cmd.network_test` and `cmd.proxy` with the other settings commands.
+
+#### Onboarding and the Guide (components-app.md 5, Onboarding, Guide)
+
+| Key | English | French |
+|---|---|---|
+| `firstrun.step1` | Set up Claude Code | Configurer Claude Code |
+| `firstrun.step3` | Start Claude Code | Démarrer Claude Code |
+| `onboarding.title` | Getting started | Pour commencer |
+| `onboarding.capture` | Capture a note | Saisir une note |
+| `onboarding.triage` | Claude Code turns your notes into topics: use File with Claude Code in the inbox. | Claude Code transforme vos notes en sujets : utilisez Classer avec Claude Code dans la boîte de réception. |
+| `cmd.guide` | Documentation | Documentation |
+| `guide.untranslated` | This chapter is not translated yet. | Ce chapitre n'est pas encore traduit. |
+
+**Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.untranslated` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.
+
+#### File viewer selection (components-repo.md 5.R.4, Text)
+
+| Key | English | French |
+|---|---|---|
+| `viewer.selection_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
+
+Placement in 10.4: after `viewer.find_none`.
