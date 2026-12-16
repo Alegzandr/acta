@@ -76,6 +76,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Context menus of 4.10.6 still to build: page tab menu, pinned tree rows (Contacts, Vault, Trash, Settings), inbox note menu, timeline entry menu as listed; "Start Claude Code here", "New topic" and "Set Report to..." in the tree's row menus
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
 - [ ] Menu items not built yet because their command does not exist: New vault entry, New document from file, Copy as Markdown, Restart to update, New chat here, New browser here, Clear browser data, the inbox filters, the file viewer's items, Copy id (topic, epic, project), New branch... (Working folders), the document page's Edit, Show history, Restore this version and Change kind
+- [ ] Access-key underlines only while `Alt` is held or in keyboard menu bar mode, never when a menu is opened with the pointer (menus.md 4.10.4; `shell_menu_bar.rs:723` underlines whenever the bar is active; the user found them unsightly, 2026-12-16); next build after the vault screens
 - [ ] Menu fades of 4.10.7, with the polish build
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
