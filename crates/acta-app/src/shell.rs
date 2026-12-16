@@ -1089,6 +1089,17 @@ impl Shell {
     ) {
         match event {
             WorkspaceEvent::Toast(toast) => self.show_toast(toast.clone(), cx),
+            WorkspaceEvent::RetryGone(id) => {
+                let id = *id;
+                if let Some(bench) = self.bench()
+                    && bench.toast.as_ref().is_some_and(|t| {
+                        t.action == Some(crate::workspace::ToastAction::RetryWrite(id))
+                    })
+                {
+                    bench.toast = None;
+                    cx.notify();
+                }
+            }
             WorkspaceEvent::Reloaded => {
                 self.after_reload(window, cx);
                 self.sync_followed(true, cx);
