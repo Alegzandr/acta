@@ -5,6 +5,11 @@ GitHub release.
 
 ## Unreleased
 
+- A page that cannot be read now says so, with Try again and Show log, instead of
+  showing an empty list, a blank page or a "deleted" notice. "Could not save the
+  change" offers Try again, and so do folders, commits and files that could not be
+  read. Loading lines appear only after 400 ms, and the palette says when a search
+  failed.
 - The vault (French « Accès »): keep logins, API keys, servers, databases, `.env`
   variables, certificates and secret notes, sealed until you unlock them. On Windows it
   opens with Windows Hello and a recovery key you keep; on macOS and Linux with a master

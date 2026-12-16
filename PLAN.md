@@ -82,7 +82,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
 ## Design system audit (2026-12-16)
-- [ ] Four-states error fixes, may go first as their own build (bugs; spec decided by the user 2026-12-16 in components.md 5, Page states; review docs/design/reviews/2026-12-16-design-system-audit.md, section 3): load failures that are silent or show the wrong state (Contacts and Trash "empty", transcript "deleted", contact page blank), Try again on `error.save` and on Files, Commits and viewer failures, "Opening..." after 400 ms, the Knowledge base empty state; this build adds `page.load_failed`, `page.load_failed_body` and `palette.search_failed` to catalogue.md 10.4 and `catalogue.rs` (texts in the review, section 5)
+- [ ] Four-states, left from the error fixes: the updater window's `update.failed` before it opens the app; the terminal dock's loading line after 400 ms; a preferences save failure (`preferences.rs`) toasts instead of a log line; the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
