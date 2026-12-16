@@ -68,7 +68,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Fitted page layout
 - [ ] Fitted regions (layout.md 4.2.2): build in the order of 4.2.2's build order
-- [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture the topic page on the fitted layout, both themes, sample data, once the topic page is built
+- [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 
 ## Vault (ADR 0018)
 - [ ] Stage 1: core merged (storage, sealing, password / recovery-key wrap, generator, TOTP, backups with a fixture, full Public Suffix List); left: the vault views on the fitted grid, copy and reveal, the app holding the unlocked vault
