@@ -19,4 +19,4 @@ log = "0.4"
 # not built elsewhere, so Linux needs no WebKitGTK. Upstream wry, exact pin; its
 # webview2-com is 0.38.2, the one acta-app pins for the events wry does not expose.
 [target.'cfg(windows)'.dependencies]
-wry = "=0.53.3"
+wry = "=0.58.2"
