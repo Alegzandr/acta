@@ -58,7 +58,6 @@ impl Entry {
         }
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "the drawn menu bar reads it"))]
     pub fn label(&self) -> &str {
         match self {
             Entry::Item { label, .. } | Entry::Submenu { label, .. } => label,

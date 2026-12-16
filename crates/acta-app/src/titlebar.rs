@@ -95,7 +95,7 @@ fn app_icon(window: &Window) -> gpui::AnyElement {
 const GLYPH: f32 = 10.;
 
 /// Size of the titlebar's icon buttons: compact on macOS (docs/design/layout.md 4.1).
-const BUTTON: f32 = if cfg!(target_os = "macos") { 24. } else { 28. };
+pub(crate) const BUTTON: f32 = if cfg!(target_os = "macos") { 24. } else { 28. };
 /// layout.md 4.3: under 1040 of window width, "Search" is its icon only.
 const SEARCH_LABEL_MIN: f32 = 1040.;
 
@@ -284,6 +284,9 @@ pub fn render(
     // Windows and Linux show the app icon first; macOS has its traffic
     // lights there and no icon.
     let show_icon = !macos;
+    // 4.10.4: the menu bar after the icon (Windows and Linux).
+    let menu_titles = shell.menu_bar_titles(window, cx);
+    let has_menu_bar = menu_titles.is_some();
     let leading = div()
         .flex()
         .flex_row()
@@ -294,6 +297,8 @@ pub fn render(
         .when(show_icon, |this| {
             this.child(app_icon(window)).child(div().w(px(4.)))
         })
+        .children(menu_titles)
+        .when(has_menu_bar, |this| this.child(div().w(px(4.))))
         .child(
             button(
                 "titlebar-back",
@@ -328,11 +333,18 @@ pub fn render(
         .min_w_0()
         .h_full()
         .items_center()
+        .relative()
         .pl(px(if bare && !show_icon {
             content_start
+        } else if has_menu_bar {
+            12.
         } else {
             8.
         }))
+        // The room the breadcrumb has, for the menu bar's fold (4.10.4).
+        .child(crate::shell::menu_bar_ui::record_room(
+            shell.menu_bar.room.clone(),
+        ))
         .window_control_area(WindowControlArea::Drag)
         .when(!windows, |this| {
             // Windows moves and zooms the window itself from the drag

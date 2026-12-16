@@ -536,6 +536,7 @@ mod tests {
         "acta::NextInstance",
         "acta::PreviousInstance",
         "acta_dialog::CancelDialog",
+        "acta_menu_bar::MenuBarMode",
         "input::Escape",
         // The macOS app and Window menus, outside the seven.
         "acta::HideActa",

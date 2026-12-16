@@ -85,6 +85,17 @@ pub fn disabled_item(
     trailing: Option<AnyElement>,
     tokens: &Tokens,
 ) -> Stateful<Div> {
+    disabled_item_with(id, None, label, trailing, tokens)
+}
+
+/// A disabled item with a leading slot (the menu bar's check slot).
+pub fn disabled_item_with(
+    id: impl Into<ElementId>,
+    leading: Option<AnyElement>,
+    label: impl Into<SharedString>,
+    trailing: Option<AnyElement>,
+    tokens: &Tokens,
+) -> Stateful<Div> {
     type_scale::MENU
         .el()
         .id(id.into())
@@ -96,6 +107,7 @@ pub fn disabled_item(
         .px(px(8.))
         .rounded(px(RADIUS_SM))
         .text_color(tokens.text_disabled)
+        .children(leading)
         .child(div().flex_1().min_w_0().truncate().child(label.into()))
         .children(trailing)
 }

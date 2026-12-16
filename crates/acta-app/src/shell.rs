@@ -74,6 +74,8 @@ use crate::workspace::{Toast, ToastKind, Workspace, WorkspaceEvent};
 mod focus_walk;
 #[path = "shell_layout.rs"]
 mod layout_ui;
+#[path = "shell_menu_bar.rs"]
+pub(crate) mod menu_bar_ui;
 #[path = "shell_repo.rs"]
 mod repo_ui;
 #[path = "shell_tree.rs"]
@@ -456,6 +458,8 @@ pub fn key_bindings_for(mac: bool) -> Vec<KeyBinding> {
         out.push(KeyBinding::new("alt-left", Back, plain));
         out.push(KeyBinding::new("alt-right", Forward, plain));
         out.push(KeyBinding::new("ctrl-y", Redo, plain));
+        // The drawn menu bar (menus.md 4.10.7).
+        out.extend(menu_bar_ui::bindings());
     }
     // Linux: Ctrl+Q quits (menus.md 4.10.12), except from a terminal,
     // where it is the shell's; Windows keeps Alt+F4.
@@ -752,6 +756,9 @@ pub struct Shell {
     /// macOS: the menus last given to the system menu bar, rebuilt when
     /// they change (menus.md 4.10.5).
     app_menus: Vec<crate::menu_bar::BarMenu>,
+    /// Windows and Linux: the menu bar drawn in the titlebar.
+    pub(crate) menu_bar: menu_bar_ui::MenuBarState,
+    _menu_keys: Subscription,
 }
 
 impl Shell {
@@ -826,6 +833,8 @@ impl Shell {
             zoom_applied: crate::zoom::DEFAULT,
             effective_width: 0.,
             app_menus: Vec::new(),
+            menu_bar: Default::default(),
+            _menu_keys: menu_bar_ui::intercept(window, cx),
         }
     }
 
@@ -1488,6 +1497,22 @@ impl Shell {
                     })
                     .detach();
                 }
+            }
+            // The drawn menu bar (menus.md 4.10.4), once the page has
+            // loaded: `menu-bar-2` opens View, `menu-bar-mode` enters menu
+            // bar mode, `menu-bar-button` opens the folded menu.
+            #[cfg(debug_assertions)]
+            Ok(which) if which.starts_with("menu-bar") => {
+                let which = which.to_owned();
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        shell.dev_menu_bar(&which, window, cx)
+                    });
+                })
+                .detach();
             }
             Ok("palette") => {
                 self.open_palette(None, None, window, cx);
@@ -7886,7 +7911,10 @@ impl Render for Shell {
                 route: None,
             }],
         };
+        // 4.10.4: the titles fold by the room the breadcrumb had.
+        self.menu_bar.update_fold(crate::titlebar::BUTTON);
         let titlebar = titlebar::render(self, crumbs, window, cx);
+        let menu_bar_overlay = self.menu_bar_overlay(window, cx);
         let is_bench = matches!(self.content, Content::Workbench(_));
 
         let body: AnyElement = match &self.content {
@@ -8153,10 +8181,13 @@ impl Render for Shell {
             .when(outlined, |this| {
                 this.border(px(1.)).border_color(tokens.border_subtle)
             })
+            .on_modifiers_changed(cx.listener(|s, e, _, cx| s.menu_bar_modifiers(e, cx)))
+            .on_action(cx.listener(|s, _: &menu_bar_ui::MenuBarMode, w, cx| s.menu_bar_mode(w, cx)))
             .child(titlebar)
             .child(body)
             .children(status_bar)
-            .children(overlay);
+            .children(overlay)
+            .children(menu_bar_overlay);
 
         if cfg!(target_os = "linux") {
             // Client-side decorations: resize edges and the window shadow.

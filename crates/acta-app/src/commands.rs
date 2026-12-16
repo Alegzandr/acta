@@ -274,7 +274,6 @@ impl MenuId {
     /// The access key, underlined in the title while `Alt` is held or in
     /// menu bar mode (4.10.4): its index among the title's characters, and
     /// the letter `Alt` takes, lowercase.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the drawn menu bar reads it"))]
     pub fn access(self, locale: Locale) -> (usize, char) {
         match (self, locale) {
             (MenuId::File, _) => (0, 'f'),
@@ -295,7 +294,6 @@ impl MenuId {
     /// The menu whose access key `letter` is (lowercase): French `Alt+E`
     /// opens Édition too, the key that types `é` being absent from most
     /// keyboards' `Alt` layer.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the drawn menu bar reads it"))]
     pub fn for_access(letter: char, locale: Locale) -> Option<MenuId> {
         let letter = letter.to_lowercase().next()?;
         MenuId::ALL.into_iter().find(|m| {
