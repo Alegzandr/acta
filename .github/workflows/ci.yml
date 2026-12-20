@@ -140,7 +140,7 @@ jobs:
       # using SDE the workflow accepts Intel's SDE licence (CI only, nothing shipped).
       - name: Intel SDE (Windows)
         if: runner.os == 'Windows'
-        uses: petarpetrovt/setup-sde@6d2773bc0ef3005fd52e0ae0bb91782321793aec # v6.0
+        uses: petarpetrovt/setup-sde@88f87005bd9adf38850e3393f7cd7484f88c1859 # v7.0
         with:
           sdeVersion: 10.13.1
       - name: Acta starts without AVX2 (Windows, emulated)
