@@ -113,7 +113,7 @@ For the duplicates inline creation and agents inevitably make ("Marie" and "Mari
 
 ### Deleting
 
-`Delete` on a row or the contact page, the menu, the palette "Delete contact": soft delete with the toast "Contact deleted." and Undo (`contact.deleted`), and the trash row (components-app.md 5: icon `user`, the name, its level as the place, "by Alexandre", days left).
+`Delete` on a row or the contact page, the menu, the palette "Delete contact": soft delete with the toast "Contact deleted." and Undo (`contact.deleted`), and the trash row (components-app.md 5: icon `user`, the name, its level as the place, "by Alexandre", days left). A contact deleted while its page or the reader is open with a field being edited keeps the field and what was typed: nothing is saved until it is back, and the "In the trash" notice (docked, layout.md 4.2.2) has the ghost button "Restore" (`deleted.restore`).
 - **References are kept.** Questions and records that name a deleted contact still show its name, in the same style but not as a link, with the tooltip "In the trash" (`contact.in_trash`); the picker and the agent never offer it; restoring it makes everything live again. Clearing a dozen Report to's as a side effect of a delete would be the irreversible surprise principle 7 forbids.
 - **Expiry** (data.md 11, request 30): a contact deleted on its own is not purged while a record names it, live or in the trash; its trash row reads "Kept: still named in 4 places" (`trash.kept_named`) instead of the days left. Its 30 days start once nothing names it.
 

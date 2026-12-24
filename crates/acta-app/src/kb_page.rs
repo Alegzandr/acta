@@ -2039,8 +2039,11 @@ impl DocPage {
     }
 
     /// Put the entry back from the trash (the deleted notice's Restore).
-    fn restore_entry(&mut self, cx: &mut Context<Self>) {
+    /// The keyboard goes back to the editor: the notice goes with its button.
+    fn restore_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.id else { return };
+        let editor = self.editor_focus(window, cx);
+        window.focus(&editor.unwrap_or(self.focus.clone()), cx);
         let project = self.project;
         self.ws.update(cx, |ws, cx| {
             ws.restore(Record::Kb(id), project, None, cx).detach()
@@ -3379,7 +3382,7 @@ impl DocPage {
                     false,
                     t,
                 )
-                .on_click(cx.listener(|page, _, _, cx| page.restore_entry(cx))),
+                .on_click(cx.listener(|page, _, window, cx| page.restore_entry(window, cx))),
             )
         })
     }
@@ -4688,8 +4691,7 @@ mod tests {
                 let t = cx.global::<Tokens>().clone();
                 assert!(reader.gone_notice(Locale::En, &t, cx).is_some());
                 assert!(!reader.can_save(cx));
-                reader.restore_entry(cx);
-                let _ = window;
+                reader.restore_entry(window, cx);
             });
             cx.run_until_parked();
             reader.update_in(cx, |reader, window, cx| {

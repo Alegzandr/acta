@@ -1289,7 +1289,7 @@ impl ContactsPage {
         if let Some(reader) = self.reader.clone() {
             act = reader.read(cx).act();
             if held {
-                bar = reader.read(cx).gone_bar(locale, t);
+                bar = reader.update(cx, |reader, cx| reader.gone_bar(locale, t, cx));
             }
             if let [_, about, open] = widths[..] {
                 let regions =

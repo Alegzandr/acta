@@ -552,7 +552,9 @@ impl ContactPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.edit.as_ref().map(|(f, _)| *f) != Some(field) {
+        // In the trash, the contact takes no change: the field stays open with
+        // what was typed, under the notice and its Restore.
+        if self.gone || self.edit.as_ref().map(|(f, _)| *f) != Some(field) {
             return;
         }
         match self.field_patch(field, value) {
@@ -683,6 +685,10 @@ impl ContactPage {
     }
 
     fn save_address(&mut self, note: String, window: &mut Window, cx: &mut Context<Self>) {
+        // As a field's (`commit_edit`): kept while the contact is in the trash.
+        if self.gone {
+            return;
+        }
         self.address = None;
         self.discard_address_draft(cx);
         let Some(c) = self.contact().cloned() else {
@@ -1290,20 +1296,46 @@ impl ContactPage {
         })
     }
 
-    /// "In the trash", on the page of a contact deleted while open.
-    fn gone_el(&self, locale: Locale, t: &Tokens) -> Option<gpui::Div> {
+    /// Put the contact back from the trash (the notice's Restore). The
+    /// keyboard goes back to the open editor: the notice goes with its button.
+    fn restore_contact(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.id;
+        window.focus(&self.editor_focus(cx).unwrap_or(self.focus.clone()), cx);
+        self.ws.update(cx, |ws, cx| {
+            ws.restore(Record::Contact(id), None, None, cx).detach()
+        });
+    }
+
+    /// "In the trash" with Restore, on the page of a contact deleted while
+    /// open: what is typed in it stays, and can be saved once it is back.
+    fn gone_el(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
         self.gone.then(|| {
             ui::notice(
                 Some((Icon::Info, t.text_secondary)),
                 text(locale, Key::ContactInTrash),
                 t,
             )
+            .child(
+                ui::button(
+                    "contact-restore",
+                    text(locale, Key::DeletedRestore),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, window, cx| page.restore_contact(window, cx))),
+            )
         })
     }
 
     /// The same, docked at the bottom of a fitted page.
-    pub(crate) fn gone_bar(&self, locale: Locale, t: &Tokens) -> Option<AnyElement> {
-        self.gone_el(locale, t).map(|notice| {
+    pub(crate) fn gone_bar(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.gone_el(locale, t, cx).map(|notice| {
             div()
                 .px(px(REGION_SIDE))
                 .py(px(8.))
@@ -1806,7 +1838,7 @@ impl ContactPage {
         column
             // The reader's page docks it (layout.md 4.2.2, Notices).
             .children(
-                self.gone_el(locale, t)
+                self.gone_el(locale, t, cx)
                     .filter(|_| !self.reader)
                     .map(|n| n.mb(px(16.))),
             )
@@ -1990,7 +2022,7 @@ impl ContactPage {
             Some(self.scope_el(&c, locale, t).truncate().into_any_element()),
             t,
         );
-        let bar = self.gone_bar(locale, t);
+        let bar = self.gone_bar(locale, t, cx);
         ui::fitted::page(
             &self.fit,
             cx.entity_id(),
@@ -2322,6 +2354,54 @@ mod tests {
                 assert_eq!(page.fit.borrow().shown().len(), 3, "from {away}")
             });
         }
+    }
+
+    /// What is typed about a contact that goes to the trash meanwhile stays
+    /// open, whatever the keys; Restore gives the keyboard back to it, and it
+    /// is saved.
+    #[gpui::test]
+    fn what_was_typed_waits_for_a_contact_in_the_trash(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let id = seeded(&db);
+        let drawn = draw(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| {
+            window.activate_window();
+            page.start_edit(Field::Company, window, cx);
+            page.type_in_field("Acta", window, cx);
+            contacts_page::delete(&page.ws, id, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        // Then the click on Restore takes the keyboard from the field.
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.gone && page.edit.is_some());
+            window.focus(&page.focus, cx);
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            assert_eq!(page.edit.as_ref().unwrap().1.read(cx).value(), "Acta");
+            page.restore_contact(window, cx);
+            assert!(page.editor_focus(cx).unwrap().is_focused(window));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        page.read_with(cx, |page, _| assert!(!page.gone && page.edit.is_none()));
+        let stored = db.lock().contact_any(id).unwrap();
+        assert_eq!(stored.company.as_deref(), Some("Acta"));
+
+        // The address note too.
+        page.update_in(cx, |page, window, cx| {
+            page.start_address(window, cx);
+            contacts_page::delete(&page.ws, id, cx);
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            page.save_address("Formal.".into(), window, cx);
+            assert!(page.address.is_some());
+        });
     }
 
     /// The keyboard stays on its row's record when others come before it, in
