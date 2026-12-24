@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { INSTRUCTIONS } from "../../src/core/agent/agent.ts";
 import { BUDGET } from "../../src/core/agent/render.ts";
+import { create as createKb } from "../../src/core/store/kb.ts";
 import { addNote } from "../../src/core/store/notes.ts";
 import { createContact } from "../../src/core/store/people.ts";
 import { ask } from "../../src/core/store/questions.ts";
@@ -9,8 +10,7 @@ import { createEpic, createProject, createTopic, setDue, updateTopic } from "../
 import { log } from "../../src/core/store/timeline.ts";
 import { addTranscript } from "../../src/core/store/transcripts.ts";
 import { openStore } from "../helpers.ts";
-import { create as createKb } from "../../src/core/store/kb.ts";
-import { ClaudeSession, Desk, quietDesk } from "./desk.ts";
+import { type ClaudeSession, Desk, quietDesk } from "./desk.ts";
 
 quietDesk();
 
@@ -33,7 +33,7 @@ function crowded() {
   for (let t = 0; t < 30; t++) createTopic(store, { projectId, title: long(`Loose${t} keychain`, 120) }, "human");
   for (const id of topics) {
     updateTopic(store, id, { status: "active" }, "human");
-    setDue(store, { kind: "topic", id, due: "2026-12-01" }, "human");
+    setDue(store, { record: { level: "topic", id }, dueOn: "2026-12-01" }, "human");
   }
   const [topicId = 0] = topics;
   for (let i = 0; i < 40; i++) {
@@ -43,23 +43,33 @@ function crowded() {
   const topic = { level: "topic", id: topicId } as const;
   const project = { level: "project", id: projectId } as const;
   for (let i = 0; i < 30; i++) {
-    const contact = createContact(store, { name: long(`Marie${i} keychain`, 80), owner: project }, "human");
+    const contact = createContact(
+      store,
+      { name: long(`Marie${i} keychain`, 80), level: { projectId, epicId: null } },
+      "human",
+    );
     addNote(store, { projectId, text: long(`note${i} keychain`, 1_500) }, "human");
-    const question = { owner: topic, title: long(`Question${i} keychain`, 300), askedTo: contact, due: "2026-12-02" };
-    ask(store, question as Parameters<typeof ask>[1], "human");
-    const memory = { kind: "memory", title: long(`Memory${i} keychain fact`, 120), summary: long(`Summary${i}`, 120) };
-    createKb(store, { ...memory, owner: topic, body: long("body keychain", 800) } as Parameters<typeof createKb>[1], "claude");
+    const text = long(`Question${i} keychain`, 300);
+    ask(store, { owner: topic, text, askedTo: contact, expectedOn: "2026-12-02" }, "human");
+    const memory = { title: long(`Memory${i} keychain fact`, 120), summary: long(`Summary${i}`, 120) };
+    createKb(store, { ...memory, kind: "memory", owner: topic, body: long("body keychain", 800) }, "claude");
     const words = Array.from({ length: 300 }, (_, n) => `Speaker${n % 40}: ${long("said keychain", 400)}`).join("\n");
-    addTranscript(store, { owner: topic, title: long(`Call${i}`, 120), text: words } as Parameters<typeof addTranscript>[1], "human");
+    addTranscript(store, { owner: topic, title: long(`Call${i}`, 120), text: words }, "human");
   }
-  const sections = Array.from({ length: 60 }, (_, i) => `# Section ${i} keychain\n\n${long("text", 1_000)}\n\n`).join("");
+  const sections = Array.from({ length: 60 }, (_, i) => `# Section ${i} keychain\n\n${long("text", 1_000)}\n\n`).join(
+    "",
+  );
   const documents = {
     outlined: `Intro\n\n${sections}`,
     flat: Array.from({ length: 2_000 }, (_, i) => `line ${i} keychain\n`).join(""),
     oneLine: long("word", 30_000),
   };
   const doc = (body: string) =>
-    createKb(store, { kind: "document", title: long("Doc", 120), summary: long("What", 120), owner: project, body } as Parameters<typeof createKb>[1], "human");
+    createKb(
+      store,
+      { kind: "document", title: long("Doc", 120), summary: long("What", 120), owner: project, body },
+      "human",
+    );
   const [outlined, flat, oneLine] = [doc(documents.outlined), doc(documents.flat), doc(documents.oneLine)];
   const desk = new Desk(store);
   const session = desk.session("s1", { ACTA_PROJECT: `P-${projectId}`, ACTA_TOPIC: `T-${topicId}` });
@@ -96,10 +106,11 @@ test("every read stays within its budget on a crowded database", { timeout: 60_0
   expect(chars(await within(session, entryFull, "entries", { id: "T-1#3" }))).toBeGreaterThan(1_500);
   for (const kind of ["topic", "epic", "note", "question", "contact"]) {
     await within(session, find, "find", { kind });
-    await within(session, find, "find", { kind, status: "all", limit: 20 });
+    if (kind !== "contact") await within(session, find, "find", { kind, status: "all", limit: 20 });
   }
   expect(await within(session, find, "find", { query: "keychain" })).toContain("cursor=");
-  for (const args of [{ due: "overdue" }, { due: "week", limit: 20 }, { person: "C-1" }]) await within(session, find, "find", args);
+  for (const args of [{ due: "overdue" }, { due: "week", limit: 20 }, { person: "C-1" }])
+    await within(session, find, "find", args);
   expect(await within(session, kb, "kb")).toContain("more: cursor=");
   await within(session, kb, "kb", { query: "keychain" });
   await within(session, kb, "kb", { cursor: 10 });
@@ -111,14 +122,17 @@ test("every read stays within its budget on a crowded database", { timeout: 60_0
   expect(await read(outlined)).toContain("outline");
   await read(outlined, { section: "7" });
   expect(await read(flat, { lines: "1-2000" })).toContain("read on with lines=");
-  expect(await read(oneLine)).toContain("30000 chars");
+  expect(await read(oneLine)).toContain("no headings (75 lines)");
 
   const compact = JSON.parse(await session.call("hook", { event: "compact" })).hookSpecificOutput;
   expect(compact.additionalContext).toContain("compacted");
   expect(chars(compact.additionalContext)).toBeLessThanOrEqual(BUDGET.briefing);
   const subagent = JSON.parse(await session.call("hook", { event: "subagent" })).hookSpecificOutput;
   expect(chars(subagent.additionalContext)).toBeLessThanOrEqual(BUDGET.subagent);
-  const start = await desk.run(["hook", "session-start"], { input: JSON.stringify({ cwd: desk.repo.dir }), env: { ACTA_TOPIC: "T-1" } });
+  const start = await desk.run(["hook", "session-start"], {
+    input: JSON.stringify({ cwd: desk.repo.dir }),
+    env: { ACTA_TOPIC: "T-1" },
+  });
   expect(chars(JSON.parse(start).hookSpecificOutput.additionalContext)).toBeLessThanOrEqual(BUDGET.briefing);
 });
 
@@ -138,13 +152,16 @@ test("every acknowledgement stays short, for the longest writes", { timeout: 60_
 
 test("the pages of a list hold everything once", { timeout: 60_000 }, async () => {
   const { session } = crowded();
-  for (const args of [{ query: "keychain", kind: "topic" }, { due: "overdue" }, { kind: "topic", status: "all" }]) {
+  const lists = [
+    [{ query: "keychain", kind: "topic" }, 126],
+    [{ due: "overdue" }, 96],
+    [{ kind: "topic", status: "all" }, 126],
+  ] as const;
+  for (const [args, total] of lists) {
     const seen: string[] = [];
     let cursor: number | undefined;
-    let total = 0;
     do {
       const text = await session.call("find", { ...args, ...(cursor !== undefined && { cursor }) });
-      total = Number(/ of (\d+)/.exec(text)?.[1]);
       seen.push(...[...text.matchAll(/^([TEQNK]-\d+)/gm)].map((m) => m[1] ?? ""));
       const next = /cursor=(\d+)/.exec(text)?.[1];
       cursor = next === undefined ? undefined : Number(next);

@@ -3,12 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, vi } from "vitest";
-import { launchFromEnv } from "../../src/core/agent/session.ts";
-import type { Store } from "../../src/core/store/store.ts";
 import type { Cli } from "../../src/cli/cli.ts";
 import { run } from "../../src/cli/commands.ts";
 import { answer, type Content } from "../../src/cli/mcp.ts";
 import { AgentServer } from "../../src/cli/server.ts";
+import { launchFromEnv } from "../../src/core/agent/session.ts";
+import type { Store } from "../../src/core/store/store.ts";
 import { TestRepo } from "../git/repo.ts";
 import { openStore, tempDir } from "../helpers.ts";
 
@@ -77,7 +77,10 @@ export class Desk {
   }
 
   /** `acta <argv>` in the repository: what it printed, after its exit code when that is not 0. */
-  async run(argv: string[], { input = "", env = {}, cwd = this.repo.dir }: { input?: string; env?: Env; cwd?: string } = {}) {
+  async run(
+    argv: string[],
+    { input = "", env = {}, cwd = this.repo.dir }: { input?: string; env?: Env; cwd?: string } = {},
+  ) {
     vi.spyOn(process, "cwd").mockReturnValue(cwd);
     vi.spyOn(process, "stdin", "get").mockReturnValue(Readable.from([Buffer.from(input)]) as typeof process.stdin);
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);

@@ -22,7 +22,8 @@ const FILES: Record<string, string> = {
   }).join("")}`,
 };
 
-const unpacked = (text: string) => text.replace(/\{([^{}*]+)\*(\d+)\}/g, (_, part: string, n) => part.repeat(Number(n)));
+const unpacked = (text: string) =>
+  text.replace(/\{([^{}*]+)\*(\d+)\}/g, (_, part: string, n) => part.repeat(Number(n)));
 
 function change(desk: Desk, line: string): void {
   const [action, name = "", text = ""] = line.split(" ");
@@ -40,7 +41,9 @@ test.each(fs.readdirSync(REPLIES))("%s", async (name) => {
   for (const [name, text] of Object.entries(FILES)) fs.writeFileSync(path.join(files, name), text);
   // As JSON reads it, on Windows too.
   const placed = (text: string) =>
-    unpacked(text).replaceAll("FILES", files.replaceAll("\\", "/")).replaceAll("REPO", desk.repo.dir.replaceAll("\\", "/"));
+    unpacked(text)
+      .replaceAll("FILES", files.replaceAll("\\", "/"))
+      .replaceAll("REPO", desk.repo.dir.replaceAll("\\", "/"));
   const session = desk.session();
   const said: string[] = [];
   const reply = (text: string) => said.push(desk.steady(text).replaceAll(files.replaceAll("\\", "/"), "FILES"));
