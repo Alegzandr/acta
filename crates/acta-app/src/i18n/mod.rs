@@ -394,6 +394,7 @@ mod tests {
                 | "vault.scope_project"
                 | "vault.meta"
                 | "vault.gen.strength"
+                | "vault.file.summary"
                 | "vault.scope_all"
         );
         if parts.len() == 2 && !one_string {

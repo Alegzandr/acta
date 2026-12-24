@@ -411,7 +411,7 @@ fn write_file(store: &Store, id: AttachmentId, path: &Path) -> std::io::Result<(
 /// Writes `reader` to a temporary file beside `path`, flushes it to disk,
 /// then renames it over `path`: a failure leaves the file that was there
 /// untouched and removes only the temporary one.
-fn write_replacing(reader: &mut dyn Read, path: &Path) -> std::io::Result<()> {
+pub(crate) fn write_replacing(reader: &mut dyn Read, path: &Path) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path
         .file_name()

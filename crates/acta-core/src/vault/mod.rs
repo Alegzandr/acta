@@ -20,6 +20,7 @@
 mod backup;
 pub(crate) mod crypto;
 mod env;
+pub mod file;
 mod generator;
 mod recovery;
 mod site;
@@ -286,6 +287,9 @@ pub const BUILTIN_NAMES: [&str; 18] = [
 
 /// Whether `name` is one of [`BUILTIN_NAMES`].
 pub fn is_builtin_name(name: &str) -> bool {
+    if file::FILE_FIELDS.contains(&name) {
+        return true;
+    }
     BUILTIN_NAMES.iter().any(|b| b.eq_ignore_ascii_case(name))
 }
 
@@ -519,6 +523,26 @@ impl VaultEntry {
         self.fields.iter().find(|f| !f.secret && f.name == name)
     }
 
+    /// A public field the entry's file filled (`file::FILE_FIELDS`).
+    pub fn file_field(&self, name: &str) -> Option<&str> {
+        self.prop(name)?.value.as_deref()
+    }
+
+    /// What the entry's file is, once it has one.
+    pub fn file_type(&self) -> Option<file::FileType> {
+        self.file_field(file::FILE_TYPE)
+            .map(file::FileType::from_stored)
+    }
+
+    /// When the certificate it holds ends (milliseconds since 1970); only
+    /// a Certificate or file entry is watched.
+    pub fn cert_ends(&self) -> Option<i64> {
+        if self.kind != VaultKind::Certificate {
+            return None;
+        }
+        self.file_field(file::CERT_VALID_UNTIL)?.parse().ok()
+    }
+
     /// The custom fields: those whose name no template keeps.
     pub fn custom_fields(&self) -> impl Iterator<Item = &VaultField> {
         self.fields.iter().filter(|f| !is_builtin_name(&f.name))
@@ -533,7 +557,7 @@ impl VaultEntry {
         renamed: Option<&str>,
     ) -> std::result::Result<(), FieldNameProblem> {
         let wanted = ref_name(name);
-        if is_builtin_name(&wanted) {
+        if is_builtin_name(&wanted) || is_builtin_name(name.trim()) {
             return Err(FieldNameProblem::Builtin(wanted));
         }
         let taken = self

@@ -129,6 +129,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `overview.overdue` | {n} overdue topic · {n} overdue topics | {n} sujet en retard · {n} sujets en retard |
 | `overview.idle` | {n} active topic idle for 7 days · {n} active topics idle for 7 days | {n} sujet en cours inactif depuis 7 jours · {n} sujets en cours inactifs depuis 7 jours |
 | `overview.inbox` | {n} note in the inbox for {days} days · {n} notes in the inbox, oldest {days} days | {n} note dans la boîte de réception depuis {days} jours · {n} notes dans la boîte de réception, la plus ancienne depuis {days} jours |
+| `overview.certs` | {n} certificate expires within 30 days · {n} certificates expire within 30 days | {n} certificat expire dans les 30 jours · {n} certificats expirent dans les 30 jours |
+| `overview.certs_expired` | {n} certificate expired or expiring · {n} certificates expired or expiring | {n} certificat expiré ou bientôt expiré · {n} certificats expirés ou bientôt expirés |
 | `overview.week` | Last 7 days | 7 derniers jours |
 | `overview.week.done` | {n} topic done · {n} topics done | {n} sujet terminé · {n} sujets terminés |
 | `overview.week.decisions` | {n} decision · {n} decisions | {n} décision · {n} décisions |
@@ -1763,6 +1765,13 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.prop.username` | Username | Nom d'utilisateur |
 | `vault.prop.sites` | Sites | Sites |
 | `vault.prop.hosts` | Hosts | Hôtes |
+| `vault.prop.file_type` | Type | Format |
+| `vault.prop.subject` | Subject | Sujet |
+| `vault.prop.issuer` | Issuer | Émetteur |
+| `vault.prop.serial` | Serial | Numéro de série |
+| `vault.prop.fingerprint` | Fingerprint | Empreinte SHA-256 |
+| `vault.prop.valid_from` | Valid from | Valide à partir du |
+| `vault.prop.valid_until` | Valid until | Valide jusqu'au |
 | `vault.prop.key_id` | Key or client id | ID de clé ou de client |
 | `vault.prop.tenant` | Tenant or region | Locataire ou région |
 | `vault.prop.protocol` | Protocol | Protocole |
@@ -1799,6 +1808,37 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.not_set` | Not set | Non défini |
 | `vault.set_ellipsis` | Set... | Définir... |
 | `vault.note_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
+| `vault.file.choose` | Choose file... | Choisir un fichier... |
+| `vault.file.summary` | {name} · {size} | {name} · {size} |
+| `vault.file.replace` | Replace file... | Remplacer le fichier... |
+| `vault.file.save_as` | Save as... | Enregistrer sous... |
+| `vault.file.saved_key` | Saved as {file}. Keep it off this computer: anything running as you, Claude Code included, can read files here. | Enregistré sous {file}. Gardez-le hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers ici. |
+| `vault.file.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
+| `vault.key.paste` | Paste key | Coller la clé |
+| `vault.key.paste_none` | The clipboard holds no private key. | Le presse-papiers ne contient aucune clé privée. |
+| `vault.file.too_large` | This file is larger than 256 KB, the most the vault keeps. | Ce fichier dépasse 256 Ko, le maximum qu'un accès peut garder. |
+| `vault.file.type.pem_pair` | Certificate and private key (PEM) | Certificat et clé privée (PEM) |
+| `vault.file.type.pem_cert` | Certificate (PEM) | Certificat (PEM) |
+| `vault.file.type.der` | Certificate (DER) | Certificat (DER) |
+| `vault.file.type.pem_key` | Private key (PEM) | Clé privée (PEM) |
+| `vault.file.type.p12` | PKCS#12 bundle | Conteneur PKCS#12 |
+| `vault.file.type.ovpn` | OpenVPN profile | Profil OpenVPN |
+| `vault.file.type.wireguard` | WireGuard configuration | Configuration WireGuard |
+| `vault.file.type.kubeconfig` | Kubernetes config | Configuration Kubernetes |
+| `vault.file.type.other` | File | Fichier |
+| `vault.file.password_title` | Password of {file} | Mot de passe de {file} |
+| `vault.file.password_body` | Acta needs it to read the certificate. It is kept sealed with the file. | Acta en a besoin pour lire le certificat. Il est gardé scellé avec le fichier. |
+| `vault.file.open` | Open | Ouvrir |
+| `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
+| `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
+| `vault.file.keep` | Keep it | Le garder |
+| `vault.import.trash` | Move it to the trash | Le mettre à la corbeille |
+| `vault.import.trash_failed` | The file could not be moved to the trash. Delete it yourself: {path} | Le fichier n'a pas pu être mis à la corbeille. Supprimez-le vous-même : {path} |
+| `vault.cert.in_days` | in {n} day · in {n} days | dans {n} jour · dans {n} jours |
+| `vault.cert.today` | today | aujourd'hui |
+| `vault.cert.expired_ago` | expired {n} day ago · expired {n} days ago | expiré depuis {n} jour · expiré depuis {n} jours |
+| `vault.cert.expires_short` | Expires {date} | Expire le {date} |
+| `vault.cert.expired` | Expired | Expiré |
 | `vault.locked` | Locked | Verrouillé |
 | `vault.locked_foreign` | Locked: from a backup | Verrouillé : d'une sauvegarde |
 | `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
@@ -2122,18 +2162,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.prop.file_type` | Type | Format |
-| `vault.prop.subject` | Subject | Sujet |
-| `vault.prop.issuer` | Issuer | Émetteur |
-| `vault.prop.serial` | Serial | Numéro de série |
-| `vault.prop.fingerprint` | Fingerprint | Empreinte SHA-256 |
-| `vault.prop.valid_from` | Valid from | Valide à partir du |
-| `vault.prop.valid_until` | Valid until | Valide jusqu'au |
-| `vault.cert.in_days` | in {n} day · in {n} days | dans {n} jour · dans {n} jours |
-| `vault.cert.today` | today | aujourd'hui |
-| `vault.cert.expired_ago` | expired {n} day ago · expired {n} days ago | expiré depuis {n} jour · expiré depuis {n} jours |
-| `vault.cert.expires_short` | Expires {date} | Expire le {date} |
-| `vault.cert.expired` | Expired | Expiré |
 | `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
@@ -2144,30 +2172,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
 | `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
 | `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
-| `vault.file.choose` | Choose file... | Choisir un fichier... |
-| `vault.file.summary` | {name} · {size} | {name} · {size} |
-| `vault.file.replace` | Replace file... | Remplacer le fichier... |
-| `vault.file.save_as` | Save as... | Enregistrer sous... |
-| `vault.file.saved_key` | Saved as {file}. Keep it off this computer: anything running as you, Claude Code included, can read files here. | Enregistré sous {file}. Gardez-le hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers ici. |
-| `vault.file.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
-| `vault.key.paste` | Paste key | Coller la clé |
-| `vault.key.paste_none` | The clipboard holds no private key. | Le presse-papiers ne contient aucune clé privée. |
-| `vault.file.too_large` | This file is larger than 256 KB, the most the vault keeps. | Ce fichier dépasse 256 Ko, le maximum qu'un accès peut garder. |
-| `vault.file.type.pem_pair` | Certificate and private key (PEM) | Certificat et clé privée (PEM) |
-| `vault.file.type.pem_cert` | Certificate (PEM) | Certificat (PEM) |
-| `vault.file.type.der` | Certificate (DER) | Certificat (DER) |
-| `vault.file.type.pem_key` | Private key (PEM) | Clé privée (PEM) |
-| `vault.file.type.p12` | PKCS#12 bundle | Conteneur PKCS#12 |
-| `vault.file.type.ovpn` | OpenVPN profile | Profil OpenVPN |
-| `vault.file.type.wireguard` | WireGuard configuration | Configuration WireGuard |
-| `vault.file.type.kubeconfig` | Kubernetes config | Configuration Kubernetes |
-| `vault.file.type.other` | File | Fichier |
-| `vault.file.password_title` | Password of {file} | Mot de passe de {file} |
-| `vault.file.password_body` | Acta needs it to read the certificate. It is kept sealed with the file. | Acta en a besoin pour lire le certificat. Il est gardé scellé avec le fichier. |
-| `vault.file.open` | Open | Ouvrir |
-| `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
-| `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
-| `vault.file.keep` | Keep it | Le garder |
 | `vault.section.access` | Claude Code access | Autorisation de Claude Code |
 | `vault.access.label` | Access | Autorisation |
 | `vault.access.off_hint` | Claude Code does not know this entry exists. | Claude Code ne sait pas que cet accès existe. |
@@ -2264,8 +2268,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.import.done` | Imported {n} entry. · Imported {n} entries. | {n} accès importé. · {n} accès importés. |
 | `vault.import.plain_warning` | The export file still holds every password in plain text. | Le fichier d'export contient toujours chaque mot de passe en clair. |
 | `vault.import.keep` | Keep the file | Garder le fichier |
-| `vault.import.trash` | Move it to the trash | Le mettre à la corbeille |
-| `vault.import.trash_failed` | The file could not be moved to the trash. Delete it yourself: {path} | Le fichier n'a pas pu être mis à la corbeille. Supprimez-le vous-même : {path} |
 | `vault.save_failed` | Could not save the vault entry. {reason} | Impossible d'enregistrer l'accès. {reason} |
 | `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
@@ -2281,8 +2283,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `cmd.vault_change_kind` | Change kind... | Changer de catégorie... |
 | `cmd.vault_env_import` | Import .env file... | Importer un fichier .env... |
 | `cmd.vault_file_choose` | Choose file... | Choisir un fichier... |
-| `overview.certs` | {n} certificate expires within 30 days · {n} certificates expire within 30 days | {n} certificat expire dans les 30 jours · {n} certificats expirent dans les 30 jours |
-| `overview.certs_expired` | {n} certificate expired or expiring · {n} certificates expired or expiring | {n} certificat expiré ou bientôt expiré · {n} certificats expirés ou bientôt expirés |
 | `cmd.vault_access_on` | Claude Code access: On | Autorisation de Claude Code : activée |
 | `cmd.vault_access_off` | Claude Code access: Off | Autorisation de Claude Code : désactivée |
 | `cmd.vault_request_show` | Show vault request | Afficher la demande d'accès |

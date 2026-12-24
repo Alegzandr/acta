@@ -21,7 +21,7 @@ pub fn local(ms: i64) -> LocalTime {
     LocalTime::from_unix(seconds, offset)
 }
 
-fn now() -> LocalTime {
+pub fn now() -> LocalTime {
     local(acta_core::time::now_ms())
 }
 
@@ -48,6 +48,11 @@ pub fn datetime(locale: Locale, ms: i64) -> String {
 /// `{date}`: "18 Nov 2026".
 pub fn date(locale: Locale, ms: i64) -> String {
     time::date(locale, local(ms))
+}
+
+/// "3 Jan": a day less than a year away.
+pub fn day_month(locale: Locale, ms: i64) -> String {
+    time::day_month(locale, local(ms))
 }
 
 /// Whole local days between `ms` and now (0 for today).

@@ -534,7 +534,8 @@ impl Shell {
             }
             // The vault unlocked, then GitHub's password revealed (the
             // `vault` seed's V-1) or the Kind menu of New entry open.
-            "vault-reveal" | "vault-kind" | "vault-generator" | "vault-field" | "vault-plus" => {
+            "vault-reveal" | "vault-kind" | "vault-generator" | "vault-field" | "vault-plus"
+            | "vault-file" => {
                 self.vault_unlock(window, cx);
                 let which = which.to_owned();
                 cx.spawn_in(window, async move |shell, cx| {

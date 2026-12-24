@@ -8,7 +8,7 @@ use acta_core::vault::{
     PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind, ref_name, site_label,
 };
 
-use crate::i18n::Key;
+use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::Icon;
 
 pub fn kind_icon(kind: VaultKind) -> Icon {
@@ -220,7 +220,29 @@ pub fn matches(e: &VaultEntry, query: &str) -> bool {
         || e.sites.iter().any(|s| has(s))
         || e.fields
             .iter()
-            .any(|f| has(&f.name) || (!f.secret && f.value.as_deref().is_some_and(has)))
+            .filter(|f| f.name != acta_core::vault::file::FILE_CHAIN)
+            .any(|f| {
+                (!f.name.starts_with('@') && has(&f.name))
+                    || (!f.secret && f.value.as_deref().is_some_and(has))
+            })
+}
+
+/// The local days before the entry's certificate ends, once they are few
+/// enough to say (Certificate expiry); negative after it ended.
+pub fn cert_days(e: &VaultEntry) -> Option<i64> {
+    let ends = crate::when::local(e.cert_ends()?).day_number();
+    let days = ends - crate::when::now().day_number();
+    (days <= acta_core::store::CERT_DAYS).then_some(days)
+}
+
+/// "in 12 days", "today", "expired 3 days ago".
+pub fn cert_words(locale: Locale, days: i64) -> String {
+    let n = [("n", Arg::Count(days.unsigned_abs()))];
+    match days {
+        0 => text(locale, Key::VaultCertToday),
+        1.. => tr(locale, Key::VaultCertInDays, &n),
+        _ => tr(locale, Key::VaultCertExpiredAgo, &n),
+    }
 }
 
 /// The Vault page's groups (Groups): on a project's page the project,

@@ -94,6 +94,14 @@ GitHub release.
   master password or its recovery key.
 - What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
   unlock it.
+- The vault keeps certificates and files: choose or drop one on a "Certificate or file"
+  entry (PEM, DER, PKCS#12, VPN profiles, Kubernetes configs, any file up to 256 KB).
+  Acta reads the certificate's subject, issuer and dates, seals the key, asks the file's
+  password if it has one, and offers to put the original in the trash. "Save as..." gives
+  the file back.
+- A certificate that ends within 30 days says so in the vault and in the project's
+  Overview, even while the vault is locked.
+- A server's private key is pasted or taken from a file, never typed.
 
 ## 0.7.0 (2026-12-16)
 

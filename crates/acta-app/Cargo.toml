@@ -78,6 +78,7 @@ libc = "0.2"
 cpal = "0.18"
 rubato = "5.1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+trash = "5"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 whisper-rs = { version = "0.16", features = ["metal"] }

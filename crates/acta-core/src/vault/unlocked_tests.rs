@@ -1969,3 +1969,90 @@ fn a_custom_field_keeps_a_name_of_its_own() {
     s.update_vault_field(id, &uuid, None, Some(&format!("{key}k")), H)
         .unwrap();
 }
+
+#[test]
+fn a_file_replaces_the_one_before_it_and_comes_back_whole() {
+    use crate::vault::file::{self, FileType, read_file};
+    let mut ts = test_support::open();
+    let vault = UnlockedVault::create(&mut ts.store, &mp(MASTER)).unwrap();
+    let s = &mut ts.store;
+    let project = s.create_project("Acta", "", H).unwrap();
+    let id = s
+        .create_vault_entry(
+            "Client",
+            VaultKind::Certificate,
+            ContactLevel::Project(project),
+            H,
+        )
+        .unwrap();
+    let read = |name: &str, bytes: &[u8], password: Option<&str>| {
+        read_file(
+            name,
+            zeroize::Zeroizing::new(bytes.to_vec()),
+            password.map(sv).as_ref(),
+        )
+        .unwrap()
+    };
+    // A password typed before there is any file is not the file's.
+    vault
+        .set_secret(s, id, &SecretField::Password, Some(&sv("typed")), H)
+        .unwrap();
+    vault
+        .set_file(s, id, &read("licence.txt", b"Alexandre", None), H)
+        .unwrap();
+    assert!(s.vault_entry(id).unwrap().has(&SecretField::Password));
+    let p12: &[u8] = include_bytes!("fixtures/own.p12");
+    vault
+        .set_file(s, id, &read("client.p12", p12, Some("alexandre")), H)
+        .unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.file_type(), Some(FileType::Pkcs12));
+    assert!(e.has(&SecretField::File) && e.has(&SecretField::Password));
+    assert_eq!(e.custom_fields().count(), 0);
+    assert_eq!(vault.file(s, id).unwrap().unwrap().as_slice(), p12);
+    // Not text: neither revealed nor copied.
+    assert!(e.file_field(file::FILE_TEXT).is_none());
+    assert!(vault.secret(s, id, &SecretField::File).is_err());
+    let watched = s.vault_certificates(project).unwrap();
+    assert_eq!(watched.len(), 1);
+    assert_eq!(Some(watched[0].2), e.cert_ends());
+    // The Overview's line, from 30 days before it ends (2028-01-25).
+    let line = |s: &Store, day: &str| {
+        use crate::date::{Date, Zone};
+        let scope = crate::store::Scope::Project(project);
+        let certs = s
+            .overview(scope, Date::parse_iso(day).unwrap(), Zone::UTC)
+            .unwrap();
+        certs
+            .certs
+            .map(|c| (c.count, c.expired, c.soonest, c.all_projects))
+    };
+    assert_eq!(line(s, "2027-12-25"), None);
+    assert_eq!(line(s, "2027-12-26"), Some((1, false, id, false)));
+    assert_eq!(line(s, "2028-01-25"), Some((1, false, id, false)));
+    assert_eq!(line(s, "2028-01-26"), Some((1, true, id, false)));
+
+    let pair: &[u8] = include_bytes!("fixtures/pair.pem");
+    vault
+        .set_file(s, id, &read("client.pem", pair, None), H)
+        .unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert!(!e.has(&SecretField::File) && !e.has(&SecretField::Password));
+    assert!(e.has(&SecretField::PrivateKey));
+    let whole = vault.file(s, id).unwrap().unwrap();
+    let whole = std::str::from_utf8(&whole).unwrap();
+    assert!(whole.contains("PRIVATE KEY") && whole.matches("BEGIN CERTIFICATE").count() == 2);
+
+    // Through a backup and back.
+    let payload = unlocked_payload(&ts, &vault);
+    let mut fresh = test_support::open();
+    fresh.store.import(&payload, false).unwrap();
+    let e = fresh.store.vault_entries(None).unwrap().remove(0);
+    assert_eq!(e.file_type(), Some(FileType::PemPair));
+    assert!(e.cert_ends().is_some());
+
+    let s = &mut ts.store;
+    s.clear_vault_file(id, H).unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert!(e.fields.is_empty() && e.secrets.is_empty());
+}

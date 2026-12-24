@@ -7,6 +7,8 @@
 //! Copy) or straight into the store from an input (Set..., Change...,
 //! Paste .env); a typed secret is never kept as a draft.
 
+mod file;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -176,6 +178,8 @@ pub struct VaultPage {
     /// over as last seen.
     pending: Option<Pending>,
     seen_over: u64,
+    /// A certificate's file, or a server's key, on its way in or out.
+    file: file::FileSide,
     /// A line under the Secrets header (a paste that found nothing).
     notice: Option<String>,
     /// The vault's lock epoch last seen: a lock or unlock drops an open
@@ -252,6 +256,8 @@ impl VaultPage {
                     cx.notify();
                 }
             }),
+            // The days left before a certificate ends.
+            cx.observe_global::<crate::due::Today>(|_, cx| cx.notify()),
             // A revealed value masks when Acta's window stops being the
             // active window (Reveal).
             cx.observe_window_activation(window, |page, window, cx| {
@@ -280,6 +286,7 @@ impl VaultPage {
             field_editor: None,
             pending: None,
             seen_over: ws.read(cx).vault.unlock_over,
+            file: Default::default(),
             notice: None,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
@@ -316,6 +323,7 @@ impl VaultPage {
                             page.preview = None;
                             page.menu = None;
                             page.pending = None;
+                            page.forget_file();
                             page.ws.update(cx, |ws, cx| ws.vault_hide(cx));
                         }
                     }
@@ -385,6 +393,7 @@ impl VaultPage {
         self.preview = None;
         // What waited for an unlock was asked of that entry.
         self.pending = None;
+        self.forget_file();
         if had {
             self.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         }
@@ -551,6 +560,9 @@ impl VaultPage {
             editor.update(cx, |f, cx| f.set_unlocked(unlocked, cx));
         }
         self.preview = None;
+        if !unlocked {
+            self.file_locked();
+        }
     }
 
     fn copy(
@@ -602,6 +614,10 @@ impl VaultPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if field == SecretField::File {
+            self.clear_file(id, cx);
+            return;
+        }
         self.write_sealed(
             move |key, store| key.set_secret(store, id, &field, None, Author::Human),
             window,
@@ -1011,6 +1027,16 @@ impl VaultPage {
             "vault-field" => {
                 self.open_field_editor(id, FieldEdit::Add { secret: true }, window, cx)
             }
+            // The file `ACTA_DEV_FILE` names, on the entry shown.
+            "vault-file" => {
+                let id = match self.scope {
+                    Scope::Entry(id) => id,
+                    Scope::List(_) => id,
+                };
+                if let Some(path) = std::env::var_os("ACTA_DEV_FILE") {
+                    self.take_file(id, SecretField::File, path.into(), window, cx);
+                }
+            }
             _ => {
                 self.menu = Some(Menu::Plus(id));
                 cx.notify();
@@ -1107,6 +1133,8 @@ thread_local! {
     /// The entry just made by New entry: its page opens with its title to
     /// type.
     pub static NEW_ENTRY: std::cell::Cell<Option<VaultEntryId>> = const { std::cell::Cell::new(None) };
+    /// The entry the Vault page selects when it is next drawn.
+    pub static SHOW_ENTRY: std::cell::Cell<Option<VaultEntryId>> = const { std::cell::Cell::new(None) };
 }
 
 /// A host name or an IP address, no scheme, no path.
@@ -1224,16 +1252,7 @@ impl VaultPage {
                         )
                     }),
             )
-            .children(edit.error.as_ref().map(|e| {
-                type_scale::SMALL
-                    .el()
-                    .flex()
-                    .flex_row()
-                    .gap(px(4.))
-                    .text_color(t.danger)
-                    .child(icon(Icon::TriangleAlert, 14., t.danger))
-                    .child(e.clone())
-            }))
+            .children(edit.error.as_ref().map(|e| error_line(e.clone(), t)))
             .into_any_element()
     }
 
@@ -1327,6 +1346,10 @@ impl VaultPage {
             None,
             kind.into_any_element(),
         ));
+        for (label, value) in self.file_props(e, locale, t) {
+            labels.push(label.clone());
+            rows.push((label, None, value));
+        }
         if e.kind.has_username() || e.username.is_some() {
             let label = text(locale, Key::VaultPropUsername);
             labels.push(label.clone());
@@ -1757,6 +1780,7 @@ impl VaultPage {
             ui::label_width(&label_refs, cx)
         };
         let mut col = div().flex().flex_col().gap(px(4.));
+        col = col.children(self.source_notice(e.id, locale, t, cx));
         if let Some(n) = &self.notice {
             col = col.child(
                 type_scale::SMALL
@@ -1815,6 +1839,14 @@ impl VaultPage {
     ) -> AnyElement {
         let id = e.id;
         let field = row.field.clone();
+        let is_file = field == SecretField::File;
+        let is_key = field == SecretField::PrivateKey;
+        // A certificate alone is a file with nothing sealed.
+        let set = if is_file {
+            e.file_type().is_some()
+        } else {
+            row.set
+        };
         // Read out of the workspace before drawing: the revealed text and
         // the two counts.
         let side = &self.ws.read(cx).vault;
@@ -1878,7 +1910,9 @@ impl VaultPage {
             self.render_editor(edit, true, locale, t, cx)
         } else if from_backup {
             locked_line(text(locale, Key::VaultLockedForeign), t)
-        } else if !row.set {
+        } else if is_file && revealed.is_none() {
+            self.file_value(e, unlocked, locale, t)
+        } else if !set {
             type_scale::UI
                 .el()
                 .text_color(t.text_tertiary)
@@ -1899,14 +1933,18 @@ impl VaultPage {
         let renaming = matches!(&field, SecretField::Custom(uuid)
             if self.editing_field(id, &FieldEdit::Rename(uuid.clone()), cx));
         let menu_open = self.menu == Some(Menu::Field(id, field.clone())) || renaming;
-        let actions = (unlocked && !from_backup && editing.is_none()).then(|| {
+        // A file is chosen, replaced or cleared from a locked vault too:
+        // what seals or opens it unlocks first.
+        let blocked = from_backup || (is_file && e.secrets.iter().any(|s| s.from_backup));
+        let shown = unlocked && (!is_file || Self::file_readable(e));
+        let actions = ((unlocked || is_file) && !blocked && editing.is_none()).then(|| {
             let mut a = div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(px(4.))
                 .flex_shrink_0();
-            if row.set {
+            if set && shown {
                 let f1 = field.clone();
                 let f2 = field.clone();
                 a = a
@@ -1941,6 +1979,8 @@ impl VaultPage {
                             move |page, _, window, cx| page.copy(id, f2.clone(), window, cx),
                         )),
                     );
+            }
+            if set {
                 let f3 = field.clone();
                 a = a.child(
                     div()
@@ -1966,6 +2006,34 @@ impl VaultPage {
                                 },
                             )),
                         ),
+                );
+            } else if is_file || is_key {
+                if is_key {
+                    a = a.child(
+                        ui::button(
+                            SharedString::from(format!("vault-key-paste-{}", id.0)),
+                            text(locale, Key::VaultKeyPaste),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(
+                            cx.listener(move |page, _, window, cx| page.paste_key(id, window, cx)),
+                        ),
+                    );
+                }
+                let f4 = field.clone();
+                a = a.child(
+                    ui::button(
+                        SharedString::from(format!("vault-choose-{}-{:?}", id.0, field)),
+                        text(locale, Key::VaultFileChoose),
+                        Variant::Ghost,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(move |page, _, window, cx| {
+                        page.choose_file(id, f4.clone(), window, cx)
+                    })),
                 );
             } else {
                 let f4 = field.clone();
@@ -2058,7 +2126,10 @@ impl VaultPage {
                     .unwrap_or_else(|| div().into_any_element()),
             ]))
         };
-        body.into_any_element()
+        body.flex()
+            .flex_col()
+            .children(self.file_line(id, &row.field, locale, t))
+            .into_any_element()
     }
 
     /// The Secrets header: "Secrets" (or "Variables") and its state slot.
@@ -2437,20 +2508,83 @@ impl VaultPage {
                 };
                 let generated = field == SecretField::Password
                     && self.entry(id).is_some_and(|e| e.kind.generated());
+                let is_file = field == SecretField::File;
+                let is_key = field == SecretField::PrivateKey;
+                let certificate = self
+                    .entry(id)
+                    .is_some_and(|e| e.kind == VaultKind::Certificate);
+                // A file and a key are never typed; a certificate's key
+                // comes with its file.
+                if is_key && !certificate {
+                    panel = panel.child(
+                        crate::menu::item(
+                            "vault-field-paste",
+                            None,
+                            text(locale, Key::VaultKeyPaste),
+                            None,
+                            false,
+                            t,
+                        )
+                        .on_click(
+                            cx.listener(move |page, _, window, cx| page.paste_key(id, window, cx)),
+                        ),
+                    );
+                }
+                if is_file || (is_key && !certificate) {
+                    let words = if is_file {
+                        Key::VaultFileReplace
+                    } else {
+                        Key::VaultFileChoose
+                    };
+                    let f1 = field.clone();
+                    panel = panel.child(
+                        crate::menu::item(
+                            "vault-field-choose",
+                            None,
+                            text(locale, words),
+                            None,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| page.choose_file(id, f1.clone(), window, cx),
+                        )),
+                    );
+                }
+                if is_file {
+                    panel =
+                        panel.child(
+                            crate::menu::item(
+                                "vault-field-save",
+                                None,
+                                text(locale, Key::VaultFileSaveAs),
+                                None,
+                                false,
+                                t,
+                            )
+                            .on_click(cx.listener(
+                                move |page, _, window, cx| page.save_file_as(id, window, cx),
+                            )),
+                        );
+                }
                 let f1 = field.clone();
-                panel = panel.child(
-                    crate::menu::item(
-                        "vault-field-change",
-                        None,
-                        text(locale, Key::VaultChangeEllipsis),
-                        None,
-                        false,
-                        t,
+                panel = panel.when(!is_file && !is_key, |p| {
+                    p.child(
+                        crate::menu::item(
+                            "vault-field-change",
+                            None,
+                            text(locale, Key::VaultChangeEllipsis),
+                            None,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| {
+                                page.open_editor(id, Target::Secret(f1.clone()), window, cx)
+                            },
+                        )),
                     )
-                    .on_click(cx.listener(move |page, _, window, cx| {
-                        page.open_editor(id, Target::Secret(f1.clone()), window, cx)
-                    })),
-                );
+                });
                 if generated {
                     let f2 = field.clone();
                     panel = panel.child(
@@ -2513,21 +2647,27 @@ impl VaultPage {
                         );
                     }
                 }
-                panel = panel.child(crate::menu::separator(t)).child(
-                    crate::menu::item_with(
-                        "vault-field-clear",
-                        None,
-                        text(locale, Key::VaultClearValue),
-                        None,
-                        None,
-                        false,
-                        true,
-                        t,
-                    )
-                    .on_click(cx.listener(move |page, _, window, cx| {
-                        page.clear_value(id, field.clone(), window, cx)
-                    })),
-                );
+                panel = panel
+                    .when(!is_key || !certificate, |p| {
+                        p.child(crate::menu::separator(t))
+                    })
+                    .child(
+                        crate::menu::item_with(
+                            "vault-field-clear",
+                            None,
+                            text(locale, Key::VaultClearValue),
+                            None,
+                            None,
+                            false,
+                            true,
+                            t,
+                        )
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| {
+                                page.clear_value(id, field.clone(), window, cx)
+                            },
+                        )),
+                    );
                 if let Some(uuid) = custom {
                     let delete = if env {
                         Key::VaultDeleteVariable
@@ -2690,66 +2830,35 @@ impl VaultPage {
         if cfg!(windows) {
             buttons.reverse();
         }
-        Some(
-            gpui::deferred(
-                div()
-                    .id("vault-env-scrim")
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(t.scrim)
-                    .occlude()
-                    .child(
-                        div()
-                            .w(px(520.))
-                            .max_h(gpui::relative(0.8))
-                            .flex()
-                            .flex_col()
-                            .p(px(24.))
-                            .bg(t.bg_overlay)
-                            .border(px(1.))
-                            .border_color(t.border_default)
-                            .rounded(px(crate::theme::RADIUS_XL))
-                            .shadow(vec![t.shadow_overlay()])
-                            .child(
-                                type_scale::HEADING
-                                    .el()
-                                    .text_color(t.text_primary)
-                                    .child(tr(
-                                        locale,
-                                        Key::VaultEnvPreviewTitle,
-                                        &[("n", Arg::Count(n))],
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .id("vault-env-list")
-                                    .mt(px(12.))
-                                    .flex_1()
-                                    .min_h_0()
-                                    .overflow_y_scroll()
-                                    .flex()
-                                    .flex_col()
-                                    .children(rows),
-                            )
-                            .children(skipped)
-                            .children(reserved)
-                            .child(
-                                div()
-                                    .mt(px(24.))
-                                    .flex()
-                                    .flex_row()
-                                    .justify_end()
-                                    .gap(px(8.))
-                                    .children(buttons),
-                            ),
-                    ),
+        let body = div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(
+                type_scale::HEADING
+                    .el()
+                    .text_color(t.text_primary)
+                    .child(tr(
+                        locale,
+                        Key::VaultEnvPreviewTitle,
+                        &[("n", Arg::Count(n))],
+                    )),
             )
-            .with_priority(2)
-            .into_any_element(),
-        )
+            .child(
+                div()
+                    .id("vault-env-list")
+                    .mt(px(12.))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .children(rows),
+            )
+            .children(skipped)
+            .children(reserved)
+            .child(button_row(buttons));
+        Some(dialog("vault-env-scrim", 520., body, t))
     }
 
     // ---- the Vault page ----
@@ -3112,6 +3221,34 @@ impl VaultPage {
                             .text_color(t.text_primary)
                             .child(e.title.clone()),
                     )
+                    .children(vm::cert_days(e).zip(e.cert_ends()).map(|(days, ends)| {
+                        let date = crate::when::date(locale, ends);
+                        type_scale::SMALL
+                            .el()
+                            .id(SharedString::from(format!("vault-cert-{}", id.0)))
+                            .flex_shrink_0()
+                            // The glyph out of the flow: the words keep the
+                            // title's baseline.
+                            .relative()
+                            .pl(px(18.))
+                            .text_color(t.text_secondary)
+                            .tooltip(ui::tip(format!("{date}, {}", vm::cert_words(locale, days))))
+                            .child(div().absolute().left_0().top(px(1.)).child(icon(
+                                Icon::ClockAlert,
+                                14.,
+                                t.warning,
+                            )))
+                            .child(if days < 0 {
+                                text(locale, Key::VaultCertExpired)
+                            } else {
+                                let short = crate::when::day_month(locale, ends);
+                                tr(
+                                    locale,
+                                    Key::VaultCertExpiresShort,
+                                    &[("date", Arg::Text(&short))],
+                                )
+                            })
+                    }))
                     .children(folded.map(|f| {
                         type_scale::SMALL
                             .el()
@@ -3390,7 +3527,7 @@ impl VaultPage {
                 shape: Shape::FLEX.lazy(),
             };
             let reader_body = selected.as_ref().map(|e| {
-                div()
+                let body = div()
                     .flex()
                     .flex_col()
                     .child(self.properties(e, locale, t, cx))
@@ -3406,7 +3543,8 @@ impl VaultPage {
                         t,
                         cx,
                     )))
-                    .into_any_element()
+                    .into_any_element();
+                self.drop_zone(e, body, t, cx)
             });
             let reader = Region {
                 key: "vault.reader",
@@ -3532,6 +3670,61 @@ impl VaultPage {
     }
 }
 
+/// A dialog over the page, `width` wide.
+fn dialog(id: &'static str, width: f32, body: gpui::Div, t: &Tokens) -> AnyElement {
+    gpui::deferred(
+        div()
+            .id(id)
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.scrim)
+            .occlude()
+            .child(
+                div()
+                    .w(px(width))
+                    .max_h(gpui::relative(0.8))
+                    .flex()
+                    .flex_col()
+                    .p(px(24.))
+                    .bg(t.bg_overlay)
+                    .border(px(1.))
+                    .border_color(t.border_default)
+                    .rounded(px(crate::theme::RADIUS_XL))
+                    .shadow(vec![t.shadow_overlay()])
+                    .child(body),
+            ),
+    )
+    .with_priority(2)
+    .into_any_element()
+}
+
+/// A dialog's buttons, at its right.
+fn button_row(buttons: Vec<AnyElement>) -> gpui::Div {
+    div()
+        .mt(px(24.))
+        .flex()
+        .flex_row()
+        .justify_end()
+        .gap(px(8.))
+        .children(buttons)
+}
+
+/// The inline error under a field (components.md 5).
+fn error_line(words: String, t: &Tokens) -> AnyElement {
+    type_scale::SMALL
+        .el()
+        .flex()
+        .flex_row()
+        .gap(px(4.))
+        .text_color(t.danger)
+        .child(icon(Icon::TriangleAlert, 14., t.danger))
+        .child(div().min_w_0().child(words))
+        .into_any_element()
+}
+
 /// "Name for Claude Code: V-12.password", a row label's tooltip.
 fn ref_tip(locale: Locale, id: VaultEntryId, name: &str) -> String {
     tr(
@@ -3640,9 +3833,26 @@ impl Render for VaultPage {
             drop(left);
             window.focus(&self.focus, cx);
         }
+        // The Overview's certificate line opens the page on an entry.
+        if let Scope::List(_) = self.scope
+            && self.load.answered()
+            && let Some(id) = SHOW_ENTRY.with(|n| n.take())
+            && self.entry(id).is_some()
+        {
+            self.search
+                .update(cx, |s, cx| s.set_value(String::new(), window, cx));
+            self.select(id, cx);
+            self.show_row(id);
+        }
         let body = match self.scope {
             Scope::List(_) => self.render_list(window, locale, &t, cx),
-            Scope::Entry(_) => self.render_entry(locale, &t, cx),
+            Scope::Entry(_) => {
+                let page = self.render_entry(locale, &t, cx);
+                match self.entries.first() {
+                    Some(e) if !self.gone => self.drop_zone(e, page, &t, cx),
+                    _ => page,
+                }
+            }
         };
         let keys = cx.listener(|page, event: &KeyDownEvent, _, cx| {
             let k = &event.keystroke;
@@ -3685,6 +3895,7 @@ impl Render for VaultPage {
             .children(self.render_menu(locale, &t, cx))
             .children(self.render_popover())
             .children(self.render_preview(locale, &t, cx))
+            .children(self.render_password(locale, &t, cx))
     }
 }
 
