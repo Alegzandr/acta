@@ -1037,7 +1037,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.auto_memory` | Turn off Claude Code's own memory in attached folders | Désactiver la mémoire propre à Claude Code dans les dossiers rattachés |
 | `settings.auto_memory.hint` | When a folder is attached, Acta writes autoMemoryEnabled: false to its .claude/settings.local.json, so that what Claude Code learns is kept in Acta, where you can read it. | Quand un dossier est rattaché, Acta écrit autoMemoryEnabled: false dans son .claude/settings.local.json, afin que ce que Claude Code apprend soit conservé dans Acta, où vous pouvez le lire. |
 | `settings.not_found` | Folders not found | Dossiers introuvables |
-| `settings.auto_commit` | Automatic commits | Commits automatiques |
 | `settings.auto_commit.hint` | Default for folders that commit automatically. | Par défaut pour les dossiers qui commitent automatiquement. |
 | `settings.claude` | Claude Code | Claude Code |
 | `settings.check.files` | Plugin files written | Fichiers du plugin écrits |

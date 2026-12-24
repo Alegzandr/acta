@@ -71,11 +71,16 @@ export function NetworkSettings({ settings }: { settings: ProxySettings }) {
           const answer = found[id];
           if (answer === undefined) return null;
           const state = answer === "running" ? "unknown" : answer === null ? "done" : "missing";
-          const said =
-            answer === "running" ? t("common.checking") : answer === null ? t("net.ok") : failureText(t, answer, true);
+          const failed = answer !== "running" && answer !== null && failureText(t, answer, true);
+          const hint = (
+            <>
+              <p>{host}</p>
+              {failed && <p>{failed}</p>}
+            </>
+          );
           return (
-            <Setting key={id} check={state} label={t(`net.target.${id}`)} hint={host}>
-              <span className="a-setting-said">{said}</span>
+            <Setting key={id} check={state} label={t(`net.target.${id}`)} hint={hint}>
+              {!failed && t(answer === "running" ? "common.checking" : "net.ok")}
             </Setting>
           );
         })}

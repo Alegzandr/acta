@@ -48,8 +48,8 @@ function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boo
   const app = useApp();
   const { t } = app;
   const { check, checked } = claudeSetup.use();
-  // Nothing is claimed before the first check.
-  if (!checked) return null;
+  // Nothing is claimed before the first check, nor when it could not be made: Settings says so.
+  if (!checked || !check) return null;
   const status = claudeStatus(check, project?.hasFolder ?? null);
   const run = async () => {
     if (status !== "no_folder" || !project) return openSettings(app, "claude");
