@@ -260,6 +260,7 @@ mod windows_link {
                     | "ACTA_TOPIC"
                     | "ACTA_TERMINAL"
                     | "ACTA_LAUNCH"
+                    | "ACTA_INSTANCE"
             )
     }
 
@@ -440,6 +441,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             "ACTA_TOPIC",
             "ACTA_LAUNCH",
+            "ACTA_INSTANCE",
             "ANTHROPIC_API_KEY",
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
             "webview2_user_data_folder",

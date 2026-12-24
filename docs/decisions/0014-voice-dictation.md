@@ -60,7 +60,7 @@ One file per model, multilingual only (English and French in one model), quantiz
 - **Where.** `<data dir>/models/` (ADR 0003's data directory, outside the Velopack root so updates keep it). Model files are public weights, not user data: plaintext is fine; they are not in snapshots, exports or backups. Settings shows the folder, the space used, the free space, and "Delete model" per model. Uninstalling Acta leaves the data directory, as for the database; the uninstall note and Settings say so.
 - **Load check.** The size and modification time recorded after the hash check are compared at each load; any difference re-hashes before use.
 - **Silero VAD** (`ggml-silero-v6.2.0.bin`, 885 KB, MIT) ships inside the app package with its hash checked at build time; it is not downloaded.
-- HTTP uses the `ureq` client Acta already has (rustls), with a 30 s connect and read timeout, the system proxy as the updater does, and no cookies or token.
+- HTTP uses the `ureq` client Acta already has (rustls), with a 30 s connect and read timeout, the certificates and the proxy of ADR 0019, and no cookies or token.
 
 ### 5. Architecture: a worker process, one trait
 - **Trait** in `acta-core::voice`: `Engine { fn start(&mut self, lang: Lang) -> Result<()>; fn feed(&mut self, phrase: &[f32]) -> Result<Text>; fn stop(&mut self); }` over 16 kHz mono `f32` phrases; implementations `WhisperWorker`, `MacRecognizer`, and `FakeEngine` for tests. Phrase segmentation, anchors, insertion, limits and states live above the trait and are engine-independent.

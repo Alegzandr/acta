@@ -926,6 +926,278 @@ second line"}),
     }
 }
 
+/// A session of Acta's terminal is shown on the page it was started from
+/// for its whole life, with its number there (layout.md 4.5.1), wherever
+/// the agent moves its own focus; one outside Acta follows its focus.
+#[test]
+fn a_session_of_acta_stays_on_its_page() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    assert!(cli(&data, &repo, &["link", "--keep-auto-memory"], "").0);
+    for title in ["Embed the terminal", "Dock the views"] {
+        assert!(cli(&data, &repo, &["create", "topic"], title).0);
+    }
+    let sessions = || -> Vec<Value> {
+        let (ok, out, err) = cli(&data, &repo, &["sessions", "--json"], "");
+        assert!(ok, "{err}");
+        let v: Value = serde_json::from_str(&out).unwrap();
+        v["sessions"].as_array().unwrap().clone()
+    };
+    let start = |env: &[(&str, &str)]| {
+        let mut m = Mcp::start_with(&data, &repo, false, env);
+        // Registers the session if its heartbeat has not yet.
+        assert!(!m.call("hook", json!({"event": "prompt"})).0);
+        m
+    };
+    let topic = [("ACTA_PROJECT", "P-1"), ("ACTA_TOPIC", "T-1")];
+    let mut one = start(&[
+        topic[0],
+        topic[1],
+        ("ACTA_LAUNCH", "tok-1"),
+        ("ACTA_INSTANCE", "2"),
+        ("CLAUDE_CODE_SESSION_ID", "s-1"),
+    ]);
+    let (err, text) = one.call("brief", json!({"id": "T-2", "focus": true}));
+    assert!(!err && text.contains("focus"), "{text}");
+    let live = sessions();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0]["focus"], "T-1", "{live:?}");
+    assert_eq!(live[0]["instance"], 2);
+    assert_eq!(live[0]["in_acta"], true);
+    // What it reads is told to others with the topic it works on.
+    let memory = json!({"kind": "memory", "title": "Docking", "summary": "Views dock",
+        "level": "project", "text": "Views dock left."});
+    let (err, text) = one.call("kb_write", memory);
+    assert!(!err, "{text}");
+    let mut other = start(&[topic[1], ("CLAUDE_CODE_SESSION_ID", "s-0")]);
+    let (_, text) = other.call("kb_read", json!({"id": "K-1"}));
+    assert!(text.contains("also open in a session on T-2"), "{text}");
+    let edit = |text: &str| json!({"id": "K-1", "rev": 1, "op": "replace_body", "text": text});
+    assert!(!one.call("kb_write", edit("Views dock right.")).0);
+    let (err, text) = other.call("kb_write", edit("Views float."));
+    assert!(err && text.contains("session on T-2"), "{text}");
+    other.close();
+    // Its own work still follows the focus it asked for.
+    let (_, text) = one.call("log", json!({"type": "progress", "text": "Docked"}));
+    assert!(text.starts_with("ok T-2#1"), "{text}");
+
+    // The project's page: the focus last used in this folder (T-2) is the
+    // agent's, not the page.
+    let mut project = start(&[
+        topic[0],
+        ("ACTA_LAUNCH", "tok-2"),
+        ("ACTA_INSTANCE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", "s-2"),
+    ]);
+    let on = |live: &[Value], n: i64| -> Value {
+        live.iter().find(|s| s["instance"] == n).unwrap()["focus"].clone()
+    };
+    assert_eq!(on(&sessions(), 1), Value::Null);
+    project.close();
+
+    // Two on one page: each is named by its number.
+    let mut two = start(&[
+        topic[0],
+        topic[1],
+        ("ACTA_LAUNCH", "tok-3"),
+        ("ACTA_INSTANCE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", "s-3"),
+    ]);
+    let (_, out, _) = cli(&data, &repo, &["sessions"], "");
+    assert!(
+        out.contains("Claude 1") && out.contains("Claude 2"),
+        "{out}"
+    );
+    two.close();
+    one.close();
+
+    // Outside Acta the row follows the focus.
+    let mut outside = start(&[topic[1], ("CLAUDE_CODE_SESSION_ID", "s-4")]);
+    let (err, _) = outside.call("brief", json!({"id": "T-2", "focus": true}));
+    assert!(!err);
+    let live = sessions();
+    assert_eq!(live.len(), 1, "{live:?}");
+    assert_eq!(live[0]["focus"], "T-2");
+    assert_eq!(live[0]["in_acta"], false);
+    outside.close();
+}
+
+/// `--json` of the agent commands (ADR 0005, section 4): one object each,
+/// with the ids the next command takes. Claude Code gets no unfenced
+/// stored text, and its writes answer ids.
+#[test]
+fn agent_commands_answer_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    assert!(cli(&data, &repo, &["link", "--keep-auto-memory"], "").0);
+    let run = |args: &[&str], stdin: &str| -> Value {
+        let (ok, out, err) = cli(&data, &repo, args, stdin);
+        assert!(ok, "{args:?}: {err}");
+        serde_json::from_str(&out).unwrap_or_else(|e| panic!("{args:?}: {e}: {out}"))
+    };
+
+    let v = run(
+        &["create", "epic", "--json-output"],
+        "Terminal\nClaude Code in Acta",
+    );
+    assert_eq!(v["created"], json!([{"kind": "epic", "id": "E-1"}]));
+    let plan = json!({"items": [
+        {"kind": "note", "title": "Ask Alexandre about tabs"},
+        {"kind": "topic", "title": "Embed the terminal", "epic": "E-1", "due": "2000-02-01"},
+        {"kind": "question", "title": "Which shell?", "owner": "E-1"},
+    ]});
+    let v = run(&["create", "plan", "--json-output"], &plan.to_string());
+    assert_eq!(
+        v["created"],
+        json!([
+            {"kind": "note", "id": "N-1"},
+            {"kind": "topic", "id": "T-1"},
+            {"kind": "question", "id": "Q-1"},
+        ])
+    );
+    assert!(v["message"].as_str().unwrap().starts_with("ok "), "{v}");
+
+    let long = "x".repeat(700);
+    let v = run(
+        &[
+            "log", "decision", "--topic", "T-1", "--status", "active", "--json",
+        ],
+        &long,
+    );
+    assert_eq!(v["id"], "T-1#1");
+    // The note, filed as an entry.
+    let v = run(
+        &[
+            "create",
+            "entry",
+            "--topic",
+            "T-1",
+            "--from-notes",
+            "N-1",
+            "--json-output",
+        ],
+        "",
+    );
+    assert_eq!(v["created"], json!([{"kind": "entry", "id": "T-1#2"}]));
+
+    // Whole texts, a page at a time.
+    let v = run(&["entries", "--topic", "T-1", "--limit", "1", "--json"], "");
+    assert_eq!(v["entries"][0]["id"], "T-1#2");
+    assert_eq!(v["next_before"], 2);
+    let v = run(
+        &["entries", "--topic", "T-1", "--before", "2", "--json"],
+        "",
+    );
+    assert_eq!(v["entries"][0]["text"], long);
+    assert_eq!(v["entries"][0]["type"], "decision");
+    assert_eq!(v["next_before"], Value::Null);
+    assert_eq!(
+        run(&["entries", "--id", "T-1#1", "--json"], "")["text"],
+        long
+    );
+
+    let v = run(&["brief", "T-1", "--json"], "");
+    assert_eq!(v["kind"], "topic");
+    assert_eq!(v["status"], "active");
+    assert_eq!(v["epic"], "E-1");
+    assert_eq!(
+        (&v["due"], &v["overdue"]),
+        (&json!("2000-02-01"), &json!(true))
+    );
+    assert_eq!(v["entries"]["total"], 2);
+    let v = run(&["brief", "E-1", "--json"], "");
+    assert_eq!(v["topics"]["items"][0]["id"], "T-1");
+    assert_eq!(v["questions"][0]["text"], "Which shell?");
+    let v = run(&["brief", "P-1", "--json"], "");
+    assert_eq!(v["epics"][0]["title"], "Terminal");
+    assert_eq!(v["topics"]["total"], 0);
+
+    let entry = json!({"kind": "document", "title": "Shells", "summary": "Which shells run",
+        "owner": "P-1", "text": "# Windows\nPowerShell\n# Linux\nbash"});
+    let v = run(&["kb", "write", "--json"], &entry.to_string());
+    assert_eq!((&v["id"], &v["rev"]), (&json!("K-1"), &json!(1)));
+    let edit = json!({"id": "K-1", "rev": 1, "op": "replace_section", "section": 2,
+        "text": "bash, zsh"});
+    let v = run(&["kb", "write", "--json"], &edit.to_string());
+    assert_eq!(v["rev"], 2);
+    let v = run(&["kb", "verify", "K-1", "--rev", "2", "--json"], "");
+    assert_eq!(v["id"], "K-1");
+    let v = run(&["kb", "read", "K-1", "--section", "2", "--json"], "");
+    assert_eq!(v["body"], "# Linux\n\nbash, zsh");
+    assert_eq!(v["title"], "Shells");
+    let v = run(&["kb", "read", "K-1", "--lines", "1-2", "--json"], "");
+    assert_eq!(v["body"], "# Windows\nPowerShell");
+    assert_eq!(v["branch"], Value::Null);
+    let v = run(&["kb", "--json"], "");
+    assert_eq!((&v["total"], &v["next_cursor"]), (&json!(1), &Value::Null));
+    assert_eq!(v["entries"][0]["owner"], "P-1");
+    let v = run(&["kb", "--query", "--json"], "zsh");
+    assert!(
+        v["entries"][0]["excerpt"].as_str().unwrap().contains("zsh"),
+        "{v}"
+    );
+    assert_eq!(run(&["sessions", "--json"], "")["sessions"], json!([]));
+
+    let as_claude = |args: &[&str], stdin: &str| {
+        let mut child = base_cmd(&data)
+            .args(args)
+            .env("CLAUDECODE", "1")
+            .current_dir(&repo)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
+        child.wait_with_output().unwrap()
+    };
+    for args in [
+        &["brief", "T-1", "--json"][..],
+        &["entries", "--topic", "T-1", "--json"],
+        &["kb", "--json"],
+        &["kb", "read", "K-1", "--json"],
+        &["sessions", "--json"],
+    ] {
+        let out = as_claude(args, "");
+        assert!(!out.status.success() && out.stdout.is_empty(), "{args:?}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("--json is for scripts"), "{err}");
+    }
+    // Lines are the document's own, however long.
+    let entry = json!({"kind": "document", "title": "Log", "summary": "A long line",
+        "owner": "P-1", "text": format!("{long}\nsecond")});
+    assert_eq!(
+        run(&["kb", "write", "--json"], &entry.to_string())["id"],
+        "K-2"
+    );
+    let v = run(&["kb", "read", "K-2", "--lines", "2-2", "--json"], "");
+    assert_eq!(v["body"], "second");
+    let v = run(
+        &["kb", "retire", "K-1", "--rev", "3", "--json"],
+        "Shells moved",
+    );
+    assert_eq!(v["id"], "K-1");
+    run(&["create", "note", "--json-output"], "Drop this");
+    let v = run(
+        &["create", "dismiss", "--from-notes", "N-2", "--json-output"],
+        "",
+    );
+    assert_eq!(
+        (&v["created"], &v["dismissed"]),
+        (&json!([]), &json!(["N-2"]))
+    );
+    let out = as_claude(
+        &["log", "progress", "--topic", "T-1", "--json"],
+        "Tabs kept",
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["id"], "T-1#3");
+}
+
 /// `acta statusline` as Claude Code runs it: the plan's numbers kept in
 /// `usage.json` (and nothing else), a short line printed, the user's own
 /// status line run first with the same stdin when setup recorded one. No
@@ -2388,6 +2660,14 @@ fn a_branch_memory_is_hidden_on_another_branch() {
     );
     let (_, found) = m.call("kb", json!({"query": "schema"}));
     assert!(found.contains("K-1 ?branch feature/kb"), "{found}");
+    let (_, found, _) = cli(
+        &data,
+        &repo,
+        &["kb", "--id", "T-1", "--query", "--json"],
+        "schema",
+    );
+    let found: Value = serde_json::from_str(&found).unwrap();
+    assert_eq!(found["entries"][0]["branch"], "feature/kb", "{found}");
     // Merged into main: flagged on its own branch.
     git(&repo, &["switch", "-q", "feature/kb"]);
     let (_, list) = m.call("kb", json!({}));

@@ -57,14 +57,14 @@ fn status_of(text: &str) -> Result<Status, String> {
     })
 }
 
-fn entry_kind(text: &str) -> Result<EntryKind, String> {
+pub(super) fn entry_kind(text: &str) -> Result<EntryKind, String> {
     match EntryKind::parse(&text.trim().to_ascii_lowercase()) {
         Some(k) if k != EntryKind::System => Ok(k),
         _ => Err("type must be progress, decision or discussion".into()),
     }
 }
 
-fn kb_kind(text: &str) -> Result<KbKind, String> {
+pub(super) fn kb_kind(text: &str) -> Result<KbKind, String> {
     match text.trim().to_ascii_lowercase().as_str() {
         "document" | "doc" => Ok(KbKind::Document),
         "memory" | "mem" => Ok(KbKind::Memory),
@@ -72,7 +72,7 @@ fn kb_kind(text: &str) -> Result<KbKind, String> {
     }
 }
 
-fn check_len(field: &str, text: &str, max: usize) -> Result<(), String> {
+pub(super) fn check_len(field: &str, text: &str, max: usize) -> Result<(), String> {
     let n = render::chars(text);
     if n > max {
         Err(render::over_limit(field, max, n))
@@ -117,12 +117,12 @@ pub(super) fn level_word(o: Owner) -> &'static str {
     }
 }
 
-fn strip_marks(s: &str) -> String {
+pub(super) fn strip_marks(s: &str) -> String {
     s.replace([SNIPPET_OPEN, SNIPPET_CLOSE], "")
 }
 
 /// `T-42#14` into its topic and number.
-fn parse_entry_ref(text: &str) -> Option<(TopicId, i64)> {
+pub(super) fn parse_entry_ref(text: &str) -> Option<(TopicId, i64)> {
     let (t, n) = text.trim().split_once('#')?;
     Some((TopicId::parse(t)?, n.trim().parse().ok()?))
 }
@@ -191,7 +191,7 @@ impl Agent<'_> {
         Ok(p)
     }
 
-    fn topic_arg(&self, given: Option<&str>) -> Result<TopicId, String> {
+    pub(super) fn topic_arg(&self, given: Option<&str>) -> Result<TopicId, String> {
         match given {
             Some(t) => {
                 let id = TopicId::parse(t).ok_or("topic must be a topic id such as T-42")?;
@@ -235,20 +235,23 @@ impl Agent<'_> {
     // ---- brief ----
 
     pub fn brief(&mut self, a: BriefArgs) -> Reply {
-        self.project()?;
-        let target = match a.id.as_deref() {
-            Some(id) => {
-                let o = parse_owner(id).ok_or("id must be T-n, E-n or P-n")?;
-                self.owner_project(o)?;
-                if a.focus {
-                    self.session.set_focus(self.store, o).map_err(err)?;
-                }
-                o
-            }
-            None => self.scope(None)?,
-        };
+        let target = self.brief_target(&a)?;
         let body = self.render_brief(target, budget::BRIEF - render::FENCE_COST)?;
         Ok(fenced_reply(None, &body, None, budget::BRIEF))
+    }
+
+    /// What a brief is about, made the focus when asked.
+    pub(super) fn brief_target(&mut self, a: &BriefArgs) -> Result<Owner, String> {
+        self.project()?;
+        let Some(id) = a.id.as_deref() else {
+            return self.scope(None);
+        };
+        let o = parse_owner(id).ok_or("id must be T-n, E-n or P-n")?;
+        self.owner_project(o)?;
+        if a.focus {
+            self.session.set_focus(self.store, o).map_err(err)?;
+        }
+        Ok(o)
     }
 
     /// `Transcripts to process: R-3, R-4 (transcript tool)`, or empty: the
@@ -674,7 +677,7 @@ impl Agent<'_> {
     }
 
     /// The files of a page of entries, in one read.
-    fn entry_files(&self, entries: &[Entry]) -> Result<FilesByOwner, String> {
+    pub(super) fn entry_files(&self, entries: &[Entry]) -> Result<FilesByOwner, String> {
         let owners: Vec<AttachOwner> = entries.iter().map(|e| AttachOwner::Entry(e.id)).collect();
         self.store.attachments_of(&owners).map_err(err)
     }
@@ -797,6 +800,11 @@ impl Agent<'_> {
     // ---- log ----
 
     pub fn log(&mut self, a: LogArgs) -> Reply {
+        self.log_entry(a).map(|(_, ack)| ack)
+    }
+
+    /// Logs; the entry's id and the acknowledgement.
+    pub(super) fn log_entry(&mut self, a: LogArgs) -> Result<(String, String), String> {
         self.project()?;
         let kind = entry_kind(&a.kind)?;
         check_len("text", &a.text, limit::LOG_TEXT)?;
@@ -820,7 +828,8 @@ impl Agent<'_> {
                 self.author(),
             )
             .map_err(err)?;
-        let mut ack = format!("ok {topic}#{} {}", e.seq.unwrap_or(0), kind.as_str());
+        let id = format!("{topic}#{}", e.seq.unwrap_or(0));
+        let mut ack = format!("ok {id} {}", kind.as_str());
         if state_set {
             ack.push_str(" · state updated");
         }
@@ -828,7 +837,7 @@ impl Agent<'_> {
             ack.push_str(&format!(" · status {}", s.as_str()));
         }
         let hint = self.promote_hint(topic, before, status);
-        Ok(render::finish(ack + &hint, budget::ACK + PROMOTE_HINT))
+        Ok((id, render::finish(ack + &hint, budget::ACK + PROMOTE_HINT)))
     }
 
     // ---- update ----
@@ -1924,6 +1933,10 @@ impl Agent<'_> {
     /// existing topics, and dismisses notes: validated first, then written
     /// in one transaction, so a bad item writes nothing.
     pub fn create(&mut self, a: CreateArgs) -> Reply {
+        self.create_items(a).map(|c| c.ack)
+    }
+
+    pub(super) fn create_items(&mut self, a: CreateArgs) -> Result<Created, String> {
         let project = self.project()?;
         let dismiss = a.dismiss.unwrap_or_default();
         if a.items.is_empty() && dismiss.is_empty() {
@@ -2210,7 +2223,7 @@ impl Agent<'_> {
 
         let author = self.author();
         let today = self.session.today();
-        let (acks, carried) = self
+        let (acks, carried, created) = self
             .store
             .atomically(|store| apply_plans(store, project, plans, &dismissed, author, today))
             .map_err(err)?;
@@ -2243,17 +2256,23 @@ impl Agent<'_> {
         } else {
             render_acks(false)
         };
-        if carried.is_empty() {
-            return Ok(render::finish(text, budget::CREATE));
-        }
-        // Who filing carried and who it did not: names read from the
-        // notes are stored text, inside the fence.
-        Ok(fenced_reply(
-            Some(&text),
-            &carried.join("\n"),
-            None,
-            budget::CREATE + render::FENCE_COST + 160,
-        ))
+        let ack = if carried.is_empty() {
+            render::finish(text, budget::CREATE)
+        } else {
+            // Who filing carried and who it did not: names read from the
+            // notes are stored text, inside the fence.
+            fenced_reply(
+                Some(&text),
+                &carried.join("\n"),
+                None,
+                budget::CREATE + render::FENCE_COST + 160,
+            )
+        };
+        Ok(Created {
+            created,
+            dismissed,
+            ack,
+        })
     }
 
     // ---- kb ----
@@ -2380,7 +2399,7 @@ impl Agent<'_> {
         ))
     }
 
-    fn kb_owned(&self, id: &str) -> Result<KbId, String> {
+    pub(super) fn kb_owned(&self, id: &str) -> Result<KbId, String> {
         let k = KbId::parse(id)
             .filter(|_| id.trim().to_ascii_uppercase().starts_with("K-"))
             .ok_or("id must be a knowledge id such as K-2")?;
@@ -2458,16 +2477,7 @@ impl Agent<'_> {
         let all = display_lines(&e.body);
         if let Some(n) = a.section.as_deref() {
             let n = n.trim();
-            let s = markdown::outline(&e.body)
-                .into_iter()
-                .find(|s| s.number == n)
-                .ok_or_else(|| {
-                    format!(
-                        "{id} rev {} has no section {n}; outline:\n{}",
-                        e.rev,
-                        outline_fenced(&e.body, 1_200)
-                    )
-                })?;
+            let s = section_numbered(&e, n)?;
             let physical: Vec<&str> = e.body.lines().collect();
             let width = |l: &&str| l.chars().count().div_ceil(WRAP).max(1);
             let first = physical[..s.start].iter().map(width).sum::<usize>() + 1;
@@ -2484,20 +2494,7 @@ impl Agent<'_> {
             ));
         }
         if let Some(range) = a.lines.as_deref() {
-            let (from, to) = range
-                .split_once('-')
-                .and_then(|(a, b)| {
-                    Some((
-                        a.trim().parse::<usize>().ok()?,
-                        b.trim().parse::<usize>().ok()?,
-                    ))
-                })
-                .filter(|(a, b)| *a >= 1 && a <= b)
-                .ok_or("lines must look like 40-80")?;
-            if from > all.len() {
-                return Err(format!("{id} has {} lines", all.len()));
-            }
-            let to = to.min(all.len());
+            let (from, to) = line_range(id, range, all.len())?;
             return Ok(cut_body(
                 &head,
                 &format!("lines {from}-{to} of {}", all.len()),
@@ -3427,10 +3424,22 @@ fn carry_line(
     Ok(Some(line))
 }
 
+/// What one `create` call wrote: each new record's kind and id in the
+/// items' order, the notes dismissed, and the acknowledgement.
+pub(super) struct Created {
+    pub(super) created: Vec<(&'static str, String)>,
+    pub(super) dismissed: Vec<NoteId>,
+    pub(super) ack: String,
+}
+
 /// Writes validated plans (inside one transaction, see `Agent::create`);
-/// returns one ack and the notes it filed per item, and what filing did
-/// with the notes' people.
-type Applied = (Vec<(String, Vec<NoteId>)>, Vec<String>);
+/// returns one ack and the notes it filed per item, what filing did with
+/// the notes' people, and the new records.
+type Applied = (
+    Vec<(String, Vec<NoteId>)>,
+    Vec<String>,
+    Vec<(&'static str, String)>,
+);
 
 pub(super) fn apply_plans(
     store: &mut Store,
@@ -3465,6 +3474,7 @@ pub(super) fn apply_plans(
     }
     let mut acks = Vec::new();
     let mut carried = Vec::new();
+    let mut created = Vec::new();
     for (i, plan) in plans.into_iter().enumerate() {
         let (ack, notes) = match plan {
             Plan::Epic {
@@ -3474,6 +3484,7 @@ pub(super) fn apply_plans(
                 ..
             } => {
                 let id = epics[i].expect("created above");
+                created.push(("epic", id.to_string()));
                 if due.is_some() {
                     store.set_due(Owner::Epic(id), due, author)?;
                 }
@@ -3510,6 +3521,7 @@ pub(super) fn apply_plans(
                     },
                     author,
                 )?;
+                created.push(("topic", id.to_string()));
                 if due.is_some() {
                     store.set_due(Owner::Topic(id), due, author)?;
                 }
@@ -3538,6 +3550,7 @@ pub(super) fn apply_plans(
             }
             Plan::Note(text, report_to) => {
                 let id = store.add_note(project, &text, author)?;
+                created.push(("note", id.to_string()));
                 if report_to.is_some() {
                     store.set_report_to(Record::Note(id), who(report_to), author)?;
                 }
@@ -3545,6 +3558,7 @@ pub(super) fn apply_plans(
             }
             Plan::Contact(name, level) => {
                 let id = contacts[i].expect("created above");
+                created.push(("contact", id.to_string()));
                 (
                     // "created": the one word that says a contact is new.
                     format!(
@@ -3561,6 +3575,7 @@ pub(super) fn apply_plans(
                 let asked = new.asked_to;
                 let by = new.expected_on;
                 let id = store.ask(new, author)?;
+                created.push(("question", id.to_string()));
                 let mut ack = format!("{id} ({owner})");
                 // Whether the contact existed or this call created it, so
                 // the agent never says it created someone Acta knew.
@@ -3582,7 +3597,8 @@ pub(super) fn apply_plans(
                 let moved = files_on(store, &ids)?;
                 // Each entry keeps its note's words, author and files.
                 for n in &ids {
-                    store.note_to_entry(*n, topic, author)?;
+                    let e = store.note_to_entry(*n, topic, author)?;
+                    created.push(("entry", format!("{topic}#{}", e.seq.unwrap_or(0))));
                 }
                 carried.extend(carry_line(
                     store,
@@ -3604,7 +3620,7 @@ pub(super) fn apply_plans(
         acks.push((ack, notes));
     }
     store.dismiss_notes(dismissed, author)?;
-    Ok((acks, carried))
+    Ok((acks, carried, created))
 }
 
 /// How many live files the notes hold (what filing them moves).
@@ -3754,7 +3770,8 @@ pub(super) fn epic_hit(e: &EpicSummary, today: Date, full_due: bool) -> FindHit 
     }
 }
 
-type FilesByOwner = std::collections::HashMap<AttachOwner, Vec<crate::model::Attachment>>;
+pub(super) type FilesByOwner =
+    std::collections::HashMap<AttachOwner, Vec<crate::model::Attachment>>;
 
 /// Adds a record's `· files:` segment to its find line, and the files to
 /// its `--json` fields.
@@ -3763,11 +3780,14 @@ fn with_files(hit: &mut FindHit, files: &FilesByOwner, owner: AttachOwner) {
         return;
     };
     hit.line.push_str(&super::attach::files_segment(list, 2));
-    let json: Vec<serde_json::Value> = list
-        .iter()
+    hit.extra.push(("files", files_json(list)));
+}
+
+/// `files` in every `--json`.
+pub(super) fn files_json(list: &[crate::model::Attachment]) -> serde_json::Value {
+    list.iter()
         .map(|a| serde_json::json!({"id": a.id.to_string(), "name": a.name, "size": a.size}))
-        .collect();
-    hit.extra.push(("files", json.into()));
+        .collect()
 }
 
 /// `N-3 N-5`.
@@ -3875,6 +3895,42 @@ pub(super) fn outline_text(body: &str, max: usize) -> String {
         out.push_str(it);
     }
     out
+}
+
+/// The section `n` of the outline, or a refusal showing the outline.
+pub(super) fn section_numbered(
+    e: &crate::model::KbEntry,
+    n: &str,
+) -> Result<markdown::Section, String> {
+    markdown::outline(&e.body)
+        .into_iter()
+        .find(|s| s.number == n)
+        .ok_or_else(|| {
+            format!(
+                "{} rev {} has no section {n}; outline:\n{}",
+                e.id,
+                e.rev,
+                outline_fenced(&e.body, 1_200)
+            )
+        })
+}
+
+/// `40-80` within an entry of `total` lines, from 1, both ends included.
+pub(super) fn line_range(id: KbId, range: &str, total: usize) -> Result<(usize, usize), String> {
+    let (from, to) = range
+        .split_once('-')
+        .and_then(|(a, b)| {
+            Some((
+                a.trim().parse::<usize>().ok()?,
+                b.trim().parse::<usize>().ok()?,
+            ))
+        })
+        .filter(|(a, b)| *a >= 1 && a <= b)
+        .ok_or("lines must look like 40-80")?;
+    if from > total {
+        return Err(format!("{id} has {total} lines"));
+    }
+    Ok((from, to.min(total)))
 }
 
 /// Longest line handed out whole; longer ones are split, so `lines=` can

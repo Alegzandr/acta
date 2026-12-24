@@ -91,7 +91,7 @@ pub(crate) fn connect(path: &Path, key: &Key, mode: Mode) -> Result<Connection, 
 /// on a loaded Linux CI runner). Here the first caller runs the whole
 /// initialisation, extra step included, and every other caller waits for
 /// it to finish.
-fn initialize_sqlite() {
+pub(crate) fn initialize_sqlite() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
         // SAFETY: `sqlite3_initialize` may be called at any time and any
@@ -441,7 +441,7 @@ struct StepFailure {
     own_step: bool,
 }
 
-fn is_busy(e: &rusqlite::Error) -> bool {
+pub(crate) fn is_busy(e: &rusqlite::Error) -> bool {
     matches!(
         e,
         rusqlite::Error::SqliteFailure(f, _)

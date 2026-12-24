@@ -1150,6 +1150,8 @@ pub struct Workspace {
     /// The vault (ADR 0018): its info, the projects holding entries, the
     /// unlocked key, the revealed and copied values (vault_lock.rs).
     pub vault: crate::vault_lock::VaultSide,
+    /// The proxy setting, for Settings > Network and Acta's requests.
+    pub network: crate::network::NetworkSide,
     /// What Claude Code changed since this installation last showed it
     /// (the unread dots; data.md request 1), reloaded with the tree.
     pub unread: Unread,
@@ -1254,6 +1256,7 @@ impl Workspace {
             projects: Vec::new(),
             contacts: 0,
             vault: Default::default(),
+            network: Default::default(),
             unread: Unread::default(),
             revision: 0,
             git_epoch: 0,
@@ -1301,12 +1304,21 @@ impl Workspace {
                 store.profile()?.name,
                 store.contact_count()?,
                 (store.vault_info()?, store.vault_projects()?),
+                crate::network::load(store)?,
             ))
         });
         self._reload = cx.spawn(async move |this, cx| {
             let loaded = task.await;
             let _ = this.update(cx, |ws, cx| match loaded {
-                Ok((projects, unread, folders, name, contacts, (vault, vault_projects))) => {
+                Ok((
+                    projects,
+                    unread,
+                    folders,
+                    name,
+                    contacts,
+                    (vault, vault_projects),
+                    (proxy, proxy_entry),
+                )) => {
                     crate::when::set_profile_name(name);
                     ws.contacts = contacts;
                     // A vault gone (Reset, a restore) takes its key with it.
@@ -1318,6 +1330,7 @@ impl Workspace {
                     }
                     ws.vault.info = vault;
                     ws.vault.projects = vault_projects;
+                    ws.network_loaded(proxy, proxy_entry, cx);
                     ws.projects = projects;
                     ws.unread = unread;
                     ws.known_folders = folders;

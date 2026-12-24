@@ -25,8 +25,9 @@ use super::exchange::{ExportFile, MAX_IMPORT_BYTES, XStamp, blob_content};
 use crate::error::{Error, Result};
 use crate::model::{EpicId, KbLinkKind, ProjectId, TopicId};
 
-/// What to hand over: topics, and whole epics (each with all its live
-/// topics and its own records), of one project.
+/// What to hand over, of one project: topics, and epics whose own records
+/// go too. The topics are exactly those listed, even in a whole epic: one
+/// created after the choice was shown is not taken with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handover {
     pub project: ProjectId,
@@ -84,9 +85,8 @@ impl Store {
         let mut f = self.export_within(Some(sel.project), false, u64::MAX)?;
 
         // The tree: the topics, then the epics they sit in.
-        f.topics.retain(|t| {
-            live(&t.stamp) && (chosen.contains(&t.stamp.uuid) || within(&whole_epics, &t.epic))
-        });
+        f.topics
+            .retain(|t| live(&t.stamp) && chosen.contains(&t.stamp.uuid));
         if f.topics.is_empty() && whole_epics.is_empty() {
             return Err(Error::Invalid("nothing is selected to hand over".into()));
         }

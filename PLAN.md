@@ -18,7 +18,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Release
 - [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
-- [ ] Order: polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
+- [ ] Order: polish; menus and commands; first fill in bulk; vault; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
@@ -27,9 +27,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Trash: the purge's rules for an undone import (data.md 11, request 30, tests 6, 7 and 10), with the first fill
 
 ## M3 - MCP, CLI, Claude Code setup
-- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
-- [ ] `--json` output of the CLI agent commands (ADR 0005, section 4)
-- [ ] Flaky on Linux CI: `presence_follows_the_session_over_stdio` (crates/acta-cli/tests/stdio.rs:877) saw no registration within 10 s once (run 49802923490, c2459a8); find whether the heartbeat can miss its first registration rather than raising the deadline (integration-engineer)
+- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
 - [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the build, core and agent first, then the app
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
@@ -56,12 +54,11 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Zoom and section folds
 - [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
-- [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer)
+- [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
 ## Tools belong to their page
-- [ ] Presence: focus fixed at start, instance number in `presence.db`, Sessions view lines (test: a session started on T-42 keeps T-42 while the window shows T-51)
-- [ ] Chats and browsers: the headless Haiku run with two sessions on one page; `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
+- [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code); `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
 - [ ] Renderer follow-ups (all in components-editor.md 5; code block focus written 2026-12-16): attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
@@ -95,16 +92,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
 - [ ] Stage 4: `vault_run`, import from other managers
 
-## Corporate networks (ADR 0019)
-- [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection (components-app.md 5, Settings > Network; catalogue 10.4.28)
-
-## Handover to a colleague
-- [ ] Whole-epic count line as two lines, the count with the epic and `handover.whole.note` (components-app.md 5, Hand over topics dialog; catalogue 10.4.28)
-- [ ] Import "Into" a chosen project and the per-record "Show what changes" list (components-app.md 5, Import; catalogue 10.4.28)
-- [ ] After 0.7.0: an import keeps the receiver's local pointers when the file has none (components-app.md 5, Import, Local pointers are kept; `exchange.rs` merge)
-- [ ] After 0.7.0: the dialog's tree rows (status glyph, checkbox aligned with the body text), its height in small windows, and only the topics it showed go (components-app.md 5, Hand over topics dialog: Rows, Height, What the dialog showed is what goes)
-
 ## Maintenance
+- [ ] An Acta started by the `browser` tool from a session of Acta's terminal takes the proxy Acta gave that terminal for the user's own (`start_app`, acta-cli/browser.rs): mark the names Acta added and remove those only
+- [ ] Test: a second import "Into" of a newer vault entry that was moved since keeps its level and its value opens
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
 
@@ -118,13 +108,14 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
 - [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
-- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
+- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
+- [ ] Windows, an ordinary home network: with "Automatically detect settings" on (the default), an update is still found within the launch's 2 s budget; if not, cap the detection at launch
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 
 ## Settled with the user

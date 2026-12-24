@@ -134,6 +134,9 @@ enum Command {
         /// Make ID the focus of this folder and branch
         #[arg(long)]
         focus: bool,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// A topic's timeline, newest first
     Entries {
@@ -148,6 +151,9 @@ enum Command {
         /// One entry in full: T-42#14
         #[arg(long)]
         id: Option<String>,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// Append a timeline entry (text on stdin or --file)
     Log {
@@ -160,6 +166,9 @@ enum Command {
         /// Also replace the topic's state with this file's content
         #[arg(long, value_name = "PATH")]
         state_file: Option<PathBuf>,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         text: TextSource,
     },
@@ -250,6 +259,9 @@ enum Command {
         /// description, asked_to, report_to) instead of text
         #[arg(long)]
         json: bool,
+        /// Structured output: the ids created (--json is the input's form)
+        #[arg(long)]
+        json_output: bool,
         /// Comma-separated note ids to file into the new item, or to dismiss
         #[arg(long, value_delimiter = ',')]
         from_notes: Vec<String>,
@@ -270,6 +282,9 @@ enum Command {
         id: Option<String>,
         #[arg(long)]
         cursor: Option<i64>,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// Back up everything, or one project, to a passphrase-encrypted
     /// .acta-backup file (the passphrase is asked twice, never echoed)
@@ -334,7 +349,11 @@ enum Command {
         action: transcript::TranscriptAction,
     },
     /// The Claude Code sessions running now in linked folders, and what they do
-    Sessions,
+    Sessions {
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
+    },
     /// Claude Code's status line (Claude Code runs it, JSON on stdin): keeps
     /// the plan's usage for Acta and prints a short line
     Statusline,
@@ -352,11 +371,19 @@ enum KbAction {
         id: String,
         #[arg(long)]
         section: Option<String>,
+        /// e.g. 40-80; with --json, the document's own lines (the text form
+        /// also counts the parts it cuts a very long line into)
         #[arg(long)]
         lines: Option<String>,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// Create or edit an entry: the kb_write parameters as JSON on stdin or --file
     Write {
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         text: TextSource,
     },
@@ -380,12 +407,18 @@ enum KbAction {
         id: String,
         #[arg(long)]
         rev: i64,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// Retire an entry that is no longer true; the reason on stdin or --file
     Retire {
         id: String,
         #[arg(long)]
         rev: i64,
+        /// Structured output, for scripts
+        #[arg(long)]
+        json: bool,
         #[command(flatten)]
         text: TextSource,
     },
@@ -476,10 +509,16 @@ fn main() -> ExitCode {
     }
 }
 
-/// `find --json` carries stored titles without the fence, so it is for
-/// scripts, not for Claude Code.
-const FIND_JSON_REFUSED: &str =
-    "find --json is for scripts; in Claude Code use find without --json (stored text is fenced)";
+/// The `--json` of a command that reads carries stored text without the
+/// fence, so it is for scripts, not for Claude Code.
+fn json_for_scripts(json: bool, command: &str, author: Author) -> Result<bool, String> {
+    if json && author == Author::Claude {
+        return Err(format!(
+            "{command} --json is for scripts; in Claude Code use {command} without --json (stored text is fenced)"
+        ));
+    }
+    Ok(json)
+}
 
 /// The author is Claude Code when it runs the CLI (ADR 0005, section 4).
 /// Any of Claude Code's variables counts: clearing `CLAUDECODE` alone does
@@ -921,9 +960,14 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                 read_text(&TextSource::default())
             });
         }
-        Command::Sessions => {
-            return acta_core::agent::presence::render_sessions(store, acta_core::time::now_ms())
-                .map_err(|e| e.to_string());
+        Command::Sessions { json } => {
+            let now = acta_core::time::now_ms();
+            return if json_for_scripts(json, "sessions", author())? {
+                acta_core::agent::json::sessions_json(store, now)
+            } else {
+                acta_core::agent::presence::render_sessions(store, now)
+            }
+            .map_err(|e| e.to_string());
         }
         other => other,
     };
@@ -932,25 +976,41 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
         session: &mut session,
     };
     match command {
-        Command::Brief { id, focus } => ag.brief(BriefArgs { id, focus }),
+        Command::Brief { id, focus, json } => {
+            let a = BriefArgs { id, focus };
+            if json_for_scripts(json, "brief", ag.session.author)? {
+                ag.brief_json(a)
+            } else {
+                ag.brief(a)
+            }
+        }
         Command::Entries {
             topic,
             kind,
             before,
             limit,
             id,
-        } => ag.entries(EntriesArgs {
-            topic,
-            kind,
-            before,
-            limit,
-            id,
-        }),
+            json,
+        } => {
+            let a = EntriesArgs {
+                topic,
+                kind,
+                before,
+                limit,
+                id,
+            };
+            if json_for_scripts(json, "entries", ag.session.author)? {
+                ag.entries_json(a)
+            } else {
+                ag.entries(a)
+            }
+        }
         Command::Log {
             kind,
             topic,
             status,
             state_file,
+            json,
             text,
         } => {
             let state = state_file
@@ -959,13 +1019,14 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                         .map_err(|e| format!("cannot read the state file: {}", e.kind()))
                 })
                 .transpose()?;
-            ag.log(LogArgs {
+            let a = LogArgs {
                 kind,
                 text: read_text(&text)?,
                 state,
                 status,
                 topic,
-            })
+            };
+            if json { ag.log_json(a) } else { ag.log(a) }
         }
         Command::Update {
             id,
@@ -1055,11 +1116,11 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                 limit,
                 cursor,
             };
-            if json && ag.session.author == Author::Claude {
-                // Titles in JSON are not fenced: Claude Code reads the text.
-                return Err(FIND_JSON_REFUSED.into());
+            if json_for_scripts(json, "find", ag.session.author)? {
+                ag.find_json(a)
+            } else {
+                ag.find(a)
             }
-            if json { ag.find_json(a) } else { ag.find(a) }
         }
         Command::Create {
             kind,
@@ -1069,23 +1130,24 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
             owner,
             level,
             json,
+            json_output,
             from_notes,
             text,
         } => {
             let notes = Some(from_notes).filter(|n| !n.is_empty());
-            match kind.trim().to_ascii_lowercase().as_str() {
+            let a = match kind.trim().to_ascii_lowercase().as_str() {
                 "plan" => {
                     let a: CreateArgs = serde_json::from_str(&read_text(&text)?).map_err(|e| {
                         format!("create plan takes the create parameters as JSON: {e}")
                     })?;
-                    ag.create(a)
+                    a
                 }
-                "dismiss" => ag.create(CreateArgs {
+                "dismiss" => CreateArgs {
                     items: Vec::new(),
                     dismiss: Some(notes.ok_or("dismiss needs --from-notes N-1,N-2")?),
-                }),
+                },
                 // An entry's text is the notes' own: nothing on stdin.
-                "entry" => ag.create(CreateArgs {
+                "entry" => CreateArgs {
                     items: vec![CreateItem {
                         kind,
                         topic,
@@ -1093,7 +1155,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                         ..CreateItem::default()
                     }],
                     dismiss: None,
-                }),
+                },
                 _ => {
                     let t = read_text(&text)?;
                     let t = t.trim();
@@ -1120,7 +1182,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                             ..TextFields::default()
                         }
                     };
-                    ag.create(CreateArgs {
+                    CreateArgs {
                         items: vec![CreateItem {
                             kind,
                             title: fields.title.unwrap_or_default(),
@@ -1135,8 +1197,13 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                             level,
                         }],
                         dismiss: None,
-                    })
+                    }
                 }
+            };
+            if json_output {
+                ag.create_json(a)
+            } else {
+                ag.create(a)
             }
         }
         Command::Kb {
@@ -1145,27 +1212,41 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
             kind,
             id,
             cursor,
+            json,
         } => match action {
+            Some(_) if json => Err("--json goes after the kb subcommand".into()),
             None => {
+                let json = json_for_scripts(json, "kb", ag.session.author)?;
                 let query = if query {
                     Some(read_text(&TextSource::default())?.trim().to_owned())
                 } else {
                     None
                 };
-                ag.kb(KbArgs {
+                let a = KbArgs {
                     query,
                     kind,
                     id,
                     cursor,
-                })
+                };
+                if json { ag.kb_json(a) } else { ag.kb(a) }
             }
-            Some(KbAction::Read { id, section, lines }) => {
-                ag.kb_read(KbReadArgs { id, section, lines })
+            Some(KbAction::Read {
+                id,
+                section,
+                lines,
+                json,
+            }) => {
+                let a = KbReadArgs { id, section, lines };
+                if json_for_scripts(json, "kb read", ag.session.author)? {
+                    ag.kb_read_json(a)
+                } else {
+                    ag.kb_read(a)
+                }
             }
-            Some(KbAction::Write { text }) => {
+            Some(KbAction::Write { json, text }) => {
                 let a: KbWriteArgs = serde_json::from_str(&read_text(&text)?)
                     .map_err(|e| format!("kb write takes the kb_write parameters as JSON: {e}"))?;
-                ag.kb_write(a)
+                kb_write(&mut ag, a, json)
             }
             Some(KbAction::Import {
                 path,
@@ -1174,19 +1255,30 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
                 owner,
             }) => kb_import(&mut ag, &path, &kind, level, owner),
             Some(KbAction::Export { id, path }) => kb_export(&mut ag, &id, &path),
-            Some(KbAction::Verify { id, rev }) => ag.kb_write(KbWriteArgs {
-                id: Some(id),
-                rev: Some(rev),
-                op: Some("verify".into()),
-                ..KbWriteArgs::default()
-            }),
-            Some(KbAction::Retire { id, rev, text }) => ag.kb_write(KbWriteArgs {
-                id: Some(id),
-                rev: Some(rev),
-                op: Some("retire".into()),
-                text: read_text(&text)?.trim().to_owned(),
-                ..KbWriteArgs::default()
-            }),
+            Some(KbAction::Verify { id, rev, json }) => {
+                let a = KbWriteArgs {
+                    id: Some(id),
+                    rev: Some(rev),
+                    op: Some("verify".into()),
+                    ..KbWriteArgs::default()
+                };
+                kb_write(&mut ag, a, json)
+            }
+            Some(KbAction::Retire {
+                id,
+                rev,
+                json,
+                text,
+            }) => {
+                let a = KbWriteArgs {
+                    id: Some(id),
+                    rev: Some(rev),
+                    op: Some("retire".into()),
+                    text: read_text(&text)?.trim().to_owned(),
+                    ..KbWriteArgs::default()
+                };
+                kb_write(&mut ag, a, json)
+            }
             Some(KbAction::Check { project }) => ag.kb_scan(project.as_deref()),
             Some(KbAction::Quality { days, project }) => ag.kb_quality(project.as_deref(), days),
         },
@@ -1220,7 +1312,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
         | Command::Export { .. }
         | Command::Import { .. }
         | Command::Snapshot { .. }
-        | Command::Sessions
+        | Command::Sessions { .. }
         | Command::Transcript { .. }
         | Command::PdfText { .. }
         | Command::Statusline => Err("handled elsewhere".into()),
@@ -1238,6 +1330,14 @@ struct TextFields {
     answer: Option<String>,
     asked_to: Option<String>,
     report_to: Option<String>,
+}
+
+fn kb_write(ag: &mut Agent<'_>, a: KbWriteArgs, json: bool) -> Result<String, String> {
+    if json {
+        ag.kb_write_json(a)
+    } else {
+        ag.kb_write(a)
+    }
 }
 
 fn kb_import(

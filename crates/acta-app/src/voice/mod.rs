@@ -465,7 +465,7 @@ pub struct Download {
 }
 
 /// How the last download ended, for the first-use dialog.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finished {
     Ready(ModelId),
     Failed(ModelId, DownloadError),

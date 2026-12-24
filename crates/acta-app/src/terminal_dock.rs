@@ -926,6 +926,7 @@ impl TerminalDock {
                             &path,
                         );
                     }
+                    crate::network::add_to(&mut spec.env);
                     Some(spec)
                 })
                 .await;
@@ -1101,6 +1102,7 @@ impl TerminalDock {
                         plugin_dir: plugin_dir(),
                         conversation,
                         token: Some(token_for_env),
+                        instance: Some(key.n),
                         settings: settings_file,
                         prompt,
                     };
@@ -1119,6 +1121,7 @@ impl TerminalDock {
                             &path,
                         );
                     }
+                    crate::network::add_to(&mut launch.spec.env);
                     // Not found: reported; another checkout: the list says so.
                     let missing = plan
                         .left_out
@@ -1263,7 +1266,6 @@ impl TerminalDock {
                 Pane::Running { token, .. } => Some(crate::sessions_view::InActa {
                     token: token.clone(),
                     key,
-                    several: self.panes.numbers(key.holder).len() > 1,
                 }),
                 _ => None,
             })

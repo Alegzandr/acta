@@ -852,6 +852,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.zoom_out` | Zoom out | Zoom arrière |
 | `cmd.zoom_reset` | Reset zoom | Réinitialiser le zoom |
 | `cmd.zoom_to` | Zoom: {value} | Zoom : {value} |
+| `cmd.network_test` | Test connection | Tester la connexion |
+| `cmd.proxy` | Proxy: {value} | Proxy : {value} |
 | `cmd.language` | Language: {value} | Langue : {value} |
 | `cmd.new_project` | New project... | Nouveau projet... |
 | `cmd.tree_collapse_all` | Projects: Collapse all | Projets : tout replier |
@@ -1069,6 +1071,47 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.attachments` | Attached files: {size} in {count} | Fichiers joints : {size} dans {count} (`{count}` is `attach.count`) |
 | `settings.chat` | Chat | Chat |
 | `settings.chat_data` | Chat data | Données du chat |
+| `settings.network` | Network | Réseau |
+| `settings.proxy` | Proxy | Proxy |
+| `settings.proxy.system` | System | Système |
+| `settings.proxy.none` | None | Aucun |
+| `settings.proxy.manual` | Manual | Manuel |
+| `settings.proxy.direct` | Acta connects directly. | Acta se connecte directement. |
+| `settings.proxy.through` | Acta goes through {proxy}, {source}. | Acta passe par {proxy}, {source}. |
+| `settings.proxy.from_pac` | from a PAC file | d'après un fichier PAC |
+| `settings.proxy.from_env` | from {variable} | d'après {variable} |
+| `settings.proxy.from_system` | from this computer's settings | d'après les réglages de cet ordinateur |
+| `settings.proxy.from_here` | set here | réglé ici |
+| `settings.proxy.no_address` | No address yet: Acta connects directly. | Pas encore d'adresse : Acta se connecte directement. |
+| `settings.proxy.address` | Address | Adresse |
+| `settings.proxy.address_invalid` | Type an address like proxy.example.com:8080. | Saisissez une adresse comme proxy.example.com:8080. |
+| `settings.proxy.bypass` | Bypass | Exceptions |
+| `settings.proxy.username` | Username | Nom d'utilisateur |
+| `settings.proxy.password` | Password | Mot de passe |
+| `settings.proxy.entry_title` | Proxy | Proxy |
+| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
+| `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
+| `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
+| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
+| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
+| `settings.network.test_label` | Test connection | Tester la connexion |
+| `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
+| `settings.network.test` | Test connection | Tester la connexion |
+| `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
+| `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
+| `settings.network.link` | Settings › Network | Paramètres › Réseau |
+| `net.target.updates` | Updates | Mises à jour |
+| `net.target.models` | Voice models | Modèles vocaux |
+| `net.target.claude` | Claude | Claude |
+| `net.ok` | Connected | Connecté |
+| `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
+| `net.err.proxy_auth` | The proxy asks for a username and password. | Le proxy demande un nom d'utilisateur et un mot de passe. |
+| `net.err.ntlm` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus. |
+| `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
+| `net.err.cert` | The certificate is not trusted (issued by {issuer}). | Le certificat n'est pas reconnu (émis par {issuer}). |
+| `net.err.dns` | {host} could not be found. | {host} est introuvable. |
+| `net.err.timeout` | No answer after {s} s. | Pas de réponse après {s} s. |
+| `net.err.other` | {reason} | {reason} |
 | `settings.about` | About | À propos |
 | `settings.release_notes` | Release notes | Notes de version |
 | `settings.licences` | Licences | Licences |
@@ -1117,8 +1160,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `handover.body` | Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out. | Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer ; rien ne change ici. Les accès, les dossiers de travail et la corbeille n'en font pas partie. |
 | `handover.count` | {n} topic selected · {n} topics selected | {n} sujet sélectionné · {n} sujets sélectionnés |
 | `handover.count.epics` | {n} epic selected · {n} epics selected | {n} epic sélectionné · {n} epics sélectionnés |
-| `handover.whole.one` | {count}, with {epic} as a whole: its own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {epic} en entier : ses propres notes, questions, connaissances et fichiers aussi |
-| `handover.whole.many` | {count}, with {n} epics as a whole: their own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {n} epics en entier : leurs propres notes, questions, connaissances et fichiers aussi |
+| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
+| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
+| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
 | `handover.empty` | This project has no topic to hand over. | Ce projet n'a aucun sujet à transmettre. |
 | `handover.apart` | Give your colleague the passphrase separately: say it, or send it another way than the file. | Donnez la phrase secrète séparément : dites-la, ou envoyez-la autrement que le fichier. |
 | `handover.choose` | Save handover... | Enregistrer la transmission... |
@@ -1127,6 +1171,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `handover.too_large` | With its files this handover would be about {size}, more than an import can read ({limit}). Untick some topics, then save again. | Avec ses fichiers, cette transmission ferait environ {size}, plus qu'un import ne peut en lire ({limit}). Décochez des sujets, puis enregistrez de nouveau. |
 | `import.title` | Import "{file}" | Importer « {file} » |
 | `import.meta` | Backed up {date} · format {n} · {projects} (`count.projects`) | Sauvegardé le {date} · format {n} · {projects} |
+| `import.into` | Into | Dans |
+| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
+| `import.into.own_here` | {project}, already here | {project}, déjà présent |
 | `import.created` | Created | Créés |
 | `import.updated` | Updated | Mis à jour |
 | `import.skipped` | Skipped | Ignorés |
@@ -1150,6 +1197,24 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
 | `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `import.show_changes` | Show what changes | Afficher ce qui change |
+| `import.change.new` | new | nouveau |
+| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
+| `import.change.status` | now {status} | désormais {status} |
+| `import.change.state` | current state updated | état actuel mis à jour |
+| `import.change.description` | description updated | description mise à jour |
+| `import.change.due` | due date changed | échéance modifiée |
+| `import.change.report` | Report to changed | « À rapporter à » modifié |
+| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
+| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
+| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
+| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
+| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
+| `import.change.transcripts` | {n} new transcript · {n} new transcripts | {n} nouvelle transcription · {n} nouvelles transcriptions |
+| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
+| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
+| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
+| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
+| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
 | `import.confirm` | Import | Importer |
 | `import.done` | Imported: {created}, {updated}. A snapshot from before the import is kept. (`import.count.*`) | Import terminé : {created}, {updated}. Un instantané d'avant l'import est conservé. |
 | `import.count.created` | {n} created | {n} créé · {n} créés |
@@ -2362,33 +2427,7 @@ Written with the specs that let every open PLAN.md item be built without waiting
 
 #### Handover and import (components-app.md 5, Hand over topics dialog, Import)
 
-| Key | English | French |
-|---|---|---|
-| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
-| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
-| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
-| `import.into` | Into | Dans |
-| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
-| `import.into.own_here` | {project}, already here | {project}, déjà présent |
-| `import.change.new` | new | nouveau |
-| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
-| `import.change.status` | now {status} | désormais {status} |
-| `import.change.state` | current state updated | état actuel mis à jour |
-| `import.change.description` | description updated | description mise à jour |
-| `import.change.due` | due date changed | échéance modifiée |
-| `import.change.report` | Report to changed | « À rapporter à » modifié |
-| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
-| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
-| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
-| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
-| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
-| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
-| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
-| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
-| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
-| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
-
-**Changed rows**: `handover.whole.one` and `handover.whole.many` (the explanation moved to `handover.whole.note`, a line of its own). `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. Placement in 10.4: `handover.whole.note` after `handover.whole.many`; `import.into*` after `import.meta`; the `import.change.*` family after `import.show_changes`. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
+**Moved into 10.4** and `catalogue.rs` with the build (2026-12-24): `handover.whole.one` and `handover.whole.many` changed, `handover.whole.note` after them, `import.into*` after `import.meta`, the `import.change.*` family after `import.show_changes`. `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
 
 #### Knowledge: change kind and new document from file (components-knowledge.md 5)
 
@@ -2452,58 +2491,11 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 
 #### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
 
-| Key | English | French |
-|---|---|---|
-| `settings.network` | Network | Réseau |
-| `settings.proxy` | Proxy | Proxy |
-| `settings.proxy.system` | System | Système |
-| `settings.proxy.none` | None | Aucun |
-| `settings.proxy.manual` | Manual | Manuel |
-| `settings.proxy.direct` | Acta connects directly. | Acta se connecte directement. |
-| `settings.proxy.through` | Acta goes through {proxy}, {source}. | Acta passe par {proxy}, {source}. |
-| `settings.proxy.from_pac` | from a PAC file | d'après un fichier PAC |
-| `settings.proxy.from_env` | from {variable} | d'après {variable} |
-| `settings.proxy.from_system` | from this computer's settings | d'après les réglages de cet ordinateur |
-| `settings.proxy.from_here` | set here | réglé ici |
-| `settings.proxy.no_address` | No address yet: Acta connects directly. | Pas encore d'adresse : Acta se connecte directement. |
-| `settings.proxy.address` | Address | Adresse |
-| `settings.proxy.address_invalid` | Type an address like proxy.example.com:8080. | Saisissez une adresse comme proxy.example.com:8080. |
-| `settings.proxy.bypass` | Bypass | Exceptions |
-| `settings.proxy.username` | Username | Nom d'utilisateur |
-| `settings.proxy.password` | Password | Mot de passe |
-| `settings.proxy.entry_title` | Proxy | Proxy |
-| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
-| `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
-| `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
-| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
-| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
-| `settings.network.test_label` | Test connection | Tester la connexion |
-| `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
-| `settings.network.test` | Test connection | Tester la connexion |
-| `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
-| `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
-| `settings.network.link` | Settings › Network | Paramètres › Réseau |
-| `net.target.updates` | Updates | Mises à jour |
-| `net.target.models` | Voice models | Modèles vocaux |
-| `net.target.claude` | Claude | Claude |
-| `net.ok` | Connected | Connecté |
-| `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
-| `net.err.proxy_auth` | The proxy asks for a username and password. | Le proxy demande un nom d'utilisateur et un mot de passe. |
-| `net.err.ntlm` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus. |
-| `net.err.cert` | The certificate is not trusted (issued by {issuer}). | Le certificat n'est pas reconnu (émis par {issuer}). |
-| `net.err.dns` | {host} could not be found. | {host} est introuvable. |
-| `net.err.timeout` | No answer after {s} s. | Pas de réponse après {s} s. |
-| `net.err.other` | {reason} | {reason} |
-| `cmd.network_test` | Test connection | Tester la connexion |
-| `cmd.proxy` | Proxy: {value} | Proxy : {value} |
+The keys (`settings.network*`, `settings.proxy*`, `net.*`, `cmd.proxy`, `cmd.network_test`) are in 10.4 and `catalogue.rs` since `claude/project-thread-perver`.
 
 `{proxy}` is `host:port` as resolved, in `type.code`; `{variable}` the variable's name as set (`HTTPS_PROXY`, `ALL_PROXY`); `{entry}` the entry's id and title ("V-7 Proxy"), a link; `{issuer}` the certificate's issuer name as the system gives it; `{host}` a host name; `{s}` is 10; `{value}` one of the three segment labels; `{reason}` in `net.err.other` has any `user:password@` removed before display. *Proxy* is used as is in French, and the voice models are « modèles vocaux », as in `reset.voice_models`, (the word IT departments use). `net.err.ntlm` replaces ADR 0019's draft sentence, adapted to the place it shows (the setting row "above"); outside Settings (a model download) it is followed by `settings.network.link`, so "above" is not used there: that place uses `net.err.ntlm_elsewhere`.
 
-| Key | English | French |
-|---|---|---|
-| `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
-
-`{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6). Placement in 10.4: `settings.network*` and `settings.proxy*` after the Chat settings' keys, the `net.*` family after them, `cmd.network_test` and `cmd.proxy` with the other settings commands.
+`{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6).
 
 #### Onboarding and the Guide (components-app.md 5, Onboarding, Guide)
 

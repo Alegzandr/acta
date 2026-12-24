@@ -290,6 +290,7 @@ fn network_kind(err: &velopack::NetworkError) -> String {
             Error::Io(io) => format!("io {:?}", io.kind()),
             Error::Tls(_) | Error::Pem(_) | Error::Rustls(_) => "tls".into(),
             Error::RedirectFailed | Error::TooManyRedirects => "redirect".into(),
+            Error::ConnectProxyFailed(_) | Error::InvalidProxyUrl => "proxy".into(),
             _ => "other".into(),
         },
     }

@@ -16,7 +16,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::exchange::{
-    Action, ImportReport, XStamp, collect, count, decide, local_id, merged_deleted, opt_id, xstamp,
+    Action, ImportReport, XStamp, collect, count, decide, local_id, merged_deleted, xstamp,
 };
 use super::people::check_level;
 use super::{Store, new_uuid, stamp};
@@ -1059,6 +1059,7 @@ pub(super) fn merge_vault(
     tx: &Connection,
     x: &XVault,
     author: Author,
+    place: &super::import_into::Placing,
     rep: &mut ImportReport,
 ) -> Result<()> {
     if author == Author::Claude {
@@ -1136,8 +1137,7 @@ pub(super) fn merge_vault(
         }
         let action = decide(tx, "vault_entries", s)?;
         count(&mut rep.vault_entries, &action);
-        let project = opt_id(tx, "projects", &e.project)?;
-        let epic = opt_id(tx, "epics", &e.epic)?.filter(|_| project.is_some());
+        let (project, epic) = place.level(tx, "vault_entries", &action, &e.project, &e.epic)?;
         let title = title_arg(&e.title)?;
         let username = username_arg(e.username.as_deref())?;
         let sites = json(&sites_arg(&e.sites)?);

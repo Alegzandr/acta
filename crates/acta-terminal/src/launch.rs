@@ -57,6 +57,9 @@ pub struct ClaudeOptions {
     /// `ACTA_LAUNCH`: an opaque token naming this terminal, so the app can
     /// match the session's presence row to it.
     pub token: Option<String>,
+    /// `ACTA_INSTANCE`: the session's number on its page ("Claude 2"), for
+    /// its presence row.
+    pub instance: Option<u8>,
     /// A per-session settings file (`--settings`): the commit rules of the
     /// page the session is started for (ADR 0011 addendum 2026-11-23).
     pub settings: Option<PathBuf>,
@@ -196,6 +199,9 @@ pub fn build_claude_launch(
     ];
     if let Some(token) = &options.token {
         env.push(("ACTA_LAUNCH".to_owned(), token.clone()));
+    }
+    if let Some(n) = options.instance {
+        env.push(("ACTA_INSTANCE".to_owned(), n.to_string()));
     }
     if let Some(epic) = &focus.epic {
         env.push(("ACTA_EPIC".to_owned(), epic.clone()));
@@ -476,7 +482,12 @@ pub fn acta_session_vars<S: AsRef<str>>(names: &[S]) -> Vec<String> {
         .filter(|name| {
             matches!(
                 name.to_ascii_uppercase().as_str(),
-                "ACTA_PROJECT" | "ACTA_EPIC" | "ACTA_TOPIC" | "ACTA_TERMINAL" | "ACTA_LAUNCH"
+                "ACTA_PROJECT"
+                    | "ACTA_EPIC"
+                    | "ACTA_TOPIC"
+                    | "ACTA_TERMINAL"
+                    | "ACTA_LAUNCH"
+                    | "ACTA_INSTANCE"
             )
         })
         .map(str::to_owned)
@@ -494,6 +505,7 @@ mod tests {
             "ACTA_PROJECT",
             "acta_topic",
             "ACTA_LAUNCH",
+            "ACTA_INSTANCE",
             "ACTA_TERMINAL",
             "ACTA_EPIC",
             "ACTA_DEV_DATA_DIR",
@@ -505,6 +517,7 @@ mod tests {
                 "ACTA_PROJECT",
                 "acta_topic",
                 "ACTA_LAUNCH",
+                "ACTA_INSTANCE",
                 "ACTA_TERMINAL",
                 "ACTA_EPIC"
             ]
@@ -591,6 +604,7 @@ mod tests {
             plugin_dir: Some(plugin.clone()),
             conversation: Some(Conversation::Resume(id.into())),
             token: Some("tok-1".into()),
+            instance: Some(2),
             settings: None,
             prompt: None,
         };
@@ -608,6 +622,12 @@ mod tests {
                 .env
                 .contains(&("ACTA_LAUNCH".to_owned(), "tok-1".to_owned()))
         );
+        assert!(
+            launch
+                .spec
+                .env
+                .contains(&("ACTA_INSTANCE".to_owned(), "2".to_owned()))
+        );
 
         // A new conversation takes --session-id; a missing plugin directory
         // and an id that is not a UUID are left out, never passed.
@@ -624,6 +644,7 @@ mod tests {
             conversation: Some(Conversation::Resume("x & del".into())),
             plugin_dir: None,
             token: None,
+            instance: None,
             settings: None,
             prompt: None,
         };

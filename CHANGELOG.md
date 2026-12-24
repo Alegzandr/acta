@@ -40,6 +40,21 @@ GitHub release.
   confirmation counts what had been deleted separately.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
+- Importing a colleague's handover, or a backup of one project: "Into" puts it in its own
+  project or in another one you have, and "Show what changes" lists each topic and epic
+  with what it gains. What you already have is updated where you put it, never moved.
+- An import no longer empties what belongs to your computer when the file does not have
+  it: the active folder, a memory's folder and successor, a contact's epic.
+- Hand over topics: the list shows each topic's status and fits small windows, a line
+  says what a whole epic brings, and a topic created while the dialog is open is not
+  taken along.
+- Company networks: updates and dictation models now go through your system's proxy,
+  a PAC file included (Windows and macOS), and accept the certificates your system
+  accepts, so they work where a company inspects traffic. Claude Code in Acta's
+  terminal gets the same proxy and certificates. Settings › Network says which proxy
+  applies, lets you set one or none, and has "Test connection", which says what fails
+  and why. A proxy password is kept in the vault. A model download that fails on the
+  network says why.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files
@@ -86,6 +101,12 @@ GitHub release.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.
+- `acta brief`, `entries`, `log`, `kb`, `kb read`, `kb write`, `kb verify`, `kb retire`
+  and `sessions` take `--json` for scripts, as `find` and `update` do; `create` takes
+  `--json-output`, which gives the ids it created.
+- A Claude Code session started in Acta stays listed on the page it was started from,
+  even when Claude Code turns to another topic, and a new session shows at once instead
+  of now and then only after 30 seconds.
 - Texts are easier to read: lines are shorter, inline code stands on a chip you can see,
   a quote has a rule beside it, every alert has its icon, and headings, lists and
   timeline entries keep even distances. In a document, a wide code block or table uses
