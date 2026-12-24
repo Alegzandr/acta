@@ -171,7 +171,7 @@ Opening a table from the Overview scrolls the page to it (the human asked, so 6.
 | Topic table on a project page | Its epic group rows (Group folds, below) | |
 | Document or memory page | Nothing | The body is the page; "Go to heading" and, on a fitted page, the Contents region are the outline. History shows 6 rows and scrolls. |
 | Inbox | Filed, while it is a region of its own (a fitted page, layout.md 4.2.2) | The capture editor and Open notes: they are what the page is for. On a stacked page the Open / Filed filter already hides the filed notes. |
-| Trash, Settings, Shortcuts, Sessions view | Nothing | A list page is its list; Trash is grouped by day and not shown to others; Settings sections are short; the Sessions view lists a handful. |
+| Trash, Settings, Shortcuts, Sessions view | Nothing | A list page is its list; Trash is grouped by day and not shown to others; Settings sections are short and always whole, their column scrolls (layout.md 4.2.2, Settings); the Sessions view lists a handful. |
 | The tree | As before ("Projects: Collapse all", 4.2.1) | |
 
 Already folded by default and unchanged: closed questions ("N closed"), inherited knowledge ("9 more from epic and project"), the Overview's "More", the folder list. Attachment strips do not fold on their own: they belong to a note, an entry or a description, and fold with its section.

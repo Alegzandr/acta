@@ -75,7 +75,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Fitted page layout
 - [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
 - [ ] Component geometry by region width (layout.md 4.2.2, Build order 9)
-- [ ] Designer: confirm how Settings' sections share a column that overflows (layout.md 4.2.2, Settings; at 1440 x 900 Appearance and Voice show 3 rows and scroll)
+- [ ] gpui-engineer: Settings' columns each scroll as one, with whole sections, the scrollbar at rest, and opening Settings at a section (layout.md 4.2.2, Settings), before the Network section
 
 ## Menus and commands
 - [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
