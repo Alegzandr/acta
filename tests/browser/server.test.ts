@@ -106,7 +106,7 @@ describe("one session drives a browser at a time", () => {
     const server = new Server(pages, KEY, 50);
     const a = await connect(server, from("T-1", "a"));
     const b = await connect(server, from("T-1", "b"));
-    const waiting = a.call({ ...handoff, args: { ...handoff.args, browser: 1 } });
+    void a.call({ ...handoff, args: { ...handoff.args, browser: 1 } });
     await sleep(120);
     expect((await b.look(1)).text).toBe(IN_USE);
     expect((await waiting).ok).toBe(true);
@@ -175,4 +175,26 @@ describe("the connection", () => {
     );
     expect(endpoint(`/home/${"a".repeat(120)}`, KEY, "linux")).toMatch(/acta-[0-9a-f]{32}\.sock$/);
   });
+});
+
+test("a session that goes away ends what it was waiting for", async () => {
+  const pages = new FakePages();
+  pages.add("T-42");
+  const host = pages.host("T-42", 1) as FakeHost;
+  let abandoned = 0;
+  let done = (_end: "timeout") => {};
+  host.handoff = () => new Promise((resolve) => (done = resolve));
+  host.abandon = () => {
+    abandoned++;
+    done("timeout");
+  };
+  const server = new Server(pages, KEY);
+  const a = await connect(server, from("T-42", "a"));
+  void a.call({ ...handoff, args: { ...handoff.args, browser: 1 } }).catch(() => {});
+  await sleep(20);
+  a.stream.end();
+  await a.served;
+  expect(abandoned).toBe(1);
+  const b = await connect(server, from("T-42", "b"));
+  expect((await b.look(1)).ok).toBe(true);
 });

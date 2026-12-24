@@ -122,6 +122,8 @@ export class FakeHost implements Host {
     return { jpeg: Buffer.from("AAAA"), width: 1024, height: 640 };
   }
 
+  abandon() {}
+
   async handoff() {
     await sleep(this.handoffMs);
     return this.handoffEnd;

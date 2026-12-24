@@ -9,15 +9,13 @@ import { type Translate, translate } from "../../shared/i18n/index.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import { chatTarget, type Rect, WEB_KINDS, type WebKind, type WebState } from "../../shared/web.ts";
 import type { Register } from "../ipc.ts";
-import { errorKind, log } from "../log.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import type { WindowZoom } from "../zoom.ts";
 import { ElectronView, openProfile } from "./electron-view.ts";
 import { WebManager } from "./manager.ts";
 import { listen } from "./pipe.ts";
+import { ProfileFolder } from "./profiles.ts";
 
-/** The names of 0.7, whose WebView2 profiles are in folders of their own in there, never read. */
-const FOLDERS: Record<WebKind, string> = { chat: "webview", browser: "agent-browser" };
 const URL_MAX = 8_192;
 const SIDE_MAX = 32_768;
 
@@ -39,15 +37,11 @@ export interface Web {
 export function startWeb(options: WebOptions, handle: Register, on: Register): Web {
   const { window, zoom, store, preferences, send } = options;
   const t: Translate = (key, args) => translate(preferences.value.language, key, args);
-  const folderOf = (kind: WebKind) => path.join(store.dir, FOLDERS[kind]);
+  const folders = { chat: new ProfileFolder(store.dir, "chat"), browser: new ProfileFolder(store.dir, "browser") };
   const profiles = new Map<WebKind, Session>();
 
-  // What the user cleared in an earlier run, before anything opens it again.
-  const left = preferences.value.webClearing.filter((kind) => !deleted(folderOf(kind)));
-  if (left.length < preferences.value.webClearing.length) preferences.update({ webClearing: left });
-
   const profile = (kind: WebKind): Session => {
-    const known = profiles.get(kind) ?? openProfile(folderOf(kind));
+    const known = profiles.get(kind) ?? openProfile(folders[kind].path);
     profiles.set(kind, known);
     return known;
   };
@@ -56,9 +50,15 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
     store,
     create: (kind, events) => new ElectronView({ window, kind, profile: profile(kind), events, t }),
     clear: async (kind) => {
-      // The files that Chromium holds until Acta quits go at the next start.
-      preferences.update({ webClearing: [...new Set([...preferences.value.webClearing, kind])] });
       const opened = profile(kind);
+      profiles.delete(kind);
+      let left: unknown;
+      try {
+        folders[kind].renew();
+      } catch (error) {
+        left = error;
+      }
+      // Its files go at the next start. What they hold goes now.
       await Promise.all([
         opened.clearStorageData(),
         opened.clearCache(),
@@ -67,8 +67,9 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
         opened.clearHostResolverCache(),
       ]);
       await opened.cookies.flushStore();
+      if (left) throw left;
     },
-    exposed: () => isExposed([app.getPath("userData"), folderOf("browser")]),
+    exposed: () => isExposed([app.getPath("userData"), folders.browser.path]),
     pageOfLaunch: options.pageOfLaunch,
     outside: (url) => void shell.openExternal(url),
     changed: (state: WebState) => send("web", state),
@@ -149,14 +150,4 @@ function isExposed(dirs: readonly string[]): boolean {
     app.commandLine.hasSwitch("remote-debugging-pipe") ||
     dirs.some((dir) => fs.existsSync(path.join(dir, "DevToolsActivePort")))
   );
-}
-
-function deleted(dir: string): boolean {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-    return true;
-  } catch (error) {
-    log(`web: a profile was not deleted (${errorKind(error)})`);
-    return false;
-  }
 }

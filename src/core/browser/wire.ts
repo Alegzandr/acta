@@ -55,6 +55,7 @@ export class Conn {
   readonly #ready: (Message | BadLine)[] = [];
   #ended = false;
   #wake = () => {};
+  #onClosed = () => {};
 
   /** `max`: how long a line may be, once the other side has proved who it is. */
   constructor(stream: Duplex, max: number) {
@@ -62,7 +63,9 @@ export class Conn {
     this.#max = max;
     stream.on("data", (chunk: Buffer) => this.#read(chunk));
     const end = () => {
+      if (this.#ended) return;
       this.#ended = true;
+      this.#onClosed();
       this.#wake();
     };
     stream.on("end", end).on("close", end).on("error", end);
@@ -82,7 +85,7 @@ export class Conn {
 
   onClosed(action: () => void): void {
     if (this.#ended) action();
-    else this.#stream.once("close", action);
+    else this.#onClosed = action;
   }
 
   send(message: object): void {

@@ -19,7 +19,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Everything in English: code, docs, commits.
 - Commits: imperative subject, no co-author trailers, no generated-by lines.
 - Sample and test data uses the name "Alexandre".
-- Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm start` runs the app, `npm run dev` rebuilds on change.
+- Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm run test:web` checks the chat's and the agent browser's views in a real Electron (Linux: under `xvfb-run`). `npm start` runs the app, `npm run dev` rebuilds on change.
 - Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
 - Native modules are loaded through `src/core/native.ts` only, and laid out for packaging by `scripts/native.mjs`. A new dependency needs a reason: what it saves, what it adds in memory and in package size.
 - Memory is a feature: 250 MB private for the whole app on an 8 GB machine (`npm run memory`). Long lists are virtualised, heavy parts load with `import()` when first shown, nothing polls or animates at rest.

@@ -61,6 +61,11 @@ export class AgentHost implements Host {
     this.stop(true);
   }
 
+  abandon(): void {
+    this.finish("timeout");
+    this.#abort("the session ended");
+  }
+
   /** Its view is gone, for now. */
   closed(): void {
     clearTimeout(this.#highlight);
@@ -78,6 +83,7 @@ export class AgentHost implements Host {
   // ---- Claude Code ----
 
   async ensure(): Promise<void> {
+    const { signal } = this.#calls;
     const wasOpen = this.#options.view() !== null;
     await this.#wait(OPEN_MS, "the agent browser did not start in 30 s", this.#options.open());
     this.#view().awake(true);
@@ -86,17 +92,20 @@ export class AgentHost implements Host {
       await this.events.until(
         () => this.events.loads > 0,
         LOAD_MS,
-        () => this.#stopped,
+        () => signal.aborted,
       );
     }
+    signal.throwIfAborted();
     await this.#wait(ANSWER_MS, "the page did not draw in 10 s", this.#view().draw());
   }
 
-  cdp<T>(method: string, params?: object): Promise<T> {
+  async cdp<T>(method: string, params?: object): Promise<T> {
+    this.#refuseStopped();
     return this.#wait(ANSWER_MS, `${method}: no answer in 10 s`, this.#view().cdp(method, params)) as Promise<T>;
   }
 
-  capture(part: Part | null, width: number): Promise<Shot> {
+  async capture(part: Part | null, width: number): Promise<Shot> {
+    this.#refuseStopped();
     return this.#wait(ANSWER_MS, "no image in 10 s", this.#view().capture(part, width));
   }
 
@@ -112,6 +121,7 @@ export class AgentHost implements Host {
   }
 
   async handoff(message: string, ms: number): Promise<HandoffEnd> {
+    if (this.#stopped) return "stopped";
     this.#options.changed({ handoff: message });
     let timer: NodeJS.Timeout | undefined;
     const end = await new Promise<HandoffEnd>((resolve) => {
@@ -122,6 +132,11 @@ export class AgentHost implements Host {
     this.#finish = null;
     this.#options.changed({ handoff: null });
     return end;
+  }
+
+  /** Whatever an operation checks by itself, nothing reaches the page after Stop. */
+  #refuseStopped(): void {
+    if (this.#stopped) throw new Error("stopped by the user");
   }
 
   #view(): View {
@@ -140,7 +155,7 @@ export class AgentHost implements Host {
   }
 }
 
-function within<T>(ms: number, late: string, answer: Promise<T>, signal?: AbortSignal): Promise<T> {
+export function within<T>(ms: number, late: string, answer: Promise<T>, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(late)), ms);
     const aborted = () => reject(signal?.reason);

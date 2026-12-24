@@ -23,6 +23,7 @@
     "fix": "biome check --write .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
+    "test:web": "node scripts/web-views.mjs",
     "memory": "node scripts/memory.mjs",
     "package": "node scripts/package.mjs"
   },

@@ -12,7 +12,7 @@ import { ARGS, isOp, type Op, type Reply, type Request, readRequest } from "../c
 import { Closed, Conn, endpoint, greetServer, type Hello, KEY_LABEL, REPLY_MAX } from "../core/browser/wire.ts";
 import { invalid } from "../core/error.ts";
 import { ownerId } from "../core/model.ts";
-import { APP_KEY } from "../core/paths.ts";
+import { APP_KEY, NO_FOCUS } from "../core/paths.ts";
 import type { Cli } from "./cli.ts";
 import { type McpServer, serve, type ToolInfo, type ToolResult } from "./mcp.ts";
 import { refused } from "./tools.ts";
@@ -174,7 +174,7 @@ function start(app: string | null): void {
   if (!app) throw invalid("Acta is not running and its app was not found; ask the user to open Acta");
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !isOfSession(name)));
   // Not the session's folder, which a running Acta would keep from being deleted.
-  const child = spawn(app, ["--no-focus"], { cwd: path.dirname(app), env, detached: true, stdio: "ignore" });
+  const child = spawn(app, [NO_FOCUS], { cwd: path.dirname(app), env, detached: true, stdio: "ignore" });
   // Not there anymore: nobody answers, and the user is asked.
   child.on("error", () => {});
   child.unref();

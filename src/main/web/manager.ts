@@ -33,8 +33,10 @@ import {
   writeKept,
 } from "../../shared/web.ts";
 import { errorKind, log } from "../log.ts";
-import { AgentHost } from "./agent-host.ts";
+import { AgentHost, within } from "./agent-host.ts";
 import type { View, ViewEvents } from "./view.ts";
+
+const START_MS = 10_000;
 
 export interface WebHost {
   store: Store;
@@ -306,7 +308,7 @@ export class WebManager implements Pages {
     try {
       view = this.#host.create(kind, this.#eventsOf(entry));
       entry.view = view;
-      await view.start();
+      await within(START_MS, "no answer in 10 s", view.start());
       await entry.agent?.setUp(view);
       if (entry.view !== view) throw new Error("closed meanwhile");
     } catch (error) {

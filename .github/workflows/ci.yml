@@ -98,6 +98,11 @@ jobs:
         run: |
           sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus-daemon > /dev/null
           dbus-run-session -- scripts/ci/secret-service.sh "$ACTA_LEGACY_CLI" dist/cli/acta
+      - name: Web pages in a real view
+        run: |
+          run=
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; fi
+          $run npm run test:web
       - name: Memory of the running app
         run: |
           run=

@@ -22,7 +22,10 @@ class FakeView implements View {
   constructor(events: ViewEvents) {
     this.events = events;
   }
-  async start() {}
+  starts = async () => {};
+  start() {
+    return this.starts();
+  }
   load(url: string) {
     this.did.push(`load ${url}`);
     this.events.moved({ address: url, canBack: true, canForward: false });
@@ -253,7 +256,66 @@ test("a handoff waits for Done, Stop or the end of its time", async () => {
   };
   expect(await answer(() => manager.done(key))).toContain("done: the user finished");
   expect(await answer(() => vi.advanceTimersByTimeAsync(600_000))).toContain("timeout");
+  expect(await answer(() => manager.host(page, 1)?.abandon())).toContain("timeout");
   expect(await answer(() => manager.stop(key, true))).toBe(STOPPED);
+});
+
+test("Stop while the browser opens again: nothing is done after it", async () => {
+  const { key, view } = await opened("browser");
+  manager.place(key, null);
+  await vi.advanceTimersByTimeAsync(WEB_IDLE_MS + 1_000);
+  expect(view.closed).toBe(true);
+  let made: FakeView | undefined;
+  const { create } = host;
+  // Its address never finishes loading.
+  host.create = (kind, events) => {
+    made = create(kind, events) as FakeView;
+    made.load = () => {};
+    return made;
+  };
+  for (const resumes of [false, true]) {
+    const running = call(1, { op: "open", args: { url: "http://localhost/two" } });
+    await vi.advanceTimersByTimeAsync(3_000);
+    manager.stop(key, true);
+    if (resumes) manager.stop(key, false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await running).text).toContain("stopped by the user");
+    expect(made?.page.calls).not.toContain("Page.navigate");
+    expect(shown(key).handoff).toBe(null);
+    manager.stop(key, false);
+    manager.place(key, null);
+    await vi.advanceTimersByTimeAsync(WEB_IDLE_MS + 1_000);
+  }
+});
+
+test("a page that closes itself leaves a browser that can open again", async () => {
+  const { key, view } = await opened("browser");
+  view.awake = () => {
+    if (view.closed) throw new Error("Object has been destroyed");
+  };
+  manager.busy(page, 1, true);
+  view.events.gone();
+  manager.busy(page, 1, false);
+  expect(shown(key)).toMatchObject({ phase: "failed", busy: false });
+  expect((await call(1, { op: "read", args: {} })).ok).toBe(true);
+  expect(views).toHaveLength(2);
+});
+
+test("a view that never starts is given up, and tried again", async () => {
+  const { create } = host;
+  host.create = (kind, events) => {
+    const view = create(kind, events) as FakeView;
+    view.starts = () => new Promise(() => {});
+    return view;
+  };
+  const { key } = await opened("browser");
+  expect(shown(key).phase).toBe("starting");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(shown(key).phase).toBe("failed");
+  host.create = create;
+  manager.reload(key);
+  await settle();
+  expect(shown(key).phase).toBe("open");
 });
 
 test("a page that does not answer does not hold a call for long", async () => {

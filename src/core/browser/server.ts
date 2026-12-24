@@ -77,7 +77,12 @@ export class Server {
     this.#conns.add(conn);
     const id = this.#next++;
     // At once, whatever a call is still waiting for.
-    conn.onClosed(() => this.#release(id));
+    conn.onClosed(() => {
+      for (const { holder, page, n, busy } of this.#leases.values()) {
+        if (holder === id && busy) this.#pages.host(page, n)?.abandon();
+      }
+      this.#release(id);
+    });
     try {
       const hello = await greetClient(conn, this.#key);
       for (;;) conn.send(await this.#answer(id, hello, conn));

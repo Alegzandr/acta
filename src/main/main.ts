@@ -7,7 +7,16 @@ import { writePlugin } from "../core/claude/plugin.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
-import { APP_KEY, baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
+import {
+  APP_KEY,
+  baseDirsFromEnv,
+  currentOs,
+  dataDir,
+  exportedCli,
+  linuxDataHome,
+  logFile,
+  NO_FOCUS,
+} from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
@@ -22,8 +31,6 @@ import { RELEASES_URL, Updater } from "./update.ts";
 import { installed, runHooks } from "./velopack.ts";
 import { createWindow, denyPermissions } from "./window.ts";
 
-/** Started by Claude Code for its browser: behind what the user does. */
-const NO_FOCUS = "--no-focus";
 /** 8 GB machines report a little less than 8 GiB, or a little more. */
 const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
 

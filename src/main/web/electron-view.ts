@@ -31,6 +31,11 @@ const ASKED_MS = 5_000;
 const NOT_FAILURES = [-3, -20];
 /** Without a menu bar, macOS gives these to nobody. */
 const MAC_EDITS = { c: "copy", v: "paste", x: "cut", a: "selectAll", z: "undo" } as const;
+/** What the user does in a page on purpose: the pointer passing over it is not. */
+const DEEDS = new Set(["mouseDown", "rawKeyDown", "keyDown", "touchStart", "gestureTap"]);
+/** Chromium's own viewer shows a PDF in a frame of this built-in extension. */
+const PDF_VIEWER = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/";
+const DEVTOOLS = "devtools://devtools/";
 
 /** Its views by page of Chromium: what its session asks about one of them. */
 const views = new Map<number, ViewEvents>();
@@ -64,7 +69,8 @@ export function openProfile(dir: string): Session {
     ({ url, webContentsId, resourceType }, done) => {
       const events = views.get(webContentsId ?? -1);
       const inFrame = resourceType === "subFrame";
-      const allowed = events?.allows(url, inFrame) ?? false;
+      // Besides the views, only their developer tools are in this session.
+      const allowed = events ? events.allows(url, inFrame) : url.startsWith(DEVTOOLS);
       if (!allowed) events?.refused(url, inFrame);
       done({ cancel: !allowed });
     },
@@ -97,11 +103,24 @@ export class ElectronView implements View {
   readonly #events: ViewEvents;
   readonly #id: number;
   readonly #agent: boolean;
+  /** When the user last did something in the page. */
+  #usedAt = Number.NEGATIVE_INFINITY;
+  #closed = false;
 
   constructor({ window, kind, profile, events, t }: ElectronViewOptions) {
     this.#window = window;
-    this.#events = events;
     this.#agent = kind === "browser";
+    this.#events = {
+      ...events,
+      allows: (url, inFrame) => (inFrame && url.startsWith(PDF_VIEWER)) || events.allows(url, inFrame),
+      // The chat's go to the user's browser: once for each time that the user did something there.
+      refused: (url, inFrame) => {
+        if (this.#agent || inFrame || this.#asked()) events.refused(url, inFrame);
+      },
+      popup: (url) => {
+        if (this.#agent || this.#asked()) events.popup(url);
+      },
+    };
     this.#view = new WebContentsView({
       webPreferences: {
         session: profile,
@@ -118,7 +137,7 @@ export class ElectronView implements View {
     });
     this.#contents = this.#view.webContents;
     this.#id = this.#contents.id;
-    views.set(this.#id, events);
+    views.set(this.#id, this.#events);
     this.#view.setBackgroundColor("#ffffff");
     this.#view.setBounds(FIRST_SIZE);
     this.#view.setVisible(false);
@@ -139,13 +158,11 @@ export class ElectronView implements View {
       event.preventDefault();
       events.refused(event.url, !event.isMainFrame);
     });
-    let usedAt = Number.NEGATIVE_INFINITY;
     contents.on("input-event", (_event, { type }) => {
-      if (type !== "mouseMove") usedAt = performance.now();
+      if (DEEDS.has(type)) this.#usedAt = performance.now();
     });
     contents.setWindowOpenHandler(({ url }) => {
-      // Those of the chat open in the user's browser: only when the user did something there.
-      if (this.#agent || performance.now() - usedAt < ASKED_MS) events.popup(url);
+      events.popup(url);
       return { action: "deny" };
     });
     contents.on("login", (event, { url }, _auth, answer) => {
@@ -175,12 +192,16 @@ export class ElectronView implements View {
       if (isMainFrame && !NOT_FAILURES.includes(code)) events.failed(url, error);
     });
     contents.on("render-process-gone", () => events.gone());
+    // A page may close itself, as those that end a sign-in do.
+    contents.once("destroyed", () => {
+      if (!this.#closed) events.gone();
+    });
     contents.on("focus", () => events.focused());
     contents.on("before-input-event", (event, { type, key, code, control, shift, alt, meta, isAutoRepeat }) => {
       const press = { key, code, ctrlKey: control, shiftKey: shift, altKey: alt, metaKey: meta };
       const command = keptCommand(press, MAC);
       const isDevTools = this.#agent && key === "F12" && !control && !shift && !alt && !meta;
-      const edit = MAC && meta && !control && !alt && !shift ? MAC_EDITS[key.toLowerCase() as "c"] : undefined;
+      const edit = MAC && meta && !control && !alt ? macEdit(key.toLowerCase(), shift) : undefined;
       if (!command && !isDevTools && !edit) return;
       event.preventDefault();
       if (type !== "keyDown" || (isAutoRepeat && !edit)) return;
@@ -196,6 +217,18 @@ export class ElectronView implements View {
         ...(isEditable ? [{ label: t("md.paste"), enabled: can.canPaste, click: () => contents.paste() }] : []),
       ]).popup();
     });
+  }
+
+  /** True once for each thing that the user did there a moment ago. */
+  #asked(): boolean {
+    const asked = performance.now() - this.#usedAt < ASKED_MS;
+    this.#usedAt = Number.NEGATIVE_INFINITY;
+    return asked;
+  }
+
+  /** Nothing more is asked of a page that is gone. */
+  #page(ask: (contents: WebContents) => void): void {
+    if (!this.#contents.isDestroyed()) ask(this.#contents);
   }
 
   async start(): Promise<void> {
@@ -217,23 +250,23 @@ export class ElectronView implements View {
 
   load(url: string): void {
     // `did-fail-load` says what went wrong.
-    this.#contents.loadURL(url).catch(() => {});
+    this.#page((contents) => contents.loadURL(url).catch(() => {}));
   }
 
   back(): void {
-    this.#contents.navigationHistory.goBack();
+    this.#page((contents) => contents.navigationHistory.goBack());
   }
 
   forward(): void {
-    this.#contents.navigationHistory.goForward();
+    this.#page((contents) => contents.navigationHistory.goForward());
   }
 
   reload(): void {
-    this.#contents.reload();
+    this.#page((contents) => contents.reload());
   }
 
   stopLoading(): void {
-    this.#contents.stop();
+    this.#page((contents) => contents.stop());
   }
 
   place(at: Rect | null): void {
@@ -242,16 +275,18 @@ export class ElectronView implements View {
   }
 
   focus(): void {
-    this.#contents.focus();
+    this.#page((contents) => contents.focus());
   }
 
   toggleDevTools(): void {
-    if (this.#contents.isDevToolsOpened()) this.#contents.closeDevTools();
-    else this.#contents.openDevTools({ mode: "detach" });
+    this.#page((contents) => {
+      if (contents.isDevToolsOpened()) contents.closeDevTools();
+      else contents.openDevTools({ mode: "detach" });
+    });
   }
 
   awake(on: boolean): void {
-    this.#contents.setBackgroundThrottling(!on);
+    this.#page((contents) => contents.setBackgroundThrottling(!on));
   }
 
   async draw(): Promise<void> {
@@ -267,6 +302,7 @@ export class ElectronView implements View {
   /** DevTools' own capture never answers for a page that is not on screen. This one does. */
   async #image(part: Rect | null): Promise<NativeImage> {
     for (let tries = 1; ; tries++) {
+      if (this.#contents.isDestroyed()) throw new Error("the page closed itself");
       const image = await this.#contents
         .capturePage(part ?? undefined, { stayHidden: true })
         .catch((error: unknown) => {
@@ -279,15 +315,22 @@ export class ElectronView implements View {
     }
   }
 
-  cdp(method: string, params?: object): Promise<unknown> {
+  async cdp(method: string, params?: object): Promise<unknown> {
+    if (this.#contents.isDestroyed()) throw new Error("the page closed itself");
     return this.#contents.debugger.sendCommand(method, params);
   }
 
   close(): void {
+    this.#closed = true;
     views.delete(this.#id);
     if (!this.#window.isDestroyed()) this.#window.contentView.removeChildView(this.#view);
     if (!this.#contents.isDestroyed()) this.#contents.close();
   }
+}
+
+function macEdit(key: string, shift: boolean) {
+  if (shift) return key === "z" ? "redo" : undefined;
+  return MAC_EDITS[key as "c"];
 }
 
 function roundOut({ x, y, width, height }: Part): Rect {

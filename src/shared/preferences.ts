@@ -6,7 +6,6 @@ import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../cor
 import { type StoredLayout, tidyStored } from "./layout.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
-import { WEB_KINDS, type WebKind } from "./web.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
@@ -53,8 +52,6 @@ export interface Preferences {
   chatStarted: boolean;
   /** The help on signing in there was read. */
   chatHelpRead: boolean;
-  /** Profiles that the user cleared, to delete at the next start. */
-  webClearing: WebKind[];
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
 }
@@ -82,7 +79,6 @@ export const DEFAULTS: Preferences = {
   editorSource: false,
   chatStarted: false,
   chatHelpRead: false,
-  webClearing: [],
   openNoticeSeen: false,
 };
 
@@ -137,7 +133,6 @@ export function parsePreferences(value: unknown): Preferences {
     editorSource: v.editorSource === true,
     chatStarted: v.chatStarted === true,
     chatHelpRead: v.chatHelpRead === true,
-    webClearing: WEB_KINDS.filter((kind) => Array.isArray(v.webClearing) && v.webClearing.includes(kind)),
     openNoticeSeen: v.openNoticeSeen === true,
   };
 }

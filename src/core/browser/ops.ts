@@ -73,6 +73,8 @@ export interface Host {
   capture(part: Part | null, width: number): Promise<Shot>;
   /** Shows `message` with a Done button and waits for the user. */
   handoff(message: string, ms: number): Promise<HandoffEnd>;
+  /** The session that waits for an answer is gone: nothing waits any more. */
+  abandon(): void;
 }
 
 /** The most a reply may be, its `blocked:` line included. */
@@ -110,6 +112,7 @@ export async function run(host: Host, { op, args }: Request): Promise<Reply> {
   } catch (error) {
     return failed(host.stopped ? STOPPED : clip(messageOf(error), BUDGET.error));
   }
+  if (host.stopped) return failed(STOPPED);
   let reply: Reply;
   try {
     reply = await (OPS[op] as (host: Host, args: unknown) => Promise<Reply>)(host, args);
