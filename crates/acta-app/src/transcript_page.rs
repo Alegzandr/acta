@@ -48,10 +48,22 @@ enum Target {
     Entry(acta_core::model::TopicId, acta_core::model::EntryId),
 }
 
+/// The glyph that says what kind of record an output is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Glyph {
+    Icon(Icon),
+    /// A topic: its status.
+    Status(acta_core::model::Status),
+}
+
 /// One record that came out of the transcript, as its row reads.
 #[derive(Clone, Debug, PartialEq)]
 struct Output {
-    label: String,
+    glyph: Glyph,
+    /// The record's title or first line; empty once it is deleted.
+    title: String,
+    /// "T-5#3", "Q-12".
+    id: String,
     /// `None`: deleted since.
     open: Option<Target>,
 }
@@ -109,61 +121,86 @@ fn query(db: &crate::db::Db, id: TranscriptId, cx: &App) -> Task<acta_core::Resu
     db.load(cx, move |store| load(store, id))
 }
 
-/// An output's row: its id and title, and where it opens while it lives.
+/// An output's row: what it is, its title, its id, and where it opens
+/// while it lives.
 fn output(store: &acta_core::Store, record: Option<Record>) -> Output {
     let line = |s: &str| s.lines().next().unwrap_or_default().to_owned();
-    let found = record.and_then(|r| -> Option<(String, Target)> {
-        Some(match r {
-            Record::Topic(t) => (
-                format!("{t} {}", store.topic(t).ok()?.title),
-                Target::Route(Route::Topic(t)),
-            ),
-            Record::Epic(e) => (
-                format!("{e} {}", store.epic(e).ok()?.title),
-                Target::Route(Route::Epic(e)),
-            ),
-            Record::Entry(e) => {
-                let entry = store.entry(e).ok()?;
-                if entry.stamp.deleted_at.is_some() {
-                    return None;
-                }
-                let id = match entry.seq {
-                    Some(n) => format!("{}#{n}", entry.topic),
-                    None => entry.topic.to_string(),
-                };
-                (
-                    format!("{id} {}", line(&entry.text)),
-                    Target::Entry(entry.topic, e),
-                )
-            }
-            Record::Question(q) => {
-                let question = store.question(q).ok()?;
-                (
-                    format!("{q} {}", line(&question.text)),
-                    Target::Route(Route::Questions(question.owner)),
-                )
-            }
-            Record::Contact(c) => (
-                format!("{c} {}", store.contact(c).ok()?.name),
-                Target::Route(Route::Contact(c)),
-            ),
-            Record::Kb(k) => (
-                format!("{k} {}", store.kb_entry(k).ok()?.title),
-                Target::Route(Route::Kb(k)),
-            ),
-            _ => return None,
+    let gone = |glyph: Icon, id: String| Output {
+        glyph: Glyph::Icon(glyph),
+        title: String::new(),
+        id,
+        open: None,
+    };
+    let Some(record) = record else {
+        return gone(Icon::File, String::new());
+    };
+    let kind = match record {
+        Record::Topic(_) => Icon::Circle,
+        Record::Epic(_) => Icon::Layers,
+        Record::Entry(_) => Icon::MessageSquare,
+        Record::Question(_) => Icon::CircleQuestionMark,
+        Record::Contact(_) => Icon::User,
+        _ => Icon::File,
+    };
+    let live = |glyph: Glyph, title: String, route: Route| {
+        Some(Output {
+            glyph,
+            title,
+            id: record.to_string(),
+            open: Some(Target::Route(route)),
         })
-    });
-    match found {
-        Some((label, target)) => Output {
-            label,
-            open: Some(target),
-        },
-        None => Output {
-            label: record.map(|r| r.to_string()).unwrap_or_default(),
-            open: None,
-        },
-    }
+    };
+    let found = match record {
+        Record::Topic(t) => store
+            .topic(t)
+            .ok()
+            .and_then(|topic| live(Glyph::Status(topic.status), topic.title, Route::Topic(t))),
+        Record::Epic(e) => store
+            .epic(e)
+            .ok()
+            .and_then(|epic| live(Glyph::Icon(kind), epic.title, Route::Epic(e))),
+        Record::Entry(e) => store.entry(e).ok().map(|entry| {
+            use acta_core::model::EntryKind;
+            let glyph = match entry.kind {
+                EntryKind::Decision => Icon::Signpost,
+                EntryKind::Discussion => Icon::MessageSquare,
+                EntryKind::Progress | EntryKind::System => Icon::GitCommitHorizontal,
+            };
+            let id = match entry.seq {
+                Some(n) => format!("{}#{n}", entry.topic),
+                None => entry.topic.to_string(),
+            };
+            if entry.stamp.deleted_at.is_some() {
+                return gone(glyph, id);
+            }
+            Output {
+                glyph: Glyph::Icon(glyph),
+                title: line(&entry.text),
+                id,
+                open: Some(Target::Entry(entry.topic, e)),
+            }
+        }),
+        Record::Question(q) => store.question(q).ok().and_then(|question| {
+            live(
+                Glyph::Icon(kind),
+                line(&question.text),
+                Route::Questions(question.owner),
+            )
+        }),
+        Record::Contact(c) => store
+            .contact(c)
+            .ok()
+            .and_then(|contact| live(Glyph::Icon(kind), contact.name, Route::Contact(c))),
+        Record::Kb(k) => store.kb_entry(k).ok().and_then(|entry| {
+            let glyph = match entry.kind {
+                acta_core::model::KbKind::Document => Icon::FileText,
+                acta_core::model::KbKind::Memory => Icon::Pin,
+            };
+            live(Glyph::Icon(glyph), entry.title, Route::Kb(k))
+        }),
+        _ => None,
+    };
+    found.unwrap_or_else(|| gone(kind, record.to_string()))
 }
 
 pub struct TranscriptPage {
@@ -180,6 +217,8 @@ pub struct TranscriptPage {
     fit: Rc<RefCell<FitState>>,
     fitted: bool,
     focus: FocusHandle,
+    /// The outputs' rows, in order.
+    output_focus: Vec<FocusHandle>,
     title_edit: Option<Entity<InputState>>,
     date_picker: Option<Entity<DuePicker>>,
     date_anchor: AnchorBounds,
@@ -229,6 +268,7 @@ impl TranscriptPage {
             fit: Default::default(),
             fitted: false,
             focus: cx.focus_handle(),
+            output_focus: Vec::new(),
             title_edit: None,
             date_picker: None,
             date_anchor: AnchorBounds::default(),
@@ -313,6 +353,10 @@ impl TranscriptPage {
                         if let Some(data) = page.load.answer("transcript", loaded) {
                             let first = page.data.is_none();
                             let project = data.transcript.project;
+                            let outputs = data.outputs.len();
+                            page.output_focus.resize_with(outputs, || {
+                                cx.focus_handle().tab_index(0).tab_stop(true)
+                            });
                             page.data = Some(data);
                             page.gone = false;
                             if first {
@@ -1091,53 +1135,130 @@ impl TranscriptPage {
                 )
                 .into_any_element();
         }
-        for (i, out) in data.outputs.iter().enumerate() {
-            let row = type_scale::UI
-                .el()
-                .id(("transcript-output", i))
-                .ml(px(14.))
-                .h(px(28.))
-                .px(px(8.))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(RADIUS_SM))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(if out.open.is_some() {
-                            t.text_primary
-                        } else {
-                            t.text_tertiary
-                        })
-                        .child(out.label.clone()),
-                );
-            let row = match out.open.clone() {
-                Some(target) => {
-                    let hover = t.fill_hover;
-                    ui::focusable(row, t, false)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover))
-                        .on_click(cx.listener(move |_, _, _, cx| match target {
-                            Target::Route(route) => cx.emit(PageEvent::Open(route)),
-                            Target::Entry(topic, entry) => {
-                                cx.emit(PageEvent::OpenEntry(topic, entry))
-                            }
-                        }))
-                }
-                None => row.child(
-                    type_scale::SMALL
-                        .el()
-                        .text_color(t.text_tertiary)
-                        .child(text(locale, Key::TranscriptOutputDeleted)),
-                ),
-            };
-            block = block.child(row);
-        }
+        let rows = data
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(i, out)| self.output_row(i, out, locale, t, cx))
+            .collect::<Vec<_>>();
+        // 8 under the line above, with the block's own gap of 4.
+        block = block.child(div().mt(px(4.)).flex().flex_col().children(rows));
         block.into_any_element()
+    }
+
+    /// A record that came out of the transcript (components-transcripts.md
+    /// 5, Outputs): its kind's glyph, its title, then its id apart.
+    fn output_row(
+        &self,
+        i: usize,
+        out: &Output,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let live = out.open.is_some();
+        let glyph = match out.glyph {
+            Glyph::Status(status) => ui::status_glyph(status, 14., t),
+            Glyph::Icon(glyph) if live => icon(glyph, 14., t.text_secondary),
+            Glyph::Icon(glyph) => icon(glyph, 14., t.text_tertiary),
+        };
+        let group: SharedString = format!("transcript-output-{i}").into();
+        let id_hover = t.text_secondary;
+        let title = if live {
+            out.title.clone()
+        } else {
+            text(locale, Key::TranscriptOutputDeleted)
+        };
+        let row = div()
+            .id(("transcript-output", i))
+            .group(group.clone())
+            .debug_selector(move || format!("transcript-output-{i}"))
+            .mx(px(-8.))
+            .min_h(px(28.))
+            .px(px(8.))
+            .py(px(4.))
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(px(8.))
+            .rounded(px(RADIUS_SM))
+            .child(
+                div()
+                    .h(px(type_scale::UI.line))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .child(glyph),
+            )
+            .child(
+                type_scale::UI
+                    .el()
+                    .min_w_0()
+                    .max_w(px(ui::ui_measure()))
+                    .whitespace_normal()
+                    .text_color(if live {
+                        t.text_primary
+                    } else {
+                        t.text_tertiary
+                    })
+                    .child(title),
+            )
+            .child(
+                type_scale::CODE_SMALL
+                    .el()
+                    .flex_none()
+                    .pt(px(2.))
+                    .text_color(t.text_tertiary)
+                    .font_features(type_scale::tabular())
+                    .when(live, |d| {
+                        d.group_hover(group, move |s| s.text_color(id_hover))
+                    })
+                    .child(out.id.clone()),
+            );
+        let Some(target) = out.open.clone() else {
+            return row.into_any_element();
+        };
+        let hover = t.fill_hover;
+        ui::focusable(row, t, false)
+            .when_some(self.output_focus.get(i), |row, focus| {
+                row.track_focus(focus)
+            })
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
+                let k = &event.keystroke;
+                if k.modifiers.modified() || !matches!(k.key.as_str(), "up" | "down") {
+                    return;
+                }
+                page.focus_output(i, k.key == "down", window, cx);
+                cx.stop_propagation();
+            }))
+            .on_click(cx.listener(move |_, _, _, cx| match target {
+                Target::Route(route) => cx.emit(PageEvent::Open(route)),
+                Target::Entry(topic, entry) => cx.emit(PageEvent::OpenEntry(topic, entry)),
+            }))
+            .into_any_element()
+    }
+
+    /// The keyboard goes from output `from` to the next one that opens,
+    /// down or up; at an end it stays.
+    fn focus_output(
+        &mut self,
+        from: usize,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(data) = &self.data else { return };
+        let opens = |i: &usize| data.outputs[*i].open.is_some();
+        let next = if down {
+            (from + 1..data.outputs.len()).find(opens)
+        } else {
+            (0..from.min(data.outputs.len())).rev().find(opens)
+        };
+        if let Some(focus) = next.and_then(|i| self.output_focus.get(i)) {
+            window.focus(focus, cx);
+        }
     }
 }
 
@@ -1230,25 +1351,26 @@ fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
         .when(speaker.is_some() && ix > 1, |d| d.pt(px(8.)))
         .when(timed, |d| {
             d.child(
-                type_scale::CODE
+                type_scale::CODE_SMALL
                     .el()
                     .w(px(TIME_W))
                     .flex_shrink_0()
-                    .pt(px(2.))
+                    .pt(px(5.))
+                    .text_right()
                     .text_color(t.text_tertiary)
                     .font_features(type_scale::tabular())
                     .child(row.time.clone().unwrap_or_default()),
             )
         })
         .child(
-            type_scale::UI_STRONG
+            type_scale::UI
                 .el()
                 .id(("transcript-speaker", ix))
                 .w(px(SPEAKER_W))
                 .flex_shrink_0()
                 .pt(px(2.))
                 .truncate()
-                .text_color(t.text_primary)
+                .text_color(t.text_secondary)
                 .when_some(speaker, |d, name| {
                     d.tooltip(ui::tip(name.clone())).child(name)
                 }),
@@ -1425,6 +1547,70 @@ mod tests {
                     );
                 }
             });
+        }
+    }
+    /// The outputs are reached with `Tab`, walked with the arrows past a
+    /// deleted one, and stop at the ends.
+    #[gpui::test]
+    fn the_outputs_are_walked_with_the_keyboard(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let id = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let e = store.create_epic(p, "Meetings", "", Author::Human).unwrap();
+            let topics = ["One", "Two", "Three"].map(|title| {
+                let new = acta_core::store::NewTopic {
+                    project: p,
+                    epic: Some(e),
+                    title: title.into(),
+                    description: String::new(),
+                    status: acta_core::model::Status::Active,
+                };
+                store.create_topic(new, Author::Human).unwrap()
+            });
+            let id = store
+                .add_transcript(
+                    acta_core::store::NewTranscript {
+                        owner: Owner::Epic(e),
+                        title: "Weekly with Alexandre".into(),
+                        met_on: None,
+                        participants: Vec::new(),
+                        source: String::new(),
+                        text: "Alexandre: hello".into(),
+                    },
+                    Author::Human,
+                )
+                .unwrap();
+            store
+                .mark_transcript_processed(id, &topics.map(Record::Topic), Author::Claude)
+                .unwrap();
+            store
+                .delete(Record::Topic(topics[1]), Author::Human)
+                .unwrap();
+            id
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1660., 1020.), |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            TranscriptPage::new(ws, id, cx)
+        });
+        let page = drawn.page.clone();
+        let focused = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                let page = page.read(cx);
+                page.output_focus.iter().position(|f| f.is_focused(window))
+            })
+        };
+        let cx = drawn.cx;
+        let reached = (0..40).any(|_| {
+            cx.update(|window, cx| window.focus_next(cx));
+            cx.run_until_parked();
+            focused(cx).is_some()
+        });
+        assert!(reached, "Tab reaches the outputs");
+        assert_eq!(focused(cx), Some(0));
+        for (key, at) in [("up", 0), ("down", 2), ("down", 2), ("up", 0)] {
+            cx.simulate_keystrokes(key);
+            assert_eq!(focused(cx), Some(at), "after {key}");
         }
     }
 }
