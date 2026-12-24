@@ -12,6 +12,8 @@ import { type Rect, type Scene, type Zone, zoneAt } from "./zones.ts";
 
 const THRESHOLD = 4;
 const CHIP_OFFSET = 12;
+/** The chip stays whole at the edge of the window. */
+const CHIP_EDGE = 8;
 
 const rectOf = (element: Element): Rect => {
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -59,7 +61,8 @@ interface Drag {
   /** Where the chip appears; it then follows the pointer by itself. */
   start: string;
 }
-const besidePointer = (e: PointerEvent) => `${e.clientX + CHIP_OFFSET}px ${e.clientY + CHIP_OFFSET}px`;
+const besidePointer = (e: PointerEvent) =>
+  `min(${e.clientX + CHIP_OFFSET}px, 100vw - 100% - ${CHIP_EDGE}px) min(${e.clientY + CHIP_OFFSET}px, 100vh - 100% - ${CHIP_EDGE}px)`;
 
 export function TabDrag({ onDrop }: { onDrop: (tab: Tab, zone: Zone) => void }) {
   const [drag, setDrag] = useState<Drag | null>(null);

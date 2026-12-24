@@ -60,7 +60,8 @@
   gap: var(--s2);
   height: 36px;
 }
-/* Beside a terminal: the title takes the line, the button goes under it. */
+/* Beside a terminal: the title takes the line, the button goes under it, beside
+   the facts. Without facts, only when the two do not fit on one line. */
 @container page (width < 560px) {
   .a-region-end {
     margin-block: var(--s2);
@@ -76,6 +77,19 @@
   }
   .a-head > .a-facts {
     grid-column: 1;
+  }
+  .a-head:not(:has(> .a-facts)) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .a-head > .a-crumbs {
+    flex: 0 0 100%;
+  }
+  .a-head > .a-title {
+    flex: 0 1 auto;
+  }
+  .a-head > .a-head-actions {
+    margin-left: auto;
   }
 }
 /* What a page is set to, on one line, instead of a column of labels. */
