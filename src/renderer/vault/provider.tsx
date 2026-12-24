@@ -23,7 +23,7 @@ const VaultDialog = lazy(() => import("./dialog.tsx"));
 
 /** What a menu, a setting or a page may ask for. */
 export type VaultRequest =
-  "create" | "recovery" | "replace_recovery" | "make_recovery" | "hello_setup" | "change_master";
+  "create" | "recovery" | "replace_recovery" | "make_recovery" | "hello_setup" | "change_master" | "foreign";
 
 export interface VaultDoor {
   /** Runs `then` with the vault unlocked: at once, after the unlock, or never if it is given up. */
@@ -106,9 +106,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           return show({ name: "change" });
         case "replace_recovery":
           return unlock(() => show({ name: "replace" }));
-        // An unlock offers these two by itself when they are missing.
         case "make_recovery":
           return unlock(vaultState().unlocked ? () => show({ name: "words", why: "make" }) : undefined);
+        case "foreign":
+          return unlock(vaultState().unlocked ? () => show({ name: "foreign" }) : undefined);
+        // An unlock offers these too when they are missing.
         case "hello_setup":
           return unlock(vaultState().unlocked ? () => show({ name: "hello_setup", fresh: false }) : undefined);
       }
