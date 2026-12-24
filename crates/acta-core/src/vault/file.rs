@@ -268,7 +268,9 @@ fn pem_blocks(text: &str) -> (Vec<(&str, &str)>, bool) {
     }
     // A marker damaged at either end leaves the other one alone.
     whole &= text.matches("-----END ").count() == out.len()
-        && text.to_ascii_uppercase().matches("PRIVATE KEY").count()
+        && Zeroizing::new(text.to_ascii_uppercase())
+            .matches("PRIVATE KEY")
+            .count()
             == 2 * out
                 .iter()
                 .filter(|(l, _)| l.ends_with("PRIVATE KEY"))
