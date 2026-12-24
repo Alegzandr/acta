@@ -2,6 +2,7 @@
 
 Status: accepted, except point 4: bundling ConPTY is deferred to M4 and done only if the system ConPTY misbehaves on a stable Windows build (the bundled path is untested and adds packaging weight)
 Date: 2026-11-20
+The Electron app embeds it with other libraries: Amendment 2026-12-24, at the end.
 
 ## Context
 M4 embeds a terminal that runs Claude Code (`claude`, a TUI using truecolor, alt screen, bracketed paste,
@@ -113,3 +114,18 @@ Spike: `spikes/terminal-pty` (`cargo run`, `cargo run -- portable`, `cargo run -
 Not proven: macOS and Linux (nothing was run there), older Windows 10/11 ConPTY builds, the `.cmd` shim
 path, the bundled OpenConsole, typing/mouse input, behaviour under heavy streaming output, and all GPUI
 rendering (the spike has no UI).
+
+## Amendment 2026-12-24: the Electron app (ADR 0021)
+Point 3 (how Claude Code is found and started) and the ownership of sessions by pages hold. The libraries change:
+
+- **node-pty 1.2.0-beta.19**, pinned. The stable 1.1.0 has no prebuilt Linux binary, so every install would need a compiler. It is Microsoft's, used by VS Code, and N-API: one binary for every Node and Electron.
+- **ConPTY is bundled** (`useConptyDll`, point 4 reversed): it comes with the package, about 1.2 MB, and gives every Windows the same console. It also avoids the helper process that node-pty forks to list a console's processes, which Acta's fuses forbid (`RunAsNode` is off).
+- **xterm.js 6.1.0-beta.340**, pinned, with its DOM renderer: a machine short of memory runs without the GPU process. The beta is needed for the kitty keyboard protocol, without which `Shift+Enter` is a plain `Enter` for Claude Code.
+- The main process starts the program and the page draws it. Output goes in batches of 5 ms, and the program waits while more than 400,000 characters are not drawn yet.
+- **Kept sessions start when they are first shown** after a restart, not all at launch (a change from interaction.md 6.6): each Claude Code takes more memory than Acta. Until then the tree and the status bar do not show them.
+- The page asks for a session by the page that owns it, never by a command line: the program, its arguments and its folder are resolved in the main process.
+- xterm.js answers no clipboard query. An OSC 52 copy is taken only with the focus, within 5 s of a key, up to 64 KiB. Links open with `Ctrl` or `Cmd` and a click, `http` and `https` only.
+
+Measured on Linux without the GPU, private memory of the whole app without Claude Code: 152 MB with the terminal closed, 166 MB with a session open, 212 MB with its 10,000 lines of scrollback full. The terminal's code loads when it is first shown.
+
+Verified on Linux with Claude Code 2.1.358 up to its sign-in screen, and with a stand-in for the rest (keys, paste, links, resize, restart, presence, 200,000 lines at once). Windows and macOS: the pseudo terminal's tests in CI only.

@@ -8,6 +8,7 @@ import { type EntryFilter, Fact, PageHead, StatusBadge, TopicPage as TopicScreen
 import { authorInline, due, timelineDays } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
+import { PageSessionButton } from "./session-button.tsx";
 
 const nothing = () => {};
 
@@ -43,6 +44,7 @@ function Loader({ topic }: { topic: Topic }) {
             author: authorInline(t, topic.updatedBy),
           })}
           title={topic.title}
+          actions={<PageSessionButton page={shortId("topic", topic.id)} />}
           facts={
             <>
               <Fact>

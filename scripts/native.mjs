@@ -57,7 +57,7 @@ function keyring(target, to) {
   fs.rmSync(path.join(to, packed.filename));
 }
 
-export function layOutNative(channel, dir, { updater }) {
+export function layOutNative(channel, dir, { app }) {
   const target = TARGETS[channel];
   const to = path.join(dir, "native", "node_modules");
   fs.rmSync(path.join(dir, "native"), { recursive: true, force: true });
@@ -66,10 +66,18 @@ export function layOutNative(channel, dir, { updater }) {
   copy("better-sqlite3-multiple-ciphers", to, (file) => file.startsWith("lib/") || file === prebuild);
   copy("@napi-rs/keyring", to, (file) => file.endsWith(".js"));
   keyring(target, to);
-  if (updater) {
+  if (app) {
     const build = `lib/native/velopack_nodeffi_${target.velopack}.node`;
     copy("velopack", to, (file) => (file.endsWith(".js") && !file.includes("test")) || file === build);
     copy("@neon-rs/load", to, (file) => file.endsWith(".js"));
+    // The terminal: on Windows with its own console host, on macOS with its helper.
+    const pty = `prebuilds/${target.platform}-${target.arch}/`;
+    copy(
+      "node-pty",
+      to,
+      (file) =>
+        (/^lib\/.*\.js$/.test(file) && !file.includes("test")) || (file.startsWith(pty) && !file.endsWith(".pdb")),
+    );
   }
   removeEmpty(to);
 }

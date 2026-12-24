@@ -82,7 +82,7 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
-  handleIpc({ window, preferences, store, openError });
+  const sessions = handleIpc({ window, preferences, store, openError });
   if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
@@ -90,6 +90,7 @@ async function start(): Promise<void> {
     window.focus();
   });
   app.on("will-quit", () => {
+    sessions?.dispose();
     preferences.flush();
     store?.close();
   });

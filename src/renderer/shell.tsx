@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, Inbox, PanelLeft, Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Bot, Inbox, PanelLeft, Settings, SquareTerminal } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import type { ProjectTree, TopicSummary } from "../core/model.ts";
 import { isOpen } from "../core/model.ts";
-import type { Preferences } from "../shared/preferences.ts";
+import { DEFAULTS, type Preferences } from "../shared/preferences.ts";
 import { type Route, sameRoute } from "../shared/route.ts";
+import { here, instancesOf, pageOf, stateCounts } from "../shared/sessions.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
 import {
@@ -19,6 +20,22 @@ import {
   TreeRow,
   type TreeRowProps,
 } from "./design/index.ts";
+import { SessionGlyph } from "./session-glyph.tsx";
+import {
+  askFocus,
+  select,
+  sessions,
+  shownInstance,
+  showView,
+  startSession,
+  type ToolView,
+  useSessions,
+  useTools,
+} from "./sessions.ts";
+import { isFreeKey } from "./terminal/keys.ts";
+
+/** The terminal and xterm.js, loaded the first time they are shown. */
+const Tools = lazy(() => import("./terminal/tools.tsx").then((module) => ({ default: module.Tools })));
 
 interface Props {
   back: (() => void) | null;
@@ -31,7 +48,8 @@ const nothing = () => {};
 export function Shell({ back, forward, children }: Props) {
   const { info, preferences, setPreferences, t, go, route } = useApp();
   const mod = info.platform === "darwin" ? "⌘" : "Ctrl ";
-  const { sidebarWidth, sidebarHidden } = preferences;
+  const { sidebarWidth, sidebarHidden, toolsShown, toolsWidth } = preferences;
+  const toggleTools = useToolKeys();
   return (
     <ShellFrame
       titlebar={
@@ -50,7 +68,15 @@ export function Shell({ back, forward, children }: Props) {
               <IconButton icon={ArrowRight} label={t("cmd.forward")} disabled={!forward} onClick={() => forward?.()} />
             </>
           }
-          toggles={null}
+          toggles={
+            <IconButton
+              icon={SquareTerminal}
+              label={t("terminal.title")}
+              keys="Ctrl `"
+              pressed={toolsShown}
+              onClick={() => toggleTools("page")}
+            />
+          }
           searchKeys={`${mod}K`}
           onSearch={nothing}
         />
@@ -85,18 +111,106 @@ export function Shell({ back, forward, children }: Props) {
           </>
         )
       }
-      status={<StatusBar end={<StatusItem>{`Acta ${info.version}`}</StatusItem>}>{null}</StatusBar>}
+      status={
+        <StatusBar end={<StatusItem>{`Acta ${info.version}`}</StatusItem>}>
+          <SessionsStatus />
+        </StatusBar>
+      }
     >
       <div className="a-desk-column">
         <Sheet label={t("area.page")}>{children}</Sheet>
       </div>
+      {toolsShown && (
+        <>
+          <Gutter
+            orientation="vertical"
+            label={t("area.right")}
+            onDrag={(delta) => setPreferences((p) => ({ toolsWidth: p.toolsWidth - delta }))}
+            onReset={() => setPreferences({ toolsWidth: DEFAULTS.toolsWidth })}
+          />
+          <div className="a-desk-column" style={{ flex: "none", width: toolsWidth, maxWidth: "60%" }}>
+            <Suspense>
+              <Tools />
+            </Suspense>
+          </div>
+        </>
+      )}
     </ShellFrame>
+  );
+}
+
+/** The keys of the tool window, from anywhere. Returns what shows or hides a view of it. */
+function useToolKeys(): (view: ToolView) => void {
+  const { info, route, preferences, setPreferences } = useApp();
+  const tools = useTools();
+  const { toolsShown } = preferences;
+  const toggle = (view: ToolView) => {
+    if (toolsShown && tools.view === view) return setPreferences({ toolsShown: false });
+    askFocus();
+    showView(view);
+    setPreferences({ toolsShown: true });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const mac = info.platform === "darwin";
+    const mod = mac ? e.metaKey : e.ctrlKey;
+    const page = tools.view === "free" ? null : pageOf(route);
+    const owned = tools.view === "free" || page !== null;
+    if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === "Backquote") {
+      if (!e.shiftKey) toggle("page");
+      else if (pageOf(route) !== null) {
+        setPreferences({ toolsShown: true });
+        void startSession(pageOf(route));
+      } else return;
+    } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") toggle("page");
+    // Where AltGr with J types a character, the character wins.
+    else if (isFreeKey(e, mac) && !e.getModifierState("AltGraph")) toggle("free");
+    else if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "PageUp" || e.key === "PageDown")) {
+      const inTools = document.activeElement?.closest(".a-sheet")?.querySelector(".t-context");
+      const all = sessions.get().instances;
+      const own = instancesOf(all, page);
+      const at = own.findIndex(({ key }) => key === shownInstance(all, tools, page)?.key);
+      const next = own[(at + (e.key === "PageDown" ? 1 : -1) + own.length) % own.length];
+      if (!inTools || !toolsShown || !owned || tools.view === "sessions" || !next) return;
+      askFocus();
+      select(page, next.key);
+    } else return;
+    e.preventDefault();
+  };
+  // Each render's keys see that render's page and view.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return toggle;
+}
+
+/** The most urgent state of the sessions running now. A click lists them. */
+function SessionsStatus() {
+  const { t, setPreferences } = useApp();
+  const { live } = useSessions();
+  const [first, ...others] = stateCounts(t, live);
+  if (!first) return null;
+  const waiting = live.some(({ state }) => state === "waiting");
+  const working = live.some(({ state }) => state === "working");
+  return (
+    <StatusItem
+      icon={Bot}
+      tone={waiting ? "warning" : working ? "accent" : undefined}
+      tooltip={[first, ...others].join(", ")}
+      onClick={() => {
+        showView("sessions");
+        setPreferences({ toolsShown: true });
+      }}
+    >
+      {t("statusbar.sessions", { list: first })}
+    </StatusItem>
   );
 }
 
 function Tree() {
   const { t, route, preferences, setPreferences, go } = useApp();
   const { data } = useQuery("records.trees", null);
+  const { live } = useSessions();
   if (!data) return null;
   if (data.length === 0) return <p className="a-quiet">{t("tree.empty")}</p>;
   const toggle = (key: string) => setPreferences((p) => ({ folded: toggled(p, key) }));
@@ -104,10 +218,15 @@ function Tree() {
     <TreeRow
       key={`${to.page}-${"id" in to ? to.id : ""}`}
       {...props}
+      trailing={(to.page !== "inbox" && signal(to)) || props.trailing}
       selected={sameRoute(to, route)}
       onOpen={() => go(to)}
     />
   );
+  const signal = (to: Route) => {
+    const session = here(live, pageOf(to));
+    return session && <SessionGlyph {...session} />;
+  };
   const topics = (list: TopicSummary[], depth: 1 | 2) =>
     list
       .filter(({ status }) => isOpen(status))
