@@ -16,7 +16,15 @@ export type ErrorCode =
   | "migration_failed"
   | "legacy_busy"
   | "git"
-  | "disk";
+  | "disk"
+  | "wrong_passphrase"
+  | "passphrase_too_short"
+  | "damaged"
+  | "format_too_new"
+  | "format_too_old"
+  | "too_large"
+  | "too_many_files"
+  | "file_gone";
 
 export class ActaError extends Error {
   readonly code: ErrorCode;

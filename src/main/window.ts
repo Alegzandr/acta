@@ -1,5 +1,6 @@
 import path from "node:path";
-import { BrowserWindow, nativeTheme, screen, session } from "electron";
+import { app, BrowserWindow, nativeTheme, screen, session } from "electron";
+import { log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
 
@@ -9,6 +10,8 @@ const CHROME = {
   light: { color: "#ffffff", symbolColor: "#5e6470" },
 };
 const TITLEBAR_HEIGHT = 40;
+/** A page that crashes sooner than this after a reload stays as it is, or it would loop. */
+const RELOAD_AGAIN_MS = 10_000;
 const chrome = () => (nativeTheme.shouldUseDarkColors ? CHROME.dark : CHROME.light);
 
 /** On some screen by at least 100 px, or the system places the window. */
@@ -59,6 +62,23 @@ export function createWindow(preferences: PreferencesFile): BrowserWindow {
   // The page is ours and stays ours: no navigation, no window, no permission.
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+
+  // Without its process the page is blank and cannot answer: a window being closed would wait for it.
+  let closing = false;
+  let reloadedAt = Number.NEGATIVE_INFINITY;
+  app.on("before-quit", () => {
+    closing = true;
+  });
+  window.on("close", () => {
+    closing = true;
+  });
+  window.webContents.on("render-process-gone", (_event, { reason }) => {
+    if (closing) return window.destroy();
+    log(`page: its process is gone (${reason})`);
+    if (performance.now() - reloadedAt < RELOAD_AGAIN_MS) return;
+    reloadedAt = performance.now();
+    window.webContents.reload();
+  });
 
   const save = () => {
     const maximized = window.isMaximized();
