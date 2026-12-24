@@ -1,19 +1,35 @@
 /** Settings, "Claude Code": Acta's setup in it, then how Acta starts and shows it (components-app.md 5). */
 import { useState } from "react";
 import { isSetUp, setupStatus } from "../../shared/claude-setup.ts";
+import { busyTool } from "../../shared/ready.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { Button, Setting, SettingsSection, Switch } from "../design/index.ts";
 import { useSessions } from "../sessions.ts";
+import { ReadyRows, ready, useReadyChecks, useReadyRows } from "./ready.tsx";
+import { hasPrimary } from "./ready-model.ts";
 import { claudeSetup, setupDialog } from "./state.ts";
 
 export function ClaudeSettings({ asUser }: { asUser: boolean }) {
   const app = useApp();
   const { t, info, preferences, setPreferences } = app;
   const { usage } = useSessions();
+  const { checking, jobs } = ready.use();
+  const rows = useReadyRows(false);
+  useReadyChecks();
   return (
     <SettingsSection id="claude" title={t("settings.claude")}>
-      <SetupRows />
+      <Setting label={t("ready.title")} hint={t("ready.hint")}>
+        <Button
+          variant="ghost"
+          disabled={checking || busyTool({ jobs }) !== null}
+          onClick={() => void window.acta.ready.check(false)}
+        >
+          {t("ready.check_again")}
+        </Button>
+      </Setting>
+      <ReadyRows rows={rows} />
+      <SetupRows quiet={hasPrimary(rows)} />
       <Setting label={t("folders.commit.as_user")} hint={t("settings.auto_commit.hint")}>
         <Switch
           label={t("folders.commit.as_user")}
@@ -51,7 +67,8 @@ export function ClaudeSettings({ asUser }: { asUser: boolean }) {
 
 const STEPS = ["files", "plugin", "rule"] as const;
 
-function SetupRows() {
+/** `quiet`: something else comes first. */
+function SetupRows({ quiet }: { quiet: boolean }) {
   const { t, toast } = useApp();
   const state = claudeSetup.use();
   const { check, busy, cli } = state;
@@ -104,7 +121,7 @@ function SetupRows() {
       )}
       <Setting label={t("settings.setup.hint")}>
         <Button
-          variant={done ? "secondary" : "primary"}
+          variant={done || quiet ? "secondary" : "primary"}
           disabled={busy || !cli}
           onClick={() => setupDialog.set("install")}
         >

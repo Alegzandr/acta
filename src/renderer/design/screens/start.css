@@ -8,6 +8,15 @@
   max-width: 480px;
   margin: 0 auto;
 }
+.a-first-before {
+  margin-bottom: var(--s7);
+}
+.a-first-column:has(.a-first-before) {
+  max-width: 640px;
+}
+.a-first:has(.a-first-before) {
+  padding-top: var(--s6);
+}
 .a-first-text {
   margin-top: var(--s3);
   color: var(--text-muted);

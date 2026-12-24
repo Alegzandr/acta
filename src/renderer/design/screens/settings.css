@@ -87,6 +87,17 @@
   display: flex;
   gap: var(--s3);
 }
+/* What was found and what to do about it go under the words before they squeeze them. */
+.a-setting:has(> .a-setting-lead) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting > .a-setting-lead {
+  flex: 1 1 260px;
+}
+.a-setting-lead + .a-setting-control {
+  margin-left: auto;
+}
 .a-setting-lead > svg {
   margin-top: 2px;
   color: var(--text-muted);
@@ -121,4 +132,21 @@
   justify-content: space-between;
   gap: var(--s2);
   padding: var(--s1) 0;
+}
+/* A command, or what one printed. */
+.a-code-box {
+  max-height: 200px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: var(--type-code-small);
+  white-space: pre-wrap;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-setting-below > .a-code-box {
+  margin: var(--s2) 0;
 }

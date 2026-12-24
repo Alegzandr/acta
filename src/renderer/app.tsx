@@ -17,6 +17,7 @@ import { noticeText } from "./exchange/notice.ts";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
+import { ReadyDialog } from "./settings/ready.tsx";
 import { SetupDialog } from "./settings/setup-dialog.tsx";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
@@ -114,6 +115,7 @@ export function App({ info }: { info: AppInfo }) {
             <FilesLayer />
             <AddTranscriptLayer />
             <SetupDialog />
+            <ReadyDialog />
             <ExchangeLayer />
           </VaultProvider>
         )}

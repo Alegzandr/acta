@@ -14,13 +14,18 @@ interface Found {
   order: number;
 }
 
+const NONE: ProjectTree[] = [];
+
 export class Places {
   readonly trees: ProjectTree[];
+  /** The projects were read: none is none. */
+  readonly known: boolean;
   readonly #owners = new Map<string, Found>();
 
-  constructor(trees: ProjectTree[]) {
-    this.trees = trees;
-    for (const { project, epics, looseTopics } of trees) {
+  constructor(trees: ProjectTree[] | undefined) {
+    this.known = trees !== undefined;
+    this.trees = trees ?? NONE;
+    for (const { project, epics, looseTopics } of this.trees) {
       const add = (owner: Owner, title: string, epicId: number | null) =>
         this.#owners.set(ownerId(owner), {
           ...{ title, place: { projectId: project.id, epicId } },
@@ -63,9 +68,8 @@ export class Places {
   }
 }
 
-const NONE: ProjectTree[] = [];
 export function usePlaces(): Places {
-  const trees = useQuery("records.trees", null).data ?? NONE;
+  const trees = useQuery("records.trees", null).data;
   return useMemo(() => new Places(trees), [trees]);
 }
 

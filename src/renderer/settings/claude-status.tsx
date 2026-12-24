@@ -1,7 +1,8 @@
 /** Claude Code in the status bar: the sessions that run, else what is missing before one can (layout.md 4.6). */
-import { Bot, Circle, CircleCheck, CircleDashed } from "lucide-react";
+import { Bot, Circle, CircleCheck, CircleDashed, CircleSlash } from "lucide-react";
 import { claudeStatus } from "../../shared/claude-setup.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { readiness } from "../../shared/ready.ts";
 import { stateCounts } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -10,6 +11,7 @@ import { addFolder } from "../folders/actions.ts";
 import { useActiveProject } from "../places.ts";
 import { useSessions } from "../sessions.ts";
 import { focusView } from "../workbench/focus.ts";
+import { ready } from "./ready.tsx";
 import { claudeSetup, openSettings } from "./state.ts";
 
 export function ClaudeStatus() {
@@ -48,6 +50,14 @@ function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boo
   const app = useApp();
   const { t } = app;
   const { check, checked } = claudeSetup.use();
+  const tools = readiness(ready.use());
+  if (tools === "missing" || tools === "signed_out") {
+    return (
+      <StatusItem icon={tools === "missing" ? CircleSlash : CircleDashed} onClick={() => openSettings(app, "claude")}>
+        {t(`status.claude.${tools}`)}
+      </StatusItem>
+    );
+  }
   // Nothing is claimed before the first check, nor when it could not be made: Settings says so.
   if (!checked || !check) return null;
   const status = claudeStatus(check, project?.hasFolder ?? null);

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { app, type BrowserWindow, Menu, shell } from "electron";
+import { app, type BrowserWindow, dialog, Menu, shell } from "electron";
 import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runClaude, type Setup } from "../core/claude/setup.ts";
@@ -17,6 +17,7 @@ import { eraseIfRequested } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
+import { translator } from "../shared/i18n/index.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { NOTICE_KEY } from "./exchange.ts";
@@ -186,6 +187,7 @@ async function start(): Promise<void> {
         const begun = begin(again, said ?? null, next !== undefined);
         window.webContents.reload();
         if (begun) void begun.claude.check();
+        if (begun) void begun.ready.atLaunch();
         return begun;
       },
     });
@@ -202,6 +204,7 @@ async function start(): Promise<void> {
     if (window.isMinimized()) window.restore();
     window.focus();
   });
+  askBeforeQuitting(window, () => running?.ready.installing ?? null);
   let copiesLeft = false;
   app.on("will-quit", (event) => {
     if (running?.vault?.holdsClipboard) {
@@ -226,8 +229,32 @@ async function start(): Promise<void> {
   setTimeout(() => {
     afterStart()
       .catch((error) => log(`after start: ${errorKind(error)}`))
-      .then(() => running?.claude.check());
+      .then(() => Promise.all([running?.claude.check(), running?.ready.atLaunch()]));
   }, AFTER_START_MS);
+}
+
+/** An install cannot be stopped, and quitting loses what it says. */
+function askBeforeQuitting(window: BrowserWindow, installing: () => string | null): void {
+  let answered = false;
+  let asking = false;
+  window.on("close", (event) => {
+    const name = installing();
+    if (!name || answered) return;
+    event.preventDefault();
+    if (asking) return;
+    asking = true;
+    const t = translator(preferences.value.language);
+    const question = {
+      ...{ type: "question" as const, message: t("quit.title"), detail: t("quit.installing", { name }) },
+      ...{ buttons: [t("quit.confirm"), t("common.cancel")], defaultId: 1, cancelId: 1, noLink: true },
+    };
+    void dialog.showMessageBox(window, question).then(({ response }) => {
+      asking = false;
+      if (response !== 0) return;
+      answered = true;
+      app.quit();
+    });
+  });
 }
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */

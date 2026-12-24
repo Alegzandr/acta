@@ -30,7 +30,7 @@ const live = (id: string, more: Partial<LiveSession> = {}): LiveSession => ({
   ...{ activityAt: 0, aliveAt: 0, state: "working", tool: null, activity: null, ...more },
 });
 const instance = (page: string | null, n: number, state: InstanceState): Instance => ({
-  ...{ key: `${page}#${n}`, page, n, run: 1, cwd: null, leftOut: [], rules: null, token: null, state },
+  ...{ key: `${page}#${n}`, page, n, title: null, run: 1, cwd: null, leftOut: [], rules: null, token: null, state },
 });
 
 describe("pages and their sessions", () => {

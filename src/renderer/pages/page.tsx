@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { ownerId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
 import { ContactPage, ContactsPage } from "./contacts.tsx";
+import { NoPage } from "./first-run.tsx";
 import { InboxPage } from "./inbox.tsx";
 import { KbPage, KnowledgePage } from "./knowledge.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
@@ -62,6 +63,6 @@ export function Page({ route }: { route: Route | null }) {
         </Suspense>
       );
     default:
-      return null;
+      return <NoPage />;
   }
 }

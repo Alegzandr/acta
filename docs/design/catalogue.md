@@ -1298,9 +1298,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `firstrun.body` | A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes. | Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. |
 | `firstrun.choose` | Choose a folder | Choisir un dossier |
 | `firstrun.then` | Then | Ensuite |
-| `firstrun.step1` | Connect Claude Code | Connecter Claude Code |
+| `firstrun.step1` | Set up Claude Code | Configurer Claude Code |
 | `firstrun.step2` | Capture a first note | Saisir une première note |
-| `firstrun.step3` | Open the terminal | Ouvrir le terminal |
+| `firstrun.step3` | Start Claude Code | Démarrer Claude Code |
 | `shortcuts.filter` | Filter shortcuts | Filtrer les raccourcis |
 | `shortcuts.none` | No shortcut matches "{query}". | Aucun raccourci ne correspond à « {query} ». |
 | `shortcuts.group.lists` | Lists and tree | Listes et arborescence |

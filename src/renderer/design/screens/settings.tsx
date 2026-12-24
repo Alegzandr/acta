@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, CircleDashed } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Icon } from "../components/controls";
 import { Column, Page } from "../components/page";
 
@@ -75,5 +75,29 @@ export function Setting({ label, hint, check, children, below }: SettingProps) {
       {children && <div className="a-setting-control">{children}</div>}
       {below && <div className="a-setting-below">{below}</div>}
     </div>
+  );
+}
+
+/** A command, or what one printed. `follow`: its end stays in view until the reader scrolls up. */
+export function CodeBox({ label, text, follow }: { label: string; text: string; follow?: boolean }) {
+  const box = useRef<HTMLElement>(null);
+  const atEnd = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when it grows
+  useLayoutEffect(() => {
+    if (follow && atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [follow, text]);
+  return (
+    <section
+      ref={box}
+      className="a-code-box"
+      aria-label={label}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls
+      tabIndex={0}
+      onScroll={({ currentTarget: at }) => {
+        atEnd.current = at.scrollHeight - at.scrollTop - at.clientHeight < 8;
+      }}
+    >
+      {text}
+    </section>
   );
 }

@@ -343,6 +343,30 @@ test("sessions that may have brought Acta down are not started again", () => {
   after.dispose();
 });
 
+test("one command in a session of no project: its name, its launch, its end", { timeout: 30_000 }, async () => {
+  const a = app();
+  let ended = 0;
+  const { program, args } = node('console.log("ready " + JSON.stringify({ args: ["once"], cwd: "" }))');
+  const once = {
+    title: "Git",
+    launch: async () => ({ program, args, cwd: tempDir(), env: {} }),
+    ended: () => void ended++,
+  };
+  const key = a.sessions.start(null, null, once) as string;
+  expect(a.at(key)).toMatchObject({ page: null, title: "Git" });
+  expect((await a.running(key)).args).toEqual(["once"]);
+  await until(() => ended === 1);
+  a.sessions.dispose();
+
+  // Closed before it ran: it ended all the same. And it is not a session to resume.
+  const b = app();
+  const closed = b.sessions.start(null, null, { ...once, title: "Claude Code" }) as string;
+  b.sessions.close(closed);
+  expect(ended).toBe(2);
+  expect(b.sessions.state.instances).toEqual([]);
+  b.sessions.dispose();
+});
+
 test.skipIf(currentOs === "windows")(
   "a program that ignores the hang-up is ended all the same",
   { timeout: 20_000 },

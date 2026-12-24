@@ -70,6 +70,13 @@ export interface SessionsHost {
   waiting(): void;
 }
 
+/** One command in a session of no project: its name, how it starts, and what follows its end. */
+export interface Once {
+  title: string;
+  launch(searchPath: string): Promise<LaunchSpec | null>;
+  ended(): void;
+}
+
 /** What only this process knows of an instance. */
 interface Entry {
   shown: Instance;
@@ -83,6 +90,7 @@ interface Entry {
   first: boolean;
   /** Kept while a folder is asked for, so the session still starts on it. */
   prompt: string | null;
+  once: Once | null;
 }
 
 export class SessionManager {
@@ -136,11 +144,13 @@ export class SessionManager {
   // ---- what the page asks for ----
 
   /** A new session on `page`; null at the limit. */
-  start(page: PageId, prompt: string | null): string | null {
+  start(page: PageId, prompt: string | null, once: Once | null = null): string | null {
     const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
     const n = nextNumber(used);
     if (n === null) return null;
     const entry = this.#add(page, n, { phase: "starting" });
+    entry.once = once;
+    if (once) entry.shown = { ...entry.shown, title: once.title };
     void this.#launch(entry, prompt);
     return entry.shown.key;
   }
@@ -165,6 +175,7 @@ export class SessionManager {
           if (!current()) return;
           this.#endRules(entry);
           this.#set(entry, { rules: null, state: { phase: "ended", code } });
+          entry.once?.ended();
         },
       });
       this.#set(entry, { state: { phase: "running" } });
@@ -199,6 +210,7 @@ export class SessionManager {
     entry.pty?.kill();
     this.#endRules(entry);
     this.#publish();
+    entry.once?.ended();
   }
 
   /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
@@ -257,7 +269,18 @@ export class SessionManager {
 
   #add(page: PageId, n: number, state: InstanceState): Entry {
     const key = `${page ?? "free"}#${n}`;
-    const shown: Instance = { key, page, n, run: 0, cwd: null, leftOut: [], rules: null, token: null, state };
+    const shown: Instance = {
+      key,
+      page,
+      n,
+      title: null,
+      run: 0,
+      cwd: null,
+      leftOut: [],
+      rules: null,
+      token: null,
+      state,
+    };
     const entry: Entry = {
       shown,
       spec: null,
@@ -267,6 +290,7 @@ export class SessionManager {
       ruled: null,
       first: false,
       prompt: null,
+      once: null,
     };
     this.#entries.set(key, entry);
     return entry;
@@ -288,7 +312,7 @@ export class SessionManager {
       const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
       const resolved =
         page === null
-          ? await this.#resolvePlain(searchPath)
+          ? await this.#resolvePlain(entry, searchPath)
           : await this.#resolve(entry, { prompt, kept, searchPath, current });
       if (!resolved || !current()) return;
       if ("phase" in resolved) {
@@ -309,9 +333,9 @@ export class SessionManager {
     }
   }
 
-  async #resolvePlain(searchPath: string): Promise<Resolved> {
-    const program = await resolveClaude(searchPath);
-    const spec = program && plainLaunch(program);
+  async #resolvePlain({ once }: Entry, searchPath: string): Promise<Resolved> {
+    const program = once ? null : await resolveClaude(searchPath);
+    const spec = once ? await once.launch(searchPath) : program && plainLaunch(program);
     return spec ? { spec, leftOut: [], rules: null, token: null } : { phase: "not_found" };
   }
 

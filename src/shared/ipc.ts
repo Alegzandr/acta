@@ -8,6 +8,7 @@ import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
 import type { Preferences } from "./preferences.ts";
+import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
 import type { ZoomState } from "./zoom.ts";
@@ -61,6 +62,8 @@ export interface Bridge {
     install(projectId: number | null): Promise<void>;
     remove(): Promise<void>;
   };
+  /** What Claude Code needs on this computer. */
+  ready: ReadyBridge;
   /** The database file, selected in the system's file manager; or Acta's log. */
   showDatabase(): Promise<void>;
   showLog(): Promise<void>;

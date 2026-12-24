@@ -11,14 +11,17 @@ type FirstRunProps = {
   onChoose: () => void;
   /** Import, for someone who already has an Acta. */
   other?: ReactNode;
+  /** Above it: what is missing on this computer. */
+  before?: ReactNode;
 };
 
 /** The window before there is a project: one thing to do. */
-export function FirstRun({ then, keys, onChoose, other }: FirstRunProps) {
+export function FirstRun({ then, keys, onChoose, other, before }: FirstRunProps) {
   const t = useStrings();
   return (
     <main className="a-first">
       <div className="a-first-column">
+        {before && <div className="a-first-before">{before}</div>}
         <h1 className="a-title">{t("firstrun.title")}</h1>
         <p className="a-first-text">{t("firstrun.body")}</p>
         <div className="a-first-actions">

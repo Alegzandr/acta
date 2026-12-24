@@ -73,6 +73,13 @@ const bridge: Bridge = {
     install: (projectId) => ipcRenderer.invoke("claude.install", projectId),
     remove: () => ipcRenderer.invoke("claude.remove"),
   },
+  ready: {
+    state: () => ipcRenderer.invoke("ready.state"),
+    onChanged: (listener) => subscribe("ready", listener),
+    check: (soon) => ipcRenderer.invoke("ready.check", soon),
+    install: (tool, command) => ipcRenderer.invoke("ready.install", tool, command),
+    signIn: () => ipcRenderer.invoke("ready.signIn"),
+  },
   showDatabase: () => ipcRenderer.invoke("showDatabase"),
   showLog: () => ipcRenderer.invoke("showLog"),
   paste: (plain) => ipcRenderer.invoke("paste", plain),

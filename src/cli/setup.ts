@@ -17,6 +17,7 @@ import { exportedCli } from "../core/paths.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
 import { type Cli, type Command, command, Failed, Usage } from "./cli.ts";
 import { restoreFolders } from "./folders.ts";
+import { prereqSteps } from "./prereqs.ts";
 
 const isDevelopment = () => process.env.ACTA_DEV_KEY_FILE === "1";
 
@@ -28,7 +29,7 @@ function executable(): string {
 
 async function run(
   cli: Cli,
-  options: { check: boolean; remove: boolean; "no-allow": boolean; "no-statusline": boolean; "files-only": boolean },
+  options: Record<"check" | "remove" | "no-allow" | "no-statusline" | "files-only" | "no-prereqs", boolean>,
 ): Promise<Step[]> {
   const source = { dataDir: cli.dataDir(), exe: executable(), version: cli.version };
   if (options["files-only"]) return [await pluginStep(source)];
@@ -38,7 +39,10 @@ async function run(
     );
   }
   const setup = { ...source, claudeDir: path.resolve(claudeConfigDir()), claude: runClaude };
-  if (options.check) return [...(await check(setup)), linkIndexStep(cli)];
+  if (options.check) {
+    const [tools, own] = await Promise.all([options["no-prereqs"] ? [] : prereqSteps(), check(setup)]);
+    return [...tools, ...own, linkIndexStep(cli)];
+  }
   if (!options.remove) {
     return install(setup, { rules: !options["no-allow"], statusLine: !options["no-statusline"] });
   }
@@ -69,16 +73,16 @@ export const SETUP: Command = command({
     "files-only": { type: "flag", about: "Only write the plugin's files; nothing in Claude Code is changed" },
     "no-prereqs": {
       type: "flag",
-      about: "With --check: leave out the tools that Claude Code needs (none is checked yet)",
+      about: "With --check: leave out the tools that Claude Code needs (claude, signed in, git, gh)",
     },
     json: { type: "flag", about: "Structured output" },
   },
-  async run(cli, _, { json, undo, "no-prereqs": noPrereqs, ...given }) {
+  async run(cli, _, { json, undo, ...given }) {
     const options = { ...given, remove: given.remove || undo };
     const modes = ["check", "remove", "files-only"] as const;
     if (modes.filter((mode) => options[mode]).length > 1)
       throw new Usage("--check, --remove and --files-only exclude each other");
-    if (noPrereqs && !options.check) throw new Usage("--no-prereqs goes with --check");
+    if (options["no-prereqs"] && !options.check) throw new Usage("--no-prereqs goes with --check");
     const steps = await run(cli, options);
     cli.print(json ? stepsJson(steps) : stepsText(steps));
     if (steps.some(({ ok }) => !ok)) throw new Failed();

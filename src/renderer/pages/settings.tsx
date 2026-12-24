@@ -25,6 +25,8 @@ function sectionInView(list: HTMLElement): Section {
 export function SettingsPage() {
   const { t } = useApp();
   const [current, setCurrent] = useState<Section>("appearance");
+  const shown = useRef(current);
+  shown.current = current;
   const profile = useQuery("people.profile", null);
   const proxy = useQuery("network.proxy", null);
   const stored = useQuery("data.stored", null);
@@ -64,7 +66,20 @@ export function SettingsPage() {
       chosen.current = false;
     };
     list.addEventListener("scroll", scrolled, { passive: true });
-    return () => list.removeEventListener("scroll", scrolled);
+    // In a low window the page scrolls and not its list, which goes back to its top: the section stays in view.
+    const low = () => getComputedStyle(list).overflowY === "visible";
+    let was = low();
+    const resized = new ResizeObserver(() => {
+      if (low() === was) return;
+      was = low();
+      chosen.current = true;
+      elementOf(shown.current)?.scrollIntoView({ block: "start" });
+    });
+    resized.observe(list);
+    return () => {
+      list.removeEventListener("scroll", scrolled);
+      resized.disconnect();
+    };
   }, [ready]);
 
   if (all.some(({ error }) => error)) return <LoadError onRetry={reload} />;

@@ -14,7 +14,8 @@ import { api, isApiName, isCommand } from "../core/api.ts";
 import type { Setup } from "../core/claude/setup.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
-import { folder } from "../core/store/folders.ts";
+import { TOOLS } from "../core/prereqs/tools.ts";
+import { allFolders, folder } from "../core/store/folders.ts";
 import type { Store } from "../core/store/store.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
@@ -34,6 +35,7 @@ import type { Network } from "./network.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
@@ -80,6 +82,7 @@ export interface Running {
   vault: VaultSession | null;
   files: FileDesk;
   claude: ClaudeSetup;
+  ready: ReadyDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
@@ -272,9 +275,24 @@ export function handleIpc(context: Context): Running | null {
     (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
   );
   handle("claude.remove", () => asked() && claude.remove());
+  const ready = new ReadyDesk(
+    {
+      folders: () => allFolders(store).map(({ path }) => path),
+      changed: (state) => send("ready", state),
+      session: (once) => sessions.start(null, null, once),
+    },
+    !app.isPackaged,
+  );
+  handle("ready.state", () => ready.state);
+  handle("ready.check", (soon) => (soon === true ? ready.checkSoon() : ready.check()));
+  handle("ready.install", (tool, command) => {
+    const known = TOOLS.find((one) => one === tool);
+    return asked() && known && typeof command === "string" ? ready.install(known, command) : null;
+  });
+  handle("ready.signIn", () => (asked() ? ready.signIn() : null));
   window.on("focus", () => claude.focused());
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, files, claude, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, files, claude, ready, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

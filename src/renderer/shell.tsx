@@ -10,6 +10,7 @@ import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
 import { useRowKeys } from "./list-keys.ts";
 import { useMenuBar, useNativeMenus } from "./menus/menu-bar.tsx";
+import { isFirstRun } from "./pages/first-run.tsx";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
@@ -89,7 +90,7 @@ export function Shell() {
           onSearch={() => openPalette()}
         />
       }
-      sidebar={left}
+      sidebar={isFirstRun(route, places) ? null : left}
       status={
         <StatusBar
           end={

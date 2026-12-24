@@ -88,7 +88,9 @@ function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
   useCommands({ "claude.restart": instance && { run: () => ask("restart", instance.key) } });
   useInstanceKeys(own, instance, view, choose);
 
-  const tabs = own.map(({ key, n }): TabItem => ({ id: key, title: t("tool.claude_n", { n }), icon: Bot }));
+  const tabs = own.map(
+    ({ key, n, title }): TabItem => ({ id: key, title: title ?? t("tool.claude_n", { n }), icon: Bot }),
+  );
   const full = own.length >= PER_PAGE_MAX;
   return (
     <ViewFrame

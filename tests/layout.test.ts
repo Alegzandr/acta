@@ -36,7 +36,7 @@ import {
   type ViewId,
   viewOf,
   viewToPage,
-  withoutRecords,
+  withoutPages,
 } from "../src/shared/layout.ts";
 import { DEFAULTS, forgetRecords } from "../src/shared/preferences.ts";
 
@@ -344,7 +344,7 @@ describe("what fits", () => {
   });
 });
 
-test("a reset keeps the panes and the pages that are not records", () => {
+test("a reset keeps the panes and none of the pages", () => {
   const page = { direction: "row", shares: [1], focused: 0, groups: [{ tabs: ["T-4", "settings", "N-2"], active: 2 }] };
   const stored = {
     ...toStored(
@@ -352,10 +352,10 @@ test("a reset keeps the panes and the pages that are not records", () => {
       () => null,
     ),
     page,
-  } as Parameters<typeof withoutRecords>[0];
+  } as Parameters<typeof withoutPages>[0];
   stored.areas.left.size = 333;
-  const kept = withoutRecords(stored);
-  expect(kept.page.groups).toEqual([{ tabs: ["settings"], active: 0 }]);
+  const kept = withoutPages(stored);
+  expect(kept.page.groups).toEqual([{ tabs: [], active: 0 }]);
   expect(kept.areas.left.size).toBe(333);
   const forgotten = forgetRecords({
     ...DEFAULTS,
