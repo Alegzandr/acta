@@ -190,7 +190,7 @@ export function ProjectPage(props: ProjectPageProps) {
               </>
             }
           >
-            {props.adding}
+            {props.adding && <div className="a-table-new">{props.adding}</div>}
             {props.empty ??
               (props.topicCount === 0 ? (
                 <p className="a-quiet">{t("table.none")}</p>
