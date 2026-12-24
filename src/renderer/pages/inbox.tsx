@@ -15,6 +15,7 @@ import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
 import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
+import { useKeyNames } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -83,6 +84,7 @@ interface View {
 
 function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const app = useApp();
+  const keyName = useKeyNames();
   const pane = usePane();
   const { t, preferences, go } = app;
   const { language } = preferences;
@@ -172,7 +174,12 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     const one = notes.find((each) => each.id === Number(id));
     if (!one) return;
     choose(one.id);
-    const remove = { label: t("common.delete"), danger: true, keys: "Del", run: () => removeNote(app, one) };
+    const remove = {
+      label: t("common.delete"),
+      danger: true,
+      keys: keyName("Delete"),
+      run: () => removeNote(app, one),
+    };
     openMenu(
       from,
       t("tree.inbox"),
