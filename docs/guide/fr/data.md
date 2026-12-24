@@ -34,6 +34,10 @@ Pour passer du travail à un collègue qui utilise Acta :
 
 Votre collègue ouvre le fichier avec Fichier › Importer…. C’est une copie : rien ne change de votre côté. Les accès, les dossiers de travail et la corbeille sont laissés de côté.
 
+Avant d’écrire quoi que ce soit, l’import montre ce qu’il va faire. « Dans » place les sujets dans leur projet d’origine, ou dans un projet que votre collègue a déjà. « Afficher ce qui change » liste chaque sujet et chaque epic, avec ce qu’il gagne.
+
+Vous pouvez transmettre de nouveau les mêmes sujets plus tard : la copie de votre collègue est mise à jour là où elle se trouve, même s’il l’a déplacée.
+
 ## Instantanés
 
 Acta enregistre de lui-même un instantané de sa base de données, une fois par jour d’utilisation, et avant chaque import, restauration et mise à jour de la base. Il garde les 7 derniers jours, puis un par semaine pendant 4 semaines.

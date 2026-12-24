@@ -97,12 +97,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Corporate networks (ADR 0019)
 - [ ] System certificates for `ureq` (platform-verifier), one `net` module with system proxy and PAC, proxy into the terminal's environment with `NODE_EXTRA_CA_CERTS`, Settings > Network with Test connection (components-app.md 5, Settings > Network; catalogue 10.4.28)
 
-## Handover to a colleague
-- [ ] Whole-epic count line as two lines, the count with the epic and `handover.whole.note` (components-app.md 5, Hand over topics dialog; catalogue 10.4.28)
-- [ ] Import "Into" a chosen project and the per-record "Show what changes" list (components-app.md 5, Import; catalogue 10.4.28)
-- [ ] After 0.7.0: an import keeps the receiver's local pointers when the file has none (components-app.md 5, Import, Local pointers are kept; `exchange.rs` merge)
-- [ ] After 0.7.0: the dialog's tree rows (status glyph, checkbox aligned with the body text), its height in small windows, and only the topics it showed go (components-app.md 5, Hand over topics dialog: Rows, Height, What the dialog showed is what goes)
-
 ## Maintenance
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
@@ -117,7 +111,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
 - [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
-- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
+- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`

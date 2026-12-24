@@ -5,7 +5,7 @@
 use super::*;
 use crate::model::{ContactLevel, PageReq, Record};
 use crate::store::test_support::{self, TestStore};
-use crate::store::{ExportFile, VaultImport};
+use crate::store::{ExportFile, ImportInto, VaultImport};
 use crate::vault::{
     BackupKey, NewVaultActivity, VaultAccess, VaultAction, VaultAsk, VaultEntryPatch, VaultKind,
     VaultOutcome,
@@ -1673,7 +1673,10 @@ fn a_backup_made_unlocked_opens_with_its_passphrase_alone() {
     assert!(BackupKey::open(&file, &pass("another passphrase")).is_none());
     let key = BackupKey::open(&file, &pass(BACKUP)).unwrap();
     assert_eq!(format!("{key:?}"), "BackupKey(..)");
-    let done = fresh.store.import_backup(&file, Some(key), None).unwrap();
+    let done = fresh
+        .store
+        .import_backup(&file, None, Some(key), None)
+        .unwrap();
     assert_eq!(done.report.vault, VaultImport::Adopted);
     assert!(done.waiting.is_none());
     let mine = done.unlocked.unwrap();
@@ -1684,7 +1687,7 @@ fn a_backup_made_unlocked_opens_with_its_passphrase_alone() {
     UnlockedVault::unlock(&fresh.store, &mp(MASTER)).unwrap();
     // The same vault again never unlocks one: that is its own keys' part.
     let key = BackupKey::open(&file, &pass(BACKUP));
-    let again = fresh.store.import_backup(&file, key, None).unwrap();
+    let again = fresh.store.import_backup(&file, None, key, None).unwrap();
     assert_eq!(again.report.vault, VaultImport::Same);
     assert!(again.unlocked.is_none() && again.waiting.is_none());
 }
@@ -1700,7 +1703,7 @@ fn a_backup_made_locked_has_no_passphrase_wrap() {
     file.add_vault_wrap(vault.backup_wrap(&pass(BACKUP)).unwrap());
     assert_eq!(file.vault.as_ref().unwrap().keys.len(), 1);
     let mut fresh = test_support::open();
-    let done = fresh.store.import_backup(&file, None, None).unwrap();
+    let done = fresh.store.import_backup(&file, None, None, None).unwrap();
     assert_eq!(done.report.vault, VaultImport::Adopted);
     assert!(done.unlocked.is_none());
 }
@@ -1725,7 +1728,10 @@ fn another_vaults_backup_is_resealed_by_the_import() {
     let mut ts = test_support::open();
     let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
     let key = BackupKey::open(&file, &pass(BACKUP));
-    let done = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    let done = ts
+        .store
+        .import_backup(&file, None, key, Some(&mine))
+        .unwrap();
     assert_eq!(done.report.vault, VaultImport::Other { waiting: 0 });
     assert!(done.unlocked.is_none() && done.waiting.is_none());
     assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
@@ -1735,13 +1741,49 @@ fn another_vaults_backup_is_resealed_by_the_import() {
 }
 
 #[test]
+fn an_import_into_a_chosen_project_places_and_opens_its_entries() {
+    let (mut theirs, their_vault, _) = with_vault();
+    let kitchen = theirs.store.create_project("Kitchen", "", H).unwrap();
+    let id = theirs
+        .store
+        .create_vault_entry("Oven", VaultKind::Login, ContactLevel::Project(kitchen), H)
+        .unwrap();
+    their_vault
+        .set_secret(
+            &mut theirs.store,
+            id,
+            &SecretField::Password,
+            Some(&sv("hunter3-Alexandre")),
+            H,
+        )
+        .unwrap();
+    let mut file = theirs.store.export(Some(kitchen)).unwrap();
+    file.add_vault_wrap(their_vault.backup_wrap(&pass(BACKUP)).unwrap());
+    let mut ts = test_support::open();
+    let house = ts.store.create_project("House", "", H).unwrap();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let into = Some(ImportInto::Project(house));
+    let done = ts
+        .store
+        .import_backup(&file, into, key, Some(&mine))
+        .unwrap();
+    assert_eq!(done.report.vault, VaultImport::Other { waiting: 0 });
+    assert_eq!(ts.store.projects().unwrap().len(), 1);
+    let entries = ts.store.vault_entries(None).unwrap();
+    let e = entries.iter().find(|e| e.title == "Oven").unwrap();
+    assert_eq!(e.level, ContactLevel::Project(house));
+    assert_eq!(value_of(&ts, &mine, e.id), "hunter3-Alexandre");
+}
+
+#[test]
 fn another_vaults_backup_waits_for_the_unlock_after_the_import() {
     let (theirs, their_vault, _) = with_vault();
     let file = unlocked_payload(&theirs, &their_vault);
     let mut ts = test_support::open();
     drop(UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap());
     let key = BackupKey::open(&file, &pass(BACKUP));
-    let done = ts.store.import_backup(&file, key, None).unwrap();
+    let done = ts.store.import_backup(&file, None, key, None).unwrap();
     assert_eq!(done.report.vault, VaultImport::Other { waiting: 1 });
     let key = done.waiting.unwrap();
     // What the step asks for if that unlock is cancelled.
@@ -1899,7 +1941,10 @@ fn an_import_counts_what_its_passphrase_does_not_open() {
     let mut ts = test_support::open();
     let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
     let key = BackupKey::open(&file, &pass(BACKUP));
-    let done = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    let done = ts
+        .store
+        .import_backup(&file, None, key, Some(&mine))
+        .unwrap();
     assert_eq!(done.report.vault, VaultImport::Other { waiting: 2 });
     assert_eq!(ts.store.vault_foreign_keys().unwrap().len(), 2);
     let open = ts
@@ -1919,7 +1964,7 @@ fn a_failure_after_the_merge_leaves_nothing_of_the_import() {
     let mut ts = test_support::open();
     let failed = ts
         .store
-        .import_then(&file, |_, _| Err::<(), _>(Error::NoVault));
+        .import_then(&file, None, |_, _| Err::<(), _>(Error::NoVault));
     assert!(matches!(failed, Err(Error::NoVault)));
     assert!(ts.store.vault_info().unwrap().is_none());
 }
@@ -1933,7 +1978,10 @@ fn importing_the_backup_again_opens_what_was_left_waiting() {
     ts.store.import(&file, false).unwrap();
     assert_eq!(ts.store.vault_foreign_keys().unwrap().len(), 1);
     let key = BackupKey::open(&file, &pass(BACKUP));
-    let again = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    let again = ts
+        .store
+        .import_backup(&file, None, key, Some(&mine))
+        .unwrap();
     assert_eq!(again.report.vault, VaultImport::Other { waiting: 0 });
     assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
 }

@@ -12,6 +12,8 @@ mod backup;
 mod exchange;
 mod folders;
 mod handover;
+mod import_changes;
+mod import_into;
 mod kb;
 mod kb_quality;
 mod overview;
@@ -37,13 +39,15 @@ pub use backup::{
     strength,
 };
 pub use exchange::{
-    ExportFile, FORMAT_NAME, FORMAT_VERSION, ImportCounts, ImportReport, MAX_IMPORT_BYTES,
-    OLDEST_FORMAT_VERSION, XAttachment, XBlob, XContact, XEntry, XEpic, XFolder, XKb, XKbLink,
-    XKbPair, XNote, XProfile, XProject, XQuestion, XReport, XRevision, XStamp, XTopic, XTranscript,
-    XTranscriptOutput,
+    ExportFile, FORMAT_NAME, FORMAT_VERSION, ImportCounts, ImportPreview, ImportReport,
+    MAX_IMPORT_BYTES, OLDEST_FORMAT_VERSION, XAttachment, XBlob, XContact, XEntry, XEpic, XFolder,
+    XKb, XKbLink, XKbPair, XNote, XProfile, XProject, XQuestion, XReport, XRevision, XStamp,
+    XTopic, XTranscript, XTranscriptOutput,
 };
 pub use folders::{AUTO_MEMORY_PREFIX, FolderResolution, VisibleFolder, VisibleFolders};
 pub use handover::Handover;
+pub use import_changes::{Gains, ImportChange, ImportChanges};
+pub use import_into::{ImportInto, ImportPlaces};
 pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
 };

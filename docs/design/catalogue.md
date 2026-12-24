@@ -1117,8 +1117,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `handover.body` | Tick what your colleague takes over. The file is a copy, opened in their Acta with Import; nothing changes here. The vault, working folders and trash are left out. | Cochez ce que votre collègue reprend. Le fichier est une copie, à ouvrir dans son Acta avec Importer ; rien ne change ici. Les accès, les dossiers de travail et la corbeille n'en font pas partie. |
 | `handover.count` | {n} topic selected · {n} topics selected | {n} sujet sélectionné · {n} sujets sélectionnés |
 | `handover.count.epics` | {n} epic selected · {n} epics selected | {n} epic sélectionné · {n} epics sélectionnés |
-| `handover.whole.one` | {count}, with {epic} as a whole: its own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {epic} en entier : ses propres notes, questions, connaissances et fichiers aussi |
-| `handover.whole.many` | {count}, with {n} epics as a whole: their own notes, questions, knowledge and files too (`handover.count`) | {count}, avec {n} epics en entier : leurs propres notes, questions, connaissances et fichiers aussi |
+| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
+| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
+| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
 | `handover.empty` | This project has no topic to hand over. | Ce projet n'a aucun sujet à transmettre. |
 | `handover.apart` | Give your colleague the passphrase separately: say it, or send it another way than the file. | Donnez la phrase secrète séparément : dites-la, ou envoyez-la autrement que le fichier. |
 | `handover.choose` | Save handover... | Enregistrer la transmission... |
@@ -1127,6 +1128,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `handover.too_large` | With its files this handover would be about {size}, more than an import can read ({limit}). Untick some topics, then save again. | Avec ses fichiers, cette transmission ferait environ {size}, plus qu'un import ne peut en lire ({limit}). Décochez des sujets, puis enregistrez de nouveau. |
 | `import.title` | Import "{file}" | Importer « {file} » |
 | `import.meta` | Backed up {date} · format {n} · {projects} (`count.projects`) | Sauvegardé le {date} · format {n} · {projects} |
+| `import.into` | Into | Dans |
+| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
+| `import.into.own_here` | {project}, already here | {project}, déjà présent |
 | `import.created` | Created | Créés |
 | `import.updated` | Updated | Mis à jour |
 | `import.skipped` | Skipped | Ignorés |
@@ -1150,6 +1154,24 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
 | `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `import.show_changes` | Show what changes | Afficher ce qui change |
+| `import.change.new` | new | nouveau |
+| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
+| `import.change.status` | now {status} | désormais {status} |
+| `import.change.state` | current state updated | état actuel mis à jour |
+| `import.change.description` | description updated | description mise à jour |
+| `import.change.due` | due date changed | échéance modifiée |
+| `import.change.report` | Report to changed | « À rapporter à » modifié |
+| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
+| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
+| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
+| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
+| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
+| `import.change.transcripts` | {n} new transcript · {n} new transcripts | {n} nouvelle transcription · {n} nouvelles transcriptions |
+| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
+| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
+| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
+| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
+| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
 | `import.confirm` | Import | Importer |
 | `import.done` | Imported: {created}, {updated}. A snapshot from before the import is kept. (`import.count.*`) | Import terminé : {created}, {updated}. Un instantané d'avant l'import est conservé. |
 | `import.count.created` | {n} created | {n} créé · {n} créés |
@@ -2362,33 +2384,7 @@ Written with the specs that let every open PLAN.md item be built without waiting
 
 #### Handover and import (components-app.md 5, Hand over topics dialog, Import)
 
-| Key | English | French |
-|---|---|---|
-| `handover.whole.one` | {count}, with {epic} as a whole | {count}, avec {epic} en entier |
-| `handover.whole.many` | {count}, with {n} epics as a whole | {count}, avec {n} epics en entier |
-| `handover.whole.note` | A whole epic also brings its notes, questions, knowledge and files. | Un epic entier inclut ses notes, questions, connaissances et fichiers. |
-| `import.into` | Into | Dans |
-| `import.into.own` | Its own project, {project} | Son propre projet, {project} |
-| `import.into.own_here` | {project}, already here | {project}, déjà présent |
-| `import.change.new` | new | nouveau |
-| `import.change.renamed` | renamed from {old} | renommé, avant : {old} |
-| `import.change.status` | now {status} | désormais {status} |
-| `import.change.state` | current state updated | état actuel mis à jour |
-| `import.change.description` | description updated | description mise à jour |
-| `import.change.due` | due date changed | échéance modifiée |
-| `import.change.report` | Report to changed | « À rapporter à » modifié |
-| `import.change.entries` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
-| `import.change.questions` | {n} new question · {n} new questions | {n} nouvelle question · {n} nouvelles questions |
-| `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
-| `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
-| `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
-| `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
-| `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
-| `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |
-| `import.change.knowledge_changed` | {n} document or memory changed · {n} documents or memories changed | {n} document ou mémoire modifié · {n} documents ou mémoires modifiés |
-| `import.change.elsewhere` | Elsewhere in the project: {changes} | Ailleurs dans le projet : {changes} |
-
-**Changed rows**: `handover.whole.one` and `handover.whole.many` (the explanation moved to `handover.whole.note`, a line of its own). `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. Placement in 10.4: `handover.whole.note` after `handover.whole.many`; `import.into*` after `import.meta`; the `import.change.*` family after `import.show_changes`. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
+**Moved into 10.4** and `catalogue.rs` with the build (2026-12-24): `handover.whole.one` and `handover.whole.many` changed, `handover.whole.note` after them, `import.into*` after `import.meta`, the `import.change.*` family after `import.show_changes`. `{count}` is `handover.count`; `{epic}` and `{project}` are titles as written; `{old}` is the title the record has here; `{status}` is the status word of `status.*` (masculine in French, agreeing with *sujet* and *epic*); `{changes}` is the `import.change.*` facts joined by ", " (copy.md 10.3). `import.change.new` agrees with *sujet* and *epic*, both masculine. « À rapporter à » keeps its guillemets in French because the property's name would otherwise read as the start of a sentence. `import.change.renamed`'s French uses the colon form of 10.3 so that no article meets the title.
 
 #### Knowledge: change kind and new document from file (components-knowledge.md 5)
 

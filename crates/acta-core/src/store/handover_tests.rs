@@ -7,8 +7,8 @@ use super::*;
 use crate::model::{AttachOwner, Author, ContactLevel, EntryKind, KbKind, Owner, Record, Status};
 use crate::store::test_support::{self, TestStore};
 use crate::store::{
-    AttachSource, KbSource, KbWriteCtx, NewEntry, NewKb, NewQuestion, NewTopic, NewTranscript,
-    Passphrase, TopicPatch,
+    AttachSource, Gains, ImportInto, KbSource, KbWriteCtx, NewEntry, NewKb, NewQuestion, NewTopic,
+    NewTranscript, Passphrase, TopicPatch,
 };
 use crate::vault::{MasterPassword, UnlockedVault, VaultKind};
 
@@ -347,7 +347,7 @@ fn a_whole_epic_brings_its_topics_and_its_own_records() {
     let sel = Handover {
         project: s.project,
         epics: vec![s.kitchen],
-        topics: Vec::new(),
+        topics: vec![s.tiles, s.sink],
     };
     let f = s.ts.store.export_handover(&sel, false).unwrap();
     assert_eq!(titles(&f.topics, |t| &t.title), ["Sink", "Tiles"]);
@@ -484,7 +484,7 @@ fn a_whole_epic_arrives_with_its_own_records() {
     let sel = Handover {
         project: s.project,
         epics: vec![s.kitchen],
-        topics: Vec::new(),
+        topics: vec![s.tiles, s.sink],
     };
     let file = s.ts.store.export_handover(&sel, true).unwrap();
     let mut colleague = test_support::open();
@@ -513,4 +513,737 @@ fn a_whole_epic_arrives_with_its_own_records() {
             .any(|a| a.name == "kitchen-plan.pdf" && a.epic.is_some())
     );
     assert!(mine.blobs.iter().all(|b| b.content.is_some()));
+}
+
+/// Lets the clock move on, so that what is written next is newer.
+fn later() {
+    std::thread::sleep(std::time::Duration::from_millis(5));
+}
+
+#[test]
+fn a_topic_created_after_the_dialog_opened_stays_out_of_a_whole_epic() {
+    let mut s = sample();
+    let sel = Handover {
+        project: s.project,
+        epics: vec![s.kitchen],
+        topics: vec![s.tiles, s.sink],
+    };
+    let late = topic(&mut s.ts.store, s.project, Some(s.kitchen), "Splashback");
+    progress(&mut s.ts.store, late, "Claude Code started it meanwhile");
+    let f = s.ts.store.export_handover(&sel, true).unwrap();
+    assert_eq!(titles(&f.topics, |t| &t.title), ["Sink", "Tiles"]);
+    assert!(f.questions.iter().any(|q| q.text == "Kitchen deadline?"));
+    assert!(!f.to_json().unwrap().contains("Splashback"));
+    // An epic shown empty brings its own record, not a topic it got since.
+    let empty = Handover {
+        project: s.project,
+        epics: vec![s.kitchen],
+        topics: Vec::new(),
+    };
+    let f = s.ts.store.export_handover(&empty, false).unwrap();
+    assert!(f.topics.is_empty());
+    assert_eq!(titles(&f.epics, |e| &e.title), ["Kitchen"]);
+}
+
+/// The colleague's own project, with an epic and a topic.
+fn colleague() -> (TestStore, ProjectId, EpicId) {
+    let mut c = test_support::open();
+    let mine = c.store.create_project("Building site", "", H).unwrap();
+    let works = c.store.create_epic(mine, "Works", "", H).unwrap();
+    topic(&mut c.store, mine, None, "Permits");
+    (c, mine, works)
+}
+
+fn whole_kitchen(s: &Sample) -> Handover {
+    Handover {
+        project: s.project,
+        epics: vec![s.kitchen],
+        topics: vec![s.tiles, s.sink, s.budget],
+    }
+}
+
+fn find_topic(s: &Store, project: ProjectId, title: &str) -> TopicId {
+    let tree = s.tree(project).unwrap();
+    tree.loose_topics
+        .iter()
+        .chain(tree.epics.iter().flat_map(|(_, t)| t))
+        .find(|t| t.title == title)
+        .unwrap_or_else(|| panic!("{title} is not in {project}"))
+        .id
+}
+
+/// Every record with a project and a topic or epic is in that one's project.
+fn assert_consistent(s: &Store) {
+    for (table, topic, epic) in [
+        ("topics", "NULL", "epic_id"),
+        ("questions", "topic_id", "epic_id"),
+        ("kb_entries", "topic_id", "epic_id"),
+        ("transcripts", "topic_id", "epic_id"),
+        ("folders", "topic_id", "epic_id"),
+        ("notes", "filed_topic_id", "filed_epic_id"),
+        ("attachments", "topic_id", "epic_id"),
+        ("contacts", "NULL", "epic_id"),
+        ("vault_entries", "NULL", "epic_id"),
+    ] {
+        let astray: i64 = s
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT count(*) FROM {table} x
+                     LEFT JOIN topics t ON t.id = x.{topic} LEFT JOIN epics e ON e.id = x.{epic}
+                     WHERE coalesce(t.project_id, e.project_id, x.project_id) <> x.project_id"
+                )
+                .replace("x.NULL", "NULL"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(astray, 0, "{table}");
+    }
+    let astray: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM attachments a LEFT JOIN notes n ON n.id = a.note_id
+             LEFT JOIN entries e ON e.id = a.entry_id LEFT JOIN topics t ON t.id = e.topic_id
+             WHERE coalesce(n.project_id, t.project_id, a.project_id) <> a.project_id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(astray, 0, "attachments of notes and entries");
+    let astray: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM notes n JOIN questions q ON q.id IN (n.answers, n.filed_question_id)
+             WHERE q.project_id <> n.project_id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(astray, 0, "questions of notes");
+}
+
+#[test]
+fn into_a_chosen_project_creates_everything_there_and_leaves_the_files_project_out() {
+    let s = sample();
+    let file =
+        s.ts.store
+            .export_handover(&whole_kitchen(&s), true)
+            .unwrap();
+    let (mut c, mine, _) = colleague();
+    let places = c.store.import_places(&file).unwrap().unwrap();
+    assert_eq!(places.own_title, "Alexandre's renovation");
+    assert_eq!(places.own_here, None);
+    assert_eq!(places.others, [(mine, "Building site".to_owned())]);
+    assert_eq!(places.default, ImportInto::OwnProject);
+
+    let into = ImportInto::Project(mine);
+    let preview = c.store.preview_import(&file, Some(into)).unwrap();
+    assert_eq!(preview.report.projects.skipped, 1);
+    assert_eq!(preview.report.projects.created, 0);
+    assert_eq!(preview.report.epics.created, 1);
+    assert_eq!(preview.report.topics.created, 3);
+    assert_eq!(
+        c.store.projects().unwrap().len(),
+        1,
+        "a preview keeps nothing"
+    );
+
+    let done = c.store.import_into(&file, into).unwrap();
+    assert_eq!(done, preview.report);
+    let projects = c.store.projects().unwrap();
+    assert_eq!(projects.len(), 1);
+    let tree = c.store.tree(mine).unwrap();
+    // After what the project already held.
+    let epics: Vec<&str> = tree.epics.iter().map(|(e, _)| e.title.as_str()).collect();
+    assert_eq!(epics, ["Works", "Kitchen"]);
+    let loose: Vec<&str> = tree.loose_topics.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(loose, ["Permits", "Budget"]);
+    assert_consistent(&c.store);
+    let held = c.store.export(Some(mine)).unwrap();
+    assert!(held.knowledge.iter().any(|k| k.title == "Supplier hours"));
+    assert!(held.contacts.iter().any(|x| x.name == "Alexandre Martin"));
+    assert_eq!(held.attachments.len(), file.attachments.len());
+
+    // The next one goes there again, and the same file changes nothing.
+    let places = c.store.import_places(&file).unwrap().unwrap();
+    assert_eq!(places.default, into);
+    let again = c.store.preview_import(&file, Some(into)).unwrap();
+    assert_eq!(
+        (again.report.total().created, again.report.total().updated),
+        (0, 0)
+    );
+    assert!(again.changes.is_empty());
+}
+
+#[test]
+fn into_never_moves_what_is_already_here() {
+    let mut s = sample();
+    let file =
+        s.ts.store
+            .export_handover(&whole_kitchen(&s), true)
+            .unwrap();
+    let (mut c, mine, works) = colleague();
+    c.store
+        .import_into(&file, ImportInto::Project(mine))
+        .unwrap();
+    // The colleague puts Tiles under an epic of their own.
+    let tiles = find_topic(&c.store, mine, "Tiles");
+    c.store
+        .update_topic(
+            tiles,
+            TopicPatch {
+                epic: Some(Some(works)),
+                ..Default::default()
+            },
+            H,
+        )
+        .unwrap();
+    let kitchen = c.store.tree(mine).unwrap().epics[1].0.id;
+
+    later();
+    // At Alexandre's: both change, and Kitchen gets a new topic.
+    progress(&mut s.ts.store, s.tiles, "Second row done");
+    s.ts.store
+        .ask(
+            NewQuestion {
+                owner: Owner::Topic(s.tiles),
+                text: "Which joints?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            H,
+        )
+        .unwrap();
+    let title = |title: &str| TopicPatch {
+        title: Some(title.into()),
+        ..Default::default()
+    };
+    s.ts.store
+        .update_topic(s.tiles, title("Floor tiles"), H)
+        .unwrap();
+    let hood = topic(&mut s.ts.store, s.project, Some(s.kitchen), "Hood");
+    let mut sel = whole_kitchen(&s);
+    sel.topics.push(hood);
+    let second = s.ts.store.export_handover(&sel, true).unwrap();
+
+    // Under the file's own project: only what is new and has no epic here
+    // could go there, and nothing is, so what is here stays put.
+    let preview = c
+        .store
+        .preview_import(&second, Some(ImportInto::OwnProject))
+        .unwrap();
+    let row = |title: &str| {
+        preview
+            .changes
+            .rows
+            .iter()
+            .find(|r| r.title == title)
+            .unwrap_or_else(|| panic!("{title} is not listed"))
+    };
+    assert!(row("Hood").new);
+    let floor = row("Floor tiles");
+    assert_eq!(floor.record, Record::Topic(tiles));
+    assert_eq!(floor.renamed_from.as_deref(), Some("Tiles"));
+    assert_eq!((floor.gains.entries, floor.gains.questions), (1, 1));
+    assert!(!floor.status_changed && !floor.description && !floor.new);
+    assert_eq!(preview.changes.rows[0].title, "Hood", "new ones first");
+
+    c.store
+        .import_into(&second, ImportInto::OwnProject)
+        .unwrap();
+    let t = c.store.topic(tiles).unwrap();
+    assert_eq!((t.project, t.epic), (mine, Some(works)));
+    assert_eq!(t.title, "Floor tiles");
+    // The new topic goes into the epic it belongs to, where that epic is.
+    let hood = c.store.topic(find_topic(&c.store, mine, "Hood")).unwrap();
+    assert_eq!((hood.project, hood.epic), (mine, Some(kitchen)));
+    assert_ne!(hood.epic, Some(works));
+    assert_consistent(&c.store);
+
+    // A plain import still moves records to where the file puts them.
+    later();
+    progress(&mut s.ts.store, s.tiles, "Third row done");
+    let third = s.ts.store.export_handover(&sel, true).unwrap();
+    c.store.import(&third, false).unwrap();
+    assert_ne!(c.store.topic(tiles).unwrap().project, mine);
+}
+
+#[test]
+fn a_backup_of_one_project_goes_into_another_with_its_folders_and_vault() {
+    let s = sample();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    assert!(file.vault.is_some() && !file.folders.is_empty());
+    let (mut c, mine, _) = colleague();
+    c.store
+        .import_into(&file, ImportInto::Project(mine))
+        .unwrap();
+    assert_eq!(c.store.projects().unwrap().len(), 1);
+    assert_consistent(&c.store);
+    let level: i64 = c
+        .store
+        .conn
+        .query_row("SELECT project_id FROM vault_entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(level, mine.0);
+    // A backup of everything has no place to choose, even with one project.
+    let all = s.ts.store.export(None).unwrap();
+    assert_eq!(all.projects.len(), 1);
+    assert!(c.store.import_places(&all).unwrap().is_none());
+    assert!(c.store.import_into(&all, ImportInto::OwnProject).is_err());
+    // Nor does a project in the trash take one.
+    c.store.delete(Record::Project(mine), H).unwrap();
+    assert!(
+        c.store
+            .import_into(&file, ImportInto::Project(mine))
+            .is_err()
+    );
+}
+
+#[test]
+fn an_import_keeps_the_receivers_local_pointers() {
+    let s = sample();
+    let sel = whole_kitchen(&s);
+    let first = s.ts.store.export_handover(&sel, true).unwrap();
+    let mut c = test_support::open();
+    c.store.import(&first, false).unwrap();
+    let project = c.store.projects().unwrap()[0].id;
+    let tiles = find_topic(&c.store, project, "Tiles");
+    let budget = find_topic(&c.store, project, "Budget");
+    let kitchen = c.store.tree(project).unwrap().epics[0].0.id;
+    // The colleague's own folder, context, successor and contact level.
+    let dir = c.dir.path().join("site");
+    std::fs::create_dir_all(&dir).unwrap();
+    let folder = c.store.add_folder(Owner::Topic(tiles), &dir, H).unwrap();
+    c.store
+        .set_active_folder(Owner::Topic(tiles), Some(folder), H)
+        .unwrap();
+    let id = |s: &Store, table: &str, col: &str, name: &str| -> i64 {
+        s.conn
+            .query_row(
+                &format!("SELECT id FROM {table} WHERE {col} = ?1"),
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let adhesive = id(&c.store, "kb_entries", "title", "Tile adhesive");
+    let ratio = id(&c.store, "kb_entries", "title", "Grout ratio");
+    c.store
+        .conn
+        .execute(
+            "UPDATE kb_entries SET context_folder_id = ?2, context_branch = 'site', created_topic_id = ?3
+             WHERE id = ?1",
+            [adhesive, folder.0, budget.0],
+        )
+        .unwrap();
+    c.store
+        .conn
+        .execute(
+            "UPDATE kb_entries SET state = 'superseded', superseded_by = ?2 WHERE id = ?1",
+            [ratio, adhesive],
+        )
+        .unwrap();
+    let martin = id(&c.store, "contacts", "name", "Alexandre Martin");
+    c.store
+        .conn
+        .execute(
+            "UPDATE contacts SET epic_id = ?2 WHERE id = ?1",
+            [martin, kitchen.0],
+        )
+        .unwrap();
+
+    // Newer copies of all of them, without the pointers.
+    later();
+    let mut second = first.clone();
+    let now = crate::time::now_ms();
+    for t in &mut second.topics {
+        t.stamp.updated_at = now;
+        t.report.report_to = None;
+    }
+    for k in &mut second.knowledge {
+        k.stamp.updated_at = now;
+        k.created_topic = None;
+        k.superseded_by = None;
+        if k.title == "Grout ratio" {
+            k.state = crate::model::KbState::Superseded;
+        }
+    }
+    second.questions.clear();
+    second
+        .contacts
+        .iter_mut()
+        .for_each(|x| x.stamp.updated_at = now);
+    let rep = c.store.import(&second, false).unwrap();
+    assert_eq!(rep.topics.updated, 3);
+    // Budget's question names the contact from outside Kitchen: put it
+    // out of the way of the scope rule by checking the pointers alone.
+    assert_eq!(c.store.topic(tiles).unwrap().active_folder, Some(folder));
+    type Pointers = (Option<i64>, Option<String>, Option<i64>, Option<i64>);
+    let kb = |s: &Store, id: i64| -> Pointers {
+        s.conn
+            .query_row(
+                "SELECT context_folder_id, context_branch, created_topic_id, superseded_by
+                 FROM kb_entries WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        kb(&c.store, adhesive),
+        (Some(folder.0), Some("site".into()), Some(budget.0), None)
+    );
+    assert_eq!(kb(&c.store, ratio).3, Some(adhesive));
+
+    // A value the file carries, and that is here, replaces the local one;
+    // an entry the file says is live again has no successor.
+    let mut third = second.clone();
+    let tiles_uuid = third
+        .topics
+        .iter()
+        .find(|t| t.title == "Tiles")
+        .unwrap()
+        .stamp
+        .uuid
+        .clone();
+    for k in &mut third.knowledge {
+        k.stamp.updated_at = now + 1;
+        k.created_topic = Some(tiles_uuid.clone());
+        k.state = crate::model::KbState::Live;
+    }
+    c.store.import(&third, false).unwrap();
+    assert_eq!(kb(&c.store, adhesive).2, Some(tiles.0));
+    assert_eq!(kb(&c.store, ratio).3, None);
+}
+
+#[test]
+fn a_contacts_epic_stays_when_the_file_gives_none() {
+    let mut s = sample();
+    let claire =
+        s.ts.store
+            .create_contact("Paul Alexandre", ContactLevel::Project(s.project), H)
+            .unwrap();
+    s.ts.store
+        .set_report_to(Record::Topic(s.tiles), Some(claire), H)
+        .unwrap();
+    let mut file =
+        s.ts.store
+            .export_handover(&whole_kitchen(&s), true)
+            .unwrap();
+    let mut c = test_support::open();
+    c.store.import(&file, false).unwrap();
+    c.store
+        .conn
+        .execute(
+            "UPDATE contacts SET epic_id = (SELECT id FROM epics WHERE title = 'Kitchen')
+             WHERE name = 'Paul Alexandre'",
+            [],
+        )
+        .unwrap();
+    for x in &mut file.contacts {
+        x.stamp.updated_at += 60_000;
+        x.job_title = Some("Tiler".into());
+    }
+    c.store.import(&file, false).unwrap();
+    let (epic, job): (Option<i64>, String) = c
+        .store
+        .conn
+        .query_row(
+            "SELECT epic_id, job_title FROM contacts WHERE name = 'Paul Alexandre'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert!(epic.is_some());
+    assert_eq!(job, "Tiler");
+}
+
+#[test]
+fn the_list_of_changes_is_what_the_import_writes() {
+    let mut s = sample();
+    let file =
+        s.ts.store
+            .export_handover(&whole_kitchen(&s), true)
+            .unwrap();
+    let mut c = test_support::open();
+    let first = c
+        .store
+        .preview_import(&file, Some(ImportInto::OwnProject))
+        .unwrap()
+        .changes;
+    let listed: Vec<(&str, bool)> = first
+        .rows
+        .iter()
+        .map(|r| (r.title.as_str(), r.new))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("Budget", true),
+            ("Kitchen", true),
+            ("Tiles", true),
+            ("Sink", true)
+        ]
+    );
+    // Acta's own events (created, attached) are not entries here.
+    let tiles = &first.rows[2];
+    assert_eq!(
+        tiles.gains,
+        Gains {
+            entries: 1,
+            notes: 1,
+            knowledge: 1,
+            files: 1,
+            transcripts: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(first.elsewhere.contacts, 2);
+    assert_eq!(first.elsewhere.knowledge, 2);
+    c.store.import_into(&file, ImportInto::OwnProject).unwrap();
+
+    later();
+    s.ts.store
+        .update_topic(
+            s.budget,
+            TopicPatch {
+                status: Some(Status::Blocked),
+                state: Some("Waiting for the bank".into()),
+                description: Some("Alexandre's budget".into()),
+                ..Default::default()
+            },
+            H,
+        )
+        .unwrap();
+    // A newer time alone is not a change.
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE topics SET updated_at = updated_at + 1000 WHERE id = ?1",
+            [s.sink.0],
+        )
+        .unwrap();
+    let second =
+        s.ts.store
+            .export_handover(&whole_kitchen(&s), true)
+            .unwrap();
+    let p = c
+        .store
+        .preview_import(&second, Some(ImportInto::OwnProject))
+        .unwrap();
+    assert!(p.report.topics.updated >= 2);
+    let listed: Vec<&str> = p.changes.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(listed, ["Budget"]);
+    let b = &p.changes.rows[0];
+    assert_eq!(b.status, Some(Status::Blocked));
+    assert!(b.status_changed && b.state && b.description);
+    assert!(!b.due && !b.report && b.renamed_from.is_none());
+}
+
+/// Two installs holding the same project, with three notes in its inbox.
+fn shared_inbox() -> (Sample, TestStore, ProjectId, Vec<crate::model::NoteId>) {
+    let mut s = sample();
+    let ids = ["First", "Second", "Third"]
+        .map(|text| s.ts.store.add_note(s.project, text, H).unwrap())
+        .to_vec();
+    let mut c = test_support::open();
+    c.store
+        .import(&s.ts.store.export(Some(s.project)).unwrap(), false)
+        .unwrap();
+    let own = c.store.projects().unwrap()[0].id;
+    later();
+    (s, c, own, ids)
+}
+
+fn note_here(s: &Store, text: &str) -> crate::model::NoteId {
+    let id = s
+        .conn
+        .query_row("SELECT id FROM notes WHERE text = ?1", [text], |r| r.get(0))
+        .unwrap();
+    crate::model::NoteId(id)
+}
+
+#[test]
+fn a_note_the_file_filed_takes_its_own_files_to_its_project() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let here = note_here(&c.store, "First");
+    for name in ["local.pdf", "trashed.pdf"] {
+        c.store
+            .attach(
+                AttachOwner::Note(here),
+                name,
+                AttachSource::Bytes(name.as_bytes().to_vec()),
+                H,
+                &mut |_, _| {},
+            )
+            .unwrap();
+    }
+    c.store
+        .conn
+        .execute(
+            "UPDATE attachments SET deleted_at = 1, deleted_by = 'human' WHERE name = 'trashed.pdf'",
+            [],
+        )
+        .unwrap();
+    let other = c.store.create_project("Other", "", H).unwrap();
+    let new = topic(&mut s.ts.store, s.project, None, "New here");
+    s.ts.store.file_notes(&[ids[0]], new, H).unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store
+        .import_into(&file, ImportInto::Project(other))
+        .unwrap();
+    assert_consistent(&c.store);
+    let at: i64 = c
+        .store
+        .conn
+        .query_row(
+            "SELECT project_id FROM notes WHERE id = ?1",
+            [here.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(at, other.0);
+    // Each project's backup still restores on its own.
+    for project in [own, other] {
+        let backup = c.store.export(Some(project)).unwrap();
+        test_support::open().store.import(&backup, false).unwrap();
+    }
+}
+
+#[test]
+fn a_note_dismissed_or_filed_elsewhere_here_stays_so() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let dismissed = note_here(&c.store, "Second");
+    let filed = note_here(&c.store, "Third");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_at = 5, filed_by = 'human' WHERE id = ?1",
+            [dismissed.0],
+        )
+        .unwrap();
+    let sink = find_topic(&c.store, own, "Sink");
+    c.store.file_notes(&[filed], sink, H).unwrap();
+    later();
+    // At the source: the texts change, and Third became a question on Tiles.
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE notes SET updated_at = ?3, text = text || '!',
+                    filed_topic_id = CASE id WHEN ?2 THEN ?4 END,
+                    filed_at = CASE id WHEN ?2 THEN ?3 END
+             WHERE id IN (?1, ?2)",
+            [ids[1].0, ids[2].0, crate::time::now_ms(), s.tiles.0],
+        )
+        .unwrap();
+    s.ts.store
+        .ask(
+            NewQuestion {
+                owner: Owner::Topic(s.tiles),
+                text: "Third?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            H,
+        )
+        .unwrap();
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_question_id = (SELECT id FROM questions WHERE text = 'Third?')
+             WHERE id = ?1",
+            [ids[2].0],
+        )
+        .unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store.import_into(&file, ImportInto::OwnProject).unwrap();
+    let read = |id: crate::model::NoteId| -> (String, Option<i64>, Option<i64>, Option<i64>) {
+        c.store
+            .conn
+            .query_row(
+                "SELECT text, filed_at, filed_topic_id, filed_question_id FROM notes WHERE id = ?1",
+                [id.0],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(read(dismissed), ("Second!".into(), Some(5), None, None));
+    let third = read(filed);
+    assert_eq!(
+        (third.0.as_str(), third.2, third.3),
+        ("Third!", Some(sink.0), None)
+    );
+}
+
+#[test]
+fn a_note_that_became_a_question_goes_with_it_unless_it_was_settled_here() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let dismissed = note_here(&c.store, "First");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_at = 5, filed_by = 'human' WHERE id = ?1",
+            [dismissed.0],
+        )
+        .unwrap();
+    // Second is open here and answers a question of the project.
+    let open = note_here(&c.store, "Second");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET answers = (SELECT id FROM questions WHERE text = 'Overall budget?')
+             WHERE id = ?1",
+            [open.0],
+        )
+        .unwrap();
+    // The project here has its own place in the sidebar.
+    c.store
+        .conn
+        .execute("UPDATE projects SET position = 7 WHERE id = ?1", [own.0])
+        .unwrap();
+    let other = c.store.create_project("Other", "", H).unwrap();
+    for id in &ids[..2] {
+        s.ts.store
+            .note_to_question(*id, Owner::Project(s.project), H)
+            .unwrap();
+    }
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE projects SET updated_at = ?1",
+            [crate::time::now_ms()],
+        )
+        .unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store
+        .import_into(&file, ImportInto::Project(other))
+        .unwrap();
+    c.store.import_into(&file, ImportInto::OwnProject).unwrap();
+    assert_consistent(&c.store);
+    let read = |id: crate::model::NoteId| -> (i64, Option<i64>, Option<i64>) {
+        c.store
+            .conn
+            .query_row(
+                "SELECT project_id, filed_question_id, answers FROM notes WHERE id = ?1",
+                [id.0],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(read(dismissed), (own.0, None, None), "still dismissed");
+    let (project, became, answers) = read(open);
+    assert_eq!(project, other.0);
+    assert!(became.is_some(), "it says which question it became");
+    assert_eq!(answers, None);
+    let position: i64 = c
+        .store
+        .conn
+        .query_row(
+            "SELECT position FROM projects WHERE id = ?1",
+            [own.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(position, 7);
 }

@@ -9,7 +9,10 @@ use std::sync::Arc;
 use crate::zoom::px;
 use acta_core::model::ProjectId;
 use acta_core::snapshots::{Snapshot, SnapshotKind};
-use acta_core::store::{ExportFile, FileTotals, ImportReport, Passphrase, Strength, VaultImport};
+use acta_core::store::{
+    ExportFile, FileTotals, ImportChanges, ImportInto, ImportPlaces, ImportReport, Passphrase,
+    Strength, VaultImport,
+};
 use acta_core::vault::BackupKey;
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::AppContext as _;
@@ -77,6 +80,12 @@ pub enum Kind {
         file_name: String,
         file: Arc<ExportFile>,
         report: ImportReport,
+        /// "Show what changes": computed with the report.
+        changes: Arc<ImportChanges>,
+        /// "Into", for a file of one project: what it offers and what is
+        /// chosen. The report and the changes are those of the choice once
+        /// `counting` is over.
+        into: Option<(ImportPlaces, ImportInto)>,
         /// From the key-loss screen: confirming sets the unreadable
         /// database aside and imports into a new one.
         recovery: bool,
@@ -192,6 +201,19 @@ pub struct Dialog {
     list_scroll: gpui::ScrollHandle,
     /// The tree has focus: its cursor row shows.
     list_focused: bool,
+    /// The import preview: the "Into" menu's highlighted item while it is
+    /// open, "Show what changes" unfolded, and the preview being computed
+    /// again for another project.
+    into_menu: Option<usize>,
+    into_focus: FocusHandle,
+    _into_blur: Subscription,
+    into_anchor: crate::menu::AnchorBounds,
+    into_scroll: gpui::ScrollHandle,
+    changes_open: bool,
+    /// The import preview's body, which scrolls in a small window.
+    body_scroll: gpui::ScrollHandle,
+    changes_list: gpui::ListState,
+    counting: Option<gpui::Task<()>>,
     /// Which field has focus, read at render for its ring.
     focused_field: Option<usize>,
     /// What the fields hold, read once per change, never per frame: the
@@ -203,6 +225,20 @@ pub struct Dialog {
 }
 
 impl EventEmitter<DialogEvent> for Dialog {}
+
+#[cfg(debug_assertions)]
+impl Dialog {
+    /// The import preview with "Show what changes" unfolded, or the "Into"
+    /// menu open, for a capture.
+    pub fn dev_import(&mut self, menu: bool) {
+        if let Kind::Import { changes, .. } = &self.kind {
+            self.changes_list
+                .reset(crate::import_preview::row_count(changes));
+            self.changes_open = !menu;
+            self.into_menu = menu.then_some(0);
+        }
+    }
+}
 
 impl Focusable for Dialog {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -630,6 +666,13 @@ impl Dialog {
         // The reset starts on Cancel, as every destructive confirmation;
         // the handover on its tree, the first thing to choose.
         let list = cx.focus_handle().tab_index(0).tab_stop(true);
+        // Tab away from "Into" closes its menu.
+        let into_focus = cx.focus_handle().tab_index(0).tab_stop(true);
+        let into_blur = cx.on_blur(&into_focus, window, |d: &mut Dialog, _, cx| {
+            if d.into_menu.take().is_some() {
+                cx.notify();
+            }
+        });
         if matches!(&kind, Kind::Handover { pick, .. } if !pick.rows.is_empty()) {
             window.focus(&list, cx);
         } else if let (Some(first), true) = (fields.first(), masked) {
@@ -645,6 +688,15 @@ impl Dialog {
             list,
             list_scroll: gpui::ScrollHandle::new(),
             list_focused: false,
+            into_menu: None,
+            into_focus,
+            _into_blur: into_blur,
+            into_anchor: Default::default(),
+            into_scroll: gpui::ScrollHandle::new(),
+            changes_open: false,
+            body_scroll: gpui::ScrollHandle::new(),
+            changes_list: gpui::ListState::new(0, gpui::ListAlignment::Top, gpui::px(200.)),
+            counting: None,
             focused_field: None,
             typed: Typed::default(),
             follows,
@@ -981,31 +1033,42 @@ impl Dialog {
             let file = ExportFile::read_backup(&path, &pass)?;
             let key = BackupKey::open(&file, &pass);
             drop(pass);
-            let report = match db {
-                Some(db) => db.lock().import(&file, true)?,
-                None => report_into_empty(&file),
+            let Some(db) = db else {
+                let report = report_into_empty(&file);
+                return Ok((file, report, ImportChanges::default(), None, key));
             };
+            let mut store = db.lock();
+            let into = store.import_places(&file)?.map(|places| {
+                let chosen = places.default;
+                (places, chosen)
+            });
+            let preview = store.preview_import(&file, into.as_ref().map(|(_, chosen)| *chosen))?;
+            drop(store);
             // Kept only for an import that uses it: the key of this very
             // vault would outlive a lock under the open preview.
             let key = key.filter(|_| {
                 matches!(
-                    report.vault,
+                    preview.report.vault,
                     VaultImport::Adopted | VaultImport::Other { .. }
                 )
             });
-            Ok::<_, acta_core::Error>((file, report, key))
+            Ok::<_, acta_core::Error>((file, preview.report, preview.changes, into, key))
         });
         cx.spawn_in(window, async move |dialog, cx| {
             let result = task.await;
             let _ = dialog.update_in(cx, |d, window, cx| {
                 let locale = settings::locale(cx);
                 match result {
-                    Ok((file, report, key)) => {
+                    Ok((file, report, changes, into, key)) => {
                         d.drop_fields();
+                        d.changes_list
+                            .reset(crate::import_preview::row_count(&changes));
                         d.kind = Kind::Import {
                             file_name,
                             file: Arc::new(file),
                             report,
+                            changes: Arc::new(changes),
+                            into,
                             recovery: d.ws.is_none(),
                             key,
                         };
@@ -1032,10 +1095,80 @@ impl Dialog {
         .detach();
     }
 
-    fn import(&mut self, cx: &mut Context<Self>) {
-        let Kind::Import { file, recovery, .. } = &self.kind else {
+    /// Another project chosen in "Into": the table and the list are
+    /// computed again for it, off the UI thread; Import waits for them.
+    fn choose_into(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.into_menu = None;
+        cx.notify();
+        let Kind::Import {
+            file,
+            into: Some((places, chosen)),
+            ..
+        } = &mut self.kind
+        else {
             return;
         };
+        let next = crate::import_preview::into_at(places, at);
+        let was = *chosen;
+        let Some(ws) = &self.ws else { return };
+        if next == was {
+            return;
+        }
+        *chosen = next;
+        let file = Arc::clone(file);
+        let preview = ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.preview_import(&file, Some(next)));
+        // A choice made meanwhile drops this one's task.
+        self.counting = Some(cx.spawn(async move |dialog, cx| {
+            let result = preview.await;
+            let _ = dialog.update(cx, |d, cx| {
+                d.counting = None;
+                if let Kind::Import {
+                    report,
+                    changes,
+                    into: Some((_, chosen)),
+                    ..
+                } = &mut d.kind
+                {
+                    match result {
+                        Ok(preview) => {
+                            *report = preview.report;
+                            *changes = Arc::new(preview.changes);
+                            d.changes_list
+                                .reset(crate::import_preview::row_count(changes));
+                        }
+                        // That project is gone: back to the file's own.
+                        Err(_) if *chosen != ImportInto::OwnProject => d.choose_into(0, cx),
+                        // Nothing to show that the import would do.
+                        Err(_) => {
+                            cx.emit(DialogEvent::Close);
+                            if let Some(ws) = &d.ws {
+                                ws.update(cx, |ws, cx| ws.toast_error(Key::ErrorSave, cx));
+                            }
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn import(&mut self, cx: &mut Context<Self>) {
+        let Kind::Import {
+            file,
+            recovery,
+            into,
+            ..
+        } = &self.kind
+        else {
+            return;
+        };
+        if self.counting.is_some() {
+            return;
+        }
+        let into = into.as_ref().map(|(_, chosen)| *chosen);
         let file = Arc::clone(file);
         if *recovery {
             // Key loss: the unreadable database is set aside only now.
@@ -1050,7 +1183,7 @@ impl Dialog {
                 let file = Arc::clone(&file);
                 let current = ws.vault.lock.key();
                 ws.write(cx, Key::ErrorSave, move |store| {
-                    store.import_backup(&file, key, current.as_deref())
+                    store.import_backup(&file, into, key, current.as_deref())
                 })
             });
             let Ok(done) = task.await else { return };
@@ -1539,6 +1672,8 @@ impl Dialog {
                 file_name,
                 file,
                 report,
+                changes,
+                into,
                 key,
                 ..
             } => {
@@ -1638,21 +1773,26 @@ impl Dialog {
                             .child(cell(counts.skipped, t))
                     }),
                 );
-                let body = div()
-                    .flex()
-                    .flex_col()
+                let body = scroll_body()
+                    .track_scroll(&self.body_scroll)
                     .child(
                         type_scale::SMALL
                             .el()
+                            .flex_shrink_0()
                             .text_color(t.text_tertiary)
                             .child(meta),
                     )
-                    .child(table)
+                    .children(
+                        into.as_ref()
+                            .map(|(places, chosen)| self.place_row(places, *chosen, locale, t, cx)),
+                    )
+                    .child(table.flex_shrink_0())
                     .when(report.revived > 0, |this| {
                         this.child(
                             type_scale::SMALL
                                 .el()
                                 .mt(px(8.))
+                                .flex_shrink_0()
                                 .text_color(t.text_secondary)
                                 .child(tr(
                                     locale,
@@ -1665,6 +1805,7 @@ impl Dialog {
                         type_scale::UI
                             .el()
                             .mt(px(16.))
+                            .flex_shrink_0()
                             .text_color(t.text_secondary)
                             .child(text(locale, Key::ImportSafe)),
                     )
@@ -1675,6 +1816,9 @@ impl Dialog {
                             .text_color(t.text_secondary)
                             .child(line)
                     }))
+                    .when(!changes.is_empty(), |this| {
+                        this.children(self.changes_view(changes, locale, t, cx))
+                    })
                     .into_any_element();
                 let buttons = vec![
                     ui::button(
@@ -1691,7 +1835,7 @@ impl Dialog {
                         "import-confirm",
                         text(locale, Key::ImportConfirm),
                         Variant::Primary,
-                        false,
+                        self.counting.is_some(),
                         t,
                     )
                     .on_click(cx.listener(|d, _, _, cx| d.import(cx)))
@@ -2117,18 +2261,21 @@ impl Dialog {
         use crate::handover::{PickRow, Tick};
         let focused = self.list_focused;
         let rows = pick.rows.iter().enumerate().map(|(i, row)| {
-            let (title, epic, indent) = match row {
-                PickRow::Epic { title, .. } => (title.clone(), true, 0.),
-                PickRow::Topic { title, nested, .. } => {
-                    (title.clone(), false, if *nested { 24. } else { 0. })
-                }
+            let (title, status, indent) = match row {
+                PickRow::Epic { title, .. } => (title.clone(), None, 0.),
+                PickRow::Topic {
+                    title,
+                    status,
+                    nested,
+                    ..
+                } => (title.clone(), Some(*status), if *nested { 24. } else { 0. }),
             };
             let check = match pick.tick(i) {
                 Tick::On => ui::checkbox(true, t),
                 Tick::Mixed => ui::checkbox_mixed(t),
                 Tick::Off => ui::checkbox(false, t),
             };
-            let role = if epic {
+            let role = if status.is_none() {
                 type_scale::UI_STRONG
             } else {
                 type_scale::UI
@@ -2149,12 +2296,24 @@ impl Dialog {
                 .hover(move |s| s.bg(hover))
                 .when(focused && i == cursor, move |d| d.bg(selected))
                 .child(check)
+                .children(status.map(|s| {
+                    crate::icons::icon(
+                        ui::status_icon(s),
+                        14.,
+                        crate::shell::tree_status_color(s, t),
+                    )
+                }))
                 .child(
                     role.el()
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_color(t.text_primary)
+                        // A closed topic reads apart, as in the tree.
+                        .text_color(if status.is_none_or(|s| s.is_open()) {
+                            t.text_primary
+                        } else {
+                            t.text_tertiary
+                        })
                         .child(title),
                 )
                 .on_click(cx.listener(move |d, _, window, cx| {
@@ -2167,68 +2326,92 @@ impl Dialog {
                 }))
         });
         let ring = ui::ring_shadow(t, false);
-        let list = if pick.rows.is_empty() {
-            type_scale::UI
-                .el()
-                .text_color(t.text_secondary)
-                .child(text(locale, Key::HandoverEmpty))
-                .into_any_element()
-        } else {
-            div()
-                .id("handover-list")
-                .track_focus(&self.list)
-                .focus_visible(move |s| s.shadow(ring))
-                .rounded(px(RADIUS_SM))
-                .flex()
-                .flex_col()
-                .max_h(px(280.))
-                .overflow_y_scroll()
-                .track_scroll(&self.list_scroll)
-                .on_key_down(cx.listener(|d, event: &gpui::KeyDownEvent, _, cx| {
-                    let Kind::Handover { pick, cursor, .. } = &mut d.kind else {
-                        return;
-                    };
-                    let last = pick.rows.len().saturating_sub(1);
-                    match event.keystroke.key.as_str() {
-                        "down" => *cursor = (*cursor + 1).min(last),
-                        "up" => *cursor = cursor.saturating_sub(1),
-                        "home" => *cursor = 0,
-                        "end" => *cursor = last,
-                        "space" => pick.toggle(*cursor),
-                        _ => return,
-                    }
-                    let at = *cursor;
-                    d.list_scroll.scroll_to_item(at);
-                    cx.stop_propagation();
-                    cx.notify();
-                }))
-                .children(rows)
-                .into_any_element()
-        };
-        let count = crate::handover::count_line(locale, pick);
-        div()
+        // Rows hang 8 into the dialog's padding, so the checkboxes start at
+        // the edge of the text above. The tree gives way first in a small
+        // window, down to three rows.
+        let list = div()
+            .id("handover-list")
+            .track_focus(&self.list)
+            .focus_visible(move |s| s.shadow(ring))
+            .rounded(px(RADIUS_SM))
+            .mx(px(-8.))
+            .mt(px(16.))
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .min_h(px(28. * pick.rows.len().min(3) as f32))
+            .max_h(px(280.))
+            .overflow_y_scroll()
+            .track_scroll(&self.list_scroll)
+            .on_key_down(cx.listener(|d, event: &gpui::KeyDownEvent, _, cx| {
+                let Kind::Handover { pick, cursor, .. } = &mut d.kind else {
+                    return;
+                };
+                let last = pick.rows.len().saturating_sub(1);
+                match event.keystroke.key.as_str() {
+                    "down" => *cursor = (*cursor + 1).min(last),
+                    "up" => *cursor = cursor.saturating_sub(1),
+                    "home" => *cursor = 0,
+                    "end" => *cursor = last,
+                    "space" => pick.toggle(*cursor),
+                    _ => return,
+                }
+                let at = *cursor;
+                d.list_scroll.scroll_to_item(at);
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .children(rows);
+        let count = crate::handover::count_line(locale, pick);
+        let whole = !pick.whole_epics().is_empty();
+        let count = type_scale::SMALL
+            .el()
+            .flex()
+            .flex_row()
+            .whitespace_nowrap()
+            .font_features(type_scale::tabular())
+            .text_color(t.text_secondary)
+            .child(count.before)
+            .children(count.epic.map(|title| {
+                div()
+                    .id("handover-whole")
+                    .max_w(px(200.))
+                    .truncate()
+                    .child(title.clone())
+                    .tooltip(ui::tip(title))
+            }))
+            .child(count.after);
+        scroll_body()
             .child(
                 type_scale::UI
                     .el()
+                    .flex_shrink_0()
                     .text_color(t.text_secondary)
                     .child(text(locale, Key::HandoverBody)),
             )
+            .child(list)
             .child(
-                div().flex().flex_col().gap(px(8.)).child(list).child(
-                    type_scale::SMALL
-                        .el()
-                        .font_features(type_scale::tabular())
-                        .text_color(t.text_secondary)
-                        .child(count),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_shrink_0()
+                    .mt(px(8.))
+                    .gap(px(4.))
+                    .child(count)
+                    .when(whole, |this| {
+                        this.child(
+                            type_scale::SMALL
+                                .el()
+                                .text_color(t.text_tertiary)
+                                .child(text(locale, Key::HandoverWholeNote)),
+                        )
+                    }),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_shrink_0()
+                    .mt(px(16.))
                     .gap(px(8.))
                     .child(self.passphrase_fields(locale, t))
                     .child(
@@ -2239,6 +2422,180 @@ impl Dialog {
                     ),
             )
             .into_any_element()
+    }
+
+    /// "Into": the label and the button that opens the menu of projects.
+    fn place_row(
+        &self,
+        places: &ImportPlaces,
+        chosen: ImportInto,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::import_preview::{into_child, into_index, into_items, into_menu};
+        use crate::settings_page::{MenuKey, menu_key};
+        let items = into_items(locale, places);
+        let count = items.len();
+        let selected = into_index(places, chosen);
+        let hover = t.fill_hover;
+        let button = type_scale::UI
+            .el()
+            .id("import-into")
+            .relative()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .h(px(28.))
+            .max_w(px(320.))
+            .px(px(12.))
+            .rounded(px(RADIUS_SM))
+            .border(px(1.))
+            .border_color(t.border_strong)
+            .text_color(t.text_primary)
+            .hover(move |style| style.bg(hover))
+            .on_click(cx.listener(move |d, _, _, cx| {
+                d.into_menu = match d.into_menu {
+                    Some(_) => None,
+                    None => Some(selected),
+                };
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(items.get(selected).cloned().unwrap_or_default()),
+            )
+            .child(crate::icons::icon(Icon::ChevronDown, 16., t.text_secondary))
+            .child(self.into_anchor.measure());
+        let control = ui::focus_ring("import-into-ring", &self.into_focus, RADIUS_SM, t)
+            .min_w_0()
+            .on_key_down(cx.listener(move |d, event: &gpui::KeyDownEvent, _, cx| {
+                match menu_key(
+                    d.into_menu.is_some(),
+                    selected,
+                    d.into_menu.unwrap_or(selected),
+                    count,
+                    &event.keystroke.key,
+                    event.keystroke.modifiers.modified(),
+                ) {
+                    MenuKey::Open(i) | MenuKey::Highlight(i) => {
+                        d.into_menu = Some(i);
+                        d.into_scroll.scroll_to_item(into_child(i));
+                    }
+                    MenuKey::Choose(i) => d.choose_into(i, cx),
+                    MenuKey::Close => d.into_menu = None,
+                    MenuKey::Ignore => return,
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(button);
+        let layer = self.into_menu.and_then(|highlighted| {
+            let me = cx.entity().downgrade();
+            let choose = move |i: usize, cx: &mut App| {
+                let _ = me.update(cx, |d, cx| d.choose_into(i, cx));
+            };
+            let menu = into_menu(items, selected, highlighted, &self.into_scroll, choose, t)
+                .on_mouse_down_out(cx.listener(|d, _, _, cx| {
+                    d.into_menu = None;
+                    cx.notify();
+                }));
+            // Over the dialog, itself a deferred layer.
+            self.into_anchor
+                .below_at(menu, crate::menu::Align::Start, 12)
+        });
+        div()
+            .flex_shrink_0()
+            .mt(px(16.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                type_scale::UI
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(text(locale, Key::ImportInto)),
+            )
+            .child(control)
+            .children(layer)
+            .into_any_element()
+    }
+
+    /// "Show what changes" and, unfolded, the list.
+    fn changes_view(
+        &self,
+        changes: &Arc<ImportChanges>,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        use crate::import_preview::{LIST_MAX, VIRTUAL_FROM, row, row_count};
+        let open = self.changes_open;
+        let toggle = ui::button(
+            "import-changes",
+            text(locale, Key::ImportShowChanges),
+            Variant::Ghost,
+            false,
+            t,
+        )
+        .child(crate::icons::icon(
+            if open {
+                Icon::ChevronUp
+            } else {
+                Icon::ChevronDown
+            },
+            14.,
+            t.text_tertiary,
+        ))
+        .on_click(cx.listener(|d, _, _, cx| {
+            d.changes_open = !d.changes_open;
+            if d.changes_open {
+                // Under the fold of a small window it would open unseen.
+                d.body_scroll.scroll_to_bottom();
+            }
+            cx.notify();
+        }));
+        // The button's label starts at the text's edge.
+        let mut out = vec![
+            div()
+                .flex_shrink_0()
+                .mt(px(8.))
+                .ml(px(-12.))
+                .flex()
+                .flex_row()
+                .child(toggle)
+                .into_any_element(),
+        ];
+        if !open {
+            return out;
+        }
+        let count = row_count(changes);
+        let rows = div()
+            .id("import-changes-list")
+            .flex_shrink_0()
+            .mt(px(4.))
+            .mx(px(-8.));
+        out.push(if count < VIRTUAL_FROM {
+            rows.max_h(px(LIST_MAX))
+                .overflow_y_scroll()
+                .children((0..count).map(|i| row(locale, changes, i, t)))
+                .into_any_element()
+        } else {
+            let (changes, t) = (Arc::clone(changes), t.clone());
+            rows.h(px(LIST_MAX))
+                .child(
+                    gpui::list(self.changes_list.clone(), move |i, _, _| {
+                        row(locale, &changes, i, &t)
+                    })
+                    .size_full(),
+                )
+                .into_any_element()
+        });
+        out
     }
 
     /// "Back up": the two masked fields, the hint line under them, and
@@ -2287,6 +2644,24 @@ impl Dialog {
     }
 }
 
+/// The body of a dialog that may outgrow a small window: it scrolls as a
+/// whole between the title and the buttons, which stay. It reaches the
+/// dialog's edges, so rows that hang into the padding are not cut.
+fn scroll_body() -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("dialog-body")
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .mx(px(-DIALOG_PAD))
+        .px(px(DIALOG_PAD))
+        .overflow_y_scroll()
+}
+
+/// A dialog's padding, and the window it leaves above and below.
+const DIALOG_PAD: f32 = 24.;
+const DIALOG_MARGIN: f32 = 32.;
+
 /// A text input (components.md, Text input): 28 high, `bg.raised`,
 /// `border.strong`, the focus ring drawn inside, `danger` when invalid.
 fn text_field(input: &Entity<InputState>, focused: bool, invalid: bool, t: &Tokens) -> AnyElement {
@@ -2325,6 +2700,10 @@ impl Render for Dialog {
             .position(|f| f.read(cx).focus_handle(cx).is_focused(window));
         self.list_focused = self.list.is_focused(window);
         let locale = settings::locale(cx);
+        // These grow with their lists: never taller than the window, their
+        // body scrolling when what cannot shrink is still too tall.
+        let bounded = matches!(self.kind, Kind::Handover { .. } | Kind::Import { .. });
+        let tallest = window.viewport_size().height - px(DIALOG_MARGIN * 2.);
         let (title, body, mut buttons, width) = self.body(locale, &t, cx);
         // The confirming action is last, first on Windows (platform order).
         if cfg!(windows) {
@@ -2344,11 +2723,19 @@ impl Render for Dialog {
                     .id("dialog")
                     .track_focus(&self.focus)
                     .key_context("Dialog")
-                    .on_action(cx.listener(|d, _: &CancelDialog, _, cx| d.close(cx)))
+                    .on_action(cx.listener(|d, _: &CancelDialog, _, cx| {
+                        // `Esc` closes an open menu first.
+                        if d.into_menu.take().is_some() {
+                            cx.notify();
+                        } else {
+                            d.close(cx);
+                        }
+                    }))
                     .w(px(width))
+                    .when(bounded, |this| this.max_h(tallest))
                     .flex()
                     .flex_col()
-                    .p(px(24.))
+                    .p(px(DIALOG_PAD))
                     .bg(t.bg_overlay)
                     .border(px(1.))
                     .border_color(t.border_default)
@@ -2357,12 +2744,14 @@ impl Render for Dialog {
                     .child(
                         type_scale::HEADING
                             .el()
+                            .flex_shrink_0()
                             .text_color(t.text_primary)
                             .child(title),
                     )
-                    .child(div().mt(px(8.)).child(body))
+                    .child(div().mt(px(8.)).min_h_0().flex().flex_col().child(body))
                     .child(
                         div()
+                            .flex_shrink_0()
                             .mt(px(24.))
                             .flex()
                             .flex_row()

@@ -864,7 +864,7 @@ fn empty_tree(locale: Locale, t: &Tokens, cx: &mut Context<Shell>) -> AnyElement
 /// A status glyph's colour in the tree (4.2.1, Status in the tree): only
 /// Active and Blocked are coloured; closed topics are tertiary, not the
 /// green of their Status property.
-fn tree_status_color(status: Status, t: &Tokens) -> Hsla {
+pub(crate) fn tree_status_color(status: Status, t: &Tokens) -> Hsla {
     match status {
         Status::Active => t.accent,
         Status::Blocked => t.warning,
