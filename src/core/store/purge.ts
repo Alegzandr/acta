@@ -141,7 +141,13 @@ const LOCAL: Record<string, (id: number) => string[]> = {
   contacts: (id) => [`draft.C-${id}.*`],
   kb_entries: (id) => [`draft.K-${id}.*`],
 };
-const page = (route: string) => [`draft.${route}.*`, `browser.addresses.${route}`, `chat.instances.${route}`];
+/** Ids are used again: a new topic must not resume the conversation of the one that had its id. */
+const page = (route: string) => [
+  `draft.${route}.*`,
+  `browser.addresses.${route}`,
+  `chat.instances.${route}`,
+  `terminal.conversation.${route}`,
+];
 
 /**
  * Removes `records` and everything trashed under them, inside the caller's

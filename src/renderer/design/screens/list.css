@@ -248,9 +248,13 @@
 .a-field-value[data-mono] {
   font: var(--type-code);
 }
+/* A row keeps its height when its value turns into a field. */
 .a-field-value[data-open] {
   align-items: flex-start;
-  padding: var(--s1) 0;
+  padding: 1px 0 2px;
+}
+.a-field-value:has(> .a-field-open > :nth-child(2)) {
+  padding-bottom: var(--s1);
 }
 .a-field-open {
   display: flex;
@@ -258,6 +262,9 @@
   gap: var(--s1);
   flex: 1;
   min-width: 0;
+}
+.a-field-open > .a-field {
+  height: 32px;
 }
 /* A value of the row that a press edits in place. */
 .a-field-edit {

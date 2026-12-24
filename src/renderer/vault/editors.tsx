@@ -38,7 +38,8 @@ interface ValueEditorProps {
   max: number;
   /** What is wrong with it, or null once it is saved. */
   onSave: (value: string) => string | null | Promise<string | null>;
-  onClose: () => void;
+  /** How it was left: by a key, the keyboard then needs a place to go. */
+  onClose: (by: "enter" | "escape" | "leaving") => void;
   /** Stays open, empty, for the next one. */
   another?: boolean;
 }
@@ -50,15 +51,16 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
   const over = useRef(false);
   const save = async (leaving: boolean) => {
     if (over.current) return;
+    const by = leaving ? "leaving" : "enter";
     if (value === first || (another && !value.trim())) {
       over.current = true;
-      return onClose();
+      return onClose(by);
     }
     const wrong = await onSave(value);
     if (wrong) return setError(wrong);
     if (another && !leaving) return setValue("");
     over.current = true;
-    onClose();
+    onClose(by);
   };
   return (
     <>
@@ -80,7 +82,7 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
           else if (e.key === "Escape") {
             e.stopPropagation();
             over.current = true;
-            onClose();
+            onClose("escape");
           }
         }}
       />
@@ -90,7 +92,7 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
 }
 
 /** Where an editor starts, also when it changes its field under the person's hands. */
-const focus = (field: HTMLElement | null) => field?.focus();
+export const focus = (field: HTMLElement | null) => field?.focus();
 
 interface SecretEditorProps {
   label: string;

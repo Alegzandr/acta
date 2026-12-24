@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronDown, Eye, EyeOff, Minus, TriangleAlert, X } from "lucide-react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useStrings } from "../strings";
 
@@ -17,7 +17,7 @@ export function tip(text: string, keys?: string) {
   return { "data-tip": text, "data-tip-keys": keys };
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<"button"> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   icon?: LucideIcon;
   /** In a bar, a card header or a row. */

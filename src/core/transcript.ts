@@ -6,7 +6,7 @@
  */
 import { inflateRawSync } from "node:zlib";
 import { ActaError } from "./error.ts";
-import { length } from "./text.ts";
+import { length, trimOf } from "./text.ts";
 import { looksLikeName, oneLine, speakerName } from "./transcript-lines.ts";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -214,10 +214,7 @@ const decodeEntities = (text: string) =>
 function speakerPrefix(text: string): { speaker: string; words: string } | null {
   const at = text.indexOf(":");
   if (at < 0 || /^(\/\/|\d)/.test(text.slice(at + 1, at + 3))) return null;
-  const name = text
-    .slice(0, at)
-    .trim()
-    .replace(/^\*+|\*+$/g, "");
+  const name = trimOf(text.slice(0, at).trim(), "*");
   const speaker = looksLikeName(name) ? speakerName(name) : null;
   if (!speaker) return null;
   const words = text.slice(at + 1).replace(/^\*+/, "");
@@ -226,20 +223,20 @@ function speakerPrefix(text: string): { speaker: string; words: string } | null 
 
 // ---- plain text, Markdown and Word ----
 
-const bareTime = (text: string) => seconds(text.trim().replace(/^[[(]+|[\])]+$/g, ""));
+const bareTime = (text: string) => seconds(trimOf(text.trim(), "[]()"));
 
 /** `Alexandre Martin   0:03` or `[Alexandre Martin] 14:02:11`: who speaks from here on. */
 function header(line: string): { speaker: string; time: number } | null {
-  const parts = /^(.*\S)\s+(\S+)$/.exec(line);
+  const parts = /^(.*\S)\s+(\S+)$/s.exec(line);
   const time = parts && bareTime(parts[2] as string);
-  const name = parts?.[1]?.replace(/^\[+|\]+$/g, "").trim() ?? "";
+  const name = trimOf(parts?.[1] ?? "", "[]").trim();
   const speaker = time != null && looksLikeName(name) ? speakerName(name) : null;
   return speaker && time != null ? { speaker, time } : null;
 }
 
 /** `[00:01:02] words`, `(1:02) words` or `00:01:02 words`. */
 function leadingTime(line: string): { time: number | null; rest: string } {
-  const parts = /^(?:\[([^\]]*)\]|\(([^)]*)\)|(\S+)(?=\s))\s*[-|]*\s*(.*)$/.exec(line);
+  const parts = /^(?:\[([^\]]*)\]|\(([^)]*)\)|(\S+)(?=\s))\s*[-|]*\s*(.*)$/s.exec(line);
   const time = parts && seconds(parts[1] ?? parts[2] ?? parts[3] ?? "");
   return time == null ? { time: null, rest: line } : { time, rest: parts?.[4] ?? "" };
 }

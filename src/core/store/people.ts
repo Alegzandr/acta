@@ -559,6 +559,9 @@ export function unmergeContacts(store: Store, { from, before, uses, trace }: Unm
           into,
         );
       }
+      if (kind === "transcript") {
+        store.run("UPDATE transcripts SET updated_at = ?, updated_by = ? WHERE id = ?", now, author, id);
+      }
     }
     const other = contactAny(store, into);
     for (const { entryId, column } of trace.events) {

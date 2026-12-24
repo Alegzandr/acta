@@ -10,7 +10,7 @@ import type { EnvPreview, Revealed } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Confirm, FieldRow, Fields, IconButton, Region } from "../design/index.ts";
-import { EnvDialog, Generator, SecretEditor } from "./editors.tsx";
+import { EnvDialog, focus, Generator, SecretEditor } from "./editors.tsx";
 import { AddField } from "./entry.tsx";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
@@ -127,7 +127,8 @@ type Open =
   | { what: "generate"; field: SecretField }
   | { what: "env"; preview: EnvPreview };
 
-export function Secrets({ entry }: { entry: VaultEntry }) {
+/** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
+export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const { t, toast } = useApp();
   const { unlocked, copied } = useVault();
   const door = useVaultDoor();
@@ -150,6 +151,11 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
   }, [unlocked]);
 
   const { id, kind } = entry;
+  const first = TEMPLATES[kind].props.length > 0 || TEMPLATES[kind].username ? null : secretRows(entry)[0]?.field;
+  useEffect(() => {
+    // Never a question for the master password that nobody asked for.
+    if (start && first && vaultState().unlocked) setEditing(first);
+  }, [start, first]);
   const variables = kind === "env";
   const title = t(variables ? "vault.section.variables" : "vault.section.secrets");
   const full = customFields(entry).length >= fieldsMax(kind);
@@ -324,7 +330,7 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
       end={
         <>
           {variables && (
-            <Button variant="ghost" compact onClick={pasteEnv}>
+            <Button variant="ghost" compact ref={start ? focus : undefined} onClick={pasteEnv}>
               {t("vault.env.paste")}
             </Button>
           )}
