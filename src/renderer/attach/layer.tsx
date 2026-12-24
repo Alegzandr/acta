@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../context.ts";
 import { Button, Dialog, DialogForm, Menu } from "../design/index.ts";
+import { entriesOf, runAt } from "../vault/use-menu.tsx";
 import { layer, useFileActions } from "./actions.ts";
 import { useCopyNews } from "./copies.tsx";
 
@@ -27,13 +28,12 @@ export function FilesLayer() {
         <Menu
           label={shown.file.name}
           anchor={shown.anchor}
-          items={items.map((item, i) => (item === "line" ? item : { ...item, id: String(i) }))}
+          items={entriesOf(items)}
           onClose={close}
           onPick={(id) => {
-            const item = items[Number(id)];
             // The menu gives the focus back as it goes; only then may the action take it.
             flushSync(close);
-            if (item && item !== "line") item.run();
+            runAt(items, id);
           }}
         />
       );

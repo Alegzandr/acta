@@ -109,6 +109,20 @@ export function orderChange(projectId: number, record: RecordRef, from: number, 
   return between(projectId, side(from), side(to));
 }
 
+interface TopicPlace {
+  epicId: number | null;
+  index: number;
+}
+/** A topic dropped at a place of another epic: one gesture, one step. */
+export function placeChange(projectId: number, id: number, from: TopicPlace, to: TopicPlace): DataChange {
+  const record = { kind: "topic" as const, id };
+  const side = ({ epicId, index }: TopicPlace) => ({
+    is: [so("records.topic", { id }, { epicId })],
+    back: [run("records.updateTopic", { id, patch: { epicId } }), run("records.reorder", { record, index })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
 type Reporting = RecordRef & { kind: "topic" | "epic" };
 const reportIs = ({ kind, id }: Reporting, to: number | null, reported: boolean): Expect => ({
   ...so(`records.${kind}`, { id }, { report: { to: to === null ? null : { id: to }, ...(!reported && { at: null }) } }),

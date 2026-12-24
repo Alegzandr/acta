@@ -26,9 +26,14 @@ type TitlebarProps = {
   /** The app's mark, absent on macOS where the traffic lights sit. */
   mark?: string;
   /** Top-level menus, absent on macOS where the system draws them. */
-  menus?: { id: string; label: string }[];
+  menus?: { id: string; label: string; disabled?: boolean /** The letter Alt opens it with. */; letter?: string }[];
   openMenu?: string;
+  /** From the keyboard: the letters are underlined. */
+  showLetters?: boolean;
   onMenu?: (id: string, anchor: HTMLElement) => void;
+  /** The pointer comes over a title: with a menu open, this one takes its place. */
+  onMenuEnter?: (id: string, anchor: HTMLElement) => void;
+  onMenuKeyDown?: (event: KeyboardEvent) => void;
   navigation: ReactNode;
   toggles: ReactNode;
   searchKeys: string;
@@ -49,6 +54,10 @@ export function Titlebar(props: TitlebarProps) {
                 compact
                 label={t("menu.button")}
                 aria-haspopup="menu"
+                aria-expanded={props.openMenu !== undefined}
+                data-menu="all"
+                onMouseDown={(e) => e.preventDefault()}
+                onKeyDown={props.onMenuKeyDown}
                 onClick={(e) => props.onMenu?.("all", e.currentTarget)}
               />
             </div>
@@ -61,9 +70,15 @@ export function Titlebar(props: TitlebarProps) {
                   tabIndex={-1}
                   aria-haspopup="menu"
                   aria-expanded={props.openMenu === menu.id}
-                  onClick={(e) => props.onMenu?.(menu.id, e.currentTarget)}
+                  aria-disabled={menu.disabled || undefined}
+                  data-menu={menu.id}
+                  // The focus stays where it was: the menu acts there.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onKeyDown={props.onMenuKeyDown}
+                  onPointerEnter={(e) => props.onMenuEnter?.(menu.id, e.currentTarget)}
+                  onClick={(e) => !menu.disabled && props.onMenu?.(menu.id, e.currentTarget)}
                 >
-                  {menu.label}
+                  {props.showLetters ? <Lettered text={menu.label} letter={menu.letter} /> : menu.label}
                 </button>
               ))}
             </div>
@@ -78,6 +93,18 @@ export function Titlebar(props: TitlebarProps) {
       </button>
       <div className="a-titlebar-side">{props.toggles}</div>
     </header>
+  );
+}
+
+function Lettered({ text, letter = "" }: { text: string; letter?: string }) {
+  const at = text.toLowerCase().indexOf(letter);
+  if (at < 0 || letter === "") return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <u>{text[at]}</u>
+      {text.slice(at + 1)}
+    </>
   );
 }
 
@@ -278,6 +305,10 @@ export type TreeRowProps = {
   /** Space above: after a project's places, between two projects. */
   gap?: "places" | "project";
   addLabel?: string;
+  /** Being renamed: the field, in place of the title. */
+  naming?: ReactNode;
+  /** While a row is dragged: that one, or the one that would take it. */
+  dragging?: "source" | "target";
   onOpen: (event: { newTab: boolean }) => void;
   onToggle?: () => void;
   onAdd?: () => void;
@@ -298,6 +329,7 @@ export function TreeRow(props: TreeRowProps) {
       data-path={props.onPath || undefined}
       data-closed={(props.status && isClosed(props.status)) || undefined}
       data-gap={props.gap}
+      data-dragging={props.dragging}
       style={props.depth ? ({ "--depth": props.depth } as CSSProperties) : undefined}
       onClick={(e) => props.onOpen({ newTab: e.ctrlKey || e.metaKey })}
       onAuxClick={(e) => e.button === 1 && props.onOpen({ newTab: true })}
@@ -321,8 +353,8 @@ export function TreeRow(props: TreeRowProps) {
           {props.icon && <Icon of={props.icon} size={props.kind === "ghost" ? 14 : 16} />}
         </span>
       )}
-      <span className="a-tree-title a-truncate">{props.title}</span>
-      {props.trailing && <span className="a-tree-trail a-num">{props.trailing}</span>}
+      <span className="a-tree-title a-truncate">{props.naming || props.title}</span>
+      {!props.naming && props.trailing && <span className="a-tree-trail a-num">{props.trailing}</span>}
       {props.onAdd && (
         <button
           type="button"

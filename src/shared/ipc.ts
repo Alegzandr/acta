@@ -3,6 +3,7 @@ import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { FilesBridge } from "./files.ts";
+import type { Edit, NativeMenu } from "./menus.ts";
 import type { Preferences } from "./preferences.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
@@ -42,6 +43,11 @@ export interface Bridge {
   copyText(text: string): Promise<void>;
   /** Pastes where the focus is, just after a key or a click: a page may not read the clipboard by itself. */
   paste(plain: boolean): Promise<void>;
+  /** Done where the focus is, as its key would. */
+  edit(action: Edit): Promise<void>;
+  /** macOS: what the system's menu bar shows, and the item chosen there. */
+  setMenus(menus: NativeMenu[]): Promise<void>;
+  onMenu(listener: (id: string) => void): () => void;
   // A file of a linked folder, by the folder's record and its path in it. Just after a key or a click too.
   /** In the system's app for it: false when it would run as a program, or could not be opened. */
   openFile(folder: number, path: string): Promise<boolean>;

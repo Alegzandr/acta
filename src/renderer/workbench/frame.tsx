@@ -2,6 +2,7 @@
 import { Ellipsis } from "lucide-react";
 import { type ReactNode, use, useEffect } from "react";
 import {
+  canSplitActive,
   canSplitOff,
   isPageTab,
   isPageView,
@@ -14,11 +15,12 @@ import {
   viewOf,
   viewTab,
 } from "../../shared/layout.ts";
+import { useKeys } from "../commands/hints.ts";
 import { VIEW_NAMES } from "../commands/registry.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Sheet, type TabItem, TabStrip } from "../design/index.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
-import { bench, closeOthers, closeTab, pageViewOf, show, splitOffView } from "./bench.ts";
+import { bench, closeOthers, closeTab, moveToGroup, pageViewOf, show, split, splitOffView } from "./bench.ts";
 import { focusInside, takeFocus, useFocusAsked } from "./focus.ts";
 import { GroupContext, type GroupPlace } from "./group.ts";
 import { useMoves } from "./moves.ts";
@@ -63,6 +65,7 @@ function useViewEntries(): (view: ViewId) => MenuAction[] {
 export function GroupStrip({ children }: { children?: ReactNode }) {
   const { t } = useApp();
   const { place, group } = useGroup();
+  const keys = useKeys();
   const { histories, layout } = bench.use();
   const [menu, open] = useMenu();
   const viewEntries = useViewEntries();
@@ -80,9 +83,22 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
   });
   const pageEntries = (tab: Tab): MenuAction[] => {
     const view = isPageTab(tab) ? pageViewOf(tab) : null;
+    // What the commands do to the tab in front: this one comes there first.
+    const command = (id: string, label: string, disabled: boolean, run: () => void): MenuAction => ({
+      ...{ label, keys: keys(id), disabled },
+      run() {
+        show(tab);
+        run();
+      },
+    });
+    const alone = layout.page.groups.length < 2;
     return [
-      { label: t("tab.close"), disabled: lastPage, run: () => closeTab(tab) },
+      { label: t("tab.close"), keys: keys("tab.close"), disabled: lastPage, run: () => closeTab(tab) },
       { label: t("tab.close_others"), disabled: lastPage, run: () => closeOthers(tab) },
+      "line",
+      command("layout.split_right", t("cmd.split_right"), !canSplitActive(layout, "row"), () => void split("row")),
+      command("layout.tab_next_group", t("cmd.tab_next_group"), alone, () => void moveToGroup(1)),
+      command("layout.tab_prev_group", t("cmd.tab_prev_group"), alone, () => void moveToGroup(-1)),
       ...(view ? (["line"] as const) : []),
       ...(view ? SIDES.map((side) => ({ label: t(MOVE[side]), run: () => moveTabTo(tab, { area: side }) })) : []),
     ];

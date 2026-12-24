@@ -3,6 +3,7 @@ import { App } from "./app.tsx";
 import "./design/index.css";
 import { pushUndo } from "./undo.ts";
 import { openBench, saveNow } from "./workbench/bench.ts";
+import { openPlaces, savePlaces } from "./workbench/kept-place.ts";
 import { hasView } from "./workbench/views.ts";
 
 const root = document.getElementById("root");
@@ -13,6 +14,10 @@ if (root) {
     save: (layout) => void window.acta.setPreferences({ layout }),
     onStep: pushUndo,
   });
-  window.addEventListener("beforeunload", saveNow);
+  openPlaces(info.preferences.places, (places) => void window.acta.setPreferences({ places }));
+  window.addEventListener("beforeunload", () => {
+    saveNow();
+    savePlaces();
+  });
   createRoot(root).render(<App info={info} />);
 }

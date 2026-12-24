@@ -58,6 +58,10 @@
   background: var(--fill-selected);
   color: var(--text);
 }
+.a-menubar button[aria-disabled="true"] {
+  background: none;
+  color: var(--text-disabled);
+}
 .a-menubar-folded {
   display: none;
 }
@@ -127,7 +131,7 @@
 }
 
 /* A page is the canvas itself: its cards are the surfaces. */
-.a-sheet:has(> :is(.a-page, .a-reader-page, .a-first)) {
+.a-sheet:has(> :is(.a-page, .a-reader-page, .a-first), > .w-kept > :is(.a-page, .a-reader-page, .a-first)) {
   border: 0;
   border-radius: 0;
   background: none;
@@ -328,6 +332,13 @@
   inset: 0 auto 0 calc(-1 * var(--s2));
   width: 3px;
   background: var(--accent);
+}
+.a-tree-row[data-dragging="source"] {
+  opacity: 0.6;
+}
+.a-tree-row[data-dragging="target"] {
+  background: var(--accent-soft);
+  color: var(--text);
 }
 .a-tree-row[data-gap="places"] {
   margin-top: var(--s1);

@@ -1,0 +1,215 @@
+/**
+ * What the seven menus hold (docs/design/menus.md 4.10.5), for the menu bar
+ * drawn on Windows and Linux and for the system's own on macOS. A command that
+ * does not apply now is shown disabled; one that does not exist here, such as
+ * the chat outside Windows, is not shown.
+ */
+import { STATUSES } from "../../core/model.ts";
+import type { Key, Translate } from "../../shared/i18n/index.ts";
+import { VIEWS } from "../../shared/layout.ts";
+import { THEMES, ZOOMS } from "../../shared/preferences.ts";
+import type { Route } from "../../shared/route.ts";
+import { commandOf, MENUS, type MenuId, menuLabel } from "../commands/registry.ts";
+import type { CommandHandler } from "../commands/use-commands.ts";
+import type { MenuEntry } from "../design/index.ts";
+
+type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: string };
+
+/** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
+const ONLY_WHEN_THERE = new Set([
+  ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
+  ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
+  ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
+  ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate.stop", "overview.less", "claude.setup"],
+  ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
+]);
+/** One line for two commands: the first while the second does not answer. */
+const INSTEAD: Record<string, string> = { dictate: "dictate.stop", "overview.more": "overview.less" };
+
+const FILE: Item[] = [
+  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
+  ...["capture", "transcript.add", "file.attach", "line"],
+  ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
+  ...["tab.close", "tab.close_others", "tab.reopen"],
+];
+const EDIT: Item[] = [
+  ...["undo", "redo", "line"],
+  ...["edit.cut", "edit.copy", "edit.paste", "edit.paste_plain", "edit.select_all", "line"],
+  ...["record.rename", "record.move", "line", "record.delete"],
+];
+const VIEW: Item[] = [
+  ...VIEWS.map((view) => `view.toggle.${view}`),
+  ...["line", "area.left", "area.bottom", "area.right", "line"],
+  {
+    id: "layout",
+    label: "layout.menu",
+    items: [
+      ...["layout.split_right", "layout.split_down", "layout.join", "line"],
+      ...["layout.tab_next_group", "layout.tab_prev_group", "line"],
+      ...["layout.maximize", "layout.grow", "layout.shrink"],
+    ],
+  },
+  ...["layout.undo", "layout.reset", "line"],
+  { id: "theme", label: "menu.theme", items: THEMES.map((theme) => `theme.${theme}`) },
+  {
+    id: "zoom",
+    label: "menu.zoom",
+    items: [
+      ...["zoom.in", "zoom.out", "zoom.reset", "line", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
+      ...["line", "terminal.larger", "terminal.smaller"],
+    ],
+  },
+  ...["line", "sections.collapse", "sections.expand", "editor.source"],
+];
+const GO: Item[] = [
+  ...["palette", "go.topic", "go.project", "go.kb_entry", "go.contact", "go.file", "kb.go_heading", "line"],
+  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.trash", "line"],
+  ...["back", "forward", "line", "tab.next", "tab.previous", "line"],
+  ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
+];
+const TOOLS: Item[] = [
+  ...["claude.start", "claude.restart", "claude.free_new", "line"],
+  ...["chat.new", "chat.browser", "chat.sign_out", "line"],
+  ...["browser.new", "browser.devtools", "browser.clear", "line"],
+  ...["dictate", "line", "folder.vscode", "line"],
+  ...["vault.lock", "vault.unlock", "vault.create", "line", "claude.setup", "voice.settings"],
+];
+
+const STATUS: Item = {
+  id: "status",
+  label: "menu.set_status",
+  items: STATUSES.map((status) => `record.status.${status}`),
+  keysOf: "record.status",
+};
+const DUE = ["record.due", "record.due_clear"];
+const REPORT = ["record.report", "record.report_clear", "record.reported"];
+const OVERVIEW: Item = {
+  id: "overview",
+  label: "overview.title",
+  items: [
+    ...["overview.blocked", "overview.idle", "overview.done", "overview.decided", "overview.created"],
+    ...["overview.to_check", "overview.questions_late", "line", "overview.more"],
+  ],
+};
+const FOLDERS: Item = {
+  id: "folders",
+  label: "folders.title",
+  items: [
+    ...["folder.switch", "folder.set", "folder.add", "folder.show_all", "line"],
+    ...["folder.commit_mode", "folder.settings", "line", "folder.pull", "folder.fetch", "folder.branch"],
+  ],
+};
+/** By the kind of page. The others have nothing of their own. */
+const PAGE: Partial<Record<string, Item[]>> = {
+  topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "record.copy_id"],
+  epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
+  project: [...DUE, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
+  kb: [
+    ...["kb.edit", "kb.history", "kb.save_file", "line"],
+    ...["kb.verify", "kb.retire", "kb.make_live", "kb.merge", "kb.keep_both", "kb.replace"],
+  ],
+  knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
+  questions: ["overview.questions_late"],
+  contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
+  transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
+  trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
+};
+
+export interface MenuContext {
+  t: Translate;
+  mac: boolean;
+  /** What each command would do now; undefined when nothing answers it. */
+  handlerOf(id: string): CommandHandler | undefined;
+  /** The keys as shown; "" for none. */
+  keys(id: string): string;
+  /** The page in front, and what it is called. */
+  page: Route["page"] | null;
+  heading: { label: string; lead?: Extract<MenuEntry, object>["lead"] };
+}
+
+function itemsOf(menu: MenuId, { mac, page }: MenuContext): Item[] {
+  switch (menu) {
+    // The settings, the end of the app and what it is are in macOS's own menu.
+    case "file":
+      return mac ? FILE : [...FILE, "line", "settings", "line", "quit"];
+    case "edit":
+      return EDIT;
+    case "view":
+      return VIEW;
+    case "go":
+      return GO;
+    case "page":
+      return PAGE[page ?? ""] ?? [];
+    case "tools":
+      return TOOLS;
+    case "help":
+      return ["shortcuts", "release_notes", "update.restart", ...(mac ? [] : ["line", "about"])];
+  }
+}
+
+/** Without a line at either end, nor two in a row. */
+export const tidy = <T>(items: (T | "line")[]): (T | "line")[] =>
+  items.filter(
+    (item, i) => item !== "line" || (items.slice(0, i).some((one) => one !== "line") && nextIs(items, i) !== "line"),
+  );
+const nextIs = <T>(items: (T | "line")[], i: number) => items[i + 1] ?? "line";
+
+function draw(items: Item[], context: MenuContext): MenuEntry[] {
+  const { t, handlerOf, keys } = context;
+  const entries = items.flatMap((item): MenuEntry[] => {
+    if (item === "line") return [item];
+    if (typeof item === "object") {
+      const submenu = draw(item.items, context);
+      const off = submenu.every((one) => one === "line" || one.disabled);
+      return [
+        {
+          ...{ id: item.id, label: t(item.label), submenu, disabled: off },
+          ...(item.keysOf && { keys: keys(item.keysOf) }),
+        },
+      ];
+    }
+    const other = INSTEAD[item];
+    const id = other && handlerOf(other) ? other : item;
+    const command = commandOf(id);
+    const handler = handlerOf(id);
+    if (!command || (!handler && ONLY_WHEN_THERE.has(id))) return [];
+    return [
+      {
+        ...{ id, label: menuLabel(command, t, handler), keys: keys(id) },
+        ...{ disabled: !handler || handler.disabled, danger: command.danger, checked: handler?.checked },
+      },
+    ];
+  });
+  return tidy(entries);
+}
+
+export interface BarMenu {
+  id: MenuId;
+  label: string;
+  /** The Page menu of a page with nothing of its own. */
+  disabled: boolean;
+}
+
+export const barMenus = (t: Translate, page: MenuContext["page"], mac = false): BarMenu[] =>
+  MENUS.map((id) => ({
+    id,
+    label: t(mac && id === "view" ? "menu.view.m" : `menu.${id}`),
+    disabled: id === "page" && PAGE[page ?? ""] === undefined,
+  }));
+
+export function menuItems(menu: MenuId, context: MenuContext): MenuEntry[] {
+  const items = draw(itemsOf(menu, context), context);
+  if (menu !== "page" || items.length === 0) return items;
+  return [{ id: "heading", heading: true, ...context.heading }, "line", ...items];
+}
+
+/** The letter that opens each menu with Alt, as it is underlined in its title. */
+const ACCESS = {
+  en: { file: "f", edit: "e", view: "v", go: "g", page: "p", tools: "t", help: "h" },
+  fr: { file: "f", edit: "é", view: "a", go: "l", page: "p", tools: "o", help: "i" },
+} as const satisfies Record<string, Record<MenuId, string>>;
+export const accessKey = (language: keyof typeof ACCESS, menu: MenuId): string => ACCESS[language][menu];
+
+const bare = (letter: string) => letter.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const menuOfKey = (language: keyof typeof ACCESS, key: string): MenuId | undefined =>
+  key.length === 1 ? MENUS.find((menu) => bare(accessKey(language, menu)) === bare(key)) : undefined;
