@@ -34,7 +34,7 @@ export function VaultEntryPage({ id }: { id: number }) {
   const { go } = useApp();
   useEffect(touch, []);
   return (
-    <Loaded query={useQuery("vault.entry", { id })}>
+    <Loaded query={useQuery("vault.entry", { id })} record={{ kind: "vaultEntry", id }}>
       {(entry) => (
         <ReaderPage>
           <EntryReader entry={entry} onDeleted={() => go({ page: "vault", id: entry.level.projectId })} />

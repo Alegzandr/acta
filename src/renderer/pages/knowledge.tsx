@@ -70,7 +70,7 @@ const markSeen = (id: number) => void call("seen.mark", { kind: "kb", id });
 /** An entry in a page of its own. */
 export function KbPage({ id }: { id: number }) {
   return (
-    <Loaded query={useQuery("kb.reading", { id })}>
+    <Loaded query={useQuery("kb.reading", { id })} record={{ kind: "kb", id }}>
       {(reading) => (
         <OwnPage key={reading.entry.id} projectId={reading.entry.projectId} updatedAt={reading.entry.updatedAt} id={id}>
           {(commands, leave) => <EntryReader reading={reading} commands={commands} onDeleted={leave} />}

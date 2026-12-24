@@ -6,6 +6,7 @@ import { useAppCommands } from "./commands/app-commands.ts";
 import { useKeys } from "./commands/hints.ts";
 import { percent } from "./commands/registry.ts";
 import { useSettingsCommands } from "./commands/settings-commands.ts";
+import { runCommand } from "./commands/use-commands.ts";
 import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
 import { useRowKeys } from "./list-keys.ts";
@@ -98,6 +99,11 @@ export function Shell() {
           end={
             <>
               <ZoomStatus />
+              {info.updated && (
+                <StatusItem onClick={() => runCommand("release_notes")}>
+                  {t("update.done", { version: info.version })}
+                </StatusItem>
+              )}
               <StatusItem>{t("statusbar.version", { version: info.version })}</StatusItem>
             </>
           }

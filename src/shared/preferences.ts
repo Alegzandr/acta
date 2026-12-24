@@ -63,6 +63,8 @@ export interface Preferences {
   chatHelpRead: boolean;
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
+  /** The version that ran last. Null: none that wrote it down. */
+  lastVersion: string | null;
 }
 
 export const DEFAULTS: Preferences = {
@@ -92,6 +94,7 @@ export const DEFAULTS: Preferences = {
   chatStarted: false,
   chatHelpRead: false,
   openNoticeSeen: false,
+  lastVersion: null,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -102,6 +105,12 @@ const number = (value: unknown, min: number, max: number, fallback: number): num
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Acta 0.7 spells the field differently. */
+const lastVersion = (v: Record<string, unknown>): string | null => {
+  const last = v.lastVersion ?? v.last_version;
+  return typeof last === "string" && /^\d+\.\d+\.\d+(?:-[\w.]{1,20})?$/.test(last) ? last : null;
+};
 
 /** Record ids and fixed keys only: nothing else has a place in the file. */
 const strings = (value: unknown, allowed: RegExp): string[] =>
@@ -149,5 +158,6 @@ export function parsePreferences(value: unknown): Preferences {
     chatStarted: v.chatStarted === true,
     chatHelpRead: v.chatHelpRead === true,
     openNoticeSeen: v.openNoticeSeen === true,
+    lastVersion: lastVersion(v),
   };
 }

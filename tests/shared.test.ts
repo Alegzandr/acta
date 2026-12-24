@@ -58,6 +58,15 @@ test("damaged preferences give usable ones", () => {
   expect([layout?.areas.left.size, layout?.page.groups]).toEqual([4000, [{ tabs: ["topic:1"], active: 0 }]]);
 });
 
+test("the last version is kept, also from Acta 0.7, and nothing else in its place", () => {
+  const last = (value: unknown) => parsePreferences(value).lastVersion;
+  expect(last({ lastVersion: "0.8.0" })).toBe("0.8.0");
+  expect(last({ last_version: "0.7.0" })).toBe("0.7.0");
+  expect(last({ lastVersion: "1.0.0-rc.1" })).toBe("1.0.0-rc.1");
+  expect(last({ lastVersion: "Alexandre wrote" })).toBeNull();
+  expect(last({})).toBeNull();
+});
+
 test("preferences are kept", () => {
   const dir = tempDir();
   const file = new PreferencesFile(dir);

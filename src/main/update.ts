@@ -80,6 +80,9 @@ function sha256(file: string): string {
 
 const feedName = (channel: string) => `releases.${channel}.json`;
 
+/** What a launch waits for, or that it will not get. */
+export type UpdateStep = { step: "checking" | "restarting" | "failed" } | { step: "downloading"; done: number };
+
 export interface UpdaterOptions {
   installed: Installed;
   dir: string;
@@ -87,6 +90,8 @@ export interface UpdaterOptions {
   base: string;
   fetch: Fetch;
   log(line: string): void;
+  /** Only of a launch that may be held up. */
+  tell(step: UpdateStep): void;
 }
 
 export class Updater {
@@ -132,16 +137,22 @@ export class Updater {
     return response;
   }
 
-  async #download(asset: Asset): Promise<void> {
+  async #download(asset: Asset, tell: (done: number) => void): Promise<void> {
     const { dir, channel } = this.#options;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     const response = await this.#fetch(asset.FileName, PACKAGE_TIMEOUT_MS);
     const partial = path.join(dir, `${asset.FileName}.part`);
     const fd = fs.openSync(partial, "w");
+    let [written, said] = [0, 0];
     try {
       // To the disk as it arrives: the package is over 100 MB.
-      for await (const chunk of response.body ?? []) fs.writeSync(fd, chunk);
+      for await (const chunk of response.body ?? []) {
+        written += fs.writeSync(fd, chunk);
+        const percent = Math.floor((written / asset.Size) * 100);
+        if (percent > said) tell(Math.min(percent, 100) / 100);
+        said = percent;
+      }
     } finally {
       fs.closeSync(fd);
     }
@@ -161,15 +172,20 @@ export class Updater {
   async atLaunch(startedByUpdater: boolean): Promise<boolean> {
     const { installed, dir, channel, log } = this.#options;
     let mayApply = !startedByUpdater;
+    const tell = (step: UpdateStep) => {
+      if (mayApply) this.#options.tell(step);
+    };
     if (startedByUpdater) log("update: started by the updater, opening without applying");
 
     const apply = async (version: string): Promise<boolean> => {
       log(`update: ${version} on disk, applying`);
+      tell({ step: "restarting" });
       try {
         await installed.apply(dir);
         return true;
       } catch (error) {
         log(`update: apply failed (${String((error as { code?: unknown }).code ?? "error")})`);
+        tell({ step: "failed" });
         return false;
       }
     };
@@ -190,12 +206,14 @@ export class Updater {
         }
         log(`update: ${asset.Version} available, downloading`);
         downloading();
-        await this.#download(asset);
+        tell({ step: "downloading", done: 0 });
+        await this.#download(asset, (done) => tell({ step: "downloading", done }));
         log(`update: ${asset.Version} downloaded`);
         return asset;
       } catch (error) {
         const { code, name } = error as { code?: unknown; name?: string };
         log(`update: failed (${String(code ?? name ?? "error")}); retrying at next launch`);
+        tell({ step: "failed" });
         return null;
       }
     })();

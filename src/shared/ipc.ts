@@ -14,6 +14,8 @@ import type { ZoomState } from "./zoom.ts";
 
 export interface AppInfo {
   version: string;
+  /** The first launch of this version, on a computer that had an older one. */
+  updated: boolean;
   platform: NodeJS.Platform;
   preferences: Preferences;
   /** Set when the database could not be opened: the recovery screen. */

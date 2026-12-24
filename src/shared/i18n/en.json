@@ -240,7 +240,6 @@
   "deleted.notice.topic": "This topic is in the trash.",
   "deleted.notice.epic": "This epic is in the trash.",
   "deleted.notice.project": "This project is in the trash.",
-  "deleted.restore": "Restore",
   "topic.new": "New topic",
   "topic.needs_title": "A topic needs a title.",
   "epic.needs_title": "An epic needs a title.",

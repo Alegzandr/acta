@@ -33,6 +33,7 @@ import { Network } from "./network.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
+import { UpdaterWindow } from "./updater-window.ts";
 import { installed, runHooks } from "./velopack.ts";
 import { createWindow, denyPermissions } from "./window.ts";
 
@@ -50,6 +51,9 @@ app.setPath("userData", path.join(dir, "chromium"));
 app.setPath("crashDumps", path.join(dir, "chromium", "crashes"));
 
 const preferences = new PreferencesFile(dir);
+const { lastVersion } = preferences.value;
+const updated = lastVersion !== null && lastVersion !== app.getVersion();
+if (lastVersion !== app.getVersion()) preferences.update({ lastVersion: app.getVersion() });
 const acceleration = preferences.value.hardwareAcceleration;
 const lowMemory = os.totalmem() < LOW_MEMORY_BYTES;
 if (acceleration === "off" || (acceleration === "auto" && lowMemory && currentOs !== "macos")) {
@@ -91,31 +95,38 @@ function startNetwork(): void {
   }
 }
 
-async function updating(): Promise<boolean> {
+/** True when Acta is about to be replaced; else the window that said what the launch waited for, if one did. */
+async function updating(takesFocus: boolean): Promise<true | UpdaterWindow | null> {
   const current = app.isPackaged ? installed() : null;
-  if (!current) return false;
+  if (!current) return null;
+  const said = new UpdaterWindow(preferences.value, takesFocus);
   const channel = { windows: "win-x64", macos: `osx-${process.arch}`, linux: "linux-x64" }[currentOs];
-  return new Updater({
+  const replaced = await new Updater({
     installed: current,
     dir: path.join(dir, "update"),
     channel,
     base: testFeed ?? RELEASES_URL,
     fetch: (url, init) => network.fetch(url, init),
     log,
+    tell: (step) => said.show(step),
   }).atLaunch(startedByUpdater);
+  return replaced || said;
 }
 
 async function start(): Promise<void> {
   await app.whenReady();
   startNetwork();
-  if (await updating()) return;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
   else Menu.setApplicationMenu(null);
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
+  const takesFocus = !process.argv.includes(NO_FOCUS);
+  const update = await updating(takesFocus);
+  if (update === true) return;
   const { store, openError } = openStore();
-  const { window, zoom } = createWindow(preferences, !process.argv.includes(NO_FOCUS));
+  const { window, zoom } = createWindow(preferences, takesFocus);
+  update?.giveWayTo(window);
   const running = handleIpc({
     window,
     zoom,
@@ -125,6 +136,7 @@ async function start(): Promise<void> {
     openError,
     claudeSetup,
     openDir: path.join(dir, "open"),
+    updated,
   });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", (_event, argv) => {

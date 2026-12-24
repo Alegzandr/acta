@@ -55,6 +55,8 @@ export interface Context {
   claudeSetup(): Setup | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
+  /** The first launch of this version, on a computer that had an older one. */
+  updated: boolean;
 }
 
 const NO_SUCH_CALL: Result<never> = {
@@ -75,7 +77,7 @@ export interface Running {
 
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir } = context;
+  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir, updated } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -106,6 +108,7 @@ export function handleIpc(context: Context): Running | null {
     "info",
     (): AppInfo => ({
       version: app.getVersion(),
+      updated,
       platform: process.platform,
       preferences: preferences.value,
       openError,
