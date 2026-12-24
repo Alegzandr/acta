@@ -1736,6 +1736,44 @@ mod tests {
         assert_eq!(db.lock().local_values(&prefix).unwrap(), []);
     }
 
+    /// A field typed in the reader over a value that changed since: the
+    /// reader going to another contact keeps the newer value and the draft.
+    #[gpui::test]
+    fn a_reader_left_never_overwrites_a_newer_value(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        // Ids of their own, as in the test below.
+        for n in 0..100 {
+            db.lock()
+                .create_contact(&format!("Contact {n}"), ContactLevel::All, Author::Human)
+                .unwrap();
+        }
+        let (drawn, first, second) = editing_a_company(cx, &db, (1180., 840.), "Acta");
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        // Written by the app, so that the reader loads it.
+        page.update(cx, |page, cx| {
+            let newer = ContactPatch {
+                company: Some(Some("Beta".into())),
+                ..ContactPatch::default()
+            };
+            patch(&page.ws, first, newer, cx);
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            page.focus_contact(second, window, cx)
+        });
+        cx.executor()
+            .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert_eq!(page.reader.as_ref().unwrap().read(cx).id, second);
+        });
+        assert_eq!(company(&db, first).as_deref(), Some("Beta"));
+        let kept = db.lock().local_values(&format!("draft.{first}.")).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].1.contains("Acta"));
+    }
+
     /// An address draft reopened by a second reader, which never had the
     /// keyboard: Esc drops it for good.
     #[gpui::test]
