@@ -64,6 +64,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page; `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
+- [ ] Review of 2026-12-24, not fixed (Rust work stopped for the TypeScript rewrite), must fix: ticking a task in a text over 8 KB sends the page to the top (`parse_guard` drops the view until the new text is checked); on a text over 4 KB just changed elsewhere, a click can tick another task than the one shown (line read from the new text, box drawn from the old)
+- [ ] Same review, should fix: "Copy as plain text" loses list markers and numbers, and gives nested numbered lists as Markdown; the text menu opens on a right click away from the selection
+- [ ] Same review, minor: a fast double click on a task box may say Claude Code rewrote the list; pictures in view can be evicted after 5 s without a frame; ticks are not counted as human corrections (`human_corrections`)
 - [ ] Left from the follow-ups: a footnote's number bringing its note into view and the note's link back (`md.footnote_back`), and "Ctrl+click to open" in the editor's link tooltip (`md.mod_click`) (components-editor.md 5)
 
 ## Meeting transcripts (ADR 0016)
