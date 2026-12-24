@@ -22,7 +22,7 @@ import { createContact, NAME_MAX, place, setReportTo } from "../store/people.ts"
 import { ask, QUESTION_MAX } from "../store/questions.ts";
 import { createEpic, createTopic, epic, setDue, topic } from "../store/records.ts";
 import { collapse, length } from "../text.ts";
-import { type Agent, checkOwner, checkProject, entryId, epicArg, idOf, projectOf, topicArg, word } from "./agent.ts";
+import { type Agent, checkOwner, checkProject, entryId, epicArg, idOf, projectOf, refusal, topicArg, word } from "./agent.ts";
 import type { Args, CreateItem } from "./args.ts";
 import { dueAck, dueArg } from "./due.ts";
 import { levelArg, levelWord, personArg } from "./people.ts";
@@ -110,8 +110,7 @@ function about<T>(what: string, read: () => T): T {
   try {
     return read();
   } catch (error) {
-    if (error instanceof ActaError && error.code === "invalid") throw invalid(`${what}: ${error.message}`);
-    throw error;
+    throw error instanceof ActaError ? invalid(`${what}: ${refusal(error)}`) : error;
   }
 }
 
