@@ -2037,6 +2037,19 @@ fn a_file_replaces_the_one_before_it_and_comes_back_whole() {
     assert_eq!(line(s, "2028-01-25"), Some((1, false, id, false)));
     assert_eq!(line(s, "2028-01-26"), Some((1, true, id, false)));
 
+    // A password changed by hand is no longer the file's.
+    vault
+        .set_secret(s, id, &SecretField::Password, Some(&sv("typed")), H)
+        .unwrap();
+    vault
+        .set_file(s, id, &read("licence.txt", b"Alexandre", None), H)
+        .unwrap();
+    let kept = vault.secret(s, id, &SecretField::Password).unwrap();
+    assert_eq!(kept.unwrap().expose(), "typed");
+    vault
+        .set_secret(s, id, &SecretField::Password, None, H)
+        .unwrap();
+
     let pair: &[u8] = include_bytes!("fixtures/pair.pem");
     vault
         .set_file(s, id, &read("client.pem", pair, None), H)

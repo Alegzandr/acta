@@ -7,6 +7,8 @@
 //! A PEM file is split: its certificates are public, its private key is
 //! sealed. A PKCS#12 bundle and every other file are sealed whole.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use sha2::{Digest, Sha256};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
@@ -108,12 +110,14 @@ impl FileType {
     }
 
     /// Whether whoever reads the file gets in: it holds a private key, or
-    /// the credentials of a VPN or a cluster.
-    pub fn holds_key(self) -> bool {
-        !matches!(
-            self,
-            FileType::PemCert | FileType::DerCert | FileType::Other
-        )
+    /// the credentials of a VPN or a cluster. A certificate `sealed` with
+    /// its file came with something that is not one.
+    pub fn holds_key(self, sealed: bool) -> bool {
+        match self {
+            FileType::PemCert => sealed,
+            FileType::DerCert | FileType::Other => false,
+            _ => true,
+        }
     }
 }
 
@@ -262,6 +266,13 @@ fn pem_blocks(text: &str) -> (Vec<(&str, &str)>, bool) {
             None => whole = false,
         }
     }
+    // A marker damaged at either end leaves the other one alone.
+    whole &= text.matches("-----END ").count() == out.len()
+        && text.matches(KEY_MARK).count()
+            == 2 * out
+                .iter()
+                .filter(|(l, _)| l.ends_with("PRIVATE KEY"))
+                .count();
     (out, whole)
 }
 
@@ -348,8 +359,12 @@ fn key_password(
         if let Ok(info) = EncryptedPrivateKeyInfoRef::try_from(der.as_slice())
             && kdf_within_limits(&info.encryption_algorithm)
         {
-            match info.decrypt(password.expose()) {
-                Ok(_) => {}
+            // A panic is one more form this build does not read.
+            let opened = catch_unwind(AssertUnwindSafe(|| {
+                info.decrypt(password.expose()).map(drop)
+            }));
+            match opened.unwrap_or(Ok(())) {
+                Ok(()) => {}
                 // A cipher this build does not read: kept as typed.
                 Err(pkcs8::Error::EncryptedPrivateKey(
                     Error::UnsupportedAlgorithm { .. } | Error::NoPbes1CryptSupport,
@@ -377,7 +392,9 @@ fn kdf_within_limits(scheme: &pkcs8::pkcs5::EncryptionScheme) -> bool {
                 .cost_parameter
                 .checked_mul(u64::from(p.block_size))
                 .and_then(|m| m.checked_mul(128));
-            p.parallelization <= 16 && memory.is_some_and(|m| m <= 1 << 30)
+            p.cost_parameter.is_power_of_two()
+                && p.parallelization <= 16
+                && memory.is_some_and(|m| m <= 1 << 30)
         }
         _ => false,
     }
@@ -428,7 +445,11 @@ fn read_bundle(
     };
     // Some bundles have no password: nothing to ask then.
     let typed = password.map_or("", |p| p.expose());
-    let archive = match Pkcs12Archive::from_pkcs12(bytes, typed) {
+    let opened = catch_unwind(AssertUnwindSafe(|| {
+        Pkcs12Archive::from_pkcs12(bytes, typed)
+    }));
+    // A panic is one more form this build does not read.
+    let archive = match opened.unwrap_or(Err(Error::UnsupportedEncryptionScheme)) {
         Ok(archive) => archive,
         // Written in a form this build does not read: kept whole, with
         // the password as typed and no field.
@@ -707,6 +728,9 @@ mod tests {
             format!("{unended}\n{key}\n{ca}\n{own}\n"),
             format!("{own}\n{key}\n{dh}\n"),
             format!("{own}\n{key}\n{key}\n"),
+            // A marker short of a dash, at one end or at both.
+            format!("{own}\n{}\n", &key[1..]),
+            format!("{own}\n{}\n", key[1..].replace("-----END", "----END")),
         ] {
             let f = read("site.pem", text.as_bytes(), None).unwrap();
             assert_eq!(f.kind, FileType::PemPair);
@@ -738,6 +762,14 @@ mod tests {
         if let pbes2::Kdf::Pbkdf2(p) = &mut params.kdf {
             p.iteration_count = u32::MAX;
         }
+        assert!(!kdf_within_limits(&EncryptionScheme::Pbes2(params.clone())));
+        params.kdf = pbes2::Kdf::Scrypt(pbes2::ScryptParams {
+            salt: pbes2::Salt::new([1; 8]).unwrap(),
+            cost_parameter: 0,
+            block_size: 8,
+            parallelization: 1,
+            key_length: None,
+        });
         assert!(!kdf_within_limits(&EncryptionScheme::Pbes2(params)));
     }
 

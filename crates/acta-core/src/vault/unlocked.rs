@@ -426,6 +426,14 @@ impl UnlockedVault {
             return Err(Error::FromBackup(entry.to_string()));
         }
         let name = field.stored();
+        if *field == SecretField::Password {
+            // It is the person's from now on: it no longer goes with the
+            // file it came with.
+            tx.execute(
+                "DELETE FROM vault_fields WHERE entry_id = ?1 AND name = ?2",
+                params![entry.0, FILE_PASSWORD],
+            )?;
+        }
         match plain {
             Some(p) => {
                 let bytes = self.key.seal(&uuid, &name, p)?;

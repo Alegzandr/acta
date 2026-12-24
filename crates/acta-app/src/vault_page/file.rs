@@ -246,7 +246,7 @@ impl VaultPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let source = file.kind.holds_key().then_some(path);
+        let source = file.kind.holds_key(file.sealed.is_some()).then_some(path);
         self.keep(
             id,
             source,
@@ -471,7 +471,9 @@ impl VaultPage {
                 let Some(e) = page.entry(id) else { return };
                 // A backup's name is not trusted to be one.
                 let name = file_name(Path::new(e.file_field(FILE_NAME).unwrap_or_default()));
-                let holds_key = e.file_type().is_some_and(FileType::holds_key);
+                let holds_key = e
+                    .file_type()
+                    .is_some_and(|kind| kind.holds_key(e.has(&SecretField::File)));
                 page.file.line = None;
                 let chosen = cx.prompt_for_new_path(Path::new(""), Some(&name));
                 page.file.dialog = Some(cx.spawn_in(window, async move |page, cx| {
