@@ -225,10 +225,11 @@ describe("in line with the store", () => {
     const { store, dir, set } = attached();
     set("push", { onDefault: true });
     await syncAllFolders(store);
+    // While it is there: Windows cannot resolve a short name of a folder that is gone.
+    const at = storedForm(dir);
     fs.renameSync(dir, `${dir}-away`);
     set("manual");
     await syncAllFolders(store);
-    const at = storedForm(dir);
     expect(chosenRules(store, at)?.rules.mode).toBe("manual");
     expect(writtenRules(store, at)?.mode).toBe("push");
     fs.renameSync(`${dir}-away`, dir);

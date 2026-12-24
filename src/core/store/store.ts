@@ -208,7 +208,12 @@ export class Store {
   reclaim(): void {
     if (this.#db.inTransaction) return;
     this.#db.exec("INSERT INTO attachments_fts (attachments_fts) VALUES ('optimize')");
-    this.#db.pragma("incremental_vacuum");
+    // In steps of 8 MiB: each is a transaction, and other processes write between two.
+    const free = () => this.#db.pragma("freelist_count", { simple: true }) as number;
+    for (let before = Number.POSITIVE_INFINITY, left = free(); left > 0 && left < before; ) {
+      this.#db.pragma("incremental_vacuum(2048)");
+      [before, left] = [left, free()];
+    }
   }
 
   /** Replaces the content with a snapshot's; the current one is kept first. */

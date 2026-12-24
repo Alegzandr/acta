@@ -15,13 +15,17 @@ import { openStore, tempDir } from "../helpers.ts";
 type Args = Record<string, unknown>;
 type Env = Record<string, string>;
 
+const sessions: ClaudeSession[] = [];
+
 /** Nothing of the machine's own Claude Code or Acta reaches a test, and the day never changes in one. */
 export function quietDesk(): void {
   beforeEach(() => {
     for (const name of Object.keys(process.env)) if (/^(ACTA|CLAUDE)/.test(name)) vi.stubEnv(name, undefined);
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 24, 12) });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // Each keeps the presence database open, and Windows deletes no open file.
+    for (const { server } of sessions.splice(0)) await server.ended();
     vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -35,6 +39,7 @@ export class ClaudeSession {
 
   constructor(cli: Cli, env: Env, cwd: string) {
     this.server = new AgentServer(cli, launchFromEnv(env, cwd));
+    sessions.push(this);
   }
 
   rpc(method: string, params: Args = {}) {

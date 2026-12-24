@@ -194,15 +194,13 @@ describe("snapshots", () => {
     const store = openStore();
     store.snapshot("manual");
     const folder = path.join(store.dir, "snapshots");
-    const [old, current] = [".tmp-old.db", ".tmp-current.db"].map((name) => path.join(folder, name)) as [
-      string,
-      string,
-    ];
-    for (const file of [old, current]) fs.writeFileSync(file, "x");
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    const files = ["1-old", `${gone}-quit`, `${process.pid}-now`].map((name) => path.join(folder, `.tmp-${name}.db`));
+    for (const file of files) fs.writeFileSync(file, "x");
     const before = Date.now() / 1000 - 7200;
-    fs.utimesSync(old, before, before);
+    fs.utimesSync(files[0] as string, before, before);
     store.snapshot("manual");
-    expect([old, current].map((file) => fs.existsSync(file))).toEqual([false, true]);
+    expect(files.map((file) => fs.existsSync(file))).toEqual([false, false, true]);
   });
 
   it("restores into the live database, seen by other connections", () => {

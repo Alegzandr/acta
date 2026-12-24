@@ -117,17 +117,22 @@ async function start(): Promise<void> {
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {
   if (window.isDestroyed()) return;
   setTimeout(maintain, 3_600_000, window, store, changed);
-  if (!dailyDue(store.snapshots())) return;
-  const workerData: MaintenanceInput = {
-    released: app.isPackaged,
-    nativeDir: app.isPackaged ? process.resourcesPath : null,
-  };
-  const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
-  worker.on("message", (done: MaintenanceDone) => {
-    for (const line of done.log) log(line);
-    if (done.changed && !window.isDestroyed()) changed();
-  });
-  worker.on("error", (error) => log(`maintenance: ${errorKind(error)}`));
+  const failed = (error: unknown) => log(`maintenance: ${errorKind(error)}`);
+  try {
+    if (!dailyDue(store.snapshots())) return;
+    const workerData: MaintenanceInput = {
+      released: app.isPackaged,
+      nativeDir: app.isPackaged ? process.resourcesPath : null,
+    };
+    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+    worker.on("message", (done: MaintenanceDone) => {
+      for (const line of done.log) log(line);
+      if (done.changed && !window.isDestroyed()) changed();
+    });
+    worker.on("error", failed);
+  } catch (error) {
+    failed(error);
+  }
 }
 
 /** Claude Code's plugin, for the sessions that Acta starts: it names the exported CLI. */
