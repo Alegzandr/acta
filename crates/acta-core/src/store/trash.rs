@@ -15,7 +15,7 @@
 
 use super::Store;
 use super::imports_restore::RestoredImport;
-use super::purge::KINDS;
+use super::purge::{KINDS, Rows};
 use super::trash_dates::{Leaves, drop_stale, forget_near_dates, is_trashed, leaves};
 use crate::error::{Error, Result};
 use crate::model::{
@@ -552,10 +552,12 @@ fn deleted_at(tx: &rusqlite::Connection, row: TrashRow) -> Result<Option<i64>> {
     )?)
 }
 
-/// What an undone import holds, by kind, as its row counts it.
+/// What an undone import holds, by kind, as its row counts it; with
+/// `within`, those of its records alone.
 pub(super) fn import_counts(
     tx: &rusqlite::Connection,
     id: ImportId,
+    within: Option<&Rows>,
 ) -> Result<Vec<(&'static str, u64)>> {
     let mut counts = Vec::new();
     for (table, kind) in KINDS {
@@ -569,10 +571,14 @@ pub(super) fn import_counts(
             _ => vec![(kind, "true")],
         };
         for (kind, cond) in split {
+            let inside = match within {
+                Some(rows) => format!(" AND x.id IN ({})", super::purge::set(rows, table)),
+                None => String::new(),
+            };
             let n: i64 = tx.query_row(
                 &format!(
                     "SELECT count(*) FROM {table} x JOIN imports i ON i.uuid = x.deleted_batch
-                     WHERE i.id = ?1 AND i.undone_at IS NOT NULL AND {cond}"
+                     WHERE i.id = ?1 AND i.undone_at IS NOT NULL AND {cond}{inside}"
                 ),
                 [id.0],
                 |r| r.get(0),
@@ -899,19 +905,22 @@ impl Store {
         let now = now_ms();
         let all = roots(&self.conn)?;
         let total = all.len() as i64;
+        let rows: HashSet<TrashRow> = all.iter().map(|(row, _)| *row).collect();
         let items = all
             .iter()
             .skip(offset as usize)
             .take(limit as usize)
             .map(|(row, root)| {
                 let row = *row;
-                let (above, import) = match row {
+                let (mut above, import) = match row {
                     TrashRow::Record(r) => (trashed_above(&self.conn, r)?, None),
                     TrashRow::Import(i) => (
                         import_above(self, i)?,
                         Some(Box::new(self.trash_import(i, root.project, &all)?)),
                     ),
                 };
+                // What went with a project has no row: it comes back with it.
+                above.retain(|r| rows.contains(r));
                 Ok(TrashItem {
                     record: row,
                     project: root.project,
@@ -951,7 +960,7 @@ impl Store {
         project: ProjectId,
         rows: &[(TrashRow, Root)],
     ) -> Result<TrashImport> {
-        let counts = import_counts(&self.conn, id)?;
+        let counts = import_counts(&self.conn, id, None)?;
         Ok(TrashImport {
             project_title: label_of(&self.conn, Record::Project(project))?,
             records: counts.iter().map(|(_, n)| n).sum(),

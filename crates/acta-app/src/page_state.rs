@@ -147,7 +147,7 @@ pub fn opening(locale: Locale, t: &Tokens) -> Div {
 
 /// The load error of a page or list (components.md 5, Page states): the
 /// empty-state layout with "Could not open this page", what to do, then
-/// Try again and the ghost Show log. `id` names the page, for the buttons'
+/// Try again and the ghost Show the log. `id` names the page, for the buttons'
 /// element ids.
 pub fn load_failed(
     id: &str,
@@ -201,6 +201,31 @@ pub fn load_failed(
         )
 }
 
+/// What stands in for a page's content until its load has answered: the
+/// load error, "Opening...", or nothing under 400 ms. `None` once it has
+/// (its content, or its own empty state, shows). `retry` starts the load
+/// again.
+pub fn stand_in<V: 'static>(
+    load: &PageLoad,
+    id: &'static str,
+    locale: Locale,
+    t: &Tokens,
+    cx: &Context<V>,
+    retry: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Option<Div> {
+    match load.body(false) {
+        Body::Failed => {
+            let page = cx.entity().downgrade();
+            Some(load_failed(id, locale, t, move |_, cx| {
+                let _ = page.update(cx, |page, cx| retry(page, cx));
+            }))
+        }
+        Body::Opening => Some(opening(locale, t)),
+        Body::Blank => Some(div()),
+        Body::Empty | Body::Content => None,
+    }
+}
+
 /// The shared check of each page's failure path: its own load, made to
 /// fail through [`crate::db::Db::fail_loads`], shows the load error and
 /// never "empty"; the same load, once it works again, answers.
@@ -214,6 +239,44 @@ pub mod test_support {
     pub fn temp_db() -> (Db, tempfile::TempDir) {
         let temp = crate::db::test_support::temp_store();
         (Db::new(temp.store), temp.dir)
+    }
+
+    /// An import by Claude Code into `project`, from its outline.
+    pub fn import(
+        store: &mut acta_core::Store,
+        project: acta_core::model::ProjectId,
+        outline: &str,
+    ) -> acta_core::model::ImportId {
+        use acta_core::agent::args::FillArgs;
+        use acta_core::agent::{Agent, Session, fill::Desk};
+        let mut session = Session::unbound(acta_core::model::Author::Claude);
+        session.project = Some(project);
+        let mut agent = Agent {
+            store,
+            session: &mut session,
+        };
+        let mut desk = Desk::at(None, None);
+        let dry = FillArgs {
+            outline: Some(outline.into()),
+            ..FillArgs::default()
+        };
+        let dry = desk.call(&mut agent, dry, 0);
+        let write = FillArgs {
+            confirm: Some(dry.code.unwrap_or_else(|| panic!("{:?}", dry.reply))),
+            ..FillArgs::default()
+        };
+        desk.call(&mut agent, write, 0).reply.unwrap();
+        store.imports(None).unwrap()[0].id
+    }
+
+    /// Undoes it, as the person does.
+    pub fn undo_import(store: &mut acta_core::Store, id: acta_core::model::ImportId) {
+        let read = store.undo_import_preview(id).unwrap();
+        let done = store.undo_import(id, &read, acta_core::model::Author::Human);
+        assert!(matches!(
+            done,
+            Ok(acta_core::store::UndoOutcome::Undone { .. })
+        ));
     }
 
     /// Run `query` (the page's own load, over `db`) failing, then working.

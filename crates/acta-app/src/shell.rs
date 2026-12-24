@@ -1092,11 +1092,8 @@ impl Shell {
             WorkspaceEvent::RetryGone(id) => {
                 let id = *id;
                 if let Some(bench) = self.bench()
-                    && bench.toast.as_ref().is_some_and(|t| {
-                        t.action == Some(crate::workspace::ToastAction::RetryWrite(id))
-                    })
+                    && bench.toast.take_if(|t| offers_retry(t, id)).is_some()
                 {
-                    bench.toast = None;
                     cx.notify();
                 }
             }
@@ -1104,6 +1101,7 @@ impl Shell {
                 self.after_reload(window, cx);
                 self.sync_followed(true, cx);
             }
+            WorkspaceEvent::VaultImported => self.vault_after_import(window, cx),
         }
     }
 
@@ -1960,6 +1958,7 @@ impl Shell {
                         if doc {
                             let page = shell.bench().and_then(|b| match &b.page {
                                 PageView::Doc(p) => Some(p.clone()),
+                                PageView::Knowledge(p) => p.read(cx).reader().cloned(),
                                 _ => None,
                             });
                             if let Some(p) = page {
@@ -3136,7 +3135,8 @@ impl Shell {
 
     /// Focus the focused group: its view, or its page's own handle, else
     /// the group. Pages that focus their own editor on open (inbox, editor)
-    /// keep it.
+    /// keep it. A list whose reader has an editor open gives it to that
+    /// editor: from a row, keys would act on the list.
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let group = bench.layout.focused.min(2);
@@ -3148,8 +3148,16 @@ impl Shell {
             PageView::Doc(page) if page.read(cx).editing() => return,
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
+            // Fitted, its row takes the keyboard from the group once the
+            // list is there (components-knowledge.md 5).
+            PageView::Knowledge(page) => {
+                let group = bench.group_focus[group].clone();
+                page.update(cx, |page, cx| page.take_keyboard(group, window, cx))
+            }
             PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             PageView::Transcript(page) => page.read(cx).focus_handle(cx),
+            PageView::Contacts(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
+            PageView::Vault(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
@@ -3452,6 +3460,7 @@ impl Shell {
             folds: match &bench.page {
                 PageView::Record(page) => page.read(cx).fold_commands(cx),
                 PageView::Contact(page) => page.read(cx).fold_commands(cx),
+                PageView::Inbox(page) => page.read(cx).fold_commands(cx),
                 _ => (false, false),
             },
             folders: match &bench.page {
@@ -3518,7 +3527,7 @@ impl Shell {
             return None;
         };
         match &bench.page {
-            PageView::Knowledge(page) => page.read(cx).kb_context(window),
+            PageView::Knowledge(page) => page.read(cx).kb_context(window, cx),
             PageView::Record(page) => page.read(cx).kb_context(window),
             PageView::Doc(page) => page.read(cx).kb_context(),
             _ => None,
@@ -3821,9 +3830,12 @@ impl Shell {
                 }
             }
             Command::GoHeading | Command::SaveFile | Command::KbMoveTo => {
-                if let Some(bench) = self.bench()
-                    && let PageView::Doc(page) = &bench.page
-                {
+                let page = self.bench().and_then(|bench| match &bench.page {
+                    PageView::Doc(page) => Some(page.clone()),
+                    PageView::Knowledge(page) => page.read(cx).reader().cloned(),
+                    _ => None,
+                });
+                if let Some(page) = page {
                     page.update(cx, |page, cx| match command {
                         Command::GoHeading => page.go_to_heading(cx),
                         Command::SaveFile => page.save_as_file(cx),
@@ -4254,6 +4266,9 @@ impl Shell {
             PageView::Contact(page) => {
                 page.update(cx, |page, cx| page.set_all_folds(folded, window, cx))
             }
+            PageView::Inbox(page) => {
+                page.update(cx, |page, cx| page.fold_filed(folded, window, cx))
+            }
             _ => {}
         }
     }
@@ -4448,7 +4463,7 @@ impl Shell {
         let sub = cx.subscribe_in(
             &dialog,
             window,
-            |shell, _, event: &DialogEvent, window, cx| match event {
+            |shell, dialog, event: &DialogEvent, window, cx| match event {
                 DialogEvent::Close => {
                     if let Some(bench) = shell.bench() {
                         bench.pending_triage = None;
@@ -4518,8 +4533,9 @@ impl Shell {
                 }
                 DialogEvent::Recover(file) => {
                     let file = std::sync::Arc::clone(file);
+                    let key = dialog.update(cx, |d, _| d.take_backup_key());
                     shell.close_overlay(window, cx);
-                    shell.start_empty(Some(file), window, cx);
+                    shell.start_empty(Some((file, key)), window, cx);
                 }
             },
         );
@@ -4553,6 +4569,7 @@ impl Shell {
             DialogKind::Export {
                 project,
                 this_project: false,
+                hello_failed: false,
                 include_files: true,
                 files: None,
             },
@@ -6876,7 +6893,10 @@ impl Shell {
     /// next to it, and `file` (if any) is imported into it.
     fn start_empty(
         &mut self,
-        file: Option<std::sync::Arc<ExportFile>>,
+        file: Option<(
+            std::sync::Arc<ExportFile>,
+            Option<acta_core::vault::BackupKey>,
+        )>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -6901,8 +6921,8 @@ impl Shell {
             }
             let mut opened = db::open(Some(config));
             let mut imported = None;
-            if let (Opened::Ready(store), Some(file)) = (&mut opened, file) {
-                let report = store.import(&file, false);
+            if let (Opened::Ready(store), Some((file, key))) = (&mut opened, file) {
+                let done = store.import_backup(&file, key, None);
                 let paths = crate::dialogs::probe_safe_paths(&file);
                 // Commit modes never come from a file: a recovered folder
                 // that committed automatically is Manual now.
@@ -6910,7 +6930,7 @@ impl Shell {
                     .folders
                     .iter()
                     .any(|f| f.commit_mode != acta_core::model::CommitMode::Manual);
-                imported = Some((report.ok(), paths, had_auto));
+                imported = Some((done.ok(), paths, had_auto));
             }
             (opened, imported)
         });
@@ -6930,11 +6950,14 @@ impl Shell {
                     Opened::Ready(store) => {
                         shell.start_workbench(Db::new(store), window, cx);
                         let locale = settings::locale(cx);
-                        if let Some((report, _, had_auto)) = imported {
-                            let toast = match report {
-                                Some(report) => Toast {
+                        if let Some((done, _, had_auto)) = imported {
+                            let toast = match &done {
+                                Some(done) => Toast {
                                     message: crate::dialogs::recovery_done(
-                                        locale, &report, missing, had_auto,
+                                        locale,
+                                        &done.report,
+                                        missing,
+                                        had_auto,
                                     ),
                                     kind: ToastKind::Done,
                                     action: None,
@@ -6946,6 +6969,12 @@ impl Shell {
                                 },
                             };
                             shell.show_toast(toast, cx);
+                            if let (Some(done), Some(bench)) = (done, shell.bench()) {
+                                let ws = bench.ws.clone();
+                                ws.update(cx, |ws, cx| {
+                                    ws.vault_imported(done.unlocked, done.waiting, cx)
+                                });
+                            }
                         }
                     }
                     Opened::KeyLoss { db, unreadable } => shell.content = key_loss(db, unreadable),
@@ -7550,7 +7579,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             || seed == "quality"
             || seed == "markdown"
             || seed == "transcripts"
-            || seed == "vault")
+            || seed == "vault"
+            || seed == "trash")
         && let Some(dir) = crate::launch_dir()
         && let Err(err) = match seed.as_str() {
             "bare" => crate::dev_seed::bare(store, &dir),
@@ -7571,6 +7601,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             "transcripts" => crate::dev_seed::transcripts(store, &dir),
             #[cfg(debug_assertions)]
             "vault" => crate::dev_seed::vault(store, &dir),
+            #[cfg(debug_assertions)]
+            "trash" => crate::dev_seed::trash(store, &dir),
             _ => crate::dev_seed::seed(store, &dir),
         }
     {
@@ -8154,9 +8186,35 @@ pub fn window_options(default_size: (f32, f32), focus: bool, cx: &App) -> Window
     }
 }
 
+/// Whether `toast` is the one offering Try again for the write `id`: when
+/// that offer goes, it goes with it, and any other toast stays.
+fn offers_retry(toast: &Toast, id: u64) -> bool {
+    toast.action == Some(crate::workspace::ToastAction::RetryWrite(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_offer_that_goes_takes_only_its_own_toast() {
+        use crate::workspace::ToastAction;
+        let toast = |action| Toast {
+            message: "Could not save".into(),
+            kind: ToastKind::Error,
+            action,
+        };
+        let left = |action, gone| {
+            let mut shown = Some(toast(action));
+            shown.take_if(|t| offers_retry(t, gone));
+            shown.is_some()
+        };
+        assert!(!left(Some(ToastAction::RetryWrite(3)), 3));
+        // A newer offer, another action and a plain error stay.
+        assert!(left(Some(ToastAction::RetryWrite(4)), 3));
+        assert!(left(Some(ToastAction::EditDone(3)), 3));
+        assert!(left(None, 3));
+    }
 
     #[test]
     fn the_status_bar_gives_way_in_order() {

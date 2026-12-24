@@ -1,6 +1,6 @@
 # 0020 - First fill in bulk
 
-Status: accepted (proposed 2026-12-16, the user's three open points decided the same day, see Decision 8; accepted 2026-12-24). Built: everything but section 5's trash row (restoring and purging an undone import); see "As built" at the end
+Status: accepted (proposed 2026-12-16, the user's three open points decided the same day, see Decision 8; accepted 2026-12-24). Built: all of it but the app's own views (the list of imports, Undo import, the notice, provenance); see "As built" at the end
 Date: 2026-12-16
 
 ## Context
@@ -209,5 +209,6 @@ The undone import in the trash (`store/trash.rs`, `store/imports_restore.rs`, `s
 - **Whose value.** A value the undo put back, or found changed, is not the import's any more (its item's `wrote` is emptied), nor is one changed while it was undone. What the field holds from then on stays at the next undo, also when the person sets again the very value the import had written. A later part that writes the field makes it the import's again, over the value it found. A value the undo had to leave (its record was in the trash, or settled) is still the import's.
 - **Folder.** Left in the trash when its path is attached anywhere else in Acta; it is then an ordinary row, with at least a week, until the import is undone again. One the person had removed stays removed. The settings are written after the commit, so not inside a caller's transaction; a file that cannot be written is said and not tried again.
 - **Values that stay.** Counted from what the records hold: a value equal to the one from before the import. One the person had put back by hand counts too.
+- **On the Trash page** (merged 2026-12-24 with the page's own work). The toolbar and the rows say what a restore or a permanent delete waits for, before the click; what is refused after it is in the toast, or stays selected with its reason. `trash_purge_preview` counts an import chosen by kind (`import_counts`), and one that only goes with a container as its records among those deleted separately. A restored import is no `Mod+Z` step; the records beside it are one, on the stack of no project.
 - **Order.** `imports_order_tests.rs` plays imports, parts, undos, restores, deletes, purges and edits in random order and checks after each step that every undone import can still come back by doing what its row says.
 - **Purge.** A container the person deleted that holds a part of an undone import waits for the date that import shows, by date; by hand it may take that part. By hand, a record deleted before the undo must be chosen too, itself or with the record or import it went with. A contact that something still names cannot be chosen, so it holds nothing back. A contact of the import that something staying names takes a delete of its own, at its level.

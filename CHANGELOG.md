@@ -5,13 +5,43 @@ GitHub release.
 
 ## Unreleased
 
+- Topic and epic pages fill the window as project pages do: the current state, the
+  description, the timeline, the questions, transcripts and knowledge each have their
+  own place and scroll on their own, in two columns or in three on a wide window. They
+  stayed one narrow column before.
+- The knowledge base shows the list and, beside it, the entry of the focused row to read
+  or edit; `Enter` opens it as a page.
+- A document or memory page shows its contents, its properties and its history beside its
+  text: a heading in Contents scrolls the text to it, a version in History shows in the
+  text's place.
+- Contacts shows the list and, beside it, who the focused contact is and what is open with
+  them. A contact's page fills the window the same way and lists the meeting transcripts
+  they took part in.
+- A meeting transcript shows its words on the left and its date, people and what Claude
+  Code made of it on the right.
+- The Questions page and the trash fill the window, with who was asked, the answer date
+  or the place and the days left in columns.
+- Settings shows its sections side by side, each with its own place, and the keyboard
+  shortcuts stand in columns, so most of them are in view at once.
+- The inbox shows the notes to file and the filed ones side by side, with the filed notes
+  as short rows that open on a click.
+- A long vault list stays fast to scroll, and the vault says when it could not be read
+  instead of looking empty.
+- The text shown before Claude Code is set up says exactly which permission rules setup
+  writes: three that allow Acta, its browser and its vault, and the ones that keep
+  Claude Code out of Acta's data files.
 - The trash now does what it says: after 30 days, deleted things are removed for good.
   It happens once a day, right after the daily snapshot. After an update, a restored
   snapshot or a few days away, you always have at least a week to look first. A project,
   epic or topic waits for what it holds, and each row shows the days it really has left.
+- The trash says why something cannot be restored yet ("Restore E-5 Kitchen first") and
+  keeps it in the list. Before, it left the list in silence without coming back. What
+  still holds things in use can be restored but not deleted for good, and the
+  confirmation counts what had been deleted separately.
 - An import by Claude Code that you undid with `acta imports undo` is one row in the
   trash. Restore brings all of it back, its folder link included; Delete permanently
-  removes all of it.
+  removes all of it. When something must be restored, undone or selected first, the
+  trash says what.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - A page that cannot be read now says so, with Try again and Show the log, instead
@@ -46,6 +76,17 @@ GitHub release.
   cannot be read again hides instead of staying at 0 s; a `.env` holding only names
   the entry keeps for itself (such as `PASSWORD`) offers nothing to add; Reset Acta
   also removes the vault's Windows Hello key.
+- A backup made while the vault is unlocked opens it with the backup's own passphrase, so
+  a new computer needs only the file and that passphrase. "Back up" and the import preview
+  say which key opens the vault; entries from another vault's backup are sealed again under
+  yours, right away or at the next unlock, which asks for that backup's passphrase,
+  recovery key or master password, or deletes them.
+- A vault from another system is set up for this computer when you unlock it: Windows Hello
+  with a recovery key on Windows, a master password on macOS and Linux. If Windows Hello
+  does not confirm, nothing is saved and you can try again.
+- Vault: a `.env` of more than 20 variables is kept whole (up to 200), and on Windows the
+  vault no longer locks again every second where the system refuses to say whether the
+  session is locked.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.

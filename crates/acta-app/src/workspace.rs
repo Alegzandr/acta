@@ -21,7 +21,7 @@ use acta_core::model::{
     KbState, Lift, Note, NoteId, Owner, ProjectId, ProjectTree, QuestionId, Record, Status,
     TopicId,
 };
-use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, TrashRow, Unread};
+use acta_core::store::{EpicPatch, ProjectPatch, RestoredMany, TopicPatch, TrashRow, Unread};
 use acta_core::{ChangeWatcher, Store};
 use gpui::{Context, EventEmitter, Task};
 
@@ -956,14 +956,29 @@ impl Undo {
     }
 
     /// Check and take back in one transaction. `Ok(None)`: something else
-    /// changed it since, nothing was written; otherwise the inverse step.
+    /// changed it since (its record, or what held it, may be gone for
+    /// good), nothing was written; otherwise the inverse step. Never inside
+    /// another transaction: a refusal would leave its writes.
     pub fn apply(&self, store: &mut Store) -> acta_core::Result<Option<Undo>> {
-        store.atomically(|store| {
+        let done = store.atomically(|store| {
             if !self.matches(store)? {
                 return Ok(None);
             }
             self.revert(store).map(Some)
-        })
+        });
+        match done {
+            // Refused for what the data is now: it would fail each time and
+            // hide the steps before it.
+            Err(
+                acta_core::Error::NotFound(_)
+                | acta_core::Error::ParentDeleted(_)
+                | acta_core::Error::Invalid(_)
+                | acta_core::Error::ContactInUse { .. }
+                | acta_core::Error::OutOfScope { .. },
+            ) => Ok(None),
+            Err(err) if err.is_broken_reference() => Ok(None),
+            done => done,
+        }
     }
 }
 
@@ -1082,6 +1097,8 @@ pub enum WorkspaceEvent {
     RetryGone(u64),
     /// The record shown may be gone; pages check.
     Reloaded,
+    /// An import left something to do with the vault (`vault.imported`).
+    VaultImported,
 }
 
 /// Why a write did not happen.
@@ -1506,6 +1523,19 @@ impl Workspace {
     ) -> Task<Result<R, WriteError>> {
         self.forget_retry(cx);
         let task = self.db.run(cx, f);
+        self.settle_write(cx, task, failure, quiet_scope, retry)
+    }
+
+    /// What a started write does once the store has answered: reload, then
+    /// its result, or its failure's toast.
+    fn settle_write<R: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        task: Task<acta_core::Result<R>>,
+        failure: Key,
+        quiet_scope: bool,
+        retry: Option<Retry>,
+    ) -> Task<Result<R, WriteError>> {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |ws, cx| {
@@ -1600,7 +1630,8 @@ impl Workspace {
         *self.actions.entry(project).or_default() += 1;
     }
 
-    /// Once `task` has written, its step goes on the stack of `project`.
+    /// Once `task` has written, its step goes on the stack of `project`
+    /// (none for a write that changed nothing).
     fn push_undo<R: Send + 'static>(
         &mut self,
         task: Task<Result<(Undo, R), WriteError>>,
@@ -1610,6 +1641,9 @@ impl Workspace {
     ) -> Task<Result<R, WriteError>> {
         cx.spawn(async move |this, cx| {
             let (undo, value) = task.await?;
+            if matches!(&undo, Undo::Many(steps) if steps.is_empty()) && message.is_none() {
+                return Ok(value);
+            }
             let _ = this.update(cx, |ws, cx| {
                 ws.push_step(undo, project);
                 if let Some(message) = message {
@@ -1922,17 +1956,17 @@ impl Workspace {
     }
 
     /// Several rows of the trash put back in one undo step (components-app.md
-    /// 5, Trash page): containers first, so a topic whose epic is also
-    /// selected comes back after it; one that cannot come back is skipped.
-    /// An import is no undo step: its way back is Undo import. Returns how
-    /// many came back.
+    /// 5, Trash page), containers first. What cannot come back is told
+    /// apart, never dropped: `message` words both, with Undo when a record
+    /// came back. The step belongs to no project: the trash is every
+    /// project's, and Undo takes it from any page. An import is no undo
+    /// step: its way back is Undo import.
     pub fn restore_many(
         &mut self,
         rows: Vec<TrashRow>,
-        project: Option<ProjectId>,
-        message: impl FnOnce(usize) -> String + Send + 'static,
+        message: impl FnOnce(&RestoredMany) -> Option<String> + Send + 'static,
         cx: &mut Context<Self>,
-    ) -> Task<Result<usize, WriteError>> {
+    ) -> Task<Result<RestoredMany, WriteError>> {
         // Its own transaction: an import's settings file follows the commit.
         let task = self.write(cx, Key::ErrorSave, move |store| {
             with_touched(store, |store| store.restore_many(&rows, Author::Human))
@@ -1946,13 +1980,19 @@ impl Workspace {
                 .collect();
             let _ = ws.update(cx, |ws, cx| {
                 ws.sync_folder_paths(touched, cx);
-                if !steps.is_empty() {
-                    let n = steps.len();
-                    ws.push_step(Undo::Many(steps), project);
-                    ws.toast(message(n), ToastKind::Undo, cx);
+                let kind = if !steps.is_empty() {
+                    ws.push_step(Undo::Many(steps), None);
+                    ToastKind::Undo
+                } else if done.restored.is_empty() {
+                    ToastKind::Error
+                } else {
+                    ToastKind::Done
+                };
+                if let Some(message) = message(&done) {
+                    ws.toast(message, kind, cx);
                 }
             });
-            Ok(done.restored.len())
+            Ok(done)
         })
     }
 
@@ -2146,7 +2186,13 @@ impl Workspace {
             if let Ok(n) = task.await {
                 let _ = ws.update(cx, |ws, cx| {
                     let message = tr(locale, Key::FoldersBulkDone, &[("n", Arg::Count(n as u64))]);
-                    ws.toast(message, ToastKind::Undo, cx);
+                    // Nothing matched any more: nothing to undo.
+                    let kind = if n > 0 {
+                        ToastKind::Undo
+                    } else {
+                        ToastKind::Done
+                    };
+                    ws.toast(message, kind, cx);
                 });
             }
         })
@@ -2237,14 +2283,18 @@ impl Workspace {
     }
 
     /// The stack `Mod+Z` (or `Mod+Shift+Z`) takes on a page of `active`:
-    /// its project's, or, when that is empty, the steps that belong to no
-    /// project (a new project).
+    /// its project's or the one of steps that belong to no project (a new
+    /// project, a restore from the trash), whichever was done last.
     fn stack_key(
         stacks: &HashMap<Option<ProjectId>, UndoStack>,
         active: Option<ProjectId>,
     ) -> Option<ProjectId> {
-        let has = |key| stacks.get(&key).is_some_and(|s| s.last().is_some());
-        if has(active) { active } else { None }
+        let newest = |key| stacks.get(&key).and_then(UndoStack::newest);
+        if newest(active) > newest(None) {
+            active
+        } else {
+            None
+        }
     }
 
     /// `Mod+Z` on a page of `active`.
@@ -2564,7 +2614,7 @@ mod tests {
                 let kept = match event {
                     WorkspaceEvent::Toast(t) => WorkspaceEvent::Toast(t.clone()),
                     WorkspaceEvent::RetryGone(id) => WorkspaceEvent::RetryGone(*id),
-                    WorkspaceEvent::Reloaded => return,
+                    WorkspaceEvent::Reloaded | WorkspaceEvent::VaultImported => return,
                 };
                 seen.borrow_mut().push(kept);
             })
@@ -2685,71 +2735,87 @@ mod tests {
     /// record is undoable (components-app.md 5, Undone imports in the trash).
     #[gpui::test]
     async fn restoring_an_import_is_no_undo_step(cx: &mut gpui::TestAppContext) {
-        use acta_core::store::{
-            CreatePlan, Field, ImportCtx, ImportKind, ImportPlan, Parent, PlanAction, PlanItem,
-            PlanValue, Target,
-        };
+        use crate::page_state::test_support as support;
         let (ws, db, _dir, p, t, events) = retry_ws(cx);
-        let plan = ImportPlan {
-            batch: None,
-            target: Target::Project(p),
-            link: None,
-            folder: None,
-            source: "notes.md".into(),
-            items: vec![PlanItem {
-                line: 1,
-                kind: ImportKind::Note,
-                key: None,
-                base: None,
-                parent: Parent::Project,
-                action: PlanAction::Create(CreatePlan {
-                    fields: vec![(Field::Text, PlanValue::Text("Ask Alexandre".into()))],
-                    ..CreatePlan::default()
-                }),
-                kept: 0,
-            }],
-        };
         let import = {
             let mut store = db.lock();
-            let ctx = ImportCtx::default();
-            let done = store.import_write(&plan, &ctx, Author::Claude).unwrap();
-            let read = store.undo_import_preview(done.import).unwrap();
-            store
-                .undo_import(done.import, &read, Author::Human)
-                .unwrap();
+            let import = support::import(&mut store, p, "note \"Ask Alexandre\"");
+            support::undo_import(&mut store, import);
             store.delete(Record::Topic(t), Author::Human).unwrap();
-            done.import
+            import
         };
         let steps = |cx: &mut gpui::TestAppContext| {
-            ws.read_with(cx, |ws, _| ws.undo.get(&Some(p)).map_or(0, |s| s.0.len()))
+            ws.read_with(cx, |ws, _| {
+                assert!(ws.undo.get(&Some(p)).is_none_or(|s| s.0.is_empty()));
+                ws.undo.get(&None).map_or(0, |s| s.0.len())
+            })
         };
-        let toasts = || {
+        let kinds = || {
             let all = events.borrow();
-            all.iter()
-                .filter(|e| matches!(e, WorkspaceEvent::Toast(t) if t.message == "1 back"))
-                .count()
+            let toasts = all.iter().filter_map(|e| match e {
+                WorkspaceEvent::Toast(t) => Some(t.kind),
+                _ => None,
+            });
+            toasts.collect::<Vec<_>>()
         };
         let restore = |rows: Vec<TrashRow>, cx: &mut gpui::TestAppContext| {
             ws.update(cx, |ws, cx| {
-                ws.restore_many(rows, Some(p), |n| format!("{n} back"), cx)
+                ws.restore_many(rows, |_| Some("back".into()), cx)
             })
         };
-        assert_eq!(restore(vec![import.into()], cx).await.unwrap(), 1);
-        assert_eq!((steps(cx), toasts()), (0, 0));
+        let back = |done: RestoredMany| (done.restored.len(), done.refused.len());
+        let alone = restore(vec![import.into()], cx).await.unwrap();
+        assert_eq!((back(alone), steps(cx)), ((1, 0), 0));
+        // Nothing to undo: its toast offers none.
+        assert_eq!(kinds(), [ToastKind::Done]);
         {
             let mut store = db.lock();
             assert!(store.import_record(import).unwrap().undone_at.is_none());
-            let read = store.undo_import_preview(import).unwrap();
-            store.undo_import(import, &read, Author::Human).unwrap();
+            support::undo_import(&mut store, import);
         }
         let both = vec![import.into(), Record::Topic(t).into()];
-        assert_eq!(restore(both, cx).await.unwrap(), 2);
-        assert_eq!((steps(cx), toasts()), (1, 1));
-        let undone = ws.update(cx, |ws, cx| ws.take_back(Some(p), false, cx));
+        let both = restore(both, cx).await.unwrap();
+        assert_eq!((back(both), steps(cx)), ((2, 0), 1));
+        assert_eq!(kinds(), [ToastKind::Done, ToastKind::Undo]);
+        let undone = ws.update(cx, |ws, cx| ws.undo_active(Some(p), cx));
         assert!(undone.await.is_some());
         let store = db.lock();
         assert!(store.topic(t).is_err());
         assert!(store.note(acta_core::model::NoteId(1)).is_ok());
+    }
+
+    /// A later write already in flight when the first one fails: the offer
+    /// shows, and goes once the later write succeeds.
+    #[gpui::test]
+    async fn a_retry_is_gone_when_a_write_in_flight_succeeds(cx: &mut gpui::TestAppContext) {
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (answer, answered) = async_channel::bounded::<()>(1);
+        // The first write starts, then the later one, whose answer waits.
+        let later = ws.update(cx, |ws, cx| {
+            ws.undoable_retryable(cx, Some(p), flaky_status(t, runs.clone()));
+            let store = cx.background_executor().spawn(async move {
+                let _ = answered.recv().await;
+                Ok(())
+            });
+            ws.settle_write(cx, store, Key::ErrorSave, false, None)
+        });
+        cx.run_until_parked();
+        let id = last_retry(&events).expect("the first write failed: Try again");
+        let gone = |events: &Toasts| {
+            events
+                .borrow()
+                .iter()
+                .any(|e| matches!(e, WorkspaceEvent::RetryGone(gone) if *gone == id))
+        };
+        assert!(!gone(&events));
+        answer.send(()).await.unwrap();
+        assert!(later.await.is_ok());
+        assert!(gone(&events));
+        ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+        cx.run_until_parked();
+        assert_eq!(runs.load(Ordering::Relaxed), 1);
+        assert_eq!(db.lock().topic(t).unwrap().status, Status::Draft);
     }
 
     /// Writes are once-only by default: a failed plain write (the vault's
@@ -2757,7 +2823,7 @@ mod tests {
     /// and the undo step stays for the next `Mod+Z`.
     #[gpui::test]
     async fn plain_writes_and_undo_offer_no_try_again(cx: &mut gpui::TestAppContext) {
-        let (ws, _db, _dir, p, _t, events) = retry_ws(cx);
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
         let failed = ws.update(cx, |ws, cx| {
             ws.write(cx, Key::ErrorSave, |_| -> acta_core::Result<()> {
                 Err(acta_core::Error::ReadOnly)
@@ -2767,13 +2833,14 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(error_toasts(&events), 1);
         assert_eq!(last_retry(&events), None);
-        // An undo step whose topic is gone: the undo fails.
-        let gone = Undo::Status {
-            id: TopicId(999),
-            back: Status::Draft,
-            expect: Status::Active,
+        // The database takes no write now: the undo fails.
+        db.lock().force_read_only();
+        let step = Undo::Status {
+            id: t,
+            back: Status::Active,
+            expect: Status::Draft,
         };
-        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(gone));
+        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(step));
         let undone = ws.update(cx, |ws, cx| ws.take_back(Some(p), false, cx));
         assert!(undone.await.is_none());
         cx.run_until_parked();
@@ -3491,6 +3558,71 @@ mod tests {
             "a newer write cleared the redo"
         );
         assert!(keeps_inverse(true, 3, 4), "a redo is undoable again");
+    }
+
+    #[test]
+    fn undo_takes_the_newest_of_the_project_and_of_no_project() {
+        let step = || Undo::Many(Vec::new());
+        let active = Some(ProjectId(1));
+        let mut stacks: HashMap<Option<ProjectId>, UndoStack> = HashMap::new();
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
+        stacks.entry(None).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        stacks.entry(Some(ProjectId(2))).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
+    }
+
+    /// A step whose record was deleted for good is dropped: the one before
+    /// it is next.
+    #[gpui::test]
+    fn a_step_of_a_purged_record_hides_no_other(cx: &mut gpui::TestAppContext) {
+        let (ws, db, _dir, p, t, _) = retry_ws(cx);
+        ws.update(cx, |ws, cx| ws.reload(cx));
+        cx.run_until_parked();
+        let contact = {
+            let mut store = db.lock();
+            let id = store
+                .create_contact("Alexandre", ContactLevel::All, Author::Human)
+                .unwrap();
+            Record::Contact(id)
+        };
+        ws.update(cx, |ws, cx| ws.set_status(t, Status::Active, cx));
+        cx.run_until_parked();
+        ws.update(cx, |ws, cx| ws.delete(contact, None, cx));
+        cx.run_until_parked();
+        db.lock().trash_purge(&[contact]).unwrap();
+        for status in [Status::Active, Status::Draft] {
+            ws.update(cx, |ws, cx| ws.undo_active(Some(p), cx).detach());
+            cx.run_until_parked();
+            assert_eq!(db.lock().topic(t).unwrap().status, status);
+        }
+    }
+
+    /// Folders located elsewhere meanwhile: said, with nothing to undo.
+    #[gpui::test]
+    fn an_empty_bulk_offers_no_undo(cx: &mut gpui::TestAppContext) {
+        let (ws, _db, _dir, p, _, events) = retry_ws(cx);
+        ws.update(cx, |ws, cx| {
+            ws.bulk = Some(BulkOffer {
+                old_root: "old".into(),
+                changes: Vec::new(),
+            });
+            ws.apply_bulk(Some(p), cx);
+        });
+        cx.run_until_parked();
+        let kinds: Vec<_> = events
+            .borrow()
+            .iter()
+            .filter_map(|e| match e {
+                WorkspaceEvent::Toast(t) => Some(t.kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [ToastKind::Done]);
+        assert_eq!(ws.read_with(cx, |ws, _| ws.newest_undo(Some(p))), None);
     }
 
     #[test]

@@ -34,6 +34,19 @@ pub fn ring_shadow(t: &Tokens, gap: bool) -> Vec<BoxShadow> {
     }
 }
 
+/// Where the keyboard goes when the rows of a list, one focus handle each,
+/// become `new`: it was on the row `at` of `old`. It stays on its record;
+/// a record gone leaves it to the row in its place, or to the last one.
+/// `None` when the handle at `at` is still right.
+pub fn row_after<T: PartialEq>(old: &[T], new: &[T], at: usize) -> Option<usize> {
+    let was = old.get(at)?;
+    if new.get(at) == Some(was) {
+        return None;
+    }
+    let last = new.len().checked_sub(1).filter(|last| at > *last);
+    new.iter().position(|row| row == was).or(last)
+}
+
 /// Make a control a tab stop that shows the focus ring for keyboard focus
 /// only (not after a click). `Enter` and `Space` activate it like a click.
 pub fn focusable<E: StatefulInteractiveElement + Styled>(el: E, t: &Tokens, gap: bool) -> E {
@@ -337,6 +350,8 @@ pub enum Variant {
     Primary,
     Secondary,
     Ghost,
+    /// A ghost button in `danger`, for what deletes for good.
+    GhostDanger,
 }
 
 /// A text button (docs/design/components.md 5, Button): 28 high, padding
@@ -364,6 +379,7 @@ pub fn button_icon(
     let color = match (variant, disabled) {
         (_, true) => tokens.text_disabled,
         (Variant::Primary, false) => tokens.text_on_accent,
+        (Variant::GhostDanger, false) => tokens.danger,
         _ => tokens.text_secondary,
     };
     button_inner(
@@ -435,7 +451,13 @@ fn button_inner(
                 .hover(move |s| s.bg(hover).text_color(primary))
                 .active(move |s| s.bg(pressed))
         }
-        (Variant::Ghost, true) => base.text_color(t.text_disabled),
+        (Variant::GhostDanger, false) => {
+            let (hover, pressed) = (t.fill_hover, t.fill_pressed);
+            base.text_color(t.danger)
+                .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(pressed))
+        }
+        (Variant::Ghost | Variant::GhostDanger, true) => base.text_color(t.text_disabled),
     }
 }
 
@@ -473,6 +495,15 @@ pub fn author_mark(author: Author, human_initial: &str, tokens: &Tokens) -> Div 
             .border_color(tokens.border_strong)
             .child(icon(Icon::ChevronRight, 12., tokens.text_secondary)),
     }
+}
+
+/// A shown column with nothing for this row (components.md 5, Empty table
+/// cell).
+pub fn empty_cell(tokens: &Tokens) -> Div {
+    type_scale::SMALL
+        .el()
+        .text_color(tokens.text_tertiary)
+        .child("\u{2013}")
 }
 
 /// A Notice (docs/design/components.md 5): the one inline message.
@@ -647,6 +678,53 @@ pub fn fold_toggle(
                 })
                 .child(icon(chevron, 14., tokens.text_tertiary)),
         )
+}
+
+/// A [`fold_toggle`] the keyboard reaches, for a page that is not a record
+/// page: `Enter`, `Space` or a click toggles, `Left` folds, `Right`
+/// unfolds; `set` is told which.
+#[allow(clippy::too_many_arguments)]
+pub fn section_fold(
+    id: impl Into<SharedString>,
+    handle: &FocusHandle,
+    label: String,
+    count: Option<String>,
+    folded: bool,
+    locale: crate::i18n::Locale,
+    t: &Tokens,
+    window: &gpui::Window,
+    set: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> Stateful<Div> {
+    use crate::i18n::{Arg, Key, tr};
+    let key = if folded {
+        Key::SectionUnfold
+    } else {
+        Key::SectionFold
+    };
+    let tip = tr(locale, key, &[("section", Arg::Text(&label))]);
+    let look = FoldLook {
+        folded,
+        focused: handle.is_focused(window),
+        unread: false,
+    };
+    let set = std::rc::Rc::new(set);
+    let click = std::rc::Rc::clone(&set);
+    focusable(fold_toggle(id, label, count, look, tip, t), t, false)
+        .track_focus(handle)
+        .on_click(move |_, window, cx| click(!folded, window, cx))
+        .on_key_down(move |event, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let to = match event.keystroke.key.as_str() {
+                "enter" | "space" => !folded,
+                "left" => true,
+                "right" => false,
+                _ => return,
+            };
+            set(to, window, cx);
+            cx.stop_propagation();
+        })
 }
 
 /// A section label (`type.label`, `text.secondary`): "Current state",
@@ -956,6 +1034,8 @@ impl gpui::Element for NarrowPage {
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) {
+        // A lazy list builds its rows here, at the column's width too.
+        let _scope = column_scope(self.column, self.side);
         self.child.prepaint(window, cx);
     }
 
@@ -999,6 +1079,9 @@ pub enum Reveal {
     Whole,
 }
 
+/// The space a scroll leaves above what it brings to the top.
+pub const REVEAL_MARGIN: f32 = 24.;
+
 /// The vertical scroll offset (0 or negative, as GPUI keeps it) that
 /// brings the span `top..bottom` into the viewport `view_top..view_bottom`.
 /// Positions are in window coordinates measured at `offset`; `max` is the
@@ -1010,15 +1093,14 @@ pub fn reveal_offset(
     (top, bottom): (f32, f32),
     max: f32,
 ) -> f32 {
-    const MARGIN: f32 = 24.;
-    let to_top = offset - (top - view_top) + MARGIN;
+    let to_top = offset - (top - view_top) + REVEAL_MARGIN;
     let target = match how {
         Reveal::Top => to_top,
         Reveal::Whole => {
-            if bottom - top > view_bottom - view_top - 2. * MARGIN || top < view_top {
+            if bottom - top > view_bottom - view_top - 2. * REVEAL_MARGIN || top < view_top {
                 to_top
             } else if bottom > view_bottom {
-                offset - (bottom - view_bottom) - MARGIN
+                offset - (bottom - view_bottom) - REVEAL_MARGIN
             } else {
                 offset
             }

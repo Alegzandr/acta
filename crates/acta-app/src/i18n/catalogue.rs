@@ -190,6 +190,22 @@ catalogue! {
         en: p("{n} contact", "{n} contacts"),
         fr: p("{n} contact", "{n} contacts"),
     }
+    CountRecords "count.records" {
+        en: p("{n} record", "{n} records"),
+        fr: p("{n} élément", "{n} éléments"),
+    }
+    CountEpics "count.epics" {
+        en: p("{n} epic", "{n} epics"),
+        fr: p("{n} epic", "{n} epics"),
+    }
+    CountQuestions "count.questions" {
+        en: p("{n} question", "{n} questions"),
+        fr: p("{n} question", "{n} questions"),
+    }
+    CountVaultEntries "count.vault_entries" {
+        en: p("{n} vault entry", "{n} vault entries"),
+        fr: p("{n} accès", "{n} accès"),
+    }
     TreeInbox "tree.inbox" {
         en: t("Inbox"),
         fr: t("Boîte de réception"),
@@ -1902,6 +1918,10 @@ catalogue! {
         en: t("To report"),
         fr: t("À rapporter"),
     }
+    ContactSectionTranscripts "contact.section.transcripts" {
+        en: t("In transcripts"),
+        fr: t("Dans les transcriptions"),
+    }
     PersonEmpty "person.empty" {
         en: t("Nothing open with {name}."),
         fr: t("Rien en cours avec : {name}."),
@@ -2138,10 +2158,6 @@ catalogue! {
         en: t("Merged into {name}."),
         fr: t("Fusionné avec : {name}."),
     }
-    ContactRestoredMerged "contact.restored_merged" {
-        en: t("Contact restored. Its uses stayed with {name}."),
-        fr: t("Contact restauré. Ses usages restent à : {name}."),
-    }
     ContactDeleted "contact.deleted" {
         en: t("Contact deleted."),
         fr: t("Contact supprimé."),
@@ -2169,6 +2185,10 @@ catalogue! {
     DocGoHeading "doc.go_heading" {
         en: t("Go to heading"),
         fr: t("Aller au titre"),
+    }
+    DocContents "doc.contents" {
+        en: t("Contents"),
+        fr: t("Sommaire"),
     }
     DocSectionLines "doc.section_lines" {
         en: p("{n} line", "{n} lines"),
@@ -4123,8 +4143,8 @@ catalogue! {
         fr: t("Plugin installé"),
     }
     SettingsCheckRule "settings.check.rule" {
-        en: t("Permission rule added"),
-        fr: t("Règle d\u{2019}autorisation ajoutée"),
+        en: t("Permission rules added"),
+        fr: t("Règles d\u{2019}autorisation ajoutées"),
     }
     SettingsCheckDone "settings.check.done" {
         en: t("Done"),
@@ -4171,16 +4191,16 @@ catalogue! {
         fr: t("Ce que change la configuration"),
     }
     SettingsSetupDetails "settings.setup.details" {
-        en: t("Setup installs Acta\u{2019}s plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta\u{2019}s status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code\u{2019}s own memory off in the open project\u{2019}s folders. Remove undoes all of it."),
-        fr: t("La configuration installe le plugin d\u{2019}Acta dans Claude Code, ajoute deux lignes d\u{2019}autorisation (Acta et son navigateur) et la ligne d\u{2019}état d\u{2019}Acta à ~/.claude/settings.json (après votre propre ligne d\u{2019}état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela."),
+        en: t("Setup installs Acta\u{2019}s plugin in Claude Code and writes to ~/.claude/settings.json: three permission rules that let Claude Code use Acta, its browser and its vault without asking, rules that stop it reading or editing Acta\u{2019}s own data files, and Acta\u{2019}s status line (after your own status line, if you have one). It also turns Claude Code\u{2019}s own memory off in the open project\u{2019}s folders. Remove undoes all of it."),
+        fr: t("La configuration installe le plugin d\u{2019}Acta dans Claude Code et écrit dans ~/.claude/settings.json\u{a0}: trois règles d\u{2019}autorisation qui permettent à Claude Code d\u{2019}utiliser Acta, son navigateur et ses accès sans demander, des règles qui l\u{2019}empêchent de lire ou de modifier les fichiers de données d\u{2019}Acta, et la ligne d\u{2019}état d\u{2019}Acta (après votre propre ligne d\u{2019}état, si vous en avez une). Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela."),
     }
     SettingsRemoveTitle "settings.remove.title" {
         en: t("Remove Acta from Claude Code?"),
         fr: t("Retirer Acta de Claude Code\u{202f}?"),
     }
     SettingsRemoveBody "settings.remove.body" {
-        en: t("Removes Acta\u{2019}s plugin, permissions and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta."),
-        fr: t("Retire de Claude Code le plugin, les autorisations et la ligne d\u{2019}état d\u{2019}Acta, et réactive sa propre mémoire. Vos projets restent dans Acta."),
+        en: t("Removes Acta\u{2019}s plugin, permission rules and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta."),
+        fr: t("Retire de Claude Code le plugin, les règles d\u{2019}autorisation et la ligne d\u{2019}état d\u{2019}Acta, et réactive sa propre mémoire. Vos projets restent dans Acta."),
     }
     SettingsRemoveConfirm "settings.remove.confirm" {
         en: t("Remove"),
@@ -4386,6 +4406,22 @@ catalogue! {
         en: t("Acta cannot recover a lost passphrase."),
         fr: t("Acta ne peut pas retrouver une phrase secrète perdue."),
     }
+    ExportVaultIncluded "export.vault_included" {
+        en: t("The vault is included, still sealed. This backup\u{2019}s passphrase opens it."),
+        fr: t("Les accès sont inclus, toujours scellés. La phrase secrète de cette sauvegarde les ouvre."),
+    }
+    ExportVaultOpensRecovery "export.vault_opens_recovery" {
+        en: t("The vault is included, still sealed: only your recovery key opens it."),
+        fr: t("Les accès sont inclus, toujours scellés\u{a0}: seule votre clé de récupération les ouvre."),
+    }
+    ExportVaultOpensMaster "export.vault_opens_master" {
+        en: t("The vault is included, still sealed: only your master password opens it."),
+        fr: t("Les accès sont inclus, toujours scellés\u{a0}: seul votre mot de passe principal les ouvre."),
+    }
+    ExportVaultUnlockHint "export.vault_unlock_hint" {
+        en: t("Unlock the vault so that this backup\u{2019}s passphrase opens it too."),
+        fr: t("Déverrouillez les accès pour que la phrase secrète de cette sauvegarde les ouvre aussi."),
+    }
     ExportChoose "export.choose" {
         en: t("Save backup\u{2026}"),
         fr: t("Enregistrer la sauvegarde\u{2026}"),
@@ -4498,6 +4534,10 @@ catalogue! {
         en: t("Memories"),
         fr: t("Mémoires"),
     }
+    ImportKindVault "import.kind.vault" {
+        en: t("Vault entries"),
+        fr: t("Accès"),
+    }
     ImportSafe "import.safe" {
         en: t("Nothing will be deleted. Skipped records are the same as Acta\u{2019}s, or older."),
         fr: t("Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d\u{2019}Acta, ou plus anciens."),
@@ -4505,6 +4545,42 @@ catalogue! {
     ImportRevives "import.revives" {
         en: p("{n} record comes back from the trash: the file adds to it.", "{n} records come back from the trash: the file adds to them."),
         fr: p("{n} élément revient de la corbeille\u{a0}: le fichier le complète.", "{n} éléments reviennent de la corbeille\u{a0}: le fichier les complète."),
+    }
+    ImportVaultNew "import.vault_new" {
+        en: t("The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next."),
+        fr: t("Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous configurerez ensuite Windows Hello pour eux."),
+    }
+    ImportVaultNewMaster "import.vault_new_master" {
+        en: t("The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made."),
+        fr: t("Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Leur mot de passe principal est celui en vigueur quand elle a été faite."),
+    }
+    ImportVaultNewChoose "import.vault_new_choose" {
+        en: t("The vault comes with this backup, opened by its passphrase. You choose a master password for it next."),
+        fr: t("Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous choisissez ensuite leur mot de passe principal."),
+    }
+    ImportVaultNewRecovery "import.vault_new_recovery" {
+        en: t("The vault comes with this backup, locked: its recovery key opens it."),
+        fr: t("Les accès viennent avec cette sauvegarde, verrouillés\u{a0}: leur clé de récupération les ouvre."),
+    }
+    ImportVaultNewLockedMaster "import.vault_new_locked_master" {
+        en: t("The vault comes with this backup, locked: the master password in use when the backup was made opens it."),
+        fr: t("Les accès viennent avec cette sauvegarde, verrouillés\u{a0}: le mot de passe principal en vigueur quand elle a été faite les ouvre."),
+    }
+    ImportVaultSame "import.vault_same" {
+        en: t("Vault entries merge with yours and open as the rest of your vault does."),
+        fr: t("Les accès de la sauvegarde se fusionnent avec les vôtres et s\u{2019}ouvrent comme vos autres accès."),
+    }
+    ImportVaultOther "import.vault_other" {
+        en: p("{n} vault entry comes from another vault. Acta re-seals it into yours with this backup\u{2019}s passphrase.", "{n} vault entries come from another vault. Acta re-seals them into yours with this backup\u{2019}s passphrase."),
+        fr: p("{n} accès vient d\u{2019}un autre Acta. Acta le scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde.", "{n} accès viennent d\u{2019}un autre Acta. Acta les scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde."),
+    }
+    ImportVaultOtherUnlock "import.vault_other_unlock" {
+        en: p("{n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup\u{2019}s passphrase.", "{n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup\u{2019}s passphrase."),
+        fr: p("{n} accès vient d\u{2019}un autre Acta. Déverrouillez vos accès après l\u{2019}import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde.", "{n} accès viennent d\u{2019}un autre Acta. Déverrouillez vos accès après l\u{2019}import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde."),
+    }
+    ImportVaultOtherLocked "import.vault_other_locked" {
+        en: p("{n} vault entry comes from another vault. It stays locked until you give that vault\u{2019}s recovery key or master password.", "{n} vault entries come from another vault. They stay locked until you give that vault\u{2019}s recovery key or master password."),
+        fr: p("{n} accès vient d\u{2019}un autre Acta. Il reste verrouillé jusqu\u{2019}à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta.", "{n} accès viennent d\u{2019}un autre Acta. Ils restent verrouillés jusqu\u{2019}à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta."),
     }
     ImportShowChanges "import.show_changes" {
         en: t("Show what changes"),
@@ -4566,6 +4642,18 @@ catalogue! {
         en: t("Open"),
         fr: t("Ouvrir"),
     }
+    ImportsRestored "imports.restored" {
+        en: t("Import {id} restored."),
+        fr: t("Import {id} restauré."),
+    }
+    ImportsRestoredUnlinked "imports.restored.unlinked" {
+        en: t("The folder stays unlinked: it now belongs to {project}."),
+        fr: t("Le dossier reste détaché\u{a0}: il appartient désormais au projet {project}."),
+    }
+    ImportsRestoredValues "imports.restored.values" {
+        en: p("The {n} value the undo put back stays as it is.", "The {n} values the undo put back stay as they are."),
+        fr: p("La valeur rétablie par l\u{2019}annulation reste telle quelle ({n}).", "Les {n} valeurs rétablies par l\u{2019}annulation restent telles quelles."),
+    }
     ResetTitle "reset.title" {
         en: t("Reset Acta?"),
         fr: t("Réinitialiser Acta\u{202f}?"),
@@ -4625,10 +4713,6 @@ catalogue! {
     TrashProjectContent "trash.project_content" {
         en: t("{topics}, {notes}"),
         fr: t("{topics}, {notes}"),
-    }
-    TrashRestoredWithEpic "trash.restored_with_epic" {
-        en: t("Topic and its epic restored."),
-        fr: t("Sujet et son epic restaurés."),
     }
     TrashRestoredItem "trash.restored" {
         en: t("Item restored."),
@@ -4697,6 +4781,42 @@ catalogue! {
     TrashKeptLive "trash.kept_live" {
         en: t("Kept: holds live records"),
         fr: t("Conservé\u{a0}: contient des éléments actifs"),
+    }
+    TrashImport "trash.import" {
+        en: t("Import {id}, {records}"),
+        fr: t("Import {id}, {records}"),
+    }
+    TrashImportFirst "trash.import_first" {
+        en: t("Restore {id} first: this import adds to it."),
+        fr: t("Restaurez d\u{2019}abord {id}\u{a0}: cet import le complète."),
+    }
+    TrashImportRebound "trash.import_rebound" {
+        en: t("{id} has imported the same things since. Undo it first."),
+        fr: t("{id} a importé les mêmes éléments depuis. Annulez-le d\u{2019}abord."),
+    }
+    TrashConfirmImport "trash.confirm_import" {
+        en: p("{n} import with {content}", "{n} imports with {content}"),
+        fr: p("{n} import avec {content}", "{n} imports avec {content}"),
+    }
+    TrashImportHolds "trash.import_holds" {
+        en: p("To delete it permanently, also select the {n} record deleted before the undo.", "To delete it permanently, also select the {n} records deleted before the undo."),
+        fr: p("Pour le supprimer définitivement, sélectionnez aussi l\u{2019}élément supprimé avant l\u{2019}annulation ({n}).", "Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l\u{2019}annulation."),
+    }
+    TrashConfirmSeparate "trash.confirm_separate" {
+        en: p("This includes {n} record deleted separately.", "This includes {n} records deleted separately."),
+        fr: p("Cela comprend {n} élément supprimé séparément.", "Cela comprend {n} éléments supprimés séparément."),
+    }
+    TrashKeptLiveTip "trash.kept_live_tip" {
+        en: t("Restore it: it holds records that are not in the trash."),
+        fr: t("À restaurer\u{a0}: il contient des éléments qui ne sont pas dans la corbeille."),
+    }
+    TrashParentFirst "trash.parent_first" {
+        en: t("Restore {what} first"),
+        fr: t("Restaurez d\u{2019}abord {what}"),
+    }
+    TrashNotRestored "trash.not_restored" {
+        en: p("{n} item not restored: what holds it is still in the trash.", "{n} items not restored: what holds them is still in the trash."),
+        fr: p("{n} élément non restauré\u{a0}: ce qui le contient est encore dans la corbeille.", "{n} éléments non restaurés\u{a0}: ce qui les contient est encore dans la corbeille."),
     }
     CmdTrashRestore "cmd.trash_restore" {
         en: t("Restore selected"),
@@ -5327,8 +5447,8 @@ catalogue! {
         fr: t("Configurer Claude Code\u{202f}?"),
     }
     SettingsSetupBody "settings.setup.body" {
-        en: t("Acta adds its plugin, two permissions and its status line to ~/.claude/settings.json. Your own status line still shows first."),
-        fr: t("Acta ajoute son plugin, deux autorisations et sa ligne d\u{2019}état à ~/.claude/settings.json. Votre propre ligne d\u{2019}état reste affichée en premier."),
+        en: t("Acta adds its plugin, its status line and permission rules to ~/.claude/settings.json: three let Claude Code use Acta, its browser and its vault without asking, the others stop it reading or editing Acta\u{2019}s own data files. Your own status line still shows first."),
+        fr: t("Acta ajoute son plugin, sa ligne d\u{2019}état et des règles d\u{2019}autorisation à ~/.claude/settings.json\u{a0}: trois permettent à Claude Code d\u{2019}utiliser Acta, son navigateur et ses accès sans demander, les autres l\u{2019}empêchent de lire ou de modifier les fichiers de données d\u{2019}Acta. Votre propre ligne d\u{2019}état reste affichée en premier."),
     }
     SettingsSetupFolders "settings.setup.folders" {
         en: p("It also turns Claude Code\u{2019}s own memory off in {n} folder of {project}.", "It also turns Claude Code\u{2019}s own memory off in {n} folders of {project}."),
@@ -6330,6 +6450,10 @@ catalogue! {
         en: t("Windows Hello did not confirm, so the vault was not created. Try again."),
         fr: t("Windows Hello n\u{2019}a pas confirmé\u{a0}: les accès n\u{2019}ont pas été activés. Réessayez."),
     }
+    VaultRecoveryHelloFailed "vault.recovery.hello_failed" {
+        en: t("Windows Hello did not confirm, so nothing was saved. Try again."),
+        fr: t("Windows Hello n\u{2019}a pas confirmé\u{a0}: rien n\u{2019}a été enregistré. Réessayez."),
+    }
     VaultCreateFailed "vault.create.failed" {
         en: t("The vault could not be created. Nothing was saved. Try again."),
         fr: t("Les accès n\u{2019}ont pas pu être activés. Rien n\u{2019}a été enregistré. Réessayez."),
@@ -6493,6 +6617,98 @@ catalogue! {
     VaultSetupLater "vault.setup.later" {
         en: t("Later"),
         fr: t("Plus tard"),
+    }
+    VaultChanging "vault.changing" {
+        en: t("Changing\u{2026}"),
+        fr: t("Modification\u{2026}"),
+    }
+    VaultMasterSetupTitle "vault.master_setup.title" {
+        en: t("Choose a master password"),
+        fr: t("Choisissez un mot de passe principal"),
+    }
+    VaultMasterSetupBody "vault.master_setup.body" {
+        en: t("It unlocks the vault on this computer. Your recovery key still opens it too."),
+        fr: t("Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi."),
+    }
+    VaultMasterSetupConfirm "vault.master_setup.confirm" {
+        en: t("Set master password"),
+        fr: t("Définir le mot de passe principal"),
+    }
+    VaultForeignTitle "vault.foreign.title" {
+        en: t("Entries from a backup"),
+        fr: t("Accès d\u{2019}une sauvegarde"),
+    }
+    VaultForeignStep "vault.foreign.step" {
+        en: t("Entries from a backup ({i} of {n})"),
+        fr: t("Accès d\u{2019}une sauvegarde ({i} sur {n})"),
+    }
+    VaultForeignBody "vault.foreign.body" {
+        en: p("{n} entry from a backup needs that backup\u{2019}s passphrase.", "{n} entries from a backup need that backup\u{2019}s passphrase."),
+        fr: p("{n} accès d\u{2019}une sauvegarde demande la phrase secrète de cette sauvegarde.", "{n} accès d\u{2019}une sauvegarde demandent la phrase secrète de cette sauvegarde."),
+    }
+    VaultForeignBodyRecovery "vault.foreign.body_recovery" {
+        en: p("{n} entry from a backup needs that vault\u{2019}s recovery key.", "{n} entries from a backup need that vault\u{2019}s recovery key."),
+        fr: p("{n} accès d\u{2019}une sauvegarde demande la clé de récupération de cet autre Acta.", "{n} accès d\u{2019}une sauvegarde demandent la clé de récupération de cet autre Acta."),
+    }
+    VaultForeignBodyMaster "vault.foreign.body_master" {
+        en: p("{n} entry from a backup needs that vault\u{2019}s master password.", "{n} entries from a backup need that vault\u{2019}s master password."),
+        fr: p("{n} accès d\u{2019}une sauvegarde demande le mot de passe principal de cet autre Acta.", "{n} accès d\u{2019}une sauvegarde demandent le mot de passe principal de cet autre Acta."),
+    }
+    VaultForeignImported "vault.foreign.imported" {
+        en: t("Imported {date}"),
+        fr: t("Importés le {date}"),
+    }
+    VaultForeignPlaceholder "vault.foreign.placeholder" {
+        en: t("That backup\u{2019}s passphrase"),
+        fr: t("Phrase secrète de cette sauvegarde"),
+    }
+    VaultForeignPlaceholderMaster "vault.foreign.placeholder_master" {
+        en: t("That vault\u{2019}s master password"),
+        fr: t("Mot de passe principal de cet autre Acta"),
+    }
+    VaultForeignUseRecovery "vault.foreign.use_recovery" {
+        en: t("Use that vault\u{2019}s recovery key instead"),
+        fr: t("Utiliser plutôt la clé de récupération de cet autre Acta"),
+    }
+    VaultForeignUseMaster "vault.foreign.use_master" {
+        en: t("Use that vault\u{2019}s master password instead"),
+        fr: t("Utiliser plutôt le mot de passe principal de cet autre Acta"),
+    }
+    VaultForeignSkip "vault.foreign.skip" {
+        en: t("Skip"),
+        fr: t("Plus tard"),
+    }
+    VaultForeignDelete "vault.foreign.delete" {
+        en: t("Delete them\u{2026}"),
+        fr: t("Les supprimer\u{2026}"),
+    }
+    VaultForeignWrong "vault.foreign.wrong" {
+        en: t("Wrong passphrase for this backup."),
+        fr: t("Phrase secrète incorrecte pour cette sauvegarde."),
+    }
+    VaultForeignWrongRecovery "vault.foreign.wrong_recovery" {
+        en: t("This is not the recovery key of that backup\u{2019}s vault."),
+        fr: t("Ce n\u{2019}est pas la clé de récupération des accès de cette sauvegarde."),
+    }
+    VaultForeignWrongMaster "vault.foreign.wrong_master" {
+        en: t("Wrong master password for that vault."),
+        fr: t("Mot de passe principal incorrect pour cet autre Acta."),
+    }
+    VaultForeignDamaged "vault.foreign.damaged" {
+        en: p("{n} entry still holds a value that could not be decrypted. It may be damaged.", "{n} entries still hold values that could not be decrypted. They may be damaged."),
+        fr: p("{n} accès contient encore une valeur qui n\u{2019}a pas pu être déchiffrée. Elle est peut-être endommagée.", "{n} accès contiennent encore des valeurs qui n\u{2019}ont pas pu être déchiffrées. Elles sont peut-être endommagées."),
+    }
+    VaultForeignDeleteTitle "vault.foreign.delete_title" {
+        en: p("Delete {n} entry from a backup?", "Delete {n} entries from a backup?"),
+        fr: p("Supprimer {n} accès d\u{2019}une sauvegarde\u{202f}?", "Supprimer {n} accès d\u{2019}une sauvegarde\u{202f}?"),
+    }
+    VaultForeignDeleteBody "vault.foreign.delete_body" {
+        en: t("Their secrets cannot be opened without that backup\u{2019}s passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them."),
+        fr: t("Leurs secrets ne peuvent pas s\u{2019}ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d\u{2019}utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours."),
+    }
+    VaultForeignDeleteConfirm "vault.foreign.delete_confirm" {
+        en: t("Delete entries"),
+        fr: t("Supprimer les accès"),
     }
     VaultReplaceTitle "vault.replace.title" {
         en: t("Replace the recovery key"),

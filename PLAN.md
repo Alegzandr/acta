@@ -17,22 +17,20 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
-- [ ] In progress, moved to a cloud session on 2026-12-24 (CLAUDE.md, Cloud sessions): finish `gpui-engineer/fitted-pages` (done: topic and epic, lazy lists and vault, inbox, knowledge base; the document page is started and unfinished, see its last commit; not reviewed), have it reviewed, merge it
-- [ ] Order after it: trash purge and refused restores said (block 0.8.0: the Guide already promises them); reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
+- [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
+- [ ] Order: reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Trash page, after the fitted pages: a container that holds live records cannot be deleted permanently and says why, the dialog counts what was deleted separately (components-app.md 5, When things leave the trash; catalogue 10.4.28). The core is built, undone imports included
-- [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it, with the store's `restore_many` and `TrashItem::above` (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
 - [ ] `--json` output of the CLI agent commands (ADR 0005, section 4)
 - [ ] Flaky on Linux CI: `presence_follows_the_session_over_stdio` (crates/acta-cli/tests/stdio.rs:877) saw no registration within 10 s once (run 49802923490, c2459a8); find whether the heartbeat can miss its first registration rather than raising the deadline (integration-engineer)
 - [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the app side
-- [ ] First fill in bulk, before 0.8.0, what the app must say (core results it drops today; new strings): a permanent delete refused in part (`PurgeReport::skipped`: holds live records, holds records deleted separately, still named, no longer in the trash), an import restored without its folder link or settings (`RestoredImport::unlinked`, `settings_left`), and a refused restore, with the row or import to act on first (`RestoredMany::refused`; `TrashItem::blocked` before the click). In `trash_page.rs` and `Workspace::restore_many`, with the trash page's work
+- [ ] First fill in bulk, before 0.8.0, left on the Trash page: say that a restored import's folder kept Claude Code's auto memory on because its settings could not be written (`RestoredImport::settings_left`; no string yet, for the designer); with the app side, "Show import" on the restore's toast, "Restoring..." after 400 ms and the `import` glyph (components-app.md 5, Undone imports in the trash)
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal
@@ -71,13 +69,13 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
 
 ## Meeting transcripts (ADR 0016)
-- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups) and the contact page's "In transcripts" (components-contacts.md 5)
+- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups)
 
 ## Fitted page layout
-- [ ] Fitted regions for the remaining pages, one build each in the order of layout.md 4.2.2 (Build order, where the build stands): inbox, knowledge base, document, contacts, transcript, questions and trash, settings and shortcuts
-- [ ] Lazy region bodies: the 24 bottom padding sits outside the list's scroll (`ui/fitted.rs` `Body::Lazy`), against layout.md 4.2.2; move it inside before the vault list uses `Shape::lazy`; test the timeline empty predicate itself (`record_page.rs`)
+- [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
 - [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
-- [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
+- [ ] Component geometry by region width (layout.md 4.2.2, Build order 9)
+- [ ] Designer: confirm how Settings' sections share a column that overflows (layout.md 4.2.2, Settings; at 1440 x 900 Appearance and Voice show 3 rows and scroll)
 
 ## Menus and commands
 - [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
@@ -88,16 +86,14 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Design system audit (2026-12-16)
 - [ ] Four-states, left from the error fixes: the updater window's `update.failed` before it opens the app; the terminal dock's loading line after 400 ms; a preferences save failure (`preferences.rs`) toasts instead of a log line; the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
+- [ ] The Trash page's toolbar in French is wider than a page group under about 700: "Vider la corbeille..." is cut
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
-- [ ] Stage 1 views, left: the generator popover (options, length) instead of the default value; custom fields (add, rename, remove, public or sealed); Settings > Vault (auto-lock time, Replace recovery key, Change master password); a command that needs the unlock completing after it; `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2); the list on `Shape::lazy` for long vaults
+- [ ] Stage 1 views, left: the generator popover (options, length) instead of the default value; custom fields (add, rename, remove, public or sealed); Settings > Vault (auto-lock time, Replace recovery key, Change master password); a command that needs the unlock completing after it; `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2)
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
 - [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
-- [ ] Stage 1b, left: the backup-passphrase wrap of the vault key (the core has none yet)
-- [ ] "Make a recovery key..." enrols Windows Hello in a separate step after the words, and a cancelled Hello prompt there closes silently; components-vault.md line 327 wants the enrolment with the creation flow and its failed form
-- [ ] `session_locked` treats a persistent `OpenInputDesktop` failure as a locked session: over RDP or in some VMs the vault may lock again every second; tell a locked desktop from a denied call
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
@@ -122,6 +118,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
+- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
 - [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing

@@ -3,6 +3,7 @@
 //!
 //! - every undone import in the trash can still come back, by doing what its
 //!   row says and nothing else (no purge);
+//! - a purge does what its preview said;
 //! - a value set by hand is never changed by an import, its undo or its
 //!   restore;
 //! - a key, or the derived one it stands for, names one record;
@@ -298,7 +299,12 @@ impl Play {
                 .collect::<rusqlite::Result<_>>()
                 .unwrap()
         };
-        if self.w.s().trash_purge(&[row]).unwrap().total() == 0 {
+        let goes = self.w.s().trash_purge_preview(Some(&[row])).unwrap();
+        let done = self.w.s().trash_purge(&[row]).unwrap();
+        self.check(goes.chosen.is_empty() == !done.skipped.is_empty(), || {
+            format!("the preview of {row} said {goes:?}, the purge {done:?}")
+        });
+        if done.total() == 0 {
             return;
         }
         self.did("purge", row.to_string());

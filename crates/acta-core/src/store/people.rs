@@ -927,8 +927,9 @@ impl Store {
                     if trace.both_participants.contains(&t) {
                         tx.execute(
                             "INSERT OR IGNORE INTO transcript_people (transcript_id, contact_id, position)
-                             SELECT ?1, ?2, coalesce(max(position), 0) + 1 FROM transcript_people
-                             WHERE transcript_id = ?1",
+                             SELECT x.id, ?2, (SELECT coalesce(max(position), 0) + 1
+                                               FROM transcript_people WHERE transcript_id = x.id)
+                             FROM transcripts x WHERE x.id = ?1",
                             params![t.0, from.0],
                         )?;
                     } else {
@@ -961,9 +962,11 @@ impl Store {
                 params![entry.0, from.0, now, author, before.id.0],
             )?;
         }
+        // A contact or a transcript deleted for good since is left out.
         for (a, b) in &trace.distinct {
             tx.execute(
-                "INSERT OR IGNORE INTO contact_distinct (a, b) VALUES (?1, ?2)",
+                "INSERT OR IGNORE INTO contact_distinct (a, b)
+                 SELECT a.id, b.id FROM contacts a, contacts b WHERE a.id = ?1 AND b.id = ?2",
                 params![a.0, b.0],
             )?;
         }

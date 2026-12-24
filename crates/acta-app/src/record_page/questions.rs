@@ -2003,6 +2003,7 @@ impl RecordPage {
             unread: self.q.seen_unread.contains(&id),
             owner: None,
             show_asked: true,
+            columns: false,
             today,
         };
         let answer_btn = q.is_open().then(|| {

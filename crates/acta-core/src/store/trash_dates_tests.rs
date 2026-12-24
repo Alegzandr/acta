@@ -1139,3 +1139,59 @@ fn a_restore_names_the_outermost_parent_in_the_trash() {
     s.delete(Record::Kb(k), H).unwrap();
     s.restore(Record::Kb(k), H).unwrap();
 }
+
+/// What the confirmation counts is what the purge takes, contacts included.
+#[test]
+fn a_purge_preview_says_what_the_purge_takes() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let level = ContactLevel::Project(p);
+    let inner = s.create_contact("Alexandre", level, H).unwrap();
+    let outer = s.create_contact("Alexandre Martin", level, H).unwrap();
+    let a = topic(s, p, None, "A");
+    let b = topic(s, p, None, "B");
+    s.set_report_to(Record::Topic(a), Some(inner), H).unwrap();
+    s.set_report_to(Record::Topic(b), Some(outer), H).unwrap();
+    let (inner, outer) = (Record::Contact(inner), Record::Contact(outer));
+    for r in [inner, outer, Record::Topic(a)] {
+        s.delete(r, H).unwrap();
+    }
+    // Emptying takes the topic, and the contact only it names. The other
+    // one is named by a live topic.
+    let all = s.trash_purge_preview(None).unwrap();
+    assert_eq!(all.chosen.len(), 2);
+    assert!(all.chosen.contains(&Record::Topic(a).into()) && all.chosen.contains(&inner.into()));
+    assert_eq!(all.separate, 0);
+    // Alone, a named contact stays.
+    let alone = s.trash_purge_preview(Some(&[inner.into()])).unwrap();
+    assert_eq!(alone, PurgePreview::default());
+
+    s.delete(Record::Project(p), H).unwrap();
+    let project = [TrashRow::Record(Record::Project(p))];
+    let goes = s.trash_purge_preview(Some(&project)).unwrap();
+    assert_eq!(goes.chosen, project);
+    assert_eq!((goes.projects, goes.topics, goes.notes), (1, 2, 0));
+    // Topic A and both contacts; B went with the project.
+    assert_eq!(goes.separate, 3);
+    let left = |s: &Store| s.trash(PageReq::first(50)).unwrap().total;
+    assert_eq!(left(s), 4, "a preview changes nothing");
+    s.trash_purge(&project).unwrap();
+    assert_eq!(left(s), 0);
+}
+
+/// A parent that went with its own parent has no row: it is not what to
+/// restore first, nor missing from a selection.
+#[test]
+fn a_row_is_under_rows_only() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let (e, t, ..) = nested(s, p);
+    s.delete(Record::Topic(t), H).unwrap();
+    s.delete(Record::Project(p), H).unwrap();
+    let page = s.trash(PageReq::first(50)).unwrap();
+    let row = page.items.iter().find(|i| i.record == Record::Topic(t));
+    assert_eq!(row.unwrap().above, [Record::Project(p)]);
+    let both = [Record::Topic(t), Record::Project(p)];
+    assert_eq!(s.restore_many(&both, H).unwrap().refused, []);
+    assert!(s.epic(e).is_ok() && s.topic(t).is_ok());
+}

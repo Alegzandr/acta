@@ -167,7 +167,10 @@ impl Store {
             return Ok(Err(Refused::Rebound(other)));
         }
 
-        let records = import_counts(&self.conn, id)?.iter().map(|(_, n)| n).sum();
+        let records = import_counts(&self.conn, id, None)?
+            .iter()
+            .map(|(_, n)| n)
+            .sum();
         let mut items = self.undo_items(id)?;
         // One attached elsewhere in Acta since stays in the trash; one the
         // person removed before the undo is not of this batch.

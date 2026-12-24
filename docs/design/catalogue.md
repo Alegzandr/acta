@@ -55,6 +55,10 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `count.memories` | {n} memory · {n} memories | {n} mémoire · {n} mémoires |
 | `count.files` | {n} file · {n} files | {n} fichier · {n} fichiers |
 | `count.contacts` | {n} contact · {n} contacts | {n} contact · {n} contacts |
+| `count.records` | {n} record · {n} records | {n} élément · {n} éléments |
+| `count.epics` | {n} epic · {n} epics | {n} epic · {n} epics |
+| `count.questions` | {n} question · {n} questions | {n} question · {n} questions |
+| `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `tree.inbox` | Inbox | Boîte de réception |
 | `tree.knowledge` | Knowledge | Connaissances |
 | `tree.trash` | Trash | Corbeille |
@@ -483,6 +487,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `count.person_report` | {n} thing to report · {n} things to report | {n} élément à rapporter · {n} éléments à rapporter |
 | `person.section.asked` | Questions asked | Questions posées |
 | `person.section.report` | To report | À rapporter |
+| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 | `person.empty` | Nothing open with {name}. | Rien en cours avec : {name}. |
 | `report.to` | Report to {name} | À rapporter à : {name} |
 | `report.pending` | Not reported yet | Pas encore rapporté |
@@ -542,7 +547,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `contact.merge` | Merge into... | Fusionner avec... |
 | `contact.delete` | Delete contact | Supprimer le contact |
 | `contact.merged` | Merged into {name}. | Fusionné avec : {name}. |
-| `contact.restored_merged` | Contact restored. Its uses stayed with {name}. | Contact restauré. Ses usages restent à : {name}. |
 | `contact.deleted` | Contact deleted. | Contact supprimé. |
 | `contact.restored` | Contact restored. | Contact restauré. |
 | `contact.in_trash` | In the trash | Dans la corbeille |
@@ -550,6 +554,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `doc.needs` | A document needs a title and a summary. | Un document doit avoir un titre et un résumé. |
 | `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `doc.go_heading` | Go to heading | Aller au titre |
+| `doc.contents` | Contents | Sommaire |
 | `doc.section_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
 | `history.version` | Version from {datetime} by {author} | Version du {datetime} par {author} |
 | `history.text` | Text | Texte |
@@ -1038,7 +1043,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.claude` | Claude Code | Claude Code |
 | `settings.check.files` | Plugin files written | Fichiers du plugin écrits |
 | `settings.check.plugin` | Plugin installed | Plugin installé |
-| `settings.check.rule` | Permission rule added | Règle d'autorisation ajoutée |
+| `settings.check.rule` | Permission rules added | Règles d'autorisation ajoutées |
 | `settings.check.done` | Done | Fait |
 | `settings.check.missing` | Missing | À faire |
 | `settings.check.unknown` | Could not check | Vérification impossible |
@@ -1050,9 +1055,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.setup_remove` | Remove from Claude Code | Retirer de Claude Code |
 | `settings.setup.hint` | Lets Claude Code read and update your projects in Acta. | Permet à Claude Code de lire et de mettre à jour vos projets dans Acta. |
 | `settings.setup.what` | What setup changes | Ce que change la configuration |
-| `settings.setup.details` | Setup installs Acta's plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta's status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code, ajoute deux lignes d'autorisation (Acta et son navigateur) et la ligne d'état d'Acta à ~/.claude/settings.json (après votre propre ligne d'état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
+| `settings.setup.details` | Setup installs Acta's plugin in Claude Code and writes to ~/.claude/settings.json: three permission rules that let Claude Code use Acta, its browser and its vault without asking, rules that stop it reading or editing Acta's own data files, and Acta's status line (after your own status line, if you have one). It also turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code et écrit dans ~/.claude/settings.json : trois règles d'autorisation qui permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, des règles qui l'empêchent de lire ou de modifier les fichiers de données d'Acta, et la ligne d'état d'Acta (après votre propre ligne d'état, si vous en avez une). Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
 | `settings.remove.title` | Remove Acta from Claude Code? | Retirer Acta de Claude Code ? |
-| `settings.remove.body` | Removes Acta's plugin, permissions and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les autorisations et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
+| `settings.remove.body` | Removes Acta's plugin, permission rules and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les règles d'autorisation et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
 | `settings.remove.confirm` | Remove | Retirer |
 | `settings.data` | Data | Données |
 | `settings.export.last` | Last backup: {days} (`time.days` or `time.today_word`) | Dernière sauvegarde : {days} |
@@ -1104,6 +1109,10 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `export.passphrase.strong` | Strong | Solide |
 | `export.passphrase.mismatch` | The two passphrases differ. | Les deux phrases secrètes diffèrent. |
 | `export.passphrase.lost` | Acta cannot recover a lost passphrase. | Acta ne peut pas retrouver une phrase secrète perdue. |
+| `export.vault_included` | The vault is included, still sealed. This backup's passphrase opens it. | Les accès sont inclus, toujours scellés. La phrase secrète de cette sauvegarde les ouvre. |
+| `export.vault_opens_recovery` | The vault is included, still sealed: only your recovery key opens it. | Les accès sont inclus, toujours scellés : seule votre clé de récupération les ouvre. |
+| `export.vault_opens_master` | The vault is included, still sealed: only your master password opens it. | Les accès sont inclus, toujours scellés : seul votre mot de passe principal les ouvre. |
+| `export.vault_unlock_hint` | Unlock the vault so that this backup's passphrase opens it too. | Déverrouillez les accès pour que la phrase secrète de cette sauvegarde les ouvre aussi. |
 | `export.choose` | Save backup... | Enregistrer la sauvegarde... |
 | `export.done` | Backed up {n} project to {file}. · Backed up {n} projects to {file}. | {n} projet sauvegardé dans {file}. · {n} projets sauvegardés dans {file}. |
 | `export.show` | Show in folder | Afficher dans le dossier |
@@ -1132,8 +1141,18 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.kind.notes` | Notes | Notes |
 | `import.kind.documents` | Documents | Documents |
 | `import.kind.memories` | Memories | Mémoires |
+| `import.kind.vault` | Vault entries | Accès |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
 | `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
+| `import.vault_new` | The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous configurerez ensuite Windows Hello pour eux. |
+| `import.vault_new_master` | The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Leur mot de passe principal est celui en vigueur quand elle a été faite. |
+| `import.vault_new_choose` | The vault comes with this backup, opened by its passphrase. You choose a master password for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous choisissez ensuite leur mot de passe principal. |
+| `import.vault_new_recovery` | The vault comes with this backup, locked: its recovery key opens it. | Les accès viennent avec cette sauvegarde, verrouillés : leur clé de récupération les ouvre. |
+| `import.vault_new_locked_master` | The vault comes with this backup, locked: the master password in use when the backup was made opens it. | Les accès viennent avec cette sauvegarde, verrouillés : le mot de passe principal en vigueur quand elle a été faite les ouvre. |
+| `import.vault_same` | Vault entries merge with yours and open as the rest of your vault does. | Les accès de la sauvegarde se fusionnent avec les vôtres et s'ouvrent comme vos autres accès. |
+| `import.vault_other` | {n} vault entry comes from another vault. Acta re-seals it into yours with this backup's passphrase. · {n} vault entries come from another vault. Acta re-seals them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Acta le scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Acta les scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `import.show_changes` | Show what changes | Afficher ce qui change |
 | `import.confirm` | Import | Importer |
 | `import.done` | Imported: {created}, {updated}. A snapshot from before the import is kept. (`import.count.*`) | Import terminé : {created}, {updated}. Un instantané d'avant l'import est conservé. |
@@ -1149,6 +1168,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.wrong_passphrase` | Wrong passphrase. | Phrase secrète incorrecte. |
 | `import.damaged` | This backup is damaged or incomplete. Nothing was imported. | Cette sauvegarde est endommagée ou incomplète. Rien n'a été importé. |
 | `import.open` | Open | Ouvrir |
+| `imports.restored` | Import {id} restored. | Import {id} restauré. |
+| `imports.restored.unlinked` | The folder stays unlinked: it now belongs to {project}. | Le dossier reste détaché : il appartient désormais au projet {project}. |
+| `imports.restored.values` | The {n} value the undo put back stays as it is. · The {n} values the undo put back stay as they are. | La valeur rétablie par l'annulation reste telle quelle ({n}). · Les {n} valeurs rétablies par l'annulation restent telles quelles. |
 | `reset.title` | Reset Acta? | Réinitialiser Acta ? |
 | `reset.body` | Erases everything in Acta. This cannot be undone. | Efface tout ce que contient Acta. C'est irréversible. |
 | `reset.kept` | The snapshots go too. Your settings, layout and voice models stay. | Les instantanés aussi. Vos réglages, votre disposition et les modèles vocaux sont conservés. |
@@ -1164,7 +1186,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `trash.hint` | Deleted things stay here for 30 days. | Les éléments supprimés restent ici 30 jours. |
 | `trash.by` | by {author} | par {author} |
 | `trash.project_content` | {topics}, {notes} (`count.topics`, `count.notes`) | {topics}, {notes} |
-| `trash.restored_with_epic` | Topic and its epic restored. | Sujet et son epic restaurés. |
 | `trash.restored` | Item restored. | Élément restauré. |
 | `trash.days` | {n} day left · {n} days left | {n} jour restant · {n} jours restants |
 | `trash.empty` | Trash is empty. | La corbeille est vide. |
@@ -1182,6 +1203,15 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `trash.delete_failed` | Could not delete. The database is busy; try again. | Suppression impossible. La base de données est occupée ; réessayez. |
 | `trash.kept_tip` | Still named in Acta, so it cannot be deleted. | Encore cité dans Acta : il ne peut pas être supprimé. |
 | `trash.kept_live` | Kept: holds live records | Conservé : contient des éléments actifs |
+| `trash.import` | Import {id}, {records} | Import {id}, {records} |
+| `trash.import_first` | Restore {id} first: this import adds to it. | Restaurez d'abord {id} : cet import le complète. |
+| `trash.import_rebound` | {id} has imported the same things since. Undo it first. | {id} a importé les mêmes éléments depuis. Annulez-le d'abord. |
+| `trash.confirm_import` | {n} import with {content} · {n} imports with {content} | {n} import avec {content} · {n} imports avec {content} |
+| `trash.import_holds` | To delete it permanently, also select the {n} record deleted before the undo. · To delete it permanently, also select the {n} records deleted before the undo. | Pour le supprimer définitivement, sélectionnez aussi l'élément supprimé avant l'annulation ({n}). · Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l'annulation. |
+| `trash.confirm_separate` | This includes {n} record deleted separately. · This includes {n} records deleted separately. | Cela comprend {n} élément supprimé séparément. · Cela comprend {n} éléments supprimés séparément. |
+| `trash.kept_live_tip` | Restore it: it holds records that are not in the trash. | À restaurer : il contient des éléments qui ne sont pas dans la corbeille. |
+| `trash.parent_first` | Restore {what} first | Restaurez d'abord {what} |
+| `trash.not_restored` | {n} item not restored: what holds it is still in the trash. · {n} items not restored: what holds them is still in the trash. | {n} élément non restauré : ce qui le contient est encore dans la corbeille. · {n} éléments non restaurés : ce qui les contient est encore dans la corbeille. |
 | `cmd.trash_restore` | Restore selected | Restaurer la sélection |
 | `cmd.trash_delete` | Delete selected permanently... | Supprimer définitivement la sélection... |
 | `cmd.trash_empty` | Empty trash... | Vider la corbeille... |
@@ -1339,7 +1369,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.usage_on` | Show plan usage in the status bar | Afficher l'utilisation du forfait dans la barre d'état |
 | `cmd.usage_off` | Hide plan usage | Masquer l'utilisation du forfait |
 | `settings.setup.title` | Set up Claude Code? | Configurer Claude Code ? |
-| `settings.setup.body` | Acta adds its plugin, two permissions and its status line to ~/.claude/settings.json. Your own status line still shows first. | Acta ajoute son plugin, deux autorisations et sa ligne d'état à ~/.claude/settings.json. Votre propre ligne d'état reste affichée en premier. |
+| `settings.setup.body` | Acta adds its plugin, its status line and permission rules to ~/.claude/settings.json: three let Claude Code use Acta, its browser and its vault without asking, the others stop it reading or editing Acta's own data files. Your own status line still shows first. | Acta ajoute son plugin, sa ligne d'état et des règles d'autorisation à ~/.claude/settings.json : trois permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, les autres l'empêchent de lire ou de modifier les fichiers de données d'Acta. Votre propre ligne d'état reste affichée en premier. |
 | `settings.setup.folders` | It also turns Claude Code's own memory off in {n} folder of {project}. · It also turns Claude Code's own memory off in {n} folders of {project}. | Il désactive aussi la mémoire propre à Claude Code dans {n} dossier de {project}. · Il désactive aussi la mémoire propre à Claude Code dans {n} dossiers de {project}. |
 | `settings.setup.confirm` | Set up | Configurer |
 | `settings.plugin.hint` | Sessions started in Acta's terminal always load Acta's plugin. To stop that, set "acta@inline": false under enabledPlugins. | Les sessions lancées dans le terminal d'Acta chargent toujours le plugin d'Acta. Pour l'éviter, mettez "acta@inline": false sous enabledPlugins. |
@@ -1591,6 +1621,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.recovery.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
 | `vault.recovery.kept` | I have kept it | Je l'ai conservée |
 | `vault.create.hello_failed` | Windows Hello did not confirm, so the vault was not created. Try again. | Windows Hello n'a pas confirmé : les accès n'ont pas été activés. Réessayez. |
+| `vault.recovery.hello_failed` | Windows Hello did not confirm, so nothing was saved. Try again. | Windows Hello n'a pas confirmé : rien n'a été enregistré. Réessayez. |
 | `vault.create.failed` | The vault could not be created. Nothing was saved. Try again. | Les accès n'ont pas pu être activés. Rien n'a été enregistré. Réessayez. |
 | `vault.create.body` | Choose a master password. It seals every secret you keep here. | Choisissez un mot de passe principal. Il scelle chaque secret gardé ici. |
 | `vault.master` | Master password | Mot de passe principal |
@@ -1632,6 +1663,29 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.hello_setup.failed` | Windows Hello did not confirm. Try again, or choose Later. | Windows Hello n'a pas confirmé. Réessayez, ou choisissez Plus tard. |
 | `vault.hello_setup.pin_needed` | Windows Hello is not set up on this computer. Add a PIN in Windows' sign-in options, then set it up here. | Windows Hello n'est pas configuré sur cet ordinateur. Ajoutez un code PIN dans les options de connexion de Windows, puis configurez-le ici. |
 | `vault.setup.later` | Later | Plus tard |
+| `vault.changing` | Changing... | Modification... |
+| `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
+| `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
+| `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
+| `vault.foreign.title` | Entries from a backup | Accès d'une sauvegarde |
+| `vault.foreign.step` | Entries from a backup ({i} of {n}) | Accès d'une sauvegarde ({i} sur {n}) |
+| `vault.foreign.body` | {n} entry from a backup needs that backup's passphrase. · {n} entries from a backup need that backup's passphrase. | {n} accès d'une sauvegarde demande la phrase secrète de cette sauvegarde. · {n} accès d'une sauvegarde demandent la phrase secrète de cette sauvegarde. |
+| `vault.foreign.body_recovery` | {n} entry from a backup needs that vault's recovery key. · {n} entries from a backup need that vault's recovery key. | {n} accès d'une sauvegarde demande la clé de récupération de cet autre Acta. · {n} accès d'une sauvegarde demandent la clé de récupération de cet autre Acta. |
+| `vault.foreign.body_master` | {n} entry from a backup needs that vault's master password. · {n} entries from a backup need that vault's master password. | {n} accès d'une sauvegarde demande le mot de passe principal de cet autre Acta. · {n} accès d'une sauvegarde demandent le mot de passe principal de cet autre Acta. |
+| `vault.foreign.imported` | Imported {date} | Importés le {date} |
+| `vault.foreign.placeholder` | That backup's passphrase | Phrase secrète de cette sauvegarde |
+| `vault.foreign.placeholder_master` | That vault's master password | Mot de passe principal de cet autre Acta |
+| `vault.foreign.use_recovery` | Use that vault's recovery key instead | Utiliser plutôt la clé de récupération de cet autre Acta |
+| `vault.foreign.use_master` | Use that vault's master password instead | Utiliser plutôt le mot de passe principal de cet autre Acta |
+| `vault.foreign.skip` | Skip | Plus tard |
+| `vault.foreign.delete` | Delete them... | Les supprimer... |
+| `vault.foreign.wrong` | Wrong passphrase for this backup. | Phrase secrète incorrecte pour cette sauvegarde. |
+| `vault.foreign.wrong_recovery` | This is not the recovery key of that backup's vault. | Ce n'est pas la clé de récupération des accès de cette sauvegarde. |
+| `vault.foreign.wrong_master` | Wrong master password for that vault. | Mot de passe principal incorrect pour cet autre Acta. |
+| `vault.foreign.damaged` | {n} entry still holds a value that could not be decrypted. It may be damaged. · {n} entries still hold values that could not be decrypted. They may be damaged. | {n} accès contient encore une valeur qui n'a pas pu être déchiffrée. Elle est peut-être endommagée. · {n} accès contiennent encore des valeurs qui n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
+| `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} accès d'une sauvegarde ? · Supprimer {n} accès d'une sauvegarde ? |
+| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
+| `vault.foreign.delete_confirm` | Delete entries | Supprimer les accès |
 | `vault.replace.title` | Replace the recovery key | Remplacer la clé de récupération |
 | `vault.replace.body` | Acta makes a new recovery key, and the current one stops opening the vault. Backups made before today still open with the current one, and with their own passphrase. | Acta crée une nouvelle clé de récupération, et l'actuelle cesse d'ouvrir les accès. Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec l'actuelle, et avec leur propre phrase secrète. |
 | `vault.copied_toast` | Copied. The clipboard clears in 30 s. | Copié. Le presse-papiers sera vidé dans 30 s. |
@@ -2151,9 +2205,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
-| `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
-| `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
-| `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
 | `vault.status.asking` | Vault: Claude Code is asking | Accès : Claude Code demande |
 | `vault.status.requests` | Vault: {n} request · Vault: {n} requests | Accès : {n} demande · Accès : {n} demandes |
 | `vault.req.signin` | {session} on {record} wants to sign in to {site} with {title} ({id}). | {session} sur {record} veut se connecter à {site} avec {title} ({id}). |
@@ -2191,27 +2242,8 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.change.repeat` | Repeat the new master password | Répétez le nouveau mot de passe principal |
 | `vault.change.backups_note` | Backups made before today still open with your previous master password. | Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec votre ancien mot de passe principal. |
 | `vault.change.confirm` | Change master password | Modifier le mot de passe principal |
-| `vault.changing` | Changing... | Modification... |
 | `vault.replace_recovery_ellipsis` | Replace recovery key... | Remplacer la clé de récupération... |
 | `vault.make_recovery_ellipsis` | Make a recovery key... | Créer une clé de récupération... |
-| `vault.foreign.title` | Entries from a backup | Accès d'une sauvegarde |
-| `vault.foreign.step` | Entries from a backup ({i} of {n}) | Accès d'une sauvegarde ({i} sur {n}) |
-| `vault.foreign.body` | {n} entry from a backup needs that backup's passphrase. · {n} entries from a backup need that backup's passphrase. | {n} accès d'une sauvegarde demande la phrase secrète de cette sauvegarde. · {n} accès d'une sauvegarde demandent la phrase secrète de cette sauvegarde. |
-| `vault.foreign.body_recovery` | {n} entry from a backup needs that vault's recovery key. · {n} entries from a backup need that vault's recovery key. | {n} accès d'une sauvegarde demande la clé de récupération de cet autre Acta. · {n} accès d'une sauvegarde demandent la clé de récupération de cet autre Acta. |
-| `vault.foreign.body_master` | {n} entry from a backup needs that vault's master password. · {n} entries from a backup need that vault's master password. | {n} accès d'une sauvegarde demande le mot de passe principal de cet autre Acta. · {n} accès d'une sauvegarde demandent le mot de passe principal de cet autre Acta. |
-| `vault.foreign.imported` | Imported {date} | Importés le {date} |
-| `vault.foreign.placeholder` | That backup's passphrase | Phrase secrète de cette sauvegarde |
-| `vault.foreign.placeholder_master` | That vault's master password | Mot de passe principal de cet autre Acta |
-| `vault.foreign.use_recovery` | Use that vault's recovery key instead | Utiliser plutôt la clé de récupération de cet autre Acta |
-| `vault.foreign.use_master` | Use that vault's master password instead | Utiliser plutôt le mot de passe principal de cet autre Acta |
-| `vault.foreign.skip` | Skip | Plus tard |
-| `vault.foreign.delete` | Delete them... | Les supprimer... |
-| `vault.foreign.wrong` | Wrong passphrase for this backup. | Phrase secrète incorrecte pour cette sauvegarde. |
-| `vault.foreign.wrong_recovery` | This is not the recovery key of that backup's vault. | Ce n'est pas la clé de récupération des accès de cette sauvegarde. |
-| `vault.foreign.wrong_master` | Wrong master password for that vault. | Mot de passe principal incorrect pour cet autre Acta. |
-| `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} accès d'une sauvegarde ? · Supprimer {n} accès d'une sauvegarde ? |
-| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
-| `vault.foreign.delete_confirm` | Delete entries | Supprimer les accès |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
 | `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
 | `vault.import.into` | Into | Dans |
@@ -2248,21 +2280,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `settings.vault.recovery_hint` | Made {date}. Opens the vault if Windows Hello is reset or on another computer. | Créée le {date}. Ouvre les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
-| `export.vault_included` | The vault is included, still sealed. This backup's passphrase opens it. | Les accès sont inclus, toujours scellés. La phrase secrète de cette sauvegarde les ouvre. |
-| `export.vault_opens_recovery` | The vault is included, still sealed: only your recovery key opens it. | Les accès sont inclus, toujours scellés : seule votre clé de récupération les ouvre. |
-| `export.vault_opens_master` | The vault is included, still sealed: only your master password opens it. | Les accès sont inclus, toujours scellés : seul votre mot de passe principal les ouvre. |
-| `export.vault_unlock_hint` | Unlock the vault so that this backup's passphrase opens it too. | Déverrouillez les accès pour que la phrase secrète de cette sauvegarde les ouvre aussi. |
-| `import.kind.vault` | Vault entries | Accès |
-| `import.vault_new` | The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous configurerez ensuite Windows Hello pour eux. |
-| `import.vault_new_master` | The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Leur mot de passe principal est celui en vigueur quand elle a été faite. |
-| `import.vault_new_choose` | The vault comes with this backup, opened by its passphrase. You choose a master password for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous choisissez ensuite leur mot de passe principal. |
-| `import.vault_new_recovery` | The vault comes with this backup, locked: its recovery key opens it. | Les accès viennent avec cette sauvegarde, verrouillés : leur clé de récupération les ouvre. |
-| `import.vault_new_locked_master` | The vault comes with this backup, locked: the master password in use when the backup was made opens it. | Les accès viennent avec cette sauvegarde, verrouillés : le mot de passe principal en vigueur quand elle a été faite les ouvre. |
-| `import.vault_same` | Vault entries merge with yours and open as the rest of your vault does. | Les accès de la sauvegarde se fusionnent avec les vôtres et s'ouvrent comme vos autres accès. |
-| `import.vault_other` | {n} vault entry comes from another vault. Acta re-seals it into yours with this backup's passphrase. · {n} vault entries come from another vault. Acta re-seals them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Acta le scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Acta les scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
-| `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
-| `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
-| `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |
 | `cmd.vault_settings` | Vault settings | Paramètres des accès |
@@ -2288,11 +2305,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 
 ### 10.4.25 Keys of the page grid
 
-From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new keys into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
+From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). `doc.contents` is built and in 10.4 (2026-12-24). Pending implementation: `page.new_section`, to move into 10.4 and `catalogue.rs` after it.
 
 | Key | English | French |
 |---|---|---|
-| `doc.contents` | Contents | Sommaire |
 | `page.new_section` | New: {section} | Nouveau : {section} |
 
 `doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2). `page.new_section` is the mark in the head's reserved slot that announces a section a remote write created (layout.md 4.2.2, Agent writes); `{section}` is the section's own header label (`transcript.section`, `section.*`), so French reads « Nouveau : Transcriptions »; it goes after `doc.contents` in 10.4.
@@ -2442,9 +2458,8 @@ The header text of the Table skeleton's cells, written into the user's text in t
 |---|---|---|
 | `cmd.transcript_find` | Find in transcript | Rechercher dans la transcription |
 | `transcript.searching` | Searching... | Recherche... |
-| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 
-The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`, `contact.section.transcripts` after `person.section.report`.
+The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`. `contact.section.transcripts` is built and in 10.4 (2026-12-24).
 
 #### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
 
@@ -2529,9 +2544,6 @@ Added 2026-12-24.
 
 | Key | English | French |
 |---|---|---|
-| `count.records` | {n} record · {n} records | {n} élément · {n} éléments |
-| `count.epics` | {n} epic · {n} epics | {n} epic · {n} epics |
-| `count.questions` | {n} question · {n} questions | {n} question · {n} questions |
 | `tree.import_unread` | New import by Claude Code | Nouvel import de Claude Code |
 | `imports.title` | Imports by Claude Code | Imports de Claude Code |
 | `imports.hint` | Only the newest import of a project can be undone. | Seul l'import le plus récent d'un projet peut être annulé. |
@@ -2580,18 +2592,6 @@ Added 2026-12-24.
 | `imports.undo.unreachable` | The folder could not be reached; it keeps Acta's settings for Claude Code. | Le dossier est injoignable ; il garde les réglages d'Acta pour Claude Code. |
 | `imports.undone` | Import {id} undone. | Import {id} annulé. |
 | `imports.restoring` | Restoring... | Restauration... |
-| `imports.restored` | Import {id} restored. | Import {id} restauré. |
-| `imports.restored.unlinked` | The folder stays unlinked: it now belongs to {project}. | Le dossier reste détaché : il appartient désormais au projet {project}. |
-| `imports.restored.values` | The {n} value the undo put back stays as it is. · The {n} values the undo put back stay as they are. | La valeur rétablie par l'annulation reste telle quelle ({n}). · Les {n} valeurs rétablies par l'annulation restent telles quelles. |
-| `trash.import` | Import {id}, {records} | Import {id}, {records} |
-| `trash.import_first` | Restore {id} first: this import adds to it. | Restaurez d'abord {id} : cet import le complète. |
-| `trash.import_rebound` | {id} has imported the same things since. Undo it first. | {id} a importé les mêmes éléments depuis. Annulez-le d'abord. |
-| `trash.confirm_import` | {n} import with {content} · {n} imports with {content} | {n} import avec {content} · {n} imports avec {content} |
-| `trash.import_holds` | To delete it permanently, also select the {n} record deleted before the undo. · To delete it permanently, also select the {n} records deleted before the undo. | Pour le supprimer définitivement, sélectionnez aussi l'élément supprimé avant l'annulation ({n}). · Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l'annulation. |
-| `trash.confirm_separate` | This includes {n} record deleted separately. · This includes {n} records deleted separately. | Cela comprend {n} élément supprimé séparément. · Cela comprend {n} éléments supprimés séparément. |
-| `trash.kept_live_tip` | Restore it: it holds records that are not in the trash. | À restaurer : il contient des éléments qui ne sont pas dans la corbeille. |
-| `trash.parent_first` | Restore {what} first | Restaurez d'abord {what} |
-| `trash.not_restored` | {n} item not restored: what holds it is still in the trash. · {n} items not restored: what holds them is still in the trash. | {n} élément non restauré : ce qui le contient est encore dans la corbeille. · {n} éléments non restaurés : ce qui les contient est encore dans la corbeille. |
 | `event.import_created` | Created by import {id} ({source}) | Créé par l'import {id} ({source}) |
 | `event.import_updated` | Updated by import {id} ({source}) | Modifié par l'import {id} ({source}) |
 | `meta.from_import` | From import {id} | De l'import {id} |
@@ -2603,4 +2603,4 @@ Added 2026-12-24.
 | `cmd.import_undo` | Undo import {id}... | Annuler l'import {id}... |
 | `cmd.fill` | Fill from this folder with Claude Code | Remplir depuis ce dossier avec Claude Code |
 
-`{id}` is the import's short id ("I-3"), a link where components-app.md 5 says so; `{records}` is `count.records`; `{counts}` and `{content}` are lists of counts joined by ", " (copy.md 10.3), from `count.projects`, `count.epics`, `count.topics`, `count.questions`, `count.notes`, `count.contacts`, `count.memories`, `count.documents` and `section.count.entries`; `{source}` is a source label exactly as Claude Code gave it, never translated; `{folder}` a folder's name; `{more}` a number; `{what}` an import's id ("I-3"), or a record's id and title ("E-5 Kitchen"). *Import* is masculine in French; « Annuler » is also the French of Cancel (`common.cancel`), so the undo dialog's safe button is `imports.undo.keep`, never `common.cancel`: « Annuler » beside « Annuler l'import » would leave the person guessing which one does nothing. French uses « élément » for "record", as `import.safe` does. `imports.undo.records_more` and `imports.restored.values` are phrased in French so that a count of 1 needs no second agreement. The events agree with *sujet* (masculine). No string holds a " · " of its own: segments are joined by the view, so the plural split of 10.4 stays unambiguous. Placement in 10.4: `count.*` with the other counts; `tree.import_unread` after `tree.unread`; `event.import_*` after `event.report_cleared`; `meta.from_import` after `meta.copy_id`; `overview.week.imports` after `overview.week.new`; `history.import` after `history.merged`; `imports.*` after `import.open`; `trash.import*`, `trash.confirm_import`, `trash.confirm_separate`, `trash.kept_live_tip`, `trash.parent_first` and `trash.not_restored` after `trash.kept_live`; `trash.restored_with_epic`, which nothing uses, is removed (components-app.md 5, Trash page, Restore); `onboarding.fill_*` after `onboarding.triage`; `cmd.imports_go` before `cmd.go_trash`, `cmd.import_undo` after `cmd.import`, `cmd.fill` after `cmd.setup`.
+`{id}` is the import's short id ("I-3"), a link where components-app.md 5 says so; `{records}` is `count.records`; `{counts}` and `{content}` are lists of counts joined by ", " (copy.md 10.3), from `count.projects`, `count.epics`, `count.topics`, `count.questions`, `count.notes`, `count.contacts`, `count.memories`, `count.documents`, `count.files`, `count.transcripts`, `count.vault_entries` and `section.count.entries`; `{source}` is a source label exactly as Claude Code gave it, never translated; `{folder}` a folder's name; `{more}` a number; `{what}` an import's id ("I-3"), or a record's id and title ("E-5 Kitchen"). *Import* is masculine in French; « Annuler » is also the French of Cancel (`common.cancel`), so the undo dialog's safe button is `imports.undo.keep`, never `common.cancel`: « Annuler » beside « Annuler l'import » would leave the person guessing which one does nothing. French uses « élément » for "record", as `import.safe` does. `imports.undo.records_more` and `imports.restored.values` are phrased in French so that a count of 1 needs no second agreement. The events agree with *sujet* (masculine). No string holds a " · " of its own: segments are joined by the view, so the plural split of 10.4 stays unambiguous. Placement in 10.4: `count.*` with the other counts; `tree.import_unread` after `tree.unread`; `event.import_*` after `event.report_cleared`; `meta.from_import` after `meta.copy_id`; `overview.week.imports` after `overview.week.new`; `history.import` after `history.merged`; `imports.*` after `import.open`; `trash.import*` and `trash.confirm_import` after `trash.kept_live` (they moved there with the undone import's row on the Trash page, 2026-12-24, with `count.records`, `count.epics`, `count.questions`, `count.vault_entries` and `imports.restored*`; `trash.confirm_separate`, `trash.kept_live_tip`, `trash.parent_first` and `trash.not_restored` moved there with the Trash page, 2026-12-24, and `trash.restored_with_epic`, which nothing used, was removed); `onboarding.fill_*` after `onboarding.triage`; `cmd.imports_go` before `cmd.go_trash`, `cmd.import_undo` after `cmd.import`, `cmd.fill` after `cmd.setup`.

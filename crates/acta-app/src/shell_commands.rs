@@ -68,6 +68,7 @@ impl Shell {
             PageView::Contact(_) => (out.rename, out.move_to, out.delete) = (true, true, true),
             PageView::Transcript(_) => (out.rename, out.delete) = (true, true),
             PageView::Doc(_) => out.move_to = true,
+            PageView::Knowledge(page) => out.move_to = page.read(cx).reader().is_some(),
             PageView::Record(_) => out.rename = true,
             _ => {}
         }
@@ -196,7 +197,7 @@ impl Shell {
             (PageView::Contact(_), Command::Delete) => Some(Command::Contact(C::Delete)),
             (PageView::Transcript(_), Command::Rename) => Some(Command::Transcript(R::Rename)),
             (PageView::Transcript(_), Command::Delete) => Some(Command::Transcript(R::Delete)),
-            (PageView::Doc(_), Command::MoveTo) => Some(Command::KbMoveTo),
+            (PageView::Doc(_) | PageView::Knowledge(_), Command::MoveTo) => Some(Command::KbMoveTo),
             (PageView::Record(page), Command::Rename) => {
                 let page = page.clone();
                 page.update(cx, |page, cx| page.edit_title(window, cx));

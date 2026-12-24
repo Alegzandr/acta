@@ -827,6 +827,48 @@ fn an_import_that_stays_completes_no_other() {
     assert!(w.trash().is_empty());
 }
 
+/// The confirmation counts what the purge takes.
+#[test]
+fn a_purge_preview_knows_undone_imports() {
+    let (mut w, id) = one_deleted_before();
+    let only = w.s().trash_purge_preview(Some(&[row(id)])).unwrap();
+    assert_eq!(only, PurgePreview::default());
+    // The epic, a topic and nothing of the topic deleted on its own but
+    // itself: its question went with it.
+    let all = w.s().trash_purge_preview(None).unwrap();
+    assert_eq!(all.chosen.len(), 2);
+    assert_eq!((all.imports, all.separate), (1, 0));
+    assert_eq!(all.import_counts, [("epic", 1), ("topic", 1)]);
+    assert_eq!(w.trash().len(), 2, "a preview changes nothing");
+    let done = w.s().trash_purge(&all.chosen).unwrap();
+    assert!(done.skipped.is_empty() && w.trash().is_empty());
+
+    // Under a project chosen alone, an undone import counts as its records.
+    let (mut w, _) = one_deleted_before();
+    let project = Record::Project(ProjectId(1));
+    w.delete(project);
+    let goes = w.s().trash_purge_preview(Some(&[row(project)])).unwrap();
+    assert_eq!((goes.chosen, goes.imports), (vec![row(project)], 0));
+    assert_eq!((goes.projects, goes.topics), (1, 2));
+    assert_eq!(goes.separate, 3);
+}
+
+/// A row is under rows only, also one that went with an import's project.
+#[test]
+fn above_an_import_are_rows_only() {
+    let (mut w, p) = mine();
+    let e = w.s().create_epic(p, "Docks", "", H).unwrap();
+    let id = w.fill(&format!("epic = {e}\n  topic \"Lights\""));
+    w.undo(id);
+    // The epic goes with the project: it is no row.
+    w.delete(Record::Project(p));
+    let project = row(Record::Project(p));
+    assert_eq!(w.item(id).above, [project]);
+    let done = w.s().restore_many(&[row(id), project], H).unwrap();
+    assert_eq!(done.refused, []);
+    assert!(w.trash().is_empty());
+}
+
 /// Tests 7 and 10, by date.
 #[test]
 fn by_date_an_import_waits_for_what_was_deleted_before() {

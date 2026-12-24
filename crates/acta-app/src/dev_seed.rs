@@ -595,6 +595,26 @@ pub fn questions(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     store.delete(Record::Contact(supplier), me)?;
     let note = store.add_note(acta, "Ask about the review room for Thursday", me)?;
     store.set_report_to(Record::Note(note), Some(marie), me)?;
+    // Filed notes, for the inbox's Filed region.
+    for (text, title) in [
+        (
+            "Check the ConPTY minimum before the release",
+            "Embed the terminal bound to the project",
+        ),
+        (
+            "Scrollback should survive a restart, and a long line should wrap \
+             to the new width instead of being cut",
+            "Terminal scrollback",
+        ),
+        ("Colour review for the terminal palette", "Command palette"),
+    ] {
+        if let Some(t) = find(title) {
+            let n = store.add_note(acta, text, me)?;
+            store.note_to_entry(n, t, Author::Claude)?;
+        }
+    }
+    let n = store.add_note(acta, "Rename the Notes epic?", me)?;
+    store.dismiss_notes(&[n], me)?;
     // `ACTA_DEV_SEED=people`: nine more notes, each for someone else, so
     // the inbox's Report to filter has its search (over 8 contacts).
     if std::env::var("ACTA_DEV_SEED").as_deref() == Ok("people") {
@@ -1292,4 +1312,47 @@ pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
         me,
     )?;
     Ok(())
+}
+
+/// `ACTA_DEV_SEED=trash`: the sample project with a trash that shows each
+/// kind of row: a topic whose epic is in the trash too, a project with its
+/// content, a merged contact and one still named.
+#[cfg(debug_assertions)]
+pub fn trash(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
+    use acta_core::model::{ContactLevel, Record};
+    if !store.projects()?.is_empty() {
+        return Ok(());
+    }
+    seed(store, folder)?;
+    let me = Author::Human;
+    let acta = store.projects()?[0].id;
+    let topic = |store: &mut Store, project, epic, title: &str| {
+        store.create_topic(
+            NewTopic {
+                project,
+                epic,
+                title: title.into(),
+                description: String::new(),
+                status: Status::Active,
+            },
+            me,
+        )
+    };
+    let kitchen = store.create_epic(acta, "Kitchen", "", me)?;
+    let tiles = topic(store, acta, Some(kitchen), "Choose the tiles")?;
+    let paint = topic(store, acta, Some(kitchen), "Paint the ceiling")?;
+    topic(store, acta, Some(kitchen), "Order the oven")?;
+    store.delete(Record::Topic(tiles), me)?;
+    store.delete(Record::Topic(paint), Author::Claude)?;
+    store.delete(Record::Epic(kitchen), me)?;
+    let house = store.create_project("House", "", me)?;
+    topic(store, house, None, "Insulate the roof")?;
+    store.add_note(house, "Ask Alexandre about the roof.", me)?;
+    store.delete(Record::Project(house), me)?;
+    let level = ContactLevel::Project(acta);
+    let short = store.create_contact("Alex Martin", level, me)?;
+    let full = store.create_contact("Alexandre Martin", level, me)?;
+    store.merge_contacts(short, full, me)?;
+    let note = store.add_note(acta, "Call the plumber back.", me)?;
+    store.delete(Record::Note(note), me)
 }
