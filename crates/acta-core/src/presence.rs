@@ -23,6 +23,7 @@ use crate::keys::Key;
 use crate::model::{EpicId, KbId, Owner, ProjectId, TopicId};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 pub const PRESENCE_FILE: &str = "presence.db";
 
@@ -36,6 +37,8 @@ const PRUNE_MS: i64 = crate::time::MS_PER_DAY;
 /// State changes are written at once; the same state again (a run of tool
 /// calls) at most this often.
 pub const THROTTLE_MS: i64 = 15_000;
+/// How long an open starts over while the file is busy.
+const OPEN_RETRY: Duration = Duration::from_secs(5);
 /// The activity line is cut to this many characters.
 pub const ACTIVITY_CHARS: usize = 100;
 
@@ -153,21 +156,21 @@ impl Presence {
     /// Opens `presence.db` in `data_dir` with the database key, creating it.
     /// A file the key does not open (left by an earlier key) is deleted and
     /// created again: presence is rebuilt by the sessions within a minute.
+    ///
+    /// While another process creates the file, SQLite refuses the switch to
+    /// WAL at once instead of waiting (it would have to upgrade its lock),
+    /// so a busy open starts over; no attempt starts after [`OPEN_RETRY`].
     pub(crate) fn open(data_dir: &Path, key: &Key) -> Result<Presence, OpenError> {
         let path = data_dir.join(PRESENCE_FILE);
-        let mut conn = match db::connect(&path, key, Mode::Live { create: true }) {
-            Ok(c) => c,
-            Err(OpenError::KeyWrongOrCorrupt { .. }) => {
-                for suffix in ["", "-wal", "-shm"] {
-                    let mut p = path.clone().into_os_string();
-                    p.push(suffix);
-                    let _ = std::fs::remove_file(PathBuf::from(p));
+        let start = Instant::now();
+        let conn = loop {
+            match connect(&path, key) {
+                Err(OpenError::Db(e)) if db::is_busy(&e) && start.elapsed() < OPEN_RETRY => {
+                    std::thread::sleep(Duration::from_millis(10));
                 }
-                db::connect(&path, key, Mode::Live { create: true })?
+                done => break done?,
             }
-            Err(e) => return Err(e),
         };
-        prepare(&mut conn)?;
         Ok(Presence {
             conn,
             path,
@@ -416,6 +419,23 @@ fn missing_columns(conn: &Connection) -> rusqlite::Result<Vec<(&'static str, &'s
         .collect())
 }
 
+/// One attempt of [`Presence::open`].
+fn connect(path: &Path, key: &Key) -> Result<Connection, OpenError> {
+    let mut conn = match db::connect(path, key, Mode::Live { create: true }) {
+        Err(OpenError::KeyWrongOrCorrupt { .. }) => {
+            for suffix in ["", "-wal", "-shm"] {
+                let mut p = path.to_path_buf().into_os_string();
+                p.push(suffix);
+                let _ = std::fs::remove_file(PathBuf::from(p));
+            }
+            db::connect(path, key, Mode::Live { create: true })?
+        }
+        other => other?,
+    };
+    prepare(&mut conn)?;
+    Ok(conn)
+}
+
 /// Creates the table and its later columns. Several processes make the
 /// first open at the same moment (a session starting while the app or
 /// `acta sessions` reads), so what is missing is looked up again under the
@@ -659,6 +679,28 @@ mod tests {
             let mut p = Presence::open(dir.path(), &key).unwrap();
             assert_eq!(p.live(0).unwrap().len(), 6);
         }
+    }
+
+    /// The same, held still: SQLite refuses the switch to WAL at once while
+    /// another connection writes the new file.
+    #[test]
+    fn an_open_waits_for_the_process_creating_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = Key::generate().unwrap();
+        let other = Connection::open(dir.path().join(PRESENCE_FILE)).unwrap();
+        other
+            .execute_batch(&format!(
+                "PRAGMA key = \"x'{}'\"; BEGIN IMMEDIATE;",
+                key.to_hex().as_str()
+            ))
+            .unwrap();
+        std::thread::scope(|s| {
+            let open = s.spawn(|| Presence::open(dir.path(), &key).map(|_| ()));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(!open.is_finished());
+            other.execute_batch("ROLLBACK").unwrap();
+            open.join().unwrap().unwrap();
+        });
     }
 
     #[test]
