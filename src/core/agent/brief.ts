@@ -1,10 +1,11 @@
 /** `brief`: where a topic, an epic or a project stands, in at most 1,200 characters (ADR 0005). */
+import { INBOX_DAYS } from "../attention.ts";
 import { dueState } from "../date.ts";
 import { notFound } from "../error.ts";
 import { isOpen, type Level, type Owner, type Page, STATUSES, shortId, type TopicSummary } from "../model.ts";
 import { counts } from "../store/kb.ts";
 import { inbox } from "../store/notes.ts";
-import { INBOX_DAYS, overviewLists, topicIdleDays } from "../store/overview.ts";
+import { overviewLists, topicIdleDays } from "../store/overview.ts";
 import { lateAnswers, openQuestionsByTopic, type Scope } from "../store/questions.ts";
 import { epic, epics, project, projects, topic, topics } from "../store/records.ts";
 import { entries } from "../store/timeline.ts";

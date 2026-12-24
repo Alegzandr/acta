@@ -21,6 +21,7 @@ import {
   type Topic,
   type TopicSummary,
 } from "../model.ts";
+import { firstLine } from "../note-title.ts";
 import { newUuid } from "../time.ts";
 import { folder } from "./folders.ts";
 import { ownedBy, tableOf, touch } from "./owners.ts";
@@ -367,6 +368,16 @@ export function entryCounts(store: Store, topicIds: readonly number[]): Record<n
     JSON.stringify(topicIds),
   );
   return Object.fromEntries(rows.map(({ id, n }) => [id, n]));
+}
+
+/** Where each topic stands, in one line, for those that have a state. */
+export function stateLines(store: Store, topicIds: readonly number[]): Record<number, string> {
+  const rows = store.all<{ id: number; state: string }>(
+    `SELECT id, substr(state, 1, 400) AS state FROM topics
+     WHERE id IN (SELECT value FROM json_each(?)) AND state <> '' AND deleted_at IS NULL`,
+    JSON.stringify(topicIds),
+  );
+  return Object.fromEntries(rows.map(({ id, state }) => [id, firstLine(state)]));
 }
 
 /** Loose topics, then each epic's in the epics' order. */

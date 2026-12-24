@@ -1,9 +1,10 @@
+import { ArrowLeft } from "lucide-react";
 import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
-import { tip } from "../components/controls";
+import { Button, tip } from "../components/controls";
 import { Column, Page } from "../components/page";
 import { useStrings } from "../strings";
 
-type ListPageProps = {
+export type ListPageProps = {
   head: ReactNode;
   /** Search, filters: what stays above the list. */
   tools?: ReactNode;
@@ -14,17 +15,30 @@ type ListPageProps = {
    * opening a row then goes to the record's own page.
    */
   detail: ReactNode;
+  /** For what has no page of its own: where there is no room beside the list, the reader takes its place. */
+  reading?: { on: boolean; back: string; onBack: () => void };
 };
 
-export function ListPage({ head, tools, children, detail }: ListPageProps) {
+export function ListPage({ head, tools, children, detail, reading }: ListPageProps) {
   return (
     <Page head={head}>
-      <div className="a-columns a-list">
+      <div className="a-columns a-list" data-reading={reading?.on || undefined}>
         <Column className="a-list-side">
           {tools && <div className="a-list-tools">{tools}</div>}
-          <div className="a-list-scroll">{children}</div>
+          <div className="a-list-scroll" data-scroll="list">
+            {children}
+          </div>
         </Column>
-        <Column className="a-detail">{detail}</Column>
+        <Column className="a-detail">
+          {reading && (
+            <div className="a-list-back">
+              <Button variant="ghost" compact icon={ArrowLeft} onClick={reading.onBack}>
+                {reading.back}
+              </Button>
+            </div>
+          )}
+          {detail}
+        </Column>
       </div>
     </Page>
   );

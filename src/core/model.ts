@@ -153,6 +153,12 @@ export interface ProjectTree {
   epics: { epic: EpicSummary; topics: TopicSummary[] }[];
 }
 
+/** All its topics, in the tree's order. */
+export const topicsOf = ({ looseTopics, epics }: ProjectTree): TopicSummary[] => [
+  ...looseTopics,
+  ...epics.flatMap(({ topics }) => topics),
+];
+
 export interface Entry extends Stamp {
   id: number;
   topicId: number;

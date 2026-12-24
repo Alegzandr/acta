@@ -71,7 +71,7 @@ const DAYS: TimelineDay[] = [
         kind: "event",
         time: "14:02",
         fullTime: "24 Dec 2026, 14:02",
-        text: "Alexandre set status to Active",
+        text: "Status set to Active by Alexandre",
         status: "active",
       },
     ],

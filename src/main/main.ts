@@ -89,18 +89,25 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const { window, zoom } = createWindow(preferences);
-  const running = handleIpc({ window, zoom, preferences, store, openError });
+  const running = handleIpc({ window, zoom, preferences, store, openError, openDir: path.join(dir, "open") });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
+  let copiesLeft = false;
   app.on("will-quit", (event) => {
     if (running?.vault?.holdsClipboard) {
       // The clipboard is emptied first, which takes a moment.
       event.preventDefault();
       void running.vault.close().finally(() => app.quit());
+      return;
+    }
+    if (!copiesLeft && running && running.files.copies.length > 0) {
+      event.preventDefault();
+      copiesLeft = true;
+      void running.files.close().finally(() => app.quit());
       return;
     }
     running?.vault?.lock();

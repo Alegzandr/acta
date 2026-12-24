@@ -1,13 +1,11 @@
 /** What every group of tabs has: its strip, and around a view its actions and its menu. */
 import { Ellipsis } from "lucide-react";
-import { createContext, type ReactNode, use, useEffect } from "react";
+import { type ReactNode, use, useEffect } from "react";
 import {
   canSplitOff,
-  type Group,
   isPageTab,
   isPageView,
   locate,
-  type Place,
   pageTabs,
   SIDES,
   type Side,
@@ -22,16 +20,11 @@ import { IconButton, Sheet, type TabItem, TabStrip } from "../design/index.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { bench, closeOthers, closeTab, pageViewOf, show, splitOffView } from "./bench.ts";
 import { focusInside, takeFocus, useFocusAsked } from "./focus.ts";
+import { GroupContext, type GroupPlace } from "./group.ts";
 import { useMoves } from "./moves.ts";
 import { useRouteTitles } from "./route-titles.ts";
 import { VIEW_ICONS } from "./views.ts";
 
-export interface GroupPlace {
-  place: Place;
-  index: number;
-  group: Group;
-}
-export const GroupContext = createContext<GroupPlace | null>(null);
 function useGroup(): GroupPlace {
   const group = use(GroupContext);
   if (!group) throw new Error("outside a group");

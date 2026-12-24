@@ -34,18 +34,32 @@ export function drafts(store: Store, place: string): Record<string, string> {
     delete found[field];
     if (item) found[`${field}_${item[0]}`] ??= item[1];
   }
+  // And a contact's field with what it was typed over, as `[text, before]`.
+  if (place.startsWith("C-")) {
+    for (const [field, value] of Object.entries(found)) {
+      const pair = parsed(value);
+      if (!Array.isArray(pair) || pair.length !== 2) continue;
+      const [text, before]: unknown[] = pair;
+      if (typeof text === "string" && typeof before === "string") found[field] = text;
+    }
+  }
   return found;
 }
 
+const parsed = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+};
+
 function legacyItem(raw: string | undefined): [number, string] | null {
   if (raw === undefined) return null;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (Array.isArray(value) && Number.isSafeInteger(value[0]) && typeof value[1] === "string") {
-      return [value[0], value[1]];
-    }
-  } catch {}
-  return null;
+  const value = parsed(raw);
+  return Array.isArray(value) && Number.isSafeInteger(value[0]) && typeof value[1] === "string"
+    ? [value[0], value[1]]
+    : null;
 }
 
 /** Null drops it. Always false: nothing on screen reads the drafts again. */
@@ -60,10 +74,15 @@ export function setDraft(store: Store, { key, value }: { key: string; value: str
   return false;
 }
 
-const ITEMS: Record<string, string> = { entry: "entries", question: "questions", note: "notes" };
+/** Where the item of a draft can still be corrected: a note, only in the inbox. */
+const ITEMS: Record<string, string> = {
+  entry: "entries WHERE deleted_at IS NULL",
+  question: "questions WHERE deleted_at IS NULL",
+  note: "notes WHERE deleted_at IS NULL AND filed_at IS NULL",
+};
 
 /**
- * The drafts of a page whose entry, question or note is gone become notes of
+ * The drafts of a page whose entry, question or note is gone, or a note filed, become notes of
  * the inbox: what was typed is never lost. Returns how many.
  */
 export function settleDrafts(
@@ -73,9 +92,8 @@ export function settleDrafts(
 ): number | false {
   const orphans = Object.entries(drafts(store, place)).filter(([field]) => {
     const [, kind = "", id] = /^([a-z]+)_(\d+)$/.exec(field) ?? [];
-    const table = ITEMS[kind];
-    if (!table) return false;
-    return store.value(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL`, Number(id)) === undefined;
+    const live = ITEMS[kind];
+    return live !== undefined && store.value(`SELECT 1 FROM ${live} AND id = ?`, Number(id)) === undefined;
   });
   if (orphans.length === 0) return false;
   store.write(() => {

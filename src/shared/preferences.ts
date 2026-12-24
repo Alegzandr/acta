@@ -48,6 +48,8 @@ export interface Preferences {
   flashWaiting: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
+  /** What opening a file in another app does was said once. */
+  openNoticeSeen: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -71,6 +73,7 @@ export const DEFAULTS: Preferences = {
   newConversations: false,
   flashWaiting: false,
   editorSource: false,
+  openNoticeSeen: false,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -107,7 +110,7 @@ export function parsePreferences(value: unknown): Preferences {
     zoom: pick<number>(ZOOMS, v.zoom, DEFAULTS.zoom),
     folded: strings(v.folded, /^[PE]-\d+$/),
     folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),
-    unfolded: strings(v.unfolded, /^[PET]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
+    unfolded: strings(v.unfolded, /^[PETC]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
     filesIgnored: v.filesIgnored === true,
     commitsDetails: v.commitsDetails === 0 ? 0 : number(v.commitsDetails, 300, 520, DEFAULTS.commitsDetails),
     vaultLock: pick(LOCK_AFTER, v.vaultLock, DEFAULTS.vaultLock),
@@ -122,5 +125,6 @@ export function parsePreferences(value: unknown): Preferences {
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
     editorSource: v.editorSource === true,
+    openNoticeSeen: v.openNoticeSeen === true,
   };
 }

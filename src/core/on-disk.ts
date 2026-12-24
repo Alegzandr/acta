@@ -4,9 +4,11 @@
  * can only reach what the user linked.
  */
 import { createHash } from "node:crypto";
+import { fileState } from "./claude/settings.ts";
 import * as content from "./files/content.ts";
 import type { KnownRules } from "./files/ignore.ts";
 import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
+import { foldersOnDisk, sameMove } from "./folder-disk.ts";
 import * as actions from "./git/actions.ts";
 import { type Commit, findCommit, type LogPage, type LogQuery, logPage, type Refs, refs } from "./git/log.ts";
 import * as git from "./git/repo.ts";
@@ -158,6 +160,10 @@ export const onDisk = {
     content.readBytes(pathOf(s, a), a.path, content.IMAGE_MAX),
   "files.isProgram": async (s: Store, a: At) => isProgram(await resolveInside(pathOf(s, a), a.path)),
   "files.hasVsCode": async (_: Store, __: null) => (await vsCode()) !== null,
+  "folders.disk": foldersOnDisk,
+  "folders.sameMove": sameMove,
+  /** What Claude Code's settings file there keeps Acta from doing. */
+  "folders.settingsFile": (s: Store, a: In) => fileState(s, pathOf(s, a)),
   "git.marks": marks,
   "git.state": state,
   "git.log": log,

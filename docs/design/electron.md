@@ -46,7 +46,15 @@ A page measures itself with CSS container queries, so a split, a docked tool or 
 | Transcript | text, what came out of it at the right (320 to 400) | the same |
 | Settings | index of sections (200), settings | the same |
 
-Under 960 the reader is not drawn: opening a row goes to the record's page.
+Under 960 the reader takes the place of the list, with a button back to it. A contact goes to its own page.
+
+## Editing on the pages
+
+- **Drafts.** A description, an entry, a question, a note and a contact's fields keep what is typed in the encrypted database, 400 ms after the last key and when the editor, the page or the app closes (`src/renderer/draft-book.ts`). Going back to the page opens the editor on it. Two tabs on the same text: the second never writes over the first's draft, and what it held becomes a note of the inbox. So does a draft whose entry, question or note is gone. A title has no draft: it is saved on Enter and when it loses the focus.
+- **Undo.** `Ctrl+Z` and `Ctrl+Shift+Z` (`Ctrl+Y`) outside a field undo and redo what the app did, on the project shown, for as long as the app runs (`src/renderer/steps.ts`). Each step says what must still be so: a record changed since, by Claude Code or another window, is left as it is, and a toast says so. A contact made by choosing a person stays after the undo.
+- **A text Claude Code wrote meanwhile.** Saving keeps the human's. The other goes to a Discussion entry of the topic, or to a note of the inbox for an epic and a project.
+- **Inbox.** One note at a time: filing goes to the next one. `File...` offers the answer to its question, a new topic or epic, an entry of a topic, a question.
+- **Working folders.** One dialog, opened from the folder under the title or by "Set working folder...", lists what the page sees by level, with git's state, the branch menu and Pull. A folder that is gone shows "Locate..."; the others that the same move explains are then offered at once. A page chooses how Claude Code commits in a folder it inherits from the folder's menu.
 
 ## Constraints of the app
 

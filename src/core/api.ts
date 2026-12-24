@@ -8,9 +8,10 @@
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
-import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
+import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
@@ -29,8 +30,10 @@ import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
+import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
+import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
@@ -69,6 +72,7 @@ export const queries = {
   "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
   "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
   "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
+  "records.stateLines": (s: Store, a: { topicIds: number[] }) => records.stateLines(s, a.topicIds),
   "drafts.of": (s: Store, a: { place: string }) => drafts.drafts(s, a.place),
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
@@ -82,7 +86,9 @@ export const queries = {
   "people.count": (s: Store, _: null) => people.contactCount(s),
   "people.uses": (s: Store, a: Id) => people.contactUses(s, a.id),
   "people.names": (s: Store, a: { uuids: string[] }) => people.contactNames(s, a.uuids),
+  "people.work": (s: Store, a: Id) => contactWork(s, a.id),
   "people.isDistinct": (s: Store, a: { a: number; b: number }) => people.isDistinct(s, a),
+  "people.distinctFrom": (s: Store, a: Id) => people.distinctFrom(s, a.id),
   "people.reportTargets": (s: Store, a: { projectId: number; contactId: number }) => people.reportTargets(s, a),
   "people.profile": (s: Store, _: null) => people.profile(s),
   "questions.question": (s: Store, a: Id) => questions.question(s, a.id),
@@ -91,16 +97,25 @@ export const queries = {
     questions.findQuestions(s, a.projectId, a.filter),
   "questions.openByTopic": (s: Store, a: Id) => questions.openQuestionsByTopic(s, a.id, today()),
   "questions.late": (s: Store, a: questions.Scope) => questions.lateAnswers(s, a, today()),
+  "seen.at": (s: Store, a: RecordRef) => seen.seenAt(s, a),
   "seen.unread": (s: Store, _: null) => seen.unread(s),
   "overview.figures": (s: Store, a: questions.Scope) => overview.overview(s, a, today()),
   "overview.lists": (s: Store, a: { scope: questions.Scope; filters: overview.OverviewFilter[] }) =>
     overview.overviewLists(s, a.scope, a.filters, today()),
   "search.search": (s: Store, a: search.SearchQuery & Offset) => search.search(s, a, page(a)),
+  "folders.folder": (s: Store, a: Id) => folders.folder(s, a.id),
   "folders.of": (s: Store, a: { owner: Owner }) => folders.folders(s, a.owner),
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
   "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
   "commits.asUserDefault": (s: Store, _: null) => commits.asUserDefault(s),
+  /** What holds from this page in each folder it sees. */
+  "commits.modes": (s: Store, { owner }: { owner: Owner }): Record<number, CommitMode> =>
+    Object.fromEntries(
+      folders
+        .visibleFolders(s, owner)
+        .map(({ folder: { id, path } }) => [id, commits.effectiveRules(s, owner, path).rules.mode]),
+    ),
   /** What a page chose for a folder it inherits, what holds there, and what would without its choice. */
   "commits.ofPage": (s: Store, { owner, folderId }: PageFolder) => {
     const { path } = folders.folder(s, folderId);
@@ -126,6 +141,7 @@ export const queries = {
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
+  "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
@@ -139,7 +155,9 @@ export const queries = {
   "files.storedTotals": (s: Store, _: null) => files.storedTotals(s),
   "transcripts.transcript": (s: Store, a: Id) => transcripts.transcript(s, a.id),
   "transcripts.text": (s: Store, a: Id) => transcripts.transcriptText(s, a.id),
+  "transcripts.outputs": (s: Store, a: Id) => transcriptOutputs(s, a.id),
   "transcripts.of": (s: Store, a: { owner: Owner }) => transcripts.transcripts(s, a.owner),
+  "transcripts.under": (s: Store, a: { owner: Owner }) => transcripts.transcriptsUnder(s, a.owner),
   "transcripts.with": (s: Store, a: Id) => transcripts.transcriptsWith(s, a.id),
   "transcripts.unprocessed": (s: Store, a: { owner: Owner }) => transcripts.unprocessedTranscripts(s, a.owner),
   "transcripts.parseFile": (_: Store, a: { name: string; bytes: Uint8Array }) =>
@@ -183,6 +201,7 @@ const plainCommands = {
   "people.merge": human(people.mergeContacts),
   "people.unmerge": human(people.unmergeContacts),
   "people.markDistinct": (s: Store, a: { a: number; b: number }) => people.markDistinct(s, a),
+  "people.clearDistinct": (s: Store, a: { a: number; b: number }) => people.clearDistinct(s, a),
   "people.setReportTo": human(people.setReportTo),
   "people.reportTo": human(people.reportToPicked),
   "people.setReported": human(people.setReported),
@@ -257,6 +276,8 @@ const plainCommands = {
   "files.move": (s: Store, a: Ids & { to: AttachOwner }) => files.moveAttachments(s, a.ids, a.to, "human"),
   "files.setThumbnail": (s: Store, a: { hash: string; png: Uint8Array }) => files.setThumbnail(s, a),
   "transcripts.add": human(transcripts.addTranscript),
+  "transcripts.import": human(transcripts.importTranscript),
+  "transcripts.addPerson": human(transcripts.addParticipant),
   "transcripts.edit": humanPatch(transcripts.editTranscript),
   "transcripts.markProcessed": human(transcripts.markProcessed),
   "transcripts.clearProcessed": humanId(transcripts.clearProcessed),

@@ -8,6 +8,7 @@
  * Days are local, and `today` is an argument so that the edges are testable.
  */
 
+import { inboxNeedsAttention } from "../attention.ts";
 import { addDays, dayOf, daysBetween, dueState, type IsoDate, midnight } from "../date.ts";
 import { STALE_MEMORY_DAYS } from "../kb-quality.ts";
 import { isOpen, type Progress, type RecordRef, type Status } from "../model.ts";
@@ -17,8 +18,6 @@ import type { Store } from "./store.ts";
 
 /** Days without activity before an Active topic is idle. */
 export const IDLE_DAYS = 7;
-/** Age of a note, in days, before the inbox needs attention. */
-export const INBOX_DAYS = 7;
 /** "Last 7 days", today included. */
 export const WEEK_DAYS = 7;
 
@@ -73,9 +72,6 @@ export interface Overview {
   staleMemories: number;
   answersLate: number;
 }
-
-export const inboxNeedsAttention = ({ inboxOldestDays }: Overview) =>
-  inboxOldestDays !== null && inboxOldestDays >= INBOX_DAYS;
 
 /** How many of the attention lines apply. */
 export const attentionLines = (o: Overview) =>

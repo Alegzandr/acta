@@ -33,6 +33,18 @@ const bridge: Bridge = {
     input: (key, text) => ipcRenderer.send("sessions.input", key, text),
     drawn: (key, run, length) => ipcRenderer.send("sessions.drawn", key, run, length),
   },
+  files: {
+    copies: () => ipcRenderer.invoke("files.copies"),
+    onCopies: (listener) => subscribe("files.copies", listener),
+    onCopyEvent: (listener) => subscribe("files.event", listener),
+    open: (id) => ipcRenderer.invoke("files.open", id),
+    done: (key) => ipcRenderer.invoke("files.done", key),
+    discard: (key) => ipcRenderer.invoke("files.discard", key),
+    showCopy: (key) => ipcRenderer.invoke("files.showCopy", key),
+    saveAs: (what) => ipcRenderer.invoke("files.saveAs", what),
+    saveAgain: (target) => ipcRenderer.invoke("files.saveAgain", target),
+    showSaved: (target) => ipcRenderer.invoke("files.showSaved", target),
+  },
   paste: (plain) => ipcRenderer.invoke("paste", plain),
   edit: (action) => ipcRenderer.invoke("edit", action),
   setMenus: (menus) => ipcRenderer.invoke("menus", menus),
@@ -41,6 +53,7 @@ const bridge: Bridge = {
   openLink: (url) => ipcRenderer.invoke("openLink", url),
   openFile: (folder, path) => ipcRenderer.invoke("openFile", folder, path),
   showFile: (folder, path) => ipcRenderer.invoke("showFile", folder, path),
+  pickFolder: () => ipcRenderer.invoke("pickFolder"),
   openInVsCode: (folder) => ipcRenderer.invoke("openInVsCode", folder),
 };
 

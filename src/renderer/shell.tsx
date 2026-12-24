@@ -2,11 +2,13 @@ import { ArrowLeft, ArrowRight, Bot, PanelLeft, SquareTerminal } from "lucide-re
 import { useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import { stateCounts } from "../shared/sessions.ts";
+import { CopiesStatus } from "./attach/copies.tsx";
 import { useAppCommands } from "./commands/app-commands.ts";
 import { useKeys } from "./commands/hints.ts";
 import { percent } from "./commands/registry.ts";
 import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
+import { useRowKeys } from "./list-keys.ts";
 import { useMenuBar, useNativeMenus } from "./menus/menu-bar.tsx";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
@@ -33,6 +35,7 @@ export function Shell() {
   const { bar, layer } = useMenuBar();
   useNativeMenus();
   useFollowedPage();
+  useRowKeys();
   const projectId = projectOf(route, places);
   useEffect(() => undoFrom(app, projectId), [app, projectId]);
   // Nowhere yet, a first launch or its page gone: the first project.
@@ -97,6 +100,7 @@ export function Shell() {
         >
           <SessionsStatus />
           <VaultStatus />
+          <CopiesStatus />
           <UsageStatus />
         </StatusBar>
       }

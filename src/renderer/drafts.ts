@@ -57,15 +57,17 @@ export function useDraft(key: string, stored: string, projectId: number | null):
   return { initial: ready ? (draft ?? stored) : undefined, restored: draft !== null, typed, done };
 }
 
-/** What a page had open and unsaved when it was last left, looked for once. Lost items become notes on the way. */
-export function useLeftDrafts(place: string, projectId: number | undefined, open: (fields: string[]) => void): void {
+/**
+ * What a page had open and unsaved when it was last left, looked for once.
+ * In a project, lost items become notes on the way.
+ */
+export function useLeftDrafts(place: string, projectId: number | null, open: (fields: string[]) => void): void {
   const opener = useRef(open);
   opener.current = open;
   useEffect(() => {
-    if (projectId === undefined) return;
     let gone = false;
     void (async () => {
-      await call("drafts.settle", { place, projectId });
+      if (projectId !== null) await call("drafts.settle", { place, projectId });
       const left = await call("drafts.of", { place });
       if (!gone && "ok" in left) opener.current(Object.keys(left.ok));
     })();

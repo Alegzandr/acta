@@ -609,8 +609,24 @@ function keepApart(store: Store, a: number, b: number): void {
 export const markDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
   store.write(() => keepApart(store, a, b));
 
+/** The undo of `markDistinct`. */
+export const clearDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
+  store.write(() => {
+    store.run("DELETE FROM contact_distinct WHERE a = ? AND b = ?", ...pair(a, b));
+  });
+
 export const isDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
   store.value("SELECT 1 FROM contact_distinct WHERE a = ? AND b = ?", ...pair(a, b)) !== undefined;
+
+/** The contacts kept apart from this one. */
+export const distinctFrom = (store: Store, id: number): number[] =>
+  store
+    .all<{ id: number }>(
+      "SELECT b AS id FROM contact_distinct WHERE a = ? UNION SELECT a FROM contact_distinct WHERE b = ?",
+      id,
+      id,
+    )
+    .map((row) => row.id);
 
 // ---- Report to (request 19) ----
 

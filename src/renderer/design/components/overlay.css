@@ -247,6 +247,9 @@
   font: var(--type-small);
   flex: none;
 }
+.a-palette-foot:empty {
+  display: none;
+}
 .a-palette-foot > span {
   display: inline-flex;
   align-items: center;

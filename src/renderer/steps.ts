@@ -1,8 +1,22 @@
 /** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
 import type { Api, commands, queries } from "../core/api.ts";
+import type { PageRules } from "../core/claude/commit-rules.ts";
 import type { IsoDate } from "../core/date.ts";
-import type { Contact, Entry, Note, Owner, Question, RecordRef, Report, Status } from "../core/model.ts";
+import type {
+  Author,
+  Contact,
+  Entry,
+  Folder,
+  Note,
+  Owner,
+  Question,
+  RecordRef,
+  Report,
+  Status,
+  Transcript,
+} from "../core/model.ts";
 import type { ContactPatch, MergeTrace } from "../core/store/people.ts";
+import type { TranscriptPatch } from "../core/store/transcripts.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { Change } from "./undo.ts";
 
@@ -127,6 +141,13 @@ export const deleted = (projectId: number | null, record: RecordRef): DataChange
   return { projectId, undo: redo, redo: undo };
 };
 
+/** Several records back from the trash. What was in others goes first when they leave again. */
+export const restoredMany = (records: readonly RecordRef[]): DataChange => ({
+  projectId: null,
+  undo: { expect: [], calls: records.toReversed().map((record) => run("trash.delete", record)) },
+  redo: { expect: [], calls: [run("trash.restoreMany", { records: [...records] })] },
+});
+
 export function entryChange(projectId: number, before: Entry, after: Pick<Entry, "kind" | "text">): DataChange {
   type Logged = Arg<"timeline.updateEntry">["kind"];
   const side = ({ kind, text }: Pick<Entry, "kind" | "text">) => ({
@@ -232,6 +253,12 @@ export function contactMove({ id, level: from }: Contact, to: Contact["level"]):
   return between(null, side(from), side(to));
 }
 
+export const keptApart = (a: number, b: number): DataChange => ({
+  projectId: null,
+  undo: { expect: [], calls: [run("people.clearDistinct", { a, b })] },
+  redo: { expect: [], calls: [run("people.markDistinct", { a, b })] },
+});
+
 export const merged = (from: number, into: Contact, uses: RecordRef[], trace: MergeTrace): DataChange => ({
   projectId: null,
   undo: {
@@ -243,3 +270,105 @@ export const merged = (from: number, into: Contact, uses: RecordRef[], trace: Me
     calls: [run("people.merge", { from, into: into.id })],
   },
 });
+
+// ---- working folders ----
+
+type FolderFields = Pick<Folder, "name" | "icon" | "commitMode" | "commitAsUser" | "commitOnDefault">;
+
+/** Its name, its icon, or how Claude Code commits there. */
+export function folderChange(folder: Folder, patch: Partial<FolderFields>): DataChange {
+  const { id } = folder;
+  const side = (all: FolderFields) => {
+    const is = Object.fromEntries(Object.keys(patch).map((key) => [key, all[key as keyof FolderFields]]));
+    const { name, icon, commitMode: mode, commitAsUser: asUser, commitOnDefault: onDefault } = all;
+    return {
+      is: [so("folders.folder", { id }, is)],
+      back: [
+        ...("name" in patch ? [run("folders.setName", { id, name })] : []),
+        ...("icon" in patch ? [run("folders.setIcon", { id, icon })] : []),
+        ...("commitMode" in patch ? [run("folders.setCommits", { id, mode, asUser, onDefault })] : []),
+      ],
+    };
+  };
+  return between(folder.projectId, side(folder), side({ ...folder, ...patch }));
+}
+
+/** Where they are: written back as they were, found or not. */
+export function folderPaths(projectId: number | null, moves: { id: number; from: string; to: string }[]): DataChange {
+  const side = (way: "from" | "to") => ({
+    is: moves.map((move) => so("folders.folder", { id: move.id }, { path: move[way] })),
+    back: moves.map((move) => run("folders.restorePath", { id: move.id, path: move[way] })),
+  });
+  return between(projectId, side("from"), side("to"));
+}
+
+/** The folder a page starts in. */
+export function activeChange(projectId: number, owner: Owner, from: number | null, to: number): DataChange {
+  const side = (folderId: number | null) => ({
+    is: [so(`records.${owner.level}`, { id: owner.id }, { activeFolderId: folderId })],
+    back: [run("folders.setActive", { owner, folderId })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+/** How Claude Code commits from this page in a folder it inherits; null as it inherits. */
+export function pageCommits(
+  projectId: number,
+  at: { owner: Owner; folderId: number },
+  from: PageRules | null,
+  to: PageRules | null,
+): DataChange {
+  const side = (rules: PageRules | null) => ({
+    is: [so("commits.ofPage", at, { own: rules })],
+    back: [run("commits.setPageRules", { ...at, rules })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+const trashed = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.delete", { kind, id }));
+const back = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.restore", { kind, id }));
+
+/** `made`: the contacts created with it. */
+export const transcriptAdded = (projectId: number, id: number, made: readonly number[]): DataChange => ({
+  projectId,
+  undo: { expect: [], calls: [...trashed("transcript", [id]), ...trashed("contact", made)] },
+  redo: { expect: [], calls: [...back("contact", made), ...back("transcript", [id])] },
+});
+
+export function transcriptChange(before: Transcript, patch: TranscriptPatch, made: readonly number[] = []): DataChange {
+  const { id, projectId, title, metOn } = before;
+  const from: TranscriptPatch = {
+    ...(patch.title !== undefined && { title }),
+    ...(patch.metOn !== undefined && { metOn }),
+    ...(patch.participants && { participants: before.participants.map((contact) => contact.id) }),
+  };
+  const is = ({ participants, ...rest }: TranscriptPatch) => [
+    so(
+      "transcripts.transcript",
+      { id },
+      { ...rest, ...(participants && { participants: participants.map((id) => ({ id })) }) },
+    ),
+  ];
+  const write = (to: TranscriptPatch) => run("transcripts.edit", { id, patch: to });
+  return between(
+    projectId,
+    { is: is(from), back: [write(from), ...trashed("contact", made)] },
+    { is: is(patch), back: [...back("contact", made), write(patch)] },
+  );
+}
+
+/** Marked as not processed by hand. */
+export function processedCleared(
+  before: Pick<Transcript, "id" | "projectId" | "outputs"> & { processedAt: number; processedBy: Author },
+): DataChange {
+  const { id, projectId, processedAt, processedBy, outputs } = before;
+  const is = (at: number | null) => [so("transcripts.transcript", { id }, { processedAt: at })];
+  return between(
+    projectId,
+    {
+      is: is(processedAt),
+      back: [run("transcripts.restoreProcessed", { id, at: processedAt, by: processedBy, outputs })],
+    },
+    { is: is(null), back: [run("transcripts.clearProcessed", { id })] },
+  );
+}

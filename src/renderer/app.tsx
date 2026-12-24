@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translator } from "../shared/i18n/index.ts";
 import type { AppInfo } from "../shared/ipc.ts";
 import { focusedPage } from "../shared/layout.ts";
+import { FilesLayer } from "./attach/layer.tsx";
+import { CaptureLayer } from "./capture/layer.tsx";
 import { followShownTab, listenToKeys } from "./commands/use-commands.ts";
 import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
@@ -15,6 +17,7 @@ import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
+import { AddTranscriptLayer } from "./transcripts/add.tsx";
 import { VaultProvider } from "./vault/provider.tsx";
 import { bench, currentRoute, go } from "./workbench/bench.ts";
 
@@ -92,6 +95,9 @@ export function App({ info }: { info: AppInfo }) {
             <Shell />
             <PaletteLayer />
             <PickLayer />
+            <CaptureLayer />
+            <FilesLayer />
+            <AddTranscriptLayer />
           </VaultProvider>
         )}
         <Toasts

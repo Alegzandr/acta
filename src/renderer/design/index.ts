@@ -11,6 +11,7 @@ export * from "./components/timeline";
 export * from "./components/viewer";
 export * from "./screens/browser";
 export * from "./screens/exchange";
+export * from "./screens/folders";
 export * from "./screens/inbox";
 export * from "./screens/list";
 export * from "./screens/project";

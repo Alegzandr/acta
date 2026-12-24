@@ -20,6 +20,7 @@ import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
 import { parseMenus, setMenus } from "./menus.ts";
@@ -43,6 +44,8 @@ export interface Context {
   preferences: PreferencesFile;
   store: Store | null;
   openError: WireError | null;
+  /** Where copies opened in another app are, in the data folder. */
+  openDir: string;
 }
 
 const NO_SUCH_CALL: Result<never> = {
@@ -54,13 +57,14 @@ export interface Running {
   sessions: SessionManager;
   settings: SettingsKeeper;
   vault: VaultSession | null;
+  files: FileDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
 
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, openError } = context;
+  const { window, zoom, preferences, store, openError, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -169,6 +173,14 @@ export function handleIpc(context: Context): Running | null {
   if (!store) return null;
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
+  const pickFolder = async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: translate(preferences.value.language, "folders.picker"),
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return filePaths[0] ?? null;
+  };
+  handle("pickFolder", () => (asked() ? pickFolder() : null));
   handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
   watch(window, store, () => {
     vault?.session.checkVault();
@@ -180,21 +192,24 @@ export function handleIpc(context: Context): Running | null {
     changed: (state) => send("sessions", state),
     dataChanged,
     data: (key, run, text) => send("sessions.data", key, run, text),
-    chooseFolder: async () => {
-      const { filePaths } = await dialog.showOpenDialog(window, {
-        title: translate(preferences.value.language, "folders.picker"),
-        properties: ["openDirectory", "createDirectory"],
-      });
-      return filePaths[0] ?? null;
-    },
+    chooseFolder: pickFolder,
     visible: () => isShown(window),
     waiting: () => {
       if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
     },
   });
   handleSessions(sessions, handle, on);
+  const files = new FileDesk({
+    window,
+    store,
+    root: openDir,
+    copiesChanged: (copies) => send("files.copies", copies),
+    event: (event) => send("files.event", event),
+    dataChanged: dataChanged,
+  });
+  handleFiles(files, handle, asked);
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, files, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
