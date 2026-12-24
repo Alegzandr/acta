@@ -190,6 +190,21 @@ describe("records and timeline", () => {
 });
 
 describe("snapshots", () => {
+  it("clear away what a quit cut short, not what is being taken", () => {
+    const store = openStore();
+    store.snapshot("manual");
+    const folder = path.join(store.dir, "snapshots");
+    const [old, current] = [".tmp-old.db", ".tmp-current.db"].map((name) => path.join(folder, name)) as [
+      string,
+      string,
+    ];
+    for (const file of [old, current]) fs.writeFileSync(file, "x");
+    const before = Date.now() / 1000 - 7200;
+    fs.utimesSync(old, before, before);
+    store.snapshot("manual");
+    expect([old, current].map((file) => fs.existsSync(file))).toEqual([false, true]);
+  });
+
   it("restores into the live database, seen by other connections", () => {
     const dir = tempDir();
     const keys = new MemoryKeyStore();

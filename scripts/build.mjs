@@ -47,6 +47,7 @@ export const nodeOptions = (dev) => ({
 
 export const mainBuilds = (dev) => [
   { ...nodeOptions(dev), entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/preload/preload.ts"], outfile: "dist/preload/preload.cjs" },
 ];
 

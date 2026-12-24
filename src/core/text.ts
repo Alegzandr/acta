@@ -8,6 +8,18 @@ export const fold = (text: string) => plain(text).replace(/[\u2018\u2019]/g, "'"
 
 export const collapse = (text: string) => text.trim().split(/\s+/).join(" ");
 
+/**
+ * Without the characters of `ends` at both ends. `/x+$/` starts again at every
+ * run of `x`, which takes minutes on a long text made for it.
+ */
+export function trimOf(text: string, ends: string): string {
+  let from = 0;
+  let to = text.length;
+  while (from < to && ends.includes(text[from] as string)) from++;
+  while (to > from && ends.includes(text[to - 1] as string)) to--;
+  return text.slice(from, to);
+}
+
 /** In characters, not UTF-16 units. */
 export const length = (text: string) => [...text].length;
 

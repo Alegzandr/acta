@@ -50,14 +50,29 @@ export function listSnapshots(dir: string): Snapshot[] {
     .sort((a, b) => b.takenAt - a.takenAt);
 }
 
+const PARTIAL = ".tmp-";
+/** Longer than any snapshot takes, so that one another process is taking now is left alone. */
+const UNFINISHED_MS = 60 * 60 * 1000;
+
+/** Copies that a quit or a crash cut short: each is as large as the database. */
+function dropUnfinished(folder: string): void {
+  for (const name of fs.readdirSync(folder)) {
+    if (!name.startsWith(PARTIAL)) continue;
+    const file = path.join(folder, name);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat && Date.now() - stat.mtimeMs > UNFINISHED_MS) fs.rmSync(file, { force: true });
+  }
+}
+
 /** Takes a snapshot, then drops what retention no longer keeps. */
 export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, protect?: string): Snapshot {
   const folder = path.join(dir, SNAPSHOT_DIR);
   createPrivateDir(folder);
+  dropUnfinished(folder);
   let takenAt = Date.now();
   while (fs.existsSync(path.join(folder, fileName(kind, takenAt)))) takenAt++;
   const file = path.join(folder, fileName(kind, takenAt));
-  const partial = path.join(folder, `.tmp-${fileName(kind, takenAt)}`);
+  const partial = path.join(folder, `${PARTIAL}${fileName(kind, takenAt)}`);
   try {
     // Consistent while others write, compact, and encrypted with the same key.
     db.prepare("VACUUM INTO ?").run(partial);
