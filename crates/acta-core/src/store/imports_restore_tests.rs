@@ -631,6 +631,86 @@ fn a_derived_key_never_stands_for_two_records() {
     assert_eq!(w.refused(a).1, Refused::Rebound(b));
 }
 
+// ---- the person's values ----
+
+/// The undo gave the value back: from then on it is the person's, also
+/// when it is the one the import had written.
+#[test]
+fn a_value_set_again_by_hand_is_not_undone_twice() {
+    let status = |s| TopicPatch {
+        status: Some(s),
+        ..TopicPatch::default()
+    };
+    // Set after the restore, or while the import was undone.
+    for before in [false, true] {
+        let (mut w, _) = mine();
+        w.fill("topic \"Lights\" [n:1]");
+        let next = "topic \"Lights\" · active [n:1]\ntopic \"Gates\"";
+        let id = w.fill(next);
+        w.undo(id);
+        if before {
+            w.patch(1, status(Status::Active));
+        }
+        w.restore(id);
+        w.patch(1, status(Status::Active));
+        let u = w.undo(id);
+        assert_eq!((u.values, u.values_kept), (0, 1));
+        assert_eq!(w.topic(1).status, Status::Active);
+    }
+    // A part that writes it again is undone again, to what was there.
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let id = w.fill("topic \"Lights\" · active [n:1]\ntopic \"Gates\"");
+    w.undo(id);
+    w.restore(id);
+    w.part("topic \"Lights\" · blocked [n:1]", Some(id));
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (1, 0));
+    assert_eq!(w.topic(1).status, Status::Planned);
+    // The same for one the person wrote while it stood.
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let id = w.fill("topic \"Lights\" · active [n:1]\ntopic \"Gates\"");
+    w.patch(1, status(Status::Done));
+    w.undo(id);
+    w.restore(id);
+    w.patch(1, status(Status::Active));
+    w.undo(id);
+    assert_eq!(w.topic(1).status, Status::Active);
+}
+
+/// Through a chain of undos and restores, the key knows the value that is
+/// there: the next run writes it.
+#[test]
+fn a_value_claude_code_left_is_still_its_own() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let next = |s: &str, t: &str| format!("topic \"Lights\" · {s} [n:1]\ntopic \"{t}\"");
+    let b = w.fill(&next("active", "B"));
+    let c = w.fill(&next("blocked", "C"));
+    w.undo(c);
+    w.undo(b);
+    w.restore(b);
+    w.restore(c);
+    w.undo(c);
+    let dry = w.dry("topic \"Lights\" · done [n:1]");
+    assert!(dry.contains("1 updated") && !dry.contains("kept"), "{dry}");
+
+    // One that was in the trash at the undo keeps the import's value, so
+    // the restored import knows it.
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let b = w.fill(&next("active", "B"));
+    w.delete(topic(1));
+    w.undo(b);
+    w.s().restore(topic(1), H).unwrap();
+    w.restore(b);
+    let dry = w.dry("topic \"Lights\" · done [n:1]");
+    assert!(dry.contains("1 updated") && !dry.contains("kept"), "{dry}");
+    assert_eq!(w.undo(b).values, 1);
+    assert_eq!(w.topic(1).status, Status::Planned);
+}
+
 // ---- a record deleted before the undo ----
 
 /// An epic and two topics, one of them deleted before the undo.

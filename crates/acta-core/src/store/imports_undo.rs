@@ -5,7 +5,8 @@
 //! It is the person's: no tool and no code under `agent/` calls it, and the
 //! store refuses it to Claude Code. What it puts in the trash is one delete
 //! batch whose id is the import's UUID; the import's own rows (items, link,
-//! settings) stay as they were written, so a restore can bind the keys and
+//! settings) stay as they were written, but for the values that are not its
+//! own any more, so a restore can bind the keys and
 //! link the folder again.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,7 +14,9 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::imports::{Field, FileVersion, ImportAction, ImportKind, Known, PlanValue, field_hash};
+use super::imports::{
+    Field, FileVersion, ImportAction, ImportFacts, ImportKind, Known, PlanValue, field_hash,
+};
 use super::people::{follow_merges, place_of, uses_in};
 use super::trash::{cascade, table_of};
 use super::{Import, KbEdit, KbUpdate, KbWriteCtx, Store};
@@ -279,6 +282,10 @@ impl Store {
         for r in &plan.reverts {
             self.put_back(r, author)?;
         }
+        // Before the records go: only a live one can be read.
+        let released: Vec<_> = (plan.items.iter())
+            .map(|i| self.no_longer_its(i))
+            .collect::<Result<_>>()?;
         let tx = self.write()?;
         let now = now_ms();
         // Dated with the undo, so a restore knows them (`live_since_undo`).
@@ -305,8 +312,11 @@ impl Store {
                 params![now, author, import.uuid],
             )?;
         }
-        for i in &plan.items {
+        for (i, fields) in plan.items.iter().zip(&released) {
             release_key(&tx, &import, i)?;
+            if let Some(fields) = fields {
+                save_fields(&tx, id, i, fields)?;
+            }
         }
         tx.execute(
             "UPDATE imports SET undone_at = ?2, undone_by = ?3, seen_at = ?2, purged = 0
@@ -352,6 +362,51 @@ impl Store {
             });
         }
         Ok(out)
+    }
+
+    /// The fields of a record the import updated, with those whose value is
+    /// not the one it wrote marked so ([`Known::wrote`]); `None` when there
+    /// is none to mark, or the record is in the trash.
+    pub(super) fn no_longer_its(&self, i: &Item) -> Result<Option<BTreeMap<String, Known>>> {
+        if i.action == ImportAction::Created {
+            return Ok(None);
+        }
+        let Some(facts) = self.import_facts(i.kind, i.id)? else {
+            return Ok(None);
+        };
+        let mut fields = i.fields.clone();
+        let mut any = false;
+        for (name, k) in &mut fields {
+            let (Some(field), Some(old)) = (Field::parse(name), &k.old) else {
+                continue;
+            };
+            let now = self.value_now(i, &facts, field, old)?;
+            if !k.wrote.is_empty() && now.is_some_and(|now| field_hash(&now) != k.wrote) {
+                k.wrote.clear();
+                any = true;
+            }
+        }
+        Ok(any.then_some(fields))
+    }
+
+    /// What a field holds now; `old` names the file of [`Field::File`].
+    pub(super) fn value_now(
+        &self,
+        i: &Item,
+        facts: &ImportFacts,
+        field: Field,
+        old: &str,
+    ) -> Result<Option<String>> {
+        Ok(match field {
+            Field::Live => Some(self.live_value(i.id)?),
+            Field::Reported => Some(self.reported_value(i.kind, i.id)?),
+            Field::Verified => Some(self.verified_value(i.id)?),
+            Field::File => match serde_json::from_str::<FileVersion>(old) {
+                Ok(v) => Some(self.file_value(i.id, v.folder, &v.path)?),
+                Err(_) => None,
+            },
+            f => facts.get(f).map(str::to_owned),
+        })
     }
 
     fn undo_plan(&self, id: ImportId) -> Result<Plan> {
@@ -657,13 +712,7 @@ impl Store {
         for (field, old, wrote) in old {
             let now = match field {
                 Some(Field::Live) if live => continue,
-                Some(Field::Live) => Some(self.live_value(i.id)?),
-                Some(Field::Reported) => Some(self.reported_value(i.kind, i.id)?),
-                Some(Field::File) => match serde_json::from_str::<FileVersion>(&old) {
-                    Ok(v) => Some(self.file_value(i.id, v.folder, &v.path)?),
-                    Err(_) => None,
-                },
-                Some(f) => facts.get(f).map(str::to_owned),
+                Some(f) => self.value_now(i, &facts, f, &old)?,
                 None => None,
             };
             let (Some(field), Some(now)) = (field, now) else {
@@ -849,6 +898,26 @@ fn mark(text: &str) -> Option<(i64, Option<Author>)> {
     Some((at.parse().ok()?, Author::parse(by)))
 }
 
+/// Writes the fields of an item back.
+pub(super) fn save_fields(
+    conn: &Connection,
+    id: ImportId,
+    i: &Item,
+    fields: &BTreeMap<String, Known>,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE import_items SET fields = ?4
+         WHERE import_id = ?1 AND kind = ?2 AND record_id = ?3",
+        params![
+            id.0,
+            i.kind.as_str(),
+            i.id,
+            serde_json::to_string(fields).expect("json")
+        ],
+    )?;
+    Ok(())
+}
+
 /// Gives up a key the import bound, or hands it back to the import that
 /// held it, with the hashes it had then: the next run compares with those.
 fn release_key(conn: &Connection, import: &Import, i: &Item) -> Result<()> {
@@ -875,6 +944,11 @@ fn release_key(conn: &Connection, import: &Import, i: &Item) -> Result<()> {
             let mut hashes: BTreeMap<String, String> =
                 serde_json::from_str(&held).unwrap_or_default();
             for (name, k) in &i.fields {
+                // Given back at an earlier undo: the hash there is the
+                // holder's own.
+                if k.wrote.is_empty() {
+                    continue;
+                }
                 match &k.was {
                     Some(h) => hashes.insert(name.clone(), h.clone()),
                     None => hashes.remove(name),

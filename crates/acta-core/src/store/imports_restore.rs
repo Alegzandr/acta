@@ -7,8 +7,8 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::imports::{Field, FileVersion, ImportAction, ImportFacts, field_hash, marks_back};
-use super::imports_undo::Item;
+use super::imports::{Field, ImportAction, ImportFacts, field_hash, marks_back};
+use super::imports_undo::{Item, save_fields};
 use super::people::{follow_merges, lift_out_of_scope};
 use super::purge::KINDS;
 use super::timeline::system_event;
@@ -19,7 +19,7 @@ use crate::claude_settings::{self, Wanted};
 use crate::error::{Error, Result};
 use crate::folder_path;
 use crate::model::{
-    Author, ContactId, EventKind, FolderId, ImportId, KbId, KbState, ProjectId, Record, TopicId,
+    Author, ContactId, EventKind, FolderId, ImportId, KbId, ProjectId, Record, TopicId,
 };
 use crate::paths::Os;
 use crate::time::now_ms;
@@ -168,7 +168,7 @@ impl Store {
         }
 
         let records = import_counts(&self.conn, id)?.iter().map(|(_, n)| n).sum();
-        let items = self.undo_items(id)?;
+        let mut items = self.undo_items(id)?;
         // One attached elsewhere in Acta since stays in the trash; one the
         // person removed before the undo is not of this batch.
         let mut elsewhere = None;
@@ -219,9 +219,6 @@ impl Store {
             )?;
         }
         marks_back(&tx, id)?;
-        for i in &items {
-            bind_again(&tx, import.project, id, i)?;
-        }
         tx.execute(
             "UPDATE imports SET undone_at = NULL, undone_by = NULL WHERE id = ?1",
             [id.0],
@@ -236,7 +233,13 @@ impl Store {
         self.lifts.borrow_mut().extend(lifts);
 
         let mut values = 0;
-        for i in &items {
+        for i in &mut items {
+            // Changed while the import was undone: the person's.
+            if let Some(fields) = self.no_longer_its(i)? {
+                save_fields(&self.conn, id, i, &fields)?;
+                i.fields = fields;
+            }
+            bind_again(&self.conn, import.project, id, i)?;
             values += self.values_back(i)?;
         }
         // Those the undo made live stay live beside what had replaced them.
@@ -302,7 +305,7 @@ impl Store {
             if let (Some(field), Some(old)) = (Field::parse(name), &k.old)
                 && k.wrote != field_hash(old)
                 && !(field == Field::Reported && old.is_empty())
-                && self.value_now(i, &facts, field, old)?
+                && self.holds(i, &facts, field, old)?
             {
                 n += 1;
             }
@@ -310,25 +313,20 @@ impl Store {
         Ok(n)
     }
 
-    /// Whether a field holds `old` now.
-    fn value_now(&self, i: &Item, facts: &ImportFacts, field: Field, old: &str) -> Result<bool> {
-        Ok(match field {
-            Field::Live => self.kb_entry(KbId(i.id))?.state == KbState::Live,
-            Field::Reported => self.reported_value(i.kind, i.id)? == old,
-            Field::File => match serde_json::from_str::<FileVersion>(old) {
-                Ok(v) => self.file_value(i.id, v.folder, &v.path)? == old,
-                Err(_) => false,
-            },
-            Field::Report | Field::Asked => {
-                // The person named before may have been merged since.
-                let old = match ContactId::parse(old) {
-                    Some(c) => ContactId(follow_merges(&self.conn, c.0)?).to_string(),
-                    None => old.to_owned(),
-                };
-                facts.get(field) == Some(&old)
+    /// Whether a field holds `old` now. The date a text was verified goes
+    /// with it, uncounted.
+    fn holds(&self, i: &Item, facts: &ImportFacts, field: Field, old: &str) -> Result<bool> {
+        if field == Field::Verified {
+            return Ok(false);
+        }
+        let old = match ContactId::parse(old) {
+            // The person named before may have been merged since.
+            Some(c) if matches!(field, Field::Report | Field::Asked) => {
+                ContactId(follow_merges(&self.conn, c.0)?).to_string()
             }
-            f => facts.get(f) == Some(old),
-        })
+            _ => old.to_owned(),
+        };
+        Ok(self.value_now(i, facts, field, &old)? == Some(old))
     }
 }
 
@@ -364,55 +362,57 @@ fn bind_again(conn: &Connection, project: ProjectId, id: ImportId, i: &Item) -> 
     let kind = i.kind.as_str();
     let holder = given_back(conn, i)?.1;
     if let Some((from, name)) = &holder {
-        // The hashes stay those of the import that held it: its values are
-        // the ones the records have. The name it had is what the keys of the
-        // lines under it are made from.
-        let n = conn.execute(
-            "UPDATE import_keys SET import_id = ?3, key = ?4,
-                    derived = CASE WHEN key = ?4 THEN derived ELSE 0 END,
-                    base = CASE WHEN key = ?4 THEN base ELSE key END
-             WHERE project_id = ?1 AND key = ?2 AND import_id = ?5",
-            params![project.0, name, id.0, key, from],
-        )?;
-        if n > 0 {
+        // The name it had is what the keys of the lines under it are made
+        // from.
+        let held: Option<String> = conn
+            .query_row(
+                "UPDATE import_keys SET import_id = ?3, key = ?4,
+                        derived = CASE WHEN key = ?4 THEN derived ELSE 0 END,
+                        base = CASE WHEN key = ?4 THEN base ELSE key END
+                 WHERE project_id = ?1 AND key = ?2 AND import_id = ?5 RETURNING fields",
+                params![project.0, name, id.0, key, from],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(held) = held {
+            // The hashes stay those of the import that held it, whose values
+            // the records have; but for a value the undo left, still this
+            // import's.
+            let mut hashes: BTreeMap<String, String> =
+                serde_json::from_str(&held).unwrap_or_default();
+            for (f, k) in &i.fields {
+                if !k.wrote.is_empty() {
+                    hashes.insert(f.clone(), k.wrote.clone());
+                }
+            }
+            conn.execute(
+                "UPDATE import_keys SET fields = ?3 WHERE project_id = ?1 AND key = ?2",
+                params![
+                    project.0,
+                    key,
+                    serde_json::to_string(&hashes).expect("json")
+                ],
+            )?;
             if i.previous != Some(*from) {
                 // An undone import between the two is gone: the next undo
-                // hands the key back to the one that holds it now, as it is.
-                let held: String = conn.query_row(
-                    "SELECT fields FROM import_keys WHERE project_id = ?1 AND key = ?2",
-                    params![project.0, key],
-                    |r| r.get(0),
-                )?;
-                let held: BTreeMap<String, String> =
-                    serde_json::from_str(&held).unwrap_or_default();
-                let mut fields = i.fields.clone();
-                for (f, k) in &mut fields {
-                    k.was = held.get(f).cloned();
-                }
+                // hands the key back to the one that holds it now.
                 conn.execute(
-                    "UPDATE import_items SET previous_import = ?4, base = ?5, fields = ?6
+                    "UPDATE import_items SET previous_import = ?4, base = ?5
                      WHERE import_id = ?1 AND kind = ?2 AND record_id = ?3",
-                    params![
-                        id.0,
-                        kind,
-                        i.id,
-                        from,
-                        Some(name).filter(|n| *n != key),
-                        serde_json::to_string(&fields).expect("json")
-                    ],
+                    params![id.0, kind, i.id, from, Some(name).filter(|n| *n != key)],
                 )?;
             }
             return Ok(());
         }
     }
-    let hashes: BTreeMap<&str, &str> = i
-        .fields
-        .iter()
-        .map(|(f, k)| {
-            // Handed on by an import that is gone: the value is the one from
-            // before, so its hash is too.
-            let was = k.was.as_deref().filter(|_| !i.bound);
-            (f.as_str(), was.unwrap_or(&k.wrote))
+    let hashes: BTreeMap<&str, &str> = (i.fields.iter())
+        .filter_map(|(f, k)| {
+            let hash = match k.wrote.as_str() {
+                // The value is the one from before, so its hash is too.
+                "" => k.was.as_deref()?,
+                wrote => wrote,
+            };
+            Some((f.as_str(), hash))
         })
         .collect();
     conn.execute(

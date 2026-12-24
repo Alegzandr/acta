@@ -449,7 +449,9 @@ pub struct Known {
     /// The value before; absent for a record the import created.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub old: Option<String>,
-    /// The hash of the value it wrote ([`field_hash`]).
+    /// The hash of the value it wrote ([`field_hash`]); empty once the value
+    /// is not the import's any more: an undo put back the one before, or
+    /// found another. What it holds from then on is the person's.
     pub wrote: String,
     /// The hash the key held before; absent when it held none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1278,7 +1280,7 @@ impl Store {
     }
 
     /// The value of [`Field::Verified`] now.
-    fn verified_value(&self, id: i64) -> Result<String> {
+    pub(super) fn verified_value(&self, id: i64) -> Result<String> {
         let k = self.kb_entry(KbId(id))?;
         Ok(format!("{} {}", k.verified_at, k.verified_by.as_str()))
     }
@@ -1771,6 +1773,8 @@ impl Store {
                 serde_json::from_str(earlier_fields).unwrap_or_default();
             for (name, k) in earlier {
                 match fields.get_mut(&name) {
+                    // Put back by an undo, and written anew by this part.
+                    Some(_) if k.wrote.is_empty() => {}
                     Some(now) => {
                         now.old = k.old;
                         now.was = k.was;

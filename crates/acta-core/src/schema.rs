@@ -1015,7 +1015,8 @@ CREATE TABLE trash_dates (
 /// - `import_items`: one line per record a batch created, updated, adopted
 ///   or superseded. `fields` is JSON: field name to `{"old": the value
 ///   before (absent when created), "wrote": the hash of the value written,
-///   "was": the key's hash before}`. `bound`: the batch bound `key` to it.
+///   "was": the key's hash before}`; `wrote` is empty once an undo found the
+///   value was not the batch's any more. `bound`: the batch bound `key` to it.
 ///   `base`, when `key` was given to a record that had none from its source:
 ///   the derived key it stands for since (it held that one unless `bound`).
 /// - `import_keys`: the live binding of a source key to a record, with the
