@@ -46,6 +46,7 @@
     "lucide-react": "^1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tldts": "7.6.10",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"
@@ -54,6 +55,7 @@
     "@noble/ciphers",
     "lucide-react",
     "react",
-    "react-dom"
+    "react-dom",
+    "tldts"
   ]
 }
