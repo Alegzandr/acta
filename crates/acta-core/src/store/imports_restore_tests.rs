@@ -235,6 +235,33 @@ fn the_values_the_undo_put_back_stay_and_are_counted() {
 }
 
 #[test]
+fn what_the_undo_made_live_stays_live_beside_the_import() {
+    let (mut w, p) = mine();
+    let id = ended_in_an_import(&mut w, p);
+    w.undo(id);
+    let back = w.restore(id);
+    assert_eq!((back.records, back.values), (1, 2));
+    for k in [1, 2, 3] {
+        let k = w.s().kb_entry(KbId(k)).unwrap();
+        assert_eq!((k.state, k.superseded_by), (KbState::Live, None));
+    }
+    // The text that is in two of them is a pair for the person to settle.
+    let open: Vec<_> = w
+        .s()
+        .kb_pairs_of(KbId(1))
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.state == KbPairState::Open)
+        .map(|p| (p.kind, p.other(KbId(1))))
+        .collect();
+    assert_eq!(open, [(KbPairKind::Duplicate, KbId(3))]);
+    // Nothing of it is left to do twice.
+    let u = w.undo(id);
+    assert_eq!((u.records, u.edited, u.values), (1, 1, 0));
+    assert_eq!(w.restore(id).values, 0);
+}
+
+#[test]
 fn a_key_that_replaced_a_derived_one_is_back_in_its_place() {
     let (mut w, _) = mine();
     let old = "epic \"Storage\"\n  topic \"A\"";

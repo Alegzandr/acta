@@ -7,7 +7,6 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::Store;
 use super::imports::{Field, FileVersion, ImportAction, ImportFacts, field_hash};
 use super::imports_undo::Item;
 use super::people::{follow_merges, lift_out_of_scope};
@@ -15,6 +14,7 @@ use super::purge::KINDS;
 use super::timeline::system_event;
 use super::trash::{Refused, import_above, import_counts, undone_with};
 use super::trash_dates::{drop_stale, forget_near_dates, is_trashed};
+use super::{Import, Store};
 use crate::claude_settings::{self, Wanted};
 use crate::error::{Error, Result};
 use crate::folder_path;
@@ -185,6 +185,7 @@ impl Store {
             path = Some(now);
         }
         let left: Option<FolderId> = import.folder.filter(|_| elsewhere.is_some());
+        let made_live = live_since_undo(&self.conn, &import)?;
 
         let tx = self.write()?;
         let now = now_ms();
@@ -236,6 +237,15 @@ impl Store {
         let mut values = 0;
         for i in &items {
             values += self.values_back(i)?;
+        }
+        // Those the undo made live stay live beside what had replaced them.
+        for &k in &made_live {
+            let counted = items.iter().any(|i| {
+                i.record() == Record::Kb(k) && i.fields.contains_key(Field::Live.as_str())
+            });
+            values += usize::from(!counted);
+            // The same text in both, as a merge leaves it, is a pair to settle.
+            self.kb_recheck(k, author)?;
         }
         let live = match import.folder {
             Some(f) => self.folder_row(f)?.1,
@@ -319,6 +329,28 @@ impl Store {
             f => facts.get(f) == Some(old),
         })
     }
+}
+
+/// The live entries that something of an undone import had superseded until
+/// its undo.
+fn live_since_undo(conn: &Connection, import: &Import) -> Result<Vec<KbId>> {
+    Ok(conn
+        .prepare(
+            "SELECT k.id FROM kb_entries k
+             WHERE k.project_id = ?1 AND k.deleted_at IS NULL AND k.state = 'live'
+               AND EXISTS (SELECT 1 FROM kb_revisions was JOIN kb_revisions now
+                             ON now.entry_id = was.entry_id AND now.rev > was.rev
+                           WHERE was.entry_id = k.id AND was.change = 'superseded'
+                             AND now.change = 'made_live' AND now.created_at >= ?2
+                             AND was.section IN (SELECT 'K-' || x.id FROM kb_entries x
+                                                 WHERE x.deleted_batch = ?3))
+             ORDER BY k.id",
+        )?
+        .query_map(
+            params![import.project.0, import.undone_at, import.uuid],
+            |r| Ok(KbId(r.get(0)?)),
+        )?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Gives a record its key back, as the import had bound it. Nothing else

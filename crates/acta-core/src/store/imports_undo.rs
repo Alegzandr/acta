@@ -21,7 +21,8 @@ use crate::claude_settings::{self, Restore};
 use crate::error::{Error, Result};
 use crate::folder_path;
 use crate::model::{
-    Author, ContactId, ContactLevel, FolderId, ImportId, KbId, KbState, ProjectId, Record, visible,
+    Author, ContactId, ContactLevel, FolderId, ImportId, KbId, KbKind, KbState, ProjectId, Record,
+    visible,
 };
 use crate::paths::Os;
 use crate::snapshots::SnapshotKind;
@@ -80,10 +81,15 @@ pub struct UndoPreview {
     pub records: usize,
     /// Those of them the import did not create.
     pub added: usize,
-    /// Values put back, a memory made live again included.
+    /// Those the import created that were changed since: a value other than
+    /// the one it wrote, a question settled, a note filed, a memory
+    /// superseded or retired.
+    pub edited: usize,
+    /// Values put back, a memory made live again included: one the import
+    /// superseded, or one of the person's that ended in what goes.
     pub values: usize,
-    /// Values left alone: changed since, on a record deleted since, or
-    /// naming a person who is gone.
+    /// Values left alone: changed since, on a record deleted or settled
+    /// since, or naming a person who is gone.
     pub values_kept: usize,
     /// Contacts it created that stay: something outside it names them.
     pub contacts_kept: usize,
@@ -268,12 +274,23 @@ impl Store {
         if plan.preview != *expected {
             return Ok(false);
         }
+        let import = self.import_record(id)?;
+        let started = now_ms();
         for r in &plan.reverts {
             self.put_back(r, author)?;
         }
-        let import = self.import_record(id)?;
         let tx = self.write()?;
         let now = now_ms();
+        // Dated with the undo, so a restore knows them (`live_since_undo`).
+        for r in &plan.reverts {
+            if r.fields.iter().any(|(f, _)| *f == Field::Live) {
+                tx.execute(
+                    "UPDATE kb_revisions SET created_at = ?3
+                     WHERE entry_id = ?1 AND created_at >= ?2",
+                    params![r.id, started, now],
+                )?;
+            }
+        }
         // Read again: the values put back left events in the timelines.
         for (table, ids) in rows_under(&tx, &plan.roots)? {
             if ids.is_empty() {
@@ -351,24 +368,6 @@ impl Store {
             return Ok(plan);
         }
         plan.items = self.undo_items(id)?;
-        let p = &mut plan.preview;
-
-        for i in &plan.items {
-            if i.action == ImportAction::Created {
-                continue;
-            }
-            let (fields, kept) = self.undo_values(i)?;
-            p.values += fields.len();
-            p.values_kept += kept;
-            if !fields.is_empty() {
-                plan.reverts.push(Revert {
-                    kind: i.kind,
-                    id: i.id,
-                    fields,
-                });
-            }
-        }
-
         // What it created and nobody deleted since, containers first so that
         // what they hold is read once. Contacts wait for the rest.
         let mut created: Vec<Record> = Vec::new();
@@ -397,6 +396,36 @@ impl Store {
             plan.roots.push(Record::Folder(*f));
         }
         let mut rows = rows_under(&self.conn, &plan.roots)?;
+
+        // The values, before the contacts: one that goes back can name one.
+        let mut again = self.live_again(&rows)?;
+        let p = &mut plan.preview;
+        for i in &plan.items {
+            if i.action == ImportAction::Created {
+                continue;
+            }
+            let knowledge = matches!(i.kind, ImportKind::Memory | ImportKind::Document);
+            let live = knowledge && again.remove(&i.id).is_some();
+            let (fields, kept) = self.undo_values(i, live)?;
+            // The verified date is part of the body it goes back with.
+            p.values += fields.iter().filter(|(f, _)| *f != Field::Verified).count();
+            p.values_kept += kept;
+            if !fields.is_empty() {
+                plan.reverts.push(Revert {
+                    kind: i.kind,
+                    id: i.id,
+                    fields,
+                });
+            }
+        }
+        p.values += again.len();
+        plan.reverts
+            .extend(again.into_iter().map(|(id, kind)| Revert {
+                kind,
+                id,
+                fields: vec![(Field::Live, KbState::Live.as_str().into())],
+            }));
+
         for c in contacts {
             if self.named_outside(c, &rows, &plan)? {
                 plan.preview.contacts_kept += 1;
@@ -433,11 +462,13 @@ impl Store {
         {
             p.records -= 1;
         }
-        let own = plan
-            .items
-            .iter()
-            .filter(|i| i.action == ImportAction::Created && holds(&rows, i.record()))
-            .count();
+        let mut own = 0;
+        for i in &plan.items {
+            if i.action == ImportAction::Created && holds(&rows, i.record()) {
+                own += 1;
+                p.edited += usize::from(self.edited_since(i)?);
+            }
+        }
         p.added = p.records - own;
 
         if let Some(path) = import.folder_path {
@@ -490,12 +521,114 @@ impl Store {
         )?)
     }
 
+    /// The live entries outside `rows` that stand superseded by one in it,
+    /// where what replaced them in the end is live and goes: their text would
+    /// be live nowhere. One replaced in the end by an entry that stays, or by
+    /// one retired, was settled so.
+    fn live_again(&self, rows: &Rows) -> Result<BTreeMap<i64, ImportKind>> {
+        let mut out = BTreeMap::new();
+        let Some(going) = rows.get("kb_entries").filter(|s| !s.is_empty()) else {
+            return Ok(out);
+        };
+        let ids = list(going);
+        let found = self
+            .conn
+            .prepare(&format!(
+                "SELECT id, kind, superseded_by FROM kb_entries
+                 WHERE deleted_at IS NULL AND state = 'superseded'
+                   AND superseded_by IN ({ids}) AND id NOT IN ({ids})"
+            ))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, KbKind, i64)>>>()?;
+        for (id, kind, by) in found {
+            let mut next = Some(by);
+            let mut seen = BTreeSet::new();
+            while let Some(k) = next.filter(|k| going.contains(k) && seen.insert(*k)) {
+                let k = self.kb_entry(KbId(k))?;
+                if k.state == KbState::Live {
+                    let kind = match kind {
+                        KbKind::Memory => ImportKind::Memory,
+                        KbKind::Document => ImportKind::Document,
+                    };
+                    out.insert(id, kind);
+                }
+                next = k.superseded_by.map(|k| k.0);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether a live record the import created is not what it wrote any
+    /// more.
+    fn edited_since(&self, i: &Item) -> Result<bool> {
+        let Some(facts) = self.import_facts(i.kind, i.id)? else {
+            return Ok(false);
+        };
+        let wrote = |f: Field| i.fields.get(f.as_str()).map(|k| k.wrote.as_str());
+        for (field, now) in &facts.fields {
+            let Some(wrote) = wrote(*field) else { continue };
+            if field_hash(now) == wrote {
+                continue;
+            }
+            // The same person, merged into another contact since.
+            let person = matches!(field, Field::Report | Field::Asked);
+            if !person || !self.was_named(now, wrote)? {
+                return Ok(true);
+            }
+        }
+        Ok(match i.kind {
+            ImportKind::Question | ImportKind::Note => facts.locked,
+            ImportKind::Memory | ImportKind::Document => {
+                let live = field_hash(KbState::Live.as_str());
+                field_hash(&self.live_value(i.id)?) != wrote(Field::Live).unwrap_or(&live)
+            }
+            ImportKind::Epic | ImportKind::Topic => {
+                let none = field_hash("");
+                field_hash(&self.reported_value(i.kind, i.id)?)
+                    != wrote(Field::Reported).unwrap_or(&none)
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether `wrote` is the hash of a contact merged into `now` since.
+    fn was_named(&self, now: &str, wrote: &str) -> Result<bool> {
+        let Some(now) = ContactId::parse(now) else {
+            return Ok(false);
+        };
+        let merged: Vec<i64> = self
+            .conn
+            .prepare("SELECT id FROM contacts WHERE merged_into IS NOT NULL")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for m in merged {
+            if field_hash(&ContactId(m).to_string()) == wrote {
+                return Ok(follow_merges(&self.conn, m)? == now.0);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The value of [`Field::Live`] now.
+    fn live_value(&self, id: i64) -> Result<String> {
+        let k = self.kb_entry(KbId(id))?;
+        Ok(match (k.state, k.superseded_by) {
+            (KbState::Superseded, Some(by)) => format!("superseded:{by}"),
+            (s, _) => s.as_str().to_owned(),
+        })
+    }
+
     /// The values of an updated record that go back, and how many stay.
-    /// One the person already put back is neither.
-    fn undo_values(&self, i: &Item) -> Result<(Vec<(Field, String)>, usize)> {
+    /// One the person already put back is neither. `again`: a knowledge
+    /// entry that is live again whoever superseded it.
+    fn undo_values(&self, i: &Item, again: bool) -> Result<(Vec<(Field, String)>, usize)> {
         let old = i.fields.iter().filter_map(|(name, k)| {
             let old = k.old.clone()?;
             let field = Field::parse(name);
+            // The verified date goes with its body, below.
+            if field == Some(Field::Verified) {
+                return None;
+            }
             // Not reported before: nothing of it to put back.
             (field != Some(Field::Reported) || !old.is_empty()).then_some((field, old, &k.wrote))
         });
@@ -504,18 +637,26 @@ impl Store {
             return Ok((Vec::new(), old.count()));
         };
         let (mut fields, mut kept) = (Vec::new(), 0);
+        let live = match i.fields.get(Field::Live.as_str()) {
+            Some(k) if !again => {
+                let now = self.live_value(i.id)?;
+                k.old.as_ref().is_some_and(|old| now != *old) && field_hash(&now) == k.wrote
+            }
+            _ => again,
+        };
+        if live {
+            fields.push((Field::Live, KbState::Live.as_str().to_owned()));
+        }
+        // Settled since (answered, filed, replaced or retired): as the run
+        // that finds one leaves it, except an entry that is live again.
+        let settled = facts.locked && !live;
         // Told to the person the import named: theirs, so that person stays.
         let told = i.fields.contains_key(Field::Report.as_str())
             && !self.reported_value(i.kind, i.id)?.is_empty();
         for (field, old, wrote) in old {
             let now = match field {
-                Some(Field::Live) => {
-                    let k = self.kb_entry(KbId(i.id))?;
-                    Some(match (k.state, k.superseded_by) {
-                        (KbState::Superseded, Some(by)) => format!("superseded:{by}"),
-                        (s, _) => s.as_str().to_owned(),
-                    })
-                }
+                Some(Field::Live) if live => continue,
+                Some(Field::Live) => Some(self.live_value(i.id)?),
                 Some(Field::Reported) => Some(self.reported_value(i.kind, i.id)?),
                 Some(Field::File) => match serde_json::from_str::<FileVersion>(&old) {
                     Ok(v) => Some(self.file_value(i.id, v.folder, &v.path)?),
@@ -531,7 +672,7 @@ impl Store {
             if now == old {
                 continue;
             }
-            if field_hash(&now) != *wrote || (field == Field::Report && told) {
+            if settled || field_hash(&now) != *wrote || (field == Field::Report && told) {
                 kept += 1;
                 continue;
             }
@@ -544,6 +685,14 @@ impl Store {
                 }
                 _ => fields.push((field, old)),
             }
+        }
+        // What was known of the old text comes back with it, whoever verified
+        // the import's since.
+        if fields.iter().any(|(f, _)| *f == Field::Body)
+            && let Some(k) = i.fields.get(Field::Verified.as_str())
+            && let Some(old) = &k.old
+        {
+            fields.push((Field::Verified, old.clone()));
         }
         // The mark is about the person it was made for: it goes back only
         // where they are named again.
@@ -650,8 +799,16 @@ impl Store {
             summary: take(Field::Summary),
             edit: take(Field::Body).map_or(KbEdit::Keep, KbEdit::Body),
         };
-        let file = take(Field::File);
+        let (file, verified) = (take(Field::File), take(Field::Verified));
         self.kb_update_with(id, update, &KbWriteCtx::default(), author)?;
+        if let Some((at, by)) = verified.as_deref().and_then(mark) {
+            let tx = self.write()?;
+            tx.execute(
+                "UPDATE kb_entries SET verified_at = ?2, verified_by = ?3 WHERE id = ?1",
+                params![id.0, at, by],
+            )?;
+            tx.commit()?;
+        }
         if let Some(v) = file.and_then(|v| serde_json::from_str::<FileVersion>(&v).ok()) {
             let sql = if v.linked {
                 "UPDATE kb_links SET blob = ?4
@@ -669,8 +826,7 @@ impl Store {
 
     /// Marks a record reported again, by whom and when it was before.
     fn reported_again(&mut self, r: &Revert, was: &str, author: Author) -> Result<()> {
-        let (at, by) = was.split_once(' ').unwrap_or((was, ""));
-        let Ok(at) = at.parse::<i64>() else {
+        let Some((at, by)) = mark(was) else {
             return Ok(());
         };
         let record = r.kind.record(r.id);
@@ -679,11 +835,17 @@ impl Store {
         let tx = self.write()?;
         tx.execute(
             &format!("UPDATE {table} SET reported_at = ?2, reported_by = ?3 WHERE id = ?1"),
-            params![id, at, Author::parse(by)],
+            params![id, at, by],
         )?;
         tx.commit()?;
         Ok(())
     }
+}
+
+/// `<ms> <author>`, as [`Field::Reported`] and [`Field::Verified`] hold it.
+fn mark(text: &str) -> Option<(i64, Option<Author>)> {
+    let (at, by) = text.split_once(' ').unwrap_or((text, ""));
+    Some((at.parse().ok()?, Author::parse(by)))
 }
 
 /// Gives up a key the import bound, or hands it back to the import that

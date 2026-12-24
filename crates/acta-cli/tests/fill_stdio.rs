@@ -503,9 +503,11 @@ fn the_user_undoes_an_import() {
     let (err, _) = m.call("brief", json!({"id": "T-2"}));
     assert!(err);
 
+    m.ok("update", json!({"id": "T-1", "status": "blocked"}));
     let out = p.cli(&["imports", "undo", "I-1", "--yes"], "");
     assert!(
-        out.contains("The project P-1 Harbour goes to the trash")
+        out.contains("\n1 of the import's records was changed since it was written.\n")
+            && out.contains("The project P-1 Harbour goes to the trash")
             && out.contains("2 records go to the trash.")
             && out.contains("harbour is no longer linked to this project.")
             && out.contains("Acta's settings for Claude Code are removed from it.")

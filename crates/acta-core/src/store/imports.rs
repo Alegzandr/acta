@@ -138,10 +138,14 @@ pub enum Field {
     /// The repository file a `file:` key names and its version
     /// ([`FileVersion`] as JSON): an update reads it again.
     File,
+    /// When and by whom a knowledge entry's text was verified (`<ms>
+    /// <author>`): writing a body is a verification. Part of the body, never
+    /// counted on its own.
+    Verified,
 }
 
 impl Field {
-    pub const ALL: [Field; 16] = [
+    pub const ALL: [Field; 17] = [
         Field::Title,
         Field::Description,
         Field::State,
@@ -158,6 +162,7 @@ impl Field {
         Field::Live,
         Field::Reported,
         Field::File,
+        Field::Verified,
     ];
 
     pub fn parse(text: &str) -> Option<Field> {
@@ -182,6 +187,7 @@ impl Field {
             Field::Live => "live",
             Field::Reported => "reported",
             Field::File => "file",
+            Field::Verified => "verified",
         }
     }
 }
@@ -1186,6 +1192,10 @@ impl Store {
                 if has(&write.fields, Field::Report) {
                     before.push((Field::Reported, self.reported_value(kind, *id)?));
                 }
+                let knowledge = matches!(kind, ImportKind::Memory | ImportKind::Document);
+                if knowledge && has(&write.fields, Field::Body) {
+                    before.push((Field::Verified, self.verified_value(*id)?));
+                }
                 let file = match (&write.file, w.folder) {
                     (Some((path, _)), Some(f)) => Some((f.0, path.as_str())),
                     _ => None,
@@ -1213,6 +1223,7 @@ impl Store {
                     let wrote = match f {
                         Field::Reported => self.reported_value(kind, *id)?,
                         Field::File => version(self)?.unwrap_or_default(),
+                        Field::Verified => self.verified_value(*id)?,
                         f => now.get(f).unwrap_or_default().to_owned(),
                     };
                     if f == Field::File && wrote == old {
@@ -1243,6 +1254,12 @@ impl Store {
             (Some(at), None) => at.to_string(),
             _ => String::new(),
         })
+    }
+
+    /// The value of [`Field::Verified`] now.
+    fn verified_value(&self, id: i64) -> Result<String> {
+        let k = self.kb_entry(KbId(id))?;
+        Ok(format!("{} {}", k.verified_at, k.verified_by.as_str()))
     }
 
     /// The value of [`Field::File`] now, for one file.

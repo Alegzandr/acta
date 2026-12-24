@@ -129,6 +129,13 @@ fn facts(p: &UndoPreview) -> Vec<String> {
         }
         out.push(s + ".");
     }
+    if p.edited > 0 {
+        out.push(counted(
+            p.edited,
+            "of the import's records was changed since it was written.",
+            "of the import's records were changed since they were written.",
+        ));
+    }
     if p.values > 0 {
         out.push(counted(
             p.values,

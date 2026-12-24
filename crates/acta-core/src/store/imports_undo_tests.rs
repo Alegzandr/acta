@@ -557,6 +557,220 @@ fn a_superseded_memory_is_live_again_unless_changed() {
     assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Retired);
 }
 
+/// A memory of the person's, at project level.
+fn written(w: &mut World, p: ProjectId, title: &str, body: &str) -> KbId {
+    let new = NewKb {
+        owner: Owner::Project(p),
+        kind: KbKind::Memory,
+        title: title.into(),
+        summary: "By Alexandre.".into(),
+        body: body.into(),
+        from_file: false,
+    };
+    w.s().kb_create(new, H).unwrap()
+}
+
+/// The person's memories K-1 (merged) and K-2 (replaced) end in K-3 of the
+/// import, which is returned.
+fn ended_in_an_import(w: &mut World, p: ProjectId) -> ImportId {
+    let tide = "Boats over ten metres wait for the tide at the outer wall.";
+    let one = written(w, p, "Large boats wait for the tide", tide);
+    let two = written(w, p, "Gates", "The gates open at seven.");
+    let id = w.fill(&NEWER.replace(" · supersedes K-1", ""));
+    w.s().kb_merge(KbId(3), one, H).unwrap();
+    w.s().kb_replace_with(KbId(3), &[two], H).unwrap();
+    id
+}
+
+#[test]
+fn what_the_person_ended_in_an_imported_memory_is_live_again() {
+    let (mut w, p) = mine();
+    let id = ended_in_an_import(&mut w, p);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added, u.edited), (1, 0, 1));
+    assert_eq!((u.values, u.values_kept), (2, 0));
+    for k in [1, 2] {
+        let k = w.s().kb_entry(KbId(k)).unwrap();
+        assert_eq!((k.state, k.superseded_by), (KbState::Live, None));
+    }
+    // What was merged in is still in the one in the trash.
+    let n = "SELECT count(*) FROM kb_entries WHERE id = 3 AND body LIKE '%outer wall%'";
+    assert_eq!(w.rows(n), 1);
+    assert_eq!(w.batch("kb_entries", 3), Some(w.uuid(id)));
+
+    // A supersede of the import's own, taken over by a merge: once.
+    let (mut w, _) = mine();
+    w.fill(RULE);
+    let id = w.fill(&format!(
+        "{NEWER}memory project \"Boats dock on the left\"\n  summary: Port side.\n  > Always dock on the left.\n"
+    ));
+    w.s().kb_make_live(KbId(1), H).unwrap();
+    w.s().kb_merge(KbId(3), KbId(1), H).unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.values_kept), (2, 1, 0));
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Live);
+}
+
+#[test]
+fn what_the_person_settled_past_the_import_stays_settled() {
+    let (mut w, p) = mine();
+    let id = ended_in_an_import(&mut w, p);
+    // The import's was merged into one that stays, with what it held.
+    let last = written(&mut w, p, "Harbour rules", "Read them on the wall.");
+    w.s().kb_merge(last, KbId(3), H).unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.edited), (0, 1));
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Superseded);
+    assert!(w.s().kb_entry(last).unwrap().body.contains("outer wall"));
+
+    // Retired by the person: so is what they put into it.
+    let (mut w, p) = mine();
+    let id = ended_in_an_import(&mut w, p);
+    w.s()
+        .kb_retire(KbId(3), None, "", &KbWriteCtx::default(), H)
+        .unwrap();
+    assert_eq!(w.undo(id).values, 0);
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Superseded);
+}
+
+#[test]
+fn a_record_settled_since_keeps_what_it_says() {
+    let (mut w, _) = mine();
+    w.fill(&format!(
+        "topic \"Lights\" [t:1]\n  question \"How many?\" [q:1]\nnote \"Ask about the logo\" [n:1]\n{RULE}"
+    ));
+    let id = w.fill(&format!(
+        "topic \"Lights\" [t:1]\n  question \"How many boats?\" [q:1]\nnote \"Ask Alexandre\" [n:1]\n{}",
+        RULE.replace("fails on", "refuses")
+    ));
+    w.s()
+        .answer(QuestionId(1), Some("Forty."), false, H)
+        .unwrap();
+    w.s().file_notes(&[NoteId(1)], TopicId(1), H).unwrap();
+    w.s()
+        .kb_retire(KbId(1), None, "", &KbWriteCtx::default(), H)
+        .unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (0, 3));
+    assert_eq!(
+        w.s().question(QuestionId(1)).unwrap().text,
+        "How many boats?"
+    );
+    assert_eq!(w.s().note(NoteId(1)).unwrap().text, "Ask Alexandre");
+    assert!(w.s().kb_entry(KbId(1)).unwrap().summary.contains("refuses"));
+}
+
+#[test]
+fn a_memorys_verified_date_goes_back_with_its_text() {
+    let (mut w, _) = mine();
+    w.fill(RULE);
+    let sql = "UPDATE kb_entries SET verified_at = 5000";
+    w.s().conn.execute(sql, []).unwrap();
+    let next = RULE.replace("runs cargo", "calls cargo");
+    let id = w.fill(&next);
+    let was = |w: &mut World| {
+        let k = w.s().kb_entry(KbId(1)).unwrap();
+        (k.verified_at, k.verified_by, k.body.contains("calls cargo"))
+    };
+    assert!(was(&mut w).0 > 5000);
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (1, 0));
+    assert_eq!(was(&mut w), (5000, Author::Claude, false));
+
+    // What the person vouched for was the import's text.
+    let id = w.fill(&next);
+    w.s()
+        .kb_verify(KbId(1), None, &[], &KbWriteCtx::default(), H)
+        .unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (1, 0));
+    assert_eq!(was(&mut w), (5000, Author::Claude, false));
+
+    // Their own text is theirs, and so is its date.
+    let id = w.fill(&next);
+    let edit = KbUpdate {
+        expected_rev: None,
+        title: None,
+        summary: None,
+        edit: KbEdit::Body("Alexandre calls cargo clippy by hand.".into()),
+    };
+    w.s()
+        .kb_update_with(KbId(1), edit, &KbWriteCtx::default(), H)
+        .unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (0, 1));
+    assert_eq!((was(&mut w).1, was(&mut w).2), (H, true));
+}
+
+#[test]
+fn records_changed_since_are_counted() {
+    let (mut w, p) = mine();
+    let id = w.fill(&format!(
+        "contact \"Marie Dubois\" [c:1]\nepic \"Docks\" · report Marie Dubois\n  topic \"Lights\"\n    question \"How many?\"\n  topic \"Gates\"\nnote \"Ask about the logo\"\n{RULE}"
+    ));
+    // Not the person's: a later part of the same import.
+    let id = w.part("epic \"Docks\" · due 2027-01-15", Some(id));
+    assert_eq!(w.preview(id).edited, 0);
+    let read = w.preview(id);
+    let mut expect = 0;
+    let mut one_more = |w: &mut World| {
+        expect += 1;
+        assert_eq!(w.preview(id).edited, expect);
+    };
+    w.patch(1, title("The lights"));
+    one_more(&mut w);
+    w.s()
+        .answer(QuestionId(1), Some("Forty."), false, H)
+        .unwrap();
+    one_more(&mut w);
+    w.s().file_notes(&[NoteId(1)], TopicId(1), H).unwrap();
+    one_more(&mut w);
+    w.s()
+        .set_reported(Record::Epic(EpicId(1)), true, H)
+        .unwrap();
+    one_more(&mut w);
+    w.s()
+        .kb_retire(KbId(1), None, "", &KbWriteCtx::default(), H)
+        .unwrap();
+    one_more(&mut w);
+    // One added is not one changed, and one deleted before does not go.
+    let mine = w
+        .s()
+        .create_topic(topic_of(p, Some(1), "Added"), H)
+        .unwrap();
+    w.patch(mine.0, title("Added by Alexandre"));
+    w.patch(2, title("The gates"));
+    w.s().delete(Record::Topic(TopicId(2)), H).unwrap();
+    let now = w.preview(id);
+    assert_eq!((now.edited, now.added), (5, 1));
+    // A confirmation read before is refused.
+    let changed = w.s().undo_import(id, &read, H).unwrap();
+    assert_eq!(changed, UndoOutcome::Changed(now));
+    assert_eq!(w.undo(id).edited, 5);
+}
+
+#[test]
+fn a_change_alone_moves_the_numbers() {
+    let (mut w, p) = mine();
+    let id = w.fill("contact \"Marie Dubois\" [c:1]\ntopic \"Lights\" · report Marie Dubois");
+    let read = w.preview(id);
+    // The same person under another contact is no change of the topic.
+    let to = w
+        .s()
+        .create_contact("M. Dubois", ContactLevel::Project(p), H)
+        .unwrap();
+    w.s().merge_contacts(ContactId(1), to, H).unwrap();
+    assert_eq!(w.preview(id).edited, 0);
+    let (mut w, _) = mine();
+    let id2 = w.fill("contact \"Marie Dubois\" [c:1]\ntopic \"Lights\" · report Marie Dubois");
+    assert_eq!((id, &w.preview(id2)), (id2, &read));
+    w.patch(1, title("The lights"));
+    let UndoOutcome::Changed(now) = w.s().undo_import(id, &read, H).unwrap() else {
+        panic!("undone on old numbers");
+    };
+    assert_eq!(now, UndoPreview { edited: 1, ..read });
+}
+
 #[test]
 fn a_memory_updated_then_superseded_by_the_same_import_gets_both_back() {
     let (mut w, _) = mine();
