@@ -8,7 +8,7 @@
 
 use super::kb::{
     KbUpdate, KbWriteCtx, NewKb, create_in, insert_revision, live_folder, next_rev, read_kb,
-    revision_row, update_in,
+    read_kb_any, revision_row, update_in,
 };
 use super::{Store, new_uuid, owner_ids};
 use crate::date::{Date, Zone};
@@ -220,7 +220,6 @@ impl Store {
         author: Author,
     ) -> Result<Vec<KbStateTrace>> {
         let tx = self.write()?;
-        live(&read_kb(&tx, by)?)?;
         let traces = supersede_in(&tx, by, olds, &KbWriteCtx::default(), author, now_ms())?;
         tx.commit()?;
         Ok(traces)
@@ -235,6 +234,12 @@ impl Store {
         let cur = read_kb(&tx, trace.id)?;
         if cur.rev != trace.rev {
             return Err(Error::Invalid(format!("{} changed since", trace.id)));
+        }
+        if replaced_by(&tx, trace.superseded_by)?.contains(&trace.id) {
+            return Err(Error::Invalid(format!(
+                "{} has replaced what replaced it since",
+                trace.id
+            )));
         }
         let change = match trace.state {
             KbState::Live => ChangeKind::MadeLive,
@@ -625,7 +630,9 @@ impl Store {
     /// duplicate found becomes an open pair (a pair kept apart stays
     /// `distinct`), and its open pairs no longer found are resolved, so an
     /// edit of either side settles or reopens a pair (a settled pair found
-    /// again is open again; one kept apart stays distinct). Memories only.
+    /// again is open again; one kept apart stays distinct). A pair whose
+    /// other side is in the trash was not looked at, and stays as it is.
+    /// Memories only.
     pub fn kb_recheck(&mut self, id: KbId, author: Author) -> Result<()> {
         let e = self.kb_entry(id)?;
         if e.kind != KbKind::Memory || e.state != KbState::Live {
@@ -658,7 +665,10 @@ impl Store {
         }
         for p in self.kb_pairs_of(id)? {
             let other = p.other(id);
-            if p.state == KbPairState::Open && !kept.contains(&(p.kind, other)) {
+            if p.state == KbPairState::Open
+                && !kept.contains(&(p.kind, other))
+                && !super::trash_dates::is_trashed(&self.conn, Record::Kb(other))?
+            {
                 self.kb_set_pair_state(id, other, p.kind, KbPairState::Resolved, author)?;
             }
         }
@@ -1280,8 +1290,96 @@ fn make_live_in(tx: &rusqlite::Connection, cur: &KbEntry, author: Author, now: i
     Ok(rev)
 }
 
+/// `from` and what replaced it, one after the other, in the trash or not.
+pub(super) fn replaced_by(tx: &rusqlite::Connection, from: Option<KbId>) -> Result<Vec<KbId>> {
+    let mut chain = Vec::new();
+    let mut next = from;
+    // Each once: a file made elsewhere may hold a ring.
+    while let Some(k) = next.filter(|k| !chain.contains(k)) {
+        chain.push(k);
+        next = tx
+            .query_row(
+                "SELECT superseded_by FROM kb_entries WHERE id = ?1",
+                [k.0],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .map(KbId);
+    }
+    Ok(chain)
+}
+
+/// What stands for a superseded entry in the end, when everything after it
+/// is in `going` or went to the trash with an undone import: its text is
+/// live nowhere then. `None` when it was settled otherwise: by an entry that
+/// stays, one retired, or one the person deleted.
+pub(super) fn ended_in(
+    tx: &rusqlite::Connection,
+    id: KbId,
+    going: &std::collections::BTreeSet<i64>,
+) -> Result<Option<KbId>> {
+    for k in replaced_by(tx, Some(id))?.into_iter().skip(1) {
+        let (state, gone): (KbState, bool) = tx.query_row(
+            "SELECT k.state, EXISTS (SELECT 1 FROM imports i WHERE i.uuid = k.deleted_batch
+                                       AND i.undone_at IS NOT NULL)
+             FROM kb_entries k WHERE k.id = ?1",
+            [k.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if !gone && !going.contains(&k.0) {
+            return Ok(None);
+        }
+        if state == KbState::Live {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
+}
+
+/// Entries back from the trash alone, which ended in a memory of an undone
+/// import that is still there: live again, as the undo would have made them.
+pub(super) fn live_without_successor(
+    tx: &rusqlite::Connection,
+    back: &[i64],
+    author: Author,
+    now: i64,
+) -> Result<()> {
+    for &id in back {
+        if ended_in(tx, KbId(id), &Default::default())?.is_some() {
+            make_live_in(tx, &read_kb(tx, KbId(id))?, author, now)?;
+        }
+    }
+    Ok(())
+}
+
+/// The same before memories are purged: an entry in the trash that ended in
+/// one of them, there with an undone import, would come back replaced by
+/// nothing.
+pub(super) fn live_before_purge(
+    tx: &rusqlite::Connection,
+    purged: &std::collections::BTreeSet<i64>,
+    now: i64,
+) -> Result<()> {
+    let ended: Vec<i64> = tx
+        .prepare(
+            "SELECT id FROM kb_entries WHERE state = 'superseded' AND superseded_by IS NOT NULL",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ended {
+        let end = ended_in(tx, KbId(id), &Default::default())?;
+        if !purged.contains(&id) && end.is_some_and(|k| purged.contains(&k.0)) {
+            // Only the person undoes an import.
+            make_live_in(tx, &read_kb_any(tx, KbId(id))?, Author::Human, now)?;
+        }
+    }
+    Ok(())
+}
+
 /// Supersedes each of `olds` with `by` (checked: one to three, distinct,
-/// live, in the same project, not `by` itself).
+/// live, in the same project, not `by` itself). `by` is live too, so nothing
+/// it stands behind already can come round to it.
 fn supersede_in(
     tx: &rusqlite::Connection,
     by: KbId,
@@ -1296,6 +1394,7 @@ fn supersede_in(
         )));
     }
     let successor = read_kb(tx, by)?;
+    live(&successor)?;
     let mut traces = Vec::new();
     for (i, &old) in olds.iter().enumerate() {
         if old == by {

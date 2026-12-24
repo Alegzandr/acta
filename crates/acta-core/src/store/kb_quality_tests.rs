@@ -1337,3 +1337,30 @@ fn the_scan_runs_page_by_page() {
     let want: std::collections::HashSet<_> = [(a.min(b), a.max(b))].into();
     assert_eq!(found, want);
 }
+
+#[test]
+fn two_entries_never_replace_each_other() {
+    let Seed { mut ts, p, .. } = seed();
+    let s = &mut ts.store;
+    let [a, b, c] = ["One", "Two", "Three"].map(|x| mem(s, Owner::Project(p), x));
+    s.kb_replace_with(b, &[a], H).unwrap();
+    // One that ended replaces nothing, edited along with it or not.
+    let same = |s: &Store| KbUpdate {
+        expected_rev: Some(s.kb_entry(a).unwrap().rev),
+        title: None,
+        summary: None,
+        edit: KbEdit::Keep,
+    };
+    for old in [b, c] {
+        let update = KbSuccessor::Update(a, same(s));
+        let refused = s.kb_supersede(update, &[old], &KbWriteCtx::default(), H);
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("superseded; make it live first"));
+    }
+    // Nor does taking a step back close a ring.
+    let back = s.kb_make_live(a, H).unwrap();
+    s.kb_replace_with(c, &[b], H).unwrap();
+    s.kb_replace_with(a, &[c], H).unwrap();
+    assert!(s.kb_revert_state(&back, H).is_err());
+    assert_eq!(s.kb_entry(a).unwrap().state, KbState::Live);
+}

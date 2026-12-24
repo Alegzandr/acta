@@ -758,16 +758,21 @@ impl Store {
             return Err(Error::ParentDeleted(outermost.to_string()));
         }
         let now = now_ms();
+        let mut knowledge = Vec::new();
         for (t, cond) in cascade(record) {
-            tx.execute(
-                &format!(
+            let back = tx
+                .prepare(&format!(
                     "UPDATE {t} SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL,
                             updated_at = ?2, updated_by = ?3
-                     WHERE ({cond}) AND deleted_at IS NOT NULL AND {BATCH} = ?1"
-                ),
-                params![batch, now, author],
-            )?;
+                     WHERE ({cond}) AND deleted_at IS NOT NULL AND {BATCH} = ?1 RETURNING id"
+                ))?
+                .query_map(params![batch, now, author], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()?;
+            if t == "kb_entries" {
+                knowledge = back;
+            }
         }
+        super::kb_quality::live_without_successor(&tx, &knowledge, author, now)?;
         drop_stale(&tx)?;
         if let Record::Topic(t) = record {
             super::timeline::system_event(&tx, t, EventKind::Restored, None, None, author, now)?;

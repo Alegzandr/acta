@@ -668,13 +668,22 @@ pub(crate) fn live_folder(tx: &rusqlite::Connection, id: FolderId) -> Result<()>
 }
 
 pub(crate) fn read_kb(conn: &rusqlite::Connection, id: KbId) -> Result<KbEntry> {
+    let e = read_kb_any(conn, id)?;
+    match e.stamp.deleted_at {
+        None => Ok(e),
+        Some(_) => Err(Error::NotFound(id.to_string())),
+    }
+}
+
+/// The same, in the trash too.
+pub(super) fn read_kb_any(conn: &rusqlite::Connection, id: KbId) -> Result<KbEntry> {
     conn
         .query_row(
             &format!(
                 "SELECT id, kind, project_id, epic_id, topic_id, title, summary, body, rev, created_by, {STAMP_COLS},
                         coalesce(verified_at, updated_at), coalesce(verified_by, updated_by), state, superseded_by,
                         context_branch, context_folder_id, created_session, created_topic_id
-                 FROM kb_entries WHERE id = ?1 AND deleted_at IS NULL"
+                 FROM kb_entries WHERE id = ?1"
             ),
             [id.0],
             |r| {
