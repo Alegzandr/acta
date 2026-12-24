@@ -102,7 +102,8 @@ pub struct Shape {
     /// carries the region's bottom padding itself, inside its scroll:
     /// build the body with [`lazy_list`].
     pub lazy: bool,
-    /// The height of its rows, three of which it keeps at least.
+    /// The height of its rows, three of which it keeps at least (of a
+    /// list's 32 when its column cannot hold that many of its own).
     pub row: f32,
 }
 
@@ -346,12 +347,24 @@ impl FitState {
             if !only.is_empty() && !only.iter().any(|key| column_holds(column, key)) {
                 continue;
             }
-            let needs: Vec<Need> = column
+            let mut needs: Vec<Need> = column
                 .iter()
                 .map(|item| self.need(item, r, group_h))
                 .collect();
             let room = r - lines(column.len());
-            let Some(split) = page_grid::split_column(room, &needs) else {
+            let split = page_grid::split_column(room, &needs).or_else(|| {
+                // Three of its own taller rows are too much for every region:
+                // three of a list's.
+                for (item, need) in column.iter().zip(&mut needs) {
+                    if let PlanItem::Region(region) = item
+                        && !region.folded
+                    {
+                        need.floor -= 3. * (region.shape.row - LIST_ROW).max(0.);
+                    }
+                }
+                page_grid::split_column(room, &needs)
+            });
+            let Some(split) = split else {
                 self.stacked = true;
                 return false;
             };
@@ -1669,6 +1682,14 @@ mod tests {
         }
         close(h(&s, "b"), floor);
         close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 600.);
+        // Not enough for that and 160: three of a list's, before stacking.
+        assert!(s.decide(500., 700., &[]));
+        let least = 44. + HEADER_GAP + 3. * LIST_ROW;
+        for key in ["a", "b"] {
+            assert!(h(&s, key) >= least, "{key}: {}", h(&s, key));
+        }
+        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 500.);
+        assert!(!s.decide(440., 700., &[]));
     }
 
     #[test]

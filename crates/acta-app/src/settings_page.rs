@@ -787,7 +787,8 @@ impl SettingsPage {
                             ),
                             // The table of 4.2.2 gives no cap: a section keeps
                             // its content while the column holds it, then the
-                            // last ones give first, down to three rows. The
+                            // last ones give first, down to three rows (three
+                            // of 32 when the column cannot hold that). The
                             // column's last region takes the rest.
                             shape: Shape::capped(1.).rows(ROW),
                         }))
@@ -2071,6 +2072,7 @@ mod tests {
             vec![
                 "settings.profile",
                 "settings.appearance",
+                "settings.voice",
                 "settings.chat",
                 "settings.about",
             ],
@@ -2079,7 +2081,7 @@ mod tests {
         let three = vec![
             vec!["settings.profile", "settings.appearance", "settings.about"],
             vec!["settings.claude"],
-            vec!["settings.chat", "settings.data"],
+            vec!["settings.voice", "settings.chat", "settings.data"],
         ];
         for (size, regions) in [
             ((1180., 840.), Some(two)),
@@ -2087,6 +2089,7 @@ mod tests {
             ((900., 840.), None),
         ] {
             let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
+                crate::voice::init(cx);
                 let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
                 let mut page = SettingsPage::new(window, cx);
                 page.attach(ws, cx);
@@ -2098,10 +2101,12 @@ mod tests {
                     let fit = page.fit.borrow();
                     assert_eq!(fit.shown(), regions);
                     // Shrunk or not, a section shows three of its rows (the
-                    // last of a column takes what they leave).
+                    // last of a column takes what they leave); of 32 in the
+                    // default window's five, which could not all have 44.
+                    let row = if size.0 < 1500. { 32. } else { ROW };
                     for key in regions.iter().flat_map(|c| &c[..c.len() - 1]) {
                         let (height, header, body) = fit.heights_of(key);
-                        let floor = header + body.min(ui::fitted::HEADER_GAP + 3. * ROW);
+                        let floor = header + body.min(ui::fitted::HEADER_GAP + 3. * row);
                         assert!(height >= floor, "{size:?} {key}: {height} < {floor}");
                     }
                 }
