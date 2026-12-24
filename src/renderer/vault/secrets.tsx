@@ -10,7 +10,7 @@ import type { EnvPreview, Revealed } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Confirm, FieldRow, Fields, IconButton, Region } from "../design/index.ts";
-import { EnvDialog, Generator, SecretEditor } from "./editors.tsx";
+import { EnvDialog, focus, Generator, SecretEditor } from "./editors.tsx";
 import { AddField } from "./entry.tsx";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
@@ -66,7 +66,19 @@ function useReveal(id: number, onDamaged: (field: SecretField) => void) {
   useEffect(() => {
     if (!unlocked) hide();
   }, [unlocked, hide]);
-  useEffect(() => () => void turn.current++, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") hide();
+    };
+    // Whoever looks at the screen then may not be the person who asked.
+    window.addEventListener("blur", hide);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      turn.current++;
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [hide]);
 
   const read = async (field: SecretField, again: boolean) => {
     const mine = again ? turn.current : ++turn.current;
@@ -115,7 +127,8 @@ type Open =
   | { what: "generate"; field: SecretField }
   | { what: "env"; preview: EnvPreview };
 
-export function Secrets({ entry }: { entry: VaultEntry }) {
+/** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
+export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const { t, toast } = useApp();
   const { unlocked, copied } = useVault();
   const door = useVaultDoor();
@@ -123,6 +136,8 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
   const copy = useCopySecret(entry.id);
   const [menu, openMenu] = useMenu();
   const [editing, setEditing] = useState<SecretField | null>(null);
+  /** What the generator made, for the editor: only its Save replaces the value. */
+  const [made, setMade] = useState("");
   const [open, setOpen] = useState<Open | null>(null);
   const [damaged, setDamaged] = useState<ReadonlySet<SecretField>>(new Set());
   const { shown, hide, read } = useReveal(entry.id, (field) => setDamaged((now) => new Set(now).add(field)));
@@ -131,10 +146,16 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
   useEffect(() => {
     if (unlocked) return;
     setEditing(null);
+    setMade("");
     setOpen(null);
   }, [unlocked]);
 
   const { id, kind } = entry;
+  const first = TEMPLATES[kind].props.length > 0 || TEMPLATES[kind].username ? null : secretRows(entry)[0]?.field;
+  useEffect(() => {
+    // Never a question for the master password that nobody asked for.
+    if (start && first && vaultState().unlocked) setEditing(first);
+  }, [start, first]);
   const variables = kind === "env";
   const title = t(variables ? "vault.section.variables" : "vault.section.secrets");
   const full = customFields(entry).length >= fieldsMax(kind);
@@ -159,6 +180,7 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
   const edit = (field: SecretField) =>
     unlockedHere(() => {
       hide();
+      setMade("");
       setEditing(field);
     });
   const generates = (field: SecretField) => field === "password" && TEMPLATES[kind].generated;
@@ -225,12 +247,17 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
       return (
         <FieldRow key={field} label={label} tooltip={tooltip} open>
           <SecretEditor
+            key={made}
+            start={made}
             label={label}
             placeholder={field === "totp" ? t("vault.totp_placeholder") : undefined}
             long={LONG.includes(field)}
             onGenerate={generates(field) ? () => setOpen({ what: "generate", field }) : undefined}
             onSave={(value) => save(field, value)}
-            onClose={() => setEditing(null)}
+            onClose={() => {
+              setEditing(null);
+              setMade("");
+            }}
           />
         </FieldRow>
       );
@@ -303,7 +330,7 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
       end={
         <>
           {variables && (
-            <Button variant="ghost" compact onClick={pasteEnv}>
+            <Button variant="ghost" compact ref={start ? focus : undefined} onClick={pasteEnv}>
               {t("vault.env.paste")}
             </Button>
           )}
@@ -350,8 +377,9 @@ export function Secrets({ entry }: { entry: VaultEntry }) {
           onClose={() => setOpen(null)}
           onUse={(password) => {
             setOpen(null);
-            setEditing(null);
-            void save(open.field, password).then(say);
+            hide();
+            setMade(password);
+            setEditing(open.field);
           }}
         />
       )}

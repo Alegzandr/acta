@@ -199,6 +199,17 @@ describe("limits", () => {
       const many = cueOf(text.repeat(Math.floor(5_000_000 / text.length)));
       expect(refusal(() => parsePastedTranscript(many))).toMatch(/1000000 characters/);
     }
+    const long = 400_000;
+    for (const text of [
+      `${"]".repeat(long)}x`,
+      `Alexandre ${"]".repeat(long)}x`,
+      `${"*".repeat(long)}x: words`,
+      `${"]".repeat(long)}x 0:03`,
+      `0:03 ${" ".repeat(long)}x\u2028x`,
+      cueOf(`<v ${"* ".repeat(long / 2)}x>words</v>`),
+    ]) {
+      refusal(() => parsePastedTranscript(text));
+    }
     // Small, and huge once unpacked.
     const bomb = (words: string) => zip({ "word/document.xml": document(run(words)) }, true);
     expect(refusal(() => file("a.docx", bomb("&".repeat(4_000_000))))).toMatch(/1000000 characters/);

@@ -241,9 +241,9 @@ describe("export and import", () => {
 
   it("write nothing when a record names one that is nowhere", () => {
     const { store } = populated();
-    const file = edited(exported(store), "topics", () => ({ report_to: "Marie Dubois" }));
+    const file = edited(exported(store), "topics", () => ({ epic: "Storage" }));
     const copy = openStore();
-    expect(refusal(() => importFile(copy, file))).toMatch(/^invalid: .*contacts/);
+    expect(refusal(() => importFile(copy, file))).toMatch(/^invalid: .*epics/);
     expect(records.projects(copy)).toEqual([]);
   });
 
@@ -388,6 +388,53 @@ describe("a merge", () => {
       edited(file, "topics", (t) => (t.title === "Keys" ? { report_to: uuids[0] } : null)),
     );
     expect(records.topic(copy, topicThere).report.to?.id).toBe(into);
+  });
+
+  it("carries the undo of a merge, with what named each one", () => {
+    const { store, topic, marie } = populated();
+    const dubois = people.createContact(store, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
+    const before = people.contact(store, dubois);
+    const uses = people.contactUses(store, marie).map((use) => use.record);
+    later();
+    const trace = people.mergeContacts(store, { from: marie, into: dubois }, H);
+    const copy = copyOf(store);
+    later();
+    people.unmergeContacts(store, { from: marie, before, uses, trace }, H);
+    importFile(copy, exported(store));
+    const there = copy.value<number>(
+      "SELECT id FROM contacts WHERE uuid = ?",
+      people.contact(store, marie).uuid,
+    ) as number;
+    expect(people.contact(copy, there).mergedInto).toBeNull();
+    const topicThere = copy.value<number>("SELECT id FROM topics WHERE title = 'Keys'") as number;
+    expect(records.topic(store, topic).report.to?.id).toBe(marie);
+    expect(records.topic(copy, topicThere).report.to?.id).toBe(there);
+    const attended = "SELECT 1 FROM transcript_people WHERE contact_id = ?";
+    expect([store.value(attended, marie), copy.value(attended, there)]).toEqual([1, 1]);
+  });
+
+  it("does without a contact that what is in the trash names, moved to another project since", () => {
+    const { store, project } = populated();
+    const other = records.createProject(store, { title: "Other" }, H);
+    const anne = people.createContact(store, { name: "Anne", level: { projectId: project, epicId: null } }, H);
+    const topic = records.createTopic(store, { projectId: project, title: "Gone" }, H);
+    people.setReportTo(store, { record: ref("topic", topic), contactId: anne }, H);
+    questions.ask(store, { owner: { level: "topic", id: topic }, text: "When?", askedTo: anne }, H);
+    moveToTrash(store, ref("topic", topic), H);
+    people.moveContact(store, { id: anne, level: { projectId: other, epicId: null } }, H);
+
+    const file = exported(store, project);
+    expect(findIn(file, "topics", (t) => t.title === "Gone").report_to).toBeNull();
+    expect(findIn(file, "questions", (q) => q.text === "When?").asked_to).toBeNull();
+    // As 0.7.0 wrote it.
+    const { uuid } = people.contact(store, anne);
+    const older = edited(
+      edited(file, "topics", (t) => (t.title === "Gone" ? { report_to: uuid } : null)),
+      ...(["questions", (q: X<"questions">) => (q.text === "When?" ? { asked_to: uuid } : null)] as const),
+    );
+    const copy = openStore();
+    importFile(copy, older);
+    expect(all(copy, "SELECT report_contact_id AS c FROM topics WHERE title = 'Gone'")).toEqual([{ c: null }]);
   });
 
   it("widens a contact that the file puts out of sight of its topic", () => {

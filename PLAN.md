@@ -20,7 +20,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Electron rewrite
 - [ ] The parts not merged yet: folders and git, agent surface, Claude Code's web panels, dictation, record pages, daily pages, shell
-- [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process, `acta export` and `acta import`, and Claude Code's settings written again after an import
+- [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process, `acta export` and `acta import`, and Claude Code's settings written again after an import. The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
 - [ ] Attached files: open in another app and sync back (`<data dir>/open`), text of PDFs
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes

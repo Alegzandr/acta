@@ -6,7 +6,7 @@
  * Both ways the contents of files go through a piece at a time, and the rest
  * of the app keeps answering meanwhile. The passphrase is the caller's to wipe.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, type Hash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
@@ -56,17 +56,27 @@ function* base64(chunks: Iterable<Buffer>): Generator<string> {
   yield rest.toString("base64");
 }
 
+function* hashed(chunks: Iterable<Buffer>, hash: Hash): Generator<Buffer> {
+  for (const chunk of chunks) {
+    hash.update(chunk);
+    yield chunk;
+  }
+}
+
 function* blobText(store: Store, { hash, size, media_type }: XBlob, files: boolean): Generator<string> {
   const head = JSON.stringify({ hash, size, media_type });
   if (!files) {
     yield head;
     return;
   }
-  // The document was read a moment ago: the file may have been purged since.
-  const id = blobId(store, hash);
-  if (id === null) throw new ActaError("file_gone", "a file was deleted while the backup was written; try again");
   yield `${head.slice(0, -1)},"content":"`;
-  yield* base64(blobChunks(store, id));
+  const id = blobId(store, hash);
+  const read = createHash("sha256");
+  if (id !== null) yield* base64(hashed(blobChunks(store, id), read));
+  // The app runs on meanwhile: the file may have been purged before its first chunk or between two.
+  if (read.digest("hex") !== hash) {
+    throw new ActaError("file_gone", "a file was deleted while the backup was written; try again");
+  }
   yield '"}';
 }
 
@@ -97,8 +107,9 @@ export interface BackupOptions {
   files: boolean;
   /** Over a file that is there, as a save dialog agreed to; otherwise that file is refused. */
   replace: boolean;
-  /** Tests ask for less work than `LOG_N`. */
+  /** Tests ask for less work than `LOG_N`, and for a smaller limit. */
   logN?: number;
+  limit?: number;
 }
 
 /** Writes the backup whole or not at all, and says so by returning. Needs the store until then. */
@@ -107,20 +118,20 @@ export async function writeBackup(
   file: ExportFile,
   target: string,
   passphrase: Buffer,
-  { files, replace, logN = LOG_N }: BackupOptions,
+  { files, replace, logN = LOG_N, limit = MAX_DOCUMENT_BYTES }: BackupOptions,
 ): Promise<void> {
   if ([...passphrase.toString()].length < PASSPHRASE_MIN) {
     throw new ActaError("passphrase_too_short", `the passphrase needs at least ${PASSPHRASE_MIN} characters`, {
       min: PASSPHRASE_MIN,
     });
   }
-  if (files) checkFilesFit(file);
+  if (files) checkFilesFit(file, limit);
   const name = `.${path.basename(target)}.${randomBytes(4).toString("hex")}.tmp`;
   const written = replace ? path.join(path.dirname(target), name) : target;
   const handle = await fs.promises.open(written, "wx", 0o600);
   try {
     try {
-      await writeSealed(handle, documentText(store, file, files), passphrase, logN);
+      await writeSealed(handle, documentText(store, file, files), passphrase, logN, limit);
       await handle.sync();
     } finally {
       await handle.close();
@@ -132,7 +143,13 @@ export async function writeBackup(
   }
 }
 
-async function writeSealed(handle: FileHandle, text: Iterable<string>, passphrase: Buffer, logN: number) {
+async function writeSealed(
+  handle: FileHandle,
+  text: Iterable<string>,
+  passphrase: Buffer,
+  logN: number,
+  limit: number,
+): Promise<void> {
   let sealed: Uint8Array[] = [];
   const flush = async () => {
     const bytes = Buffer.concat(sealed);
@@ -141,9 +158,12 @@ async function writeSealed(handle: FileHandle, text: Iterable<string>, passphras
     for (let at = 0; at < bytes.length; ) at += (await handle.write(bytes, at)).bytesWritten;
   };
   const writer = await AgeWriter.create(passphrase, logN, (bytes) => sealed.push(bytes));
+  let size = 0;
   let pending = 0;
   for (const piece of text) {
     const bytes = Buffer.from(piece);
+    size += bytes.length;
+    if (size > limit) throw tooLarge(size, limit);
     writer.write(bytes);
     pending += bytes.length;
     if (pending >= STEP) {

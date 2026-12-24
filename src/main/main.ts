@@ -1,20 +1,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { app, type BrowserWindow, Menu, net } from "electron";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { toWire, type WireError } from "../core/error.ts";
-import { refId } from "../core/model.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
-import { dailyMaintenance } from "../core/store/maintenance.ts";
+import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
+import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
@@ -116,15 +117,17 @@ async function start(): Promise<void> {
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {
   if (window.isDestroyed()) return;
   setTimeout(maintain, 3_600_000, window, store, changed);
-  try {
-    const done = dailyMaintenance(store);
-    if (!done) return;
-    const { counts, failed } = done.trash;
-    for (const { record, why } of failed) log(`trash: ${refId(record)} stays (${why})`);
-    if (Object.keys(counts).length > 0) changed();
-  } catch (error) {
-    log(`maintenance: ${errorKind(error)}`);
-  }
+  if (!dailyDue(store.snapshots())) return;
+  const workerData: MaintenanceInput = {
+    released: app.isPackaged,
+    nativeDir: app.isPackaged ? process.resourcesPath : null,
+  };
+  const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+  worker.on("message", (done: MaintenanceDone) => {
+    for (const line of done.log) log(line);
+    if (done.changed && !window.isDestroyed()) changed();
+  });
+  worker.on("error", (error) => log(`maintenance: ${errorKind(error)}`));
 }
 
 /** Claude Code's plugin, for the sessions that Acta starts: it names the exported CLI. */

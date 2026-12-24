@@ -38,7 +38,8 @@ interface ValueEditorProps {
   max: number;
   /** What is wrong with it, or null once it is saved. */
   onSave: (value: string) => string | null | Promise<string | null>;
-  onClose: () => void;
+  /** How it was left: by a key, the keyboard then needs a place to go. */
+  onClose: (by: "enter" | "escape" | "leaving") => void;
   /** Stays open, empty, for the next one. */
   another?: boolean;
 }
@@ -50,15 +51,16 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
   const over = useRef(false);
   const save = async (leaving: boolean) => {
     if (over.current) return;
+    const by = leaving ? "leaving" : "enter";
     if (value === first || (another && !value.trim())) {
       over.current = true;
-      return onClose();
+      return onClose(by);
     }
     const wrong = await onSave(value);
     if (wrong) return setError(wrong);
     if (another && !leaving) return setValue("");
     over.current = true;
-    onClose();
+    onClose(by);
   };
   return (
     <>
@@ -80,7 +82,7 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
           else if (e.key === "Escape") {
             e.stopPropagation();
             over.current = true;
-            onClose();
+            onClose("escape");
           }
         }}
       />
@@ -90,10 +92,12 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
 }
 
 /** Where an editor starts, also when it changes its field under the person's hands. */
-const focus = (field: HTMLElement | null) => field?.focus();
+export const focus = (field: HTMLElement | null) => field?.focus();
 
 interface SecretEditorProps {
   label: string;
+  /** What it holds at first: a password just made, never the stored one. */
+  start: string;
   placeholder?: string;
   /** Of several lines, as a key or a note is. */
   long: boolean;
@@ -104,9 +108,9 @@ interface SecretEditorProps {
 }
 
 /** A sealed value: it starts empty, masked, and only Save keeps it. */
-export function SecretEditor({ label, placeholder, long, onGenerate, onSave, onClose }: SecretEditorProps) {
+export function SecretEditor({ label, start, placeholder, long, onGenerate, onSave, onClose }: SecretEditorProps) {
   const { t } = useApp();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(start);
   // A single line would lose the ends of the others.
   const [lines, setLines] = useState(long);
   const [shown, setShown] = useState(false);
@@ -199,7 +203,9 @@ export function Generator({ onUse, onClose }: { onUse: (password: string) => voi
   const draw = useCallback((of: GeneratorOptions) => {
     void vaultCall("generate", of).then((made) => "ok" in made && setPassword(made.ok));
   }, []);
-  useEffect(() => draw(options), [draw, options]);
+  // By content: each change of any preference makes the object anew.
+  const drawn = JSON.stringify(options);
+  useEffect(() => draw(JSON.parse(drawn)), [draw, drawn]);
   const set = (next: GeneratorOptions) => setPreferences({ vaultGenerator: clampGenerator(next) });
   const bits = generatorBits(options);
   const range = options.mode === "chars" ? LENGTH : WORDS;
@@ -310,8 +316,13 @@ export function FieldDialog({ entry, renamed, secret: first, unlocked, onSave, o
     ? t(variable ? "vault.rename_variable" : "vault.rename_field")
     : t(variable ? "vault.env.add" : "vault.field_add");
   const confirm = renamed ? t("common.save") : secret && !unlocked ? t("vault.field_add_unlock") : title;
+  const saving = useRef(false);
   const saved = async () => {
-    const wrong = await onSave({ name, value, secret });
+    if (saving.current) return;
+    saving.current = true;
+    const wrong = await onSave({ name, value, secret }).finally(() => {
+      saving.current = false;
+    });
     if (wrong) setError(wrong);
   };
   return (

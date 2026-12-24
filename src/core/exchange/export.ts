@@ -133,6 +133,28 @@ const blobs = (store: Store, projectId: number | null): XBlob[] =>
     )
     .map((blob) => ({ ...blob, content: null }));
 
+/**
+ * What is in the trash may name a contact that has since moved to another
+ * project, and so is not in a backup of this one: the name goes, since an
+ * import refuses a reference to nothing.
+ */
+function onlyHeld(lists: { [K in XKind]: X<K>[] }): { [K in XKind]: X<K>[] } {
+  const held = new Set(lists.contacts.map(({ uuid }) => uuid));
+  const reported = <T extends { report_to: string | null }>(rows: T[]) =>
+    rows.map((row) => (row.report_to === null || held.has(row.report_to) ? row : { ...row, report_to: null }));
+  return {
+    ...lists,
+    epics: reported(lists.epics),
+    topics: reported(lists.topics),
+    notes: reported(lists.notes),
+    questions: lists.questions.map((row) => (held.has(row.asked_to ?? "") ? row : { ...row, asked_to: null })),
+    transcripts: lists.transcripts.map((row) => ({
+      ...row,
+      participants: row.participants.filter((uuid) => held.has(uuid)),
+    })),
+  };
+}
+
 /** Everything, or one project. */
 export function exportFile(store: Store, projectId: number | null): ExportFile {
   return store.read(() => {
@@ -142,9 +164,8 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
     for (const kind of XKINDS) lists[kind] = kind === "knowledge" ? [] : records(store, kind, projectId);
     const own = projectId === null ? profile(store) : null;
     return {
-      ...(lists as { [K in XKind]: X<K>[] }),
+      ...onlyHeld({ ...(lists as { [K in XKind]: X<K>[] }), transcripts: transcripts(store, projectId) }),
       knowledge: knowledge(store, projectId),
-      transcripts: transcripts(store, projectId),
       format: FORMAT_NAME,
       version: FORMAT_VERSION,
       exported_at: Date.now(),

@@ -1,6 +1,6 @@
 /** A vault entry, read and edited in place: beside the list, or as a page of its own. */
 import { Copy, Ellipsis, Plus, Trash2, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import {
   customFields,
@@ -39,7 +39,7 @@ import {
   Select,
   useStrings,
 } from "../design/index.ts";
-import { FieldDialog, ValueEditor } from "./editors.tsx";
+import { FieldDialog, focus, ValueEditor } from "./editors.tsx";
 import { KIND_ICONS } from "./kind-icons.ts";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
@@ -69,7 +69,10 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
   const trees = useQuery("records.trees", null).data ?? [];
   const copySecret = useCopySecret(entry.id);
   const [menu, openMenu] = useMenu();
-  const [titleOpen, setTitleOpen] = useState(() => fresh === entry.id);
+  const [isNew] = useState(() => fresh === entry.id);
+  const [titleOpen, setTitleOpen] = useState(isNew);
+  /** Where the keyboard goes once the title is kept: on to the first field of a new entry, else back to it. */
+  const [then, setThen] = useState<"field" | "title" | null>(null);
   useEffect(() => {
     fresh = null;
   }, []);
@@ -106,10 +109,18 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
             placeholder={t(TITLE_KEYS[kind])}
             max={TITLE_MAX}
             onSave={(text) => (text.trim() ? update({ title: text }) : t("vault.title_required"))}
-            onClose={() => setTitleOpen(false)}
+            onClose={(by) => {
+              setTitleOpen(false);
+              setThen(by === "leaving" ? null : isNew && by === "enter" && then === null ? "field" : "title");
+            }}
           />
         ) : (
-          <button type="button" className="a-field-edit" onClick={() => setTitleOpen(true)}>
+          <button
+            type="button"
+            className="a-field-edit"
+            ref={then === "title" ? focus : undefined}
+            onClick={() => setTitleOpen(true)}
+          >
             {title}
           </button>
         )
@@ -153,8 +164,8 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
       }
       notice={isFromBackup(entry) && <FromBackup />}
     >
-      <PublicFields entry={entry} />
-      <Secrets entry={entry} />
+      <PublicFields entry={entry} start={then === "field"} />
+      <Secrets entry={entry} start={then === "field"} />
       {menu}
     </Reader>
   );
@@ -182,14 +193,27 @@ function CopyValue({ text }: { text: string }) {
   return <IconButton icon={Copy} compact label={t("vault.copy")} onClick={() => window.acta.copyText(text)} />;
 }
 
-function PublicFields({ entry }: { entry: VaultEntry }) {
+/** The public field a new entry goes on with after its title. The other kinds start with a sealed one. */
+const FIRST_FIELD: Partial<Record<VaultEntry["kind"], string>> = {
+  login: "username",
+  server: "host",
+  database: "host",
+};
+
+function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const { t, toast } = useApp();
   const door = useVaultDoor();
   const alive = useAlive();
   const [menu, openMenu] = useMenu();
   /** The row being typed in: "username", "sites", a prop's name or a field's uuid. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The row last left by a key, which keeps the keyboard. */
+  const [left, setLeft] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ renamed?: VaultField } | null>(null);
+  const first = FIRST_FIELD[entry.kind];
+  useEffect(() => {
+    if (start && first) setEditing(first);
+  }, [start, first]);
 
   const { id, kind, sites, username } = entry;
   const template = TEMPLATES[kind];
@@ -249,7 +273,10 @@ function PublicFields({ entry }: { entry: VaultEntry }) {
             placeholder={placeholder}
             max={max}
             onSave={onSave}
-            onClose={() => setEditing((now) => (now === key ? null : now))}
+            onClose={(by) => {
+              setLeft(by === "leaving" ? null : key);
+              setEditing((now) => (now === key ? null : now));
+            }}
           />
         ) : (
           <button
@@ -257,6 +284,7 @@ function PublicFields({ entry }: { entry: VaultEntry }) {
             className="a-field-edit"
             data-empty={value ? undefined : ""}
             aria-label={`${label}: ${value || empty}`}
+            ref={left === key ? focus : undefined}
             onClick={() => setEditing(key)}
           >
             {value || empty}
@@ -452,6 +480,8 @@ export function AddField(props: {
   const door = useVaultDoor();
   const alive = useAlive();
   const { id } = entry;
+  /** A second press while the first is written. */
+  const adding = useRef(false);
   return (
     <FieldDialog
       entry={entry}
@@ -462,8 +492,11 @@ export function AddField(props: {
       onSave={async (field) => {
         if (field.secret && !renamed) {
           door.unlock(async () => {
-            if (!alive.current) return;
-            const wrong = problem(t, await vaultCall("addSecretField", { id, name: field.name, value: field.value }));
+            if (!alive.current || adding.current) return;
+            adding.current = true;
+            const added = await vaultCall("addSecretField", { id, name: field.name, value: field.value });
+            adding.current = false;
+            const wrong = problem(t, added);
             if (wrong) toast(wrong, "error");
             else onClose();
           });

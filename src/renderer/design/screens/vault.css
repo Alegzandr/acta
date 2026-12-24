@@ -128,12 +128,12 @@
   align-items: start;
 }
 .a-field-row:has(> [data-open]) > :first-child {
-  padding-top: var(--s2);
+  padding-top: 7px;
 }
 .a-field-value[data-open] > .a-quiet,
 .a-field-open > .a-field-text {
   padding: var(--s1) 0;
 }
 .a-field-value[data-mono] > .a-quiet {
-  font: var(--type-body);
+  font: var(--type-ui);
 }

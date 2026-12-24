@@ -2,7 +2,7 @@
  * The lines of a transcript as kept: `[hh:mm:ss] Speaker: words`, the time and
  * the speaker when known (ADR 0016). Also used by the page, to show them.
  */
-import { length } from "./text.ts";
+import { length, trimOf } from "./text.ts";
 
 const NAME_MAX = 40;
 
@@ -17,7 +17,7 @@ export const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").trim
 
 /** A speaker's name as kept, null when it is no name at all. */
 export function speakerName(text: string): string | null {
-  const name = oneLine(text).replace(/^[*_\s]+|[*_\s]+$/g, "");
+  const name = trimOf(oneLine(text), "*_ ");
   return name && length(name) <= NAME_MAX ? name : null;
 }
 
