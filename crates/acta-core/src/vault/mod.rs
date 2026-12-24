@@ -57,6 +57,8 @@ pub const USERNAME_MAX: usize = 200;
 pub const FIELD_NAME_MAX: usize = 40;
 /// The longest public custom field value, in characters.
 pub const FIELD_VALUE_MAX: usize = 500;
+/// The SSH public key of a server, at most.
+pub const PUBLIC_KEY_MAX: usize = 4096;
 /// The most custom fields an entry holds; an Environment variables entry
 /// holds [`ENV_MAX`] variables, and a template's own public rows do not
 /// count.
@@ -217,6 +219,15 @@ impl VaultKind {
         }
     }
 
+    /// Its optional public rows, added with a chip.
+    pub fn optional_props(self) -> &'static [&'static str] {
+        match self {
+            VaultKind::ApiToken => &[PROP_KEY_ID, PROP_TENANT],
+            VaultKind::Server => &[PROP_SSH_PUBLIC_KEY],
+            _ => &[],
+        }
+    }
+
     /// Its listed secret rows (unset ones read "Not set").
     pub fn listed_secrets(self) -> &'static [SecretField] {
         match self {
@@ -278,6 +289,31 @@ pub fn is_builtin_name(name: &str) -> bool {
     BUILTIN_NAMES.iter().any(|b| b.eq_ignore_ascii_case(name))
 }
 
+/// A custom field's name for Claude Code: every run of characters other
+/// than ASCII letters, digits and `_` becomes one `_`, case kept.
+pub fn ref_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut run = false;
+    for c in name.trim().chars() {
+        let keep = c.is_ascii_alphanumeric() || c == '_';
+        if keep {
+            out.push(c);
+        } else if !run {
+            out.push('_');
+        }
+        run = !keep;
+    }
+    out
+}
+
+/// Why a custom field cannot take a name; each holds the name for Claude
+/// Code to show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldNameProblem {
+    Builtin(String),
+    Taken(String),
+}
+
 /// The default port of a server's protocol or a database's engine,
 /// shown while the port is empty.
 pub fn default_port(kind: VaultKind, protocol_or_engine: Option<&str>) -> Option<u16> {
@@ -316,7 +352,7 @@ pub enum SecretField {
 }
 
 impl SecretField {
-    pub(crate) fn stored(&self) -> String {
+    pub fn stored(&self) -> String {
         match self {
             SecretField::Password => "password".into(),
             SecretField::Totp => "totp".into(),
@@ -486,6 +522,39 @@ impl VaultEntry {
     /// The custom fields: those whose name no template keeps.
     pub fn custom_fields(&self) -> impl Iterator<Item = &VaultField> {
         self.fields.iter().filter(|f| !is_builtin_name(&f.name))
+    }
+
+    /// Whether a custom field may be named `name` (`renamed`: the field
+    /// that takes it): neither a name Acta keeps nor another field's,
+    /// compared as Claude Code writes them, without case.
+    pub fn check_field_name(
+        &self,
+        name: &str,
+        renamed: Option<&str>,
+    ) -> std::result::Result<(), FieldNameProblem> {
+        let wanted = ref_name(name);
+        if is_builtin_name(&wanted) {
+            return Err(FieldNameProblem::Builtin(wanted));
+        }
+        let taken = self
+            .custom_fields()
+            .filter(|f| Some(f.uuid.as_str()) != renamed)
+            .map(|f| ref_name(&f.name))
+            .find(|n| n.eq_ignore_ascii_case(&wanted));
+        match taken {
+            Some(name) => Err(FieldNameProblem::Taken(name)),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether one more custom field (or variable) fits.
+    pub fn field_room(&self) -> bool {
+        let max = if self.kind == VaultKind::EnvVars {
+            ENV_MAX
+        } else {
+            FIELDS_MAX
+        };
+        self.custom_fields().count() < max
     }
 
     /// Whether the sealed field is set.

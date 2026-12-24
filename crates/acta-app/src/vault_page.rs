@@ -12,8 +12,8 @@ use std::rc::Rc;
 
 use acta_core::model::{Author, ContactLevel, ProjectId, Record, VaultEntryId};
 use acta_core::vault::{
-    self as v, Generator, PROP_ENGINE, PROP_HOST, PROP_PORT, PROP_PROTOCOL, SecretField,
-    SecretValue, VaultEntry, VaultEntryPatch, VaultKind,
+    self as v, PROP_ENGINE, PROP_HOST, PROP_PORT, PROP_PROTOCOL, SecretField, SecretValue,
+    VaultEntry, VaultEntryPatch, VaultKind,
 };
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::prelude::FluentBuilder as _;
@@ -35,6 +35,9 @@ use crate::theme::{RADIUS_SM, Tokens};
 use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::vault_model::{self as vm, SecretRow};
+use crate::vault_popover::{
+    FieldEdit, FieldEditor, FieldEditorEvent, GeneratorEvent, GeneratorView,
+};
 use crate::workspace::Workspace;
 use crate::zoom::px;
 
@@ -71,8 +74,13 @@ struct Edit {
     target: Target,
     input: Entity<InputState>,
     error: Option<String>,
+    /// "Generate...": the generator open under its button.
+    generator: Option<(Entity<GeneratorView>, Subscription)>,
     _sub: Subscription,
 }
+
+/// What an unlock was asked for: done once the vault is open.
+type Pending = Box<dyn FnOnce(&mut VaultPage, &mut Window, &mut Context<VaultPage>)>;
 
 /// A row of the Vault page's table, top to bottom.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,6 +134,10 @@ enum Menu {
     Engine(VaultEntryId),
     /// A secret row's field menu.
     Field(VaultEntryId, SecretField),
+    /// A public row's, by the field's uuid.
+    Public(VaultEntryId, String),
+    /// The Secrets header's `plus`.
+    Plus(VaultEntryId),
     /// The entry menu (the title's or the reader's `ellipsis`).
     Entry(VaultEntryId),
 }
@@ -158,6 +170,12 @@ pub struct VaultPage {
     menu: Option<Menu>,
     menu_anchor: crate::menu::AnchorBounds,
     preview: Option<EnvPreview>,
+    /// The field editor, under what opened it.
+    field_editor: Option<(Entity<FieldEditor>, Subscription)>,
+    /// What waits for the unlock just asked, and the last unlock that was
+    /// over as last seen.
+    pending: Option<Pending>,
+    seen_over: u64,
     /// A line under the Secrets header (a paste that found nothing).
     notice: Option<String>,
     /// The vault's lock epoch last seen: a lock or unlock drops an open
@@ -194,7 +212,7 @@ impl VaultPage {
         let search =
             cx.new(|cx| InputState::new(window, cx).placeholder(text(locale, Key::VaultSearch)));
         let subs = vec![
-            cx.observe(&ws, |page, ws, cx| {
+            cx.observe_in(&ws, window, |page, ws, window, cx| {
                 let revision = ws.read(cx).revision;
                 if revision != page.seen_revision {
                     page.seen_revision = revision;
@@ -204,6 +222,17 @@ impl VaultPage {
                 if epoch != page.seen_epoch {
                     page.seen_epoch = epoch;
                     page.vault_turned(cx);
+                }
+                let over = ws.read(cx).vault.unlock_over;
+                if over != page.seen_over {
+                    page.seen_over = over;
+                    // Cancelled: what waited is dropped.
+                    if let Some(then) = page.pending.take()
+                        && page.unlocked(cx)
+                        && ws.read(cx).vault.unlock_done
+                    {
+                        then(page, window, cx);
+                    }
                 }
                 cx.notify();
             }),
@@ -248,6 +277,9 @@ impl VaultPage {
             menu: None,
             menu_anchor: Default::default(),
             preview: None,
+            field_editor: None,
+            pending: None,
+            seen_over: ws.read(cx).vault.unlock_over,
             notice: None,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
@@ -282,6 +314,8 @@ impl VaultPage {
                         if !std::mem::replace(&mut page.gone, true) {
                             page.close_editor(cx);
                             page.preview = None;
+                            page.menu = None;
+                            page.pending = None;
                             page.ws.update(cx, |ws, cx| ws.vault_hide(cx));
                         }
                     }
@@ -349,6 +383,8 @@ impl VaultPage {
         self.close_editor(cx);
         self.menu = None;
         self.preview = None;
+        // What waited for an unlock was asked of that entry.
+        self.pending = None;
         if had {
             self.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         }
@@ -370,12 +406,37 @@ impl VaultPage {
     fn close_editor(&mut self, cx: &App) {
         // The input goes with its text: a sealed editor keeps no draft.
         if let Some(edit) = self.edit.take() {
-            self.left = Some(edit.input.read(cx).focus_handle(cx));
+            self.left = Some(match &edit.generator {
+                Some((g, _)) => g.read(cx).focus_handle(cx),
+                None => edit.input.read(cx).focus_handle(cx),
+            });
+        }
+        // The field editor holds a value too.
+        if let Some((editor, _)) = self.field_editor.take() {
+            self.left = Some(editor.read(cx).focus_handle(cx));
         }
     }
 
     fn unlocked(&self, cx: &App) -> bool {
         self.ws.read(cx).vault.lock.is_unlocked()
+    }
+
+    /// Does `then` with the vault unlocked: now, or after the unlock it
+    /// asks for. A cancelled unlock drops it, with any value it holds.
+    fn when_unlocked(
+        &mut self,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        if self.unlocked(cx) {
+            then(self, window, cx);
+        } else {
+            self.pending = Some(Box::new(then));
+            self.run(Command::VaultUnlock, cx);
+        }
+        cx.notify();
     }
 
     fn run(&self, command: Command, cx: &mut Context<Self>) {
@@ -451,52 +512,246 @@ impl VaultPage {
             .update(cx, |ws, cx| ws.delete(Record::VaultEntry(id), None, cx));
     }
 
-    /// Reveal or hide, Copy: they need the vault unlocked, which unlocks
-    /// first (the action itself is taken again by the person after).
-    pub fn reveal(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
-        if !self.unlocked(cx) {
-            self.run(Command::VaultUnlock, cx);
-            return;
-        }
-        let owner = cx.entity_id();
-        self.ws
-            .update(cx, |ws, cx| ws.vault_reveal(id, field, owner, cx));
+    /// Reveal or hide, Copy: they unlock the vault first.
+    pub fn reveal(
+        &mut self,
+        id: VaultEntryId,
+        field: SecretField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.when_unlocked(
+            move |page, _, cx| {
+                let owner = cx.entity_id();
+                page.ws
+                    .update(cx, |ws, cx| ws.vault_reveal(id, field, owner, cx));
+            },
+            window,
+            cx,
+        );
     }
 
     /// The vault locked or unlocked: an open sealed editor closes without
     /// its text and a `.env` preview goes with its values.
-    fn vault_turned(&mut self, cx: &App) {
-        if matches!(
-            self.edit.as_ref().map(|e| &e.target),
-            Some(Target::Secret(_))
-        ) {
+    fn vault_turned(&mut self, cx: &mut Context<Self>) {
+        let unlocked = self.unlocked(cx);
+        // A rename or a public field needs no key: it stays.
+        let sealed_field = self
+            .field_editor
+            .as_ref()
+            .is_some_and(|(f, _)| f.read(cx).holds_secret());
+        if sealed_field
+            || matches!(
+                self.edit.as_ref().map(|e| &e.target),
+                Some(Target::Secret(_))
+            )
+        {
             self.close_editor(cx);
+        } else if let Some((editor, _)) = &self.field_editor {
+            editor.update(cx, |f, cx| f.set_unlocked(unlocked, cx));
         }
         self.preview = None;
     }
 
-    fn copy(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
-        if !self.unlocked(cx) {
-            self.run(Command::VaultUnlock, cx);
-            return;
-        }
-        // The row's "Clears in" line is on screen: no toast.
-        self.ws
-            .update(cx, |ws, cx| ws.vault_copy(id, field, false, cx));
+    fn copy(
+        &mut self,
+        id: VaultEntryId,
+        field: SecretField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.when_unlocked(
+            // The row's "Clears in" line is on screen: no toast.
+            move |page, _, cx| {
+                page.ws
+                    .update(cx, |ws, cx| ws.vault_copy(id, field, false, cx))
+            },
+            window,
+            cx,
+        );
     }
 
-    fn clear_value(&mut self, id: VaultEntryId, field: SecretField, cx: &mut Context<Self>) {
+    /// A write that seals or opens a value, once unlocked.
+    fn write_sealed(
+        &mut self,
+        write: impl FnOnce(&v::UnlockedVault, &mut acta_core::store::Store) -> acta_core::Result<()>
+        + Send
+        + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.when_unlocked(
+            move |page, _, cx| {
+                let Some(key) = page.ws.read(cx).vault.lock.key() else {
+                    return;
+                };
+                page.ws.update(cx, |ws, cx| {
+                    ws.vault_used();
+                    ws.write_detached(cx, Key::ErrorSave, move |store| write(&key, store))
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn clear_value(
+        &mut self,
+        id: VaultEntryId,
+        field: SecretField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.write_sealed(
+            move |key, store| key.set_secret(store, id, &field, None, Author::Human),
+            window,
+            cx,
+        );
+    }
+
+    // ---- custom fields ----
+
+    /// The rows of a region change by the person's act: the page's grid
+    /// gives them their height (layout.md 4.2.2).
+    fn rows_changed(&mut self) {
+        if matches!(self.scope, Scope::Entry(_)) {
+            let mut fit = self.fit.borrow_mut();
+            fit.rows_changed("vault_entry.properties");
+            fit.rows_changed("vault_entry.secrets");
+        }
+    }
+
+    fn open_field_editor(
+        &mut self,
+        id: VaultEntryId,
+        edit: FieldEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
-        let Some(key) = self.ws.read(cx).vault.lock.key() else {
-            self.run(Command::VaultUnlock, cx);
+        self.edit = None;
+        let Some(e) = self.entry(id).cloned() else {
             return;
         };
+        let unlocked = self.unlocked(cx);
+        let editor = cx.new(|cx| FieldEditor::new(&e, edit, unlocked, window, cx));
+        let sub = cx.subscribe_in(
+            &editor,
+            window,
+            |page, _, event: &FieldEditorEvent, window, cx| match event {
+                FieldEditorEvent::Save => page.save_field(window, cx),
+                FieldEditorEvent::Close => page.close_field_editor(window, cx),
+                FieldEditorEvent::Used => page.ws.update(cx, |ws, _| ws.vault_used()),
+            },
+        );
+        self.field_editor = Some((editor, sub));
+        cx.notify();
+    }
+
+    fn close_field_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.field_editor.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn save_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((editor, _)) = self.field_editor.take() else {
+            return;
+        };
+        window.focus(&self.focus, cx);
+        let (id, edit, secret, name, value) = {
+            let f = editor.read(cx);
+            (f.entry, f.edit.clone(), f.secret, f.name(cx), f.value(cx))
+        };
+        match edit {
+            FieldEdit::Rename(uuid) => self.ws.update(cx, |ws, cx| {
+                ws.write_detached(cx, Key::ErrorSave, move |store| {
+                    store.update_vault_field(id, &uuid, Some(&name), None, Author::Human)
+                })
+            }),
+            FieldEdit::Add { .. } if secret => self.write_sealed(
+                move |key, store| {
+                    key.add_secret_field(store, id, &name, &value, Author::Human)
+                        .map(|_| ())
+                },
+                window,
+                cx,
+            ),
+            FieldEdit::Add { .. } => self.ws.update(cx, |ws, cx| {
+                ws.write_detached(cx, Key::ErrorSave, move |store| {
+                    store
+                        .add_vault_field(id, &name, value.expose().trim(), Author::Human)
+                        .map(|_| ())
+                })
+            }),
+        }
+        self.rows_changed();
+        cx.notify();
+    }
+
+    fn delete_field(&mut self, id: VaultEntryId, uuid: String, cx: &mut Context<Self>) {
+        self.menu = None;
         self.ws.update(cx, |ws, cx| {
-            ws.vault_used();
+            ws.vault_hide(cx);
             ws.write_detached(cx, Key::ErrorSave, move |store| {
-                key.set_secret(store, id, &field, None, Author::Human)
+                store.delete_vault_field(id, &uuid, Author::Human)
             })
         });
+        self.rows_changed();
+        cx.notify();
+    }
+
+    /// "Make secret": nothing to confirm, the value is only better kept.
+    fn make_secret(
+        &mut self,
+        id: VaultEntryId,
+        uuid: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.write_sealed(
+            move |key, store| key.make_secret(store, id, &uuid, Author::Human),
+            window,
+            cx,
+        );
+        self.rows_changed();
+    }
+
+    /// "Make readable...": confirmed, since nothing takes back a value that
+    /// could be read.
+    fn make_readable(&mut self, id: VaultEntryId, uuid: String, cx: &mut Context<Self>) {
+        self.menu = None;
+        let locale = settings::locale(cx);
+        let Some(name) = self
+            .entry(id)
+            .and_then(|e| e.fields.iter().find(|f| f.uuid == uuid))
+            .map(|f| f.name.clone())
+        else {
+            return;
+        };
+        let me = cx.entity().downgrade();
+        cx.emit(PageEvent::Confirm(crate::dialogs::Confirm {
+            title: tr(
+                locale,
+                Key::VaultUnsealTitle,
+                &[("field", Arg::Text(&name))],
+            ),
+            body: text(locale, Key::VaultUnsealBody),
+            confirm: text(locale, Key::VaultUnsealConfirm),
+            on_confirm: crate::palette::OnPick::new(move |_, window, cx| {
+                let uuid = uuid.clone();
+                let _ = me.update(cx, |page, cx| {
+                    page.write_sealed(
+                        move |key, store| key.make_readable(store, id, &uuid, Author::Human),
+                        window,
+                        cx,
+                    );
+                    page.rows_changed();
+                });
+            }),
+        }));
+        cx.notify();
     }
 
     // ---- editors ----
@@ -508,13 +763,18 @@ impl VaultPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.menu = None;
+        self.field_editor = None;
         if let Target::Secret(_) = target
             && !self.unlocked(cx)
         {
-            self.run(Command::VaultUnlock, cx);
+            self.when_unlocked(
+                move |page, window, cx| page.open_editor(id, target, window, cx),
+                window,
+                cx,
+            );
             return;
         }
-        self.menu = None;
         let locale = settings::locale(cx);
         let e = self.entry(id);
         let (value, placeholder, masked) = match &target {
@@ -588,6 +848,7 @@ impl VaultPage {
             target,
             input,
             error: None,
+            generator: None,
             _sub: sub,
         });
         cx.notify();
@@ -600,17 +861,36 @@ impl VaultPage {
         }
     }
 
-    /// Generate...: a value from the generator's defaults into the open
-    /// input, masked (the person still saves with `Enter`).
-    fn generate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(edit) = &self.edit else { return };
-        let Ok(value) = Generator::default().generate() else {
-            return;
-        };
-        let input = edit.input.clone();
-        input.update(cx, |s, cx| {
-            s.set_value(value.expose().to_owned(), window, cx)
-        });
+    /// "Generate...": the generator under its button; "Use" puts the value
+    /// into the open input, masked (the person still saves with `Enter`).
+    pub fn generate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(edit) = &mut self.edit else { return };
+        let view = cx.new(|cx| GeneratorView::new(window, cx));
+        let sub = cx.subscribe_in(
+            &view,
+            window,
+            |page, view, event: &GeneratorEvent, window, cx| {
+                page.ws.update(cx, |ws, _| ws.vault_used());
+                let value = match event {
+                    GeneratorEvent::Used => return,
+                    GeneratorEvent::Use => view.update(cx, |g, _| g.take()),
+                    GeneratorEvent::Close => None,
+                };
+                let Some(edit) = &mut page.edit else { return };
+                edit.generator = None;
+                let input = edit.input.clone();
+                input.update(cx, |s, cx| {
+                    if let Some(value) = &value {
+                        s.set_value(value.expose().to_owned(), window, cx);
+                    }
+                    s.focus(window, cx);
+                });
+                cx.notify();
+            },
+        );
+        edit.generator = Some((view, sub));
+        self.ws.update(cx, |ws, _| ws.vault_used());
+        cx.notify();
     }
 
     fn save_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -696,10 +976,6 @@ impl VaultPage {
                 return;
             }
             Target::Secret(field) => {
-                let Some(key) = self.ws.read(cx).vault.lock.key() else {
-                    self.run(Command::VaultUnlock, cx);
-                    return;
-                };
                 if field == SecretField::Totp
                     && !value.trim().is_empty()
                     && v::parse_totp(value.trim()).is_err()
@@ -707,12 +983,13 @@ impl VaultPage {
                     return error(self, Key::VaultTotpInvalid, cx);
                 }
                 let secret = SecretValue::new(value);
-                self.ws.update(cx, |ws, cx| {
-                    ws.vault_used();
-                    ws.write_detached(cx, Key::ErrorSave, move |store| {
+                self.write_sealed(
+                    move |key, store| {
                         key.set_secret(store, id, &field, Some(&secret), Author::Human)
-                    })
-                });
+                    },
+                    window,
+                    cx,
+                );
             }
         }
         self.edit = None;
@@ -720,15 +997,36 @@ impl VaultPage {
         cx.notify();
     }
 
+    /// Debug builds: what `ACTA_DEV_OVERLAY=vault-*` opens on the `vault`
+    /// seed's V-1, for captures.
+    #[cfg(debug_assertions)]
+    pub fn dev_open(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = VaultEntryId(1);
+        match which {
+            "vault-reveal" => self.reveal(id, SecretField::Password, window, cx),
+            "vault-generator" => {
+                self.open_editor(id, Target::Secret(SecretField::Password), window, cx);
+                self.generate(window, cx);
+            }
+            "vault-field" => {
+                self.open_field_editor(id, FieldEdit::Add { secret: true }, window, cx)
+            }
+            _ => {
+                self.menu = Some(Menu::Plus(id));
+                cx.notify();
+            }
+        }
+    }
+
     // ---- .env ----
 
     /// "Paste .env": the clipboard read in the app, never put in an input;
     /// the preview follows.
-    fn paste_env(&mut self, id: VaultEntryId, cx: &mut Context<Self>) {
-        if !self.unlocked(cx) {
-            self.run(Command::VaultUnlock, cx);
-            return;
-        }
+    fn paste_env(&mut self, id: VaultEntryId, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_unlocked(move |page, _, cx| page.read_env(id, cx), window, cx);
+    }
+
+    fn read_env(&mut self, id: VaultEntryId, cx: &mut Context<Self>) {
         let Some((text_read, mark)) = crate::vault_clipboard::take_text(cx) else {
             self.notice = Some(text(settings::locale(cx), Key::VaultEnvNone));
             cx.notify();
@@ -903,14 +1201,26 @@ impl VaultPage {
                     )
                     .when(generate, |d| {
                         d.child(
-                            ui::button(
-                                "vault-generate",
-                                text(locale, Key::VaultGenerateEllipsis),
-                                Variant::Ghost,
-                                false,
-                                t,
-                            )
-                            .on_click(cx.listener(|page, _, window, cx| page.generate(window, cx))),
+                            div()
+                                .relative()
+                                .flex_shrink_0()
+                                .when(edit.generator.is_some(), |d| {
+                                    d.child(self.menu_anchor.measure())
+                                })
+                                .child(
+                                    ui::button(
+                                        "vault-generate",
+                                        text(locale, Key::VaultGenerateEllipsis),
+                                        Variant::Ghost,
+                                        false,
+                                        t,
+                                    )
+                                    .on_click(
+                                        cx.listener(|page, _, window, cx| {
+                                            page.generate(window, cx)
+                                        }),
+                                    ),
+                                ),
                         )
                     }),
             )
@@ -1000,7 +1310,7 @@ impl VaultPage {
             text(locale, Key::VaultPropKind),
             text(locale, Key::VaultPropLevel),
         ];
-        let mut rows: Vec<(String, AnyElement)> = Vec::new();
+        let mut rows: Vec<(String, Option<String>, AnyElement)> = Vec::new();
         // Kind: the glyph and the word, opening the Kind menu.
         let kind_open = self.menu == Some(Menu::Kind(Some(id)));
         let kind = ui::ghost_value(format!("vault-kind-{}", id.0), t)
@@ -1012,8 +1322,12 @@ impl VaultPage {
                 page.menu = Some(Menu::Kind(Some(id)));
                 cx.notify();
             }));
-        rows.push((text(locale, Key::VaultPropKind), kind.into_any_element()));
-        if e.kind.has_username() {
+        rows.push((
+            text(locale, Key::VaultPropKind),
+            None,
+            kind.into_any_element(),
+        ));
+        if e.kind.has_username() || e.username.is_some() {
             let label = text(locale, Key::VaultPropUsername);
             labels.push(label.clone());
             let value = self.value_row(
@@ -1025,9 +1339,11 @@ impl VaultPage {
                 t,
                 cx,
             );
-            rows.push((label, value));
+            rows.push((label, Some("username".into()), value));
         }
-        if e.kind.has_sites() {
+        let adding_site = self.editor_for(id, &Target::Site).is_some();
+        let hosts_chip = e.kind == VaultKind::Certificate && e.sites.is_empty() && !adding_site;
+        if (e.kind.has_sites() && !hosts_chip) || !e.sites.is_empty() {
             let label = text(
                 locale,
                 if e.kind == VaultKind::Login {
@@ -1121,23 +1437,36 @@ impl VaultPage {
                     )
                     .into_any_element()
             });
-            rows.push((label, list.into_any_element()));
+            rows.push((label, Some("sites".into()), list.into_any_element()));
         }
-        for name in e.kind.listed_props() {
-            let name: &'static str = name;
-            let key = match name {
-                PROP_PROTOCOL => Key::VaultPropProtocol,
-                PROP_HOST => Key::VaultPropHost,
-                PROP_PORT => Key::VaultPropPort,
-                PROP_ENGINE => Key::VaultPropEngine,
-                _ => Key::VaultPropDatabase,
+        // The kind's listed rows, then its optional ones once set, then
+        // those an earlier kind left.
+        let listed = e.kind.listed_props();
+        let mut names: Vec<&str> = listed.to_vec();
+        for name in e.kind.optional_props() {
+            if e.prop(name).is_some() || self.editor_for(id, &Target::Prop(name)).is_some() {
+                names.push(name);
+            }
+        }
+        for name in v::BUILTIN_NAMES {
+            if e.prop(name).is_some() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        for name in names {
+            let Some(key) = vm::prop_key(name) else {
+                continue;
             };
             let label = text(locale, key);
             labels.push(label.clone());
             let current = e.prop(name).and_then(|f| f.value.clone());
             let value = match name {
-                PROP_PROTOCOL => self.protocol_control(e, current.as_deref(), locale, t, cx),
-                PROP_ENGINE => self.engine_control(e, current.as_deref(), t, cx),
+                PROP_PROTOCOL if listed.contains(&name) => {
+                    self.protocol_control(e, current.as_deref(), locale, t, cx)
+                }
+                PROP_ENGINE if listed.contains(&name) => {
+                    self.engine_control(e, current.as_deref(), t, cx)
+                }
                 PROP_PORT => {
                     let protocol = e
                         .prop(PROP_PROTOCOL)
@@ -1157,23 +1486,31 @@ impl VaultPage {
                     cx,
                 ),
             };
-            rows.push((label, value));
+            let value = match e.prop(name) {
+                Some(f) if !listed.contains(&name) => {
+                    self.with_public_menu(id, f.uuid.clone(), value, t, cx)
+                }
+                _ => value,
+            };
+            rows.push((label, Some(name.to_owned()), value));
         }
         for f in e.custom_fields().filter(|f| !f.secret) {
             labels.push(f.name.clone());
             let value = self.value_row(
                 id,
                 Target::Field(f.uuid.clone()),
-                f.value.clone(),
-                None,
+                f.value.clone().filter(|v| !v.is_empty()),
+                Some(text(locale, Key::VaultNotSet)),
                 locale,
                 t,
                 cx,
             );
-            rows.push((f.name.clone(), value));
+            let value = self.with_public_menu(id, f.uuid.clone(), value, t, cx);
+            rows.push((f.name.clone(), Some(v::ref_name(&f.name)), value));
         }
         rows.push((
             text(locale, Key::VaultPropLevel),
+            None,
             type_scale::UI
                 .el()
                 .text_color(t.text_primary)
@@ -1198,8 +1535,13 @@ impl VaultPage {
             .flex_col()
             .children(
                 rows.into_iter()
-                    .map(|(label, value)| ui::property(label, width, value, t)),
+                    .enumerate()
+                    .map(|(i, (label, name, value))| {
+                        let tip = name.map(|n| ref_tip(locale, id, &n));
+                        ui::property_tipped(("vault-prop", i), label, tip, width, value, t)
+                    }),
             )
+            .child(self.add_chips(e, hosts_chip, locale, t, cx))
             .child(
                 type_scale::SMALL
                     .el()
@@ -1208,6 +1550,114 @@ impl VaultPage {
                     .child(meta),
             )
             .into_any_element()
+    }
+
+    /// A public row's value with its menu at the right, on hover.
+    fn with_public_menu(
+        &self,
+        id: VaultEntryId,
+        uuid: String,
+        value: AnyElement,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let group = SharedString::from(format!("vault-public-{}-{uuid}", id.0));
+        let open = self.menu == Some(Menu::Public(id, uuid.clone()))
+            || self.editing_field(id, &FieldEdit::Rename(uuid.clone()), cx);
+        div()
+            .group(group.clone())
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .child(div().flex_1().min_w_0().child(value))
+            .child(
+                div()
+                    .relative()
+                    .flex_shrink_0()
+                    .when(open, |d| d.child(self.menu_anchor.measure()))
+                    .child(
+                        ui::ghost_icon_button(
+                            SharedString::from(format!("vault-public-menu-{}-{uuid}", id.0)),
+                            Icon::Ellipsis,
+                            24.,
+                            open,
+                            false,
+                            true,
+                            t,
+                        )
+                        .when(!open, |b| {
+                            b.opacity(0.)
+                                .group_hover(group, |s| s.opacity(1.))
+                                .focus_visible(|s| s.opacity(1.))
+                        })
+                        .on_click(cx.listener(move |page, _, _, cx| {
+                            page.menu = Some(Menu::Public(id, uuid.clone()));
+                            cx.notify();
+                        })),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The chips that add an optional public row (the 24 band under the
+    /// block).
+    fn add_chips(
+        &self,
+        e: &VaultEntry,
+        hosts: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = e.id;
+        let mut band = div()
+            .mt(px(4.))
+            .ml(px(-8.))
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.));
+        for name in vm::missing_props(e) {
+            if self.editor_for(id, &Target::Prop(name)).is_some() {
+                continue;
+            }
+            band = band.child(
+                add_chip(name, text(locale, vm::add_prop_key(name)), false, t).on_click(
+                    cx.listener(move |page, _, window, cx| {
+                        page.rows_changed();
+                        page.open_editor(id, Target::Prop(name), window, cx)
+                    }),
+                ),
+            );
+        }
+        if hosts {
+            band = band.child(
+                add_chip("hosts", text(locale, Key::VaultAddHosts), false, t).on_click(
+                    cx.listener(move |page, _, window, cx| {
+                        page.rows_changed();
+                        page.open_editor(id, Target::Site, window, cx)
+                    }),
+                ),
+            );
+        }
+        let room = e.field_room();
+        let edit = FieldEdit::Add { secret: false };
+        let open = self.editing_field(id, &edit, cx);
+        band.child(
+            add_chip("field", text(locale, Key::VaultAddField), !room, t)
+                .relative()
+                .when(open, |d| d.child(self.menu_anchor.measure()))
+                .when(!room, |d| d.tooltip(ui::tip(limit_text(e.kind, locale))))
+                .when(room, |d| {
+                    d.on_click(cx.listener(move |page, _, window, cx| {
+                        page.open_field_editor(id, edit.clone(), window, cx)
+                    }))
+                }),
+        )
+        .into_any_element()
     }
 
     fn protocol_control(
@@ -1276,7 +1726,22 @@ impl VaultPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let rows = vm::secret_rows(e);
+        let mut rows = vm::secret_rows(e);
+        // An optional row being typed is not on the entry yet.
+        if let Some(Edit {
+            entry,
+            target: Target::Secret(field),
+            ..
+        }) = &self.edit
+            && *entry == e.id
+            && !rows.iter().any(|r| &r.field == field)
+        {
+            rows.push(SecretRow {
+                field: field.clone(),
+                name: None,
+                set: false,
+            });
+        }
         let unlocked = self.unlocked(cx);
         let wide = width >= WIDE_FROM;
         let labels: Vec<String> = rows.iter().map(|r| self.label(e.kind, r, locale)).collect();
@@ -1322,7 +1787,9 @@ impl VaultPage {
                                 false,
                                 t,
                             )
-                            .on_click(cx.listener(move |page, _, _, cx| page.paste_env(id, cx))),
+                            .on_click(cx.listener(
+                                move |page, _, window, cx| page.paste_env(id, window, cx),
+                            )),
                         ),
                     ),
             );
@@ -1382,12 +1849,22 @@ impl VaultPage {
             _ => None,
         };
         let editing = self.editor_for(id, &Target::Secret(field.clone()));
+        let name = if mono_label {
+            label.clone()
+        } else {
+            vm::secret_ref(e.kind, row)
+        };
         let label_el = if mono_label {
             type_scale::CODE
         } else {
             type_scale::UI
         }
         .el()
+        .id(SharedString::from(format!(
+            "vault-label-{}-{field:?}",
+            id.0
+        )))
+        .tooltip(ui::tip(ref_tip(locale, id, &name)))
         .flex_shrink_0()
         .truncate()
         .text_color(if mono_label {
@@ -1419,7 +1896,9 @@ impl VaultPage {
                 .child(BULLETS)
                 .into_any_element()
         };
-        let menu_open = self.menu == Some(Menu::Field(id, field.clone()));
+        let renaming = matches!(&field, SecretField::Custom(uuid)
+            if self.editing_field(id, &FieldEdit::Rename(uuid.clone()), cx));
+        let menu_open = self.menu == Some(Menu::Field(id, field.clone())) || renaming;
         let actions = (unlocked && !from_backup && editing.is_none()).then(|| {
             let mut a = div()
                 .flex()
@@ -1446,9 +1925,9 @@ impl VaultPage {
                             false,
                             t,
                         )
-                        .on_click(
-                            cx.listener(move |page, _, _, cx| page.reveal(id, f1.clone(), cx)),
-                        ),
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| page.reveal(id, f1.clone(), window, cx),
+                        )),
                     )
                     .child(
                         ui::button(
@@ -1458,7 +1937,9 @@ impl VaultPage {
                             false,
                             t,
                         )
-                        .on_click(cx.listener(move |page, _, _, cx| page.copy(id, f2.clone(), cx))),
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| page.copy(id, f2.clone(), window, cx),
+                        )),
                     );
                 let f3 = field.clone();
                 a = a.child(
@@ -1638,9 +2119,10 @@ impl VaultPage {
                     false,
                     t,
                 )
-                .on_click(cx.listener(move |page, _, _, cx| page.paste_env(id, cx))),
+                .on_click(cx.listener(move |page, _, window, cx| page.paste_env(id, window, cx))),
             );
         }
+        slot = slot.child(self.plus_button(e, locale, t, cx));
         div()
             .h(px(28.))
             .flex()
@@ -1654,6 +2136,57 @@ impl VaultPage {
                     .child(ui::section_header(text(locale, title), t)),
             )
             .child(slot)
+            .into_any_element()
+    }
+
+    /// The header's `plus`: a menu of the optional rows and "Custom
+    /// field...", or the field editor when nothing else is left to add.
+    fn plus_button(
+        &self,
+        e: &VaultEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = e.id;
+        let optional = !vm::missing_secrets(e).is_empty();
+        let room = e.field_room();
+        let off = !optional && !room;
+        let edit = FieldEdit::Add { secret: true };
+        let open = self.menu == Some(Menu::Plus(id)) || self.editing_field(id, &edit, cx);
+        let tip = if off {
+            limit_text(e.kind, locale)
+        } else if e.kind == VaultKind::EnvVars {
+            text(locale, Key::VaultEnvAdd)
+        } else {
+            text(locale, Key::VaultAddSecretField)
+        };
+        div()
+            .relative()
+            .flex_shrink_0()
+            .when(open, |d| d.child(self.menu_anchor.measure()))
+            .child(
+                ui::ghost_icon_button(
+                    SharedString::from(format!("vault-plus-{}", id.0)),
+                    Icon::Plus,
+                    24.,
+                    open,
+                    off,
+                    true,
+                    t,
+                )
+                .when(!open, |b| b.tooltip(ui::tip(tip)))
+                .when(!off, |b| {
+                    b.on_click(cx.listener(move |page, _, window, cx| {
+                        if optional {
+                            page.menu = Some(Menu::Plus(id));
+                            cx.notify();
+                        } else {
+                            page.open_field_editor(id, edit.clone(), window, cx);
+                        }
+                    }))
+                }),
+            )
             .into_any_element()
     }
 
@@ -1728,10 +2261,12 @@ impl VaultPage {
                             false,
                             t,
                         )
-                        .on_click(cx.listener(move |page, _, _, cx| {
-                            page.menu = None;
-                            page.copy(id, main.clone(), cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| {
+                                page.menu = None;
+                                page.copy(id, main.clone(), window, cx);
+                            },
+                        )),
                     );
                 }
                 if let Some(user) = e.username.clone().filter(|u| !u.is_empty()) {
@@ -1802,7 +2337,104 @@ impl VaultPage {
                     );
                 }
             }
+            Menu::Plus(id) => {
+                let e = self.entry(id)?;
+                for (i, field) in vm::missing_secrets(e).into_iter().enumerate() {
+                    let label = vm::field_key(e.kind, &field)
+                        .map(|k| text(locale, k))
+                        .unwrap_or_default();
+                    panel = panel.child(
+                        crate::menu::item(("vault-plus-row", i), None, label, None, false, t)
+                            .on_click(cx.listener(move |page, _, window, cx| {
+                                page.rows_changed();
+                                page.open_editor(id, Target::Secret(field.clone()), window, cx)
+                            })),
+                    );
+                }
+                let custom = text(locale, Key::VaultAddCustomField);
+                panel = panel
+                    .child(crate::menu::separator(t))
+                    .child(if e.field_room() {
+                        crate::menu::item("vault-plus-custom", None, custom, None, false, t)
+                            .on_click(cx.listener(move |page, _, window, cx| {
+                                page.open_field_editor(
+                                    id,
+                                    FieldEdit::Add { secret: true },
+                                    window,
+                                    cx,
+                                )
+                            }))
+                    } else {
+                        crate::menu::disabled_item("vault-plus-custom", custom, None, t)
+                            .tooltip(ui::tip(limit_text(e.kind, locale)))
+                    });
+            }
+            Menu::Public(id, uuid) => {
+                let e = self.entry(id)?;
+                let f = e.fields.iter().find(|f| f.uuid == uuid)?;
+                // A row an earlier kind left has a name of Acta's.
+                if !v::is_builtin_name(&f.name) {
+                    let (u1, u2) = (uuid.clone(), uuid.clone());
+                    panel = panel
+                        .child(
+                            crate::menu::item(
+                                "vault-public-rename",
+                                None,
+                                text(locale, Key::VaultRenameField),
+                                None,
+                                false,
+                                t,
+                            )
+                            .on_click(cx.listener(
+                                move |page, _, window, cx| {
+                                    page.open_field_editor(
+                                        id,
+                                        FieldEdit::Rename(u1.clone()),
+                                        window,
+                                        cx,
+                                    )
+                                },
+                            )),
+                        )
+                        .child(
+                            crate::menu::item(
+                                "vault-public-secret",
+                                None,
+                                text(locale, Key::VaultMakeSecret),
+                                None,
+                                false,
+                                t,
+                            )
+                            .on_click(cx.listener(
+                                move |page, _, window, cx| {
+                                    page.make_secret(id, u2.clone(), window, cx)
+                                },
+                            )),
+                        )
+                        .child(crate::menu::separator(t));
+                }
+                panel = panel.child(
+                    crate::menu::item_with(
+                        "vault-public-delete",
+                        None,
+                        text(locale, Key::VaultDeleteField),
+                        None,
+                        None,
+                        false,
+                        true,
+                        t,
+                    )
+                    .on_click(
+                        cx.listener(move |page, _, _, cx| page.delete_field(id, uuid.clone(), cx)),
+                    ),
+                );
+            }
             Menu::Field(id, field) => {
+                let env = self.entry(id).is_some_and(|e| e.kind == VaultKind::EnvVars);
+                let custom = match &field {
+                    SecretField::Custom(uuid) => Some(uuid.clone()),
+                    _ => None,
+                };
                 let generated = field == SecretField::Password
                     && self.entry(id).is_some_and(|e| e.kind.generated());
                 let f1 = field.clone();
@@ -1838,6 +2470,49 @@ impl VaultPage {
                         )),
                     );
                 }
+                if let Some(uuid) = custom.clone() {
+                    let rename = if env {
+                        Key::VaultRenameVariable
+                    } else {
+                        Key::VaultRenameField
+                    };
+                    let u1 = uuid.clone();
+                    panel = panel.child(
+                        crate::menu::item(
+                            "vault-field-rename",
+                            None,
+                            text(locale, rename),
+                            None,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(
+                            move |page, _, window, cx| {
+                                page.open_field_editor(
+                                    id,
+                                    FieldEdit::Rename(u1.clone()),
+                                    window,
+                                    cx,
+                                )
+                            },
+                        )),
+                    );
+                    if !env {
+                        panel = panel.child(
+                            crate::menu::item(
+                                "vault-field-readable",
+                                None,
+                                text(locale, Key::VaultMakeReadable),
+                                None,
+                                false,
+                                t,
+                            )
+                            .on_click(cx.listener(
+                                move |page, _, _, cx| page.make_readable(id, uuid.clone(), cx),
+                            )),
+                        );
+                    }
+                }
                 panel = panel.child(crate::menu::separator(t)).child(
                     crate::menu::item_with(
                         "vault-field-clear",
@@ -1849,13 +2524,53 @@ impl VaultPage {
                         true,
                         t,
                     )
-                    .on_click(
-                        cx.listener(move |page, _, _, cx| page.clear_value(id, field.clone(), cx)),
-                    ),
+                    .on_click(cx.listener(move |page, _, window, cx| {
+                        page.clear_value(id, field.clone(), window, cx)
+                    })),
                 );
+                if let Some(uuid) = custom {
+                    let delete = if env {
+                        Key::VaultDeleteVariable
+                    } else {
+                        Key::VaultDeleteField
+                    };
+                    panel = panel.child(
+                        crate::menu::item_with(
+                            "vault-field-delete",
+                            None,
+                            text(locale, delete),
+                            None,
+                            None,
+                            false,
+                            true,
+                            t,
+                        )
+                        .on_click(cx.listener(move |page, _, _, cx| {
+                            page.delete_field(id, uuid.clone(), cx)
+                        })),
+                    );
+                }
             }
         }
         self.menu_anchor.below(panel, crate::menu::Align::Start)
+    }
+
+    /// The generator or the field editor, under what opened it.
+    fn render_popover(&self) -> Option<AnyElement> {
+        use crate::menu::Align;
+        if let Some((editor, _)) = &self.field_editor {
+            return self.menu_anchor.below(editor.clone(), Align::Start);
+        }
+        let (generator, _) = self.edit.as_ref()?.generator.as_ref()?;
+        self.menu_anchor.below(generator.clone(), Align::End)
+    }
+
+    /// Whether the field editor hangs from the trigger `edit` names.
+    fn editing_field(&self, id: VaultEntryId, edit: &FieldEdit, cx: &App) -> bool {
+        self.field_editor.as_ref().is_some_and(|(f, _)| {
+            let f = f.read(cx);
+            f.entry == id && &f.edit == edit
+        })
     }
 
     /// The `.env` preview (dialog of 520): the names and the lengths,
@@ -2817,6 +3532,60 @@ impl VaultPage {
     }
 }
 
+/// "Name for Claude Code: V-12.password", a row label's tooltip.
+fn ref_tip(locale: Locale, id: VaultEntryId, name: &str) -> String {
+    tr(
+        locale,
+        Key::VaultFieldRefTip,
+        &[("ref", Arg::Text(&format!("{id}.{name}")))],
+    )
+}
+
+/// Why no field can be added any more.
+fn limit_text(kind: VaultKind, locale: Locale) -> String {
+    text(
+        locale,
+        if kind == VaultKind::EnvVars {
+            Key::VaultEnvLimit
+        } else {
+            Key::VaultFieldLimit
+        },
+    )
+}
+
+/// An add chip of the properties block: `plus` 14 and the row's name.
+fn add_chip(
+    id: &'static str,
+    label: String,
+    disabled: bool,
+    t: &Tokens,
+) -> gpui::Stateful<gpui::Div> {
+    let hover = t.fill_hover;
+    let color = if disabled {
+        t.text_disabled
+    } else {
+        t.text_tertiary
+    };
+    ui::focusable(
+        type_scale::SMALL
+            .el()
+            .id(SharedString::from(format!("vault-add-{id}"))),
+        t,
+        false,
+    )
+    .flex()
+    .flex_row()
+    .items_center()
+    .gap(px(4.))
+    .h(px(24.))
+    .px(px(8.))
+    .rounded(px(RADIUS_SM))
+    .text_color(color)
+    .when(!disabled, |d| d.hover(move |s| s.bg(hover)))
+    .child(icon(Icon::Plus, 14., color))
+    .child(label)
+}
+
 /// The database engines, product names never translated.
 const ENGINES: [(&str, &str); 5] = [
     ("postgresql", "PostgreSQL"),
@@ -2877,7 +3646,10 @@ impl Render for VaultPage {
         };
         let keys = cx.listener(|page, event: &KeyDownEvent, _, cx| {
             let k = &event.keystroke;
-            if !matches!(page.scope, Scope::List(_)) || page.edit.is_some() {
+            if !matches!(page.scope, Scope::List(_))
+                || page.edit.is_some()
+                || page.field_editor.is_some()
+            {
                 return;
             }
             let query = page.search.read(cx).value().to_string();
@@ -2911,6 +3683,7 @@ impl Render for VaultPage {
             .on_key_down(keys)
             .child(body)
             .children(self.render_menu(locale, &t, cx))
+            .children(self.render_popover())
             .children(self.render_preview(locale, &t, cx))
     }
 }
@@ -3059,7 +3832,7 @@ mod tests {
         let cx = drawn.cx;
         page.update_in(cx, |page, window, cx| {
             window.activate_window();
-            page.reveal(id, SecretField::Password, cx);
+            page.reveal(id, SecretField::Password, window, cx);
         });
         cx.run_until_parked();
         page.update_in(cx, |page, window, cx| {
@@ -3078,6 +3851,167 @@ mod tests {
             assert!(page.ws.read(cx).vault.revealed.is_none());
             assert!(page.focus.is_focused(window));
         });
+    }
+
+    /// What needs the vault unlocked waits for the unlock it asks: done
+    /// after it, dropped when it is cancelled.
+    #[gpui::test]
+    fn an_action_waits_for_its_unlock(cx: &mut gpui::TestAppContext) {
+        use acta_core::vault::{MasterPassword, UnlockedVault};
+        let (db, _dir) = vault(1);
+        let id = db.lock().vault_entries(None).unwrap()[0].id;
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            VaultPage::new(ws, Scope::Entry(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let ask = |cx: &mut gpui::VisualTestContext| {
+            page.update_in(cx, |page, window, cx| {
+                page.open_editor(id, Target::Secret(SecretField::Password), window, cx);
+                assert!(page.edit.is_none() && page.pending.is_some());
+            })
+        };
+        let over = |cx: &mut gpui::VisualTestContext| {
+            page.update(cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| {
+                    ws.vault.unlock_over += 1;
+                    ws.vault.unlock_done = ws.vault.lock.is_unlocked();
+                    cx.notify();
+                })
+            });
+            cx.run_until_parked();
+        };
+        ask(cx);
+        over(cx);
+        page.read_with(cx, |page, _| {
+            assert!(page.edit.is_none() && page.pending.is_none());
+        });
+        ask(cx);
+        let password = MasterPassword::new("alexandre-test-password".into());
+        let key = UnlockedVault::unlock(&db.lock(), &password).unwrap();
+        page.update(cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| ws.vault_unlocked(key, cx))
+        });
+        over(cx);
+        // The generator's value lands in the input, and is not saved.
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.edit.is_some());
+            page.generate(window, cx);
+            let view = page
+                .edit
+                .as_ref()
+                .unwrap()
+                .generator
+                .as_ref()
+                .unwrap()
+                .0
+                .clone();
+            view.update(cx, |_, cx| cx.emit(GeneratorEvent::Use));
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let edit = page.edit.as_ref().unwrap();
+            assert!(edit.generator.is_none());
+            assert!(!edit.input.read(cx).value().is_empty());
+            assert!(!page.entries[0].has(&SecretField::Password));
+        });
+        // An unlock whose dialog was replaced opens nothing, and neither
+        // does one asked for an entry the page left.
+        for replaced in [true, false] {
+            page.update(cx, |page, cx| {
+                page.pending = Some(Box::new(|page, _, _| page.gone = true));
+                if replaced {
+                    page.ws.update(cx, |ws, cx| {
+                        ws.vault.unlock_over += 1;
+                        ws.vault.unlock_done = false;
+                        cx.notify();
+                    });
+                } else {
+                    page.show(None, cx);
+                }
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| assert!(page.pending.is_none() && !page.gone));
+        }
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(id, Target::Secret(SecretField::Password), window, cx)
+        });
+        // A lock takes the typed value with it.
+        page.update(cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| ws.lock_vault(cx))
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, _| assert!(page.edit.is_none()));
+        // A public field needs no key: its editor outlives a lock.
+        let relock = |secret: bool, cx: &mut gpui::VisualTestContext| {
+            page.update_in(cx, |page, window, cx| {
+                page.open_field_editor(id, FieldEdit::Add { secret }, window, cx);
+                page.vault_turned(cx);
+                page.field_editor.is_some()
+            })
+        };
+        assert!(relock(false, cx));
+        assert!(!relock(true, cx));
+    }
+
+    /// On an Environment variables entry the `plus` adds a sealed variable;
+    /// the "Field" chip's public field says it is one.
+    #[gpui::test]
+    fn a_variable_is_always_sealed(cx: &mut gpui::TestAppContext) {
+        use acta_core::vault::{MasterPassword, UnlockedVault};
+        let (db, _dir) = vault(0);
+        let (key, id) = {
+            let mut store = db.lock();
+            let password = MasterPassword::new("alexandre-test-password".into());
+            let key = UnlockedVault::unlock(&store, &password).unwrap();
+            let id = store
+                .create_vault_entry(
+                    "web .env",
+                    VaultKind::EnvVars,
+                    ContactLevel::All,
+                    Author::Human,
+                )
+                .unwrap();
+            (key, id)
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| {
+                ws.reload(cx);
+                ws.vault_unlocked(key, cx);
+            });
+            VaultPage::new(ws, Scope::Entry(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        for (secret, name) in [(true, "STRIPE_KEY"), (false, "Owner")] {
+            page.update_in(cx, |page, window, cx| {
+                page.open_field_editor(id, FieldEdit::Add { secret }, window, cx);
+                let editor = page.field_editor.as_ref().unwrap().0.clone();
+                editor.update(cx, |f, cx| {
+                    assert_eq!(f.offers_secret(), !secret);
+                    f.dev_type(name, "alexandre", window, cx);
+                });
+                page.save_field(window, cx);
+                assert!(page.field_editor.is_none());
+            });
+            cx.run_until_parked();
+        }
+        let e = db.lock().vault_entry(id).unwrap();
+        let fields: Vec<(&str, bool, Option<&str>)> = e
+            .fields
+            .iter()
+            .map(|f| (f.name.as_str(), f.secret, f.value.as_deref()))
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("STRIPE_KEY", true, None),
+                ("Owner", false, Some("alexandre"))
+            ]
+        );
     }
 
     #[gpui::test]

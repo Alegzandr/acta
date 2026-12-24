@@ -92,6 +92,14 @@ GitHub release.
 - A Claude Code session started in Acta stays listed on the page it was started from,
   even when Claude Code turns to another topic, and a new session shows at once instead
   of now and then only after 30 seconds.
+- The vault's password generator lets you choose the length and the characters, or a few
+  words, and shows the password and its strength before you use it.
+- Vault entries take fields of your own, public or secret, and the optional ones of their
+  kind: a one-time code, a note, a key id, an SSH public key.
+- Settings has a Vault section: when the vault locks by itself, and how to change its
+  master password or its recovery key.
+- What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
+  unlock it.
 
 ## 0.7.0 (2026-12-16)
 

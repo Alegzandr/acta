@@ -1593,6 +1593,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.vault_unlock_recovery` | Unlock with recovery key... | Déverrouiller avec la clé de récupération... |
 | `cmd.vault_replace_recovery` | Replace recovery key... | Remplacer la clé de récupération... |
 | `cmd.vault_make_recovery` | Make a recovery key... | Créer une clé de récupération... |
+| `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |
+| `cmd.vault_settings` | Vault settings | Paramètres des accès |
 | `vault.create.title` | Create the vault | Activer les accès |
 | `vault.create.pin_title` | Set up a Windows Hello PIN first | Configurez d'abord un code PIN Windows Hello |
 | `vault.create.pin_body` | The vault unlocks with Windows Hello: a PIN, your face or your fingerprint. Add a PIN in Windows' sign-in options, then come back: this dialog goes on by itself. | Les accès se déverrouillent avec Windows Hello : un code PIN, votre visage ou votre empreinte. Ajoutez un code PIN dans les options de connexion de Windows, puis revenez : cette fenêtre reprend d'elle-même. |
@@ -1652,6 +1654,35 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.hello_setup.pin_needed` | Windows Hello is not set up on this computer. Add a PIN in Windows' sign-in options, then set it up here. | Windows Hello n'est pas configuré sur cet ordinateur. Ajoutez un code PIN dans les options de connexion de Windows, puis configurez-le ici. |
 | `vault.setup.later` | Later | Plus tard |
 | `vault.changing` | Changing... | Modification... |
+| `vault.change_master_ellipsis` | Change master password... | Modifier le mot de passe principal... |
+| `vault.change.title` | Change master password | Modifier le mot de passe principal |
+| `vault.change.current` | Current master password | Mot de passe principal actuel |
+| `vault.change.new` | New master password | Nouveau mot de passe principal |
+| `vault.change.repeat` | Repeat the new master password | Répétez le nouveau mot de passe principal |
+| `vault.change.backups_note` | Backups made before today still open with your previous master password. | Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec votre ancien mot de passe principal. |
+| `vault.change.confirm` | Change master password | Modifier le mot de passe principal |
+| `vault.replace_recovery_ellipsis` | Replace recovery key... | Remplacer la clé de récupération... |
+| `vault.make_recovery_ellipsis` | Make a recovery key... | Créer une clé de récupération... |
+| `settings.vault` | Vault | Accès |
+| `settings.vault.none_hint` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
+| `settings.vault.lock_after` | Lock after | Verrouiller après |
+| `settings.vault.lock.5m` | 5 minutes | 5 minutes |
+| `settings.vault.lock.15m` | 15 minutes | 15 minutes |
+| `settings.vault.lock.30m` | 30 minutes | 30 minutes |
+| `settings.vault.lock.1h` | 1 hour | 1 heure |
+| `settings.vault.lock.2h` | 2 hours | 2 heures |
+| `settings.vault.lock.4h` | 4 hours | 4 heures |
+| `settings.vault.lock.8h` | 8 hours | 8 heures |
+| `settings.vault.lock.quit` | When Acta quits | À la fermeture d'Acta |
+| `settings.vault.lock_hint` | Without use. It also locks when you lock your computer or it sleeps. | Sans utilisation. Ils se verrouillent aussi quand vous verrouillez votre ordinateur ou qu'il se met en veille. |
+| `settings.vault.master` | Master password | Mot de passe principal |
+| `settings.vault.master_changed` | Changed {when} | Modifié {when} |
+| `settings.vault.hello` | Windows Hello | Windows Hello |
+| `settings.vault.hello_on` | Your PIN, face or fingerprint unlocks the vault. | Votre code PIN, votre visage ou votre empreinte déverrouille les accès. |
+| `settings.vault.hello_off` | Not set up: the vault asks for your recovery key. | Non configuré : les accès demandent votre clé de récupération. |
+| `settings.vault.recovery` | Recovery key | Clé de récupération |
+| `settings.vault.recovery_none` | No recovery key yet | Pas encore de clé de récupération |
+| `settings.vault.recovery_hint` | Made {date}. Opens the vault if Windows Hello is reset or on another computer. | Créée le {date}. Ouvre les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur. |
 | `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
 | `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
 | `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
@@ -1740,6 +1771,14 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.prop.engine` | Engine | Moteur |
 | `vault.prop.database` | Database | Base de données |
 | `vault.prop.level` | Level | Niveau |
+| `vault.prop.public_key` | SSH public key | Clé publique SSH |
+| `vault.add.username` | Username | Nom d'utilisateur |
+| `vault.add.sites` | Sites | Sites |
+| `vault.add.field` | Field | Champ |
+| `vault.add.hosts` | Hosts | Hôtes |
+| `vault.add.key_id` | Key or client id | ID de clé ou de client |
+| `vault.add.tenant` | Tenant or region | Locataire ou région |
+| `vault.add.public_key` | SSH public key | Clé publique SSH |
 | `vault.protocol.other` | Other | Autre |
 | `vault.host_placeholder` | db.example.com | db.example.com |
 | `vault.host_invalid` | Type a host name or an IP address, such as db.example.com. | Saisissez un nom d'hôte ou une adresse IP, comme db.example.com. |
@@ -1771,6 +1810,40 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.change_ellipsis` | Change... | Modifier... |
 | `vault.generate_ellipsis` | Generate... | Générer... |
 | `vault.clear_value` | Clear value | Effacer la valeur |
+| `vault.rename_field` | Rename field... | Renommer le champ... |
+| `vault.make_readable` | Make readable... | Rendre lisible... |
+| `vault.make_secret` | Make secret | Rendre secret |
+| `vault.delete_field` | Delete field | Supprimer le champ |
+| `vault.add_secret_field` | Add a secret field | Ajouter un champ secret |
+| `vault.add_custom_field` | Custom field... | Champ personnalisé... |
+| `vault.field_ref_tip` | Name for Claude Code: {ref} | Nom pour Claude Code : {ref} |
+| `vault.field_name_taken` | This entry already has a field named {ref}. | Cet accès a déjà un champ nommé {ref}. |
+| `vault.field_name_builtin` | {ref} is a name Acta keeps for its own fields. Choose another. | {ref} est un nom qu'Acta réserve à ses propres champs. Choisissez-en un autre. |
+| `vault.env.add` | Add variable | Ajouter une variable |
+| `vault.rename_variable` | Rename variable... | Renommer la variable... |
+| `vault.delete_variable` | Delete variable | Supprimer la variable |
+| `vault.gen.chars` | Characters | Caractères |
+| `vault.gen.words` | Words | Mots |
+| `vault.gen.length` | Length | Longueur |
+| `vault.gen.symbols` | Symbols | Symboles |
+| `vault.gen.separator` | Separator | Séparateur |
+| `vault.gen.space` | Space | Espace |
+| `vault.gen.strength` | {strength} · about {bits} bits | {strength} · environ {bits} bits |
+| `vault.gen.weak` | Weak | Faible |
+| `vault.gen.fair` | Fair | Moyen |
+| `vault.gen.strong` | Strong | Solide |
+| `vault.gen.another` | Another | Autre |
+| `vault.gen.use` | Use | Utiliser |
+| `vault.field_name` | Name | Nom |
+| `vault.field_name_placeholder` | Security answer | Réponse de sécurité |
+| `vault.field_value` | Value | Valeur |
+| `vault.field_secret` | Secret | Secret |
+| `vault.field_add` | Add field | Ajouter le champ |
+| `vault.field_add_unlock` | Unlock and add | Déverrouiller et ajouter |
+| `vault.field_limit` | 20 fields at most. | 20 champs au maximum. |
+| `vault.unseal.title` | Make “{field}” readable? | Rendre « {field} » lisible ? |
+| `vault.unseal.body` | It will be stored like a title: Claude Code and any program running as you could read it. | Il sera enregistré comme un titre : Claude Code et tout programme lancé sous votre compte pourraient le lire. |
+| `vault.unseal.confirm` | Make readable | Rendre lisible |
 | `vault.section.variables` | Variables | Variables |
 | `vault.env.empty` | Paste the text of a .env file, or import the file. | Collez le texte d'un fichier .env, ou importez le fichier. |
 | `vault.env.paste` | Paste .env | Coller un .env |
@@ -2049,7 +2122,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.prop.public_key` | SSH public key | Clé publique SSH |
 | `vault.prop.file_type` | Type | Format |
 | `vault.prop.subject` | Subject | Sujet |
 | `vault.prop.issuer` | Issuer | Émetteur |
@@ -2062,35 +2134,16 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.cert.expired_ago` | expired {n} day ago · expired {n} days ago | expiré depuis {n} jour · expiré depuis {n} jours |
 | `vault.cert.expires_short` | Expires {date} | Expire le {date} |
 | `vault.cert.expired` | Expired | Expiré |
-| `vault.add.username` | Username | Nom d'utilisateur |
-| `vault.add.sites` | Sites | Sites |
-| `vault.add.field` | Field | Champ |
-| `vault.add.hosts` | Hosts | Hôtes |
-| `vault.add.key_id` | Key or client id | ID de clé ou de client |
-| `vault.add.tenant` | Tenant or region | Locataire ou région |
-| `vault.add.public_key` | SSH public key | Clé publique SSH |
 | `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |
 | `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
 | `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
-| `vault.rename_field` | Rename field... | Renommer le champ... |
-| `vault.make_readable` | Make readable... | Rendre lisible... |
-| `vault.make_secret` | Make secret | Rendre secret |
-| `vault.delete_field` | Delete field | Supprimer le champ |
-| `vault.add_secret_field` | Add a secret field | Ajouter un champ secret |
-| `vault.add_custom_field` | Custom field... | Champ personnalisé... |
-| `vault.field_ref_tip` | Name for Claude Code: {ref} | Nom pour Claude Code : {ref} |
-| `vault.field_name_taken` | This entry already has a field named {ref}. | Cet accès a déjà un champ nommé {ref}. |
-| `vault.field_name_builtin` | {ref} is a name Acta keeps for its own fields. Choose another. | {ref} est un nom qu'Acta réserve à ses propres champs. Choisissez-en un autre. |
 | `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
 | `vault.env.import` | Import .env file... | Importer un fichier .env... |
-| `vault.env.add` | Add variable | Ajouter une variable |
 | `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
 | `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
 | `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
-| `vault.rename_variable` | Rename variable... | Renommer la variable... |
-| `vault.delete_variable` | Delete variable | Supprimer la variable |
 | `vault.file.choose` | Choose file... | Choisir un fichier... |
 | `vault.file.summary` | {name} · {size} | {name} · {size} |
 | `vault.file.replace` | Replace file... | Remplacer le fichier... |
@@ -2115,28 +2168,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
 | `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
 | `vault.file.keep` | Keep it | Le garder |
-| `vault.gen.chars` | Characters | Caractères |
-| `vault.gen.words` | Words | Mots |
-| `vault.gen.length` | Length | Longueur |
-| `vault.gen.symbols` | Symbols | Symboles |
-| `vault.gen.separator` | Separator | Séparateur |
-| `vault.gen.space` | Space | Espace |
-| `vault.gen.strength` | {strength} · about {bits} bits | {strength} · environ {bits} bits |
-| `vault.gen.weak` | Weak | Faible |
-| `vault.gen.fair` | Fair | Moyen |
-| `vault.gen.strong` | Strong | Solide |
-| `vault.gen.another` | Another | Autre |
-| `vault.gen.use` | Use | Utiliser |
-| `vault.field_name` | Name | Nom |
-| `vault.field_name_placeholder` | Security answer | Réponse de sécurité |
-| `vault.field_value` | Value | Valeur |
-| `vault.field_secret` | Secret | Secret |
-| `vault.field_add` | Add field | Ajouter le champ |
-| `vault.field_add_unlock` | Unlock and add | Déverrouiller et ajouter |
-| `vault.field_limit` | 20 fields at most. | 20 champs au maximum. |
-| `vault.unseal.title` | Make “{field}” readable? | Rendre « {field} » lisible ? |
-| `vault.unseal.body` | It will be stored like a title: Claude Code and any program running as you could read it. | Il sera enregistré comme un titre : Claude Code et tout programme lancé sous votre compte pourraient le lire. |
-| `vault.unseal.confirm` | Make readable | Rendre lisible |
 | `vault.section.access` | Claude Code access | Autorisation de Claude Code |
 | `vault.access.label` | Access | Autorisation |
 | `vault.access.off_hint` | Claude Code does not know this entry exists. | Claude Code ne sait pas que cet accès existe. |
@@ -2223,15 +2254,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.deny` | Deny | Refuser |
 | `vault.presence` | asks to use the vault | demande à utiliser un accès |
 | `vault.badge` | Claude Code is waiting for the vault | Claude Code attend un accès |
-| `vault.change_master_ellipsis` | Change master password... | Modifier le mot de passe principal... |
-| `vault.change.title` | Change master password | Modifier le mot de passe principal |
-| `vault.change.current` | Current master password | Mot de passe principal actuel |
-| `vault.change.new` | New master password | Nouveau mot de passe principal |
-| `vault.change.repeat` | Repeat the new master password | Répétez le nouveau mot de passe principal |
-| `vault.change.backups_note` | Backups made before today still open with your previous master password. | Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec votre ancien mot de passe principal. |
-| `vault.change.confirm` | Change master password | Modifier le mot de passe principal |
-| `vault.replace_recovery_ellipsis` | Replace recovery key... | Remplacer la clé de récupération... |
-| `vault.make_recovery_ellipsis` | Make a recovery key... | Créer une clé de récupération... |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
 | `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
 | `vault.import.into` | Into | Dans |
@@ -2246,32 +2268,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.import.trash_failed` | The file could not be moved to the trash. Delete it yourself: {path} | Le fichier n'a pas pu être mis à la corbeille. Supprimez-le vous-même : {path} |
 | `vault.save_failed` | Could not save the vault entry. {reason} | Impossible d'enregistrer l'accès. {reason} |
 | `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
-| `settings.vault` | Vault | Accès |
-| `settings.vault.none_hint` | Passwords, keys and certificates, sealed until you unlock the vault. | Mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. |
-| `settings.vault.lock_after` | Lock after | Verrouiller après |
-| `settings.vault.lock.5m` | 5 minutes | 5 minutes |
-| `settings.vault.lock.15m` | 15 minutes | 15 minutes |
-| `settings.vault.lock.30m` | 30 minutes | 30 minutes |
-| `settings.vault.lock.1h` | 1 hour | 1 heure |
-| `settings.vault.lock.2h` | 2 hours | 2 heures |
-| `settings.vault.lock.4h` | 4 hours | 4 heures |
-| `settings.vault.lock.8h` | 8 hours | 8 heures |
-| `settings.vault.lock.quit` | When Acta quits | À la fermeture d'Acta |
-| `settings.vault.lock_hint` | Without use. It also locks when you lock your computer or it sleeps. | Sans utilisation. Ils se verrouillent aussi quand vous verrouillez votre ordinateur ou qu'il se met en veille. |
-| `settings.vault.master` | Master password | Mot de passe principal |
-| `settings.vault.master_changed` | Changed {when} | Modifié {when} |
-| `settings.vault.hello` | Windows Hello | Windows Hello |
-| `settings.vault.hello_on` | Your PIN, face or fingerprint unlocks the vault. | Votre code PIN, votre visage ou votre empreinte déverrouille les accès. |
-| `settings.vault.hello_off` | Not set up: the vault asks for your recovery key. | Non configuré : les accès demandent votre clé de récupération. |
-| `settings.vault.recovery` | Recovery key | Clé de récupération |
-| `settings.vault.recovery_none` | No recovery key yet | Pas encore de clé de récupération |
-| `settings.vault.recovery_hint` | Made {date}. Opens the vault if Windows Hello is reset or on another computer. | Créée le {date}. Ouvre les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
-| `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |
-| `cmd.vault_settings` | Vault settings | Paramètres des accès |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
 | `cmd.vault_reveal` | Reveal password | Afficher le mot de passe |
 | `cmd.vault_reveal.secret` | Reveal secret | Afficher le secret |
