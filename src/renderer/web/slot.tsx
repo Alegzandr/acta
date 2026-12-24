@@ -64,6 +64,8 @@ export function WebSlot({ web: { key }, label, hidden }: WebSlotProps) {
     const look = () => {
       frame = 0;
       const rect = slot.getBoundingClientRect();
+      // First: a toast that can go beside the page does not cover it.
+      moveToasts();
       const covered = coverOf(rect);
       setCover(covered);
       const { x, y, width, height } = rect;
@@ -72,7 +74,6 @@ export function WebSlot({ web: { key }, label, hidden }: WebSlotProps) {
       if (text === sent) return;
       sent = text;
       window.acta.web.place(key, at);
-      moveToasts();
     };
     const soon = () => {
       frame ||= requestAnimationFrame(look);

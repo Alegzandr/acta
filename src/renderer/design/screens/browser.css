@@ -27,6 +27,9 @@
   color: var(--text);
   font: var(--type-ui);
 }
+.a-browser-line[data-refused] {
+  color: var(--danger);
+}
 .a-browser-page {
   flex: 1;
   min-height: 0;
