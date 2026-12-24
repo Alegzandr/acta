@@ -34,6 +34,10 @@ To pass work to a colleague who uses Acta:
 
 Your colleague opens the file with File › Import…. It is a copy: nothing changes on your side. The vault, the working folders and the trash are left out.
 
+Before anything is written, the import shows what it will do. “Into” puts the topics in the project they came from, or in one your colleague already has. “Show what changes” lists each topic and epic, and what it gains.
+
+You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
+
 ## Snapshots
 
 Acta saves a snapshot of its database by itself, once per day of use, and before each import, restore and update of the database. It keeps the last 7 days, then one per week for 4 weeks.

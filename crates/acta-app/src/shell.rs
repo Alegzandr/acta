@@ -83,6 +83,7 @@ pub(crate) mod menu_bar_ui;
 mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
+pub(crate) use tree_ui::tree_status_color;
 #[path = "shell_vault.rs"]
 mod vault_ui;
 
@@ -896,6 +897,7 @@ impl Shell {
                 seed_if_asked(store);
                 // Copies another app had when Acta last stopped.
                 crate::open_with_ui::recover_at_start(store);
+                crate::network::opened(store.data_dir());
             }
             opened
         });
@@ -982,7 +984,8 @@ impl Shell {
             closed_shown: prefs.closed_shown.iter().cloned().collect(),
         };
         let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
-        settings_page.update(cx, |page, cx| page.attach(ws.clone(), cx));
+        settings_page.update(cx, |page, cx| page.attach(ws.clone(), window, cx));
+        let network = settings_page.read(cx).network();
         #[allow(unused_mut)]
         let mut subs = vec![
             cx.subscribe_in(&ws, window, Self::on_workspace),
@@ -1017,6 +1020,18 @@ impl Shell {
                 },
             ),
         ];
+        subs.extend(network.map(|network| {
+            cx.subscribe_in(
+                &network,
+                window,
+                |shell, _, event: &PageEvent, window, cx| {
+                    let tab = shell.bench().map(|b| b.current);
+                    if let Some(tab) = tab {
+                        shell.on_page(tab, event, window, cx)
+                    }
+                },
+            )
+        }));
         #[cfg(windows)]
         subs.push(cx.subscribe_in(&chat, window, Self::on_chat));
         #[cfg(windows)]
@@ -1552,6 +1567,33 @@ impl Shell {
                 let which = which.to_string();
                 self.dev_vault(&which, window, cx);
             }
+            // Settings > Network, its three places tested; `network-manual`
+            // with a made-up manual proxy.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("network" | "network-manual")) => {
+                let manual = which == "network-manual";
+                if manual && let Some(ws) = self.bench().map(|b| b.ws.clone()) {
+                    crate::settings_network::change(
+                        &ws,
+                        |s| {
+                            s.mode = acta_core::net::ProxyMode::Manual;
+                            s.address = Some("proxy.example.com:8080".into());
+                            s.username = Some("alexandre".into());
+                        },
+                        cx,
+                    );
+                }
+                cx.spawn_in(window, async move |shell, cx| {
+                    // Once the change is applied.
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        shell.run_command(Command::NetworkTest, window, cx)
+                    });
+                })
+                .detach();
+            }
             // "Add a transcript" on the page `ACTA_DEV_ROUTE` opened, with
             // a sample transcript pasted (components-transcripts.md 5).
             #[cfg(debug_assertions)]
@@ -1932,6 +1974,19 @@ impl Shell {
                 .detach();
             }
             Ok("export") => self.open_export(window, cx),
+            // A colleague's handover of the open project, before its import.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("import-changes" | "import-into")) => {
+                let menu = which == "import-into";
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ =
+                        shell.update_in(cx, |shell, window, cx| shell.dev_import(menu, window, cx));
+                })
+                .detach();
+            }
             // The open project's handover, once the tree has loaded.
             Ok("handover") => {
                 cx.spawn_in(window, async move |shell, cx| {
@@ -2472,6 +2527,9 @@ impl Shell {
         // Settings opens: every Ready row is checked (ADR 0013).
         if route == Route::Settings {
             crate::ready::check_if_stale(cx);
+            if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+                network.update(cx, |n, cx| n.opened(cx));
+            }
         }
         self.keep_resume_state(window, cx);
         let (page, sub) = self.make_view(route, tab, window, cx);
@@ -2491,6 +2549,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if route != Route::Settings {
+            self.network_stops_waiting(cx);
+        }
         let Some(bench) = self.bench() else { return };
         // Opening something dismisses the sidebar shown over the page.
         bench.ui.left_overlay = false;
@@ -2817,6 +2878,13 @@ impl Shell {
         self.open_settings(window, cx);
         if let Some(bench) = self.bench() {
             bench.settings.update(cx, |page, cx| page.reveal(key, cx));
+        }
+    }
+
+    /// Settings > Network's "Set password..." no longer waits for the vault.
+    fn network_stops_waiting(&mut self, cx: &mut Context<Self>) {
+        if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+            network.update(cx, |n, _| n.stop_waiting());
         }
     }
 
@@ -4266,6 +4334,18 @@ impl Shell {
             Command::ReopenTab => self.reopen_tab(window, cx),
             Command::Theme(setting) => settings::set_theme(setting, cx),
             Command::TextSize(size) => settings::set_text_size(size, cx),
+            Command::Proxy(mode) => {
+                if let Some(ws) = self.bench().map(|b| b.ws.clone()) {
+                    crate::settings_network::change(&ws, move |s| s.mode = mode, cx);
+                }
+            }
+            Command::NetworkTest => {
+                // The test brings its lines into view itself.
+                self.open_settings(window, cx);
+                if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+                    network.update(cx, |n, cx| n.test(cx));
+                }
+            }
             Command::ZoomIn => self.zoom_in(window, cx),
             Command::ZoomOut => self.zoom_out(cx),
             Command::ZoomReset => settings::set_zoom(zoom::DEFAULT, cx),
@@ -4737,6 +4817,81 @@ impl Shell {
                         pick.preselect(Some(e), Some(t));
                     }
                 }
+                cx.notify();
+            });
+        }
+    }
+
+    /// Debug builds, `ACTA_DEV_OVERLAY=import-changes|import-into`: the
+    /// preview of a handover of the open project that a colleague worked
+    /// on: a topic renamed and blocked, a new one, new entries.
+    #[cfg(debug_assertions)]
+    fn dev_import(&mut self, menu: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let Some(project) = bench.active_project else {
+            return;
+        };
+        let db = bench.ws.read(cx).db.clone();
+        let mut store = db.lock();
+        let Ok(tree) = store.tree(project) else {
+            return;
+        };
+        let every = acta_core::store::Handover {
+            project,
+            epics: tree.epics.iter().map(|(e, _)| e.id).collect(),
+            topics: (tree.loose_topics.iter())
+                .chain(tree.epics.iter().flat_map(|(_, topics)| topics))
+                .map(|t| t.id)
+                .collect(),
+        };
+        let Ok(mut file) = store.export_handover(&every, false) else {
+            return;
+        };
+        let fresh = |uuid: &str| format!("dev-{uuid}");
+        let now = acta_core::time::now_ms();
+        if let Some(t) = file.topics.first_mut() {
+            t.stamp.updated_at = now;
+            t.title = format!("{} with a much longer title from Alexandre", t.title);
+            t.status = acta_core::model::Status::Blocked;
+            t.state = "Waiting for Alexandre's answer".into();
+            t.due_on = Some("2027-01-15".into());
+        }
+        if let Some(mut t) = file.topics.last().cloned() {
+            t.stamp.uuid = fresh(&t.stamp.uuid);
+            t.title = "Prepare the visit".into();
+            file.topics.push(t);
+        }
+        let mut entries = file.entries.clone();
+        entries.retain(|e| e.seq.is_some());
+        for e in &mut entries {
+            e.stamp.uuid = fresh(&e.stamp.uuid);
+        }
+        file.entries.append(&mut entries);
+        for k in &mut file.knowledge {
+            k.stamp.updated_at = now;
+            k.summary.push_str(" (checked)");
+        }
+        let Ok(Some(places)) = store.import_places(&file) else {
+            return;
+        };
+        let into = places.default;
+        let Ok(preview) = store.preview_import(&file, Some(into)) else {
+            return;
+        };
+        drop(store);
+        let kind = DialogKind::Import {
+            file_name: "acta-handover-acta-2026-12-16.acta-backup".into(),
+            file: std::sync::Arc::new(file),
+            report: preview.report,
+            changes: std::sync::Arc::new(preview.changes),
+            into: Some((places, into)),
+            recovery: false,
+            key: None,
+        };
+        self.open_dialog(kind, window, cx);
+        if let Some(Overlay::Dialog(d)) = self.bench().and_then(|b| b.overlay.as_ref()) {
+            d.clone().update(cx, |d, cx| {
+                d.dev_import(menu);
                 cx.notify();
             });
         }
@@ -7003,9 +7158,12 @@ impl Shell {
                 );
             }
             let mut opened = db::open(Some(config));
+            if let Opened::Ready(store) = &opened {
+                crate::network::opened(store.data_dir());
+            }
             let mut imported = None;
             if let (Opened::Ready(store), Some((file, key))) = (&mut opened, file) {
-                let done = store.import_backup(&file, key, None);
+                let done = store.import_backup(&file, None, key, None);
                 let paths = crate::dialogs::probe_safe_paths(&file);
                 // Commit modes never come from a file: a recovered folder
                 // that committed automatically is Manual now.
@@ -8075,6 +8233,11 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &crate::voice::OpenVoiceSettings, w, cx| {
                     s.open_voice_settings(w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|s, _: &crate::network::OpenNetworkSettings, w, cx| {
+                    s.open_settings_at("settings.network", w, cx)
                 }),
             )
             .on_action(

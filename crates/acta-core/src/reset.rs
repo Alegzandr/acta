@@ -553,7 +553,9 @@ mod tests {
                     id: "s-1".into(),
                     project,
                     focus: None,
+                    works_on: None,
                     launch: None,
+                    instance: None,
                 },
                 crate::time::now_ms(),
             )

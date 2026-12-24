@@ -237,7 +237,7 @@ pub fn load_entry(db: &crate::db::Db, id: KbId, cx: &App) -> Task<acta_core::Res
         let mut also_open = None;
         if let Ok(mut presence) = store.presence() {
             for s in presence.live(now).unwrap_or_default() {
-                if let Some(Owner::Topic(t)) = s.focus {
+                if let Some(Owner::Topic(t)) = s.works_on {
                     sessions.insert(s.id, t);
                 }
             }

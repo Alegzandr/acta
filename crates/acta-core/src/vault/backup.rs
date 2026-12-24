@@ -15,7 +15,9 @@ use super::crypto::{LOG_N_BACKUP, VaultKey};
 use super::{UnlockedVault, VaultEntryId};
 use crate::error::Result;
 use crate::store::vault::{BACKUP_WRAP, XVaultKey, still_waiting, vault_uuid};
-use crate::store::{ExportFile, ImportReport, Passphrase, Store, VaultImport, new_uuid};
+use crate::store::{
+    ExportFile, ImportInto, ImportReport, Passphrase, Store, VaultImport, new_uuid,
+};
 use crate::time::now_ms;
 
 /// The vault key of a backup, opened with its passphrase and held between
@@ -131,7 +133,8 @@ impl ExportFile {
 }
 
 impl Store {
-    /// [`Store::import`] of a backup whose vault key was opened with its
+    /// [`Store::import`], or [`Store::import_into`] with a place chosen,
+    /// of a backup whose vault key was opened with its
     /// passphrase (`key`): a vault adopted here arrives unlocked, and
     /// another vault's entries are re-sealed under `current`, the vault
     /// unlocked here, in the import's own transaction. With this vault
@@ -140,10 +143,11 @@ impl Store {
     pub fn import_backup(
         &mut self,
         file: &ExportFile,
+        into: Option<ImportInto>,
         key: Option<BackupKey>,
         current: Option<&UnlockedVault>,
     ) -> Result<VaultImported> {
-        let (report, resealed) = self.import_then(file, |tx: &Connection, report| {
+        let (report, resealed) = self.import_then(file, into, |tx: &Connection, report| {
             let (Some(key), Some(mine), VaultImport::Other { .. }) = (&key, current, report.vault)
             else {
                 return Ok(false);

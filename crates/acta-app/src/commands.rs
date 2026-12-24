@@ -195,6 +195,9 @@ pub enum Command {
     ReopenTab,
     Theme(crate::theme::ThemeSetting),
     TextSize(crate::type_scale::TextSize),
+    /// Settings > Network (ADR 0019).
+    Proxy(acta_core::net::ProxyMode),
+    NetworkTest,
     /// Zoom (layout.md 4.9): in, out, back to 100%, or straight to a step.
     ZoomIn,
     ZoomOut,
@@ -1069,6 +1072,8 @@ impl Command {
         ]);
         out.extend(crate::type_scale::TextSize::ALL.map(Command::TextSize));
         out.extend(zoom_commands(ctx.zoom, ctx.zoom_max));
+        out.extend(acta_core::net::ProxyMode::ALL.map(Command::Proxy));
+        out.push(Command::NetworkTest);
         out.extend([Command::Language(Locale::En), Command::Language(Locale::Fr)]);
         for setting in [ClaudeSetting::Resume, ClaudeSetting::Usage] {
             out.extend([
@@ -1231,6 +1236,8 @@ impl Command {
             Command::ChatSignOut | Command::BrowserDevtools => M::Tools,
             Command::Shortcuts | Command::ReleaseNotes | Command::About => M::Help,
             Command::TextSize(_)
+            | Command::Proxy(_)
+            | Command::NetworkTest
             | Command::Language(_)
             | Command::Claude(..)
             | Command::ProfileName
@@ -1577,6 +1584,11 @@ impl Command {
                 let value = text(locale, text_size_key(size));
                 return tr(locale, Key::CmdTextSize, &[("value", Arg::Text(&value))]);
             }
+            Command::Proxy(mode) => {
+                let value = text(locale, crate::settings_network::mode_key(mode));
+                return tr(locale, Key::CmdProxy, &[("value", Arg::Text(&value))]);
+            }
+            Command::NetworkTest => Key::CmdNetworkTest,
             Command::ZoomTo(step) => {
                 let value = crate::i18n::percent(locale, u64::from(step));
                 return tr(locale, Key::CmdZoomTo, &[("value", Arg::Text(&value))]);

@@ -72,6 +72,16 @@ impl State {
     }
 }
 
+/// What the heartbeat does after a beat.
+enum Next {
+    /// Beat again after [`HEARTBEAT_MS`].
+    Beat,
+    /// Registering failed on `presence.db` alone: try again shortly.
+    Soon,
+    /// Presence is not kept for this session.
+    Never,
+}
+
 fn now() -> i64 {
     acta_core::time::now_ms()
 }
@@ -255,32 +265,48 @@ impl ActaServer {
 
     /// Registers the session (if its folder is linked) and beats every
     /// [`HEARTBEAT_MS`] on the blocking pool; returns only once presence is
-    /// definitely not kept for this session (a failed open is retried). The database is opened here, off the transport, so a slow
-    /// keychain never delays `initialize`.
+    /// definitely not kept for this session (a failed open is retried). The
+    /// database is opened here, off the transport, so a slow keychain never
+    /// delays `initialize`.
     async fn heartbeat(&self) {
-        let mut interval =
-            tokio::time::interval(std::time::Duration::from_millis(HEARTBEAT_MS as u64));
+        let beat = std::time::Duration::from_millis(HEARTBEAT_MS as u64);
+        let mut retry = std::time::Duration::from_secs(1);
         loop {
-            interval.tick().await;
             let state = Arc::clone(&self.state);
-            let tracked = tokio::task::spawn_blocking(move || {
+            let next = tokio::task::spawn_blocking(move || {
                 let mut guard = match state.lock() {
                     Ok(g) => g,
                     Err(p) => p.into_inner(),
                 };
                 if let Some(t) = guard.tracker() {
                     let _ = t.heartbeat(now());
-                    return true;
+                    return Next::Beat;
                 }
-                // Not yet (keychain locked, database busy): try again at
-                // the next beat, unless the session will never be tracked.
-                !guard.untracked()
+                // The session will never be tracked.
+                if guard.untracked() {
+                    return Next::Never;
+                }
+                // Not yet. Only `presence.db` failed (busy): soon again, a
+                // session must not stay unseen for a whole beat. The main
+                // database did not open: at the next beat, so a locked
+                // keychain is not asked again and again.
+                match guard.open {
+                    Some(_) => Next::Soon,
+                    None => Next::Beat,
+                }
             })
             .await
-            .unwrap_or(true);
-            if !tracked {
-                return;
-            }
+            .unwrap_or(Next::Beat);
+            let wait = match next {
+                Next::Never => return,
+                Next::Beat => beat,
+                Next::Soon => {
+                    let wait = retry;
+                    retry = (retry * 2).min(beat);
+                    wait
+                }
+            };
+            tokio::time::sleep(wait).await;
         }
     }
 

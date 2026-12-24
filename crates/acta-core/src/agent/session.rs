@@ -28,6 +28,9 @@ pub struct Launch {
     /// `ACTA_LAUNCH`: the opaque token of the Acta terminal that started
     /// this session, so the app can find its terminal (session presence).
     pub token: Option<String>,
+    /// `ACTA_INSTANCE`: the number of that terminal's session on its page
+    /// ("Claude 2").
+    pub instance: Option<u32>,
 }
 
 impl Launch {
@@ -43,6 +46,7 @@ impl Launch {
             epic: var("ACTA_EPIC"),
             topic: var("ACTA_TOPIC"),
             token: var("ACTA_LAUNCH"),
+            instance: var("ACTA_INSTANCE").and_then(|n| n.trim().parse().ok()),
         }
     }
 
@@ -122,6 +126,11 @@ pub struct Session {
     /// Its `ACTA_LAUNCH` token: the page it was started for, so whose
     /// commit mode applies (ADR 0011 addendum 2026-11-23).
     pub launch_token: Option<String>,
+    /// The page Acta's terminal started it on (`None` in it: the project's
+    /// page), and its number there. Presence shows the session there for
+    /// its whole life, wherever `focus` moves (layout.md 4.5.1).
+    pub page: Option<(ProjectId, Option<Owner>)>,
+    pub instance: Option<u32>,
     /// Memory quality state kept between calls (ADR 0015).
     pub kb: super::kbq::KbSession,
 }
@@ -144,6 +153,8 @@ impl Session {
             dir: None,
             in_acta: false,
             launch_token: None,
+            page: None,
+            instance: None,
             kb: Default::default(),
         }
     }
@@ -178,6 +189,10 @@ impl Session {
             && s.project.is_none_or(|cur| cur == p)
         {
             s.project = Some(p);
+        }
+        if s.in_acta {
+            s.page = s.project.map(|p| (p, s.focus));
+            s.instance = launch.instance;
         }
 
         // The folder, for the project and as the last focus fallback.

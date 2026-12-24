@@ -861,7 +861,7 @@ Also: the script must run from the repository root.",
                             .presence()
                             .ok()
                             .and_then(|p| p.get(&s).ok().flatten())
-                            .and_then(|l| l.focus)
+                            .and_then(|l| l.works_on)
                             .map_or(String::new(), |f| format!(" on {f}"));
                         format!("by another Claude Code session{on}")
                     }

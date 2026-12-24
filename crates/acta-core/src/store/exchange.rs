@@ -10,7 +10,11 @@
 //! created, known records are updated only when the file's `updated_at` is
 //! newer, and nothing is ever deleted: a newer version can restore a trashed
 //! record but never trashes a live one. Importing the same file twice changes
-//! nothing. A dry run reports the counts and rolls back.
+//! nothing. A dry run reports the counts and rolls back. A file of one
+//! project may go into another one (`import_into.rs`); the fields that
+//! belong to this computer (the active folder, a knowledge entry's context
+//! folder, successor and creating topic, a contact's epic) are never
+//! emptied because the file has none.
 //!
 //! Folder paths are machine-specific; they are exported marked `local` and
 //! imported as they are, shown as not found when they do not exist here.
@@ -50,6 +54,8 @@
 //! build that does not know it leaves out.
 
 use super::Store;
+use super::import_changes::ImportChanges;
+use super::import_into::{ImportInto, Placing};
 use super::vault::{VaultImport, XVault};
 use crate::date::Date;
 use crate::error::{Error, Result};
@@ -555,6 +561,13 @@ pub struct ImportReport {
     /// Names of attachments whose content was in neither the file nor
     /// this database (an export without files): left out.
     pub files_not_in_export: Vec<String>,
+}
+
+/// What an import would do ([`Store::preview_import`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportPreview {
+    pub report: ImportReport,
+    pub changes: ImportChanges,
 }
 
 impl ImportReport {
@@ -1187,33 +1200,64 @@ impl Store {
         dry_run: bool,
         author: Author,
     ) -> Result<ImportReport> {
-        // A dry run writes nothing that survives, so it works on a
-        // read-only database too.
         if dry_run {
-            check_header(&file.format, file.version)?;
-            let tx = self
-                .conn
-                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            let report = merge(&tx, file, author)?;
-            tx.rollback()?;
-            return Ok(report);
+            return Ok(self.dry_run(file, None, author)?.report);
         }
-        Ok(self.import_merged(file, author, |_, _| Ok(()))?.0)
+        Ok(self.import_merged(file, None, author, |_, _| Ok(()))?.0)
     }
 
-    /// [`Store::import`], as the human, with `after` run inside its
+    /// [`Store::import`] of a one-project file through the preview's
+    /// "Into": what is new here goes under the project chosen, and what is
+    /// already here is updated where it is, never moved.
+    pub fn import_into(&mut self, file: &ExportFile, into: ImportInto) -> Result<ImportReport> {
+        Ok(self.import_then(file, Some(into), |_, _| Ok(()))?.0)
+    }
+
+    /// What an import would do, record by record; nothing is kept. `into`
+    /// as [`Store::import_into`], or `None` for [`Store::import`].
+    pub fn preview_import(
+        &mut self,
+        file: &ExportFile,
+        into: Option<ImportInto>,
+    ) -> Result<ImportPreview> {
+        self.dry_run(file, into, Author::Human)
+    }
+
+    /// The import, rolled back. It writes nothing that survives, so it
+    /// works on a read-only database too.
+    fn dry_run(
+        &mut self,
+        file: &ExportFile,
+        into: Option<ImportInto>,
+        author: Author,
+    ) -> Result<ImportPreview> {
+        check_header(&file.format, file.version)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let place = placing(&tx, file, into)?;
+        let before = super::import_changes::Before::read(&tx, &to_write(&tx, file, &place)?)?;
+        let report = merge(&tx, file, author, &place)?;
+        let changes = before.changes(&tx)?;
+        tx.rollback()?;
+        Ok(ImportPreview { report, changes })
+    }
+
+    /// [`Store::import`] or [`Store::import_into`], as the human, with `after` run inside its
     /// transaction once the file is merged: both are kept, or neither.
     pub(crate) fn import_then<T>(
         &mut self,
         file: &ExportFile,
+        into: Option<ImportInto>,
         after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
     ) -> Result<(ImportReport, T)> {
-        self.import_merged(file, Author::Human, after)
+        self.import_merged(file, into, Author::Human, after)
     }
 
     fn import_merged<T>(
         &mut self,
         file: &ExportFile,
+        into: Option<ImportInto>,
         author: Author,
         after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
     ) -> Result<(ImportReport, T)> {
@@ -1221,7 +1265,8 @@ impl Store {
         self.check_writable()?;
         self.snapshot(SnapshotKind::Import)?;
         let tx = self.write()?;
-        let mut report = merge(&tx, file, author)?;
+        let place = placing(&tx, file, into)?;
+        let mut report = merge(&tx, file, author, &place)?;
         let out = after(&tx, &mut report)?;
         tx.commit()?;
         let _ = self.refresh_link_index();
@@ -1232,6 +1277,17 @@ impl Store {
             let _ = crate::claude_settings::sync_all(self);
         }
         Ok((report, out))
+    }
+}
+
+fn placing(
+    tx: &rusqlite::Connection,
+    file: &ExportFile,
+    into: Option<ImportInto>,
+) -> Result<Placing> {
+    match into {
+        Some(into) => Placing::into(tx, file, into),
+        None => Ok(Placing::as_filed()),
     }
 }
 
@@ -1421,9 +1477,11 @@ pub(super) fn count(c: &mut ImportCounts, action: &Action) {
 fn to_write<'a>(
     tx: &rusqlite::Connection,
     f: &'a ExportFile,
+    place: &Placing,
 ) -> Result<Vec<(&'static str, &'a XStamp)>> {
     let vault = f.vault.iter().flat_map(|v| &v.entries);
-    let all = (f.projects.iter().map(|x| ("projects", &x.stamp)))
+    let projects = f.projects.iter().filter(|_| !place.leaves_project_out());
+    let all = (projects.map(|x| ("projects", &x.stamp)))
         .chain(f.epics.iter().map(|x| ("epics", &x.stamp)))
         .chain(f.topics.iter().map(|x| ("topics", &x.stamp)))
         .chain(f.entries.iter().map(|x| ("entries", &x.stamp)))
@@ -1467,9 +1525,122 @@ fn left_live(
     Ok(live)
 }
 
-fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<ImportReport> {
+/// A note's project and where it is filed.
+struct Filing {
+    project: i64,
+    topic: Option<i64>,
+    epic: Option<i64>,
+    at: Option<i64>,
+    by: Option<Author>,
+    /// Through "Into", already filed here: the file's filing is not taken.
+    kept: bool,
+}
+
+/// The project question `uuid` is in, or will be once the file's questions
+/// are in; `None` when neither side has it.
+fn question_project(
+    tx: &rusqlite::Connection,
+    f: &ExportFile,
+    place: &Placing,
+    uuid: &Option<String>,
+) -> Result<Option<i64>> {
+    let Some(uuid) = uuid else { return Ok(None) };
+    let here = tx
+        .query_row(
+            "SELECT project_id FROM questions WHERE uuid = ?1",
+            [uuid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if here.is_some() {
+        return Ok(here);
+    }
+    let Some(q) = f.questions.iter().find(|q| q.stamp.uuid == *uuid) else {
+        return Ok(None);
+    };
+    let (project, ..) = place.owner(
+        tx,
+        "questions",
+        &Action::Insert,
+        &q.project,
+        &q.epic,
+        &q.topic,
+    )?;
+    Ok(Some(project))
+}
+
+/// The filing the merge gives note `x`: the file's; through "Into", a note
+/// already filed here stays where it is, and one filed by the file is in
+/// the project of its topic or epic, or of the question it became.
+fn filing(
+    tx: &rusqlite::Connection,
+    f: &ExportFile,
+    place: &Placing,
+    action: &Action,
+    x: &XNote,
+) -> Result<Filing> {
+    let mut filed = Filing {
+        project: 0,
+        topic: opt_id(tx, "topics", &x.filed_topic)?,
+        epic: opt_id(tx, "epics", &x.filed_epic)?,
+        at: x.filed_at,
+        by: x.filed_by,
+        kept: false,
+    };
+    let here = match action {
+        Action::Update(l) => Some(tx.query_row(
+            "SELECT project_id, filed_topic_id, filed_epic_id, filed_at, filed_by FROM notes WHERE id = ?1",
+            [l.id],
+            |r| {
+                Ok(Filing {
+                    project: r.get(0)?,
+                    topic: r.get(1)?,
+                    epic: r.get(2)?,
+                    at: r.get(3)?,
+                    by: r.get(4)?,
+                    kept: false,
+                })
+            },
+        )?),
+        _ => None,
+    };
+    if !place.in_place() {
+        // A known note keeps its project, as before "Into".
+        let filed_in = local_id(tx, "projects", &x.project)?;
+        filed.project = here.map_or(filed_in, |h| h.project);
+        return Ok(filed);
+    }
+    let above = match place.project_above(tx, filed.epic, filed.topic)? {
+        Some(p) => Some(p),
+        None => question_project(tx, f, place, &x.filed_question)?,
+    };
+    match here {
+        // Dismissed, or filed as a question, counts too: no topic or epic.
+        Some(here) if here.at.is_some() || here.topic.is_some() || here.epic.is_some() => {
+            Ok(Filing { kept: true, ..here })
+        }
+        Some(here) => {
+            filed.project = above.unwrap_or(here.project);
+            Ok(filed)
+        }
+        None => {
+            filed.project = match above {
+                Some(p) => p,
+                None => place.project(tx, &x.project)?,
+            };
+            Ok(filed)
+        }
+    }
+}
+
+fn merge(
+    tx: &rusqlite::Connection,
+    f: &ExportFile,
+    author: Author,
+    place: &Placing,
+) -> Result<ImportReport> {
     let mut rep = ImportReport::default();
-    let written = to_write(tx, f)?;
+    let written = to_write(tx, f, place)?;
     let trashed = super::trash::trashed_containers(tx)?;
     // Epics name contacts, and contacts live in epics: an epic's Report to
     // is written once the contacts exist.
@@ -1480,9 +1651,14 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
     let mut pointers: Vec<(&str, i64, Option<&str>)> = Vec::new();
 
     for x in &f.projects {
+        if place.leaves_project_out() {
+            rep.projects.skipped += 1;
+            continue;
+        }
         let s = &x.stamp;
         let action = decide(tx, "projects", s)?;
         count(&mut rep.projects, &action);
+        let position = place.position(tx, "projects", &action, x.position)?;
         match action {
             Action::Insert => {
                 tx.execute(
@@ -1504,7 +1680,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             deleted_at = ?7, deleted_by = ?8,
                             deleted_batch = CASE WHEN deleted_at IS ?7 THEN deleted_batch ELSE NULL END,
                             due_on = ?9 WHERE id = ?1",
-                    params![l.id, x.title, x.description, x.position, s.updated_at, s.updated_by, d, db,
+                    params![l.id, x.title, x.description, position, s.updated_at, s.updated_by, d, db,
                             due(&s.uuid, &x.due_on)?],
                 )?;
                 pointers.push(("projects", l.id, x.active_folder.as_deref()));
@@ -1513,18 +1689,27 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         }
     }
 
+    let after = place.after(tx, "epics", "")?;
     for x in &f.epics {
         let s = &x.stamp;
         let action = decide(tx, "epics", s)?;
         count(&mut rep.epics, &action);
-        let project = local_id(tx, "projects", &x.project)?;
+        let project = match &action {
+            Action::Update(l) if place.in_place() => {
+                tx.query_row("SELECT project_id FROM epics WHERE id = ?1", [l.id], |r| {
+                    r.get(0)
+                })?
+            }
+            _ => place.project(tx, &x.project)?,
+        };
+        let position = place.position(tx, "epics", &action, x.position + after)?;
         match action {
             Action::Insert => {
                 tx.execute(
                     "INSERT INTO epics (uuid, project_id, title, description, state, position, due_on,
                                         created_at, updated_at, updated_by, deleted_at, deleted_by)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                    params![s.uuid, project, x.title, x.description, x.state, x.position, due(&s.uuid, &x.due_on)?,
+                    params![s.uuid, project, x.title, x.description, x.state, position, due(&s.uuid, &x.due_on)?,
                             s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
                 )?;
                 let id = tx.last_insert_rowid();
@@ -1539,7 +1724,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             updated_at = ?8, updated_by = ?9, deleted_at = ?10, deleted_by = ?11,
                             deleted_batch = CASE WHEN deleted_at IS ?10 THEN deleted_batch ELSE NULL END
                      WHERE id = ?1",
-                    params![l.id, project, x.title, x.description, x.state, x.position, due(&s.uuid, &x.due_on)?,
+                    params![l.id, project, x.title, x.description, x.state, position, due(&s.uuid, &x.due_on)?,
                             s.updated_at, s.updated_by, d, db],
                 )?;
                 epic_reports.push((l.id, &x.report));
@@ -1553,8 +1738,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         let s = &x.stamp;
         let action = decide(tx, "contacts", s)?;
         count(&mut rep.contacts, &action);
-        let project = opt_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?.filter(|_| project.is_some());
+        let (project, epic) = place.level(tx, "contacts", &action, &x.project, &x.epic)?;
         let name = crate::person::clean(&x.name)
             .ok()
             .flatten()
@@ -1583,9 +1767,12 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
             Action::Update(l) => {
                 let (d, db) = merged_deleted(&l, s);
                 // The name and details are the human's: an import by Claude
-                // Code keeps the local ones (as it keeps commit modes).
+                // Code keeps the local ones (as it keeps commit modes). A
+                // file that gives the same project and no epic (a handover)
+                // leaves the contact's epic here as it is.
                 tx.execute(
-                    "UPDATE contacts SET project_id = ?2, epic_id = ?3,
+                    "UPDATE contacts SET project_id = ?2,
+                            epic_id = CASE WHEN ?3 IS NULL AND project_id IS ?2 THEN epic_id ELSE ?3 END,
                             name = CASE WHEN ?13 THEN name ELSE ?4 END,
                             name_key = CASE WHEN ?13 THEN name_key ELSE ?5 END,
                             job_title = CASE WHEN ?13 THEN job_title ELSE ?6 END,
@@ -1616,12 +1803,14 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         write_report(tx, "epics", id, r)?;
     }
 
+    let after = place.after(tx, "topics", " AND epic_id IS NULL")?;
     for x in &f.topics {
         let s = &x.stamp;
         let action = decide(tx, "topics", s)?;
         count(&mut rep.topics, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?;
+        let (project, epic) = place.topic_owner(tx, &action, &x.project, &x.epic)?;
+        let after = if epic.is_none() { after } else { 0 };
+        let position = place.position(tx, "topics", &action, x.position + after)?;
         match action {
             Action::Insert => {
                 tx.execute(
@@ -1630,7 +1819,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                                          created_at, updated_at, updated_by, deleted_at, deleted_by)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                     params![s.uuid, project, epic, x.title, x.description, x.status, x.state, x.state_updated_at,
-                            x.state_updated_by, x.position, due(&s.uuid, &x.due_on)?,
+                            x.state_updated_by, position, due(&s.uuid, &x.due_on)?,
                             s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
                 )?;
                 let id = tx.last_insert_rowid();
@@ -1648,7 +1837,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             deleted_batch = CASE WHEN deleted_at IS ?14 THEN deleted_batch ELSE NULL END
                      WHERE id = ?1",
                     params![l.id, project, epic, x.title, x.description, x.status, x.state, x.state_updated_at,
-                            x.state_updated_by, x.position, due(&s.uuid, &x.due_on)?,
+                            x.state_updated_by, position, due(&s.uuid, &x.due_on)?,
                             s.updated_at, s.updated_by, d, db],
                 )?;
                 write_report(tx, "topics", l.id, &x.report)?;
@@ -1709,14 +1898,19 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
     }
 
     // The notes this import wrote, for their questions once those are in.
-    let mut notes_written: Vec<(&XNote, i64)> = Vec::new();
+    let mut notes_written: Vec<(&XNote, i64, bool)> = Vec::new();
     for x in &f.notes {
         let s = &x.stamp;
         let action = decide(tx, "notes", s)?;
         count(&mut rep.notes, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let filed = opt_id(tx, "topics", &x.filed_topic)?;
-        let filed_epic = opt_id(tx, "epics", &x.filed_epic)?;
+        let Filing {
+            project,
+            topic: filed,
+            epic: filed_epic,
+            at: filed_at,
+            by: filed_by,
+            kept,
+        } = filing(tx, f, place, &action, x)?;
         match action {
             Action::Insert => {
                 tx.execute(
@@ -1730,9 +1924,9 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                         x.text,
                         x.author,
                         filed,
-                        x.filed_at,
+                        filed_at,
                         filed_epic,
-                        x.filed_by,
+                        filed_by,
                         s.created_at,
                         s.updated_at,
                         s.updated_by,
@@ -1741,7 +1935,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                     ],
                 )?;
                 let id = tx.last_insert_rowid();
-                notes_written.push((x, id));
+                notes_written.push((x, id, kept));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -1754,10 +1948,30 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                     "UPDATE notes SET text = ?2, filed_topic_id = ?3, filed_at = ?4, updated_at = ?5, updated_by = ?6,
                             deleted_at = ?7, deleted_by = ?8,
                             deleted_batch = CASE WHEN deleted_at IS ?7 THEN deleted_batch ELSE NULL END,
-                            filed_epic_id = ?9, filed_by = ?10 WHERE id = ?1",
-                    params![l.id, x.text, filed, x.filed_at, s.updated_at, s.updated_by, d, db, filed_epic, x.filed_by],
+                            filed_epic_id = ?9, filed_by = ?10, project_id = ?11 WHERE id = ?1",
+                    params![l.id, x.text, filed, filed_at, s.updated_at, s.updated_by, d, db, filed_epic, filed_by,
+                            project],
                 )?;
-                notes_written.push((x, l.id));
+                // Its files are in its project, those the file does not
+                // know and those in the trash included.
+                tx.execute(
+                    "UPDATE attachments SET project_id = ?2 WHERE note_id = ?1 AND project_id <> ?2",
+                    params![l.id, project],
+                )?;
+                // A question is always of the note's project.
+                if place.in_place() {
+                    for col in ["answers", "filed_question_id"] {
+                        tx.execute(
+                            &format!(
+                                "UPDATE notes SET {col} = NULL WHERE id = ?1 AND EXISTS (
+                                     SELECT 1 FROM questions q
+                                     WHERE q.id = notes.{col} AND q.project_id <> notes.project_id)"
+                            ),
+                            [l.id],
+                        )?;
+                    }
+                }
+                notes_written.push((x, l.id, kept));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -1776,9 +1990,8 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         let s = &x.stamp;
         let action = decide(tx, "kb_entries", s)?;
         count(&mut rep.knowledge, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?;
-        let topic = opt_id(tx, "topics", &x.topic)?;
+        let (project, epic, topic) =
+            place.owner(tx, "kb_entries", &action, &x.project, &x.epic, &x.topic)?;
         let (verified_at, verified_by) = (
             x.verified_at.unwrap_or(s.updated_at),
             x.verified_by.unwrap_or(s.updated_by),
@@ -1814,8 +2027,8 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                     params![l.id, verified_at, verified_by],
                 )?;
                 tx.execute(
-                    "UPDATE kb_entries SET state = ?2, context_branch = ?3 WHERE id = ?1",
-                    params![l.id, x.state, x.context_branch],
+                    "UPDATE kb_entries SET state = ?2 WHERE id = ?1",
+                    params![l.id, x.state],
                 )?;
                 applied.push((x, l.id));
                 seen_on_import(tx, "kb", l.id, s.updated_at)?;
@@ -1858,6 +2071,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         reconcile_rev(tx, id)?;
     }
 
+    let after = place.after(tx, "folders", " AND epic_id IS NULL AND topic_id IS NULL")?;
     for x in &f.folders {
         let s = &x.stamp;
         let action = decide(tx, "folders", s)?;
@@ -1888,9 +2102,10 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
             continue;
         }
         count(&mut rep.folders, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?;
-        let topic = opt_id(tx, "topics", &x.topic)?;
+        let (project, epic, topic) =
+            place.owner(tx, "folders", &action, &x.project, &x.epic, &x.topic)?;
+        let after = if epic.or(topic).is_none() { after } else { 0 };
+        let position = place.position(tx, "folders", &action, x.position + after)?;
         // Commit settings grant Claude Code `git commit` and `git push` in
         // the folder, and the file may come from someone else: they are
         // never taken from it. A folder new here, or given a new path by
@@ -1905,7 +2120,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                                           name, icon, commit_mode, commit_as_user, commit_on_default,
                                           created_at, updated_at, updated_by, deleted_at, deleted_by)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
-                    params![s.uuid, project, epic, topic, x.path, x.position,
+                    params![s.uuid, project, epic, topic, x.path, position,
                             x.name, icon(&x.icon), mode, as_user, on_default,
                             s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
                 )?;
@@ -1927,7 +2142,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             commit_as_user = CASE WHEN ?16 THEN commit_as_user ELSE ?14 END,
                             commit_on_default = CASE WHEN ?16 THEN commit_on_default ELSE ?15 END
                      WHERE id = ?1",
-                    params![l.id, project, epic, topic, x.path, x.position, s.updated_at, s.updated_by, d, db,
+                    params![l.id, project, epic, topic, x.path, position, s.updated_at, s.updated_by, d, db,
                             x.name, icon(&x.icon), mode, as_user, on_default,
                             keep_commit, by_claude],
                 )?;
@@ -1936,13 +2151,15 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         }
     }
 
+    let after = place.after(tx, "questions", " AND epic_id IS NULL AND topic_id IS NULL")?;
     for x in &f.questions {
         let s = &x.stamp;
         let action = decide(tx, "questions", s)?;
         count(&mut rep.questions, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?;
-        let topic = opt_id(tx, "topics", &x.topic)?;
+        let (project, epic, topic) =
+            place.owner(tx, "questions", &action, &x.project, &x.epic, &x.topic)?;
+        let after = if epic.or(topic).is_none() { after } else { 0 };
+        let position = place.position(tx, "questions", &action, x.position + after)?;
         // An entry this database does not have (a partial file) leaves the
         // link out rather than refusing the whole import.
         let entry: Option<i64> = match &x.decision_entry {
@@ -1966,7 +2183,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                                             created_by, created_at, updated_at, updated_by, deleted_at, deleted_by)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
                     params![s.uuid, project, epic, topic, x.text, asked, expected,
-                            x.status, x.answer, x.resolved_at, x.resolved_by, entry, x.position,
+                            x.status, x.answer, x.resolved_at, x.resolved_by, entry, position,
                             x.created_by, s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
                 )?;
                 seen_marker(tx, "question", tx.last_insert_rowid(), s.updated_at)?;
@@ -1981,7 +2198,7 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
                             deleted_batch = CASE WHEN deleted_at IS ?16 THEN deleted_batch ELSE NULL END
                      WHERE id = ?1",
                     params![l.id, project, epic, topic, x.text, asked, expected,
-                            x.status, x.answer, x.resolved_at, x.resolved_by, entry, x.position,
+                            x.status, x.answer, x.resolved_at, x.resolved_by, entry, position,
                             s.updated_at, s.updated_by, d, db],
                 )?;
                 seen_marker(tx, "question", l.id, s.updated_at)?;
@@ -1992,29 +2209,41 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
 
     // A note's questions (request 26), only on the notes written here and
     // only a question of the note's own project.
-    for (x, id) in notes_written {
+    for (x, id, kept) in notes_written {
         for (col, uuid) in [
             ("answers", &x.answers),
             ("filed_question_id", &x.filed_question),
         ] {
             // A file without the link (an older one) leaves it as it is.
             let Some(uuid) = uuid else { continue };
+            // What the note became goes with its filing.
+            if kept && col == "filed_question_id" {
+                continue;
+            }
+            // Through "Into", a question of another project here leaves the
+            // note's own link alone.
+            let here = if place.in_place() {
+                " AND EXISTS (SELECT 1 FROM questions q
+                      WHERE q.uuid = ?2 AND q.project_id = notes.project_id)"
+            } else {
+                ""
+            };
             tx.execute(
                 &format!(
                     "UPDATE notes SET {col} = (SELECT q.id FROM questions q
                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id)
-                     WHERE id = ?1"
+                     WHERE id = ?1{here}"
                 ),
                 params![id, uuid],
             )?;
         }
     }
 
-    merge_attachments(tx, f, &mut rep)?;
-    merge_transcripts(tx, f, &mut rep)?;
+    merge_attachments(tx, f, place, &mut rep)?;
+    merge_transcripts(tx, f, place, &mut rep)?;
 
     if let Some(vault) = &f.vault {
-        super::vault::merge_vault(tx, vault, author, &mut rep)?;
+        super::vault::merge_vault(tx, vault, author, place, &mut rep)?;
     }
     // Before the contacts' scopes are checked: what comes back here names
     // contacts too.
@@ -2047,10 +2276,9 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         }
     }
 
-    // A pointer to a folder this database does not have is dropped: the
-    // default rule applies, as it does to a pointer nobody can see. A
-    // version 1 file has no pointers to give, and Claude Code never sets
-    // one: the local choice stays.
+    // The active folder belongs to this computer: a file without one (a
+    // handover), or whose folder is not here, leaves the local choice as it
+    // is. Claude Code never sets one.
     if by_claude {
         pointers.clear();
     }
@@ -2065,7 +2293,9 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
             None => None,
         };
         tx.execute(
-            &format!("UPDATE {table} SET active_folder_id = ?2 WHERE id = ?1"),
+            &format!(
+                "UPDATE {table} SET active_folder_id = coalesce(?2, active_folder_id) WHERE id = ?1"
+            ),
             params![id, folder],
         )?;
     }
@@ -2079,15 +2309,15 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
 fn merge_transcripts(
     tx: &rusqlite::Connection,
     f: &ExportFile,
+    place: &Placing,
     rep: &mut ImportReport,
 ) -> Result<()> {
     for x in &f.transcripts {
         let s = &x.stamp;
         let action = decide(tx, "transcripts", s)?;
         count(&mut rep.transcripts, &action);
-        let project = local_id(tx, "projects", &x.project)?;
-        let epic = opt_id(tx, "epics", &x.epic)?;
-        let topic = opt_id(tx, "topics", &x.topic)?;
+        let (project, epic, topic) =
+            place.owner(tx, "transcripts", &action, &x.project, &x.epic, &x.topic)?;
         let (epic, topic) = if topic.is_some() {
             (None, topic)
         } else {
@@ -2156,8 +2386,10 @@ fn merge_transcripts(
 }
 
 /// Version 5: for the entries the file wrote, the successor, the context
-/// folder and the creating topic (a UUID this database does not have is
-/// dropped); then every entry's sources not known here (by UUID; a folder
+/// folder and the creating topic. These belong to this computer: one the
+/// file does not carry (a handover leaves them out), or that is not here,
+/// leaves the local value as it is, except the successor of an entry the
+/// file says is no longer superseded. Then every entry's sources not known here (by UUID; a folder
 /// not known here leaves a file source out); then pairs, the newer
 /// decision winning (`resolved_at`, else `created_at`).
 fn merge_kb_quality(
@@ -2182,10 +2414,22 @@ fn merge_kb_quality(
         let folder = find("folders", &x.context_folder)?;
         let topic = find("topics", &x.created_topic)?;
         tx.execute(
-            "UPDATE kb_entries SET superseded_by = ?2, context_folder_id = ?3, created_topic_id = ?4,
-                    context_branch = CASE WHEN ?3 IS NULL THEN NULL ELSE context_branch END
+            "UPDATE kb_entries SET
+                    superseded_by = CASE WHEN ?6 THEN coalesce(?2, superseded_by) ELSE ?2 END,
+                    context_branch = CASE WHEN ?3 IS NOT NULL THEN ?5
+                                          WHEN context_folder_id IS NULL THEN NULL
+                                          ELSE context_branch END,
+                    context_folder_id = coalesce(?3, context_folder_id),
+                    created_topic_id = coalesce(?4, created_topic_id)
              WHERE id = ?1",
-            params![id, successor, folder, topic],
+            params![
+                id,
+                successor,
+                folder,
+                topic,
+                x.context_branch,
+                x.state == KbState::Superseded
+            ],
         )?;
     }
     for x in &f.knowledge {
@@ -2249,12 +2493,45 @@ fn merge_kb_quality(
     Ok(())
 }
 
+/// Where an attachment goes through "Into": one already here stays on its
+/// owner, except the file of a note the file has since filed, which follows
+/// it; a new one is in its owner's project. `filed`: the file's note,
+/// entry, topic and epic, exactly one set.
+fn attached_in_place(
+    tx: &rusqlite::Connection,
+    action: &Action,
+    filed: [Option<i64>; 4],
+    moved_from: Option<i64>,
+) -> Result<(i64, [Option<i64>; 4])> {
+    if let Action::Update(l) = action {
+        let here: (i64, [Option<i64>; 4]) = tx.query_row(
+            "SELECT project_id, note_id, entry_id, topic_id, epic_id FROM attachments WHERE id = ?1",
+            [l.id],
+            |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])),
+        )?;
+        let note = here.1[0];
+        if note.is_none() || note != moved_from {
+            return Ok(here);
+        }
+    }
+    let project = tx.query_row(
+        "SELECT coalesce((SELECT project_id FROM notes WHERE id = ?1),
+                         (SELECT t.project_id FROM entries e JOIN topics t ON t.id = e.topic_id WHERE e.id = ?2),
+                         (SELECT project_id FROM topics WHERE id = ?3),
+                         (SELECT project_id FROM epics WHERE id = ?4))",
+        filed,
+        |r| r.get(0),
+    )?;
+    Ok((project, filed))
+}
+
 /// Version 4: notes' `filed_entry`, then blobs (hash checked, content this
 /// database holds linked), then attachment rows. Rows whose content is in
 /// neither place are left out and named in the report.
 fn merge_attachments(
     tx: &rusqlite::Connection,
     f: &ExportFile,
+    place: &Placing,
     rep: &mut ImportReport,
 ) -> Result<()> {
     use base64::Engine as _;
@@ -2264,9 +2541,12 @@ fn merge_attachments(
             .query_row("SELECT id FROM entries WHERE uuid = ?1", [e], |r| r.get(0))
             .optional()?;
         if entry.is_some() {
+            // Through "Into" a note filed elsewhere here keeps its filing:
+            // the entry must be of the topic it is filed in.
             tx.execute(
-                "UPDATE notes SET filed_entry_id = ?2 WHERE uuid = ?1",
-                params![x.stamp.uuid, entry],
+                "UPDATE notes SET filed_entry_id = ?2 WHERE uuid = ?1
+                 AND (NOT ?3 OR filed_topic_id = (SELECT topic_id FROM entries WHERE id = ?2))",
+                params![x.stamp.uuid, entry, place.in_place()],
             )?;
         }
     }
@@ -2337,7 +2617,6 @@ fn merge_attachments(
         };
         let action = decide(tx, "attachments", s)?;
         count(&mut rep.attachments, &action);
-        let project = local_id(tx, "projects", &x.project)?;
         let note = opt_id(tx, "notes", &x.note)?;
         let entry = opt_id(tx, "entries", &x.entry)?;
         let topic = opt_id(tx, "topics", &x.topic)?;
@@ -2360,6 +2639,13 @@ fn merge_attachments(
                 .optional()?,
             None => None,
         };
+        let filed = [note, entry, topic, epic];
+        let (project, [note, entry, topic, epic]) = if place.in_place() {
+            attached_in_place(tx, &action, filed, moved)?
+        } else {
+            (local_id(tx, "projects", &x.project)?, filed)
+        };
+        let position = place.position(tx, "attachments", &action, x.position)?;
         let name = super::attachments::clean_name(&x.name);
         match action {
             Action::Insert => {
@@ -2368,7 +2654,7 @@ fn merge_attachments(
                                               position, moved_from_note_id, created_by, created_at, updated_at,
                                               updated_by, deleted_at, deleted_by)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
-                    params![s.uuid, project, note, entry, topic, epic, blob, name, x.position, moved,
+                    params![s.uuid, project, note, entry, topic, epic, blob, name, position, moved,
                             x.created_by, s.created_at, s.updated_at, s.updated_by, s.deleted_at, s.deleted_by],
                 )?;
             }
@@ -2380,7 +2666,7 @@ fn merge_attachments(
                             deleted_at = ?12, deleted_by = ?13,
                             deleted_batch = CASE WHEN deleted_at IS ?12 THEN deleted_batch ELSE NULL END
                      WHERE id = ?1",
-                    params![l.id, project, note, entry, topic, epic, name, x.position, moved,
+                    params![l.id, project, note, entry, topic, epic, name, position, moved,
                             s.updated_at, s.updated_by, d, db],
                 )?;
             }

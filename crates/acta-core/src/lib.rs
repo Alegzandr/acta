@@ -19,6 +19,8 @@ pub mod launch_plan;
 pub mod link_index;
 pub mod markdown;
 pub mod model;
+#[cfg(feature = "net")]
+pub mod net;
 pub mod paths;
 pub mod person;
 pub mod prereqs;

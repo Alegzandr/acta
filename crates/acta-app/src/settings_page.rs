@@ -67,16 +67,17 @@ fn after_key<T: Copy + PartialEq>(all: &[T], current: T, key: &str, modified: bo
 
 /// A segmented control over `options` (components.md 5) with its own focus
 /// ring and arrow keys; `set` applies a value.
-fn choice_control<T: Copy + PartialEq + 'static>(
+pub(crate) fn choice_control<T: Copy + PartialEq + 'static>(
     id: &'static str,
     focus: &FocusHandle,
     options: Vec<(T, &'static str, String)>,
     current: T,
-    set: fn(T, &mut gpui::App),
+    set: impl Fn(T, &mut gpui::App) + Clone + 'static,
     t: &Tokens,
 ) -> impl IntoElement {
     let all: Vec<T> = options.iter().map(|(value, _, _)| *value).collect();
-    let segments = options.into_iter().map(|(value, segment_id, label)| {
+    let set_by_key = set.clone();
+    let segments = options.into_iter().map(move |(value, segment_id, label)| {
         let selected = value == current;
         let hover = t.fill_hover;
         let role = if selected {
@@ -97,7 +98,10 @@ fn choice_control<T: Copy + PartialEq + 'static>(
             })
             .when(selected, |this| this.bg(t.fill_selected))
             .when(!selected, |this| this.hover(move |style| style.bg(hover)))
-            .on_click(move |_, _, cx| set(value, cx))
+            .on_click({
+                let set = set.clone();
+                move |_, _, cx| set(value, cx)
+            })
             .child(label)
     });
     focus_ring(id, focus, RADIUS_SM, t)
@@ -108,7 +112,7 @@ fn choice_control<T: Copy + PartialEq + 'static>(
                 &event.keystroke.key,
                 event.keystroke.modifiers.modified(),
             ) {
-                set(next, cx);
+                set_by_key(next, cx);
                 cx.stop_propagation();
             }
         })
@@ -197,6 +201,8 @@ pub struct SettingsPage {
     reveal: Rc<Cell<Option<(RegionKey, u8)>>>,
     /// Settings > Voice (components-voice.md 5).
     voice: Option<Entity<crate::voice::settings_view::VoiceSettings>>,
+    /// Settings > Network (ADR 0019), once the database is there.
+    network: Option<Entity<crate::settings_network::NetworkSettings>>,
     /// Settings > Vault (components-vault.md 5), once the store is open.
     vault: Option<Entity<crate::vault_settings::VaultSettings>>,
     fit: Rc<RefCell<FitState>>,
@@ -207,7 +213,7 @@ pub struct SettingsPage {
 impl EventEmitter<crate::ready::Request> for SettingsPage {}
 
 /// How many frames a scroll to the Ready block waits for the page layout.
-const REVEAL_FRAMES: u8 = 10;
+pub(crate) const REVEAL_FRAMES: u8 = 10;
 
 impl SettingsPage {
     #[cfg(windows)]
@@ -281,6 +287,7 @@ impl SettingsPage {
                 cx.new(|cx| crate::voice::settings_view::VoiceSettings::new(d, window, cx))
             }),
             vault: None,
+            network: None,
             fit: Rc::default(),
             fitted: false,
         }
@@ -291,6 +298,10 @@ impl SettingsPage {
     pub fn reveal(&mut self, key: RegionKey, cx: &mut Context<Self>) {
         self.reveal.set(Some((key, REVEAL_FRAMES)));
         cx.notify();
+    }
+
+    pub fn network(&self) -> Option<Entity<crate::settings_network::NetworkSettings>> {
+        self.network.clone()
     }
 
     /// Debug builds: the page scrolled to its end (the Data section), for
@@ -526,7 +537,7 @@ impl SettingsPage {
     }
 }
 
-/// One section of the page: a region of its own on a fitted page.
+/// One section of the page, in its column's region on a fitted page.
 struct Section {
     key: RegionKey,
     /// `None`: the load error, in the profile's place.
@@ -535,8 +546,7 @@ struct Section {
 }
 
 /// The sections of each column, in two and in three columns (layout.md
-/// 4.2.2). `settings.network` takes its place here when it is built, before
-/// Data.
+/// 4.2.2).
 const TWO: [&[RegionKey]; 2] = [
     &[
         "settings.profile",
@@ -549,13 +559,19 @@ const TWO: [&[RegionKey]; 2] = [
         "settings.claude",
         "settings.vault",
         "settings.folders",
+        "settings.network",
         "settings.data",
     ],
 ];
 const THREE: [&[RegionKey]; 3] = [
     &["settings.profile", "settings.appearance", "settings.about"],
     &["settings.claude", "settings.vault", "settings.folders"],
-    &["settings.voice", "settings.chat", "settings.data"],
+    &[
+        "settings.voice",
+        "settings.chat",
+        "settings.network",
+        "settings.data",
+    ],
 ];
 
 /// The columns' regions, left to right (layout.md 4.7).
@@ -582,7 +598,8 @@ fn reveal_on(
         } else {
             asked.set(Some((key, frames - 1)));
         }
-        window.refresh();
+        // Shown by the next frame; a refresh asked for now is dropped.
+        window.on_next_frame(|window, _| window.refresh());
     })
 }
 
@@ -597,6 +614,10 @@ impl SettingsPage {
     ) -> Vec<Section> {
         // Voice, after Claude Code and before Data (components-voice.md 5).
         let voice = self.voice.clone().map(|voice| voice.into_any_element());
+        let network = self
+            .network
+            .clone()
+            .map(|network| network.into_any_element());
         let vault = self.vault.clone().map(|vault| vault.into_any_element());
         // A failure shows its error where the profile goes (components.md
         // 5, Page states).
@@ -655,6 +676,11 @@ impl SettingsPage {
                 voice.into_iter().collect(),
             ),
             section("settings.folders", Key::SettingsFolders, folders),
+            section(
+                "settings.network",
+                Key::SettingsNetwork,
+                network.into_iter().collect(),
+            ),
             section("settings.data", Key::SettingsData, data),
             section("settings.chat", Key::SettingsChat, chat_section(locale, t)),
             section(
@@ -777,6 +803,7 @@ impl SettingsPage {
                                 .bg(t.border_subtle),
                         );
                     }
+                    self.network_scrolls_in(key, &scroll, cx);
                     body = body.child(self.section_el(section, scroll.clone(), REGION_TOP, t));
                 }
                 Column {
@@ -794,6 +821,19 @@ impl SettingsPage {
         let page = ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, None, t);
         self.fitted = page.is_some();
         page
+    }
+
+    /// Tells Network what scrolls it, when `key` is its section: a test
+    /// just asked for brings its lines into view.
+    fn network_scrolls_in(
+        &self,
+        key: RegionKey,
+        scroll: &gpui::ScrollHandle,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(network) = self.network.as_ref().filter(|_| key == "settings.network") {
+            network.update(cx, |network, _| network.scrolls_in(scroll.clone()));
+        }
     }
 
     /// A section under its heading, which `scroll` can be asked to show
@@ -845,6 +885,7 @@ impl Render for SettingsPage {
                 .child(text(locale, Key::TreeSettings)),
         );
         for section in self.sections(locale, &t, window, cx) {
+            self.network_scrolls_in(section.key, &self.scroll, cx);
             let section = self.section_el(section, self.scroll.clone(), ui::REVEAL_MARGIN, &t);
             column = column.child(section.mt(px(32.)));
         }
@@ -958,7 +999,10 @@ pub fn load_facts(store: &acta_core::Store) -> acta_core::Result<DataFacts> {
 
 impl SettingsPage {
     /// Give the page the open store; the data sections appear.
-    pub fn attach(&mut self, ws: Entity<Workspace>, cx: &mut Context<Self>) {
+    pub fn attach(&mut self, ws: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) {
+        self.network = Some(
+            cx.new(|cx| crate::settings_network::NetworkSettings::new(ws.clone(), window, cx)),
+        );
         self._ws_sub = Some(cx.observe(&ws, |page, ws, cx| {
             let revision = ws.read(cx).revision;
             if revision != page.seen_revision {
@@ -2110,6 +2154,17 @@ mod tests {
             assert_eq!(first.offset().y, -first.max_offset().y);
             assert_eq!(fit.scroll("settings.second").offset().y, gpui::px(0.));
         });
+        // Network, a section of its own entity, in the other column.
+        drawn
+            .page
+            .update(drawn.cx, |page, cx| page.reveal("settings.network", cx));
+        drawn.cx.run_until_parked();
+        drawn.resize(1180., 840.);
+        drawn.page.read_with(drawn.cx, |page, _| {
+            assert_eq!(page.reveal.get(), None);
+            let second = page.fit.borrow_mut().scroll("settings.second");
+            assert!(second.offset().y < gpui::px(0.));
+        });
     }
 
     fn draw<'a>(
@@ -2121,7 +2176,7 @@ mod tests {
             crate::voice::init(cx);
             let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
             let mut page = SettingsPage::new(window, cx);
-            page.attach(ws, cx);
+            page.attach(ws, window, cx);
             page
         })
     }

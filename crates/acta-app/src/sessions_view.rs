@@ -105,7 +105,8 @@ impl SessionsView {
         &self,
         index: usize,
         s: &LiveSession,
-        in_acta: Option<&InActa>,
+        number: Option<u32>,
+        in_acta: Option<InstanceKey>,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -114,15 +115,14 @@ impl SessionsView {
         let name = title_of(self.ws.read(cx), owner).unwrap_or_default();
         let mut label = crate::terminal_dock::focus_label(locale, owner, &name);
         // The instance, when its page has several ("T-12 ... · Claude 2").
-        if let Some(a) = in_acta.filter(|a| a.several) {
+        if let Some(n) = number {
             label.push_str(" \u{b7} ");
             label.push_str(&tr(
                 locale,
                 Key::ToolClaudeN,
-                &[("n", Arg::Count(u64::from(a.key.n)))],
+                &[("n", Arg::Count(u64::from(n)))],
             ));
         }
-        let in_acta = in_acta.map(|a| a.key);
         let color = crate::sessions::state_color(s.state, t);
         let selected = index == self.selected;
         let id = SharedString::from(format!("session-row-{index}"));
@@ -261,8 +261,9 @@ impl Render for SessionsView {
                     let in_acta = s
                         .launch
                         .as_deref()
-                        .and_then(|tok| terminals.iter().find(|a| a.token == tok));
-                    self.row(i, s, in_acta, &t, cx)
+                        .and_then(|tok| terminals.iter().find(|a| a.token == tok))
+                        .map(|a| a.key);
+                    self.row(i, s, s.number_among(&list), in_acta, &t, cx)
                 })
                 .collect()
         };
@@ -311,13 +312,11 @@ pub fn launch_pages(cx: &mut App) -> LaunchPages {
     cx.default_global::<LaunchPages>().clone()
 }
 
-/// A session in Acta's terminal: its launch token, its instance, and
-/// whether its page has several (the row then names it).
+/// A session in Acta's terminal: its launch token and its instance.
 #[derive(Clone, Debug)]
 pub struct InActa {
     pub token: String,
     pub key: InstanceKey,
-    pub several: bool,
 }
 
 impl gpui::Global for TerminalTokens {}

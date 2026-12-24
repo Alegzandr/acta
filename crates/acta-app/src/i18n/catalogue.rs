@@ -3378,6 +3378,14 @@ catalogue! {
         en: t("Zoom: {value}"),
         fr: t("Zoom\u{a0}: {value}"),
     }
+    CmdNetworkTest "cmd.network_test" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    CmdProxy "cmd.proxy" {
+        en: t("Proxy: {value}"),
+        fr: t("Proxy\u{a0}: {value}"),
+    }
     CmdLanguage "cmd.language" {
         en: t("Language: {value}"),
         fr: t("Langue\u{a0}: {value}"),
@@ -4246,6 +4254,170 @@ catalogue! {
         en: t("Chat data"),
         fr: t("Données du chat"),
     }
+    SettingsNetwork "settings.network" {
+        en: t("Network"),
+        fr: t("Réseau"),
+    }
+    SettingsProxy "settings.proxy" {
+        en: t("Proxy"),
+        fr: t("Proxy"),
+    }
+    SettingsProxySystem "settings.proxy.system" {
+        en: t("System"),
+        fr: t("Système"),
+    }
+    SettingsProxyNone "settings.proxy.none" {
+        en: t("None"),
+        fr: t("Aucun"),
+    }
+    SettingsProxyManual "settings.proxy.manual" {
+        en: t("Manual"),
+        fr: t("Manuel"),
+    }
+    SettingsProxyDirect "settings.proxy.direct" {
+        en: t("Acta connects directly."),
+        fr: t("Acta se connecte directement."),
+    }
+    SettingsProxyThrough "settings.proxy.through" {
+        en: t("Acta goes through {proxy}, {source}."),
+        fr: t("Acta passe par {proxy}, {source}."),
+    }
+    SettingsProxyFromPac "settings.proxy.from_pac" {
+        en: t("from a PAC file"),
+        fr: t("d’après un fichier PAC"),
+    }
+    SettingsProxyFromEnv "settings.proxy.from_env" {
+        en: t("from {variable}"),
+        fr: t("d’après {variable}"),
+    }
+    SettingsProxyFromSystem "settings.proxy.from_system" {
+        en: t("from this computer’s settings"),
+        fr: t("d’après les réglages de cet ordinateur"),
+    }
+    SettingsProxyFromHere "settings.proxy.from_here" {
+        en: t("set here"),
+        fr: t("réglé ici"),
+    }
+    SettingsProxyNoAddress "settings.proxy.no_address" {
+        en: t("No address yet: Acta connects directly."),
+        fr: t("Pas encore d’adresse\u{a0}: Acta se connecte directement."),
+    }
+    SettingsProxyAddress "settings.proxy.address" {
+        en: t("Address"),
+        fr: t("Adresse"),
+    }
+    SettingsProxyAddressInvalid "settings.proxy.address_invalid" {
+        en: t("Type an address like proxy.example.com:8080."),
+        fr: t("Saisissez une adresse comme proxy.example.com:8080."),
+    }
+    SettingsProxyBypass "settings.proxy.bypass" {
+        en: t("Bypass"),
+        fr: t("Exceptions"),
+    }
+    SettingsProxyUsername "settings.proxy.username" {
+        en: t("Username"),
+        fr: t("Nom d’utilisateur"),
+    }
+    SettingsProxyPassword "settings.proxy.password" {
+        en: t("Password"),
+        fr: t("Mot de passe"),
+    }
+    SettingsProxyEntryTitle "settings.proxy.entry_title" {
+        en: t("Proxy"),
+        fr: t("Proxy"),
+    }
+    SettingsProxyInVault "settings.proxy.in_vault" {
+        en: t("In the vault: {entry}"),
+        fr: t("Dans les accès\u{a0}: {entry}"),
+    }
+    SettingsProxySetPassword "settings.proxy.set_password" {
+        en: t("Set password…"),
+        fr: t("Définir le mot de passe…"),
+    }
+    SettingsProxyChangePassword "settings.proxy.change_password" {
+        en: t("Change password…"),
+        fr: t("Changer le mot de passe…"),
+    }
+    SettingsProxyVaultLocked "settings.proxy.vault_locked" {
+        en: t("In the vault, which is locked."),
+        fr: t("Dans les accès, qui sont verrouillés."),
+    }
+    SettingsProxyNeedsVault "settings.proxy.needs_vault" {
+        en: t("A proxy password is kept in the vault."),
+        fr: t("Le mot de passe d’un proxy est gardé dans les accès."),
+    }
+    SettingsNetworkTestLabel "settings.network.test_label" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    SettingsNetworkTestHint "settings.network.test_hint" {
+        en: t("Checks the three places Acta reaches."),
+        fr: t("Vérifie les trois adresses que joint Acta."),
+    }
+    SettingsNetworkTest "settings.network.test" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    SettingsNetworkOutside "settings.network.outside" {
+        en: t("Claude Code in other terminals"),
+        fr: t("Claude Code dans d’autres terminaux"),
+    }
+    SettingsNetworkOutsideHint "settings.network.outside_hint" {
+        en: t("Acta’s terminal sets these itself. Add them to your environment for sessions started elsewhere."),
+        fr: t("Le terminal d’Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs."),
+    }
+    SettingsNetworkLink "settings.network.link" {
+        en: t("Settings › Network"),
+        fr: t("Paramètres › Réseau"),
+    }
+    NetTargetUpdates "net.target.updates" {
+        en: t("Updates"),
+        fr: t("Mises à jour"),
+    }
+    NetTargetModels "net.target.models" {
+        en: t("Voice models"),
+        fr: t("Modèles vocaux"),
+    }
+    NetTargetClaude "net.target.claude" {
+        en: t("Claude"),
+        fr: t("Claude"),
+    }
+    NetOk "net.ok" {
+        en: t("Connected"),
+        fr: t("Connecté"),
+    }
+    NetErrProxyRefused "net.err.proxy_refused" {
+        en: t("The proxy refused the connection."),
+        fr: t("Le proxy a refusé la connexion."),
+    }
+    NetErrProxyAuth "net.err.proxy_auth" {
+        en: t("The proxy asks for a username and password."),
+        fr: t("Le proxy demande un nom d’utilisateur et un mot de passe."),
+    }
+    NetErrNtlm "net.err.ntlm" {
+        en: t("The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above."),
+        fr: t("Le proxy demande la connexion Windows, qu’Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus."),
+    }
+    NetErrNtlmElsewhere "net.err.ntlm_elsewhere" {
+        en: t("The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}."),
+        fr: t("Le proxy demande la connexion Windows, qu’Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}."),
+    }
+    NetErrCert "net.err.cert" {
+        en: t("The certificate is not trusted (issued by {issuer})."),
+        fr: t("Le certificat n’est pas reconnu (émis par {issuer})."),
+    }
+    NetErrDns "net.err.dns" {
+        en: t("{host} could not be found."),
+        fr: t("{host} est introuvable."),
+    }
+    NetErrTimeout "net.err.timeout" {
+        en: t("No answer after {s} s."),
+        fr: t("Pas de réponse après {s} s."),
+    }
+    NetErrOther "net.err.other" {
+        en: t("{reason}"),
+        fr: t("{reason}"),
+    }
     SettingsAbout "settings.about" {
         en: t("About"),
         fr: t("À propos"),
@@ -4439,12 +4611,16 @@ catalogue! {
         fr: p("{n} epic sélectionné", "{n} epics sélectionnés"),
     }
     HandoverWholeOne "handover.whole.one" {
-        en: t("{count}, with {epic} as a whole: its own notes, questions, knowledge and files too"),
-        fr: t("{count}, avec {epic} en entier\u{a0}: ses propres notes, questions, connaissances et fichiers aussi"),
+        en: t("{count}, with {epic} as a whole"),
+        fr: t("{count}, avec {epic} en entier"),
     }
     HandoverWholeMany "handover.whole.many" {
-        en: t("{count}, with {n} epics as a whole: their own notes, questions, knowledge and files too"),
-        fr: t("{count}, avec {n} epics en entier\u{a0}: leurs propres notes, questions, connaissances et fichiers aussi"),
+        en: t("{count}, with {n} epics as a whole"),
+        fr: t("{count}, avec {n} epics en entier"),
+    }
+    HandoverWholeNote "handover.whole.note" {
+        en: t("A whole epic also brings its notes, questions, knowledge and files."),
+        fr: t("Un epic entier inclut ses notes, questions, connaissances et fichiers."),
     }
     HandoverEmpty "handover.empty" {
         en: t("This project has no topic to hand over."),
@@ -4477,6 +4653,18 @@ catalogue! {
     ImportMeta "import.meta" {
         en: t("Backed up {date} · format {n} · {projects}"),
         fr: t("Sauvegardé le {date} · format {n} · {projects}"),
+    }
+    ImportInto "import.into" {
+        en: t("Into"),
+        fr: t("Dans"),
+    }
+    ImportIntoOwn "import.into.own" {
+        en: t("Its own project, {project}"),
+        fr: t("Son propre projet, {project}"),
+    }
+    ImportIntoOwnHere "import.into.own_here" {
+        en: t("{project}, already here"),
+        fr: t("{project}, déjà présent"),
     }
     ImportCreated "import.created" {
         en: t("Created"),
@@ -4569,6 +4757,78 @@ catalogue! {
     ImportShowChanges "import.show_changes" {
         en: t("Show what changes"),
         fr: t("Afficher ce qui change"),
+    }
+    ImportChangeNew "import.change.new" {
+        en: t("new"),
+        fr: t("nouveau"),
+    }
+    ImportChangeRenamed "import.change.renamed" {
+        en: t("renamed from {old}"),
+        fr: t("renommé, avant\u{a0}: {old}"),
+    }
+    ImportChangeStatus "import.change.status" {
+        en: t("now {status}"),
+        fr: t("désormais {status}"),
+    }
+    ImportChangeState "import.change.state" {
+        en: t("current state updated"),
+        fr: t("état actuel mis à jour"),
+    }
+    ImportChangeDescription "import.change.description" {
+        en: t("description updated"),
+        fr: t("description mise à jour"),
+    }
+    ImportChangeDue "import.change.due" {
+        en: t("due date changed"),
+        fr: t("échéance modifiée"),
+    }
+    ImportChangeReport "import.change.report" {
+        en: t("Report to changed"),
+        fr: t("«\u{202f}À rapporter à\u{202f}» modifié"),
+    }
+    ImportChangeEntries "import.change.entries" {
+        en: p("{n} new entry", "{n} new entries"),
+        fr: p("{n} nouvelle entrée", "{n} nouvelles entrées"),
+    }
+    ImportChangeQuestions "import.change.questions" {
+        en: p("{n} new question", "{n} new questions"),
+        fr: p("{n} nouvelle question", "{n} nouvelles questions"),
+    }
+    ImportChangeNotes "import.change.notes" {
+        en: p("{n} new note", "{n} new notes"),
+        fr: p("{n} nouvelle note", "{n} nouvelles notes"),
+    }
+    ImportChangeKnowledge "import.change.knowledge" {
+        en: p("{n} new document or memory", "{n} new documents or memories"),
+        fr: p("{n} nouveau document ou mémoire", "{n} nouveaux documents ou mémoires"),
+    }
+    ImportChangeFiles "import.change.files" {
+        en: p("{n} new file", "{n} new files"),
+        fr: p("{n} nouveau fichier", "{n} nouveaux fichiers"),
+    }
+    ImportChangeTranscripts "import.change.transcripts" {
+        en: p("{n} new transcript", "{n} new transcripts"),
+        fr: p("{n} nouvelle transcription", "{n} nouvelles transcriptions"),
+    }
+    ImportChangeContacts "import.change.contacts" {
+        en: p("{n} new contact", "{n} new contacts"),
+        fr: p("{n} nouveau contact", "{n} nouveaux contacts"),
+    }
+    ImportChangeEntriesChanged "import.change.entries_changed" {
+        en: p("{n} entry changed", "{n} entries changed"),
+        fr: p("{n} entrée modifiée", "{n} entrées modifiées"),
+    }
+    ImportChangeQuestionsChanged "import.change.questions_changed" {
+        en: p("{n} question changed", "{n} questions changed"),
+        fr: p("{n} question modifiée", "{n} questions modifiées"),
+    }
+    ImportChangeKnowledgeChanged "import.change.knowledge_changed" {
+        en: p("{n} document or memory changed", "{n} documents or memories changed"),
+        fr: p("{n} document ou mémoire modifié", "{n} documents ou mémoires modifiés"),
+    }
+    ImportChangeElsewhere "import.change.elsewhere" {
+        en: t("Elsewhere in the project: {changes}"),
+        fr: t("Ailleurs dans le projet\u{a0}: {changes}"),
     }
     ImportConfirm "import.confirm" {
         en: t("Import"),
