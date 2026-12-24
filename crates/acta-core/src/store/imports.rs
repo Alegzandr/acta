@@ -17,8 +17,8 @@ use sha2::{Digest, Sha256};
 
 use super::timeline::system_event;
 use super::{
-    ContactPatch, EpicPatch, KbEdit, KbSource, KbSuccessor, KbUpdate, KbWriteCtx, NewEntry, NewKb,
-    NewQuestion, NewTopic, ProjectPatch, Store, TopicPatch, new_uuid,
+    ContactPatch, EpicPatch, ImportTrash, KbEdit, KbSource, KbSuccessor, KbUpdate, KbWriteCtx,
+    NewEntry, NewKb, NewQuestion, NewTopic, ProjectPatch, Store, TopicPatch, new_uuid,
 };
 use crate::date::Date;
 use crate::error::{Error, Result};
@@ -925,6 +925,16 @@ impl Store {
                 "{} is newer than {id}; join that one or start a new import",
                 ImportId(n)
             )));
+        }
+        // Nor while a newer one waits in the trash: the part could take a key
+        // that one needs back, and each would then refuse the other's restore.
+        for n in self.imports(Some(project))? {
+            if n.id > id && self.import_in_trash(n.id)? == ImportTrash::Waiting {
+                return Err(Error::Invalid(format!(
+                    "{} is newer, and undone but still in the trash; start a new import",
+                    n.id
+                )));
+            }
         }
         let part = i.parts.last().map_or(1, |p| p.part + 1);
         if part > MAX_IMPORT_PARTS {

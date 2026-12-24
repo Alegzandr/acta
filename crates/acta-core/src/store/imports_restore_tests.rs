@@ -558,6 +558,57 @@ fn one_refused_leaves_the_others_to_come_back() {
     assert_eq!(done.refused, [(row(a), Refused::Rebound(ImportId(2)))]);
 }
 
+/// The part's refusal, as the dry run says it.
+fn no_part(w: &mut World, outline: &str, id: ImportId) {
+    let dry = w.call(FillArgs {
+        outline: Some(outline.into()),
+        batch: Some(id.to_string()),
+        ..FillArgs::default()
+    });
+    let why = dry.reply.unwrap_err();
+    assert!(
+        why.contains("I-2 is newer, and undone but still in the trash; start a new import"),
+        "{why}"
+    );
+}
+
+/// A part of the older import would hold what the newer one needs back, and
+/// each would refuse the other's restore for good.
+#[test]
+fn an_import_takes_no_part_while_a_newer_one_is_in_the_trash() {
+    let (mut w, _) = mine();
+    let under = "epic = [e]\n  topic \"Lights\"";
+    let a = w.fill("epic \"Docks\" [e]");
+    let b = w.fill(under);
+    w.undo(b);
+    no_part(&mut w, under, a);
+    // As a new import it is the usual case: undone, it is out of the way.
+    let c = w.fill(under);
+    assert_eq!(w.refused(b).1, Refused::Rebound(c));
+    w.undo(c);
+    w.restore(b);
+    // Back or gone, it holds nothing back.
+    w.undo(b);
+    w.s().trash_purge(&[b, c]).unwrap();
+    w.part(under, Some(a));
+
+    let (mut w, _) = mine();
+    let a = w.fill("topic \"Lights\"");
+    let b = w.fill("topic \"Lights\" · active\ntopic \"Gates\"");
+    w.undo(b);
+    no_part(&mut w, "topic = T-1 [gh#1]", a);
+    w.restore(b);
+}
+
+#[test]
+fn an_import_that_only_updated_does_not_stop_a_part() {
+    let (mut w, _) = mine();
+    let a = w.fill("topic \"Lights\"");
+    let b = w.fill("topic \"Lights\" · active");
+    w.undo(b);
+    w.part("topic = T-1 [gh#1]", Some(a));
+}
+
 // ---- a record deleted before the undo ----
 
 /// An epic and two topics, one of them deleted before the undo.
