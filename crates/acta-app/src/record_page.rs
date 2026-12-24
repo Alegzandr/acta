@@ -1954,8 +1954,8 @@ impl RecordPage {
             Place::Section(S::Knowledge) => Some(self.render_knowledge(data, locale, t, cx)),
             Place::Section(S::Timeline) => Some(self.render_timeline(data, locale, t, cx)),
             Place::Section(S::Topics) => Some(self.render_table(data, locale, t, cx)),
-            // A contact page's sections.
-            Place::Section(S::Address | S::Asked | S::Report) => None,
+            // Sections of the contact page and the inbox.
+            Place::Section(S::Address | S::Asked | S::Report | S::Filed) => None,
         }
     }
 

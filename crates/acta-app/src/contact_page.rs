@@ -375,50 +375,20 @@ impl ContactPage {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let folded = Self::folded(section, cx);
-        let name = text(locale, label);
-        let tip = tr(
-            locale,
-            if folded {
-                Key::SectionUnfold
-            } else {
-                Key::SectionFold
-            },
-            &[("section", Arg::Text(&name))],
-        );
-        let handle = self.fold_focus[&section].clone();
-        let look = ui::FoldLook {
+        let page = cx.entity().downgrade();
+        let toggle = ui::section_fold(
+            format!("contact-fold-{section:?}"),
+            &self.fold_focus[&section],
+            text(locale, label),
+            None,
             folded,
-            focused: handle.is_focused(window),
-            unread: false,
-        };
-        let toggle = ui::focusable(
-            ui::fold_toggle(
-                gpui::SharedString::from(format!("contact-fold-{section:?}")),
-                name,
-                None,
-                look,
-                tip,
-                t,
-            ),
+            locale,
             t,
-            false,
-        )
-        .track_focus(&handle)
-        .on_click(
-            cx.listener(move |page, _, window, cx| page.set_fold(section, !folded, window, cx)),
-        )
-        .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
-            if event.keystroke.modifiers.modified() {
-                return;
-            }
-            match event.keystroke.key.as_str() {
-                "enter" | "space" => page.set_fold(section, !folded, window, cx),
-                "left" => page.set_fold(section, true, window, cx),
-                "right" => page.set_fold(section, false, window, cx),
-                _ => return,
-            }
-            cx.stop_propagation();
-        }));
+            window,
+            move |folded, window, cx| {
+                let _ = page.update(cx, |page, cx| page.set_fold(section, folded, window, cx));
+            },
+        );
         div()
             .mt(px(32.))
             .h(px(28.))

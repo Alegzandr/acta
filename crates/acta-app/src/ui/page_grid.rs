@@ -48,6 +48,9 @@ pub enum GridPage {
     Vault,
     /// A vault entry before stage 2: Properties, then Secrets.
     VaultEntry,
+    /// The capture editor and the open notes, then the filed ones (two
+    /// columns at every fitted width).
+    Inbox,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,6 +135,11 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
         // A clamp(40% of P, 400, 640), B the rest.
         GridPage::VaultEntry => {
             let a = clamp_share(p, 0.40, 400., 640.);
+            vec![a, p - a]
+        }
+        // A clamp(45% of P, 560, 720), B the rest.
+        GridPage::Inbox => {
+            let a = clamp_share(p, 0.45, 560., 720.);
             vec![a, p - a]
         }
     }
@@ -289,6 +297,13 @@ mod tests {
         assert_eq!(widths(GridPage::VaultEntry, 1180.), vec![472., 708.]);
         assert_eq!(widths(GridPage::VaultEntry, 1660.), vec![640., 1020.]);
         assert!(widths(GridPage::Vault, 900.).is_empty());
+    }
+
+    #[test]
+    fn the_inbox_takes_the_columns_of_the_wireframes() {
+        assert_eq!(widths(GridPage::Inbox, 1180.), vec![560., 620.]);
+        assert_eq!(widths(GridPage::Inbox, 1660.), vec![720., 940.]);
+        assert_eq!(widths(GridPage::Inbox, 960.), vec![560., 400.]);
     }
 
     #[test]

@@ -10,7 +10,9 @@
 //! inbox with one click.
 
 use acta_core::Store;
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::zoom::px;
 use acta_core::model::{
@@ -21,16 +23,17 @@ use acta_core::store::NewTopic;
 use acta_ui::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div,
+    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
 use crate::attach_ui::{self, StripStyle, Tray};
+use crate::fold;
 use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
 use crate::markdown_view;
-use crate::page_state::{self, Body, PageLoad};
+use crate::page_state::{self, PageLoad};
 use crate::palette::{Choice, Lead, OnPick, Picker};
 use crate::record_page::PageEvent;
 use crate::route::Route;
@@ -41,15 +44,20 @@ use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{Undo, Workspace};
 
+/// The first line of a note with something on it, without Markdown heading
+/// or list markers.
+fn first_line(text: &str) -> &str {
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+        .trim_start_matches(['#', '-', '*', '>', ' '])
+}
+
 /// A note's title when it becomes a topic: its first line, at most 80
 /// characters, without Markdown heading or list markers.
 pub fn title_from_note(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .unwrap_or_default();
-    let line = line.trim_start_matches(['#', '-', '*', '>', ' ']);
+    let line = first_line(text);
     let mut title: String = line.chars().take(80).collect();
     if line.chars().count() > 80 {
         title.push('\u{2026}');
@@ -327,7 +335,15 @@ pub struct InboxPage {
     /// of the topic or epic each went to.
     filed: Vec<(Note, Option<String>)>,
     total_open: i64,
+    /// The stacked page's Open / Filed control.
     show_filed: bool,
+    /// The fitted page's regions (layout.md 4.2.2).
+    fit: Rc<RefCell<ui::fitted::FitState>>,
+    /// Whether the last frame drew them.
+    fitted: bool,
+    /// The filed note shown as its card in the Filed region.
+    opened: Option<NoteId>,
+    fold_focus: FocusHandle,
     /// Scroll across launches, as a page (interaction.md 6.6), once the
     /// notes are loaded.
     keep: Option<crate::page_keep::Keep>,
@@ -463,7 +479,7 @@ impl InboxPage {
             cx.new(|cx| Tray::new(ws, None, Vec::new(), cx))
         };
         let subs = vec![
-            cx.observe(&capture_tray, |_, _, cx| cx.notify()),
+            cx.observe(&capture_tray, |page, _, cx| page.capture_grew(cx)),
             cx.observe(&ws, |page, ws, cx| {
                 let revision = ws.read(cx).revision;
                 if revision != page.seen_revision {
@@ -481,6 +497,7 @@ impl InboxPage {
                     {
                         page.add(window, cx);
                     }
+                    page.capture_grew(cx);
                 },
             ),
             cx.subscribe_in(
@@ -506,6 +523,10 @@ impl InboxPage {
             filed: Vec::new(),
             total_open: 0,
             show_filed: false,
+            fit: Default::default(),
+            fitted: false,
+            opened: None,
+            fold_focus: cx.focus_handle(),
             capture,
             capture_tray,
             files: HashMap::new(),
@@ -557,6 +578,41 @@ impl InboxPage {
                 cx.notify();
             });
         });
+    }
+
+    /// The capture's own lines or files changed: its region takes their
+    /// height, as for rows added with a region's own controls.
+    fn capture_grew(&mut self, cx: &mut Context<Self>) {
+        self.fit.borrow_mut().rows_changed("inbox.capture");
+        cx.notify();
+    }
+
+    fn filed_folded(cx: &gpui::App) -> bool {
+        fold::is_folded(
+            &settings::current(cx).folds,
+            fold::Kind::Inbox,
+            fold::Section::Filed,
+        )
+    }
+
+    /// Fold or unfold the Filed region.
+    pub fn fold_filed(&mut self, folded: bool, _: &mut Window, cx: &mut Context<Self>) {
+        settings::change(cx, |p| {
+            fold::set(
+                &mut p.folds,
+                fold::Kind::Inbox,
+                fold::Section::Filed,
+                folded,
+            );
+        });
+        cx.notify();
+    }
+
+    /// Whether "Collapse all sections" and "Expand all sections" have
+    /// something to do: only a fitted inbox has a section to fold.
+    pub fn fold_commands(&self, cx: &gpui::App) -> (bool, bool) {
+        let folded = Self::filed_folded(cx);
+        (self.fitted && !folded, self.fitted && folded)
     }
 
     /// The drop target of an open note card, made the first time it is
@@ -900,6 +956,11 @@ impl InboxPage {
     #[cfg(debug_assertions)]
     pub fn dev_show_filed(&mut self, cx: &mut Context<Self>) {
         self.show_filed = true;
+        self.opened = self
+            .filed
+            .iter()
+            .map(|(n, _)| n.id)
+            .find(|id| self.moved.contains_key(id));
         cx.notify();
     }
 
@@ -1384,54 +1445,21 @@ impl InboxPage {
     }
 }
 
-impl Render for InboxPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The palette's "Attach files..." finds these editors' trays.
-        attach_ui::pair(&self.capture, &self.capture_tray, cx);
-        if let Some((_, editor, tray)) = &self.editing {
-            attach_ui::pair(editor, tray, cx);
-        }
-        let t = cx.global::<Tokens>().clone();
-        let locale = settings::locale(cx);
+impl InboxPage {
+    /// The capture editor, its files and its footer.
+    fn render_capture(&mut self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
         let macos = cfg!(target_os = "macos");
         let keys = format!(
             "{}+{}",
             KeyName::Mod.label(locale, macos),
             KeyName::Enter.label(locale, macos)
         );
-        let count = tr(
-            locale,
-            Key::InboxCount,
-            &[("n", Arg::Count(self.total_open as u64))],
-        );
-        let filters = [false, true]
-            .into_iter()
-            .enumerate()
-            .map(|(i, filed)| {
-                let key = if filed {
-                    Key::InboxFilterFiled
-                } else {
-                    Key::InboxFilterOpen
-                };
-                ui::segment(
-                    ("inbox-filter", i),
-                    text(locale, key),
-                    self.show_filed == filed,
-                    &t,
-                )
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    page.show_filed = filed;
-                    cx.notify();
-                }))
-            })
-            .collect::<Vec<_>>();
         let capture_strip = self
             .capture_tray
             .update(cx, |tray, cx| tray.render_strip(cx));
         let capture = div()
             .flex()
             .flex_col()
-            .mt(px(24.))
             .rounded(px(RADIUS_LG))
             .bg(t.bg_raised)
             .border(px(1.))
@@ -1450,7 +1478,10 @@ impl Render for InboxPage {
             .child({
                 let hook = attach_ui::on_paste(&self.capture_tray);
                 self.capture.update(cx, |e, _| e.on_paste(hook));
-                type_scale::READING.el().child(self.capture.clone())
+                type_scale::READING
+                    .el()
+                    .max_w(px(ui::prose_measure()))
+                    .child(self.capture.clone())
             })
             .children(capture_strip.map(|s| div().mt(px(16.)).child(s)))
             .child(
@@ -1506,26 +1537,52 @@ impl Render for InboxPage {
                             text(locale, Key::InboxAdd),
                             Variant::Primary,
                             false,
-                            &t,
+                            t,
                         )
                         .on_click(cx.listener(|page, _, window, cx| page.add(window, cx))),
                     ),
             );
         let capture = attach_ui::drop_zone("inbox", &self.capture_tray, RADIUS_LG, capture, cx);
         // The dictation line sits under the editor's box (screens.md 8.27).
-        // A box holding prose: its prose's measure plus its padding.
-        let capture = div()
+        div()
             .flex()
             .flex_col()
-            .max_w(px(ui::prose_box()))
             .child(capture)
-            .children(crate::voice::ui::line_for(&self.capture, cx));
-        let listed: Vec<(Note, Option<String>)> = if self.show_filed {
-            self.filed.clone()
-        } else {
-            self.notes.iter().map(|n| (n.clone(), None)).collect()
-        };
-        // The Report to filter exists while a listed note names someone.
+            .children(crate::voice::ui::line_for(&self.capture, cx))
+    }
+
+    /// "File with Claude Code", disabled with no open note.
+    fn file_button(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        // 8.2: the single secondary button, disabled with the Open list
+        // empty.
+        let none = self.notes.is_empty();
+        let project = self.project;
+        ui::button(
+            "inbox-file-claude",
+            text(locale, Key::InboxFile),
+            Variant::Secondary,
+            none,
+            t,
+        )
+        .when(!none, |this| {
+            this.on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Triage(project))))
+        })
+    }
+
+    /// The Report to filter over `listed`, which exists while one of them
+    /// names someone, and the notes it lets through.
+    fn filtered(
+        &mut self,
+        listed: Vec<(Note, Option<String>)>,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> (Vec<(Note, Option<String>)>, Option<AnyElement>) {
         let people = report_people(&listed.iter().map(|(n, _)| n).collect::<Vec<_>>());
         if self
             .report_filter
@@ -1533,57 +1590,376 @@ impl Render for InboxPage {
         {
             self.report_filter = None;
         }
-        let shown: Vec<(Note, Option<String>)> = match self.report_filter {
+        let shown = match self.report_filter {
             Some(c) => listed
                 .into_iter()
                 .filter(|(n, _)| n.report_to.as_ref().is_some_and(|r| r.id == c))
                 .collect(),
             None => listed,
         };
-        let report_filter =
-            (!people.is_empty()).then(|| self.render_report_filter(&people, locale, &t, cx));
-        let mut list = div().flex().flex_col().gap(px(8.)).mt(px(12.));
-        let body = self.load.body(shown.is_empty());
-        if body == Body::Failed {
-            let me = cx.entity().downgrade();
-            list = list.child(
-                page_state::load_failed("inbox", locale, &t, move |_, cx| {
-                    let _ = me.update(cx, |page, cx| {
-                        page.load.retry(cx);
-                        page.reload(cx);
-                    });
-                })
-                .mt(px(12.)),
-            );
-        } else if body == Body::Opening {
-            list = list.child(page_state::opening(locale, &t));
-        }
-        let shown = if body == Body::Failed {
-            Vec::new()
-        } else {
-            shown
+        let filter =
+            (!people.is_empty()).then(|| self.render_report_filter(&people, locale, t, cx));
+        (shown, filter)
+    }
+
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &Context<Self>) -> Option<gpui::Div> {
+        page_state::stand_in(&self.load, "inbox", locale, t, cx, |page, cx| {
+            page.load.retry(cx);
+            page.reload(cx);
+        })
+    }
+
+    fn empty_line(key: Key, locale: Locale, t: &Tokens) -> gpui::Div {
+        type_scale::UI
+            .el()
+            .max_w(px(480.))
+            .text_color(t.text_tertiary)
+            .child(text(locale, key))
+    }
+
+    /// "4 notes \u{b7} Acta" (screens.md 8.2); the project alone until the
+    /// notes are read.
+    fn scope_line(&self, locale: Locale, t: &Tokens) -> gpui::Div {
+        let count = tr(
+            locale,
+            Key::InboxCount,
+            &[("n", Arg::Count(self.total_open as u64))],
+        );
+        type_scale::SMALL
+            .el()
+            .text_color(t.text_tertiary)
+            .child(if self.load.answered() {
+                format!("{count} \u{b7} {}", self.project_title)
+            } else {
+                self.project_title.clone()
+            })
+    }
+
+    /// The fitted inbox (layout.md 4.2.2): the capture editor over the open
+    /// notes, beside the filed ones. `None` when it is stacked.
+    fn render_fitted(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use ui::fitted::{Column, Item, REGION_SIDE, Region, Shape};
+        let widths = ui::fitted::columns(ui::page_grid::GridPage::Inbox)?;
+        let (a, b) = (widths[0], widths[1]);
+        let count = |n: usize| n.to_string();
+
+        let scope = ui::column_scope(a - 2. * REGION_SIDE, REGION_SIDE);
+        let capture = self.render_capture(locale, t, cx).into_any_element();
+        let open: Vec<_> = self.notes.iter().map(|n| (n.clone(), None)).collect();
+        let total = open.len();
+        let (shown, filter) = self.filtered(open, locale, t, cx);
+        let stand_in = self.stand_in(locale, t, cx);
+        let answered = stand_in.is_none();
+        let open_body = match stand_in {
+            Some(state) => state,
+            None if shown.is_empty() => Self::empty_line(Key::InboxEmpty, locale, t),
+            None => {
+                let mut list = div().flex().flex_col().gap(px(8.));
+                for (i, (note, _)) in shown.iter().enumerate() {
+                    list = list.child(self.card(note, None, i, locale, t, cx));
+                }
+                list
+            }
         };
-        if body == Body::Empty {
-            list = list.child(
-                type_scale::UI
+        let open_header = div()
+            .h(px(28.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .child(ui::section_header(text(locale, Key::InboxFilterOpen), t))
+            .when(answered && total > 0, |d| {
+                d.child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .font_features(type_scale::tabular())
+                        .child(count(self.total_open as usize)),
+                )
+            })
+            .child(div().flex_1())
+            .children(filter)
+            .child(self.file_button(locale, t, cx));
+        drop(scope);
+
+        let _scope = ui::column_scope(b - 2. * REGION_SIDE, REGION_SIDE);
+        let folded = Self::filed_folded(cx);
+        let page = cx.entity().downgrade();
+        let filed_header = div()
+            .h(px(28.))
+            .flex()
+            .items_center()
+            .child(ui::section_fold(
+                "inbox-fold-filed",
+                &self.fold_focus,
+                text(locale, Key::InboxFilterFiled),
+                (answered && !self.filed.is_empty()).then(|| count(self.filed.len())),
+                folded,
+                locale,
+                t,
+                window,
+                move |folded, window, cx| {
+                    let _ = page.update(cx, |page, cx| page.fold_filed(folded, window, cx));
+                },
+            ));
+        let filed_body = (!folded).then(|| {
+            if !answered {
+                // The load's state shows once, with the open notes.
+                div().into_any_element()
+            } else if self.filed.is_empty() {
+                Self::empty_line(Key::InboxFiledEmpty, locale, t).into_any_element()
+            } else {
+                self.render_filed(b >= FILED_WIDE_FROM, locale, t, cx)
+            }
+        });
+
+        let head = ui::fitted::head(
+            type_scale::TITLE
+                .el()
+                .text_color(t.text_primary)
+                .child(text(locale, Key::TreeInbox))
+                .into_any_element(),
+            Some(self.scope_line(locale, t).into_any_element()),
+            t,
+        );
+        let region = |key, header: Option<gpui::Div>, body, shape| {
+            Item::Region(Region {
+                key,
+                header: header.map(IntoElement::into_any_element),
+                body,
+                shape,
+            })
+        };
+        ui::fitted::page(
+            &self.fit,
+            cx.entity_id(),
+            "",
+            head,
+            vec![
+                Column {
+                    width: a,
+                    items: vec![
+                        region("inbox.capture", None, Some(capture), Shape::capped(0.5)),
+                        region(
+                            "inbox.open",
+                            Some(open_header),
+                            Some(open_body.into_any_element()),
+                            Shape::FLEX,
+                        ),
+                    ],
+                },
+                Column {
+                    width: b,
+                    items: vec![region(
+                        "inbox.filed",
+                        Some(filed_header),
+                        filed_body,
+                        Shape::FLEX,
+                    )],
+                },
+            ],
+            None,
+            t,
+        )
+    }
+
+    /// The Filed region's rows (components-records.md 5, Note card): the
+    /// note's first line, its outcome and its time; the opened one is its
+    /// card.
+    fn render_filed(
+        &mut self,
+        wide: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .on_action(cx.listener(|page, _: &Escape, _, cx| {
+                if page.editing.is_none() && page.opened.take().is_some() {
+                    cx.stop_propagation();
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }));
+        for (i, (note, title)) in self.filed.clone().iter().enumerate() {
+            let editing = self
+                .editing
+                .as_ref()
+                .is_some_and(|(id, _, _)| *id == note.id);
+            if self.opened == Some(note.id) || editing {
+                let card = self.card(note, title.as_deref(), i, locale, t, cx);
+                list = list.child(div().py(px(4.)).child(card));
+                continue;
+            }
+            let id = note.id;
+            let outcome = filed_outcome(note, title.as_deref(), locale);
+            let time = when::compact(locale, note.filed_at.unwrap_or(note.stamp.updated_at));
+            let hover = t.fill_hover;
+            let small = || {
+                type_scale::SMALL
                     .el()
-                    .max_w(px(480.))
                     .text_color(t.text_tertiary)
-                    .child(text(
-                        locale,
-                        if self.show_filed {
-                            Key::InboxFiledEmpty
-                        } else {
-                            Key::InboxEmpty
-                        },
-                    )),
-            );
+                    .font_features(type_scale::tabular())
+            };
+            let line = type_scale::UI
+                .el()
+                .min_w_0()
+                .truncate()
+                .text_color(t.text_secondary)
+                .child(first_line(&note.text).to_owned());
+            let row = ui::focusable(div().id(("note-filed", i)), t, false)
+                .mx(px(-8.))
+                .px(px(8.))
+                .rounded(px(RADIUS_SM))
+                .hover(move |s| s.bg(hover))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.opened = Some(id);
+                    cx.notify();
+                }));
+            list = list.child(if wide {
+                row.h(px(32.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(line.flex_1())
+                    .child(small().w(px(200.)).flex_none().truncate().child(outcome))
+                    .child(
+                        small()
+                            .w(px(96.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .child(time),
+                    )
+            } else {
+                row.h(px(44.))
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .child(line)
+                    .child(
+                        small()
+                            .flex()
+                            .flex_row()
+                            .child(div().min_w_0().truncate().child(outcome))
+                            .child(div().flex_none().child(format!("\u{a0}\u{b7} {time}"))),
+                    )
+            });
         }
-        for (i, (note, title)) in shown.iter().enumerate() {
-            list = list.child(self.card(note, title.as_deref(), i, locale, &t, cx));
+        list.into_any_element()
+    }
+}
+
+/// From this region width a filed note is one line in columns, under it two
+/// lines (components-records.md 5, Note card).
+const FILED_WIDE_FROM: f32 = 720.;
+
+/// What became of a filed note, in its row: "Filed as T-42 Embed the
+/// terminal", "Asked Q-12", "Dismissed".
+fn filed_outcome(note: &Note, title: Option<&str>, locale: Locale) -> String {
+    let filed_as = |id: String| {
+        let mut line = format!("{} {id}", text(locale, Key::InboxFiledAs));
+        if let Some(title) = title {
+            line.push(' ');
+            line.push_str(title);
         }
+        line
+    };
+    match note.fate() {
+        NoteFate::Topic(id) => filed_as(id.to_string()),
+        NoteFate::Epic(id) => filed_as(id.to_string()),
+        NoteFate::Answered(q) => tr(
+            locale,
+            Key::InboxAnswered,
+            &[("id", Arg::Text(&q.to_string()))],
+        ),
+        NoteFate::Asked(q) => tr(
+            locale,
+            Key::InboxAsked,
+            &[("id", Arg::Text(&q.to_string()))],
+        ),
+        NoteFate::Dismissed => text(locale, Key::InboxDismissed),
+        NoteFate::Open => String::new(),
+    }
+}
+
+impl Render for InboxPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The palette's "Attach files..." finds these editors' trays.
+        attach_ui::pair(&self.capture, &self.capture_tray, cx);
+        if let Some((_, editor, tray)) = &self.editing {
+            attach_ui::pair(editor, tray, cx);
+        }
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        if !self.as_view {
+            let page = self.render_fitted(locale, &t, window, cx);
+            self.fitted = page.is_some();
+            if let Some(page) = page {
+                return page;
+            }
+        }
+        let filters = [false, true]
+            .into_iter()
+            .enumerate()
+            .map(|(i, filed)| {
+                let key = if filed {
+                    Key::InboxFilterFiled
+                } else {
+                    Key::InboxFilterOpen
+                };
+                ui::segment(
+                    ("inbox-filter", i),
+                    text(locale, key),
+                    self.show_filed == filed,
+                    &t,
+                )
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.show_filed = filed;
+                    cx.notify();
+                }))
+            })
+            .collect::<Vec<_>>();
+        let listed: Vec<(Note, Option<String>)> = if self.show_filed {
+            self.filed.clone()
+        } else {
+            self.notes.iter().map(|n| (n.clone(), None)).collect()
+        };
+        let (shown, report_filter) = self.filtered(listed, locale, &t, cx);
+        let mut list = div().flex().flex_col().gap(px(8.)).mt(px(12.));
+        if let Some(state) = self.stand_in(locale, &t, cx) {
+            list = list.child(state);
+        } else if shown.is_empty() {
+            list = list.child(Self::empty_line(
+                if self.show_filed {
+                    Key::InboxFiledEmpty
+                } else {
+                    Key::InboxEmpty
+                },
+                locale,
+                &t,
+            ));
+        } else {
+            for (i, (note, title)) in shown.iter().enumerate() {
+                list = list.child(self.card(note, title.as_deref(), i, locale, &t, cx));
+            }
+        }
+        // A box holding prose: its prose's measure plus its padding.
+        let capture = self
+            .render_capture(locale, &t, cx)
+            .max_w(px(ui::prose_box()));
         let column = if self.as_view {
-            ui::view_column().child(capture.mt(px(0.)))
+            ui::view_column().child(capture)
         } else {
             ui::column()
                 .child(
@@ -1592,19 +1968,8 @@ impl Render for InboxPage {
                         .text_color(t.text_primary)
                         .child(text(locale, Key::TreeInbox)),
                 )
-                .child(
-                    // "4 notes · Acta" (screens.md 8.2).
-                    type_scale::SMALL
-                        .el()
-                        .mt(px(8.))
-                        .text_color(t.text_tertiary)
-                        .child(if self.load.answered() {
-                            format!("{count} \u{b7} {}", self.project_title)
-                        } else {
-                            self.project_title.clone()
-                        }),
-                )
-                .child(capture)
+                .child(self.scope_line(locale, &t).mt(px(8.)))
+                .child(capture.mt(px(24.)))
         }
         .child(
             div()
@@ -1623,24 +1988,7 @@ impl Render for InboxPage {
                         .child(ui::segmented(&t).children(filters))
                         .children(report_filter),
                 )
-                .child({
-                    // 8.2: the single secondary button, disabled with the
-                    // Open list empty.
-                    let none = self.notes.is_empty();
-                    let project = self.project;
-                    ui::button(
-                        "inbox-file-claude",
-                        text(locale, Key::InboxFile),
-                        Variant::Secondary,
-                        none,
-                        &t,
-                    )
-                    .when(!none, |this| {
-                        this.on_click(
-                            cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Triage(project))),
-                        )
-                    })
-                }),
+                .child(self.file_button(locale, &t, cx)),
         )
         .child(list);
         if self.as_view {
@@ -1753,6 +2101,84 @@ mod tests {
             crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, p, cx))
                 .await;
         assert!(open.items.is_empty());
+    }
+
+    /// The regions the inbox draws in a page group of `size`, and whether
+    /// its two lists hold what they should.
+    fn regions(
+        cx: &mut gpui::TestAppContext,
+        size: (f32, f32),
+        folded: bool,
+    ) -> Vec<Vec<ui::fitted::RegionKey>> {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let project = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let n = store
+                .add_note(p, "Alexandre: a weekly digest", Author::Human)
+                .unwrap();
+            file_note(&mut store, p, n, Destination::NewTopic).unwrap();
+            store
+                .add_note(p, "Alexandre: keep the width", Author::Human)
+                .unwrap();
+            p
+        };
+        let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
+            if folded {
+                settings::change(cx, |p| p.folds = vec!["inbox.filed".into()]);
+            }
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            InboxPage::new(ws, project, window, cx)
+        });
+        drawn.page.read_with(drawn.cx, |page, cx| {
+            assert_eq!((page.notes.len(), page.filed.len()), (1, 1));
+            assert_eq!(
+                page.fold_commands(cx),
+                (page.fitted && !folded, page.fitted && folded)
+            );
+            page.fit.borrow().shown()
+        })
+    }
+
+    #[gpui::test]
+    fn the_inbox_shows_open_and_filed_side_by_side(cx: &mut gpui::TestAppContext) {
+        assert_eq!(
+            regions(cx, (1180., 840.), false),
+            [vec!["inbox.capture", "inbox.open"], vec!["inbox.filed"]]
+        );
+    }
+
+    #[gpui::test]
+    fn a_wide_inbox_keeps_two_columns_and_its_fold(cx: &mut gpui::TestAppContext) {
+        assert_eq!(
+            regions(cx, (1660., 1020.), true),
+            [vec!["inbox.capture", "inbox.open"], vec!["inbox.filed"]]
+        );
+    }
+
+    #[gpui::test]
+    fn a_narrow_inbox_is_stacked(cx: &mut gpui::TestAppContext) {
+        assert!(regions(cx, (620., 500.), false).is_empty());
+    }
+
+    #[test]
+    fn a_filed_row_says_what_became_of_the_note() {
+        let (mut temp, p, e, _, n) = inbox();
+        let s = &mut temp.store;
+        file_note(s, p, n, Destination::InEpic(e)).unwrap();
+        let note = s.note(n).unwrap();
+        let NoteFate::Topic(topic) = note.fate() else {
+            panic!("filed in a topic")
+        };
+        assert_eq!(
+            filed_outcome(&note, Some("Keep the width"), Locale::En),
+            format!("Filed as {topic} Keep the width")
+        );
+        assert_eq!(
+            filed_outcome(&note, None, Locale::Fr),
+            format!("Classée dans {topic}")
+        );
+        assert_eq!(first_line("\n\n# Width\nmore"), "Width");
     }
 
     fn inbox() -> (

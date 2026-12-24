@@ -14,6 +14,7 @@ pub enum Kind {
     Epic,
     Project,
     Contact,
+    Inbox,
 }
 
 /// A section that folds, on the pages that have it.
@@ -33,6 +34,8 @@ pub enum Section {
     Asked,
     /// A contact's "To report".
     Report,
+    /// The inbox's Filed notes, while they are a region of a fitted page.
+    Filed,
 }
 
 impl Kind {
@@ -45,6 +48,7 @@ impl Kind {
             Kind::Epic => &[Description, Questions, Transcripts, Knowledge, Topics],
             Kind::Project => &[Overview, Description, Questions, Knowledge, Topics],
             Kind::Contact => &[Address, Asked, Report],
+            Kind::Inbox => &[Filed],
         }
     }
 
@@ -54,6 +58,7 @@ impl Kind {
             Kind::Epic => "epic",
             Kind::Project => "project",
             Kind::Contact => "contact",
+            Kind::Inbox => "inbox",
         }
     }
 }
@@ -71,6 +76,7 @@ impl Section {
             Section::Address => "address",
             Section::Asked => "asked",
             Section::Report => "report",
+            Section::Filed => "filed",
         }
     }
 }
@@ -86,9 +92,15 @@ pub fn key(kind: Kind, section: Section) -> Option<String> {
 
 /// Every key this build knows.
 fn known() -> impl Iterator<Item = String> {
-    [Kind::Topic, Kind::Epic, Kind::Project, Kind::Contact]
-        .into_iter()
-        .flat_map(|kind| kind.sections().iter().filter_map(move |s| key(kind, *s)))
+    [
+        Kind::Topic,
+        Kind::Epic,
+        Kind::Project,
+        Kind::Contact,
+        Kind::Inbox,
+    ]
+    .into_iter()
+    .flat_map(|kind| kind.sections().iter().filter_map(move |s| key(kind, *s)))
 }
 
 /// The stored list as read: known keys only, once each, sorted. A key of a
@@ -224,7 +236,7 @@ mod tests {
         // The sixteen keys of components-records.md 5, Memory, and the
         // Transcripts section of topics and epics (components-transcripts.md 5).
         let all: Vec<String> = known().collect();
-        assert_eq!(all.len(), 18);
+        assert_eq!(all.len(), 19);
         for k in [
             "topic.description",
             "topic.questions",

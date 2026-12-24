@@ -9,6 +9,8 @@ GitHub release.
   description, the timeline, the questions, transcripts and knowledge each have their
   own place and scroll on their own, in two columns or in three on a wide window. They
   stayed one narrow column before.
+- The inbox shows the notes to file and the filed ones side by side, with the filed notes
+  as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read
   instead of looking empty.
 - The text shown before Claude Code is set up says exactly which permission rules setup

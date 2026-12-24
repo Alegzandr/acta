@@ -92,7 +92,7 @@ pub fn groups(kind: Kind, three: bool) -> Vec<Vec<(Place, Shape)>> {
             ]
         }
         // A contact page has its own arrangement (`contact_page.rs`).
-        (Kind::Contact, _) => Vec::new(),
+        (Kind::Contact | Kind::Inbox, _) => Vec::new(),
     }
 }
 

@@ -3449,6 +3449,7 @@ impl Shell {
             folds: match &bench.page {
                 PageView::Record(page) => page.read(cx).fold_commands(cx),
                 PageView::Contact(page) => page.read(cx).fold_commands(cx),
+                PageView::Inbox(page) => page.read(cx).fold_commands(cx),
                 _ => (false, false),
             },
             folders: match &bench.page {
@@ -4250,6 +4251,9 @@ impl Shell {
             }
             PageView::Contact(page) => {
                 page.update(cx, |page, cx| page.set_all_folds(folded, window, cx))
+            }
+            PageView::Inbox(page) => {
+                page.update(cx, |page, cx| page.fold_filed(folded, window, cx))
             }
             _ => {}
         }

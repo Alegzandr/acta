@@ -649,6 +649,53 @@ pub fn fold_toggle(
         )
 }
 
+/// A [`fold_toggle`] the keyboard reaches, for a page that is not a record
+/// page: `Enter`, `Space` or a click toggles, `Left` folds, `Right`
+/// unfolds; `set` is told which.
+#[allow(clippy::too_many_arguments)]
+pub fn section_fold(
+    id: impl Into<SharedString>,
+    handle: &FocusHandle,
+    label: String,
+    count: Option<String>,
+    folded: bool,
+    locale: crate::i18n::Locale,
+    t: &Tokens,
+    window: &gpui::Window,
+    set: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> Stateful<Div> {
+    use crate::i18n::{Arg, Key, tr};
+    let key = if folded {
+        Key::SectionUnfold
+    } else {
+        Key::SectionFold
+    };
+    let tip = tr(locale, key, &[("section", Arg::Text(&label))]);
+    let look = FoldLook {
+        folded,
+        focused: handle.is_focused(window),
+        unread: false,
+    };
+    let set = std::rc::Rc::new(set);
+    let click = std::rc::Rc::clone(&set);
+    focusable(fold_toggle(id, label, count, look, tip, t), t, false)
+        .track_focus(handle)
+        .on_click(move |_, window, cx| click(!folded, window, cx))
+        .on_key_down(move |event, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let to = match event.keystroke.key.as_str() {
+                "enter" | "space" => !folded,
+                "left" => true,
+                "right" => false,
+                _ => return,
+            };
+            set(to, window, cx);
+            cx.stop_propagation();
+        })
+}
+
 /// A section label (`type.label`, `text.secondary`): "Current state",
 /// "Knowledge", "Timeline".
 pub fn label(text: impl Into<SharedString>, tokens: &Tokens) -> Div {
