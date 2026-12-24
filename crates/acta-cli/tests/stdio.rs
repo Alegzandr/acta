@@ -974,6 +974,10 @@ fn a_session_of_acta_stays_on_its_page() {
     let mut other = start(&[topic[1], ("CLAUDE_CODE_SESSION_ID", "s-0")]);
     let (_, text) = other.call("kb_read", json!({"id": "K-1"}));
     assert!(text.contains("also open in a session on T-2"), "{text}");
+    let edit = |text: &str| json!({"id": "K-1", "rev": 1, "op": "replace_body", "text": text});
+    assert!(!one.call("kb_write", edit("Views dock right.")).0);
+    let (err, text) = other.call("kb_write", edit("Views float."));
+    assert!(err && text.contains("session on T-2"), "{text}");
     other.close();
     // Its own work still follows the focus it asked for.
     let (_, text) = one.call("log", json!({"type": "progress", "text": "Docked"}));
@@ -1163,6 +1167,15 @@ fn agent_commands_answer_json() {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains("--json is for scripts"), "{err}");
     }
+    // Lines are the document's own, however long.
+    let entry = json!({"kind": "document", "title": "Log", "summary": "A long line",
+        "owner": "P-1", "text": format!("{long}\nsecond")});
+    assert_eq!(
+        run(&["kb", "write", "--json"], &entry.to_string())["id"],
+        "K-2"
+    );
+    let v = run(&["kb", "read", "K-2", "--lines", "2-2", "--json"], "");
+    assert_eq!(v["body"], "second");
     let v = run(
         &["kb", "retire", "K-1", "--rev", "3", "--json"],
         "Shells moved",

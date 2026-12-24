@@ -5,8 +5,8 @@
 //! commands to Claude Code, which has the text forms. A write answers ids
 //! and its text acknowledgement (`message`, fenced where it quotes stored
 //! text), so it is safe for both. Times are milliseconds since 1970, dates
-//! `YYYY-MM-DD`; `entries` and `kb` keep the
-//! tools' page sizes, with a cursor; a brief gives totals.
+//! `YYYY-MM-DD`. `entries` and `kb` keep the tools' page sizes, with a
+//! cursor; a brief gives totals.
 
 use super::args::*;
 use super::due;

@@ -370,6 +370,8 @@ enum KbAction {
         id: String,
         #[arg(long)]
         section: Option<String>,
+        /// e.g. 40-80; with --json, the document's own lines (the text form
+        /// also counts the parts it cuts a very long line into)
         #[arg(long)]
         lines: Option<String>,
         /// Structured output, for scripts

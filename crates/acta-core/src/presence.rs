@@ -42,7 +42,7 @@ pub const ACTIVITY_CHARS: usize = 100;
 /// Columns added since the first `presence.db`, for files made before them:
 /// the knowledge entries the session last touched (ADR 0015, 6: ids,
 /// revisions and times only), its number on its page ("Claude 2"), and the
-/// record its agent works on (`-` for none).
+/// record its agent works on when that is not the focus (`-` for none).
 const ADDED: [(&str, &str); 3] = [
     ("kb_recent", "TEXT"),
     ("instance", "INTEGER"),
@@ -104,8 +104,8 @@ pub struct LiveSession {
     /// Claude Code's session id: opaque, compared only.
     pub id: String,
     pub project: ProjectId,
-    /// A topic or an epic; `None` is the project itself.
-    /// Where the session is shown.
+    /// Where the session is shown: a topic or an epic; `None` is the
+    /// project itself.
     pub focus: Option<Owner>,
     /// The record its agent works on: `focus`, unless a session of Acta's
     /// terminal turned to another one than its page.
@@ -199,7 +199,7 @@ impl Presence {
                 s.launch,
                 now,
                 s.instance,
-                works_on_text(s.works_on)
+                works_on_text(s.focus, s.works_on)
             ],
         )?;
         Ok(())
@@ -258,7 +258,7 @@ impl Presence {
                 id,
                 project.0,
                 focus.map(|f| f.to_string()),
-                works_on_text(works_on)
+                works_on_text(focus, works_on)
             ],
         )?;
         Ok(())
@@ -441,7 +441,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
         id: r.get(0)?,
         project: ProjectId(r.get(1)?),
         focus,
-        // Absent in a row an earlier version wrote.
+        // Absent when it is the focus.
         works_on: works_on.map_or(focus, |w| parse_focus(&w)),
         launch: r.get(3)?,
         started_at: r.get(4)?,
@@ -454,8 +454,10 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
     })
 }
 
-fn works_on_text(owner: Option<Owner>) -> String {
-    owner.map_or_else(|| "-".to_owned(), |o| o.to_string())
+/// Written only when it differs from the focus, so an older Acta that moves
+/// the focus of the row alone leaves nothing out of date here.
+fn works_on_text(focus: Option<Owner>, works_on: Option<Owner>) -> Option<String> {
+    (works_on != focus).then(|| works_on.map_or_else(|| "-".to_owned(), |o| o.to_string()))
 }
 
 fn parse_focus(s: &str) -> Option<Owner> {
@@ -620,8 +622,8 @@ mod tests {
         .unwrap();
         conn.execute_batch(SCHEMA).unwrap();
         conn.execute_batch(
-            "INSERT INTO sessions (id, project_id, started_at, activity_at, alive_at, state)
-             VALUES ('old', 1, 0, 0, 0, 'idle')",
+            "INSERT INTO sessions (id, project_id, focus, started_at, activity_at, alive_at, state)
+             VALUES ('old', 1, 'T-12', 0, 0, 0, 'idle')",
         )
         .unwrap();
         drop(conn);
@@ -629,7 +631,9 @@ mod tests {
         p.register(&new("s1"), 0).unwrap();
         let live = p.live(0).unwrap();
         assert_eq!(live.len(), 2);
-        assert_eq!(p.get("old").unwrap().unwrap().instance, None);
+        let old = p.get("old").unwrap().unwrap();
+        assert_eq!(old.instance, None);
+        assert_eq!(old.works_on, Some(Owner::Topic(TopicId(12))));
         assert_eq!(p.get("s1").unwrap().unwrap().instance, Some(2));
     }
 
