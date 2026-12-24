@@ -345,14 +345,22 @@ function changeOf(step: Step): LayoutChange {
 }
 
 /**
- * From `from` to `to`. Pages opened or closed since stay as they are now: only
- * those the step itself took in or out of the page area go and come back.
+ * From `from` to `to`. Pages opened, closed or gone elsewhere since stay as
+ * they are now: only those the step itself took in or out of the page area go
+ * and come back.
  */
 function restore(to: Layout, from: Layout): void {
+  const { layout, histories } = bench.get();
   const [wanted, left] = [pageTabs(to), pageTabs(from)];
-  const now = pageTabs(bench.get().layout);
-  const back = wanted.filter((tab) => !left.includes(tab) && !now.includes(tab));
-  const live = [...now.filter((tab) => wanted.includes(tab) || !left.includes(tab)), ...back];
+  const now = pageTabs(layout);
+  // The page a view became: the view comes back in its place.
+  const goes = (tab: PageTab) => left.includes(tab) && !wanted.includes(tab) && pageViewOf(tab) !== null;
+  const stay = now.filter((tab) => !goes(tab));
+  const shown = (tab: PageTab) => stay.some((other) => sameRoute(routeOf(other), routeOf(tab)));
+  // One closed since has no history left, one open again in another tab stays there.
+  const back = wanted.filter((tab) => !left.includes(tab) && !now.includes(tab) && histories[tab] && !shown(tab));
+  const live = [...stay, ...back];
+  setWindowed({ maximized: null });
   set({ layout: repair(to, live.length > 0 ? live : now, has) });
 }
 

@@ -141,7 +141,7 @@ export function TabDrag({ onDrop }: { onDrop: (tab: Tab, zone: Zone) => void }) 
   if (!drag) return null;
   const { preview, line } = drag.zone ?? {};
   return (
-    <div className="w-drag" aria-hidden>
+    <div className="w-drag" data-floating aria-hidden>
       {preview && (
         <div
           className="w-preview"

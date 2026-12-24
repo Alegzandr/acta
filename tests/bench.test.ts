@@ -246,3 +246,42 @@ test("a resize that changes nothing is no step", () => {
   resized();
   expect(steps).toHaveLength(0);
 });
+
+const inbox: Route = { page: "inbox", id: 1 };
+const inboxes = () => shown().filter((route) => route?.page === "inbox").length;
+
+test("undo never brings a page back empty, nor twice", () => {
+  go(topic(1));
+  go(inbox, { newTab: true });
+  move(tab(), { area: "right" }, 1);
+  undo();
+  closeTab(tab());
+  redo();
+  undo();
+  expect(shown().every(Boolean)).toBe(true);
+  go(inbox, { newTab: true });
+  move(tab(), { area: "right" }, 1);
+  go(inbox, { newTab: true });
+  undo();
+  expect(inboxes()).toBe(1);
+});
+
+test("undo keeps the page someone went to since", () => {
+  go(topic(1));
+  go(inbox, { newTab: true });
+  move(tab(), { area: "right" }, 1);
+  moveViewTo("inbox", "page", 1);
+  go(topic(9));
+  undo();
+  expect(shown()).toContainEqual(topic(9));
+  expect(isShown("inbox")).toBe(true);
+});
+
+test("undo shows the whole window again", () => {
+  go(topic(1));
+  bring("terminal");
+  setWindowed({ maximized: { place: "right", group: 0 } });
+  undo();
+  expect(windowed.get().maximized).toBeNull();
+  expect(isShown("terminal")).toBe(false);
+});
