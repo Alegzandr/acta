@@ -5,6 +5,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { leadsHere } from "../files/links.ts";
 
 export interface GitInfo {
   /** Root of the worktree. */
@@ -30,8 +31,10 @@ export const onDefaultBranch = (info: GitInfo) => info.branch !== null && info.b
 
 const read = (file: string): Promise<string | null> => fs.readFile(file, "utf8").catch(() => null);
 
-async function resolve(base: string, target: string): Promise<string> {
+/** Null for a path on another computer: on Windows, looking is enough to send it the user's credentials. */
+async function resolve(base: string, target: string): Promise<string | null> {
   const joined = path.resolve(base, target);
+  if (!(await leadsHere(joined))) return null;
   return fs.realpath(joined).catch(() => joined);
 }
 
@@ -39,7 +42,8 @@ async function resolve(base: string, target: string): Promise<string> {
 export async function inspect(dir: string): Promise<GitInfo | null> {
   for (let root = path.resolve(dir); ; root = path.dirname(root)) {
     const dot = path.join(root, ".git");
-    const stat = await fs.stat(dot).catch(() => null);
+    let stat = await fs.lstat(dot).catch(() => null);
+    if (stat?.isSymbolicLink()) stat = (await leadsHere(dot)) ? await fs.stat(dot).catch(() => null) : null;
     if (stat) return inspectRoot(root, dot, stat.isDirectory());
     if (path.dirname(root) === root) return null;
   }
@@ -51,9 +55,13 @@ async function inspectRoot(root: string, dot: string, isDirectory: boolean): Pro
   if (!isDirectory) {
     const target = (await read(dot))?.match(/^gitdir:(.*)/)?.[1]?.trim();
     if (!target) return null;
-    gitDir = await resolve(root, target);
-    const shared = (await read(path.join(gitDir, "commondir")))?.trim();
-    commonDir = shared ? await resolve(gitDir, shared) : gitDir;
+    const own = await resolve(root, target);
+    if (!own) return null;
+    const shared = (await read(path.join(own, "commondir")))?.trim();
+    const common = shared ? await resolve(own, shared) : own;
+    if (!common) return null;
+    gitDir = own;
+    commonDir = common;
   }
   const head = (await read(path.join(gitDir, "HEAD")))?.trim() ?? "";
   const named = head.match(/^ref: refs\/heads\/(.*)/)?.[1];

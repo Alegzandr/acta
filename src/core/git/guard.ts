@@ -10,7 +10,7 @@ import { contains } from "../folder-path.ts";
 import type { CommitMode } from "../model.ts";
 import { currentOs } from "../paths.ts";
 import { type GitInfo, onDefaultBranch } from "./info.ts";
-import { parseShell } from "./shell.ts";
+import { parseShell, SPLIT } from "./shell.ts";
 
 /** `ask`: the user confirms, where a settings file would let it through but the session's page would not. */
 export interface Verdict {
@@ -68,6 +68,7 @@ const UNKNOWN = "Acta: cannot read this repository's branches. Ask the user befo
 const CONFIG = "Acta: no -c, --config-env or GIT_CONFIG_* on a commit or push here. Run git plainly.";
 const DIRECT = "Acta: run git commit or git push directly here, not through another command.";
 const ENV = "Acta: no environment variables on a commit or push here (LANG, LC_*, TZ, TERM only).";
+const MOVES = "Acta: change the branch or git's settings in a command of its own, then commit or push.";
 const DIR = "Acta: run git in this folder (no cd to a variable, ~ or -, no --git-dir).";
 const FAIL = "Acta cannot read this folder's commit mode. Ask the user before committing.";
 const READS = "Acta: -F, -t and pathspec files must be in this repository; -C/-c take a commit.";
@@ -79,7 +80,7 @@ const asks = (name: string, push: boolean) =>
   `Acta: ${push ? "pushing" : "committing"} in ${short(name)} is not automatic from this page. The user confirms.`;
 
 export const REASONS = {
-  ...{ NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, DIR, FAIL, READS },
+  ...{ NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, MOVES, DIR, FAIL, READS },
   ...{ onDefault, manual, outside, asks },
 };
 
@@ -112,7 +113,8 @@ export async function judge(command: string, session: Session): Promise<Verdict 
   const deny = (reason: string): Verdict => ({ decision: "deny", reason });
   let ask: Verdict | null = null;
   let anyAuto = auto;
-  for (const call of found.calls.filter(isWrite)) {
+  for (const [i, call] of found.calls.entries()) {
+    if (!isWrite(call)) continue;
     for (const steps of call.places) {
       if (!steps) {
         if (strict) return deny(DIR);
@@ -136,6 +138,9 @@ export async function judge(command: string, session: Session): Promise<Verdict 
         continue;
       }
       anyAuto = true;
+      // The branch and the settings are read now, before the command changes them.
+      const before = found.calls.filter((_, k) => k < i || found.jumps);
+      if (before.some((other) => moves(other, push, place))) return deny(MOVES);
       const reason = await checkCall(call, found, place, dir);
       if (reason) return deny(reason);
     }
@@ -163,6 +168,48 @@ async function checkCall(call: Call, found: Analysis, folder: Folder, dir: strin
   if (!folder.git) return UNKNOWN;
   if (call.sub === "push") return checkPush(call.args, folder, folder.git);
   return checkCommit(call.args, { dir, root: folder.git.root, found }, folder, folder.git);
+}
+
+/** What follows the options, less the values some of them take. */
+const operands = (args: string[], withValue: RegExp) =>
+  args.filter((arg, i) => !arg.startsWith("-") && !withValue.test(args[i - 1] ?? ""));
+
+/** Whether a commit or a push after it may act on another branch, or under other settings. */
+function moves({ sub, args }: Call, push: boolean, folder: Folder): boolean {
+  switch (sub) {
+    case "symbolic-ref":
+    case "update-ref":
+      return true;
+    case "switch":
+    case "checkout": {
+      // These only restore files.
+      if (sub === "checkout" && args.some((arg) => /^(--|--ours|--theirs|-p|--patch)$/.test(arg))) return false;
+      const created = args.findIndex((arg) => arg === (sub === "switch" ? "-c" : "-b") || arg === "--create");
+      const name = args[created + 1] ?? "";
+      const { git } = folder;
+      // A new branch is as good as the current one. Made from another, it may push to that one.
+      const isNew = created !== -1 && /^\w[\w./-]*$/.test(name) && name !== git?.defaultBranch;
+      return !isNew || !git || branchRule(folder, git) !== null || (push && args.length > created + 2);
+    }
+    case "config": {
+      const rest = args.filter(
+        (arg) => !/^--(global|local|system|worktree|show-(origin|scope)|includes|null)$/.test(arg),
+      );
+      const [first = ""] = rest;
+      return !/^(--get.*|--list|-l|get|list)$/.test(first) && (rest.length !== 1 || first.startsWith("-"));
+    }
+    case "branch":
+      return args.some((arg) => /^(-[a-z]*[mMuUfcC]|--(mov|cop|forc|set|unset))/.test(arg));
+    case "remote":
+      return args[0] === "set-head";
+    case "stash":
+      return args[0] === "branch";
+    case "rebase":
+      // `git rebase <upstream> <branch>` switches first.
+      return operands(args, /^(--onto|-s|--strategy|-X|--strategy-option|-x|--exec)$/).length > 1;
+    default:
+      return false;
+  }
 }
 
 function branchRule(folder: Folder, git: GitInfo): string | null {
@@ -220,10 +267,14 @@ async function isInside(file: string, root: string): Promise<boolean> {
 
 async function checkCommit(args: string[], at: Reading, folder: Folder, git: GitInfo): Promise<string | null> {
   let noVerify = false;
+  // An expansion may bring options with it, and one outside quotes even from a value.
+  let expanded = false;
   const reads: [Source, string | undefined][] = [];
-  for (let i = 0; i < args.length; i++) {
+  let i = 0;
+  for (; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--") break;
+    if (/^[^=]*[$`]/.test(arg) && !/^-[a-zA-Z]*[mFtCc]/.test(arg)) expanded = true;
     if (arg.startsWith("--")) {
       const equals = arg.indexOf("=");
       const name = arg.slice(2, equals === -1 ? undefined : equals);
@@ -248,6 +299,7 @@ async function checkCommit(args: string[], at: Reading, folder: Folder, git: Git
   }
   if (noVerify) return NO_VERIFY;
   for (const [source, value] of reads) if (!(await mayRead(source, value, at))) return READS;
+  if (expanded || args.slice(0, i).some((arg) => arg.includes(SPLIT))) return DIRECT;
   return branchRule(folder, git);
 }
 
@@ -329,8 +381,12 @@ interface Analysis {
   cds: Steps;
   aliasFailed: boolean;
   stdin: boolean;
+  /** Something may be fed to a shell: a pipe, a redirection, a heredoc. */
+  input: boolean;
   /** The command makes links. */
   links: boolean;
+  /** Loops, functions: what stands later may run before. */
+  jumps: boolean;
 }
 
 const MAX_DEPTH = 6;
@@ -339,6 +395,10 @@ const KEYWORDS = new Set("{ } ! if then else elif do while until time fi done".s
 /** They print or search their arguments, and run nothing. */
 const INERT = new Set("echo printf grep egrep fgrep rg man cat which type whereis head tail wc less".split(" "));
 const SHELLS = new Set("bash sh zsh dash ksh fish".split(" "));
+/** They run a text given as an argument, in a language not read here. */
+const RUNNERS = new Set(
+  "cmd powershell pwsh wsl ssh python python3 perl ruby node awk trap watch parallel script su flock".split(" "),
+);
 const DECLARATIONS = new Set("export declare typeset readonly local".split(" "));
 
 /** Commands that run the command after their options, and which options take a value. */
@@ -368,7 +428,7 @@ const BUILTIN = new Set(
 );
 
 const programName = (word: string) => (word.split(/[\\/]/).at(-1) ?? "").toLowerCase().replace(/\.exe$/, "");
-const isAssignment = (word: string) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(word);
+const isAssignment = (word: string) => /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(word);
 const nameOf = (word: string) => word.split("=")[0] ?? "";
 const quoteAll = (words: string[]) => words.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 
@@ -380,7 +440,7 @@ const runsGitWrite = (words: string[]) =>
 function analyze(source: string): Analysis {
   const found: Analysis = {
     ...{ calls: [], env: [], cds: [] },
-    ...{ opaque: false, aliasFailed: false, stdin: false, links: false },
+    ...{ opaque: false, aliasFailed: false, stdin: false, input: false, links: false, jumps: false },
   };
   readScript(source, 0, found);
   return found;
@@ -391,9 +451,11 @@ function readScript(source: string, depth: number, found: Analysis): void {
     found.opaque = true;
     return;
   }
-  const { commands, incomplete, stdin } = parseShell(source);
+  const { commands, incomplete, stdin, input, functions } = parseShell(source);
   found.opaque ||= incomplete;
   found.stdin ||= stdin;
+  found.input ||= input;
+  found.jumps ||= functions || commands.some(([first]) => /^(for|while|until|select)$/.test(first ?? ""));
   found.links ||= commands.flat().some((word) => /^(ln|mklink)$/.test(programName(word)));
   for (const words of commands) readCommand(words, depth, found);
 }
@@ -427,7 +489,14 @@ function readCommand(command: string[], depth: number, found: Analysis): void {
       return;
     }
     const program = programName(first);
+    // `git-commit`, as git installs its own parts.
+    if (program.startsWith("git-")) {
+      words = ["git", program.slice("git-".length), ...rest];
+      continue;
+    }
     const wrapped = Object.hasOwn(WRAPPERS, program) ? WRAPPERS[program] : undefined;
+    // `command -v git` only tells where it is.
+    if (program === "command" && /^-[vV]$/.test(rest[0] ?? "")) return;
     if (KEYWORDS.has(program)) words = skipOptions(rest);
     else if (wrapped) {
       openArgs ||= program === "xargs";
@@ -455,11 +524,29 @@ function readCommand(command: string[], depth: number, found: Analysis): void {
       readScript(rest.join(" "), depth + 1, found);
       return;
     } else if (program === "git") {
-      const call = gitCall(rest, steps, found.cds);
-      if (call) found.calls.push({ ...call, openArgs, env });
+      const call = gitCall(rest, steps, found);
+      if (!call) {
+        // `xargs git`: what it does comes from elsewhere.
+        found.opaque ||= openArgs;
+        return;
+      }
+      found.opaque ||= runsText(call);
+      // Pushes under another name have none of the arguments that are known here.
+      const pushes = call.sub === "send-pack" || (call.sub === "subtree" && call.args.includes("push"));
+      found.calls.push({ ...call, ...(pushes && { sub: "push" }), openArgs: openArgs || pushes, env });
+      return;
+    } else if (program === "." || program === "source") {
+      // A script, unless it comes from this command.
+      const [file] = skipOptions(rest);
+      if (file === undefined ? found.input : isStdin(file)) found.opaque = true;
       return;
     } else {
+      const text =
+        RUNNERS.has(program) || (!INERT.has(program) && rest.some((word) => SHELLS.has(programName(word))))
+          ? rest.join(" ")
+          : "";
       if (first.includes("$") || (!INERT.has(program) && runsGitWrite(rest))) found.opaque = true;
+      if (/\bgit\b/i.test(text) && mentionsGitWrite(text)) found.opaque = true;
       return;
     }
   }
@@ -492,24 +579,60 @@ function readEnv(words: string[], depth: number, found: Analysis, env: string[],
   return null;
 }
 
-/** `bash -c '...'` is read. A script file cannot be. */
+const isStdin = (file: string) => /^\/dev\/(stdin|fd\/|tty)/.test(file);
+
+/** `bash -c '...'` is read. A script file cannot be, nor what comes by its input. */
 function readShell(words: string[], depth: number, found: Analysis): void {
-  for (let i = 1; i < words.length; i++) {
+  if (/^--(version|help)$/.test(words[1] ?? "")) return;
+  let i = 1;
+  let isText = false;
+  for (; /^[-+]./.test(words[i] ?? ""); i++) {
     const word = words[i] ?? "";
-    if (word === "-o" || word === "+o") i++;
-    else if (/^-[^-]*c/.test(word)) {
-      const script = words[i + 1];
-      if (script === undefined) found.opaque = true;
-      else readScript(script, depth + 1, found);
-      return;
-    } else if (!/^[-+]/.test(word)) break;
+    if (word === "--") {
+      i++;
+      break;
+    }
+    // fish
+    if (/^--(command|init-command)/.test(word)) found.opaque = true;
+    if (word.startsWith("--")) {
+      if (word === "--rcfile" || word === "--init-file") i++;
+      continue;
+    }
+    if (word.startsWith("-") && word.includes("c")) isText = true;
+    // `-eo pipefail`, `-O extglob`: each takes the next word.
+    i += word.match(/o|O/g)?.length ?? 0;
   }
-  if (runsGitWrite(words)) found.opaque = true;
+  const first = words[i];
+  if (isText && first !== undefined) readScript(first, depth + 1, found);
+  else if (first === undefined || first === "-") found.opaque ||= found.input;
+  else if (isStdin(first) || runsGitWrite(words)) found.opaque = true;
 }
 
-const GIT_VALUES = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"];
+/** Subcommands that run a command given to them. */
+function runsText({ sub, args }: Pick<Call, "sub" | "args">): boolean {
+  const runs =
+    (sub === "submodule" && args.includes("foreach")) ||
+    (sub === "rebase" && args.some((arg) => /^(-[a-z]*x|--ex)/.test(arg))) ||
+    (sub === "bisect" && args[0] === "run") ||
+    sub === "filter-branch" ||
+    sub === "for-each-repo";
+  return runs && mentionsGitWrite(args.join(" "));
+}
 
-function gitCall(words: string[], before: Steps, cds: Steps): Pick<Call, "sub" | "args" | "config" | "places"> | null {
+const GIT_VALUES = [
+  ...["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"],
+  ...["--attr-source", "--shallow-file", "--super-prefix"],
+];
+/** Git's options before a subcommand that take no value. One not known here could take the subcommand for its own. */
+const GIT_FLAGS =
+  /^(-[pPvh]|--(paginate|no-pager|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|bare|version|help|exec-path|html-path|man-path|info-path|(literal|glob|noglob|icase)-pathspecs))$/;
+
+function gitCall(
+  words: string[],
+  before: Steps,
+  found: Analysis,
+): Pick<Call, "sub" | "args" | "config" | "places"> | null {
+  const { cds } = found;
   let config = false;
   const steps = [...before];
   let workTree: string | null | undefined;
@@ -517,8 +640,10 @@ function gitCall(words: string[], before: Steps, cds: Steps): Pick<Call, "sub" |
   let i = 0;
   for (; words[i]?.startsWith("-"); i++) {
     const word = words[i] ?? "";
-    if (word.startsWith("-c") || word.startsWith("--config-env")) config = true;
-    const [name] = word.split("=");
+    const [name = ""] = word.split("=");
+    // Another folder of git's own programs is as good as a setting.
+    if (word.startsWith("-c") || name === "--config-env" || word.startsWith("--exec-path=")) config = true;
+    else if (!GIT_VALUES.includes(name) && !GIT_FLAGS.test(name)) found.opaque = true;
     const value = word.includes("=") ? word.slice(word.indexOf("=") + 1) : words[i + 1];
     if (word === "-C") steps.push(plainDir(words[i + 1]));
     else if (name === "--work-tree") workTree = plainDir(value);

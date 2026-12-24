@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { inspect, isLinkedWorktree, onDefaultBranch } from "../../src/core/git/info.ts";
 import { logPage, refs } from "../../src/core/git/log.ts";
 import * as git from "../../src/core/git/repo.ts";
-import { classify, environment } from "../../src/core/git/run.ts";
+import { classify, environment, programsOff } from "../../src/core/git/run.ts";
 import { tempDir } from "../helpers.ts";
 import { leaves, TestRepo, untouched } from "./repo.ts";
 
@@ -239,10 +239,17 @@ test("no program that the repository names ever runs", async () => {
   // A plain git, as a user's would, runs them: the test is real. On CI only, as
   // a cloud session's own git is wrapped and runs none of them either.
   if (!process.env.CI) return;
+  r.tryGit(r.dir, ["status"]);
+  // Its answer, that nothing changed, would keep the others from running.
+  r.git("config", "--unset", "core.fsmonitor");
+  // Both hand over a file through the smudge filter, and there is none.
+  r.git("config", "--unset", "filter.evil=1.required");
   r.tryGit(r.dir, ["diff", "HEAD"]);
   r.git("config", "--unset", "diff.external");
-  r.tryGit(r.dir, ["diff", "HEAD"]);
-  expect(ran()).toEqual(expect.arrayContaining(["clean-ran", "conv-ran", "ext-ran", "monitor-ran"]));
+  const { stdout, stderr } = r.tryGit(r.dir, ["diff", "HEAD"]);
+  expect(ran(), `${r.git("version")}${stdout}${stderr}`).toEqual(
+    expect.arrayContaining(["clean-ran", "conv-ran", "ext-ran", "monitor-ran"]),
+  );
 });
 
 test("a submodule is not entered: its config could name a program too", async () => {
@@ -257,6 +264,66 @@ test("a submodule is not entered: its config could name a program too", async ()
   fs.writeFileSync(path.join(sub, "i.txt"), "2\n");
   expect((await git.status(await git.openRepo(r.dir))).entries).toEqual([]);
   expect(fs.existsSync(path.join(sub, "monitor-ran"))).toBe(false);
+
+  // Its commit moved, and the config asks for its own diff.
+  r.gitIn(sub, "config", "--unset", "core.fsmonitor");
+  inner.configure(sub);
+  r.gitIn(sub, "commit", "-qam", "Two");
+  r.gitIn(sub, "config", "diff.external", leaves("ext-ran"));
+  r.git("config", "diff.submodule", "diff");
+  const repo = await git.openRepo(r.dir);
+  const change = await git.worktreeChange(repo, "sub");
+  expect(change).toMatchObject({ path: "sub", kind: "M" });
+  const { hunks } = await git.worktreeDiff(repo, change as git.ChangedFile);
+  expect(hunks[0]?.lines.map(({ text }) => text.split(" ")[0])).toEqual(["Subproject", "Subproject"]);
+  expect([fs.existsSync(path.join(sub, "ext-ran")), r.has("ext-ran")]).toEqual([false, false]);
+});
+
+test("Git LFS runs none of the programs that the repository adds to it", async () => {
+  const r = new TestRepo();
+  const off = async (dir: string) => Object.values(await programsOff(dir, { limit: 5_000 }));
+  r.git("config", "filter.lfs.clean", "git-lfs clean -- %f");
+  expect(await off(r.dir)).not.toContain("filter.lfs.clean");
+  r.git("config", "lfs.extension.evil.clean", "evil");
+  expect(await off(r.dir)).toContain("filter.lfs.clean");
+  // Also when the filter is the user's.
+  r.git("config", "--unset", "filter.lfs.clean");
+  expect(await off(r.dir)).toContain("filter.lfs.clean");
+});
+
+test("a filter whose name cannot be turned off stops the read", async () => {
+  const r = new TestRepo();
+  r.write(".gitattributes", Buffer.from("*.txt filter=\xff\n", "latin1"));
+  r.write("a.txt", "one\n");
+  fs.appendFileSync(
+    path.join(r.dir, ".git", "config"),
+    Buffer.from(`[filter "\xff"]\n\tclean = ${leaves("clean-ran")}\n`, "latin1"),
+  );
+  await expect(git.status(await git.openRepo(r.dir))).rejects.toMatchObject({ code: "git" });
+  expect(r.has("clean-ran")).toBe(false);
+});
+
+test("a repository does not move the reads to another folder", async () => {
+  const r = new TestRepo();
+  r.commit("a.txt", "one\n", "One");
+  const other = path.join(r.tmp, "other");
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, "secret.txt"), "Alexandre");
+  r.git("config", "core.worktree", other);
+  expect((await git.status(await git.openRepo(r.dir))).entries).toEqual([]);
+});
+
+test("a .git file that leads to another computer is not followed", async () => {
+  const dir = fs.realpathSync(tempDir());
+  if (process.platform !== "win32") {
+    fs.symlinkSync("/net/acta-host", path.join(dir, "far"));
+    fs.writeFileSync(path.join(dir, ".git"), "gitdir: far/.git\n");
+    expect(await inspect(dir)).toBeNull();
+  }
+  // On Unix two slashes are one, and on Windows `/net` is a folder of the drive.
+  const target = process.platform === "win32" ? "//acta-host/share/.git" : "/net/acta-host/repo/.git";
+  fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${target}\n`);
+  expect(await inspect(dir)).toBeNull();
 });
 
 test("a commit id is at least 7 digits, a path is relative", async () => {

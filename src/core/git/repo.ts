@@ -6,7 +6,7 @@
 import path from "node:path";
 import { invalid } from "../error.ts";
 import { type GitInfo, headOid, inspect } from "./info.ts";
-import { filtersOff, GitError, type Output, read, readText } from "./run.ts";
+import { GitError, type Output, programsOff, read, readText } from "./run.ts";
 
 /** Milliseconds each call may take. */
 const LIMIT = { status: 2_000, refs: 2_000, details: 5_000 };
@@ -35,20 +35,22 @@ export async function openRepo(folder: string, program?: string): Promise<Repo> 
 
 const options = (repo: Repo, limit: number, cap?: number) => ({
   limit,
+  // The config may name another one (`core.worktree`), out of what the user linked.
+  env: { GIT_WORK_TREE: repo.root },
   ...(cap !== undefined && { cap }),
   ...(repo.program && { program: repo.program }),
 });
 
 export const gitText = (repo: Repo, limit: number, args: string[]) => readText(repo.root, args, options(repo, limit));
-export const gitOutput = (repo: Repo, limit: number, cap: number, args: string[]): Promise<Output> =>
-  read(repo.root, args, options(repo, limit, cap));
+export const gitOutput = (repo: Repo, limit: number, cap: number, args: string[], signal?: AbortSignal) =>
+  read(repo.root, args, { ...options(repo, limit, cap), ...(signal && { signal }) });
 
 /** For what looks into the working tree: the repository's own filters stay off, submodules are not entered. */
 async function worktreeOutput(repo: Repo, limit: number, cap: number | undefined, args: string[]): Promise<Output> {
-  const env = await filtersOff(repo.root, options(repo, LIMIT.refs));
+  const env = await programsOff(repo.root, options(repo, LIMIT.refs));
   return read(repo.root, [...args.slice(0, 1), "--ignore-submodules=dirty", ...args.slice(1)], {
     ...options(repo, limit, cap),
-    env,
+    env: { GIT_WORK_TREE: repo.root, ...env },
   });
 }
 
@@ -87,8 +89,17 @@ export interface Status {
   entries: StatusEntry[];
 }
 
-export async function status(repo: Repo): Promise<Status> {
-  const args = ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=no"];
+export async function status(repo: Repo, paths: string[] = []): Promise<Status> {
+  const args = [
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--branch",
+    "--untracked-files=normal",
+    "--ignored=no",
+    "--",
+    ...paths,
+  ];
   const { stdout } = await worktreeOutput(repo, LIMIT.status, undefined, args);
   return parseStatus(stdout.toString("utf8"));
 }
@@ -152,7 +163,8 @@ export interface CommitDetails {
 
 const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color"];
 const LISTED = ["-M", "--raw", "--numstat", "-z", ...PLAIN];
-const PATCH = ["-p", "-M", "-U3", ...PLAIN];
+/** A submodule is its two commits: its own diff would follow its own config. */
+const PATCH = ["-p", "-M", "-U3", "--submodule=short", ...PLAIN];
 const TREE = ["diff-tree", "-r", "--root", "--no-commit-id"];
 
 export async function commitDetails(repo: Repo, id: string): Promise<CommitDetails> {
@@ -177,14 +189,17 @@ export async function commitDetails(repo: Repo, id: string): Promise<CommitDetai
 
 const KIND: Record<Mark, ChangedFile["kind"]> = { M: "M", C: "M", A: "A", U: "A", D: "D", R: "R" };
 
-/** The working tree against HEAD, untracked files included. */
-export async function uncommittedFiles(repo: Repo): Promise<ChangedFile[]> {
-  const { head, entries } = await status(repo);
+/** The working tree against HEAD, untracked files included. `only`: of one path, whose rename is not seen. */
+export async function uncommittedFiles(repo: Repo, only?: string): Promise<ChangedFile[]> {
+  const paths = only === undefined ? [] : [checkedPath(only)];
+  const { head, entries } = await status(repo, paths);
   const files =
     head === null
       ? []
       : parseChanged(
-          (await worktreeOutput(repo, LIMIT.details, undefined, ["diff", ...LISTED, "HEAD", "--"])).stdout.toString(),
+          (
+            await worktreeOutput(repo, LIMIT.details, undefined, ["diff", ...LISTED, "HEAD", "--", ...paths])
+          ).stdout.toString(),
         );
   const listed = new Set(files.map((file) => file.path));
   for (const { mark, ...entry } of entries) if (!listed.has(entry.path)) files.push({ ...entry, kind: KIND[mark] });
@@ -271,7 +286,10 @@ export async function isUntracked(repo: Repo, file: string): Promise<boolean> {
 
 /** The working tree's version of a changed path. */
 export async function worktreeChange(repo: Repo, file: string): Promise<ChangedFile | null> {
-  return (await uncommittedFiles(repo)).find((changed) => changed.path === file) ?? null;
+  const find = (files: ChangedFile[]) => files.find((changed) => changed.path === file) ?? null;
+  const alone = find(await uncommittedFiles(repo, file));
+  // It may come from another path, which the whole tells.
+  return alone?.kind === "A" ? find(await uncommittedFiles(repo)) : alone;
 }
 
 const pathsOf = ({ path: at, from }: ChangedFile) => [checkedPath(at), ...(from ? [checkedPath(from)] : [])];

@@ -385,3 +385,7 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 
 ## Corporate networks (ADR 0019)
 - [x] Built 2026-12-24 (ADR 0019, Built): `acta-core/src/net/` makes every `ureq` agent, with the system's certificates (platform verifier) and the proxy of the address (Acta's setting, the variables, the system's with a PAC file on Windows and macOS); the updater, the model downloads and the terminal's sessions use it, the terminal with `NODE_EXTRA_CA_CERTS`; Settings > Network with the manual proxy, its password in the vault and Test connection; catalogue 10.4.28's keys moved into 10.4. Dev hooks: `ACTA_DEV_OVERLAY=network` and `network-manual`, `ACTA_DEV_VOICE=dialog-failed-network`. Left by hand: a real corporate proxy (PLAN.md).
+
+## Files and commits in Electron
+- [x] Files and Commits views, the file viewer and the diffs (2026-12-24): `src/core/git/`, `src/core/files/`, `src/core/on-disk.ts` and `src/renderer/repo/`. Git runs only through `src/core/git/run.ts`: no hook, monitor, filter, extension or worktree that the repository's config names is followed. Images are shown up to 50 MB and 128 megapixels, texts up to 2 GB
+- [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused

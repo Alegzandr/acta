@@ -5,7 +5,7 @@
  *
  * - git is found on the PATH here and run by its full path, so that a
  *   `git.exe` lying in the repository is never taken for it.
- * - No hook (`core.hooksPath` points nowhere) and no file system monitor.
+ * - No hook (`core.hooksPath` points nowhere, and `programsOff` for those of the config) and no file system monitor.
  * - None of the `GIT_*` variables of a git process around Acta, and none of
  *   the config they may carry.
  * - No prompt: a sign-in fails. No console window on Windows.
@@ -143,6 +143,8 @@ export interface Run {
   program?: string;
   config?: string[];
   env?: NodeJS.ProcessEnv;
+  /** Stops git: nobody waits for the answer. */
+  signal?: AbortSignal;
 }
 
 export interface Output {
@@ -171,7 +173,8 @@ export function killTree(pid: number): void {
 
 /** Runs git to its end, whatever its exit code. */
 export async function output(dir: string, args: string[], run: Run): Promise<Output> {
-  const { limit, cap = OUTPUT_BYTES, config = [], env } = run;
+  const { limit, cap = OUTPUT_BYTES, config = [], env, signal } = run;
+  if (signal?.aborted) throw new GitError("other", "stopped");
   const program = run.program ?? (await gitProgram());
   const settings = ["core.fsmonitor=false", "core.hooksPath=/dev/null", ...config].flatMap((c) => ["-c", c]);
   return new Promise((resolve, reject) => {
@@ -191,6 +194,7 @@ export async function output(dir: string, args: string[], run: Run): Promise<Out
       if (ended) return;
       ended = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", aborted);
       action();
     };
     const stop = () => {
@@ -212,6 +216,12 @@ export async function output(dir: string, args: string[], run: Run): Promise<Out
         }),
       limit,
     );
+    const aborted = () =>
+      end(() => {
+        stop();
+        reject(new GitError("other", "stopped"));
+      });
+    signal?.addEventListener("abort", aborted);
     child.stdout.on("data", (chunk: Buffer) => {
       if (ended) return;
       const room = cap - size;
@@ -257,43 +267,51 @@ export const text = async (dir: string, args: string[], options: Run): Promise<s
 
 const READ = {
   config: ["core.quotepath=off"],
-  env: { GIT_PAGER: "cat", GIT_NO_LAZY_FETCH: "1", GIT_LITERAL_PATHSPECS: "1" },
+  // No protocol: a git too old to know `NO_LAZY_FETCH` downloads nothing either.
+  env: { GIT_PAGER: "cat", GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" },
 };
 
 /** Git LFS as `git lfs install --local` writes it: the user's own program, found on the PATH. */
 const LFS = /^filter\.lfs\.(clean|process)\n(git-lfs clean -- %f|git-lfs filter-process)$/;
+/** Programs of the repository's own that Git LFS would run. */
+const LFS_EXTENSION = /^lfs\.extension\./i;
 
 /**
+ * Turns off, by the environment, what the config would have git start.
+ *
  * `status` and `diff` run the clean filter of a changed file. A filter of the
  * user's own config is theirs; one that the repository brings in its config
  * could be anything, and is turned off. Such a file is compared as it lies.
+ * Hooks, which newer versions of git also read from the config, are all off.
  */
-export async function filtersOff(dir: string, options: Run): Promise<NodeJS.ProcessEnv> {
-  const listed = await output(
-    dir,
-    ["config", "--show-scope", "-z", "--includes", "--get-regexp", "^filter\\..*\\.(clean|process)$"],
-    options,
-  );
+export async function programsOff(dir: string, options: Run, filters = true): Promise<NodeJS.ProcessEnv> {
+  const keys = "^(filter\\..*\\.(clean|process)|hook\\..*\\.command|lfs\\..*)$";
+  const listed = await output(dir, ["config", "--show-scope", "-z", "--includes", "--get-regexp", keys], options);
   // 1: no such key.
-  if (listed.code > 1) throw classify(listed.stderr);
+  if (listed.code > 1 || listed.code < 0) throw classify(listed.stderr);
+  if (listed.truncated) throw new GitError("other", "git printed too much");
   const fields = listed.stdout.toString("utf8").split("\0");
-  const names = new Set<string>();
+  const off = new Map<string, string>();
+  const noFilter = (name: string) => {
+    off.set(`${name}.clean`, "").set(`${name}.process`, "").set(`${name}.required`, "false");
+  };
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const entry = fields[i + 1] ?? "";
-    if (/^(local|worktree)$/.test(fields[i] ?? "") && !LFS.test(entry)) {
-      names.add((entry.split("\n")[0] ?? "").replace(/\.(clean|process)$/, ""));
-    }
+    const key = entry.split("\n")[0] ?? "";
+    const own = /^(local|worktree)$/.test(fields[i] ?? "");
+    const name = key.slice(0, key.lastIndexOf("."));
+    // A name that is not UTF-8 would not be found again: it stays on, so nothing is run.
+    if (key.includes("\ufffd")) throw new GitError("other", "a filter or a hook has an unreadable name");
+    if (key.startsWith("hook.")) off.set(`${name}.enabled`, "false");
+    else if (!filters || !own) continue;
+    else if (LFS_EXTENSION.test(key)) noFilter("filter.lfs");
+    else if (key.startsWith("filter.") && !LFS.test(entry)) noFilter(name);
   }
   // By the environment: a name may hold a `=`, which `-c` would read as the end of the key.
-  const off = [...names].flatMap((name) => [
-    [`${name}.clean`, ""],
-    [`${name}.process`, ""],
-    [`${name}.required`, "false"],
-  ]);
   return {
-    GIT_CONFIG_COUNT: String(off.length),
+    GIT_CONFIG_COUNT: String(off.size),
     ...Object.fromEntries(
-      off.flatMap(([key, value], i) => [
+      [...off].flatMap(([key, value], i) => [
         [`GIT_CONFIG_KEY_${i}`, key],
         [`GIT_CONFIG_VALUE_${i}`, value],
       ]),

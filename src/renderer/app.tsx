@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translator } from "../shared/i18n/index.ts";
 import type { AppInfo } from "../shared/ipc.ts";
-import { type Route, sameRoute } from "../shared/route.ts";
+import { isKept, type Route, sameRoute } from "../shared/route.ts";
 import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
 import { OpenError } from "./pages/open-error.tsx";
@@ -58,7 +58,7 @@ export function App({ info }: { info: AppInfo }) {
         const kept = [...routes.slice(0, at + 1), next].slice(-HISTORY_MAX);
         return { routes: kept, at: kept.length - 1 };
       });
-      setPreferences({ route: next });
+      if (isKept(next)) setPreferences({ route: next });
     },
     [setPreferences],
   );

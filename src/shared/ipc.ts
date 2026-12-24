@@ -18,7 +18,7 @@ export type Result<T> = { ok: T } | { error: WireError };
 
 export interface Bridge {
   info(): Promise<AppInfo>;
-  call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<ReturnType<Api[N]>>>;
+  call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<Awaited<ReturnType<Api[N]>>>>;
   /** The vault's secrets go through here and nowhere else (main/vault/actions.ts). */
   vault<N extends VaultActionName>(
     name: N,
@@ -36,6 +36,13 @@ export interface Bridge {
   copyText(text: string): Promise<void>;
   /** Pastes where the focus is, just after a key or a click: a page may not read the clipboard by itself. */
   paste(plain: boolean): Promise<void>;
+  // A file of a linked folder, by the folder's record and its path in it. Just after a key or a click too.
+  /** In the system's app for it: false when it would run as a program, or could not be opened. */
+  openFile(folder: number, path: string): Promise<boolean>;
+  /** Selected in the system's file manager. */
+  showFile(folder: number, path: string): Promise<void>;
+  /** False when it could not be started. */
+  openInVsCode(folder: number): Promise<boolean>;
 }
 
 /** Claude Code in Acta's terminal. `key` names an instance, `run` one of its starts. */

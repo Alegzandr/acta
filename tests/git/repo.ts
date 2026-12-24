@@ -9,7 +9,7 @@ import { tempDir } from "../helpers.ts";
 export const T0 = 1_790_000_000;
 
 export class TestRepo {
-  readonly tmp = fs.realpathSync(tempDir());
+  readonly tmp = fs.realpathSync.native(tempDir());
   readonly dir = path.join(this.tmp, "work");
   #clock = T0;
 

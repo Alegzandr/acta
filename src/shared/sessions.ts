@@ -105,6 +105,9 @@ export function pageOf(route: Route | null): PageId {
       return `E-${route.id}`;
     case "topic":
       return `T-${route.id}`;
+    case "file":
+    case "diff":
+      return route.from;
     default:
       return null;
   }
