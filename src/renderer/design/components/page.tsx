@@ -21,17 +21,19 @@ export type Crumb = { label: string; onOpen: () => void };
 
 type PageHeadProps = {
   crumbs?: Crumb[];
-  /** "T-42 · Updated 2 h ago", or the project's update line. */
+  /** At the right of the breadcrumb: a count, an update time. */
   meta?: ReactNode;
+  /** The record's short id. */
+  id?: string;
   title: ReactNode;
   actions?: ReactNode;
   facts?: ReactNode;
 };
 
-export function PageHead({ crumbs, meta, title, actions, facts }: PageHeadProps) {
+export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadProps) {
   return (
     <header className="a-head">
-      {(crumbs || meta) && (
+      {(crumbs || meta || id) && (
         <div className="a-crumbs">
           {crumbs?.map((crumb, i) => (
             <Fragment key={crumb.label}>
@@ -41,7 +43,10 @@ export function PageHead({ crumbs, meta, title, actions, facts }: PageHeadProps)
               </button>
             </Fragment>
           ))}
-          {meta && <span className="a-crumbs-id">{meta}</span>}
+          <span className="a-crumbs-end">
+            {meta}
+            {id && <span className="a-crumbs-id">{id}</span>}
+          </span>
         </div>
       )}
       <h1 className="a-title a-truncate">{title}</h1>
@@ -138,6 +143,7 @@ export function Item({ icon, lead, tone, text, wrap, detail, end, actions, selec
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
       className="a-item"
+      data-plain={!(lead || icon) || undefined}
       role="button"
       tabIndex={0}
       aria-current={selected || undefined}
@@ -146,9 +152,11 @@ export function Item({ icon, lead, tone, text, wrap, detail, end, actions, selec
         if (e.target === e.currentTarget && e.key === "Enter") onOpen();
       }}
     >
-      <span className="a-item-lead" data-tone={tone}>
-        {lead ?? (icon && <Icon of={icon} />)}
-      </span>
+      {(lead || icon) && (
+        <span className="a-item-lead" data-tone={tone}>
+          {lead ?? (icon && <Icon of={icon} />)}
+        </span>
+      )}
       <div className="a-item-body">
         <div className={wrap ? "a-item-text" : "a-item-text a-truncate"} data-clamp={wrap || undefined}>
           {text}

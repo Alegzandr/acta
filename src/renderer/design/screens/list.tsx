@@ -1,0 +1,144 @@
+import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
+import { Column, Page } from "../components/page";
+import { useStrings } from "../strings";
+
+type ListPageProps = {
+  head: ReactNode;
+  /** Search, filters: what stays above the list. */
+  tools?: ReactNode;
+  /** ListGroup and Item rows, virtualised by the app when there are many. */
+  children: ReactNode;
+  /**
+   * What is chosen, or a PageState. The page hides it when it has no room:
+   * opening a row then goes to the record's own page.
+   */
+  detail: ReactNode;
+};
+
+export function ListPage({ head, tools, children, detail }: ListPageProps) {
+  return (
+    <Page head={head}>
+      <div className="a-columns a-list">
+        <Column className="a-list-side">
+          {tools && <div className="a-list-tools">{tools}</div>}
+          <div className="a-list-scroll">{children}</div>
+        </Column>
+        <Column className="a-detail">{detail}</Column>
+      </div>
+    </Page>
+  );
+}
+
+/** One line of a list's tools: filters at the left, a count or an action at the end. */
+export function ToolLine({ end, children }: { end?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="a-list-line">
+      {children}
+      {end && <span className="a-region-end">{end}</span>}
+    </div>
+  );
+}
+
+export function ListGroup({ title, count }: { title: string; count?: number }) {
+  return (
+    <h2 className="a-list-group">
+      <span className="a-truncate">{title}</span>
+      {count !== undefined && <span className="a-num">{count}</span>}
+    </h2>
+  );
+}
+
+export type OutlineHeading = { id: string; title: string; depth: 0 | 1 | 2 };
+
+type ReaderProps = {
+  title: string;
+  summary?: string;
+  facts?: ReactNode;
+  actions?: ReactNode;
+  /** Above the body: superseded, to check, may contradict. */
+  notice?: ReactNode;
+  outline?: { headings: OutlineHeading[]; current?: string; onGo: (id: string) => void };
+  children: ReactNode;
+};
+
+/** An entry read in place. Inside ReaderPage it is a page of its own. */
+export function Reader({ title, summary, facts, actions, notice, outline, children }: ReaderProps) {
+  const t = useStrings();
+  return (
+    <article className="a-reader">
+      <header className="a-reader-head">
+        <h2 className="a-title">{title}</h2>
+        {actions && <div className="a-head-actions">{actions}</div>}
+        {summary && <p className="a-reader-summary">{summary}</p>}
+        {facts && <div className="a-facts">{facts}</div>}
+      </header>
+      {notice}
+      <div className="a-reader-body">
+        <div>{children}</div>
+        {outline && outline.headings.length > 1 && (
+          <nav className="a-outline" aria-label={t("doc.contents")}>
+            <div className="a-outline-title">{t("doc.contents")}</div>
+            {outline.headings.map((heading) => (
+              <button
+                key={heading.id}
+                type="button"
+                aria-current={heading.id === outline.current || undefined}
+                style={{ "--depth": heading.depth } as CSSProperties}
+                onClick={() => outline.onGo(heading.id)}
+              >
+                {heading.title}
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function ReaderPage({ children }: { children: ReactNode }) {
+  return <main className="a-reader-page">{children}</main>;
+}
+
+type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "children"> & {
+  /** Attach, dictate, Report to. */
+  tools?: ReactNode;
+  submit: ReactNode;
+  onSubmit: () => void;
+};
+
+/** Where a note is written. The app may put its Markdown editor in its place. */
+export function Composer({ tools, submit, onSubmit, ...field }: ComposerProps) {
+  return (
+    <div className="a-composer">
+      <textarea
+        {...field}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) onSubmit();
+        }}
+      />
+      <div className="a-composer-foot">
+        {tools}
+        <span>{submit}</span>
+      </div>
+    </div>
+  );
+}
+
+type FieldRowProps = { label: string; mono?: boolean; actions?: ReactNode; children: ReactNode };
+
+export function Fields({ children }: { children: ReactNode }) {
+  return <div className="a-fields">{children}</div>;
+}
+
+export function FieldRow({ label, mono, actions, children }: FieldRowProps) {
+  return (
+    <div className="a-field-row">
+      <span>{label}</span>
+      <span className="a-field-value" data-mono={mono || undefined}>
+        <span className="a-truncate">{children}</span>
+        {actions}
+      </span>
+    </div>
+  );
+}

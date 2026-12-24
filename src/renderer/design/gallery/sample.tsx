@@ -161,7 +161,7 @@ export function SampleTopic() {
             { label: "Acta", onOpen: nothing },
             { label: "Terminal", onOpen: nothing },
           ]}
-          meta="T-5"
+          id="T-5"
           title="Embed the terminal bound to the project"
           actions={<SessionButton state="working" onClick={nothing} />}
           facts={

@@ -18,7 +18,6 @@ export function useStrings(): Translate {
 /** Keys the redesign adds: [English, French]. `one · many` is a plural. */
 export const NEW_STRINGS: Record<string, [string, string]> = {
   "titlebar.search": ["Search or run a command", "Rechercher ou lancer une commande"],
+  "filter.author": ["Author", "Auteur"],
   "page.start_claude": ["Start Claude Code", "Lancer Claude Code"],
-  "knowledge.pick": ["Choose an entry to read it here.", "Choisissez une entrée pour la lire ici."],
-  "outline.title": ["Contents", "Sommaire"],
 };
