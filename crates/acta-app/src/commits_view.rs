@@ -784,7 +784,7 @@ impl CommitsView {
                 anchored()
                     .position(menu.place)
                     .snap_to_window_with_margin(px(8.))
-                    .child(panel),
+                    .child(crate::fade::fade_in("commits-row-menu-fade", panel)),
             )
             .with_priority(1)
             .into_any_element(),

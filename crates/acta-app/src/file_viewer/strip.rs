@@ -30,6 +30,8 @@ const NARROW: f32 = 520.;
 const PATH_MIN: f32 = 120.;
 const GAP: f32 = 8.;
 const FIND_WIDTH: f32 = 180.;
+/// The find field where the strip is short of room.
+const FIND_LEAST: f32 = 100.;
 
 fn button_width(label: &str, cx: &gpui::App) -> f32 {
     ui::text_width(type_scale::UI, label, cx) + 26.
@@ -68,6 +70,43 @@ fn first_kept(room: f32, middle: &[f32], facts: usize) -> usize {
         .unwrap_or(middle.len())
 }
 
+/// What the strip shows beside find.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct BesideFind {
+    /// "Show changes" and "Open current version", which the menu has too.
+    changes: bool,
+    current: bool,
+    counter: bool,
+    field: f32,
+}
+
+/// What gives way to the path while find is open, from the widths of each
+/// with its gap (0 when absent): the buttons the menu repeats, then part of
+/// the field. The counter goes only when the strip would overflow.
+fn beside_find(room: f32, changes: f32, current: f32, counter: f32) -> BesideFind {
+    let mut fit = BesideFind {
+        changes: true,
+        current: true,
+        counter: true,
+        field: FIND_WIDTH,
+    };
+    let mut free = room - FIND_WIDTH - GAP - changes - current - counter;
+    if free < PATH_MIN {
+        fit.changes = false;
+        free += changes;
+    }
+    if free < PATH_MIN {
+        fit.current = false;
+        free += current;
+    }
+    if free < PATH_MIN {
+        fit.field = FIND_LEAST;
+        free += FIND_WIDTH - FIND_LEAST;
+    }
+    fit.counter = free >= 0.;
+    fit
+}
+
 impl FileViewer {
     /// The width of the group, in effective pixels; wide until measured.
     pub(super) fn group_width(&self) -> f32 {
@@ -100,33 +139,48 @@ impl FileViewer {
         // path is cut by whole segments rather than overlapped.
         let mut middle: Vec<(f32, AnyElement)> = Vec::new();
         let mut right: Vec<(f32, AnyElement)> = Vec::new();
-        let mut facts = 0;
-        if self.find.open {
-            self.find_field(&mut middle, t, locale, cx);
-            facts = middle.len();
-        } else if !narrow {
+        let mut current = None;
+        if !self.find.open && !narrow {
             for label in self.facts(locale) {
                 let width = ui::text_width(type_scale::SMALL, &label, cx);
                 middle.push((width, fact(label, t).into_any_element()));
             }
-            facts = middle.len();
         }
+        let facts = middle.len();
         match &self.showing {
             Showing::Nothing => {}
             Showing::File(_) => self.file_controls(&mut middle, &mut right, t, locale, cx),
-            Showing::Diff(_) => self.diff_controls(&mut right, narrow, t, locale, cx),
+            Showing::Diff(_) => current = self.diff_controls(&mut right, narrow, t, locale, cx),
         }
-        right.push((24., self.menu_button(t, cx)));
+        let menu = (24., self.menu_button(t, cx));
         let widths = |of: &[(f32, AnyElement)]| of.iter().map(|(w, _)| w + GAP).collect::<Vec<_>>();
-        let room = self.group_width() - 16. - widths(&right).iter().sum::<f32>();
-        let kept = first_kept(room, &widths(&middle), facts);
-        if !self.find.open {
+        let sum = |of: &[(f32, AnyElement)]| widths(of).iter().sum::<f32>();
+        // The padding, and the gap of the spacer before the buttons.
+        let mut room = self.group_width() - 16. - GAP - sum(&right) - (menu.0 + GAP);
+        let currents = current.as_ref().map_or(0., |(w, _)| w + GAP);
+        if self.find.open {
+            let counter = self.find_counter(t, locale, cx);
+            let counted = counter.as_ref().map_or(0., |(w, _)| w + GAP);
+            let fit = beside_find(room, sum(&middle), currents, counted);
+            if !fit.changes {
+                middle.clear();
+            }
+            if !fit.current {
+                current = None;
+            }
+            let field = (fit.field, self.find_field(fit.field, t, cx));
+            let counter = counter.filter(|_| fit.counter);
+            middle.splice(0..0, std::iter::once(field).chain(counter));
+        } else {
+            let kept = first_kept(room - currents, &widths(&middle), facts);
             middle.drain(..kept);
-        } else if kept > 0 {
-            // The field stays, "Show changes" goes.
-            middle.truncate(facts);
         }
-        let free = room - widths(&middle).iter().sum::<f32>();
+        if let Some(button) = current {
+            room -= button.0 + GAP;
+            right.push(button);
+        }
+        right.push(menu);
+        let free = room - sum(&middle);
         let name = ui::text_width(type_scale::SMALL, &folder, cx);
         let (chars, named) = path_room(free, name);
         let code = type_scale::CODE_SMALL;
@@ -219,35 +273,34 @@ impl FileViewer {
     }
 
     /// Find, in the place of the facts (5.R.4, Find).
-    fn find_field(
+    fn find_field(&self, width: f32, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        self.field(&self.find.input, width, t)
+            .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" {
+                    v.close_find(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .into_any_element()
+    }
+
+    /// "3 of 12" beside the field.
+    fn find_counter(
         &self,
-        out: &mut Vec<(f32, AnyElement)>,
         t: &Tokens,
         locale: Locale,
         cx: &mut Context<Self>,
-    ) {
-        out.push((
-            FIND_WIDTH,
-            self.field(&self.find.input, FIND_WIDTH, t)
-                .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
-                    if e.keystroke.key == "escape" {
-                        v.close_find(window, cx);
-                        cx.stop_propagation();
-                    }
-                }))
-                .into_any_element(),
-        ));
-        let label = match self.find.position() {
-            Some(Ok((i, n))) => tr(
+    ) -> Option<(f32, AnyElement)> {
+        let label = match self.find.position()? {
+            Ok((i, n)) => tr(
                 locale,
                 Key::AttachPosition,
                 &[("i", Arg::Count(i)), ("n", Arg::Count(n))],
             ),
-            Some(Err(())) => text(locale, Key::ViewerFindNone),
-            None => return,
+            Err(()) => text(locale, Key::ViewerFindNone),
         };
         let width = ui::text_width(type_scale::SMALL, &label, cx);
-        out.push((width, fact(label, t).into_any_element()));
+        Some((width, fact(label, t).into_any_element()))
     }
 
     fn field(
@@ -356,6 +409,8 @@ impl FileViewer {
         }
     }
 
+    /// The diff's icon buttons go in `right`; "Open current version", which
+    /// may give way to the path, is returned.
     fn diff_controls(
         &self,
         right: &mut Vec<(f32, AnyElement)>,
@@ -363,9 +418,9 @@ impl FileViewer {
         t: &Tokens,
         locale: Locale,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<(f32, AnyElement)> {
         let Showing::Diff(d) = &self.showing else {
-            return;
+            return None;
         };
         let macos = cfg!(target_os = "macos");
         let alt = KeyName::Alt.label(locale, macos);
@@ -420,17 +475,18 @@ impl FileViewer {
             |v, cx| v.step_file(true, cx),
         );
         // In a narrow group it is in the menu alone.
-        if d.exists && !narrow {
-            let label = text(locale, Key::DiffOpenCurrent);
-            right.push((
-                button_width(&label, cx),
-                ui::button("viewer-current", label, ui::Variant::Ghost, false, t)
-                    .flex_none()
-                    .h(px(24.))
-                    .on_click(cx.listener(|v, _, _, cx| v.open_current(cx)))
-                    .into_any_element(),
-            ));
+        if !d.exists || narrow {
+            return None;
         }
+        let label = text(locale, Key::DiffOpenCurrent);
+        Some((
+            button_width(&label, cx),
+            ui::button("viewer-current", label, ui::Variant::Ghost, false, t)
+                .flex_none()
+                .h(px(24.))
+                .on_click(cx.listener(|v, _, _, cx| v.open_current(cx)))
+                .into_any_element(),
+        ))
     }
 
     // ---- the menu ----
@@ -552,6 +608,37 @@ mod tests {
         assert_eq!(first_kept(400., &middle, 2), 2);
         assert_eq!(first_kept(240., &middle, 2), 3);
         assert_eq!(first_kept(50., &[], 0), 0);
+    }
+
+    /// Beside find, nothing runs past the group from its least width up, and
+    /// the path has its room as long as something can give way.
+    #[test]
+    fn what_the_menu_repeats_gives_way_to_the_path_beside_find() {
+        // The other buttons, "Show changes", "Open current version" and the
+        // counter, each with its gap, of French at its widest.
+        let states = [
+            ("text", 64., 170., 0., 100.),
+            ("markdown", 215., 170., 0., 100.),
+            ("diff", 160., 0., 205., 100.),
+        ];
+        for (name, others, changes, current, counter) in states {
+            for group in (400..1200).step_by(10) {
+                let current = if (group as f32) < NARROW { 0. } else { current };
+                let room = group as f32 - 16. - GAP - others;
+                let fit = beside_find(room, changes, current, counter);
+                let used = fit.field
+                    + GAP
+                    + if fit.changes { changes } else { 0. }
+                    + if fit.current { current } else { 0. }
+                    + if fit.counter { counter } else { 0. };
+                assert!(used <= room, "{name} at {group}: {fit:?}");
+                if fit.changes || fit.current && current > 0. || fit.field == FIND_WIDTH {
+                    assert!(room - used >= PATH_MIN, "{name} at {group}: {fit:?}");
+                }
+            }
+        }
+        let all = beside_find(900., 170., 0., 100.);
+        assert!(all.changes && all.counter && all.field == FIND_WIDTH);
     }
 
     /// The narrow strip: the folder's name goes once the path would have
