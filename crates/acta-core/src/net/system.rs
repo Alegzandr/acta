@@ -29,34 +29,68 @@ pub(super) fn lookup(url: &str) -> Option<Found> {
     return gnome::lookup(url);
 }
 
-/// The PAC files that gave no answer lately. One on a company's network is
-/// out of reach from home: it is waited for once, not at each request.
+/// What is known of the PAC files. One on a company's network is out of
+/// reach from home: it is waited for once, not at each request.
 #[cfg(any(windows, target_os = "macos", test))]
-struct Failures(std::sync::Mutex<Vec<(String, std::time::Instant)>>);
+struct Answers {
+    /// Each file asked lately, and when it failed if it did.
+    seen: std::sync::Mutex<Vec<(String, Option<std::time::Instant>)>>,
+    /// Held while a file that has never answered is asked.
+    first: std::sync::Mutex<()>,
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+static ANSWERS: Answers = Answers::new();
+
+/// Failures are forgotten: a test of the connection asks again.
+pub(super) fn look_again() {
+    #[cfg(any(windows, target_os = "macos"))]
+    ANSWERS.forget();
+}
 
 #[cfg(any(windows, target_os = "macos", test))]
-impl Failures {
+impl Answers {
     const fn new() -> Self {
-        Failures(std::sync::Mutex::new(Vec::new()))
+        Answers {
+            seen: std::sync::Mutex::new(Vec::new()),
+            first: std::sync::Mutex::new(()),
+        }
+    }
+
+    fn seen(&self) -> std::sync::MutexGuard<'_, Vec<(String, Option<std::time::Instant>)>> {
+        self.seen.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn forget(&self) {
+        self.seen().clear();
     }
 
     /// `ask`'s answer, or `None` at once when `pac` failed less than `keep`
-    /// ago. Requests at the same time wait for one of them to have asked.
+    /// ago. Requests at the same time wait for the first one's answer, and
+    /// run side by side once the file has given one.
     fn attempt<T>(
         &self,
         pac: &str,
         keep: std::time::Duration,
         ask: impl FnOnce() -> Option<T>,
     ) -> Option<T> {
-        let mut failed = self.0.lock().unwrap_or_else(|p| p.into_inner());
-        if failed.iter().any(|(p, at)| p == pac && at.elapsed() < keep) {
+        let state = || self.seen().iter().find(|(p, _)| p == pac).map(|(_, f)| *f);
+        let failed =
+            |state| matches!(state, Some(Some(at)) if std::time::Instant::elapsed(&at) < keep);
+        let mut now = state();
+        let _first = (now != Some(None)).then(|| {
+            let turn = self.first.lock().unwrap_or_else(|p| p.into_inner());
+            now = state();
+            turn
+        });
+        if failed(now) {
             return None;
         }
-        failed.retain(|(p, _)| p != pac);
         let answer = ask();
-        if answer.is_none() {
-            failed.push((pac.to_owned(), std::time::Instant::now()));
-        }
+        let mut seen = self.seen();
+        seen.retain(|(p, _)| p != pac);
+        let failure = answer.is_none().then(std::time::Instant::now);
+        seen.push((pac.to_owned(), failure));
         answer
     }
 }
@@ -105,7 +139,7 @@ mod windows {
         WinHttpSetTimeouts,
     };
 
-    use super::{Failures, Found, List, from_windows};
+    use super::{ANSWERS, Found, List, from_windows};
     use crate::net::proxy::split_list;
 
     /// How long each step of fetching a PAC file may take.
@@ -153,7 +187,6 @@ mod windows {
             )
         };
         if config.fAutoDetect != 0 || pac.is_some() {
-            static FAILURES: Failures = Failures::new();
             // "Automatically detect settings" is on by default, and on most
             // networks there is nothing to detect.
             let keep = match pac {
@@ -161,7 +194,7 @@ mod windows {
                 None => DETECT_AGAIN,
             };
             let detect = config.fAutoDetect != 0;
-            let found = FAILURES.attempt(pac.as_deref().unwrap_or(""), keep, || {
+            let found = ANSWERS.attempt(pac.as_deref().unwrap_or(""), keep, || {
                 automatic(url, detect, pac.as_deref())
             });
             if found.is_some() {
@@ -265,7 +298,7 @@ mod macos {
     use core_foundation::string::{CFString, CFStringRef};
     use core_foundation::url::{CFURL, CFURLCreateWithString, CFURLRef};
 
-    use super::{Failures, Found, List, Proxy};
+    use super::{ANSWERS, Found, List, Proxy};
     use crate::net::proxy::Scheme;
 
     #[link(name = "CFNetwork", kind = "framework")]
@@ -406,10 +439,9 @@ mod macos {
         };
         let kind = string(first, kind_key)?;
         let script = if by_url == kind.as_str() {
-            static FAILURES: Failures = Failures::new();
             let at = first.find(&url_key)?.downcast::<CFURL>()?;
             let name = at.get_string().to_string();
-            Some(FAILURES.attempt(&name, KEEP, || fetched(&name, &at))?)
+            Some(ANSWERS.attempt(&name, KEEP, || fetched(&name, &at))?)
         } else if by_script == kind.as_str() {
             Some(string(first, script_key)?)
         } else {
@@ -598,7 +630,7 @@ mod tests {
     #[test]
     fn a_pac_file_that_failed_is_not_waited_for_again() {
         let minute = std::time::Duration::from_secs(60);
-        let failures = Failures::new();
+        let failures = Answers::new();
         let asked = std::cell::Cell::new(0);
         let ask = |pac: &str, keep, answer: Option<u8>| {
             failures.attempt(pac, keep, || {
@@ -610,8 +642,11 @@ mod tests {
         assert_eq!(ask("a", minute, Some(1)), None, "remembered");
         assert_eq!(ask("b", minute, Some(2)), Some(2), "another file");
         assert_eq!(ask("a", std::time::Duration::ZERO, Some(3)), Some(3));
-        assert_eq!(ask("a", minute, Some(4)), Some(4), "forgotten");
-        assert_eq!(asked.get(), 4);
+        assert_eq!(ask("a", minute, Some(4)), Some(4), "answers again");
+        assert_eq!(ask("b", minute, None), None);
+        failures.forget();
+        assert_eq!(ask("b", minute, Some(5)), Some(5), "forgotten");
+        assert_eq!(asked.get(), 6);
     }
 
     #[test]

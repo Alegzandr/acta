@@ -36,7 +36,7 @@ Paramètres › Réseau propose trois choix :
 
 La ligne sous le choix dit ce qui s’applique maintenant. Un changement s’applique tout de suite, sans redémarrer.
 
-Le mot de passe d’un proxy manuel est gardé dans [les accès](vault.md), dans un accès nommé « Proxy » que Claude Code ne peut pas utiliser. Tant que les accès sont verrouillés, Acta ne donne au proxy que votre nom d’utilisateur : une mise à jour trouvée au lancement peut donc attendre le suivant.
+Le mot de passe d’un proxy manuel est gardé dans [les accès](vault.md), dans un accès nommé « Proxy » que Claude Code ne peut pas utiliser. Tant que les accès sont verrouillés, Acta ne s’identifie pas auprès du proxy. Acta cherche les mises à jour au lancement, avant que vous puissiez ouvrir les accès : derrière un proxy qui demande toujours un mot de passe, mettez à jour depuis la [page des versions](https://github.com/Alegzandr/acta/releases).
 
 Claude Code dans le terminal ne reçoit jamais ce nom d’utilisateur ni ce mot de passe. Derrière un proxy qui les demande, il ne fonctionne que si votre service informatique le laisse passer. Voir [sa documentation](https://code.claude.com/docs/en/network-config) (en anglais).
 

@@ -110,17 +110,20 @@ impl Route {
 /// How `url` is reached now. May wait on the system (a PAC file is
 /// evaluated by Windows or macOS): call it off the UI thread.
 pub fn route_for(url: &str) -> Route {
-    let (settings, password) = {
-        let state = state();
-        (
-            state.settings.clone().unwrap_or_default(),
-            state
-                .password
-                .as_ref()
-                .map(|p| SecretValue::new(p.expose().to_owned())),
-        )
-    };
+    let (settings, password) = known();
     route_with(&settings, password, env, system::lookup, url)
+}
+
+/// The settings and the password of the moment.
+fn known() -> (ProxySettings, Option<SecretValue>) {
+    let state = state();
+    (
+        state.settings.clone().unwrap_or_default(),
+        state
+            .password
+            .as_ref()
+            .map(|p| SecretValue::new(p.expose().to_owned())),
+    )
 }
 
 fn env(name: &str) -> Option<String> {
@@ -135,6 +138,15 @@ fn first_env(
     names
         .iter()
         .find_map(|n| Some((*n, env(n).or_else(|| env(&n.to_ascii_lowercase()))?)))
+}
+
+/// Whether `url` goes through a proxy that is sent a user name or a
+/// password. The system's own proxies carry none, so it is not asked.
+fn signs_in(url: &str) -> bool {
+    let (settings, password) = known();
+    route_with(&settings, password, env, |_| None, url)
+        .proxy
+        .is_some_and(|p| p.username.is_some() || p.password.is_some())
 }
 
 /// [`route_for`] on given settings, environment and system.
@@ -156,7 +168,13 @@ fn route_with(
             let Some(mut found) = settings.proxy() else {
                 return route;
             };
-            found.username = settings.username.clone();
+            // With its password in the locked vault, nothing: the name alone
+            // goes with an empty password, a failed sign-in of the person's
+            // account at each start.
+            found.username = settings
+                .username
+                .clone()
+                .filter(|_| password.is_some() || settings.entry.is_none());
             found.password = password.map(std::sync::Arc::new);
             route.no_proxy = proxy::no_proxy_of(&settings.bypass);
             if !here && !proxy::bypassed(&host, port, &settings.bypass, List::Here) {
@@ -511,6 +529,25 @@ mod tests {
     }
 
     /// Through the proxy and the certificates of the machine that runs it.
+    #[test]
+    fn a_name_whose_password_is_locked_away_is_not_sent_alone() {
+        let mut settings = ProxySettings {
+            mode: ProxyMode::Manual,
+            address: Some("proxy.example.com:8080".into()),
+            username: Some("alexandre".into()),
+            ..ProxySettings::default()
+        };
+        let name = |s: &ProxySettings, password: Option<&str>| {
+            let password = password.map(|p| SecretValue::new(p.into()));
+            let route = route_with(s, password, |_| None, no_system, CLAUDE_URL);
+            route.proxy.unwrap().username
+        };
+        assert!(name(&settings, None).is_some(), "a proxy that takes a name");
+        settings.entry = Some("a-uuid".into());
+        assert_eq!(name(&settings, None), None);
+        assert!(name(&settings, Some("s3cret")).is_some());
+    }
+
     #[test]
     #[ignore = "network"]
     fn a_page_is_fetched_with_the_system_s_certificates() {

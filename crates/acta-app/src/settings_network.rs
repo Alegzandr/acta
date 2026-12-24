@@ -30,6 +30,9 @@ use crate::zoom::px;
 /// Before a running check says so (components-app.md 5).
 const SAY_CHECKING: Duration = Duration::from_millis(400);
 const COPIED_FOR: Duration = Duration::from_millis(1500);
+/// The longest "Set password..." waits for the vault, if giving up its
+/// unlock went unnoticed.
+const UNLOCK_WAIT: Duration = Duration::from_secs(120);
 
 pub fn mode_key(mode: ProxyMode) -> Key {
     match mode {
@@ -188,8 +191,8 @@ pub struct NetworkSettings {
     /// One line per place, once tested.
     checks: Vec<(Target, Check)>,
     copied: Option<usize>,
-    /// "Set password..." asked for the vault to be unlocked.
-    unlocking: bool,
+    /// When "Set password..." asked for the vault to be unlocked.
+    unlocking: Option<Instant>,
     _resolve: Task<()>,
     _checks: Vec<Task<()>>,
     _copied: Task<()>,
@@ -235,7 +238,7 @@ impl NetworkSettings {
             outside: Vec::new(),
             checks: Vec::new(),
             copied: None,
-            unlocking: false,
+            unlocking: None,
             _resolve: Task::ready(()),
             _checks: Vec::new(),
             _copied: Task::ready(()),
@@ -254,7 +257,7 @@ impl NetworkSettings {
     /// The page was left, or the vault's unlock given up: "Set password..."
     /// no longer waits for it.
     pub fn stop_waiting(&mut self) {
-        self.unlocking = false;
+        self.unlocking = None;
     }
 
     fn forget_checks(&mut self) {
@@ -285,7 +288,10 @@ impl NetworkSettings {
                 self.opened(cx);
             }
         }
-        if unlocked && std::mem::take(&mut self.unlocking) {
+        if unlocked
+            && let Some(asked) = self.unlocking.take()
+            && asked.elapsed() < UNLOCK_WAIT
+        {
             self.set_password(cx);
         }
         cx.notify();
@@ -370,29 +376,26 @@ impl NetworkSettings {
         self.checks = Target::ALL
             .map(|target| (target, Check::Running(Instant::now())))
             .into();
-        // A proxy that is sent a password gets it once before the others: a
-        // wrong one, three times at once, could lock the person's account.
-        let signs_in = cx.background_executor().spawn(async { check::signs_in() });
-        let first = cx.spawn(async move |this, cx| {
-            if !signs_in.await {
-                let _ = this.update(cx, |s, cx| s.start(&Target::ALL, cx));
-                return;
-            }
-            let answer = cx
-                .background_executor()
-                .spawn(async { check::check(Target::Updates) })
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                if answer == Err(NetError::ProxyAuth) {
-                    for (_, check) in &mut s.checks {
-                        *check = Check::Done(answer.clone());
-                    }
-                } else {
-                    s.answered(Target::Updates, answer);
-                    s.start(&[Target::Models, Target::Claude], cx);
-                }
-                cx.notify();
+        let (tell, answers) = async_channel::unbounded();
+        // A thread of its own: it waits up to 10 s for each place.
+        let spawned = std::thread::Builder::new()
+            .name("acta-net-test".into())
+            .spawn(move || {
+                // Lines gone, nobody listening: no further place is tried.
+                check::check_all(|target, answer| tell.send_blocking((target, answer)).is_ok())
             });
+        if let Err(e) = spawned {
+            for (_, check) in &mut self.checks {
+                *check = Check::Done(Err(NetError::Other(e.to_string())));
+            }
+        }
+        let first = cx.spawn(async move |this, cx| {
+            while let Ok((target, answer)) = answers.recv().await {
+                let _ = this.update(cx, |s, cx| {
+                    s.answered(target, answer);
+                    cx.notify();
+                });
+            }
         });
         let say = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAY_CHECKING).await;
@@ -408,21 +411,6 @@ impl NetworkSettings {
         }
     }
 
-    fn start(&mut self, targets: &[Target], cx: &mut Context<Self>) {
-        for &target in targets {
-            let asked = cx
-                .background_executor()
-                .spawn(async move { check::check(target) });
-            self._checks.push(cx.spawn(async move |this, cx| {
-                let answer = asked.await;
-                let _ = this.update(cx, |s, cx| {
-                    s.answered(target, answer);
-                    cx.notify();
-                });
-            }));
-        }
-    }
-
     fn testing(&self) -> bool {
         self.checks
             .iter()
@@ -434,7 +422,7 @@ impl NetworkSettings {
     /// is unlocked first.
     fn set_password(&mut self, cx: &mut Context<Self>) {
         if !self.ws.read(cx).vault.lock.is_unlocked() {
-            self.unlocking = true;
+            self.unlocking = Some(Instant::now());
             cx.emit(PageEvent::Run(Command::VaultUnlock));
             return;
         }

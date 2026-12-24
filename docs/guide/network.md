@@ -36,7 +36,7 @@ Settings › Network has three choices:
 
 The line under the choice says what applies now. A change applies at once, without a restart.
 
-The password of a manual proxy is kept in [the vault](vault.md), in an entry named "Proxy" that Claude Code cannot use. While the vault is locked, Acta gives the proxy your user name alone, so an update found at the start may wait for the next one.
+The password of a manual proxy is kept in [the vault](vault.md), in an entry named "Proxy" that Claude Code cannot use. While the vault is locked, Acta does not sign in to the proxy. Acta looks for updates when it starts, before you can unlock the vault: behind a proxy that always asks for a password, update from the [releases page](https://github.com/Alegzandr/acta/releases).
 
 Claude Code in the terminal never receives this user name or password. Behind a proxy that asks for one, it works only if your IT department lets it through. See [its documentation](https://code.claude.com/docs/en/network-config).
 

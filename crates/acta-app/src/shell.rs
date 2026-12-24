@@ -2470,8 +2470,6 @@ impl Shell {
             if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
                 network.update(cx, |n, cx| n.opened(cx));
             }
-        } else {
-            self.network_stops_waiting(cx);
         }
         self.keep_resume_state(window, cx);
         let (page, sub) = self.make_view(route, tab, window, cx);
@@ -2491,6 +2489,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if route != Route::Settings {
+            self.network_stops_waiting(cx);
+        }
         let Some(bench) = self.bench() else { return };
         // Opening something dismisses the sidebar shown over the page.
         bench.ui.left_overlay = false;
@@ -3416,6 +3417,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // It may take the place of the vault's dialog.
+        self.network_stops_waiting(cx);
         let context = self.menu_context(window, cx);
         let locale = settings::locale(cx);
         let focus = window.focused(cx);

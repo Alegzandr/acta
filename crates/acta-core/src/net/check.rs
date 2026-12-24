@@ -307,18 +307,41 @@ impl Target {
 /// The longest a place is waited for.
 pub const TEST_LIMIT: Duration = Duration::from_secs(10);
 
-/// Whether a proxy would be sent a user name and a password. A wrong one is
-/// then to be tried once, not once per place. Blocks.
-pub fn signs_in() -> bool {
-    route_for(&Target::Updates.url())
-        .proxy
-        .is_some_and(|p| p.username.is_some() || p.password.is_some())
+/// "Test connection": every place, one `HEAD` request each as Acta makes
+/// them, [`TEST_LIMIT`] at most, finding the proxy included. `report` gets
+/// each answer as it comes and says whether to go on. Blocks.
+pub fn check_all(report: impl Fn(Target, Result<(), NetError>) -> bool + Sync) {
+    super::system::look_again();
+    let places = Target::ALL.map(|t| (t, super::signs_in(&t.url())));
+    in_turn(&places, |t| check_url(t.url(), TEST_LIMIT), report);
 }
 
-/// "Test connection" for one place: one `HEAD` request as Acta makes them,
-/// [`TEST_LIMIT`] at most, finding the proxy included. Blocks.
-pub fn check(target: Target) -> Result<(), NetError> {
-    check_url(target.url(), TEST_LIMIT)
+/// The places side by side, but for those behind a proxy that is sent a
+/// password: one after the other, the rest taking the answer of a refusal,
+/// or of a silence that may be one. Several failures lock an account.
+fn in_turn(
+    places: &[(Target, bool)],
+    check: impl Fn(Target) -> Result<(), NetError> + Sync,
+    report: impl Fn(Target, Result<(), NetError>) -> bool + Sync,
+) {
+    let (check, report) = (&check, &report);
+    std::thread::scope(|scope| {
+        for (place, _) in places.iter().filter(|(_, signs_in)| !signs_in) {
+            scope.spawn(move || report(*place, check(*place)));
+        }
+        let mut refused = None;
+        for (place, _) in places.iter().filter(|(_, signs_in)| *signs_in) {
+            let answer = refused.clone().unwrap_or_else(|| check(*place));
+            if let Err(NetError::ProxyAuth | NetError::WindowsSignIn | NetError::Timeout(_)) =
+                answer
+            {
+                refused = Some(answer.clone());
+            }
+            if !report(*place, answer) {
+                return;
+            }
+        }
+    });
 }
 
 fn check_url(url: String, limit: Duration) -> Result<(), NetError> {
@@ -498,6 +521,33 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let limit = Duration::from_secs(1);
         assert_eq!(check_url(url, limit), Err(NetError::Timeout(1)));
+    }
+
+    #[test]
+    fn a_wrong_password_is_tried_once() {
+        let run = |places: [bool; 3], answer: Result<(), NetError>| {
+            let asked = Mutex::new(0);
+            let told = Mutex::new(Vec::new());
+            let places: Vec<_> = Target::ALL.into_iter().zip(places).collect();
+            in_turn(
+                &places,
+                |_| {
+                    *asked.lock().unwrap() += 1;
+                    answer.clone()
+                },
+                |_, a| {
+                    told.lock().unwrap().push(a);
+                    true
+                },
+            );
+            assert_eq!(told.into_inner().unwrap(), vec![answer.clone(); 3]);
+            asked.into_inner().unwrap()
+        };
+        assert_eq!(run([true; 3], Err(NetError::ProxyAuth)), 1);
+        assert_eq!(run([true; 3], Err(NetError::Timeout(10))), 1);
+        assert_eq!(run([false, true, true], Err(NetError::ProxyAuth)), 2);
+        assert_eq!(run([true; 3], Err(NetError::ProxyRefused)), 3);
+        assert_eq!(run([false; 3], Ok(())), 3);
     }
 
     #[test]
