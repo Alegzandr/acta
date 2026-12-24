@@ -906,6 +906,87 @@ mod tests {
         }
     }
 
+    /// "Set password..." waits for the unlock it asks and the steps that
+    /// follow it: the entry opens once, or not at all when the unlock is
+    /// given up or the page left.
+    #[gpui::test]
+    fn setting_the_password_waits_for_its_unlock(cx: &mut gpui::TestAppContext) {
+        use acta_core::vault::{MasterPassword, UnlockedVault};
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let password = MasterPassword::new("alexandre-test-password".into());
+        {
+            let mut store = db.lock();
+            UnlockedVault::create(&mut store, &password).unwrap();
+            ProxySettings::change(&mut store, |s| {
+                s.mode = ProxyMode::Manual;
+                s.address = Some("proxy.example.com:8080".into());
+            })
+            .unwrap();
+        }
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            NetworkSettings::new(ws, window, cx)
+        });
+        let (page, cx) = (drawn.page.clone(), drawn.cx);
+        let opened = Rc::new(Cell::new(0));
+        let count = opened.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&page, move |_, event: &PageEvent, _| {
+                if matches!(event, PageEvent::Open(crate::route::Route::VaultEntry(_))) {
+                    count.set(count.get() + 1);
+                }
+            })
+            .detach();
+        });
+        let ask = |cx: &mut gpui::VisualTestContext| {
+            page.update(cx, |page, cx| {
+                page.set_password(cx);
+                assert!(page.unlocking.is_some());
+            })
+        };
+        let over = |done: bool, cx: &mut gpui::VisualTestContext| {
+            page.update(cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| {
+                    ws.vault.unlock_over += 1;
+                    ws.vault.unlock_done = done;
+                    cx.notify();
+                })
+            });
+            cx.run_until_parked();
+        };
+        let waits = |cx: &mut gpui::VisualTestContext| {
+            page.read_with(cx, |page, _| page.unlocking.is_some())
+        };
+        // Given up.
+        ask(cx);
+        over(false, cx);
+        assert!(!waits(cx) && opened.get() == 0);
+        // The page left, then unlocked.
+        ask(cx);
+        page.update(cx, |page, _| page.stop_waiting());
+        let unlock = |cx: &mut gpui::VisualTestContext| {
+            let key = UnlockedVault::unlock(&db.lock(), &password).unwrap();
+            page.update(cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| ws.vault_unlocked(key, cx))
+            });
+            cx.run_until_parked();
+        };
+        unlock(cx);
+        over(true, cx);
+        assert_eq!(opened.get(), 0);
+        page.update(cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| ws.lock_vault(cx));
+        });
+        // Unlocked, then its steps over.
+        ask(cx);
+        unlock(cx);
+        assert!(waits(cx) && opened.get() == 0);
+        over(true, cx);
+        over(true, cx);
+        assert!(!waits(cx) && opened.get() == 1);
+    }
+
     #[test]
     fn the_description_says_what_applies() {
         let en = Locale::En;
