@@ -3,9 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { app, type BrowserWindow, Menu, net } from "electron";
 import { toWire, type WireError } from "../core/error.ts";
+import { refId } from "../core/model.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, linuxDataHome, logFile } from "../core/paths.ts";
+import { dailyMaintenance } from "../core/store/maintenance.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
@@ -103,12 +105,27 @@ async function start(): Promise<void> {
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    afterStart(store).catch((error) => log(`after start: ${errorKind(error)}`));
+    if (store) maintain(window, store);
+    afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
 }
 
-async function afterStart(store: Store | null): Promise<void> {
-  store?.snapshotIfDue();
+/** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
+function maintain(window: BrowserWindow, store: Store): void {
+  if (window.isDestroyed()) return;
+  setTimeout(maintain, 3_600_000, window, store);
+  try {
+    const done = dailyMaintenance(store);
+    if (!done) return;
+    const { counts, failed } = done.trash;
+    for (const { record, why } of failed) log(`trash: ${refId(record)} stays (${why})`);
+    if (Object.keys(counts).length > 0) window.webContents.send("changed");
+  } catch (error) {
+    log(`maintenance: ${errorKind(error)}`);
+  }
+}
+
+async function afterStart(): Promise<void> {
   if (!app.isPackaged) return;
   await exportCliInBackground();
   const { APPIMAGE } = process.env;
