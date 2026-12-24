@@ -129,7 +129,18 @@ jobs:
           sudo apt-get update -q
           # fuse3 mounts the AppImage; the last five are what Acta 0.7.0 needs to start.
           sudo apt-get install -y -q --no-install-recommends squashfs-tools xvfb fuse3 \
-            libxkbcommon-x11-0 libwayland-client0 libfontconfig1 libvulkan1 mesa-vulkan-drivers
+            libxkbcommon-x11-0 libwayland-client0 libfontconfig1 libvulkan1 mesa-vulkan-drivers \
+            libvulkan-dev libgomp1
+      - name: Vulkan SDK (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/ci/vulkan-sdk.sh "$RUNNER_TEMP/vulkan-sdk"
+      - name: Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/ci/vulkan-sdk.ps1 -Dir "$env:RUNNER_TEMP\vulkan-sdk"
+      - name: Dictation on the graphics card
+        if: runner.os != 'macOS'
+        run: node scripts/whisper-vulkan.mjs
       - name: Install vpk
         shell: pwsh
         run: |
