@@ -1,0 +1,90 @@
+/* The small signs that carry state: status, author, unread, due, progress. */
+.a-status {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.a-status[data-status="draft"],
+.a-status[data-status="dropped"] {
+  color: var(--text-tertiary);
+}
+.a-status[data-status="planned"] {
+  color: var(--text-secondary);
+}
+.a-status[data-status="active"] {
+  color: var(--accent);
+}
+.a-status[data-status="blocked"] {
+  color: var(--warning);
+}
+.a-status[data-status="done"] {
+  color: var(--success);
+}
+/* In a list, a closed topic asks nothing: it gives its colour back. */
+.a-status[data-quiet][data-status="done"] {
+  color: var(--text-tertiary);
+}
+
+.a-author {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  font: var(--type-label);
+}
+.a-author[data-author="human"] {
+  border-radius: 10px;
+  background: var(--fill-selected);
+  color: var(--text-primary);
+}
+.a-author[data-author="claude"] {
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.a-unread {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 5px;
+  border-radius: 3px;
+  background: var(--accent);
+  flex: none;
+}
+
+.a-due {
+  display: inline-flex;
+  vertical-align: top;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.a-due[data-late] svg {
+  color: var(--warning);
+}
+
+.a-progress {
+  display: inline-flex;
+  vertical-align: top;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+.a-progress-track {
+  display: inline-block;
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill-selected);
+  overflow: hidden;
+}
+.a-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-secondary);
+}

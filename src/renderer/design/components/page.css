@@ -1,0 +1,285 @@
+/* A page: a head, then a body whose columns fill the sheet. The page measures
+   itself (container queries): the same markup is fitted in one, two or three
+   columns, or stacked in a single scroll, with no script involved. */
+.a-page {
+  container: page / size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.a-page-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden auto;
+}
+
+/* --- Head --- */
+.a-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  flex: none;
+}
+.a-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+  min-width: 0;
+  height: 20px;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-crumbs button {
+  border-radius: var(--radius-xs);
+}
+.a-crumbs button:hover {
+  color: var(--text-primary);
+}
+.a-crumbs-id {
+  margin-left: auto;
+  font: var(--type-code-small);
+}
+.a-title {
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  line-height: 32px;
+  user-select: text;
+}
+.a-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+}
+/* What a page is set to, on one line, instead of a column of labels. */
+.a-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+  grid-column: 1 / -1;
+  margin: var(--space-2) calc(-1 * var(--space-3)) 0;
+  color: var(--text-secondary);
+}
+.a-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-control-compact);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  max-width: 320px;
+  min-width: 0;
+  color: var(--text-primary);
+}
+button.a-fact:hover {
+  background: var(--fill-hover);
+}
+button.a-fact:active {
+  background: var(--fill-pressed);
+}
+.a-fact-label,
+.a-fact-note {
+  color: var(--text-tertiary);
+}
+.a-fact svg {
+  color: var(--text-secondary);
+}
+.a-fact .a-status svg {
+  color: inherit;
+}
+.a-fact .a-due[data-late] svg {
+  color: var(--warning);
+}
+/* Unset facts can be added: drawn at the end of the line, empty at rest. */
+.a-fact[data-add] {
+  color: var(--text-tertiary);
+  opacity: 0;
+}
+.a-facts:hover .a-fact[data-add],
+.a-facts:focus-within .a-fact[data-add] {
+  opacity: 1;
+}
+.a-fact[data-add]:hover {
+  color: var(--text-primary);
+}
+
+/* --- Regions --- */
+.a-columns {
+  display: grid;
+  border-top: 1px solid var(--border-subtle);
+}
+.a-region {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.a-region-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  flex: none;
+  background: var(--bg-sheet);
+}
+.a-region-title {
+  font: var(--type-ui-strong);
+  color: var(--text-primary);
+}
+.a-region-count {
+  color: var(--text-tertiary);
+}
+.a-region-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+  min-width: 0;
+}
+.a-region-more {
+  margin-top: var(--space-3);
+  color: var(--text-tertiary);
+}
+
+/* Room for two columns, each scrolling on its own under its own header. */
+@container page (width >= 960px) and (height >= 560px) {
+  .a-page-frame {
+    overflow: hidden;
+  }
+  .a-columns {
+    flex: 1;
+    min-height: 0;
+  }
+  .a-column {
+    min-width: 0;
+    min-height: 0;
+  }
+  .a-column[data-scroll] {
+    overflow: hidden auto;
+  }
+  .a-column + .a-column {
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+@container page (width < 960px) or (height < 560px) {
+  .a-column + .a-column {
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+/* --- Rows of a region: questions, knowledge, files, attention --- */
+.a-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--space-3));
+}
+.a-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  width: 100%;
+}
+.a-item:hover {
+  background: var(--fill-hover);
+}
+.a-item:active {
+  background: var(--fill-pressed);
+}
+.a-item[aria-current] {
+  background: var(--fill-selected);
+}
+.a-item-lead {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--text-secondary);
+}
+.a-item-lead[data-tone="warning"] {
+  color: var(--warning);
+}
+.a-item-body {
+  min-width: 0;
+}
+.a-item-text {
+  color: var(--text-primary);
+}
+.a-item-text[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.a-item-detail {
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-item:hover .a-item-detail,
+.a-item[aria-current] .a-item-detail,
+.a-item:hover .a-item-end,
+.a-item[aria-current] .a-item-end {
+  color: var(--text-secondary);
+}
+.a-item-end {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+/* Drawn over the row's end, never pushing it. */
+.a-item-actions {
+  position: absolute;
+  top: 2px;
+  right: var(--space-2);
+  display: flex;
+  opacity: 0;
+}
+.a-item:hover .a-item-actions,
+.a-item:focus-within .a-item-actions {
+  opacity: 1;
+}
+.a-item:has(.a-item-actions):hover .a-item-end {
+  visibility: hidden;
+}
+
+/* --- Empty, loading, error: top left of their place, one line, one action --- */
+.a-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  max-width: 480px;
+  color: var(--text-secondary);
+}
+.a-state-title {
+  color: var(--text-primary);
+  font: var(--type-heading);
+}
+.a-state .a-button {
+  margin-top: var(--space-3);
+}
+.a-quiet {
+  color: var(--text-tertiary);
+}
+
+/* The page's session: its colour is on the glyph, as for every state. */
+.a-session[data-state="working"] svg {
+  color: var(--accent);
+}
+.a-session[data-state="waiting"] svg {
+  color: var(--warning);
+}

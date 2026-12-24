@@ -1,0 +1,157 @@
+/* Rendered Markdown. The app's renderer writes plain elements inside one of:
+   .a-prose (state, descriptions, entries, notes) or
+   .a-prose[data-role="document"] (a knowledge document). */
+.a-prose {
+  --gap: 12px;
+  --item-gap: 4px;
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  color: var(--text-primary);
+  user-select: text;
+  cursor: text;
+  overflow-wrap: break-word;
+}
+.a-prose[data-role="lead"] {
+  font-size: var(--lead-size);
+  line-height: var(--lead-line);
+}
+.a-prose[data-role="document"] {
+  --gap: 16px;
+  --item-gap: 6px;
+  font-size: var(--document-size);
+  line-height: var(--document-line);
+}
+.a-prose[data-tone="secondary"] {
+  color: var(--text-secondary);
+}
+.a-prose > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: var(--measure);
+}
+.a-prose > * + * {
+  margin-top: var(--gap);
+}
+
+.a-prose :is(h1, h2, h3, h4, h5, h6) {
+  max-width: calc(var(--measure) / 1.15);
+  font-weight: 600;
+  font-size: calc(1em + 1px);
+  line-height: 1.4;
+}
+.a-prose > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: var(--space-3);
+}
+.a-prose > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: var(--space-6);
+}
+.a-prose[data-role="document"] h1 {
+  font-size: calc(1em + 6px);
+  letter-spacing: var(--tracking-title);
+}
+.a-prose[data-role="document"] h2 {
+  font-size: calc(1em + 3px);
+}
+.a-prose[data-role="document"] > * + :is(h1, h2) {
+  margin-top: var(--space-7);
+}
+
+.a-prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.a-prose ul {
+  list-style: disc;
+}
+.a-prose ol {
+  list-style: decimal;
+}
+.a-prose li::marker {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.a-prose li + li,
+.a-prose li > :is(ul, ol) {
+  margin-top: var(--item-gap);
+}
+
+.a-prose a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.a-prose a:hover {
+  color: var(--accent-hover);
+}
+.a-prose code {
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--fill-selected);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.a-prose pre {
+  max-width: 100%;
+  width: fit-content;
+  min-width: min(100%, 36em);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font: var(--type-code);
+  overflow-x: auto;
+}
+.a-prose pre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.a-prose blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--border-default);
+  color: var(--text-secondary);
+}
+.a-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.a-prose table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font: var(--type-ui);
+}
+.a-prose :is(th, td) {
+  max-width: 320px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+.a-prose th {
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Code colours: the highlighter only names roles. */
+.a-prose pre [data-k="keyword"] {
+  color: var(--code-keyword);
+}
+.a-prose pre [data-k="string"] {
+  color: var(--code-string);
+}
+.a-prose pre [data-k="constant"] {
+  color: var(--code-constant);
+}
+.a-prose pre [data-k="function"] {
+  color: var(--code-function);
+}
+.a-prose pre [data-k="type"] {
+  color: var(--code-type);
+  font-style: italic;
+}
+.a-prose pre [data-k="parameter"] {
+  color: var(--code-parameter);
+  font-style: italic;
+}
+.a-prose pre [data-k="comment"] {
+  color: var(--code-comment);
+}

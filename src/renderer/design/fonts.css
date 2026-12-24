@@ -1,0 +1,40 @@
+/* Fetched only when a text falls to them: Inter where the system has neither
+   Segoe UI nor SF Pro (Linux), the mono everywhere. */
+@font-face {
+  font-family: "Inter";
+  src: url("../../../assets/fonts/inter/Inter-Regular.ttf");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../../../assets/fonts/inter/Inter-SemiBold.ttf");
+  font-weight: 600;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../../../assets/fonts/inter/Inter-Italic.ttf");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../../../assets/fonts/inter/Inter-SemiBoldItalic.ttf");
+  font-weight: 600;
+  font-style: italic;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("../../../assets/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Regular.ttf");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("../../../assets/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Italic.ttf");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("../../../assets/fonts/jetbrains-mono-nl/JetBrainsMonoNL-Bold.ttf");
+  font-weight: 700;
+}

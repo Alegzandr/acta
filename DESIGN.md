@@ -2,6 +2,8 @@
 
 Single source of truth for every pixel and every key press: this index plus the parts in `docs/design/`. UI code conforms to them; if a screen needs something that is not there, change the design docs first, in the same change, and say why.
 
+**The app is moving to Electron and React** (2026-12-24): [electron.md](docs/design/electron.md) says what changes and wins over the other parts.
+
 Identity: **a workbench for long work.** A tree on the left, a page in the middle, tool windows at the side, one palette that reaches everything. Neutral, quiet surfaces in dark and in light, one verdigris accent, one sans for everything a person reads and one mono for the machine. The content belongs to the user and to Claude Code; the chrome recedes behind it.
 
 Units are logical pixels (GPUI `px`). `Mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
@@ -70,6 +72,7 @@ Load only the part a task needs. Section numbers are global: "4.7" or "DESIGN 4.
 | [copy.md](docs/design/copy.md) | 7, 10.1 to 10.3 | Voice; languages, French conventions, dates, times and numbers, due dates and typed dates (10.2.1), layout under longer text. |
 | [catalogue.md](docs/design/catalogue.md) | 10.4 to 10.4.27 | Every UI string by key, English and French. Code and tests read 10.4; 10.4.1 to 10.4.6, 10.4.10 to 10.4.12, 10.4.22, 10.4.23 and 10.4.26 (handing topics over) note how keys moved into it; 10.4.7 to 10.4.9, 10.4.13 to 10.4.17, 10.4.20, 10.4.21, 10.4.24 (the vault), 10.4.25 (the page grid: a new key and the Reading width keys to remove), 10.4.27 (the menu bar) and 10.4.28 (the backlog specs of 2026-12-16 and imports by Claude Code) hold keys pending implementation. |
 | [data.md](docs/design/data.md) | 11 | What model data every element shows; data model requests. |
+| [electron.md](docs/design/electron.md) | all | **Read first since 2026-12-24.** The Electron edition: what its look and journeys change, and why; wins over every other part. Values are in `src/renderer/design/tokens.css`. |
 | [checklist.md](docs/design/checklist.md) | 9 | Review checklist: run against every screen before UI work is called done or merged. |
 
 Section 1 (principles) and the Direction are in this file. The token table (2.1), the contrast table (2.2) and the catalogue (10.4) are parsed by tests in `crates/acta-app` (`theme.rs`, `i18n/mod.rs`): keep their headings and table shapes.

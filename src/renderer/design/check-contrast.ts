@@ -1,0 +1,95 @@
+/**
+ * Measures the contrast of the token pairs the design relies on, in both
+ * themes, from the values in tokens.css. Run it after any colour change:
+ *
+ *   node src/renderer/design/check-contrast.ts
+ *
+ * Exits with 1 when a pair is under its requirement.
+ */
+import { readFileSync } from "node:fs";
+
+type Rgba = [number, number, number, number];
+
+const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+
+function tokens(theme: string): Map<string, string> {
+  const start = css.indexOf(`:root[data-theme="${theme}"] {`);
+  const block = css.slice(start, css.indexOf("\n}", start));
+  return new Map([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+function parse(value: string): Rgba {
+  const hex = /^#([0-9a-f]{6})$/i.exec(value);
+  if (hex) {
+    const n = Number.parseInt(hex[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255, 1];
+  }
+  const rgb = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)%\)$/.exec(value);
+  if (!rgb) throw new Error(`not a plain colour: ${value}`);
+  return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4]) / 100];
+}
+
+const over = (top: Rgba, under: Rgba): Rgba => [
+  Math.round(top[0] * top[3] + under[0] * (1 - top[3])),
+  Math.round(top[1] * top[3] + under[1] * (1 - top[3])),
+  Math.round(top[2] * top[3] + under[2] * (1 - top[3])),
+  1,
+];
+
+function luminance([r, g, b]: Rgba): number {
+  const [x, y, z] = [r, g, b].map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+}
+
+function ratio(a: Rgba, b: Rgba): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Text or glyph, the surfaces it sits on ("fill/surface" for a tint), the requirement. */
+const PAIRS: [string[], string[], number][] = [
+  [["text-primary", "text-secondary", "text-tertiary"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 4.5],
+  [["accent", "danger"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 4.5],
+  [["warning", "success"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 3],
+  [["text-on-accent"], ["accent", "accent-hover", "accent-pressed", "danger"], 4.5],
+  [
+    ["text-primary", "text-secondary"],
+    ["fill-selected/bg-canvas", "fill-selected/bg-sheet", "fill-selected/bg-raised", "fill-selected/bg-overlay"],
+    4.5,
+  ],
+  [["text-tertiary"], ["fill-hover/bg-canvas", "fill-hover/bg-sheet"], 4.5],
+  [["accent", "warning"], ["fill-selected/bg-canvas", "fill-selected/bg-sheet"], 3],
+  [["text-primary"], ["accent-subtle/bg-sheet", "accent-subtle/bg-raised", "selection/bg-sheet"], 4.5],
+  [["text-primary"], ["diff-added/bg-sheet", "diff-removed/bg-sheet"], 4.5],
+  [["border-strong"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 3],
+  [["code-fg", "code-string", "code-constant", "code-function", "code-type", "code-parameter"], ["code-bg"], 4.5],
+  [["code-keyword", "code-comment", "code-line-number"], ["code-bg"], 3],
+  [["terminal-fg", "terminal-blue", "terminal-magenta", "terminal-bright-black"], ["bg-sheet"], 4.5],
+];
+
+let failed = 0;
+for (const theme of ["dark", "light"]) {
+  const t = tokens(theme);
+  const color = (name: string): Rgba => {
+    const [top, under] = name.split("/");
+    const value = t.get(top);
+    if (!value) throw new Error(`${theme}: no token ${top}`);
+    return under ? over(parse(value), color(under)) : parse(value);
+  };
+  for (const [fronts, backs, need] of PAIRS) {
+    for (const front of fronts) {
+      const row = backs.map((back) => ({ back, value: ratio(color(front), color(back)) }));
+      const bad = row.filter((r) => r.value < need);
+      failed += bad.length;
+      const shown = row.map((r) => `${r.back} ${r.value.toFixed(2)}${r.value < need ? " LOW" : ""}`);
+      console.log(`${theme}  ${front} (${need}): ${shown.join(", ")}`);
+    }
+  }
+}
+if (failed > 0) {
+  console.error(`${failed} pairs under their requirement`);
+  process.exit(1);
+}

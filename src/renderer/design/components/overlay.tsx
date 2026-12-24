@@ -1,0 +1,397 @@
+import type { LucideIcon } from "lucide-react";
+import { Check, ChevronRight, TriangleAlert } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, Icon, Kbd } from "./controls";
+
+export type MenuEntry =
+  | "line"
+  | {
+      id: string;
+      label: string;
+      icon?: LucideIcon;
+      lead?: ReactNode;
+      checked?: boolean;
+      keys?: string;
+      disabled?: boolean;
+      danger?: boolean;
+      /** Opens to the side instead of acting. */
+      submenu?: MenuEntry[];
+    };
+
+type MenuProps = {
+  label: string;
+  items: MenuEntry[];
+  /** The element it hangs from, or the pointer for a context menu. */
+  anchor: HTMLElement | { x: number; y: number };
+  onPick: (id: string) => void;
+  onClose: () => void;
+  /** Left and right leave a menu of the menu bar for its neighbour. */
+  onSide?: (step: -1 | 1) => void;
+};
+
+const EDGE = 8;
+
+/** Closes on Esc, Tab, a press outside or a pick, and gives the focus back. */
+export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const [open, setOpen] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    const size = box.current.getBoundingClientRect();
+    const from =
+      anchor instanceof HTMLElement
+        ? anchor.getBoundingClientRect()
+        : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+    const beside = anchor instanceof HTMLElement && anchor.closest(".a-menu") !== null;
+    let left = beside ? from.right + 2 : from.left;
+    if (left + size.width > window.innerWidth - EDGE) left = (beside ? from.left - 2 : from.right) - size.width;
+    let top = beside ? from.top - 5 : from.bottom + (anchor instanceof HTMLElement ? 4 : 0);
+    if (top + size.height > window.innerHeight - EDGE) {
+      top = beside ? window.innerHeight - EDGE - size.height : from.top - 4 - size.height;
+    }
+    setPlace({ left: Math.max(EDGE, left), top: Math.max(EDGE, top) });
+  }, [anchor]);
+
+  useEffect(() => {
+    const before = document.activeElement;
+    box.current?.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    function outside(e: globalThis.PointerEvent) {
+      if (!(e.target instanceof Element) || !e.target.closest(".a-menu")) onClose();
+    }
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [onClose]);
+
+  function rows(): HTMLElement[] {
+    return [...(box.current?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]") ?? [])];
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    e.stopPropagation();
+    const all = rows().filter((row) => row.getAttribute("aria-disabled") !== "true");
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const go = (i: number) => all[(i + all.length) % all.length]?.focus();
+    switch (e.key) {
+      case "ArrowDown":
+        go(at + 1);
+        break;
+      case "ArrowUp":
+        go(at - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(all.length - 1);
+        break;
+      case "Escape":
+      case "Tab":
+        onClose();
+        break;
+      case "ArrowRight":
+        if (all[at]?.hasAttribute("aria-haspopup")) all[at].click();
+        else onSide?.(1);
+        break;
+      case "ArrowLeft":
+        if (onSide) onSide(-1);
+        else if (box.current?.dataset.nested) onClose();
+        break;
+      default: {
+        if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey) return;
+        // Letters typed within a second look for a label that starts so.
+        const now = e.timeStamp;
+        typed.current = {
+          text: (now - typed.current.at < 1000 ? typed.current.text : "") + e.key.toLowerCase(),
+          at: now,
+        };
+        const { text } = typed.current;
+        const from = text.length > 1 ? at : at + 1;
+        const order = [...all.slice(from), ...all.slice(0, from)];
+        order.find((row) => row.textContent?.toLowerCase().startsWith(text))?.focus();
+      }
+    }
+    e.preventDefault();
+  }
+
+  const nested = anchor instanceof HTMLElement && anchor.closest(".a-menu") !== null;
+  const submenu = open && items.find((item) => item !== "line" && item.id === open.id);
+
+  return (
+    <>
+      <div
+        ref={box}
+        className="a-menu a-overlay"
+        role="menu"
+        aria-label={label}
+        data-nested={nested || undefined}
+        style={place}
+        onKeyDown={onKeyDown}
+      >
+        {items.map((item, i) =>
+          item === "line" ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: separators have nothing else to be told apart by
+            <div key={`line-${i}`} className="a-menu-line" />
+          ) : (
+            <button
+              key={item.id}
+              type="button"
+              {...(item.checked === undefined
+                ? { role: "menuitem" }
+                : { role: "menuitemcheckbox", "aria-checked": item.checked })}
+              aria-disabled={item.disabled || undefined}
+              aria-haspopup={item.submenu ? "menu" : undefined}
+              aria-expanded={item.submenu ? open?.id === item.id : undefined}
+              tabIndex={-1}
+              className="a-menu-item"
+              data-tone={item.danger ? "danger" : undefined}
+              onPointerEnter={(e) => {
+                if (!item.disabled) e.currentTarget.focus();
+                setOpen(item.submenu && !item.disabled ? { id: item.id, anchor: e.currentTarget } : null);
+              }}
+              onClick={(e) => {
+                if (item.disabled) return;
+                if (item.submenu) setOpen({ id: item.id, anchor: e.currentTarget });
+                else onPick(item.id);
+              }}
+            >
+              <span className="a-menu-label a-truncate">{item.label}</span>
+              {item.keys && <span className="a-menu-keys">{item.keys}</span>}
+              {item.submenu && <Icon of={ChevronRight} size={14} />}
+              {item.checked && <Icon of={Check} size={14} />}
+              {!item.submenu && !item.checked && item.icon && <Icon of={item.icon} size={14} />}
+              {item.lead}
+            </button>
+          ),
+        )}
+      </div>
+      {open && submenu && submenu !== "line" && submenu.submenu && (
+        <Menu
+          key={open.id}
+          label={submenu.label}
+          items={submenu.submenu}
+          anchor={open.anchor}
+          onPick={onPick}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
+  );
+}
+
+type DialogProps = {
+  size?: "default" | "wide" | "palette";
+  label: string;
+  /** A press outside closes: for what holds nothing to lose. */
+  light?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+};
+
+/** Mount it to open it. The focus goes back where it was on unmount. */
+export function Dialog({ size = "default", label, light, onClose, children }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes, through the dialog's own cancel event
+    <dialog
+      ref={ref}
+      className="a-dialog a-overlay"
+      data-size={size}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (light && e.target === e.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+type ConfirmProps = {
+  title: string;
+  text: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+};
+
+export function Confirm(props: ConfirmProps) {
+  return (
+    <Dialog label={props.title} onClose={props.onClose}>
+      <div className="a-dialog-body">
+        <h2 className="a-dialog-title">{props.title}</h2>
+        <p className="a-dialog-text">{props.text}</p>
+        <div className="a-dialog-actions">
+          <Button onClick={props.onClose}>{props.cancelLabel}</Button>
+          <Button variant={props.danger ? "danger" : "primary"} onClick={props.onConfirm}>
+            {props.confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export type PaletteRow = {
+  id: string;
+  icon?: LucideIcon;
+  lead?: ReactNode;
+  title: string;
+  /** Character ranges of the title that match the query. */
+  matches?: [number, number][];
+  path?: string;
+  keys?: string;
+};
+export type PaletteGroup = { label: string; rows: PaletteRow[] };
+
+type PaletteProps = {
+  label: string;
+  placeholder: string;
+  query: string;
+  scope?: string;
+  groups: PaletteGroup[];
+  /** One line shown when nothing matches or the search failed. */
+  message?: string;
+  hints: { keys: string; label: string }[];
+  onQuery: (query: string) => void;
+  onClearScope?: () => void;
+  onPick: (id: string, event: { newTab: boolean }) => void;
+  onClose: () => void;
+};
+
+export function Palette(props: PaletteProps) {
+  const rows = props.groups.flatMap((g) => g.rows);
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const at = Math.max(
+    0,
+    rows.findIndex((r) => r.id === picked),
+  );
+  const current = rows[at];
+  const list = useRef<HTMLDivElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the current row changes
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [current?.id]);
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setPicked(rows[(at + step + rows.length) % rows.length]?.id);
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && current) {
+      props.onPick(current.id, { newTab: e.ctrlKey || e.metaKey });
+    } else if (e.key === "Backspace" && props.query === "") {
+      props.onClearScope?.();
+    }
+  }
+
+  return (
+    <Dialog size="palette" label={props.label} light onClose={props.onClose}>
+      <div className="a-palette-input">
+        {props.scope && <span className="a-palette-scope">{props.scope}</span>}
+        <input
+          autoFocus
+          role="combobox"
+          aria-expanded
+          aria-controls="a-palette-list"
+          aria-activedescendant={current && `a-palette-${current.id}`}
+          placeholder={props.placeholder}
+          spellCheck={false}
+          value={props.query}
+          onChange={(e) => {
+            setPicked(undefined);
+            props.onQuery(e.target.value);
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      <div className="a-palette-list" id="a-palette-list" role="listbox" aria-label={props.label} ref={list}>
+        {props.message && <div className="a-palette-group">{props.message}</div>}
+        {props.groups.map((group) => (
+          // biome-ignore lint/a11y/useSemanticElements: a group of options is not a fieldset
+          <div key={group.label} role="group" aria-label={group.label}>
+            <div className="a-palette-group">{group.label}</div>
+            {group.rows.map((row) => (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the input's, options are never focused
+              <div
+                key={row.id}
+                id={`a-palette-${row.id}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={row.id === current?.id}
+                className="a-palette-row"
+                onClick={(e) => props.onPick(row.id, { newTab: e.ctrlKey || e.metaKey })}
+              >
+                <span className="a-palette-lead">{row.lead ?? (row.icon && <Icon of={row.icon} />)}</span>
+                <span className="a-palette-title a-truncate">
+                  <Marked text={row.title} ranges={row.matches ?? []} />
+                </span>
+                <span className="a-palette-path a-truncate">{row.path}</span>
+                {row.keys && <Kbd keys={row.keys} />}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="a-palette-foot">
+        {props.hints.map((hint) => (
+          <span key={hint.label}>
+            <Kbd keys={hint.keys} />
+            {hint.label}
+          </span>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+function Marked({ text, ranges }: { text: string; ranges: [number, number][] }) {
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (const [start, end] of ranges) {
+    parts.push(text.slice(from, start), <mark key={start}>{text.slice(start, end)}</mark>);
+    from = end;
+  }
+  return [...parts, text.slice(from)];
+}
+
+export type Toast = { id: string; text: string; action?: string; danger?: boolean };
+
+export function Toasts({ toasts, onAction }: { toasts: Toast[]; onAction: (id: string) => void }) {
+  return (
+    <div className="a-toasts" role="status">
+      {toasts.map((toast) => (
+        <div key={toast.id} className="a-toast a-overlay" data-tone={toast.danger ? "danger" : undefined}>
+          {toast.danger && <Icon of={TriangleAlert} />}
+          <span>{toast.text}</span>
+          {toast.action && (
+            <Button variant="ghost" onClick={() => onAction(toast.id)}>
+              {toast.action}
+            </Button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
