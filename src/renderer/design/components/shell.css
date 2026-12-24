@@ -1,0 +1,377 @@
+/* The window: a desk (canvas) with sheets on it. The desk carries what finds
+   and commands; a sheet carries content. Sheets are told apart by the gutter
+   between them, which is also the handle that resizes them: no pane lines. */
+.a-shell {
+  display: grid;
+  grid-template-rows: var(--height-titlebar) minmax(0, 1fr) var(--height-status);
+  height: 100%;
+}
+
+/* --- Titlebar --- */
+.a-titlebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 400px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-5);
+  /* What the system draws (traffic lights, caption buttons) keeps its place. */
+  padding-left: calc(env(titlebar-area-x, 0px) + var(--space-3));
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-3));
+  color: var(--text-secondary);
+  -webkit-app-region: drag;
+}
+.a-titlebar button {
+  -webkit-app-region: no-drag;
+}
+.a-titlebar-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.a-titlebar-side:last-child {
+  justify-content: flex-end;
+}
+.a-titlebar-mark {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+}
+
+.a-menubar {
+  display: flex;
+  margin-right: var(--space-3);
+}
+.a-menubar button {
+  height: var(--height-control-compact);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+}
+.a-menubar button:hover,
+.a-menubar button[aria-expanded="true"] {
+  background: var(--fill-selected);
+  color: var(--text-primary);
+}
+.a-menubar-folded {
+  display: none;
+}
+@media (width < 1200px) {
+  .a-menubar[data-foldable] {
+    display: none;
+  }
+  .a-menubar-folded {
+    display: grid;
+  }
+}
+
+/* One field reaches everything. It is a button that opens the palette. */
+.a-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-control);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sheet);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-tertiary);
+}
+.a-command:hover {
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  color: var(--text-secondary);
+}
+.a-command .a-truncate {
+  flex: 1;
+}
+
+/* --- Body --- */
+.a-body {
+  display: flex;
+  min-height: 0;
+}
+.a-body[data-sidebar="hidden"] {
+  padding-left: var(--gutter);
+}
+.a-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 256px;
+  flex: none;
+  min-width: 0;
+}
+.a-desk {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--gutter);
+}
+.a-desk-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.a-sheet {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+  overflow: hidden;
+}
+
+/* The gutter between two sheets. The mark shows while it can be dragged. */
+.a-gutter {
+  position: relative;
+  flex: none;
+}
+.a-gutter[aria-orientation="vertical"] {
+  width: var(--gutter);
+  cursor: col-resize;
+}
+.a-gutter[aria-orientation="horizontal"] {
+  height: var(--gutter);
+  cursor: row-resize;
+}
+.a-gutter::after {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  background: transparent;
+}
+.a-gutter[aria-orientation="vertical"]::after {
+  inset: var(--radius-lg) 3px;
+}
+.a-gutter[aria-orientation="horizontal"]::after {
+  inset: 3px var(--radius-lg);
+}
+.a-gutter:hover::after,
+.a-gutter[data-dragging]::after {
+  background: var(--border-strong);
+}
+
+/* --- Tabs and tool window headers: one strip, one height --- */
+.a-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--height-tabbar);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: none;
+}
+.a-strip-end {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.a-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-control);
+  max-width: 220px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  min-width: 0;
+}
+.a-tab:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+.a-tab[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-primary);
+}
+.a-tab-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  opacity: 0;
+}
+.a-tab:hover .a-tab-close,
+.a-tab:focus-within .a-tab-close,
+.a-tab[aria-selected="true"] .a-tab-close {
+  opacity: 1;
+}
+.a-tab-close:hover {
+  background: var(--fill-pressed);
+  color: var(--text-primary);
+}
+
+/* --- Tree --- */
+.a-sidebar-top {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+.a-capture {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sheet);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  color: var(--text-primary);
+}
+.a-capture:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.a-capture:active {
+  background: var(--fill-pressed);
+}
+.a-capture .a-kbd {
+  margin-left: auto;
+}
+.a-area-header {
+  display: flex;
+  align-items: center;
+  height: var(--height-control);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  color: var(--text-tertiary);
+  font: var(--type-label);
+}
+.a-area-header > :first-child {
+  flex: 1;
+}
+.a-tree {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1) 0 var(--space-3) var(--space-3);
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+.a-tree-pinned {
+  padding: var(--space-3);
+}
+
+.a-tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: var(--height-row);
+  padding-right: var(--space-2);
+  padding-left: calc(var(--space-3) + var(--depth, 0) * 16px);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.a-tree-row[data-kind="project"],
+.a-tree-row[data-kind="epic"] {
+  font: var(--type-ui-strong);
+}
+.a-tree-row[data-path] {
+  color: var(--text-primary);
+}
+.a-tree-row[data-closed],
+.a-tree-row[data-kind="ghost"] {
+  color: var(--text-tertiary);
+}
+.a-tree-row[data-kind="ghost"] {
+  font: var(--type-small);
+}
+.a-tree-row:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+.a-tree-row:active {
+  background: var(--fill-pressed);
+}
+.a-tree-row[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-primary);
+}
+.a-tree-row[data-gap="places"] {
+  margin-top: var(--space-2);
+}
+.a-tree-row[data-gap="project"] {
+  margin-top: var(--space-4);
+}
+.a-tree-lead {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.a-tree-title {
+  flex: 1;
+}
+.a-tree-trail {
+  display: grid;
+  place-items: center end;
+  min-width: 16px;
+  flex: none;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-tree-row[aria-selected="true"] .a-tree-trail,
+.a-tree-row:hover .a-tree-trail {
+  color: var(--text-secondary);
+}
+/* The add button is drawn over the trailing slot, which is always there. */
+.a-tree-add {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text-secondary);
+  opacity: 0;
+}
+.a-tree-row:hover .a-tree-add,
+.a-tree-row:focus-visible .a-tree-add {
+  opacity: 1;
+}
+.a-tree-row:has(.a-tree-add):hover .a-tree-trail {
+  opacity: 0;
+}
+.a-tree-add:hover {
+  color: var(--text-primary);
+}
+
+/* --- Status bar --- */
+.a-statusbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  min-width: 0;
+}
+button.a-status-item:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+.a-status-item[data-tone="warning"] svg {
+  color: var(--warning);
+}
+.a-status-item[data-tone="accent"] svg {
+  color: var(--accent);
+}
+.a-statusbar-end {
+  display: flex;
+  margin-left: auto;
+}

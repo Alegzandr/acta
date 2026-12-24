@@ -1,0 +1,96 @@
+/* The table of records. It measures its own width and drops columns itself. */
+.a-table {
+  container: table / inline-size;
+  margin: 0 calc(-1 * var(--space-3));
+}
+.a-table-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 72px 96px 96px 80px;
+  column-gap: var(--space-4);
+  align-items: center;
+  height: var(--height-row-table);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.a-table-row > * {
+  min-width: 0;
+}
+.a-table-state {
+  display: none;
+}
+@container table (width >= 860px) {
+  .a-table-row {
+    grid-template-columns: 16px minmax(200px, 5fr) minmax(0, 6fr) 72px 96px 96px 80px;
+  }
+  .a-table-state {
+    display: block;
+  }
+}
+@container table (width < 620px) {
+  .a-table-row {
+    grid-template-columns: 16px minmax(0, 1fr) 96px 80px;
+  }
+  .a-table-questions,
+  .a-table-person {
+    display: none;
+  }
+}
+.a-table-row[role="button"]:hover {
+  background: var(--fill-hover);
+}
+.a-table-row[role="button"]:active {
+  background: var(--fill-pressed);
+}
+.a-table-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+}
+.a-table-row[data-closed] .a-table-title {
+  color: var(--text-tertiary);
+}
+.a-table-person {
+  padding-left: var(--space-4);
+}
+.a-table-end {
+  text-align: right;
+}
+.a-table-row[data-head] {
+  position: sticky;
+  top: 44px;
+  z-index: 1;
+  height: 28px;
+  border-radius: 0;
+  background: var(--bg-sheet);
+  color: var(--text-tertiary);
+  font: var(--type-label);
+}
+.a-table-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  height: var(--height-row-table);
+  margin-top: var(--space-3);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font: var(--type-ui-strong);
+}
+.a-table-group .a-progress {
+  justify-content: space-between;
+  min-width: 192px;
+}
+.a-table-group:hover {
+  background: var(--fill-selected);
+}
+.a-table-group > :last-child {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-table-group:hover > :last-child {
+  color: var(--text-secondary);
+}
