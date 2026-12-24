@@ -2,9 +2,9 @@ import os from "node:os";
 import path from "node:path";
 import { app, type BrowserWindow, Menu, net } from "electron";
 import { toWire, type WireError } from "../core/error.ts";
-import { KeyFile, LEGACY_KEYCHAIN_ACCOUNT, osKeyStores } from "../core/keys.ts";
 import { setNativeDir } from "../core/native.ts";
-import { baseDirsFromEnv, currentOs, dataDir, legacyDataDir, logFile } from "../core/paths.ts";
+import { userStore } from "../core/open.ts";
+import { baseDirsFromEnv, currentOs, dataDir, logFile } from "../core/paths.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCli } from "./cli-export.ts";
 import { handleIpc } from "./ipc.ts";
@@ -20,9 +20,6 @@ const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
 
 const base = baseDirsFromEnv();
 const dir = dataDir(currentOs, base);
-const legacyDir = legacyDataDir(currentOs, base);
-// A development build must not reach for the user's keychain or old data.
-const devKeyFile = !app.isPackaged && process.env.ACTA_DEV_KEY_FILE === "1";
 
 startLog(logFile(currentOs, base), app.getVersion());
 if (app.isPackaged) setNativeDir(process.resourcesPath);
@@ -46,14 +43,7 @@ registerScheme();
 function openStore(): { store: Store | null; openError: WireError | null } {
   try {
     const started = performance.now();
-    const store = Store.open({
-      dir,
-      keys: devKeyFile ? [new KeyFile(dir)] : osKeyStores(currentOs, dir),
-      legacy: {
-        dir: legacyDir,
-        keys: devKeyFile ? [new KeyFile(legacyDir)] : osKeyStores(currentOs, legacyDir, LEGACY_KEYCHAIN_ACCOUNT),
-      },
-    });
+    const store = Store.open(userStore({ released: app.isPackaged }));
     log(`database: ${store.outcome} (${Math.round(performance.now() - started)} ms)`);
     return { store, openError: null };
   } catch (error) {

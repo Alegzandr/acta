@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: npm
@@ -62,14 +62,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: npm
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          path: .cache
+          key: runtimes-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/cli.mjs') }}
       - run: npm ci
       # The last Rust version: its database, key and command line are what the import
       # and the files we write are tested against.
@@ -92,6 +92,12 @@ jobs:
           echo "ACTA_LEGACY_CLI=$cli" >> "$GITHUB_ENV"
       - run: npm test
       - run: npm run build
+      - run: npm run cli
+      - name: Import with the key in the Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus-daemon > /dev/null
+          dbus-run-session -- scripts/ci/secret-service.sh "$ACTA_LEGACY_CLI" dist/cli/acta-cli
       - name: Memory of the running app
         run: |
           run=

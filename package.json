@@ -17,6 +17,7 @@
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && electron .",
     "dev": "node scripts/dev.mjs",
+    "cli": "node scripts/cli.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "fix": "biome check --write .",

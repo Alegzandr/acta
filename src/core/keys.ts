@@ -118,7 +118,9 @@ export class OsKeychain implements KeyStore {
 
   #entry() {
     const { Entry } = loadNative<typeof import("@napi-rs/keyring")>("@napi-rs/keyring");
-    return new Entry(KEYCHAIN_SERVICE, this.#account);
+    // Without this, a Linux session with no Secret Service would put the key in the
+    // kernel's keyring, which forgets it: the database would be lost at the next login.
+    return new Entry(KEYCHAIN_SERVICE, this.#account, { linux: { store: "secret-service" } });
   }
 
   #run<T>(action: () => T): T {
