@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 import { expect, test } from "vitest";
-import { connect } from "../src/core/db.ts";
+import { connect, withInitLock } from "../src/core/db.ts";
 import { Key } from "../src/core/keys.ts";
 import {
   ACTIVITY_CHARS,
@@ -128,6 +128,15 @@ test("processes that make the file at the same moment all register", async () =>
   ).toEqual(ids);
   p.close();
 }, 20_000);
+
+test("an open gives up on a process that holds the lock, instead of freezing the window", () => {
+  const dir = tempDir();
+  withInitLock(dir, () => {
+    const from = Date.now();
+    expect(() => new Presence(dir, key, 100)).toThrow(/locked/);
+    expect(Date.now() - from).toBeLessThan(2_000);
+  });
+});
 
 test("activity and tool names are short and plain", () => {
   expect(activityLine(" one  two\nthree")).toBe("one two");

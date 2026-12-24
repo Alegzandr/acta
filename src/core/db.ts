@@ -70,10 +70,10 @@ export function connect(file: string, key: Key, options: ConnectOptions = {}): D
  * no file lock, so an exclusive transaction on an empty SQLite file stands in:
  * the system releases it if the process dies.
  */
-export function withInitLock<T>(dir: string, action: () => T): T {
+export function withInitLock<T>(dir: string, action: () => T, timeout = 60_000): T {
   const SqliteDatabase = loadNative<Sqlite>("better-sqlite3-multiple-ciphers");
   const file = path.join(dir, LOCK_FILE);
-  const lock = new SqliteDatabase(file, { timeout: 60_000 });
+  const lock = new SqliteDatabase(file, { timeout });
   try {
     lock.exec("BEGIN EXCLUSIVE");
     return action();

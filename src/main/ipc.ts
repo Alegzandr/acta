@@ -26,7 +26,7 @@ import { SessionManager } from "./sessions.ts";
 const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
-const ASKED_MS = 1_000;
+const ASKED_MS = 3_000;
 
 export interface Context {
   window: BrowserWindow;

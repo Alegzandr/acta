@@ -122,9 +122,9 @@ export const afterClosing = (numbers: number[], n: number) =>
 
 export const isRunning = ({ state }: Instance) => state.phase === "running";
 
-/** The pages to start again next time, once each: what runs, or is about to. */
+/** The pages to start again next time, once each: what runs, or would if its folder or Claude Code were found. */
 export function keptPages(all: Instance[]): string[] {
-  const phases: InstanceState["phase"][] = ["kept", "starting", "ready", "running"];
+  const phases: InstanceState["phase"][] = ["kept", "starting", "ready", "running", "missing", "not_found", "failed"];
   const pages = all.filter(({ state }) => phases.includes(state.phase)).map(({ page }) => page);
   return [...new Set(pages)].filter((page) => page !== null).slice(0, KEPT_MAX);
 }

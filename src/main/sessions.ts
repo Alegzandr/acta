@@ -44,6 +44,8 @@ import { Pty } from "./pty.ts";
 
 const POLL_MS = 500;
 const POLL_HIDDEN_MS = 2_000;
+/** The window waits meanwhile, and the next look tries again. */
+const OPEN_MS = 100;
 /** Sessions expire without a write. */
 const EXPIRE_MS = 15_000;
 /** Sessions started again that lived this long did not bring Acta down. */
@@ -369,7 +371,7 @@ export class SessionManager {
       try {
         const now = Date.now();
         if (!this.#presence) {
-          this.#presence = this.#host.store.openBeside((dir, key) => new Presence(dir, key));
+          this.#presence = this.#host.store.openBeside((dir, key) => new Presence(dir, key, OPEN_MS));
           this.#presence.prune(now);
         }
         const next = this.#presence.dataVersion();

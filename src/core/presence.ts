@@ -66,8 +66,9 @@ export interface KbTouch {
 export class Presence {
   readonly #db: Database;
 
-  constructor(dir: string, key: Key) {
-    this.#db = open(dir, key);
+  /** `patienceMs`: how long to wait for a process that is starting or migrating. */
+  constructor(dir: string, key: Key, patienceMs = 5_000) {
+    this.#db = open(dir, key, patienceMs);
   }
 
   close(): void {
@@ -181,25 +182,29 @@ const worksOn = ({ focus, worksOn }: Pick<NewSession, "focus" | "worksOn">) =>
  * One process at a time: a file that another one is still creating reads as
  * one of another key, which would then be removed.
  */
-function open(dir: string, key: Key): Database {
+function open(dir: string, key: Key, patienceMs: number): Database {
   const file = path.join(dir, PRESENCE_FILE);
-  return withInitLock(dir, () => {
-    let db: Database;
-    try {
-      db = connect(file, key, { create: true });
-    } catch (error) {
-      if (!(error instanceof ActaError && error.code === "key_wrong")) throw error;
-      removeDatabase(file);
-      db = connect(file, key, { create: true });
-    }
-    try {
-      prepare(db);
-      return db;
-    } catch (error) {
-      db.close();
-      throw error;
-    }
-  });
+  return withInitLock(
+    dir,
+    () => {
+      let db: Database;
+      try {
+        db = connect(file, key, { create: true });
+      } catch (error) {
+        if (!(error instanceof ActaError && error.code === "key_wrong")) throw error;
+        removeDatabase(file);
+        db = connect(file, key, { create: true });
+      }
+      try {
+        prepare(db);
+        return db;
+      } catch (error) {
+        db.close();
+        throw error;
+      }
+    },
+    patienceMs,
+  );
 }
 
 function prepare(db: Database): void {
