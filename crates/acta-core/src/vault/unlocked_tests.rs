@@ -1757,7 +1757,8 @@ fn an_import_into_a_chosen_project_places_and_opens_its_entries() {
             H,
         )
         .unwrap();
-    let file = unlocked_payload(&theirs, &their_vault);
+    let mut file = theirs.store.export(Some(kitchen)).unwrap();
+    file.add_vault_wrap(their_vault.backup_wrap(&pass(BACKUP)).unwrap());
     let mut ts = test_support::open();
     let house = ts.store.create_project("House", "", H).unwrap();
     let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
