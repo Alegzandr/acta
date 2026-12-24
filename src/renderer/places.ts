@@ -1,0 +1,110 @@
+/** Projects, epics and topics by id, from the tree already loaded: their names, order and pages. */
+import { useMemo } from "react";
+import {
+  type ContactLevel,
+  type Owner,
+  ownerId,
+  type Place,
+  type ProjectTree,
+  type TopicSummary,
+} from "../core/model.ts";
+import type { Translate } from "../shared/i18n/index.ts";
+import type { Route } from "../shared/route.ts";
+import { useApp } from "./context.ts";
+import { useQuery } from "./data.ts";
+
+interface Found {
+  title: string;
+  place: Place;
+  /** Widest first, in the tree's order. */
+  order: number;
+}
+
+export class Places {
+  readonly trees: ProjectTree[];
+  readonly #owners = new Map<string, Found>();
+
+  constructor(trees: ProjectTree[]) {
+    this.trees = trees;
+    for (const { project, epics, looseTopics } of trees) {
+      const add = (owner: Owner, title: string, epicId: number | null) =>
+        this.#owners.set(ownerId(owner), {
+          ...{ title, place: { projectId: project.id, epicId } },
+          order: this.#owners.size,
+        });
+      add({ level: "project", id: project.id }, project.title, null);
+      for (const { epic } of epics) add({ level: "epic", id: epic.id }, epic.title, epic.id);
+      for (const topic of [...looseTopics, ...epics.flatMap(({ topics }) => topics)]) {
+        add({ level: "topic", id: topic.id }, topic.title, topic.epicId);
+      }
+    }
+  }
+
+  get(owner: Owner): Found | undefined {
+    return this.#owners.get(ownerId(owner));
+  }
+  title(owner: Owner): string {
+    return this.get(owner)?.title ?? ownerId(owner);
+  }
+  tree(projectId: number | null): ProjectTree | undefined {
+    return this.trees.find(({ project }) => project.id === projectId);
+  }
+
+  /** "Acta / Terminal / Embed the terminal", from the project down. */
+  path(owner: Owner): string {
+    const { projectId, epicId } = this.get(owner)?.place ?? {};
+    const above: Owner[] = [];
+    if (projectId !== undefined && owner.level !== "project") above.push({ level: "project", id: projectId });
+    if (epicId != null && owner.level === "topic") above.push({ level: "epic", id: epicId });
+    return [...above, owner].map((one) => this.title(one)).join(" / ");
+  }
+
+  /** "Topic Embed the terminal". */
+  label(t: Translate, owner: Owner): string {
+    return t(`level.${owner.level}`, { name: this.title(owner) });
+  }
+  levelLabel(t: Translate, { projectId, epicId }: ContactLevel): string {
+    if (projectId === null) return t("contact.level.all");
+    return this.label(t, epicId === null ? { level: "project", id: projectId } : { level: "epic", id: epicId });
+  }
+}
+
+export const topicsOf = ({ looseTopics, epics }: ProjectTree): TopicSummary[] => [
+  ...looseTopics,
+  ...epics.flatMap(({ topics }) => topics),
+];
+
+const NONE: ProjectTree[] = [];
+export function usePlaces(): Places {
+  const trees = useQuery("records.trees", null).data ?? NONE;
+  return useMemo(() => new Places(trees), [trees]);
+}
+
+/** The project of the page, or null for one that belongs to none. */
+export function projectOf(route: Route | null, places: Places): number | null {
+  switch (route?.page) {
+    case "project":
+    case "inbox":
+    case "vault":
+      return route.id;
+    case "epic":
+    case "topic":
+      return places.get({ level: route.page, id: route.id })?.place.projectId ?? null;
+    case "questions":
+      return places.get(route.owner)?.place.projectId ?? null;
+    default:
+      return null;
+  }
+}
+
+let last: number | null = null;
+/** The project worked on: the page's, else that of the last page that had one, else the first. */
+export function useActiveProject(): number | null {
+  const { route } = useApp();
+  const places = usePlaces();
+  const own = projectOf(route, places);
+  if (own !== null) last = own;
+  return places.tree(last) ? last : (places.trees[0]?.project.id ?? null);
+}
+
+export const ownerRoute = ({ level, id }: Owner): Route => ({ page: level, id });

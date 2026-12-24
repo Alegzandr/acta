@@ -103,22 +103,26 @@ export function ReaderPage({ children }: { children: ReactNode }) {
 }
 
 type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "children"> & {
+  /** The app's Markdown editor, in place of the field. */
+  editor?: ReactNode;
   /** Attach, dictate, Report to. */
   tools?: ReactNode;
   submit: ReactNode;
-  onSubmit: () => void;
+  onSubmit?: () => void;
 };
 
-/** Where a note is written. The app may put its Markdown editor in its place. */
-export function Composer({ tools, submit, onSubmit, ...field }: ComposerProps) {
+/** Where a note is written, and where a text is corrected. */
+export function Composer({ editor, tools, submit, onSubmit, ...field }: ComposerProps) {
   return (
     <div className="a-composer">
-      <textarea
-        {...field}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) onSubmit();
-        }}
-      />
+      {editor ?? (
+        <textarea
+          {...field}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) onSubmit?.();
+          }}
+        />
+      )}
       <div className="a-composer-foot">
         {tools}
         <span>{submit}</span>

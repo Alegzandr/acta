@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Bot, ChevronDown, ChevronRight, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
 import { Button, Icon, tip } from "./controls";
@@ -57,6 +57,14 @@ export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadPr
   );
 }
 
+export type MenuOpener = (at: HTMLElement | { x: number; y: number }) => void;
+
+/** At the pointer, or under the row when the menu key asked. */
+export function openMenuAt(e: MouseEvent<HTMLElement>, open: MenuOpener) {
+  e.preventDefault();
+  open(e.button === 2 ? { x: e.clientX, y: e.clientY } : e.currentTarget);
+}
+
 type FactProps = {
   icon?: LucideIcon;
   /** Shown before a value that does not name itself ("Report to"). */
@@ -102,9 +110,11 @@ export function AddFact({ label, keys, onAdd }: { label: string; keys?: string; 
 }
 
 /** One column of a page. `scroll` when it moves as one, header by header. */
-export function Column({ className, scroll, children }: { className?: string; scroll?: boolean; children: ReactNode }) {
+type ColumnProps = { className?: string; scroll?: boolean; ref?: Ref<HTMLDivElement>; children: ReactNode };
+
+export function Column({ className, scroll, ref, children }: ColumnProps) {
   return (
-    <div className={className ? `a-column ${className}` : "a-column"} data-scroll={scroll || undefined}>
+    <div ref={ref} className={className ? `a-column ${className}` : "a-column"} data-scroll={scroll || undefined}>
       {children}
     </div>
   );
@@ -167,7 +177,7 @@ export function Region({ title, count, end, fold, className, children }: RegionP
 type ItemProps = {
   icon?: LucideIcon;
   lead?: ReactNode;
-  text: string;
+  text: ReactNode;
   /** Up to three lines instead of one. */
   wrap?: boolean;
   detail?: ReactNode;
@@ -175,12 +185,16 @@ type ItemProps = {
   end?: ReactNode;
   actions?: ReactNode;
   selected?: boolean;
+  /** What the row stands for ("question:12"): the arrows go from one to the next. */
+  focusKey?: string;
   onOpen: () => void;
+  /** Its menu, from a right click or the menu key. */
+  onMenu?: MenuOpener;
 };
 
 /** A row that opens something, with a line of detail and hover actions. */
 export function Item(props: ItemProps) {
-  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, onOpen } = props;
+  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, focusKey, onOpen, onMenu } = props;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -189,7 +203,9 @@ export function Item(props: ItemProps) {
       role="button"
       tabIndex={0}
       aria-current={selected || undefined}
+      data-focus={focusKey}
       onClick={onOpen}
+      onContextMenu={onMenu && ((e) => openMenuAt(e, onMenu))}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && e.key === "Enter") onOpen();
       }}

@@ -1,14 +1,15 @@
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
-import { Menu, type MenuEntry } from "../design/index.ts";
+import { Menu, type MenuEntry, type MenuOpener } from "../design/index.ts";
 
+type MenuAnchor = Parameters<MenuOpener>[0];
 type Entry = Exclude<MenuEntry, "line">;
 /** One line of a menu with what it does. */
 export type MenuAction = "line" | (Omit<Entry, "id"> & { run: () => void });
 
 /** One menu at a time: the element to draw, and what opens it. */
-export function useMenu(): [ReactNode, (anchor: HTMLElement, label: string, actions: MenuAction[]) => void] {
-  const [open, setOpen] = useState<{ anchor: HTMLElement; label: string; actions: MenuAction[] } | null>(null);
+export function useMenu(): [ReactNode, (anchor: MenuAnchor, label: string, actions: MenuAction[]) => void] {
+  const [open, setOpen] = useState<{ anchor: MenuAnchor; label: string; actions: MenuAction[] } | null>(null);
   const menu = open && (
     <Menu
       label={open.label}

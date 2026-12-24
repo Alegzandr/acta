@@ -200,6 +200,9 @@
   caret-color: var(--accent);
   outline: 0;
 }
+.a-composer .ed {
+  padding: var(--s3) var(--s4) var(--s1);
+}
 .a-dialog .a-composer textarea {
   min-height: 144px;
 }

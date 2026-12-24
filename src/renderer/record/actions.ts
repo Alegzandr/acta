@@ -1,0 +1,178 @@
+/** What a person does to a project, an epic or a topic, each with what undoes it. */
+import type { IsoDate } from "../../core/date.ts";
+import type { Entry, EntryKind, Owner, Report, Status, Topic } from "../../core/model.ts";
+import { act, liftText } from "../act.ts";
+import type { AppContext } from "../context.ts";
+import { call } from "../data.ts";
+import { type Person, pickedOf } from "../people.ts";
+import {
+  created,
+  deleted,
+  dueChange,
+  entryChange,
+  epicChange,
+  orderChange,
+  reportChange,
+  reportedChange,
+  statusChange,
+  textChange,
+  titleChange,
+} from "../steps.ts";
+import { type Change, pushUndo, undoThis } from "../undo.ts";
+
+export interface OwnerIn {
+  owner: Owner;
+  projectId: number;
+}
+
+export function rename(app: AppContext, { owner, projectId }: OwnerIn, from: string, title: string): void {
+  const change = () => titleChange(projectId, owner, from, title);
+  const args = { id: owner.id, patch: { title } };
+  if (owner.level === "topic") void act(app, "records.updateTopic", args, { change });
+  else if (owner.level === "epic") void act(app, "records.updateEpic", args, { change });
+  else void act(app, "records.updateProject", args, { change });
+}
+
+export async function saveText(
+  app: AppContext,
+  { owner, projectId }: OwnerIn,
+  field: "description" | "state",
+  { text, base, stored }: { text: string; base: string; stored: string },
+): Promise<boolean> {
+  const change = () => textChange(projectId, owner, field, stored, text);
+  return "ok" in (await act(app, "records.saveText", { owner, field, text, base }, { change }));
+}
+
+export function setStatus(app: AppContext, topic: Pick<Topic, "id" | "projectId" | "status">, status: Status): void {
+  const { id, projectId, status: from } = topic;
+  if (status === from) return;
+  void act(
+    app,
+    "records.updateTopic",
+    { id, patch: { status } },
+    {
+      change: () => statusChange(projectId, id, from, status),
+    },
+  );
+}
+
+export function setDue(app: AppContext, { owner, projectId }: OwnerIn, from: IsoDate | null, to: IsoDate | null): void {
+  if (from === to) return;
+  void act(
+    app,
+    "records.setDue",
+    { record: owner, dueOn: to },
+    { change: () => dueChange(projectId, owner, from, to) },
+  );
+}
+
+type Reporting = { kind: "topic" | "epic"; id: number };
+
+export function setReportTo(
+  app: AppContext,
+  projectId: number,
+  record: Reporting,
+  from: Report,
+  to: Person | null,
+): void {
+  void act(
+    app,
+    "people.reportTo",
+    { record, to: pickedOf(to) },
+    {
+      change: (contactId) => reportChange(projectId, record, from, contactId),
+      failed: ({ code }) =>
+        code === "out_of_scope" || code === "not_found"
+          ? app.t("contact.out_of_scope", { name: to?.name ?? "" })
+          : app.t("error.save"),
+    },
+  );
+}
+
+export function setReported(app: AppContext, projectId: number, record: Reporting, reported: boolean): void {
+  void act(
+    app,
+    "people.setReported",
+    { record, reported },
+    {
+      change: () => reportedChange(projectId, record, reported),
+    },
+  );
+}
+
+/** Moves a topic, and says which contacts it widened. */
+export async function moveTopic(
+  app: AppContext,
+  { id, projectId, epicId }: Pick<Topic, "id" | "projectId" | "epicId">,
+  to: number | null,
+): Promise<void> {
+  if (to === epicId) return;
+  const result = await act(app, "records.updateTopic", { id, patch: { epicId: to } });
+  if (!("ok" in result)) return;
+  const change: Change = epicChange(projectId, id, epicId, to);
+  // Kept at once: the sentence is asked for after.
+  pushUndo(change);
+  const lifted = await liftText(app, result.ok);
+  if (!lifted) return;
+  change.undone = lifted.undone;
+  app.toast(lifted.done, { label: app.t("common.undo"), run: () => undoThis(change) });
+}
+
+export function remove(app: AppContext, { owner, projectId }: OwnerIn, leave: () => void): void {
+  const { level, id } = owner;
+  const record = { kind: level, id };
+  void act(app, "trash.delete", record, {
+    // A project's own pages go with it.
+    change: () => deleted(level === "project" ? null : projectId, record),
+    done: () => app.t(`${level}.deleted`),
+  }).then((result) => {
+    if ("ok" in result) leave();
+  });
+}
+
+export async function createTopic(
+  app: AppContext,
+  input: { projectId: number; epicId: number | null; title: string },
+): Promise<number | null> {
+  const result = await act(app, "records.createTopic", input, {
+    change: (id) => created(input.projectId, { kind: "topic", id }),
+  });
+  return "ok" in result ? result.ok : null;
+}
+
+/** One place up or down among its siblings. */
+export async function reorder(app: AppContext, { owner, projectId }: OwnerIn, by: -1 | 1): Promise<void> {
+  const record = { kind: owner.level, id: owner.id };
+  const at = await call("records.orderIndex", record);
+  if (!("ok" in at) || at.ok + by < 0) return;
+  const result = await act(app, "records.reorder", { record, index: at.ok + by });
+  // At the end of the list, it stays where it is.
+  const now = "ok" in result ? await call("records.orderIndex", record) : at;
+  if ("ok" in now && now.ok !== at.ok) pushUndo(orderChange(projectId, record, at.ok, now.ok));
+}
+
+export async function editEntry(
+  app: AppContext,
+  projectId: number,
+  entry: Entry,
+  after: { kind: Exclude<EntryKind, "system">; text: string },
+): Promise<boolean> {
+  const result = await act(
+    app,
+    "timeline.updateEntry",
+    { id: entry.id, ...after },
+    {
+      change: () => entryChange(projectId, entry, { ...after, text: after.text.trim() }),
+      failed: () => app.t("error.save_entry"),
+    },
+  );
+  return "ok" in result;
+}
+
+export function deleteEntry(app: AppContext, projectId: number, id: number): void {
+  const record = { kind: "entry" as const, id };
+  void act(app, "trash.delete", record, {
+    change: () => deleted(projectId, record),
+    done: () => app.t("entry.deleted"),
+  });
+}

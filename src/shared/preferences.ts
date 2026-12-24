@@ -2,6 +2,7 @@
  * `preferences.json`: settings and opaque record ids, never a title, a path or
  * any content, because it lives outside the encrypted database (layout.md 4.7).
  */
+import type { Owner } from "../core/model.ts";
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
 import type { Route } from "./route.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
@@ -23,6 +24,10 @@ export interface Preferences {
   sidebarHidden: boolean;
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
+  /** Sections folded on every page of their kind: `topic.timeline`. */
+  folds: string[];
+  /** What a page keeps folded and this one shows: `T-42.closed`, `E-3.overview`. */
+  unfolded: string[];
   route: Route | null;
   /** Without use, the vault locks after this. */
   vaultLock: LockAfter;
@@ -52,6 +57,8 @@ export const DEFAULTS: Preferences = {
   sidebarWidth: 256,
   sidebarHidden: false,
   folded: [],
+  folds: [],
+  unfolded: [],
   route: null,
   vaultLock: "30m",
   vaultGenerator: DEFAULT_GENERATOR,
@@ -74,12 +81,22 @@ const number = (value: unknown, min: number, max: number, fallback: number): num
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Record ids and fixed keys only: nothing else has a place in the file. */
+const strings = (value: unknown, allowed: RegExp): string[] =>
+  Array.isArray(value) ? value.filter((key) => typeof key === "string" && allowed.test(key)) : [];
+const UNFOLDED_MAX = 200;
+
 function route(value: unknown): Route | null {
   if (!isObject(value)) return null;
   const { page, id } = value;
-  if (page === "settings") return { page };
+  if (page === "settings" || page === "contacts") return { page };
+  if (page === "questions") {
+    const { owner } = value;
+    if (!isObject(owner) || !["project", "epic", "topic"].includes(owner.level as string)) return null;
+    return Number.isSafeInteger(owner.id) ? { page, owner: { level: owner.level, id: owner.id } as Owner } : null;
+  }
   if (page === "vault" && id === null) return { page, id };
-  const known = ["project", "epic", "topic", "inbox", "vault", "vaultEntry"].includes(page as string);
+  const known = ["project", "epic", "topic", "inbox", "contact", "vault", "vaultEntry"].includes(page as string);
   return known && Number.isSafeInteger(id) ? ({ page, id } as Route) : null;
 }
 
@@ -101,7 +118,9 @@ export function parsePreferences(value: unknown): Preferences {
     },
     sidebarWidth: number(v.sidebarWidth, 200, 1200, DEFAULTS.sidebarWidth),
     sidebarHidden: v.sidebarHidden === true,
-    folded: Array.isArray(v.folded) ? v.folded.filter((k) => typeof k === "string" && /^[PE]-\d+$/.test(k)) : [],
+    folded: strings(v.folded, /^[PE]-\d+$/),
+    folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),
+    unfolded: strings(v.unfolded, /^[PET]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
     route: route(v.route),
     vaultLock: pick(LOCK_AFTER, v.vaultLock, DEFAULTS.vaultLock),
     vaultGenerator: clampGenerator(v.vaultGenerator),

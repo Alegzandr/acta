@@ -79,6 +79,9 @@
   }
 }
 /* What a page is set to, on one line, instead of a column of labels. */
+.a-facts-line {
+  display: contents;
+}
 .a-facts {
   display: flex;
   flex-wrap: wrap;
@@ -362,6 +365,11 @@ button.a-fact:active {
   margin-bottom: var(--s4);
 }
 
+.a-page-notice {
+  flex: none;
+  padding: 0 var(--s5) var(--s4);
+}
+
 /* --- Figures: at most four, the first thing read on a project --- */
 .a-figures {
   display: grid;
@@ -407,4 +415,18 @@ button.a-figure:hover {
   .a-figures {
     display: none;
   }
+}
+
+/* --- A name or a text being typed in its place --- */
+.a-title-edit {
+  width: 100%;
+  font: inherit;
+  letter-spacing: inherit;
+  outline: 0;
+  box-shadow: 0 1px 0 var(--focus-ring);
+}
+.a-text-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
 }

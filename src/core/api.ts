@@ -8,6 +8,8 @@ import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import * as files from "./store/attachments.ts";
+import * as drafts from "./store/drafts.ts";
+import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
@@ -19,6 +21,7 @@ import * as people from "./store/people.ts";
 import { purge, purgeAll, purgePreview } from "./store/purge.ts";
 import * as questions from "./store/questions.ts";
 import * as records from "./store/records.ts";
+import * as revise from "./store/revise.ts";
 import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
@@ -27,6 +30,7 @@ import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
+import { applyStep, type Step } from "./undo.ts";
 
 type Id = { id: number };
 type Ids = { ids: number[] };
@@ -61,6 +65,8 @@ export const queries = {
   "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
   "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
   "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
+  "drafts.of": (s: Store, a: { place: string }) => drafts.drafts(s, a.place),
+  "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
     timeline.entries(s, a.id, a.filter, page(a)),
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
@@ -129,7 +135,7 @@ export const queries = {
 
 const checked = <T>(s: Store, id: number, action: () => T): T => kbPairs.thenRecheck(s, "human", action, () => id);
 
-export const commands = {
+const plainCommands = {
   "records.createProject": human(records.createProject),
   "records.createEpic": human(records.createEpic),
   "records.createTopic": human(records.createTopic),
@@ -138,9 +144,15 @@ export const commands = {
   "records.updateTopic": humanPatch(records.updateTopic),
   "records.setDue": human(records.setDue),
   "records.reorder": human(records.reorder),
+  "records.saveText": human(revise.saveText),
+  "drafts.set": drafts.setDraft,
+  "drafts.settle": human(drafts.settleDrafts),
+  "drafts.toNote": human(drafts.draftToNote),
   "timeline.log": human(timeline.log),
   "timeline.updateEntry": human(timeline.updateEntry),
   "notes.add": human(notes.addNote),
+  "notes.capture": human(filing.captureNote),
+  "notes.fileAt": human(filing.fileNoteAt),
   "notes.update": human(notes.updateNote),
   "notes.file": human(notes.fileNotes),
   "notes.toTopic": human(notes.noteToTopic),
@@ -158,10 +170,12 @@ export const commands = {
   "people.unmerge": human(people.unmergeContacts),
   "people.markDistinct": (s: Store, a: { a: number; b: number }) => people.markDistinct(s, a),
   "people.setReportTo": human(people.setReportTo),
+  "people.reportTo": human(people.reportToPicked),
   "people.setReported": human(people.setReported),
   "people.setProfile": (s: Store, a: Profile) => people.setProfile(s, a),
   "questions.ask": human(questions.ask),
   "questions.edit": human(questions.editQuestion),
+  "questions.revise": human(revise.reviseQuestion),
   "questions.setExpected": human(questions.setExpected),
   "questions.answer": human(questions.answer),
   "questions.drop": humanId(questions.dropQuestion),
@@ -231,6 +245,12 @@ export const commands = {
   "transcripts.markProcessed": human(transcripts.markProcessed),
   "transcripts.clearProcessed": humanId(transcripts.clearProcessed),
   "transcripts.restoreProcessed": human(transcripts.restoreProcessed),
+};
+
+export const commands = {
+  ...plainCommands,
+  /** Undo and redo, as the page kept them: false when something changed since. */
+  "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
 export const api = { ...queries, ...commands };

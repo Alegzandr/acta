@@ -1,0 +1,264 @@
+import { FolderOpen, Layers, UserRound } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import type { IsoDate } from "../../core/date.ts";
+import { folderName, isOpen, type Owner, type Report, STATUSES, type Status, shortId } from "../../core/model.ts";
+import { dateText } from "../../shared/i18n/time.ts";
+import type { CommandHandlers } from "../commands/use-commands.ts";
+import { type AppContext, useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
+import { AddFact, DueText, Fact, StatusBadge, StatusGlyph } from "../design/index.ts";
+import { due } from "../format.ts";
+import type { Anchor } from "../markdown/popover.tsx";
+import { DatePicker } from "../pickers/date-picker.tsx";
+import { PersonPicker } from "../pickers/person-field.tsx";
+import { type Places, usePlaces } from "../places.ts";
+import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { moveTopic, type OwnerIn, remove, setDue, setReported, setReportTo, setStatus } from "./actions.ts";
+
+/** What the head of a page, a row of the table and their menus need of a record. */
+export interface RecordFacts extends OwnerIn {
+  epicId: number | null;
+  /** Null for an epic and a project. */
+  status: Status | null;
+  dueOn: IsoDate | null;
+  /** Null for a project, which reports to no one. */
+  report: Report | null;
+  /** Nothing is left to do: its date is never late. */
+  closed: boolean;
+}
+
+export const statusActions = (app: AppContext, record: { id: number; projectId: number; status: Status }) =>
+  STATUSES.map(
+    (status): MenuAction => ({
+      label: app.t(`status.${status}`),
+      lead: <StatusGlyph status={status} />,
+      checked: status === record.status,
+      run: () => setStatus(app, record, status),
+    }),
+  );
+
+/** Out of any epic, then each epic of the project. */
+export const epicActions = (
+  app: AppContext,
+  places: Places,
+  topic: { id: number; projectId: number; epicId: number | null },
+): MenuAction[] => [
+  {
+    label: app.t("tree.no_epic"),
+    checked: topic.epicId === null,
+    run: () => void moveTopic(app, topic, null),
+  },
+  ...(places.tree(topic.projectId)?.epics ?? []).map(
+    ({ epic }): MenuAction => ({
+      label: epic.title,
+      icon: Layers,
+      checked: epic.id === topic.epicId,
+      run: () => void moveTopic(app, topic, epic.id),
+    }),
+  ),
+];
+
+type Picking = { kind: "due" | "report"; at: Anchor; record: RecordFacts };
+
+/** The two pickers of a record, over a page or a row: what draws them, and what opens each. */
+export function useRecordPickers(): [ReactNode, (picking: Picking) => void] {
+  const app = useApp();
+  const { t } = app;
+  const [picking, pick] = useState<Picking | null>(null);
+  const close = () => pick(null);
+  if (!picking) return [null, pick];
+  const { kind, at, record } = picking;
+  const { owner, projectId, epicId, dueOn, report } = record;
+  if (kind === "due") {
+    return [
+      <DatePicker
+        key="due"
+        label={t("prop.due")}
+        at={at}
+        current={dueOn}
+        onPick={(day) => setDue(app, record, dueOn, day)}
+        onClose={close}
+      />,
+      pick,
+    ];
+  }
+  if (!report || owner.level === "project") return [null, pick];
+  const target = { kind: owner.level, id: owner.id };
+  return [
+    <PersonPicker
+      key="report"
+      label={t("prop.report_to")}
+      place={{ projectId, epicId }}
+      at={at}
+      current={report.to}
+      onPick={(person) => setReportTo(app, projectId, target, report, person)}
+      onClose={close}
+    />,
+    pick,
+  ];
+}
+
+interface HeadProps {
+  record: RecordFacts;
+  onRename(): void;
+  /** The page of a record deleted here has nothing left to show. */
+  onDeleted(): void;
+}
+
+/** The facts under the title of a page, what they open, and what the page does with a key or from the palette. */
+export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
+  const app = useApp();
+  const { t, go, preferences } = app;
+  const { language } = preferences;
+  const { owner, projectId, epicId, status, dueOn, report, closed } = record;
+  const places = usePlaces();
+  const [menu, openMenu] = useMenu();
+  const [pickers, pick] = useRecordPickers();
+  const folder = useQuery("folders.visible", { owner }).data?.find(({ active }) => active);
+  const line = useRef<HTMLDivElement>(null);
+
+  const { level, id } = owner;
+  const topic = status === null ? null : { id, projectId, epicId, status };
+  const person = report?.to;
+  /** From a key, a picker hangs from its fact, or from the line when the fact is not there yet. */
+  const anchor = (fact: string) =>
+    line.current?.querySelector<HTMLElement>(`[data-fact=${fact}] > button`) ??
+    line.current?.querySelector<HTMLElement>(".a-fact") ??
+    (line.current?.parentElement as HTMLElement);
+  const pickAt = (kind: Picking["kind"], at: HTMLElement) => pick({ kind, at: at.getBoundingClientRect(), record });
+  const statusMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.set_status"), statusActions(app, topic));
+  const moveMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.move_epic"), epicActions(app, places, topic));
+  const reportMenu = (at: HTMLElement) =>
+    person &&
+    level !== "project" &&
+    openMenu(at, t("prop.report_to"), [
+      {
+        label: t(report.at === null ? "report.mark" : "report.unmark"),
+        run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
+      },
+      {
+        label: t("contact.go", { name: person.name }),
+        icon: UserRound,
+        run: () => go({ page: "contact", id: person.id }),
+      },
+      "line",
+      { label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) },
+      { label: t("cmd.report_clear"), run: () => setReportTo(app, projectId, { kind: level, id }, report, null) },
+    ]);
+
+  const dueNow = due(t, language, dueOn);
+  const dateOnly = dueOn && dateText(language, new Date(`${dueOn}T00:00:00`));
+  const facts = (
+    <div ref={line} className="a-facts-line">
+      {status && (
+        <span data-fact="status">
+          <Fact onEdit={statusMenu} tooltip={t("tree.set_status")} keys="S">
+            <StatusBadge status={status} label={t(`status.${status}`)} />
+          </Fact>
+        </span>
+      )}
+      {dueNow && (
+        <span data-fact="due">
+          <Fact onEdit={(at) => pickAt("due", at)} label={t("prop.due")} tooltip={dueNow.tooltip} keys="D">
+            {closed ? dateOnly : <DueText due={{ ...dueNow, tooltip: undefined }} />}
+          </Fact>
+        </span>
+      )}
+      {person && (
+        <span data-fact="report">
+          <Fact
+            onEdit={reportMenu}
+            icon={UserRound}
+            label={t("prop.report_to")}
+            tooltip={
+              report.at === null
+                ? t("report.pending")
+                : t("report.done", { date: dateText(language, new Date(report.at)) })
+            }
+            keys="R"
+          >
+            {person.name}
+          </Fact>
+        </span>
+      )}
+      {topic && epicId === null && (places.tree(projectId)?.epics.length ?? 0) > 0 && (
+        <AddFact label={t("prop.epic")} keys="M" onAdd={() => moveMenu(anchor("status"))} />
+      )}
+      {folder && (
+        <Fact icon={FolderOpen} tooltip={folder.folder.path}>
+          {folderName(folder.folder)}
+        </Fact>
+      )}
+      {!dueOn && <AddFact label={t("prop.add_due")} keys="D" onAdd={() => pickAt("due", anchor("due"))} />}
+      {report && !person && (
+        <AddFact label={t("prop.add_report_to")} keys="R" onAdd={() => pickAt("report", anchor("report"))} />
+      )}
+    </div>
+  );
+
+  const copyId = () => {
+    void window.acta.copyText(shortId(level, id));
+    app.toast(t("common.copied"));
+  };
+  const commands: CommandHandlers = {
+    "record.rename": { run: onRename },
+    "record.due": { run: () => pickAt("due", anchor("due")) },
+    "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
+    "record.copy_id": { run: copyId },
+    "record.delete": { run: () => remove(app, record, onDeleted) },
+    ...(report &&
+      level !== "project" && {
+        "record.report": { run: () => pickAt("report", anchor("report")) },
+        "record.report_clear": {
+          run: () => setReportTo(app, projectId, { kind: level, id }, report, null),
+          disabled: !person,
+        },
+        "record.reported": {
+          run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
+          disabled: !person,
+          checked: report.at !== null,
+        },
+      }),
+    ...(topic && {
+      "record.status": { run: () => statusMenu(anchor("status")) },
+      ...Object.fromEntries(
+        STATUSES.map((one) => [
+          `record.status.${one}`,
+          { run: () => setStatus(app, topic, one), checked: one === status },
+        ]),
+      ),
+      "record.move": { run: () => moveMenu(anchor("status")) },
+    }),
+  };
+
+  /** The page's own menu, at the end of its head. */
+  const more = (at: HTMLElement) =>
+    openMenu(at, t("common.more"), [
+      { label: t("tree.rename"), keys: "F2", run: onRename },
+      ...(topic ? [{ label: t("tree.move_epic"), keys: "M", run: () => moveMenu(at) }] : []),
+      { label: t(dueOn ? "cmd.due_set" : "prop.add_due"), keys: "D", run: () => pickAt("due", anchor("due")) },
+      ...(report && !person
+        ? [{ label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) }]
+        : []),
+      ...(level === "project" ? [] : [{ label: t("meta.copy_id"), run: copyId }]),
+      "line",
+      { label: t("common.delete"), danger: true, keys: "Del", run: () => remove(app, record, onDeleted) },
+    ]);
+
+  return {
+    facts,
+    more,
+    commands,
+    layer: (
+      <>
+        {menu}
+        {pickers}
+      </>
+    ),
+  };
+}
+
+/** An epic or a project is closed once every topic that counts is done. */
+export const allDone = ({ done, total }: { done: number; total: number }) => total > 0 && done === total;
+export const topicClosed = (status: Status) => !isOpen(status);
+export const ownerOfTopic = (id: number): Owner => ({ level: "topic", id });

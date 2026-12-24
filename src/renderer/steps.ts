@@ -1,0 +1,245 @@
+/** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
+import type { Api, commands, queries } from "../core/api.ts";
+import type { IsoDate } from "../core/date.ts";
+import type { Contact, Entry, Note, Owner, Question, RecordRef, Report, Status } from "../core/model.ts";
+import type { ContactPatch, MergeTrace } from "../core/store/people.ts";
+import type { Expect, Step } from "../core/undo.ts";
+import type { Change } from "./undo.ts";
+
+/** Both ways are steps of the store. */
+export interface DataChange extends Change {
+  undo: Step;
+  redo: Step;
+}
+
+type Query = keyof typeof queries;
+type Command = keyof typeof commands;
+type Arg<N extends keyof Api> = Parameters<Api[N]>[1];
+type Partly<T> = T extends object ? { [K in keyof T]?: Partly<T[K]> } : T;
+
+const so = <N extends Query>(query: N, args: Arg<N>, is: Partly<ReturnType<Api[N]>>): Expect => ({ query, args, is });
+const run = <N extends Command>(name: N, args: Arg<N>) => ({ name, args });
+
+type Calls = Step["calls"];
+/** Between two states: each way expects the other. */
+const between = (
+  projectId: number | null,
+  before: { is: Expect[]; back: Calls },
+  after: { is: Expect[]; back: Calls },
+): DataChange => ({
+  projectId,
+  undo: { expect: after.is, calls: before.back },
+  redo: { expect: before.is, calls: after.back },
+});
+
+const ownerIs = ({ level, id }: Owner, is: { title?: string; description?: string; dueOn?: IsoDate | null }) =>
+  so(`records.${level}`, { id }, is);
+
+const update = ({ level, id }: Owner, patch: { title: string }) =>
+  level === "topic"
+    ? run("records.updateTopic", { id, patch })
+    : level === "epic"
+      ? run("records.updateEpic", { id, patch })
+      : run("records.updateProject", { id, patch });
+
+export function titleChange(projectId: number, owner: Owner, from: string, to: string): DataChange {
+  const side = (title: string) => ({ is: [ownerIs(owner, { title })], back: [update(owner, { title })] });
+  return between(projectId, side(from), side(to));
+}
+
+export function textChange(
+  projectId: number,
+  owner: Owner,
+  field: "description" | "state",
+  from: string,
+  to: string,
+): DataChange {
+  const side = (text: string, base: string) => ({
+    is: [so(`records.${owner.level}`, { id: owner.id }, { [field]: text.trim() })],
+    back: [run("records.saveText", { owner, field, text, base })],
+  });
+  return between(projectId, side(from, to), side(to, from));
+}
+
+export function statusChange(projectId: number, id: number, from: Status, to: Status): DataChange {
+  const side = (status: Status) => ({
+    is: [so("records.topic", { id }, { status })],
+    back: [run("records.updateTopic", { id, patch: { status } })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function epicChange(projectId: number, id: number, from: number | null, to: number | null): DataChange {
+  const side = (epicId: number | null) => ({
+    is: [so("records.topic", { id }, { epicId })],
+    back: [run("records.updateTopic", { id, patch: { epicId } })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function dueChange(projectId: number, record: Owner, from: IsoDate | null, to: IsoDate | null): DataChange {
+  const side = (dueOn: IsoDate | null) => ({
+    is: [ownerIs(record, { dueOn })],
+    back: [run("records.setDue", { record, dueOn })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function orderChange(projectId: number, record: RecordRef, from: number, to: number): DataChange {
+  const side = (index: number) => ({
+    is: [so("records.orderIndex", record, index)],
+    back: [run("records.reorder", { record, index })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+type Reporting = RecordRef & { kind: "topic" | "epic" };
+const reportIs = ({ kind, id }: Reporting, report: Partly<Report>) => so(`records.${kind}`, { id }, { report });
+
+export function reportChange(projectId: number, record: Reporting, from: Report, to: number | null): DataChange {
+  const side = (contactId: number | null, reported: boolean) => ({
+    is: [reportIs(record, { to: contactId === null ? null : { id: contactId } })],
+    back: [
+      run("people.setReportTo", { record, contactId }),
+      ...(reported ? [run("people.setReported", { record, reported })] : []),
+    ],
+  });
+  return between(projectId, side(from.to?.id ?? null, from.at !== null), side(to, false));
+}
+
+/** `at`: when it is reported, once it is. */
+export function reportedChange(projectId: number, record: Reporting, reported: boolean): DataChange {
+  const side = (now: boolean) => ({
+    is: now ? [reportIs(record, {})] : [reportIs(record, { at: null })],
+    back: [run("people.setReported", { record, reported: now })],
+  });
+  return between(projectId, side(!reported), side(reported));
+}
+
+export const created = (projectId: number | null, record: RecordRef): DataChange => ({
+  projectId,
+  undo: { expect: [], calls: [run("trash.delete", record)] },
+  redo: { expect: [], calls: [run("trash.restore", record)] },
+});
+
+export const deleted = (projectId: number | null, record: RecordRef): DataChange => {
+  const { undo, redo } = created(projectId, record);
+  return { projectId, undo: redo, redo: undo };
+};
+
+export function entryChange(projectId: number, before: Entry, after: Pick<Entry, "kind" | "text">): DataChange {
+  type Logged = Arg<"timeline.updateEntry">["kind"];
+  const side = ({ kind, text }: Pick<Entry, "kind" | "text">) => ({
+    is: [so("timeline.entry", { id: before.id }, { kind, text })],
+    back: [run("timeline.updateEntry", { id: before.id, kind: kind as Logged, text })],
+  });
+  return between(projectId, side(before), side(after));
+}
+
+/** What a person can change of a question, and nothing a write stamps. */
+const questionIs = ({ id, owner, text, askedTo, expectedOn, status, answer }: Question) =>
+  so(
+    "questions.question",
+    { id },
+    {
+      ...{ owner, text, expectedOn, status, answer },
+      askedTo: askedTo && { id: askedTo.id },
+    },
+  );
+
+export function questionChange(before: Question, after: Question): DataChange {
+  const side = (question: Question) => ({ is: [questionIs(question)], back: [run("questions.put", question)] });
+  return between(before.projectId, side(before), side(after));
+}
+
+export function questionOrder(projectId: number, id: number, from: number, to: number): DataChange {
+  const side = (index: number) => ({ is: [], back: [run("questions.reorder", { id, index })] });
+  return between(projectId, side(from), side(to));
+}
+
+export function noteTextChange({ id, projectId, text: from }: Note, to: string): DataChange {
+  const side = (text: string) => ({
+    is: [so("notes.note", { id }, { text })],
+    back: [run("notes.update", { id, text })],
+  });
+  return between(projectId, side(from), side(to.trim()));
+}
+
+export function noteReportChange({ id, projectId, reportTo }: Note, to: number | null): DataChange {
+  const record: RecordRef = { kind: "note", id };
+  const side = (contactId: number | null) => ({
+    is: [so("notes.note", { id }, { reportTo: contactId === null ? null : { id: contactId } })],
+    back: [run("people.setReportTo", { record, contactId })],
+  });
+  return between(projectId, side(reportTo?.id ?? null), side(to));
+}
+
+/** Filing: the note goes back to the inbox and what was made of it to the trash, in one step. */
+export function filingChange(
+  note: Note,
+  { created: made, answered }: { created: RecordRef | null; answered: { before: Question; after: Question } | null },
+): DataChange {
+  const { id, projectId, filedAt } = note;
+  return {
+    projectId,
+    undo: {
+      expect: [so("notes.note", { id }, { filedAt }), ...(answered ? [questionIs(answered.after)] : [])],
+      calls: [
+        run("notes.unfile", { id }),
+        ...(answered ? [run("questions.put", answered.before)] : []),
+        ...(made ? [run("trash.delete", made)] : []),
+      ],
+    },
+    redo: {
+      expect: [so("notes.note", { id }, { filedAt: null }), ...(answered ? [questionIs(answered.before)] : [])],
+      calls: [
+        ...(made ? [run("trash.restore", made)] : []),
+        ...(answered ? [run("questions.put", answered.after)] : []),
+        run("notes.restoreFate", note),
+      ],
+    },
+  };
+}
+
+/** Back to the inbox by hand. */
+export const unfiled = (note: Note): DataChange => ({
+  projectId: note.projectId,
+  undo: {
+    expect: [so("notes.note", { id: note.id }, { filedAt: null })],
+    calls: [run("notes.restoreFate", note)],
+  },
+  redo: {
+    expect: [so("notes.note", { id: note.id }, { filedAt: note.filedAt })],
+    calls: [run("notes.unfile", { id: note.id })],
+  },
+});
+
+/** A contact is seen from several projects: its changes are undone from everywhere. */
+export function contactChange(before: Contact, patch: ContactPatch): DataChange {
+  const from = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof ContactPatch]]));
+  const side = (values: ContactPatch) => ({
+    is: [so("people.contact", { id: before.id }, { ...values, deletedAt: null })],
+    back: [run("people.update", { id: before.id, patch: values })],
+  });
+  return between(null, side(from), side(patch));
+}
+
+export function contactMove({ id, level: from }: Contact, to: Contact["level"]): DataChange {
+  const side = (level: Contact["level"]) => ({
+    is: [so("people.contact", { id }, { level })],
+    back: [run("people.move", { id, level })],
+  });
+  return between(null, side(from), side(to));
+}
+
+export const merged = (from: number, into: Contact, uses: RecordRef[], trace: MergeTrace): DataChange => ({
+  projectId: null,
+  undo: {
+    expect: [so("people.contact", { id: from }, { mergedInto: into.id })],
+    calls: [run("people.unmerge", { from, before: into, uses, trace })],
+  },
+  redo: {
+    expect: [so("people.contact", { id: from }, { deletedAt: null })],
+    calls: [run("people.merge", { from, into: into.id })],
+  },
+});

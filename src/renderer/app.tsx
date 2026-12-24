@@ -66,14 +66,19 @@ export function App({ info }: { info: AppInfo }) {
     setHistory((h) => (h.routes[h.at + by] ? { ...h, at: h.at + by } : h));
   }, []);
 
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<(Toast & { run?: () => void })[]>([]);
   const toastId = useRef(0);
-  const toast = useCallback<AppContext["toast"]>((text, tone) => {
-    toastId.current++;
-    const id = String(toastId.current);
-    setToasts((shown) => [...shown.slice(1 - TOASTS_MAX), { id, text, danger: tone === "error" }]);
-    setTimeout(() => setToasts((shown) => shown.filter((one) => one.id !== id)), TOAST_MS);
-  }, []);
+  const dropToast = useCallback((id: string) => setToasts((shown) => shown.filter((one) => one.id !== id)), []);
+  const toast = useCallback<AppContext["toast"]>(
+    (text, more) => {
+      toastId.current++;
+      const id = String(toastId.current);
+      const extra = more === "error" ? { danger: true } : more && { action: more.label, run: more.run };
+      setToasts((shown) => [...shown.slice(1 - TOASTS_MAX), { id, text, ...extra }]);
+      setTimeout(() => dropToast(id), TOAST_MS);
+    },
+    [dropToast],
+  );
 
   const context = useMemo<AppContext>(
     () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
@@ -94,7 +99,13 @@ export function App({ info }: { info: AppInfo }) {
             </Shell>
           </VaultProvider>
         )}
-        <Toasts toasts={toasts} onAction={() => {}} />
+        <Toasts
+          toasts={toasts}
+          onAction={(id) => {
+            toasts.find((one) => one.id === id)?.run?.();
+            dropToast(id);
+          }}
+        />
         <TooltipLayer />
       </StringsProvider>
     </Context>

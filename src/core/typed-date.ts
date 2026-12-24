@@ -135,7 +135,7 @@ function nextWeekday(today: IsoDate, weekday: number): IsoDate {
 }
 
 /** The same day of another month, or its last one. */
-function addMonths(date: IsoDate, n: number): IsoDate {
+export function addMonths(date: IsoDate, n: number): IsoDate {
   const [year, month] = yearMonth(date);
   const lastDay = new Date(Date.UTC(year, month + n, 0));
   const day = Math.min(Number(date.slice(8)), lastDay.getUTCDate());

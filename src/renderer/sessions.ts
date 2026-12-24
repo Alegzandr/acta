@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { type Instance, instancesOf, isRunning, type PageId, type Sessions } from "../shared/sessions.ts";
 
-function store<T>(initial: T) {
+export function store<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();
   const subscribe = (listener: () => void) => {

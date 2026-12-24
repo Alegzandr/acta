@@ -12,7 +12,12 @@ export interface AppContext {
   route: Route | null;
   go(route: Route): void;
   /** One line at the foot of the window: what was done, or why it was not. */
-  toast(text: string, tone?: "error"): void;
+  toast(text: string, more?: "error" | ToastAction): void;
+}
+
+export interface ToastAction {
+  label: string;
+  run(): void;
 }
 
 export const Context = createContext<AppContext | null>(null);

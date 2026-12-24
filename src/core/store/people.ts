@@ -6,6 +6,8 @@
  * Moving a record widens ("lifts") a contact its new place would not see; a
  * contact goes down only while every use stays in sight.
  */
+
+import { ADDRESS_MAX, DETAIL_MAX, NAME_MAX } from "../../shared/limits.ts";
 import { ActaError, invalid, notFound } from "../error.ts";
 import {
   ALL_PROJECTS,
@@ -39,9 +41,7 @@ import { STAMP_COLS } from "./rows.ts";
 import type { Store } from "./store.ts";
 import { systemEvent } from "./timeline.ts";
 
-export const NAME_MAX = 80;
-export const DETAIL_MAX = 80;
-export const ADDRESS_MAX = 500;
+export { ADDRESS_MAX, DETAIL_MAX, NAME_MAX };
 
 const COLS = `id, project_id AS projectId, epic_id AS epicId, name, job_title AS jobTitle, company,
   address_note AS addressNote, created_by AS createdBy, merged_into AS mergedInto, ${STAMP_COLS}`;
@@ -245,6 +245,15 @@ export function createContact(store: Store, input: { name: string; level: Contac
       author,
     ).id;
   });
+}
+
+/** A person as a picker gives them: one there is, one to create under this name, or no one. */
+export type Picked = number | { name: string } | null;
+
+/** The id of a picked person. A new one is of the record's project. */
+export function pickContact(store: Store, picked: Picked, projectId: number, author: Author): number | null {
+  if (picked === null || typeof picked === "number") return picked;
+  return createContact(store, { name: picked.name, level: { projectId, epicId: null } }, author);
 }
 
 export interface ContactPatch {
@@ -645,6 +654,19 @@ export function setReportTo(
 }
 
 /** Marks a topic or an epic reported to its contact, or not. */
+/** The same with a person as a picker gives them. */
+export function reportToPicked(
+  store: Store,
+  { record, to }: { record: RecordRef; to: Picked },
+  author: Author,
+): number | null {
+  return store.write(() => {
+    const contactId = pickContact(store, to, place(store, record).projectId, author);
+    setReportTo(store, { record, contactId }, author);
+    return contactId;
+  });
+}
+
 export function setReported(
   store: Store,
   { record, reported }: { record: RecordRef; reported: boolean },

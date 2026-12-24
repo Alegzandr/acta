@@ -2,7 +2,7 @@ import { Check, CircleHelp, FileText, Pin } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Segmented } from "../components/controls";
 import { type Due, DueText, UnreadDot } from "../components/marks";
-import { Column, Item, Page, Region } from "../components/page";
+import { Column, Item, type MenuOpener, Page, Region } from "../components/page";
 import { Timeline, type TimelineDay } from "../components/timeline";
 import { useStrings } from "../strings";
 
@@ -27,16 +27,23 @@ export type EntryFilter = "all" | "progress" | "decision" | "discussion";
 
 type TopicPageProps = {
   head: ReactNode;
+  /** Above everything: the topic is gone. */
+  notice?: ReactNode;
   /** Rendered Markdown; absent while Claude Code has written none. */
-  state?: { body: ReactNode; updated: string };
+  state?: { body: ReactNode; updated: ReactNode };
   description?: ReactNode;
+  descriptionEnd?: ReactNode;
   days: TimelineDay[];
   /** How many entries of the page carry the unread mark. */
   newEntries?: number;
   filter: EntryFilter;
   counts: Record<EntryFilter, number>;
   onFilter: (filter: EntryFilter) => void;
-  onEntryMenu: (id: string, anchor: HTMLElement) => void;
+  onEntryMenu: (id: string, anchor: Parameters<MenuOpener>[0]) => void;
+  /** Under the entries: the older ones. */
+  older?: ReactNode;
+  /** The questions as the app draws them, in place of `questions`. */
+  asks?: ReactNode;
   questions: Question[];
   onQuestion: (id: string) => void;
   onAnswered: (id: string) => void;
@@ -52,6 +59,7 @@ export function TopicPage(props: TopicPageProps) {
   const t = useStrings();
   return (
     <Page head={props.head}>
+      {props.notice && <div className="a-page-notice">{props.notice}</div>}
       <div className="a-columns a-topic">
         <Column className="a-topic-main">
           <div className="a-brief">
@@ -65,7 +73,7 @@ export function TopicPage(props: TopicPageProps) {
               )}
             </Region>
             {props.description && (
-              <Region title={t("section.description")} fold="description">
+              <Region title={t("section.description")} fold="description" end={props.descriptionEnd}>
                 <div className="a-prose">{props.description}</div>
               </Region>
             )}
@@ -94,10 +102,12 @@ export function TopicPage(props: TopicPageProps) {
               ) : (
                 <p className="a-quiet">{t("timeline.empty")}</p>
               )}
+              {props.older}
             </Region>
           </div>
         </Column>
         <Column scroll className="a-topic-side">
+          {props.asks && <div className="a-topic-asks">{props.asks}</div>}
           {props.questions.length > 0 && (
             <div className="a-topic-asks">
               <Questions items={props.questions} onOpen={props.onQuestion} onAnswered={props.onAnswered} />
