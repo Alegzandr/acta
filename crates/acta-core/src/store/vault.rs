@@ -277,23 +277,25 @@ pub(crate) fn insert_field(
     Ok(uuid)
 }
 
-/// Whether the entry holds a file, inside the caller's transaction.
-pub(crate) fn holds_file(conn: &Connection, entry: VaultEntryId) -> Result<bool> {
-    Ok(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM vault_fields WHERE entry_id = ?1 AND name = ?2)",
-        params![entry.0, file::FILE_TYPE],
-        |r| r.get(0),
-    )?)
-}
-
 /// Removes an entry's file, inside the caller's transaction: its sealed
-/// parts, the password that opened it and the fields read from it.
+/// parts, the password that opened it and the fields read from it. A
+/// password the person typed for something else stays.
 pub(crate) fn remove_file(conn: &Connection, entry: VaultEntryId) -> Result<()> {
-    for field in [
-        SecretField::File,
-        SecretField::PrivateKey,
-        SecretField::Password,
-    ] {
+    let marked = |name: &str| -> Result<bool> {
+        Ok(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM vault_fields WHERE entry_id = ?1 AND name = ?2)",
+            params![entry.0, name],
+            |r| r.get(0),
+        )?)
+    };
+    let mut parts = vec![SecretField::File];
+    if marked(file::FILE_CHAIN)? {
+        parts.push(SecretField::PrivateKey);
+    }
+    if marked(file::FILE_PASSWORD)? {
+        parts.push(SecretField::Password);
+    }
+    for field in parts {
         conn.execute(
             "DELETE FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
             params![entry.0, field.stored()],

@@ -54,8 +54,8 @@ pub use kb_quality::{
     UNMERGE_WINDOW_MS,
 };
 pub use overview::{
-    CERT_DAYS, CertsEnding, IDLE_DAYS, INBOX_DAYS, Overview, OverviewEpic, OverviewFilter,
-    OverviewItem, STALE_MEMORY_DAYS, Scope, WEEK_DAYS,
+    ATTENTION_MAX, CERT_DAYS, CertsEnding, IDLE_DAYS, INBOX_DAYS, Overview, OverviewEpic,
+    OverviewFilter, OverviewItem, STALE_MEMORY_DAYS, Scope, WEEK_DAYS,
 };
 pub use people::{
     ADDRESS_MAX, ContactPatch, ContactSummary, DETAIL_MAX, MergeTrace, ReportTargets, level_name,

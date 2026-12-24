@@ -1821,6 +1821,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.file.type.pem_cert` | Certificate (PEM) | Certificat (PEM) |
 | `vault.file.type.der` | Certificate (DER) | Certificat (DER) |
 | `vault.file.type.pem_key` | Private key (PEM) | Clé privée (PEM) |
+| `vault.file.type.der_key` | Private key (DER) | Clé privée (DER) |
 | `vault.file.type.p12` | PKCS#12 bundle | Conteneur PKCS#12 |
 | `vault.file.type.ovpn` | OpenVPN profile | Profil OpenVPN |
 | `vault.file.type.wireguard` | WireGuard configuration | Configuration WireGuard |

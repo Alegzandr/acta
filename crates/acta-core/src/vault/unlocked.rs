@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 use super::crypto::{KEY_BYTES, LOG_N, LOG_N_RECOVERY, UnwrapError, VaultKey};
 use super::file::{
     CERT_FINGERPRINT, CERT_ISSUER, CERT_SERIAL, CERT_SUBJECT, CERT_VALID_FROM, CERT_VALID_UNTIL,
-    FILE_CHAIN, FILE_NAME, FILE_SIZE, FILE_TEXT, FILE_TYPE, VaultFile, joined,
+    FILE_CHAIN, FILE_NAME, FILE_PASSWORD, FILE_SIZE, FILE_TEXT, FILE_TYPE, VaultFile, joined,
 };
 use super::{
     MIN_MASTER_PASSWORD_CHARS, MasterPassword, RecoveryKey, SECRET_MAX_BYTES, SecretField,
@@ -34,8 +34,8 @@ use crate::model::{Author, VaultEntryId};
 use crate::store::Store;
 use crate::store::new_uuid;
 use crate::store::vault::{
-    erase_entries, field_name_arg, field_value_arg, has_foreign, holds_file, insert_field,
-    live_uuid, read_field, remove_file, sealed, touch, vault_uuid,
+    erase_entries, field_name_arg, field_value_arg, has_foreign, insert_field, live_uuid,
+    read_field, remove_file, sealed, touch, vault_uuid,
 };
 use crate::time::now_ms;
 
@@ -485,10 +485,8 @@ impl UnlockedVault {
         if has_foreign(&tx, entry, &self.uuid)? {
             return Err(Error::FromBackup(entry.to_string()));
         }
-        // A password typed before any file stays unless the file has its own.
-        if holds_file(&tx, entry)? {
-            remove_file(&tx, entry)?;
-        }
+        // A password the person typed stays unless the file has its own.
+        remove_file(&tx, entry)?;
         let text = file
             .sealed
             .as_ref()
@@ -500,6 +498,9 @@ impl UnlockedVault {
         ];
         if text {
             fields.push((FILE_TEXT, "1".to_owned()));
+        }
+        if file.password.is_some() {
+            fields.push((FILE_PASSWORD, "1".to_owned()));
         }
         if let Some(chain) = &file.chain {
             fields.push((FILE_CHAIN, chain.clone()));
@@ -559,9 +560,8 @@ impl UnlockedVault {
         let Some(kind) = e.file_type() else {
             return Ok(None);
         };
-        if kind.split() {
+        if let Some(chain) = e.file_field(FILE_CHAIN) {
             let key = self.secret(store, entry, &SecretField::PrivateKey)?;
-            let chain = e.file_field(FILE_CHAIN).unwrap_or_default();
             return Ok(Some(joined(kind, chain, key.as_ref())));
         }
         self.open_sealed(store, entry, &SecretField::File)

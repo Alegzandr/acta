@@ -24,7 +24,10 @@ pub(super) struct FileSide {
     source: Option<(VaultEntryId, PathBuf)>,
     /// A line under a row: where the file was saved, or what failed.
     line: Option<(VaultEntryId, SecretField, FileLine)>,
-    /// The file being chosen or read; a new one takes its place.
+    /// The system dialog open; a new one takes its place. A lock leaves it:
+    /// what the person picks asks for the unlock again.
+    dialog: Option<Task<()>>,
+    /// The file being read.
     task: Option<Task<()>>,
 }
 
@@ -95,6 +98,7 @@ fn type_key(kind: FileType) -> Key {
         FileType::PemCert => Key::VaultFileTypePemCert,
         FileType::DerCert => Key::VaultFileTypeDer,
         FileType::PemKey => Key::VaultFileTypePemPrivate,
+        FileType::DerKey => Key::VaultFileTypeDerPrivate,
         FileType::Pkcs12 => Key::VaultFileTypeP12,
         FileType::OpenVpn => Key::VaultFileTypeOvpn,
         FileType::WireGuard => Key::VaultFileTypeWireguard,
@@ -155,7 +159,7 @@ impl VaultPage {
                     multiple: false,
                     prompt: None,
                 });
-                page.file.task = Some(cx.spawn_in(window, async move |page, cx| {
+                page.file.dialog = Some(cx.spawn_in(window, async move |page, cx| {
                     let Ok(Ok(Some(paths))) = chosen.await else {
                         return;
                     };
@@ -246,6 +250,7 @@ impl VaultPage {
         self.keep(
             id,
             source,
+            None,
             move |key, store| key.set_file(store, id, &file, Author::Human),
             window,
             cx,
@@ -257,6 +262,7 @@ impl VaultPage {
         &mut self,
         id: VaultEntryId,
         source: Option<PathBuf>,
+        pasted: Option<crate::vault_clipboard::Mark>,
         write: impl FnOnce(&v::UnlockedVault, &mut acta_core::store::Store) -> acta_core::Result<()>
         + Send
         + 'static,
@@ -279,6 +285,11 @@ impl VaultPage {
                         return;
                     }
                     let _ = page.update(cx, |page, cx| {
+                        // Emptied only now: until it is kept, the clipboard
+                        // may be the key's only place.
+                        if let Some(mark) = pasted {
+                            let _ = crate::vault_clipboard::clear_if_ours(&mark, cx);
+                        }
                         page.rows_changed();
                         if page.shows(id) {
                             page.file.source = source.map(|path| (id, path));
@@ -305,7 +316,7 @@ impl VaultPage {
     ) {
         let key = std::str::from_utf8(bytes).ok().and_then(vf::private_key);
         match key {
-            Some((key, locked)) => self.keep_key(id, key, locked, Some(path), window, cx),
+            Some((key, locked)) => self.keep_key(id, key, locked, Some(path), None, window, cx),
             None => self.unread(id, SecretField::PrivateKey, Unread::Failed, &path, cx),
         }
     }
@@ -328,26 +339,28 @@ impl VaultPage {
                     cx.notify();
                     return;
                 };
-                let _ = crate::vault_clipboard::clear_if_ours(&mark, cx);
-                page.keep_key(id, key, locked, None, window, cx);
+                page.keep_key(id, key, locked, None, Some(mark), window, cx);
             },
             window,
             cx,
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn keep_key(
         &mut self,
         id: VaultEntryId,
         key: SecretValue,
         locked: bool,
         source: Option<PathBuf>,
+        pasted: Option<crate::vault_clipboard::Mark>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.keep(
             id,
             source,
+            pasted,
             move |vault, store| {
                 vault.set_secret(
                     store,
@@ -461,7 +474,7 @@ impl VaultPage {
                 let holds_key = e.file_type().is_some_and(FileType::holds_key);
                 page.file.line = None;
                 let chosen = cx.prompt_for_new_path(Path::new(""), Some(&name));
-                page.file.task = Some(cx.spawn_in(window, async move |page, cx| {
+                page.file.dialog = Some(cx.spawn_in(window, async move |page, cx| {
                     let Ok(Ok(Some(path))) = chosen.await else {
                         return;
                     };
@@ -494,8 +507,9 @@ impl VaultPage {
                     let bytes = key
                         .file(&db.lock(), id)
                         .map_err(|e| e.to_string())?
-                        .unwrap_or_default();
-                    crate::attach_ui::write_replacing(&mut bytes.as_slice(), &path)
+                        // Never an empty file over the one that was there.
+                        .ok_or_else(|| acta_core::Error::NotFound(id.to_string()).to_string())?;
+                    crate::attach_ui::write_replacing(&mut bytes.as_slice(), &path, holds_key)
                         .map(|()| file_name(&path))
                         .map_err(|e| e.to_string())
                 });
@@ -577,13 +591,13 @@ impl VaultPage {
         locale: Locale,
         t: &Tokens,
     ) -> AnyElement {
-        let Some(kind) = e.file_type() else {
+        if e.file_type().is_none() {
             return type_scale::UI
                 .el()
                 .text_color(t.text_tertiary)
                 .child(text(locale, Key::VaultFileNone))
                 .into_any_element();
-        };
+        }
         let size = e
             .file_field(FILE_SIZE)
             .and_then(|s| s.parse().ok())
@@ -599,7 +613,7 @@ impl VaultPage {
                 ("size", Arg::Text(&crate::attach::size_label(locale, size))),
             ],
         );
-        let sealed = !kind.split();
+        let sealed = e.has(&SecretField::File);
         let shown = if sealed {
             format!("\u{b7} {words}")
         } else {
@@ -1099,10 +1113,15 @@ mod tests {
 
         take(cert, SecretField::File, &path, cx);
         page.update(cx, |page, cx| {
+            page.file.dialog = Some(Task::ready(()));
             assert!(page.file.ask.is_some());
             page.ws.update(cx, |ws, cx| ws.lock_vault(cx));
         });
         cx.run_until_parked();
-        page.read_with(cx, |page, _| assert!(page.file.ask.is_none()));
+        // An open system dialog outlives the lock: what it answers unlocks
+        // again.
+        page.read_with(cx, |page, _| {
+            assert!(page.file.ask.is_none() && page.file.dialog.is_some());
+        });
     }
 }

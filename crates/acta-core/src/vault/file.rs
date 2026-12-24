@@ -25,6 +25,8 @@ pub const FILE_TYPE: &str = "@file_type";
 pub const FILE_SIZE: &str = "@file_size";
 /// "1" when the sealed file is text, which can be revealed and copied.
 pub const FILE_TEXT: &str = "@file_text";
+/// "1" when the entry's password came with the file, and goes with it.
+pub const FILE_PASSWORD: &str = "@file_password";
 /// The certificates in PEM, the entry's own first (never the key).
 pub const FILE_CHAIN: &str = "@chain";
 pub const CERT_SUBJECT: &str = "@subject";
@@ -35,11 +37,12 @@ pub const CERT_FINGERPRINT: &str = "@fingerprint";
 pub const CERT_VALID_FROM: &str = "@valid_from";
 pub const CERT_VALID_UNTIL: &str = "@valid_until";
 
-pub const FILE_FIELDS: [&str; 11] = [
+pub const FILE_FIELDS: [&str; 12] = [
     FILE_NAME,
     FILE_TYPE,
     FILE_SIZE,
     FILE_TEXT,
+    FILE_PASSWORD,
     FILE_CHAIN,
     CERT_SUBJECT,
     CERT_ISSUER,
@@ -58,6 +61,8 @@ pub enum FileType {
     DerCert,
     /// A private key alone, in PEM.
     PemKey,
+    /// The same, in DER.
+    DerKey,
     Pkcs12,
     OpenVpn,
     WireGuard,
@@ -66,11 +71,12 @@ pub enum FileType {
 }
 
 impl FileType {
-    const ALL: [FileType; 9] = [
+    const ALL: [FileType; 10] = [
         FileType::PemPair,
         FileType::PemCert,
         FileType::DerCert,
         FileType::PemKey,
+        FileType::DerKey,
         FileType::Pkcs12,
         FileType::OpenVpn,
         FileType::WireGuard,
@@ -84,6 +90,7 @@ impl FileType {
             FileType::PemCert => "pem_cert",
             FileType::DerCert => "der_cert",
             FileType::PemKey => "pem_key",
+            FileType::DerKey => "der_key",
             FileType::Pkcs12 => "pkcs12",
             FileType::OpenVpn => "openvpn",
             FileType::WireGuard => "wireguard",
@@ -98,15 +105,6 @@ impl FileType {
             .into_iter()
             .find(|t| t.stored() == text)
             .unwrap_or(FileType::Other)
-    }
-
-    /// Whether its certificates are kept in clear, and the file made again
-    /// from them (and the sealed key) by "Save as...".
-    pub fn split(self) -> bool {
-        matches!(
-            self,
-            FileType::PemPair | FileType::PemCert | FileType::DerCert
-        )
     }
 
     /// Whether whoever reads the file gets in: it holds a private key, or
@@ -138,7 +136,8 @@ pub struct VaultFile {
     pub kind: FileType,
     pub size: usize,
     pub cert: Option<CertInfo>,
-    /// The certificates in PEM, of a split file.
+    /// The certificates in PEM, of a file that was split: the rest of it
+    /// is `private_key`, and nothing else.
     pub chain: Option<String>,
     /// The file whole, when it is sealed as it is.
     pub sealed: Option<Zeroizing<Vec<u8>>>,
@@ -196,8 +195,16 @@ pub fn read_file(
         file.kind = FileType::DerCert;
         file.cert = Some(cert);
         file.chain = Some(pem_of(&bytes));
+    } else if is_der_key(&bytes) {
+        file.kind = FileType::DerKey;
+    } else if bytes
+        .windows(KEY_MARK.len())
+        .any(|w| w == KEY_MARK.as_bytes())
+    {
+        // A PEM with a comment in an old encoding.
+        file.kind = FileType::PemKey;
     }
-    if !file.kind.split() {
+    if file.chain.is_none() {
         file.sealed = Some(bytes);
     }
     Ok(file)
@@ -221,27 +228,41 @@ fn text_type(name: &str, text: &str) -> FileType {
     }
 }
 
-/// The blocks of a PEM text: the label and the block as written, its
-/// markers included.
-fn pem_blocks(text: &str) -> Vec<(&str, &str)> {
+/// What ends the marker of every private key in PEM.
+const KEY_MARK: &str = "PRIVATE KEY-----";
+
+/// The blocks of a PEM text (the label and the block as written, its
+/// markers included), and whether every block opened was read: one that
+/// never ends, or that another one opens inside of, is not.
+fn pem_blocks(text: &str) -> (Vec<(&str, &str)>, bool) {
+    const BEGIN: &str = "-----BEGIN ";
     let mut out = Vec::new();
+    let mut whole = true;
     let mut rest = text;
-    while let Some(start) = rest.find("-----BEGIN ") {
+    while let Some(start) = rest.find(BEGIN) {
         let block = &rest[start..];
-        let after = &block["-----BEGIN ".len()..];
-        let Some(label) = after.split("-----").next().filter(|l| !l.contains('\n')) else {
-            rest = after;
-            continue;
+        let after = &block[BEGIN.len()..];
+        // Never past the next block: a certificate that does not end must
+        // not take the key after it along.
+        let block = match after.find(BEGIN) {
+            Some(next) => &block[..BEGIN.len() + next],
+            None => block,
         };
-        let end = format!("-----END {label}-----");
-        let Some(at) = block.find(&end) else {
-            rest = after;
-            continue;
-        };
-        out.push((label, &block[..at + end.len()]));
-        rest = &block[at + end.len()..];
+        rest = &rest[start + block.len()..];
+        let read = after
+            .split("-----")
+            .next()
+            .filter(|label| !label.contains('\n'))
+            .and_then(|label| {
+                let end = format!("-----END {label}-----");
+                Some((label, &block[..block.find(&end)? + end.len()]))
+            });
+        match read {
+            Some(read) => out.push(read),
+            None => whole = false,
+        }
     }
-    out
+    (out, whole)
 }
 
 fn read_pem(
@@ -249,44 +270,48 @@ fn read_pem(
     text: &str,
     password: Option<&SecretValue>,
 ) -> Result<(), FileError> {
-    let blocks = pem_blocks(text);
-    let key = blocks
+    let (blocks, whole) = pem_blocks(text);
+    let keys: Vec<(&str, &str)> = blocks
         .iter()
-        .find(|(label, _)| label.ends_with("PRIVATE KEY"))
-        .map(|(label, block)| (*label, *block));
-    let certs: Vec<(&str, Vec<u8>)> = blocks
+        .copied()
+        .filter(|(label, _)| label.ends_with("PRIVATE KEY"))
+        .collect();
+    let certs: Vec<Zeroizing<Vec<u8>>> = blocks
         .iter()
         .filter(|(label, _)| matches!(*label, "CERTIFICATE" | "X509 CERTIFICATE"))
-        .filter_map(|(_, block)| Some((*block, der_of(block)?)))
+        .filter_map(|(_, block)| der_of(block))
+        .filter(|der| cert_info(der).is_some())
         .collect();
-    let ders: Vec<&[u8]> = certs.iter().map(|(_, der)| der.as_slice()).collect();
+    let holds_key = text.contains(KEY_MARK);
+    let ders: Vec<&[u8]> = certs.iter().map(|der| der.as_slice()).collect();
     let own = own_cert(&ders);
-    let info = own.and_then(|i| cert_info(ders[i]));
-    if info.is_none() && key.is_none() {
-        return Ok(());
-    }
-    if let Some((label, block)) = key {
+    file.cert = own.and_then(|i| cert_info(ders[i]));
+    file.kind = match (&file.cert, holds_key) {
+        (Some(_), true) => FileType::PemPair,
+        (Some(_), false) => FileType::PemCert,
+        (None, true) => FileType::PemKey,
+        (None, false) => return Ok(()),
+    };
+    if let Some((label, block)) = keys.first() {
         file.password = key_password(label, block, password)?;
     }
-    let (Some(own), Some(info)) = (own, info) else {
-        file.kind = FileType::PemKey;
+    // Split only what is put back whole: a second key, DH parameters or a
+    // block that does not read keep the file as it is, sealed.
+    let Some(own) =
+        own.filter(|_| whole && keys.len() <= 1 && certs.len() + keys.len() == blocks.len())
+    else {
         return Ok(());
     };
-    file.cert = Some(info);
-    // The entry's own certificate first, then the others as they came.
+    // Written again from their bytes, so nothing but certificates is ever
+    // public. The entry's own first, then the others as they came.
     let mut chain = String::new();
-    for i in std::iter::once(own).chain((0..certs.len()).filter(|i| *i != own)) {
-        chain.push_str(certs[i].0);
-        chain.push('\n');
+    for i in std::iter::once(own).chain((0..ders.len()).filter(|i| *i != own)) {
+        chain.push_str(&pem_of(ders[i]));
     }
     file.chain = Some(chain);
-    file.kind = match key {
-        Some((_, block)) => {
-            file.private_key = Some(SecretValue::new(format!("{block}\n")));
-            FileType::PemPair
-        }
-        None => FileType::PemCert,
-    };
+    file.private_key = keys
+        .first()
+        .map(|(_, block)| SecretValue::new(format!("{block}\n")));
     Ok(())
 }
 
@@ -294,6 +319,7 @@ fn read_pem(
 /// key file keep it, and whether it is locked with a passphrase.
 pub fn private_key(text: &str) -> Option<(SecretValue, bool)> {
     let (label, block) = pem_blocks(text)
+        .0
         .into_iter()
         .find(|(label, _)| label.ends_with("PRIVATE KEY"))?;
     let locked = match label {
@@ -319,7 +345,9 @@ fn key_password(
     let password = password.ok_or(FileError::NeedsPassword)?;
     if pkcs8 && let Some(der) = der_of(block) {
         use pkcs8::{EncryptedPrivateKeyInfoRef, pkcs5::Error};
-        if let Ok(info) = EncryptedPrivateKeyInfoRef::try_from(der.as_slice()) {
+        if let Ok(info) = EncryptedPrivateKeyInfoRef::try_from(der.as_slice())
+            && kdf_within_limits(&info.encryption_algorithm)
+        {
             match info.decrypt(password.expose()) {
                 Ok(_) => {}
                 // A cipher this build does not read: kept as typed.
@@ -333,17 +361,57 @@ fn key_password(
     Ok(Some(SecretValue::new(password.expose().to_owned())))
 }
 
-/// `SEQUENCE { INTEGER 3, SEQUENCE ... }`: a PKCS#12 bundle, and never a
-/// certificate.
-fn is_pkcs12(bytes: &[u8]) -> bool {
+/// Whether a key's own work factor is one a person waits for: a hostile
+/// file could ask for hours, or for more memory than there is. The limits
+/// `p12-keystore` puts on a bundle.
+fn kdf_within_limits(scheme: &pkcs8::pkcs5::EncryptionScheme) -> bool {
+    use pkcs8::pkcs5::{EncryptionScheme, pbes2::Kdf};
+    let EncryptionScheme::Pbes2(params) = scheme else {
+        // PBES1 counts at most 65,535.
+        return true;
+    };
+    match &params.kdf {
+        Kdf::Pbkdf2(p) => p.iteration_count <= 1_000_000,
+        Kdf::Scrypt(p) => {
+            let memory = p
+                .cost_parameter
+                .checked_mul(u64::from(p.block_size))
+                .and_then(|m| m.checked_mul(128));
+            p.parallelization <= 16 && memory.is_some_and(|m| m <= 1 << 30)
+        }
+        _ => false,
+    }
+}
+
+/// What follows the header of a DER sequence.
+fn in_sequence(bytes: &[u8]) -> &[u8] {
     let after = match bytes {
         [0x30, len, ..] if *len <= 0x80 => 2,
         [0x30, len, ..] => 2 + usize::from(len & 0x7f),
-        _ => return false,
+        _ => return &[],
     };
-    bytes
-        .get(after..)
-        .is_some_and(|b| b.starts_with(&[0x02, 0x01, 0x03, 0x30]))
+    bytes.get(after..).unwrap_or_default()
+}
+
+/// `SEQUENCE { INTEGER 3, SEQUENCE ... }`: a PKCS#12 bundle, and never a
+/// certificate.
+fn is_pkcs12(bytes: &[u8]) -> bool {
+    in_sequence(bytes).starts_with(&[0x02, 0x01, 0x03, 0x30])
+}
+
+/// A private key in DER, by how each form starts: PKCS#1, PKCS#8 (both its
+/// versions), SEC1, and a locked PKCS#8 key.
+fn is_der_key(bytes: &[u8]) -> bool {
+    let inside = in_sequence(bytes);
+    [
+        [0x02, 0x01, 0x00, 0x02],
+        [0x02, 0x01, 0x00, 0x30],
+        [0x02, 0x01, 0x01, 0x30],
+        [0x02, 0x01, 0x01, 0x04],
+    ]
+    .iter()
+    .any(|start| inside.starts_with(start))
+        || pkcs8::EncryptedPrivateKeyInfoRef::try_from(bytes).is_ok()
 }
 
 fn read_bundle(
@@ -352,26 +420,36 @@ fn read_bundle(
     password: Option<&SecretValue>,
 ) -> Result<(), FileError> {
     use p12_keystore::{Pkcs12Archive, error::Error};
+    file.kind = FileType::Pkcs12;
+    let keep = |password: Option<&SecretValue>| {
+        password
+            .filter(|p| !p.is_empty())
+            .map(|p| SecretValue::new(p.expose().to_owned()))
+    };
     // Some bundles have no password: nothing to ask then.
     let typed = password.map_or("", |p| p.expose());
     let archive = match Pkcs12Archive::from_pkcs12(bytes, typed) {
         Ok(archive) => archive,
-        // Written in a form this build does not read: kept whole, as a
-        // file, with no field.
+        // Written in a form this build does not read: kept whole, with
+        // the password as typed and no field.
         Err(
             Error::UnsupportedContentType
             | Error::UnsupportedCertificateType
             | Error::UnsupportedEncryptionScheme
             | Error::UnsupportedMacAlgorithm
             | Error::InvalidVersion,
-        ) => return Ok(()),
-        Err(_) if bytes[1] == 0x80 => return Ok(()),
+        ) => {
+            file.password = keep(password);
+            return Ok(());
+        }
+        Err(_) if bytes[1] == 0x80 => {
+            file.password = keep(password);
+            return Ok(());
+        }
         Err(_) if password.is_none() => return Err(FileError::NeedsPassword),
         Err(_) => return Err(FileError::WrongPassword),
     };
-    file.password = password
-        .filter(|p| !p.is_empty())
-        .map(|p| SecretValue::new(p.expose().to_owned()));
+    file.password = keep(password);
     // The certificate of the bundle's key, by its id, else the one that
     // signs no other.
     let of_key = archive.keys.iter().find_map(|k| {
@@ -382,13 +460,9 @@ fn read_bundle(
             .position(|c| c.local_key_id.as_ref() == Some(&id.0))
     });
     let ders: Vec<&[u8]> = archive.certs.iter().map(|c| c.cert.as_der()).collect();
-    let info = of_key
+    file.cert = of_key
         .or_else(|| own_cert(&ders))
         .and_then(|i| cert_info(ders[i]));
-    if let Some(info) = info {
-        file.kind = FileType::Pkcs12;
-        file.cert = Some(info);
-    }
     Ok(())
 }
 
@@ -461,14 +535,20 @@ fn name_of(name: &x509_parser::x509::X509Name<'_>) -> String {
 }
 
 /// The bytes of a PEM block; headers inside it (`Proc-Type`) are skipped.
-fn der_of(block: &str) -> Option<Vec<u8>> {
+fn der_of(block: &str) -> Option<Zeroizing<Vec<u8>>> {
     use base64::Engine as _;
-    let body: String = block
-        .lines()
-        .filter(|l| !l.starts_with("-----") && !l.contains(':'))
-        .flat_map(|l| l.chars().filter(|c| !c.is_whitespace()))
-        .collect();
-    base64::engine::general_purpose::STANDARD.decode(body).ok()
+    // Wiped, and never grown: the block may be a private key.
+    let mut body = Zeroizing::new(Vec::with_capacity(block.len()));
+    for line in block.lines() {
+        if !line.starts_with("-----") && !line.contains(':') {
+            body.extend(line.bytes().filter(|b| !b.is_ascii_whitespace()));
+        }
+    }
+    let engine = base64::engine::general_purpose::STANDARD;
+    let mut out = Zeroizing::new(vec![0; body.len()]);
+    let n = engine.decode_slice(&body, &mut out).ok()?;
+    out.truncate(n);
+    Some(out)
 }
 
 fn pem_of(der: &[u8]) -> String {
@@ -489,7 +569,7 @@ pub(super) fn joined(kind: FileType, chain: &str, key: Option<&SecretValue>) -> 
     if kind == FileType::DerCert
         && let Some(der) = der_of(chain)
     {
-        return Zeroizing::new(der);
+        return der;
     }
     let key = key.map_or("", |k| k.expose());
     let mut out = Zeroizing::new(Vec::with_capacity(chain.len() + key.len()));
@@ -533,8 +613,8 @@ mod tests {
         let chain = f.chain.unwrap();
         // Its own certificate first, though the CA's came first.
         assert_eq!(chain.matches("BEGIN CERTIFICATE").count(), 2);
-        let first = der_of(pem_blocks(&chain)[0].1).unwrap();
-        assert_eq!(first, DER);
+        let first = der_of(pem_blocks(&chain).0[0].1).unwrap();
+        assert_eq!(first.as_slice(), DER);
         assert!(!chain.contains("PRIVATE KEY"));
         assert!(
             f.private_key
@@ -614,6 +694,53 @@ mod tests {
         assert!(private_key("ssh-ed25519 AAAA alexandre@acta").is_none());
     }
 
+    /// Only certificates are ever public, and a file is split only when
+    /// nothing of it is lost.
+    #[test]
+    fn an_unusual_pem_is_sealed_whole() {
+        let pair = std::str::from_utf8(PAIR).unwrap();
+        let blocks = pem_blocks(pair).0;
+        let (key, ca, own) = (blocks[0].1, blocks[1].1, blocks[2].1);
+        let unended = ca.replace("-----END CERTIFICATE-----", "");
+        let dh = "-----BEGIN DH PARAMETERS-----\nAAAA\n-----END DH PARAMETERS-----";
+        for text in [
+            format!("{unended}\n{key}\n{ca}\n{own}\n"),
+            format!("{own}\n{key}\n{dh}\n"),
+            format!("{own}\n{key}\n{key}\n"),
+        ] {
+            let f = read("site.pem", text.as_bytes(), None).unwrap();
+            assert_eq!(f.kind, FileType::PemPair);
+            is_the_certificate(&f);
+            assert!(f.chain.is_none() && f.private_key.is_none());
+            assert_eq!(f.sealed.unwrap().as_slice(), text.as_bytes());
+        }
+        // A key beside a comment that is not UTF-8.
+        let mut latin = b"# cl\xe9\n".to_vec();
+        latin.extend(key.bytes());
+        assert_eq!(read("k", &latin, None).unwrap().kind, FileType::PemKey);
+        let der = der_of(key).unwrap();
+        assert_eq!(read("k.der", &der, None).unwrap().kind, FileType::DerKey);
+    }
+
+    /// A key that asks for hours of work is kept as typed, not opened.
+    #[test]
+    fn a_work_factor_out_of_reach_is_not_paid() {
+        use pkcs8::pkcs5::{EncryptionScheme, pbes2};
+        let locked = std::str::from_utf8(LOCKED).unwrap();
+        let block = pem_blocks(locked).0;
+        let block = block.iter().find(|b| b.0.ends_with("PRIVATE KEY")).unwrap();
+        let der = der_of(block.1).unwrap();
+        let info = pkcs8::EncryptedPrivateKeyInfoRef::try_from(der.as_slice()).unwrap();
+        assert!(kdf_within_limits(&info.encryption_algorithm));
+        let EncryptionScheme::Pbes2(mut params) = info.encryption_algorithm else {
+            panic!("PBES2 expected");
+        };
+        if let pbes2::Kdf::Pbkdf2(p) = &mut params.kdf {
+            p.iteration_count = u32::MAX;
+        }
+        assert!(!kdf_within_limits(&EncryptionScheme::Pbes2(params)));
+    }
+
     #[test]
     fn other_files_are_told_apart_by_what_they_say() {
         let kind = |name: &str, text: &str| {
@@ -632,7 +759,7 @@ mod tests {
             kind("config", "apiVersion: v1\nclusters:\n- x\nusers:\n- y\n"),
             FileType::Kubeconfig
         );
-        let (_, key) = pem_blocks(pair)[0];
+        let key = pem_blocks(pair).0[0].1;
         assert_eq!(kind("own.key", key), FileType::PemKey);
         assert_eq!(kind("licence.txt", "Alexandre"), FileType::Other);
         // Damaged: kept as a file, never lost and never a panic.

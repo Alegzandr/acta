@@ -7250,6 +7250,10 @@ catalogue! {
         en: t("Private key (PEM)"),
         fr: t("Clé privée (PEM)"),
     }
+    VaultFileTypeDerPrivate "vault.file.type.der_key" {
+        en: t("Private key (DER)"),
+        fr: t("Clé privée (DER)"),
+    }
     VaultFileTypeP12 "vault.file.type.p12" {
         en: t("PKCS#12 bundle"),
         fr: t("Conteneur PKCS#12"),

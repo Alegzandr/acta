@@ -138,6 +138,10 @@ pub struct Overview {
     pub certs: Option<CertsEnding>,
 }
 
+/// The attention lines on screen at most: when all six apply, the inbox
+/// line, the last, is left out.
+pub const ATTENTION_MAX: usize = 5;
+
 /// A certificate is watched from this many local days before it ends.
 pub const CERT_DAYS: i64 = 30;
 
@@ -157,20 +161,21 @@ impl Overview {
         self.inbox_oldest_days.is_some_and(|d| d >= INBOX_DAYS)
     }
 
-    /// How many attention lines apply (blocked, overdue, late answers,
-    /// idle, old inbox, certificates).
+    /// How many attention lines show (blocked, overdue, late answers,
+    /// certificates, idle, old inbox).
     pub fn attention_lines(&self) -> usize {
         [
             self.blocked > 0,
             self.overdue > 0,
             self.answers_late > 0,
+            self.certs.is_some(),
             self.idle > 0,
             self.inbox_needs_attention(),
-            self.certs.is_some(),
         ]
         .iter()
         .filter(|on| **on)
         .count()
+        .min(ATTENTION_MAX)
     }
 }
 

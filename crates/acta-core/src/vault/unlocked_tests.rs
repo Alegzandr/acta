@@ -2000,6 +2000,11 @@ fn a_file_replaces_the_one_before_it_and_comes_back_whole() {
     vault
         .set_file(s, id, &read("licence.txt", b"Alexandre", None), H)
         .unwrap();
+    // Nor is it lost with a file replaced or cleared.
+    vault
+        .set_file(s, id, &read("licence.txt", b"Alexandre 2", None), H)
+        .unwrap();
+    s.clear_vault_file(id, H).unwrap();
     assert!(s.vault_entry(id).unwrap().has(&SecretField::Password));
     let p12: &[u8] = include_bytes!("fixtures/own.p12");
     vault

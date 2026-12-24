@@ -165,6 +165,7 @@ Revised the same day (user: "what an IT services company (ESN) meets, and not to
 ## Addendum (2026-12-24): how a file is read and kept
 
 - Certificates are parsed with `x509-parser`, PKCS#12 bundles with `p12-keystore` and locked PKCS#8 keys with `pkcs8`: pure Rust, no OpenSSL call on a file that comes from outside, permissive licences.
-- The fields read from a file are public fields of the entry under reserved names (`@file_name`, `@file_type`, `@file_size`, `@file_text`, `@chain`, `@subject`, `@issuer`, `@serial`, `@fingerprint`, `@valid_from`, `@valid_until`). No custom field can take one, and the schema does not change.
-- A PEM file is split: its certificates are kept in clear (`@chain`), its key is sealed. "Save as..." puts them back together, the entry's own certificate first; comments outside the blocks are not kept. Every other file is sealed whole and comes back byte for byte.
+- The fields read from a file are public fields of the entry under reserved names (`@file_name`, `@file_type`, `@file_size`, `@file_text`, `@file_password`, `@chain`, `@subject`, `@issuer`, `@serial`, `@fingerprint`, `@valid_from`, `@valid_until`). No custom field can take one, and the schema does not change.
+- A PEM file is split when it holds certificates and at most one key, and nothing else: the certificates are written again from their bytes and kept in clear (`@chain`), the key is sealed. "Save as..." puts them back together, the entry's own certificate first; comments outside the blocks are not kept. A PEM with anything more (a second key, DH parameters, a block that does not read) and every other file is sealed whole and comes back byte for byte.
+- A locked key that asks for more than 1,000,000 PBKDF2 rounds or 1 GiB of scrypt memory is not opened: it is kept with the password as typed.
 - A key in an older locked form (`Proc-Type: 4,ENCRYPTED`) is kept with the password as typed: only PKCS#8 says whether it is the right one.

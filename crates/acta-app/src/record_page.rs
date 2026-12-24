@@ -4066,6 +4066,19 @@ impl RecordPage {
                 LineOpens::LateAnswers,
             ));
         }
+        if let (Owner::Project(project), Some(certs)) = (self.owner, o.certs) {
+            let words = if certs.expired {
+                Key::OverviewCertsExpired
+            } else {
+                Key::OverviewCerts
+            };
+            lines.push((
+                Icon::FileBadge,
+                t.warning,
+                tr(locale, words, &count(certs.count)),
+                LineOpens::Vault((!certs.all_projects).then_some(project), certs.soonest),
+            ));
+        }
         if o.idle > 0 {
             let words = tr(locale, Key::OverviewIdle, &count(o.idle));
             lines.push((
@@ -4093,19 +4106,7 @@ impl RecordPage {
                 LineOpens::List(OverviewFilter::Inbox),
             ));
         }
-        if let (Owner::Project(project), Some(certs)) = (self.owner, o.certs) {
-            let words = if certs.expired {
-                Key::OverviewCertsExpired
-            } else {
-                Key::OverviewCerts
-            };
-            lines.push((
-                Icon::FileBadge,
-                t.warning,
-                tr(locale, words, &count(certs.count)),
-                LineOpens::Vault((!certs.all_projects).then_some(project), certs.soonest),
-            ));
-        }
+        lines.truncate(acta_core::store::ATTENTION_MAX);
         let line_els = lines
             .into_iter()
             .enumerate()

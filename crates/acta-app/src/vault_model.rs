@@ -5,7 +5,9 @@
 use acta_core::model::{ContactLevel, ProjectId, ProjectTree};
 use acta_core::vault::{
     PROP_DATABASE, PROP_ENGINE, PROP_HOST, PROP_KEY_ID, PROP_PORT, PROP_PROTOCOL,
-    PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind, ref_name, site_label,
+    PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind,
+    file::{CERT_ISSUER, CERT_SUBJECT, FILE_FIELDS, FILE_NAME},
+    ref_name, site_label,
 };
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
@@ -220,11 +222,11 @@ pub fn matches(e: &VaultEntry, query: &str) -> bool {
         || e.sites.iter().any(|s| has(s))
         || e.fields
             .iter()
-            .filter(|f| f.name != acta_core::vault::file::FILE_CHAIN)
-            .any(|f| {
-                (!f.name.starts_with('@') && has(&f.name))
-                    || (!f.secret && f.value.as_deref().is_some_and(has))
-            })
+            .filter(|f| !FILE_FIELDS.contains(&f.name.as_str()))
+            .any(|f| has(&f.name) || (!f.secret && f.value.as_deref().is_some_and(has)))
+        || [FILE_NAME, CERT_SUBJECT, CERT_ISSUER]
+            .iter()
+            .any(|name| e.file_field(name).is_some_and(has))
 }
 
 /// The local days before the entry's certificate ends, once they are few
