@@ -294,6 +294,7 @@ impl RecordPage {
             date_focus: cx.focus_handle(),
             _subs: subs,
         });
+        self.take_draft_left(DraftField::Question, window, cx);
         self.q.reveal.set(true);
         cx.notify();
     }
@@ -333,9 +334,29 @@ impl RecordPage {
             return;
         };
         self.open_composer(&editing, window, cx);
+        self.show_composer_draft(text, window, cx);
+    }
+
+    pub(super) fn show_composer_draft(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(c) = &self.q.composer {
             c.text.update(cx, |s, cx| s.set_value(text, window, cx));
         }
+        cx.notify();
+    }
+
+    pub(super) fn composer_text(&self, cx: &App) -> Option<super::OpenText> {
+        let c = self.q.composer.as_ref()?;
+        Some(super::OpenText {
+            editor: c.text.entity_id(),
+            item: Some(c.editing.0),
+            stored: self.question_by_id(c.editing)?.text,
+            shown: c.text.read(cx).value().to_string(),
+        })
     }
 
     fn close_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1881,7 +1902,7 @@ impl RecordPage {
             );
         }
         if !s.closed.is_empty() {
-            let hover = t.fill_hover;
+            let (hover, pressed) = (t.fill_hover, t.fill_pressed);
             section = section.child(
                 ui::focusable(div().id("q-closed"), t, false)
                     .flex()
@@ -1893,6 +1914,7 @@ impl RecordPage {
                     .mx(px(-8.))
                     .rounded(px(RADIUS_SM))
                     .hover(move |st| st.bg(hover))
+                    .active(move |s| s.bg(pressed))
                     .on_click(cx.listener(|page, _, _, cx| page.toggle_closed(cx)))
                     .child(icon(
                         if unfolded {
@@ -1942,28 +1964,14 @@ impl RecordPage {
             (false, false) => Key::QuestionsMoreProject,
             (false, true) => Key::QuestionsMoreProjectOverdue,
         };
-        const MARK: &str = "\u{1}";
         let late = number(locale, r.overdue as u64);
         let line = tr(
             locale,
             key,
-            &[
-                ("n", Arg::Count(r.open as u64)),
-                ("late", Arg::Text(&format!("{MARK}{late}"))),
-            ],
+            &[("n", Arg::Count(r.open as u64)), ("late", Arg::Text(&late))],
         );
-        // The overdue clause is one run in `warning` (catalogue 10.4.6):
-        // from the comma before the count to the end.
-        let (plain, warn) = match line.find(MARK) {
-            Some(at) => {
-                let head = &line[..at];
-                let cut = head.rfind(',').unwrap_or(at);
-                (line[..cut].to_owned(), line[cut..].replace(MARK, ""))
-            }
-            None => (line, String::new()),
-        };
         let scope = self.owner;
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         ui::focusable(div().id("q-rollup"), t, false)
             .flex()
             .flex_row()
@@ -1973,18 +1981,15 @@ impl RecordPage {
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
             .hover(move |st| st.bg(hover))
+            .active(move |s| s.bg(pressed))
             .on_click(
                 cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Questions(scope)))),
             )
-            .child(
-                type_scale::UI
-                    .el()
-                    .text_color(t.text_secondary)
-                    .child(plain),
-            )
-            .when(!warn.is_empty(), |this| {
-                this.child(type_scale::UI.el().text_color(t.warning).child(warn))
+            .gap(px(4.))
+            .when(r.overdue > 0, |this| {
+                this.child(icon(Icon::ClockAlert, 14., t.warning))
             })
+            .child(type_scale::UI.el().text_color(t.text_secondary).child(line))
             .into_any_element()
     }
 
@@ -2382,6 +2387,13 @@ impl RecordPage {
                                     .bg(t.bg_raised)
                                     .border(px(1.))
                                     .border_color(t.border_default)
+                                    .relative()
+                                    .child(ui::typing_ring(
+                                        c.text.read(cx).focus_handle(cx),
+                                        RADIUS_SM,
+                                        false,
+                                        t,
+                                    ))
                                     // Dictation: the microphone in the
                                     // field's trailing slot, compact
                                     // (components-voice.md 5).

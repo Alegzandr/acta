@@ -598,7 +598,8 @@ impl Render for VoiceSettings {
                         .tooltip(ui::tip(path.clone()))
                         .child(crate::paths_view::fit(
                             &path,
-                            crate::paths_view::budget(300.),
+                            // Beside the French button in a third of 1920.
+                            crate::paths_view::budget(200.),
                         )),
                 )
                 .child(
@@ -732,7 +733,7 @@ impl Render for VoiceSettings {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(6.))
+                            .gap(px(8.))
                             .child(
                                 type_scale::UI
                                     .el()

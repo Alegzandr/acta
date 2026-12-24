@@ -1289,10 +1289,23 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
             }
         }
         Node::List(list) => {
+            // A blank line between two items is the list's, one inside an
+            // item is the item's: either makes every item a loose one.
+            let loose = list.spread
+                || list
+                    .children
+                    .iter()
+                    .any(|item| matches!(item, Node::ListItem(item) if item.spread));
             let children = list
                 .children
                 .into_iter()
-                .map(|c| ast_to_node(source, c, cx))
+                .map(|c| {
+                    let mut item = ast_to_node(source, c, cx);
+                    if let BlockNode::ListItem { spread, .. } = &mut item {
+                        *spread = loose;
+                    }
+                    item
+                })
                 .collect();
             BlockNode::List {
                 ordered: list.ordered,
@@ -1445,6 +1458,26 @@ mod tests {
     use gpui::ParentElement;
 
     use crate::base::text::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
+
+    #[test]
+    fn a_blank_line_anywhere_in_a_list_makes_all_of_it_loose() {
+        fn spreads(source: &str) -> Vec<bool> {
+            let mut cx = NodeContext::default();
+            let document = parse(source, &mut cx).unwrap();
+            let BlockNode::List { children, .. } = &document.blocks[0] else {
+                panic!("a list");
+            };
+            children
+                .iter()
+                .map(|item| matches!(item, BlockNode::ListItem { spread: true, .. }))
+                .collect()
+        }
+        assert_eq!(spreads("- a\n- b\n"), [false, false]);
+        assert_eq!(spreads("- a\n\n- b\n"), [true, true]);
+        assert_eq!(spreads("- a\n- b\n\n  more\n"), [true, true]);
+        // The blank line of a nested list is not its parent's.
+        assert_eq!(spreads("- a\n  - c\n\n  - d\n- b\n"), [false, false]);
+    }
 
     fn first_paragraph(block: &BlockNode) -> Option<&Paragraph> {
         match block {

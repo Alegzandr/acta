@@ -3466,8 +3466,32 @@ fn heading_size(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
 }
 
 /// The room above and below a horizontal rule.
-fn rule_space(body_font_size: Pixels) -> Pixels {
-    body_font_size * 1.6
+fn rule_space(node_cx: &NodeContext, window: &Window) -> Pixels {
+    match node_cx.style.rhythm() {
+        Some(rhythm) => rhythm.rule_gap,
+        None => body_font_size(node_cx, window) * 1.6,
+    }
+}
+
+/// The gap below a heading of `level`.
+fn heading_below(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
+    match node_cx.style.rhythm() {
+        Some(rhythm) => rhythm.heading_below(level),
+        None => heading_size(level, node_cx, window) * HEADING_BOTTOM_GAP,
+    }
+}
+
+/// The rule at the left of a quote ([`super::BlockRhythm::quote_rule`]):
+/// its whole height, round ends. Its container is `relative`.
+pub fn quote_rule((color, width): (Hsla, Pixels)) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .w(width)
+        .rounded(width / 2.)
+        .bg(color)
 }
 
 /// The gap below a block: a paragraph gap, unless nothing follows it.
@@ -3989,7 +4013,19 @@ impl BlockNode {
                 span,
             } => {
                 let body = body_font_size(node_cx, window);
-                let indent = body * 1.4;
+                // The marker column, the gap above an item, and the gap above
+                // a block of an item after its first one.
+                let (indent, item_gap, inner_gap) = match node_cx.style.rhythm() {
+                    Some(rhythm) => {
+                        let gap = if options.loose {
+                            node_cx.style.paragraph_gap().to_pixels(window.rem_size())
+                        } else {
+                            rhythm.item_gap
+                        };
+                        (rhythm.list_indent, gap, gap)
+                    }
+                    None => (body * 1.4, body * 0.25, px(0.)),
+                };
                 let task_toggle = match (&node_cx.task_toggle_handler, checked, span, task_marker) {
                     (Some(handler), Some(checked), Some(item), Some(marker)) => Some((
                         handler.clone(),
@@ -4005,7 +4041,7 @@ impl BlockNode {
                     .w_full()
                     .min_w_0()
                     // Items breathe a little apart, less than paragraphs do.
-                    .when(ix > 0, |this| this.pt(body * 0.25))
+                    .when(ix > 0, |this| this.pt(item_gap))
                     .when(*spread, |this| this.child(div()))
                     .children({
                         let mut items: Vec<Div> = Vec::with_capacity(children.len());
@@ -4042,6 +4078,7 @@ impl BlockNode {
                                                     div()
                                                         .w_full()
                                                         .pl(indent)
+                                                        .pt(inner_gap)
                                                         .overflow_hidden()
                                                         .child(text),
                                                 ),
@@ -4059,6 +4096,7 @@ impl BlockNode {
                                                 .w_full()
                                                 .min_w_0()
                                                 .pl(indent)
+                                                .pt(inner_gap)
                                                 .overflow_hidden()
                                                 .child(text),
                                         );
@@ -4077,7 +4115,8 @@ impl BlockNode {
                                     ));
                                 }
                                 BlockNode::List { .. } => {
-                                    items.push(div().ml(indent).child(child.render_block(
+                                    let gap = if child_ix > 0 { inner_gap } else { px(0.) };
+                                    items.push(div().ml(indent).pt(gap).child(child.render_block(
                                         NodeRenderOptions {
                                             depth: options.depth + 1,
                                             todo: checked.is_some(),
@@ -4129,6 +4168,7 @@ impl BlockNode {
                                                 .w_full()
                                                 .min_w_0()
                                                 .pl(indent)
+                                                .pt(inner_gap)
                                                 .overflow_hidden()
                                                 .child(block),
                                         );
@@ -4211,11 +4251,21 @@ impl BlockNode {
         // its text on one line.
         let scale_factor = window.scale_factor();
         let device_ceil = |width: f32| (width * scale_factor).ceil() / scale_factor;
+        let divider_of = |ix: usize| {
+            if ix + 1 < col_count {
+                CELL_BORDER_PX
+            } else {
+                0.
+            }
+        };
         let columns: Vec<TableColumn> = col_w
             .iter()
             .enumerate()
             .map(|(ix, &w)| {
-                let w = w + padding_delta;
+                let mut w = w + padding_delta;
+                if let Some(rhythm) = style.rhythm() {
+                    w = w.min(f32::from(rhythm.column_max) + divider_of(ix));
+                }
                 let floor = if scroll && nowrap {
                     w
                 } else if scroll {
@@ -4225,11 +4275,7 @@ impl BlockNode {
                 } else {
                     w.min(wrap_min_px)
                 };
-                let divider = if ix + 1 < col_count {
-                    CELL_BORDER_PX
-                } else {
-                    0.
-                };
+                let divider = divider_of(ix);
                 let max = device_ceil(w - divider);
                 TableColumn {
                     min: device_ceil(floor - divider).min(max),
@@ -4295,9 +4341,21 @@ impl BlockNode {
                 .into_any_element()
         };
 
+        // At the measure, or as wide as its content up to its region's width.
+        let breakout = style
+            .rhythm()
+            .and_then(|rhythm| rhythm.measure)
+            .map(|measure| {
+                let content = columns
+                    .iter()
+                    .map(|column| column.max + column.divider)
+                    .sum::<f32>();
+                measure.max(px(content + TABLE_BORDER_PX))
+            });
         div()
             .pb(block_gap(options, style))
             .w_full()
+            .when_some(breakout, |this, width| this.max_w(width))
             .child(body)
             // Custom actions row (e.g. copy / download) rendered below the
             // table. The hook's element spans full width; alignment is up to
@@ -4539,12 +4597,21 @@ impl BlockNode {
                 // list item, a heading sits flush with the item.
                 let top = if options.is_first || options.depth > 0 {
                     px(0.)
+                } else if let Some(rhythm) = node_cx.style.rhythm() {
+                    let above = match options.prev {
+                        PrevBlock::Heading(prev) => rhythm.heading_below(prev),
+                        PrevBlock::Rule => rhythm.rule_gap,
+                        PrevBlock::Other => {
+                            node_cx.style.paragraph_gap().to_pixels(window.rem_size())
+                        }
+                    };
+                    (rhythm.heading_above(*level) - above).max(px(0.))
                 } else {
                     match options.prev {
                         PrevBlock::Heading(_) => text_size * 0.25,
-                        PrevBlock::Rule => (text_size * section_gap
-                            - rule_space(body_font_size(node_cx, window)))
-                        .max(px(0.)),
+                        PrevBlock::Rule => {
+                            (text_size * section_gap - rule_space(node_cx, window)).max(px(0.))
+                        }
                         PrevBlock::Other => (text_size * section_gap
                             - node_cx.style.paragraph_gap().to_pixels(window.rem_size()))
                         .max(px(0.)),
@@ -4553,7 +4620,7 @@ impl BlockNode {
                 let bottom = if options.is_last {
                     px(0.)
                 } else {
-                    text_size * HEADING_BOTTOM_GAP
+                    heading_below(*level, node_cx, window)
                 };
 
                 div()
@@ -4583,6 +4650,9 @@ impl BlockNode {
                     .border_color(node_cx.style.border())
                     .pl(body_font_size(node_cx, window) * 0.9)
                     .refine_style(node_cx.style.blockquote_style())
+                    .when_some(node_cx.style.rhythm(), |this, rhythm| {
+                        this.relative().child(quote_rule(rhythm.quote_rule))
+                    })
                     // Nested tables measure while rendering, before this div applies its text style.
                     .children({
                         let children_len = children.len();
@@ -4663,6 +4733,9 @@ impl BlockNode {
                 .min_w_0()
                 .pb(mb)
                 .children({
+                    let loose = children
+                        .iter()
+                        .any(|item| matches!(item, BlockNode::ListItem { spread: true, .. }));
                     let mut items = Vec::with_capacity(children.len());
                     let mut item_index = 0;
                     for (ix, item) in children.into_iter().enumerate() {
@@ -4675,6 +4748,7 @@ impl BlockNode {
                                 ix,
                                 ordered: *ordered,
                                 list_start: *start,
+                                loose,
                                 ..options
                             },
                             node_cx,
@@ -4730,15 +4804,13 @@ impl BlockNode {
                 // A section break: a hairline with more room around it than
                 // a paragraph gap. The previous block's own gap counts toward
                 // the space above, as with headings.
-                let space = rule_space(body_font_size(node_cx, window));
+                let space = rule_space(node_cx, window);
                 let top = if options.is_first || options.depth > 0 {
                     px(0.)
                 } else {
                     let above = match options.prev {
                         PrevBlock::Rule => space,
-                        PrevBlock::Heading(level) => {
-                            heading_size(level, node_cx, window) * HEADING_BOTTOM_GAP
-                        }
+                        PrevBlock::Heading(level) => heading_below(level, node_cx, window),
                         PrevBlock::Other => {
                             node_cx.style.paragraph_gap().to_pixels(window.rem_size())
                         }

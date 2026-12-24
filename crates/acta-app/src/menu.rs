@@ -109,7 +109,7 @@ pub fn item_with(
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(8.))
                 .child(
                     div()
                         .min_w_0()
@@ -292,7 +292,16 @@ impl AnchorBounds {
                     .anchor(anchor)
                     .offset(offset)
                     .snap_to_window_with_margin(px(8.))
-                    .child(layer),
+                    .child(crate::fade::fade_in(
+                        // The trigger's own cell tells its menu from the others.
+                        ElementId::NamedInteger(
+                            "menu-fade".into(),
+                            (Rc::as_ptr(&self.0) as usize as u64)
+                                .wrapping_mul(31)
+                                .wrapping_add(key),
+                        ),
+                        layer,
+                    )),
             )
             .with_priority(priority)
             .into_any_element(),

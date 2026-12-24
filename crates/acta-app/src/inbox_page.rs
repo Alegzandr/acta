@@ -31,7 +31,7 @@ use gpui::{
 use crate::attach_ui::{self, StripStyle, Tray};
 use crate::fold;
 use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
-use crate::icons::{Icon, icon};
+use crate::icons::Icon;
 use crate::markdown_view;
 use crate::page_state::{self, PageLoad};
 use crate::palette::{Choice, Lead, OnPick, Picker};
@@ -701,36 +701,22 @@ impl InboxPage {
             Some((_, name, _)) => tr(locale, Key::ReportFilter, &[("name", Arg::Text(name))]),
             None => text(locale, Key::ReportFilterAll),
         };
-        let role = if chosen.is_some() {
-            type_scale::UI_STRONG
-        } else {
-            type_scale::UI
-        };
-        let hover = t.fill_hover;
-        let button = ui::focusable(role.el().id("inbox-report-filter"), t, false)
-            .relative()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(4.))
-            .h(px(28.))
-            .px(px(8.))
-            .rounded(px(RADIUS_SM))
-            .border(px(1.))
-            .border_color(t.border_default)
-            .text_color(if chosen.is_some() {
-                t.text_primary
-            } else {
-                t.text_secondary
-            })
-            .hover(move |s| s.bg(hover))
-            .on_click({
-                let search = people.len() > crate::contacts_model::FILTER_SEARCH_OVER;
-                cx.listener(move |page, _, window, cx| page.open_filter_menu(search, window, cx))
-            })
-            .child(label)
-            .child(icon(Icon::ChevronDown, 14., t.text_tertiary))
-            .child(self.filter_anchor.measure());
+        let page = cx.weak_entity();
+        let button = ui::filter_dropdown(
+            "inbox-report-filter",
+            label,
+            chosen.is_some(),
+            text(locale, Key::FilterClear),
+            move |_, cx| {
+                let _ = page.update(cx, |page, cx| page.choose_filter(None, cx));
+            },
+            t,
+        )
+        .on_click({
+            let search = people.len() > crate::contacts_model::FILTER_SEARCH_OVER;
+            cx.listener(move |page, _, window, cx| page.open_filter_menu(search, window, cx))
+        })
+        .child(self.filter_anchor.measure());
         let menu = self.filter_menu.map(|hl| {
             let mut panel = crate::menu::panel("inbox-report-menu", t)
                 .on_mouse_down_out(cx.listener(|page, _, _, cx| page.close_filter_menu(cx)))
@@ -765,6 +751,13 @@ impl InboxPage {
                         .bg(t.bg_raised)
                         .border(px(1.))
                         .border_color(t.border_default)
+                        .relative()
+                        .child(ui::typing_ring(
+                            input.read(cx).focus_handle(cx),
+                            RADIUS_SM,
+                            false,
+                            t,
+                        ))
                         .child(Input::new(input).appearance(false).w_full()),
                 );
             }
@@ -1293,6 +1286,10 @@ impl InboxPage {
         let moved_el = (!moved.is_empty())
             .then(|| self.moved_to(note, &moved, index, locale, t, cx))
             .flatten();
+        // While the note is edited its card is the editor's box.
+        let typing = editing
+            .as_ref()
+            .map(|(editor, _)| editor.read(cx).focus_handle(cx));
         let mut body: Vec<AnyElement> = Vec::new();
         match editing {
             Some((editor, tray)) => {
@@ -1385,6 +1382,8 @@ impl InboxPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_subtle)
+            .relative()
+            .children(typing.map(|focus| ui::typing_ring(focus, RADIUS_LG, false, t)))
             .children(body);
         // An open note card at rest takes dropped files.
         let card = if !filed && !self.editing.as_ref().is_some_and(|(e, _, _)| *e == id) {
@@ -1484,6 +1483,13 @@ impl InboxPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_strong)
+            .relative()
+            .child(ui::typing_ring(
+                self.capture.read(cx).focus_handle(cx),
+                RADIUS_LG,
+                false,
+                t,
+            ))
             .px(px(16.))
             .py(px(12.))
             .capture_action(

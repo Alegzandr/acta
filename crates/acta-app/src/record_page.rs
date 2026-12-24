@@ -29,7 +29,7 @@ use gpui::{
 };
 
 use crate::drafts;
-use crate::due::{self, Outcome, Tone};
+use crate::due::{self, Outcome};
 use crate::due_picker::{AnchorBounds, DuePicker, DuePickerEvent};
 use crate::fold;
 use crate::fold_ui;
@@ -246,6 +246,15 @@ pub struct RecordPage {
     _load: Task<()>,
     load: PageLoad,
     _subs: Vec<Subscription>,
+}
+
+/// An open editor and its text, compared to know that nothing was typed.
+#[derive(PartialEq)]
+struct OpenText {
+    editor: gpui::EntityId,
+    item: Option<i64>,
+    stored: String,
+    shown: String,
 }
 
 /// The due date picker opened on a row of the topic table (`D`).
@@ -1038,6 +1047,7 @@ impl RecordPage {
 
     fn open_editor(&mut self, description: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_editor_with(description, None, true, window, cx);
+        self.take_draft_left(Self::draft_field(description), window, cx);
     }
 
     /// Open the state or description editor on `draft` (a kept draft) or
@@ -1294,6 +1304,88 @@ impl RecordPage {
             }
             _ => {}
         }
+    }
+
+    /// The open editor of `field`: itself, the entry or question it edits,
+    /// what is stored and what it shows.
+    fn open_text(&self, field: resume::DraftField, cx: &App) -> Option<OpenText> {
+        use resume::DraftField as F;
+        let of = |editor: &Entity<MdEditor>, item, stored| OpenText {
+            editor: editor.entity_id(),
+            item,
+            stored,
+            shown: editor.read(cx).value().to_string(),
+        };
+        match field {
+            F::State => Some(of(self.state_edit.as_ref()?, None, self.stored_text(false))),
+            F::Description => Some(of(
+                self.description_edit.as_ref()?,
+                None,
+                self.stored_text(true),
+            )),
+            F::Entry => {
+                let (id, editor) = self.entry_edit.as_ref()?;
+                let entries = &self.data.as_ref()?.entries;
+                let entry = entries.iter().find(|e| e.id == *id)?;
+                Some(of(editor, Some(id.0), entry.text.clone()))
+            }
+            F::Question => self.composer_text(cx),
+            _ => None,
+        }
+    }
+
+    /// The editor of `field` just opened on the stored text: a draft left
+    /// for it since the page loaded (by the record's page in another group)
+    /// takes its place, unless something was typed meanwhile. It stays the
+    /// draft of the editor that typed it.
+    pub(super) fn take_draft_left(
+        &mut self,
+        field: resume::DraftField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open_text(field, cx) else {
+            return;
+        };
+        let key = resume::draft_key(self.owner, field);
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.local_value(&key));
+        cx.spawn_in(window, async move |page, cx| {
+            let Ok(Some(draft)) = task.await else { return };
+            let _ = page.update_in(cx, |page, window, cx| {
+                if page.open_text(field, cx).as_ref() != Some(&open) {
+                    return;
+                }
+                let draft = match open.item {
+                    None => draft,
+                    Some(item) => match resume::decode_item(&draft) {
+                        Some((id, text)) if id == item => text,
+                        _ => return,
+                    },
+                };
+                if resume::draft_value(&draft, &open.stored).is_none() {
+                    return;
+                }
+                drafts::reopened(
+                    &resume::draft_key(page.owner, field),
+                    cx.entity_id().as_u64(),
+                );
+                let editor = match field {
+                    resume::DraftField::State => page.state_edit.clone(),
+                    resume::DraftField::Description => page.description_edit.clone(),
+                    resume::DraftField::Entry => page.entry_edit.as_ref().map(|(_, e)| e.clone()),
+                    _ => return page.show_composer_draft(draft, window, cx),
+                };
+                if let Some(editor) = editor {
+                    editor.update(cx, |e, cx| e.show_text(draft, cx));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Once the page first loaded: the editors that had a draft reopen
@@ -1647,6 +1739,7 @@ impl RecordPage {
     /// Edit: the body becomes the multi-line editor in place.
     fn start_entry_edit(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
         self.start_entry_edit_with(entry, None, true, window, cx);
+        self.take_draft_left(resume::DraftField::Entry, window, cx);
     }
 
     /// The entry's editor, on `draft` (a kept draft) or its text.
@@ -2563,7 +2656,7 @@ impl RecordPage {
                 .into_any_element(),
             Some(day) => {
                 let phrase = due::phrase(locale, state)
-                    .map(|(words, tone)| div().text_color(tone_color(tone, t)).child(words));
+                    .map(|(words, tone)| due::phrase_line(words, tone, 14., t));
                 div()
                     .flex()
                     .flex_row()
@@ -2752,14 +2845,22 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let body = self.state_body(data, locale, t, cx);
-        // A box holding prose: as wide as its prose plus its padding.
+        // A box holding prose: as wide as its prose plus its padding, which
+        // hangs into the side padding, and into the 32 above and below it,
+        // so its text keeps the column's edge and rhythm (typography.md
+        // 3.3, One text edge).
+        let hang = ui::DECISION_HANG;
         let el = div()
             .id("current-state")
             .flex()
             .flex_col()
-            .max_w(px(ui::prose_box()))
+            .max_w(px(ui::prose_measure() + 2. * hang))
+            .when(ui::decision_hangs(ui::side_space()), |this| {
+                this.mx(px(-hang))
+            })
             .gap(px(8.))
-            .mt(px(24.))
+            .mt(px(32. - hang))
+            .mb(px(-hang))
             .p(px(16.))
             .rounded(px(RADIUS_LG))
             .bg(t.bg_raised)
@@ -3235,7 +3336,7 @@ impl RecordPage {
                 }))
             })
             .collect::<Vec<_>>();
-        let mut list = div().flex().flex_col().gap(px(32.));
+        let mut list = div().flex().flex_col();
         let human = when::initial(&when::human_name(locale));
         let shown: Vec<Entry> = record::timeline_entries(&data.entries);
         // The empty state is about what is shown under the filter: the
@@ -3251,7 +3352,14 @@ impl RecordPage {
             );
         }
         for (i, entry) in shown.iter().enumerate() {
-            list = list.child(self.render_entry(entry, i, &human, locale, t, cx));
+            let above = i
+                .checked_sub(1)
+                .map_or(0., |before| entry_gap(shown[before].kind, entry.kind));
+            list = list.child(
+                div()
+                    .pt(px(above))
+                    .child(self.render_entry(entry, i, &human, locale, t, cx)),
+            );
         }
         let folded = self.folded(fold::Section::Timeline, cx);
         // Folded, the size of what is hidden follows the label.
@@ -3283,7 +3391,7 @@ impl RecordPage {
             Some(header.into_any_element()),
             (!folded).then(|| list.into_any_element()),
             32.,
-            16.,
+            8.,
         )
     }
 
@@ -3324,13 +3432,13 @@ impl RecordPage {
         let (glyph, key) = entry_kind_meta(entry.kind);
         let decision = entry.kind == EntryKind::Decision;
         let name = when::author(locale, entry.author);
+        // The body is the entry's only `text.primary`: a name steps back.
         let name_el = match entry.author {
-            Author::Claude => type_scale::CODE.el().text_color(t.text_primary).child(name),
-            Author::Human => type_scale::UI_STRONG
-                .el()
-                .text_color(t.text_primary)
-                .child(name),
-        };
+            Author::Claude => type_scale::CODE.el(),
+            Author::Human => type_scale::UI.el(),
+        }
+        .text_color(t.text_secondary)
+        .child(name);
         let entry_for_menu = entry.clone();
         let menu_open = self
             .entry_menu
@@ -3794,11 +3902,12 @@ impl RecordPage {
                     .items_center()
                     .justify_end()
                     .gap(px(4.))
+                    .when(cell.is_none(), |this| this.child(ui::empty_cell(t)))
                     .when_some(cell, |this, cell| {
-                        let color = tone_color(cell.tone, t);
+                        let color = due::words_color(cell.tone, t);
                         this.tooltip(ui::tip(cell.tip))
                             .when(cell.alert, |this| {
-                                this.child(icon(Icon::ClockAlert, 12., color))
+                                this.child(icon(Icon::ClockAlert, 12., t.warning))
                             })
                             .child(
                                 type_scale::SMALL
@@ -3839,8 +3948,12 @@ impl RecordPage {
                     } else {
                         t.text_tertiary
                     })
-                    .when(n > 0, |this| {
-                        this.tooltip(ui::tip(tip)).child(number(locale, n as u64))
+                    .map(|this| {
+                        if n > 0 {
+                            this.tooltip(ui::tip(tip)).child(number(locale, n as u64))
+                        } else {
+                            this.child(ui::empty_cell(t))
+                        }
                     })
             });
             let report_cell = r_col.then(|| {
@@ -3857,8 +3970,9 @@ impl RecordPage {
                     } else {
                         t.text_secondary
                     })
-                    .when_some(name, |this, name| {
-                        this.tooltip(ui::tip(name.clone())).child(name)
+                    .map(|this| match name {
+                        Some(name) => this.tooltip(ui::tip(name.clone())).child(name),
+                        None => this.child(ui::empty_cell(t)),
                     })
             });
             let r = ui::focusable(div().id(("table-row", row_index)), t, false)
@@ -3876,6 +3990,10 @@ impl RecordPage {
                 .hover({
                     let hover = t.fill_hover;
                     move |s| s.bg(hover)
+                })
+                .active({
+                    let pressed = t.fill_pressed;
+                    move |s| s.bg(pressed)
                 })
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Topic(id)))),
@@ -4422,9 +4540,9 @@ impl RecordPage {
                                     .justify_end()
                                     .gap(px(4.))
                                     .when_some(cell, |this, cell| {
-                                        let color = tone_color(cell.tone, t);
+                                        let color = due::words_color(cell.tone, t);
                                         this.when(cell.alert, |this| {
-                                            this.child(icon(Icon::ClockAlert, 12., color))
+                                            this.child(icon(Icon::ClockAlert, 12., t.warning))
                                         })
                                         .child(
                                             type_scale::SMALL
@@ -4739,6 +4857,24 @@ impl RecordPage {
     }
 }
 
+/// The space between an entry's box and the next one's, so that their texts
+/// are 32 apart whatever is drawn around them: a decision's padding and
+/// border are inside the 32 (typography.md 3.3, One text edge). Two
+/// decisions keep 12 between their outlines.
+fn entry_gap(before: EntryKind, after: EntryKind) -> f32 {
+    let hang = |kind| {
+        if kind == EntryKind::Decision {
+            DECISION_HANG_Y
+        } else {
+            0.
+        }
+    };
+    (32. - hang(before) - hang(after)).max(12.)
+}
+
+/// A decision box's padding and border, above and below.
+const DECISION_HANG_Y: f32 = 12. + 1.;
+
 /// The entries a timeline shows, system lines excluded (its folded count).
 fn shown_count(shown: &[Entry]) -> u64 {
     shown.iter().filter(|e| e.kind != EntryKind::System).count() as u64
@@ -4813,7 +4949,7 @@ fn system_line(
                 &[("author", Arg::Text(&author))],
             ),
         };
-        return format!("{what} \u{2013} {when}");
+        return format!("{what} \u{b7} {when}");
     }
     let status = event_status(entry);
     let due = entry
@@ -4846,7 +4982,7 @@ fn system_line(
         },
         (None, None) => entry.text.clone(),
     };
-    format!("{what} \u{2013} {when}")
+    format!("{what} \u{b7} {when}")
 }
 
 /// A ghost control of the Overview: a row `height` high, padding 0 x 8,
@@ -4870,15 +5006,6 @@ fn overview_control(
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .active(move |s| s.bg(pressed))
-}
-
-/// The colour of a due phrase or cell.
-fn tone_color(tone: Tone, t: &Tokens) -> gpui::Hsla {
-    match tone {
-        Tone::Warning => t.warning,
-        Tone::Secondary => t.text_secondary,
-        Tone::Tertiary => t.text_tertiary,
-    }
 }
 
 fn progress(data: &Loaded, locale: Locale, t: &Tokens) -> AnyElement {
@@ -4975,10 +5102,19 @@ fn editor_box_with(
         .flex_col()
         .rounded(px(RADIUS_LG))
         .bg(t.bg_raised)
-        .border(px(2.))
-        .border_color(t.focus_ring)
-        .px(px(16.))
-        .py(px(12.))
+        .border(px(1.))
+        .border_color(t.border_strong)
+        .relative()
+        .child(ui::typing_ring(
+            editor.read(cx).focus_handle(cx),
+            RADIUS_LG,
+            false,
+            t,
+        ))
+        // A 1px border and 1 more of padding: 2 from the text to the edge,
+        // the ring's width.
+        .px(px(17.))
+        .py(px(13.))
         .on_action(cx.listener(|page, _: &Escape, window, cx| page.cancel_editors(window, cx)))
         .child(type_scale::READING.el().child(editor.clone()))
         .children(strip.map(|s| div().mt(px(16.)).child(s)))
@@ -5282,7 +5418,7 @@ pub(crate) fn transcript_row(
                 Key::TranscriptChipToProcess
             },
         ));
-    let hover = t.fill_hover;
+    let (hover, pressed) = (t.fill_hover, t.fill_pressed);
     ui::focusable(
         div()
             .id(("transcript-row", index))
@@ -5295,7 +5431,8 @@ pub(crate) fn transcript_row(
             .gap(px(8.))
             .rounded(px(crate::theme::RADIUS_SM))
             .cursor_pointer()
-            .hover(move |s| s.bg(hover)),
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed)),
         t,
         false,
     )
@@ -5697,6 +5834,111 @@ mod tests {
         }
     }
 
+    /// The editor that typed the draft is still open: Esc in the one opened
+    /// on it since leaves it kept.
+    #[gpui::test]
+    fn esc_leaves_the_draft_an_open_editor_typed_first(cx: &mut gpui::TestAppContext) {
+        use acta_core::store::NewTopic;
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        // An id of its own, as in `a_draft_shown_goes_once_its_typer_is_closed`.
+        let id = {
+            let mut store = db.lock();
+            let project = store.create_project("Acta", "", Author::Human).unwrap();
+            let ids: Vec<_> = (0..40)
+                .map(|i| {
+                    let topic = NewTopic {
+                        project,
+                        epic: None,
+                        title: format!("Topic {i}"),
+                        description: "Alexandre asked.".into(),
+                        status: Status::Active,
+                    };
+                    store.create_topic(topic, Author::Human).unwrap()
+                })
+                .collect();
+            ids[39]
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, Owner::Topic(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let key = resume::draft_key(Owner::Topic(id), resume::DraftField::Description);
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.executor()
+                .advance_clock(drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+        };
+        let typed = Some("Alexandre's draft".to_owned());
+        cx.update(|_, cx| drafts::changed(&db, key.clone(), u64::MAX, typed.clone(), cx));
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(true, window, cx);
+            page.claim_field(resume::DraftField::Description, cx);
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            let shown = page.description_edit.as_ref().unwrap().read(cx).value();
+            assert_eq!(shown.to_string(), "Alexandre's draft");
+            page.cancel_editors(window, cx);
+        });
+        settle(cx);
+        assert_eq!(db.lock().local_value(&key).unwrap(), typed);
+    }
+
+    /// A page loaded before the draft was left shows it once its editor
+    /// opens, and nothing when the draft is of another entry.
+    #[gpui::test]
+    fn an_editor_opens_on_the_draft_left_since_the_load(cx: &mut gpui::TestAppContext) {
+        use resume::DraftField as F;
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let topic = sample(&mut db.lock()).0;
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, topic, window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let leave = |field, value: &str| {
+            let key = resume::draft_key(topic, field);
+            db.lock().set_local_value(&key, Some(value)).unwrap();
+        };
+        leave(F::Description, "Alexandre's draft");
+        page.update_in(cx, |page, window, cx| page.open_editor(true, window, cx));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let editor = page.description_edit.as_ref().unwrap().read(cx);
+            assert_eq!(editor.value().to_string(), "Alexandre's draft");
+        });
+
+        // Typed before the read came back: the keys stay.
+        leave(F::State, "Alexandre's draft");
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(false, window, cx);
+            let editor = page.state_edit.clone().unwrap();
+            editor.update(cx, |e, cx| e.set_value("Typed", window, cx));
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let editor = page.state_edit.as_ref().unwrap().read(cx);
+            assert_eq!(editor.value().to_string(), "Typed");
+        });
+
+        let entry = page.read_with(cx, |page, _| page.data.as_ref().unwrap().entries[0].clone());
+        for (item, shown) in [(entry.id.0 + 1, entry.text.as_str()), (entry.id.0, "Draft")] {
+            leave(F::Entry, &resume::encode_item(item, "Draft"));
+            page.update_in(cx, |page, window, cx| {
+                page.start_entry_edit(entry.clone(), window, cx)
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, cx| {
+                let (_, editor) = page.entry_edit.as_ref().unwrap();
+                assert_eq!(editor.read(cx).value().to_string(), shown);
+            });
+        }
+    }
+
     #[test]
     fn a_draft_of_an_editor_gone_keeps_its_text_as_a_note() {
         use resume::DraftField as F;
@@ -5744,5 +5986,21 @@ mod tests {
             entry_kind_meta(EntryKind::Progress).0,
             Icon::GitCommitHorizontal
         );
+    }
+
+    #[test]
+    fn entries_are_32_apart_text_to_text_whatever_is_boxed() {
+        use EntryKind::{Decision, Progress, System};
+        // A decision's text is 13 inside its box.
+        let texts = |before, after| {
+            let hang = |k| if k == Decision { 13. } else { 0. };
+            hang(before) + entry_gap(before, after) + hang(after)
+        };
+        assert_eq!(texts(Progress, System), 32.);
+        assert_eq!(texts(Progress, Decision), 32.);
+        assert_eq!(texts(Decision, System), 32.);
+        // Two outlines in a row keep 12 between them.
+        assert_eq!(entry_gap(Decision, Decision), 12.);
+        assert_eq!(texts(Decision, Decision), 38.);
     }
 }

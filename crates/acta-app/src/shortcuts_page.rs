@@ -14,8 +14,8 @@ use std::rc::Rc;
 use crate::zoom::px;
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::{
-    AnyElement, AppContext, Context, Div, Entity, EventEmitter, IntoElement, KeyBinding,
-    ParentElement, Render, Styled, Subscription, Window, div,
+    AnyElement, App, AppContext, Context, Div, Entity, EventEmitter, Focusable as _, IntoElement,
+    KeyBinding, ParentElement, Render, Styled, Subscription, Window, div,
 };
 
 use crate::command_keys;
@@ -293,7 +293,7 @@ fn group_el((name, rows): (String, Vec<Row>), t: &Tokens) -> Div {
 }
 
 impl ShortcutsPage {
-    fn filter_input(&self, t: &Tokens) -> Div {
+    fn filter_input(&self, t: &Tokens, cx: &App) -> Div {
         div()
             .h(px(28.))
             .px(px(8.))
@@ -303,6 +303,13 @@ impl ShortcutsPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_strong)
+            .relative()
+            .child(ui::typing_ring(
+                self.filter.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                false,
+                t,
+            ))
             .child(
                 Input::new(&self.filter)
                     .appearance(false)
@@ -348,7 +355,7 @@ impl ShortcutsPage {
             width: widths[0],
             items: vec![Item::Region(Region {
                 key: "shortcuts.groups",
-                header: Some(self.filter_input(t).into_any_element()),
+                header: Some(self.filter_input(t, cx).into_any_element()),
                 body: Some(body.into_any_element()),
                 shape: Shape::FLEX,
             })],
@@ -388,7 +395,7 @@ impl Render for ShortcutsPage {
                     .text_color(t.text_primary)
                     .child(text(locale, Key::CmdShortcuts)),
             )
-            .child(self.filter_input(&t).mt(px(16.)))
+            .child(self.filter_input(&t, cx).mt(px(16.)))
             .children(
                 shown
                     .into_iter()

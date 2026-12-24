@@ -13,12 +13,12 @@ use acta_ui::component::input::{
 };
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, Window, div,
+    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Window, div,
 };
 
-use crate::due::{self, Area, GridKey, Outcome, Picker, Preview, Tone};
+use crate::due::{self, Area, GridKey, Outcome, Picker, Preview};
 use crate::i18n::{Key, Locale, number, text};
 use crate::icons::{Icon, icon};
 use crate::settings;
@@ -196,27 +196,22 @@ impl DuePicker {
             .flex_row()
             .items_start()
             .gap(px(8.));
-        let tone = |tone: Tone| match tone {
-            Tone::Warning => t.warning,
-            Tone::Secondary => t.text_secondary,
-            Tone::Tertiary => t.text_tertiary,
+        let day = |line: gpui::Div, day: Date| {
+            let state = acta_core::date::due_state(Some(day), self.model.today, true);
+            // The phrase goes under the date when both do not fit; the
+            // height is reserved either way, so nothing moves.
+            line.flex_wrap()
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .text_color(t.text_primary)
+                        .child(due::full(locale, day)),
+                )
+                .children(
+                    due::phrase(locale, state)
+                        .map(|(words, tone)| due::phrase_line(words, tone, 14., t)),
+                )
         };
-        let day =
-            |line: gpui::Div, day: Date| {
-                let state = acta_core::date::due_state(Some(day), self.model.today, true);
-                // The phrase goes under the date when both do not fit; the
-                // height is reserved either way, so nothing moves.
-                line.flex_wrap()
-                    .child(
-                        div()
-                            .whitespace_nowrap()
-                            .text_color(t.text_primary)
-                            .child(due::full(locale, day)),
-                    )
-                    .children(due::phrase(locale, state).map(|(words, tn)| {
-                        div().whitespace_nowrap().text_color(tone(tn)).child(words)
-                    }))
-            };
         let problem = |line: gpui::Div, key: Key| {
             if self.model.error {
                 line.text_color(t.danger)
@@ -317,7 +312,6 @@ impl Render for DuePicker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let input_focused = self.model.area == Area::Input;
         let input_border = if self.model.error {
             t.danger
         } else {
@@ -332,9 +326,13 @@ impl Render for DuePicker {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(input_border)
-            .when(input_focused && !self.model.error, |this| {
-                this.shadow(ui::ring_shadow(&t, false))
-            })
+            .relative()
+            .child(ui::typing_ring(
+                self.input.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                self.model.error,
+                &t,
+            ))
             .child(
                 div().flex_1().child(
                     Input::new(&self.input)

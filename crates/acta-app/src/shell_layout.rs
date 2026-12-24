@@ -3677,7 +3677,7 @@ impl Shell {
                 anchored()
                     .position(point(px(menu.x), px(menu.y)))
                     .snap_to_window()
-                    .child(panel),
+                    .child(crate::fade::fade_in("layout-menu-fade", panel)),
             )
             .with_priority(3)
             .into_any_element(),

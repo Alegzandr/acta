@@ -1551,7 +1551,7 @@ impl RecordPage {
                         .text_color(t.text_tertiary)
                         .child(text(locale, Key::FoldersGitNewBranchHint)),
                 )
-                .child(div().px(px(4.)).child(Input::new(&input)))
+                .child(div().px(px(4.)).child(ui::boxed_input(&input, t, cx)))
                 .child(
                     div().flex().flex_row().justify_end().p(px(4.)).child(
                         ui::button(
@@ -2217,7 +2217,7 @@ impl RecordPage {
                     .flex()
                     .flex_row()
                     .items_start()
-                    .gap(px(6.))
+                    .gap(px(8.))
                     .pl(px(48.))
                     .pt(px(2.))
                     .child(
@@ -2331,7 +2331,7 @@ impl RecordPage {
             .flex()
             .flex_row()
             .items_start()
-            .gap(px(6.))
+            .gap(px(8.))
             .pl(px(48.))
             .pt(px(2.))
             .tooltip(ui::tip(tip))
@@ -2756,7 +2756,7 @@ impl RecordPage {
                             .flex()
                             .flex_row()
                             .items_start()
-                            .gap(px(6.))
+                            .gap(px(8.))
                             .child(icon(Icon::TriangleAlert, 14., t.warning))
                             .child(
                                 type_scale::SMALL

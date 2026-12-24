@@ -77,7 +77,7 @@ Not yet verified (the conformance suite, Build steps, settles each): table colum
 | Parameter | `variable.parameter` | `syntax.monokai.parameter`, italic |
 | Comment | `comment` | `syntax.monokai.comment` |
 
-A `diff` block (and a fence labelled `patch`) colours whole lines instead: lines starting `+` in `syntax.monokai.function`, `-` in `syntax.monokai.keyword`, `@@` hunk headers in `syntax.monokai.comment`, others `syntax.monokai.fg`, no background tints. No language, an unknown language, `mermaid`, `math`, `text`, `plaintext`: plain `syntax.monokai.fg`, no guessing from content. A block over 2,000 lines or 200 KB draws unhighlighted. Inline code is not a code block: it stays `type.code` on `bg.sunken`.
+A `diff` block (and a fence labelled `patch`) colours whole lines instead: lines starting `+` in `syntax.monokai.function`, `-` in `syntax.monokai.keyword`, `@@` hunk headers in `syntax.monokai.comment`, others `syntax.monokai.fg`, no background tints. No language, an unknown language, `mermaid`, `math`, `text`, `plaintext`: plain `syntax.monokai.fg`, no guessing from content. A block over 2,000 lines or 200 KB draws unhighlighted. Inline code is not a code block: it stays `type.code` on `fill.selected`.
 
 Contrast on `syntax.monokai.bg` (WCAG 2.x, color.md 2.2): in light every role reaches 4.5 (comments 4.42, over their 3.0); in dark, classic Monokai's keyword (3.93) and comment (3.03) stay below 4.5 as the user chose, every other role reaches it. The theme test checks each documented ratio in both themes.
 

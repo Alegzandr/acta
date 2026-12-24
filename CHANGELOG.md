@@ -91,6 +91,22 @@ GitHub release.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.
+- Texts are easier to read: lines are shorter, inline code stands on a chip you can see,
+  a quote has a rule beside it, every alert has its icon, and headings, lists and
+  timeline entries keep even distances. In a document, a wide code block or table uses
+  the width the page has.
+- A transcript shows its times in their short form, and what Claude Code made of it as
+  rows you can walk with the arrow keys.
+- Menus, dialogs, tooltips and messages fade in, and the palette, dialogs and messages
+  fade out, unless your system asks for reduced motion.
+- Text fields show a clearer focus, rows answer while you press them, and an overdue date
+  is marked by a sign rather than by coloured words.
+- The Knowledge base's filters are menus that say what they show, with one Clear for all.
+- Settings scrolls by column with every section whole, and the status bar opens it at
+  Claude Code or About.
+- An edit left unsaved in another tab comes back when you open the same editor again.
+- Acta says so when an update could not be applied or your preferences could not be saved.
+- The Trash's buttons and count no longer overlap in a narrow window.
 - The vault's password generator lets you choose the length and the characters, or a few
   words, and shows the password and its strength before you use it.
 - Vault entries take fields of your own, public or secret, and the optional ones of their

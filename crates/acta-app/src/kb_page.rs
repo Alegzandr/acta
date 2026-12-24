@@ -883,19 +883,29 @@ impl KnowledgePage {
             ),
         };
         let label = tr(locale, key, &[("value", Arg::Text(&value))]);
-        let button = ui::button(
+        let page = cx.weak_entity();
+        let button = ui::filter_dropdown(
             match which {
                 FilterMenu::Level => "kb-filter-level",
                 FilterMenu::Kind => "kb-filter-kind",
                 FilterMenu::Author => "kb-filter-author",
             },
             label,
-            Variant::Secondary,
-            false,
+            set,
+            text(locale, Key::FilterClear),
+            move |_, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    match which {
+                        FilterMenu::Level => page.filters.level = None,
+                        FilterMenu::Kind => page.filters.kind = None,
+                        FilterMenu::Author => page.filters.author = None,
+                    }
+                    page.menu = None;
+                    cx.notify();
+                });
+            },
             t,
         )
-        .when(set, |this| this.font_weight(gpui::FontWeight::SEMIBOLD))
-        .child(icon(Icon::ChevronDown, 12., t.text_tertiary))
         .on_click(cx.listener(move |page, _, _, cx| {
             page.menu = if page.menu == Some(which) {
                 None
@@ -954,8 +964,27 @@ impl KnowledgePage {
                     ),
                 ],
             };
+            let current = match which {
+                FilterMenu::Level => match self.filters.level {
+                    None => 0,
+                    Some(Level::Project) => 1,
+                    Some(Level::Epic) => 2,
+                    Some(Level::Topic) => 3,
+                },
+                FilterMenu::Kind => match self.filters.kind {
+                    None => 0,
+                    Some(KbKind::Document) => 1,
+                    Some(KbKind::Memory) => 2,
+                },
+                FilterMenu::Author => match self.filters.author {
+                    None => 0,
+                    Some(Author::Human) => 1,
+                    Some(Author::Claude) => 2,
+                },
+            };
             let items = choices.into_iter().enumerate().map(|(i, (label, apply))| {
-                menu::item(("kb-filter-item", i), None, label, None, false, t).on_click(
+                let check = (i == current).then(|| menu::check(t));
+                menu::item(("kb-filter-item", i), None, label, check, false, t).on_click(
                     cx.listener(move |page, _, _, cx| {
                         apply(&mut page.filters);
                         page.menu = None;
@@ -1571,6 +1600,13 @@ impl KnowledgePage {
                     .bg(t.bg_raised)
                     .border(px(1.))
                     .border_color(t.border_strong)
+                    .relative()
+                    .child(ui::typing_ring(
+                        self.search.read(cx).focus_handle(cx),
+                        RADIUS_SM,
+                        false,
+                        t,
+                    ))
                     .child(icon(Icon::Search, 16., t.text_tertiary))
                     .child(
                         div().flex_1().child(
@@ -1594,21 +1630,27 @@ impl KnowledgePage {
                     .child(self.filter_button(FilterMenu::Kind, locale, t, cx))
                     .child(self.filter_button(FilterMenu::Author, locale, t, cx))
                     .children(self.chip.map(|chip| self.render_chip(chip, locale, t, cx)))
-                    .when(!self.filters.is_default() || self.chip.is_some(), |this| {
-                        this.child(
-                            ui::button(
-                                "kb-clear",
-                                text(locale, Key::CommonClear),
-                                Variant::Ghost,
-                                false,
-                                t,
+                    // One filter clears with its own `x`.
+                    .when(
+                        self.filters.count() + usize::from(self.chip.is_some()) >= 2,
+                        |this| {
+                            this.child(
+                                ui::button(
+                                    "kb-clear",
+                                    text(locale, Key::CommonClear),
+                                    Variant::Ghost,
+                                    false,
+                                    t,
+                                )
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.filters = Filters::default();
+                                        page.set_chip(None, cx);
+                                    },
+                                )),
                             )
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.filters = Filters::default();
-                                page.set_chip(None, cx);
-                            })),
-                        )
-                    }),
+                        },
+                    ),
             )
     }
 
@@ -2252,12 +2294,8 @@ impl DocPage {
         ))
     }
 
-    /// The editor changed: its three fields are kept 400 ms after the last
-    /// change, when they differ from the entry.
-    fn write_doc_draft(&self, cx: &mut Context<Self>) {
-        let (Some(key), Some(entry)) = (self.doc_draft_key(), &self.entry) else {
-            return;
-        };
+    /// What the open editor holds, over the revision it started from.
+    fn typed_doc(&self, cx: &App) -> crate::resume::DocDraft {
         let read = |s: &Option<Entity<InputState>>| {
             s.as_ref()
                 .map(|s| s.read(cx).value().to_string())
@@ -2269,12 +2307,21 @@ impl DocPage {
             .as_ref()
             .map(|b| b.read(cx).value().to_string())
             .unwrap_or_default();
-        let draft = crate::resume::DocDraft {
+        crate::resume::DocDraft {
             title,
             summary,
             body,
             base: self.edit_base,
+        }
+    }
+
+    /// The editor changed: its three fields are kept 400 ms after the last
+    /// change, when they differ from the entry.
+    fn write_doc_draft(&self, cx: &mut Context<Self>) {
+        let (Some(key), Some(entry)) = (self.doc_draft_key(), &self.entry) else {
+            return;
         };
+        let draft = self.typed_doc(cx);
         let value = (!same_text(&draft, entry)).then(|| crate::resume::encode_doc(&draft));
         let db = self.ws.read(cx).db.clone();
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
@@ -2325,21 +2372,31 @@ impl DocPage {
         .detach();
     }
 
+    /// The open editor shows `draft`, over the revision it was typed on.
+    fn show_doc_draft(
+        &mut self,
+        draft: crate::resume::DocDraft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if draft.base.is_some() {
+            self.edit_base = draft.base;
+        }
+        for (state, value) in [(&self.title, draft.title), (&self.summary, draft.summary)] {
+            if let Some(state) = state {
+                state.update(cx, |s, cx| s.set_value(value, window, cx));
+            }
+        }
+        if let Some(b) = &self.body {
+            b.update(cx, |s, cx| s.show_text(draft.body, cx));
+        }
+    }
+
     /// In render: the kept draft's editor, then the kept scroll and focus.
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = self.pending_doc_draft.take() {
             self.open_editor(window, cx);
-            if draft.base.is_some() {
-                self.edit_base = draft.base;
-            }
-            for (state, value) in [(&self.title, draft.title), (&self.summary, draft.summary)] {
-                if let Some(state) = state {
-                    state.update(cx, |s, cx| s.set_value(value, window, cx));
-                }
-            }
-            if let Some(b) = &self.body {
-                b.update(cx, |s, cx| s.set_value(draft.body, window, cx));
-            }
+            self.show_doc_draft(draft, window, cx);
             // A reader opens under the list or the search, which keep the
             // keyboard.
             if self.reader.is_none() {
@@ -2376,6 +2433,42 @@ impl DocPage {
         if let Some(body) = self.body.clone() {
             body.update(cx, |s, cx| s.focus(window, cx));
         }
+        self.take_draft_left(window, cx);
+    }
+
+    /// The editor just opened on the loaded entry: a draft left for it since
+    /// the load (by the entry open elsewhere) takes its place, unless something
+    /// was typed meanwhile. It stays the draft of the editor that typed it.
+    fn take_draft_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(key), Some(opened)) = (self.doc_draft_key(), self.body.clone()) else {
+            return;
+        };
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.local_value(&key));
+        cx.spawn_in(window, async move |page, cx| {
+            let Ok(Some(raw)) = task.await else { return };
+            let Some(draft) = crate::resume::decode_doc(&raw) else {
+                return;
+            };
+            let _ = page.update_in(cx, |page, window, cx| {
+                let untouched = page.body.as_ref() == Some(&opened)
+                    && page.entry.as_ref().is_some_and(|entry| {
+                        same_text(&page.typed_doc(cx), entry) && !same_text(&draft, entry)
+                    });
+                if !untouched {
+                    return;
+                }
+                if let Some(key) = page.doc_draft_key() {
+                    crate::drafts::reopened(&key, cx.entity_id().as_u64());
+                }
+                page.show_doc_draft(draft, window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The field of the open editor that has the keyboard, else its body.
@@ -3253,7 +3346,8 @@ impl DocPage {
                     }))
                     .into_any_element()
             } else {
-                ui::document_prose()
+                div()
+                    .w_full()
                     .child(markdown_view::document("history-body", body.clone(), t))
                     .into_any_element()
             };
@@ -3289,9 +3383,14 @@ impl DocPage {
     }
 
     /// The body in parts cut at its headings, each heading's place kept
-    /// for "Go to heading"; 16 between parts, as between paragraphs.
+    /// for "Go to heading"; each is as far from the part above as its
+    /// heading is in one text (typography.md 3.3).
     fn render_body(&self, body: &str, t: &Tokens) -> AnyElement {
         let parts = kb_model::body_parts(body);
+        let levels: Vec<u8> = acta_core::markdown::outline(body)
+            .iter()
+            .map(|section| section.level.clamp(1, 6) as u8)
+            .collect();
         let headings = std::rc::Rc::clone(&self.headings);
         let (scroll, laid_at) = (self.scroll.clone(), Rc::clone(&self.laid_at));
         let count = parts.iter().filter(|(h, _)| h.is_some()).count();
@@ -3299,11 +3398,14 @@ impl DocPage {
         div()
             .flex()
             .flex_col()
-            .gap(px(16.))
             .children(parts.into_iter().enumerate().map(|(i, (heading, text))| {
+                let level = heading.and_then(|h| levels.get(h).copied());
+                let above = level.map_or(0., |l| markdown_view::heading_gap_at(i == 0, true, l));
                 let headings = std::rc::Rc::clone(&headings);
                 let (scroll, laid_at) = (scroll.clone(), Rc::clone(&laid_at));
                 div()
+                    .w_full()
+                    .mt(px(above))
                     .relative()
                     .children(heading.map(|h| {
                         ui::measure(move |bounds, _| {
@@ -3313,11 +3415,7 @@ impl DocPage {
                             }
                         })
                     }))
-                    .child(ui::document_prose().child(markdown_view::document(
-                        ("doc-body", i),
-                        text,
-                        t,
-                    )))
+                    .child(markdown_view::document(("doc-body", i), text, t).part())
             }))
             .into_any_element()
     }
@@ -4999,6 +5097,72 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(db.lock().local_value(&key).unwrap(), None);
+    }
+
+    /// The entry was loaded before its draft was left elsewhere: Edit opens
+    /// on the draft, over the revision it was typed on.
+    #[gpui::test]
+    fn edit_opens_on_the_draft_left_since_the_load(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let ids: Vec<_> = (0..150)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let id = ids[149];
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        keep_draft(&db, id, "Typed.", Some(1));
+        page.update_in(cx, |page, window, cx| {
+            assert!(!page.editing());
+            page.start_edit(window, cx);
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert_eq!(page.typed_doc(cx).body, "Typed.");
+            assert_eq!(page.edit_base, Some(1));
+        });
+    }
+
+    /// The other editor still holds the draft Edit opened on: Cancel leaves
+    /// it kept.
+    #[gpui::test]
+    fn cancel_leaves_the_draft_an_open_editor_typed_first(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let ids: Vec<_> = (0..152)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let id = ids[151];
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let ws = page.read_with(cx, |page, _| page.ws.clone());
+        let other = cx.update(|_, cx| cx.new(|cx| DocPage::open(ws, id, cx)));
+        cx.run_until_parked();
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+        };
+        other.update_in(cx, |other, window, cx| {
+            other.start_edit(window, cx);
+            other.claim_doc_draft(cx);
+            let body = other.body.clone().unwrap();
+            body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            page.start_edit(window, cx);
+            page.claim_doc_draft(cx);
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            assert_eq!(page.typed_doc(cx).body, "Typed.");
+            page.cancel(window, cx);
+        });
+        settle(cx);
+        let key = page.read_with(cx, |page, _| page.doc_draft_key().unwrap());
+        assert!(db.lock().local_value(&key).unwrap().is_some());
+        drop(other);
     }
 
     /// The entry is edited in two groups: Cancel or Save in one keeps what

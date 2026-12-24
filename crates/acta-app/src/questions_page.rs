@@ -631,6 +631,13 @@ impl QuestionsPage {
                                     .bg(t.bg_raised)
                                     .border(px(1.))
                                     .border_color(t.border_default)
+                                    .relative()
+                                    .child(ui::typing_ring(
+                                        e.text.read(cx).focus_handle(cx),
+                                        RADIUS_SM,
+                                        false,
+                                        t,
+                                    ))
                                     .flex()
                                     .flex_row()
                                     .items_start()

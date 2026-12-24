@@ -1807,7 +1807,7 @@ impl FileViewer {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .px(px(12.))
             .py(px(4.))
             .bg(t.bg_sunken)
@@ -1830,7 +1830,7 @@ impl FileViewer {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .px(px(12.))
             .py(px(6.))
             .bg(t.bg_sunken)
@@ -2110,7 +2110,7 @@ impl Render for FileViewer {
                         .py(px(24.))
                         .child(
                             ui::column().child(
-                                ui::document_prose().child(
+                                div().w_full().child(
                                     // Its relative links start from its own
                                     // directory (5.R.4, Markdown).
                                     crate::markdown_view::document(

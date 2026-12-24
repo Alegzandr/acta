@@ -170,7 +170,7 @@ impl SessionsView {
                                 type_scale::SMALL
                                     .el()
                                     .flex_shrink_0()
-                                    .text_color(color)
+                                    .text_color(t.text_secondary)
                                     .child(crate::sessions::state_word(locale, s.state)),
                             ),
                     )

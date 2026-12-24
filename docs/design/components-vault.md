@@ -183,7 +183,7 @@ The access region (Claude Code access region, below) offers only the uses the ki
 - **Tabs** (4.4): `key-round` for a Vault page; the kind glyph (Kinds, below) for an entry page.
 - **Overview** of a project page: one attention line for certificates that expire within 30 days (Certificate expiry, below). The only vault line on any page other than the vault's own.
 - **Status bar**: the vault status item (below).
-- **Settings**: the Vault region (below).
+- **Settings**: the Vault section (below).
 - **Palette**: the commands of "Keys and commands" (below). Entries are palette results only through "Go to vault entry...", as contacts are.
 - **Nowhere else.** No section on topic, epic or project pages, no other Overview line, no knowledge cross-reference: a credential is not part of what a page says about the work. A certificate about to expire is the exception, because it stops the client's service on a date nobody else is watching.
 - **One client, one project.** An IT services company keeps each client as a project (ADR 0018, amendment, as revised), so a client's credentials are its project's entries, and a Claude Code session on that client's topics sees only them and those at All projects. This is the existing level rule, not a new concept: the copy says "this project" where it helps (the project's empty state and help line, below), never "client", which is the person's own word for a project and not Acta's.
@@ -380,7 +380,7 @@ How Claude Code's requests reach the person (ADR 0018, 5). **It never takes focu
 
 ### Settings > Vault
 
-A region of the Settings page (components-app.md 5; layout.md 4.2.2, its row "Settings": in the second column, after Claude Code, fitted to its content). Setting rows; descriptions wrap at the region less the control, at most two lines.
+A section of the Settings page (components-app.md 5; layout.md 4.2.2, Settings: in the second column, after Claude Code, at its content height). Setting rows; descriptions wrap at the column less the control, at most two lines.
 
 - **Before the vault exists** (every system): one row, label "Vault" (`settings.vault`), description "Passwords, keys and certificates, sealed until you unlock the vault." (`settings.vault.none_hint`), control a secondary "Create the vault..." (`vault.create_ellipsis`).
 - **Lock after** (every system; `settings.vault.lock_after`): a dropdown, "5 minutes", "15 minutes", "30 minutes" (default), "1 hour", "2 hours", "4 hours", "8 hours", "When Acta quits" (`settings.vault.lock.*`); description "Without use. It also locks when you lock your computer or it sleeps." (`settings.vault.lock_hint`).
@@ -388,7 +388,7 @@ A region of the Settings page (components-app.md 5; layout.md 4.2.2, its row "Se
 - (W) **Recovery key** (`settings.vault.recovery`): description "Made 15 Dec 2026. Opens the vault if Windows Hello is reset or on another computer." (`settings.vault.recovery_hint`, the date of the current recovery wrap); control a secondary "Replace recovery key..." (`vault.replace_recovery_ellipsis`). For a vault that has none yet (made on macOS or Linux): description "No recovery key yet" (`settings.vault.recovery_none`) and a secondary "Make a recovery key..." (`vault.make_recovery_ellipsis`), which unlocks first if needed and runs creation's step 2 (with the Windows Hello enrolment when it is missing). While the vault is locked, the row also has a ghost "Unlock with recovery key..." (`vault.unlock_recovery_ellipsis`) before its control, when a recovery key exists.
 - (M/L) **Master password** (`settings.vault.master`): description "Changed 15 Dec 2026" (`settings.vault.master_changed`, the date of the current key record); control a secondary "Change master password..." (`vault.change_master_ellipsis`).
 - **Import from another password manager** (stage 4, every system; `settings.vault.import`): description "Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files." (`settings.vault.import_hint`); control a secondary "Import..." (Importing, below).
-- Palette: "Vault settings" opens Settings at this region; each row's palette command as listed under Keys.
+- Palette: "Vault settings" opens Settings at this section (layout.md 4.2.2, Settings); each row's palette command as listed under Keys.
 
 **(M/L) Change master password** (dialog of 440): title "Change master password" (`vault.change.title`); three masked inputs, "Current master password", "New master password", "Repeat the new master password" (`vault.change.current`, `vault.change.new`, `vault.change.repeat`), the strength line of creation under the last two; then always, in `type.small` `text.secondary`: "Backups made before today still open with your previous master password." (`vault.change.backups_note`, ADR 0018, 9; true on macOS and Linux only, where backups carry the master password's wrap); buttons Cancel and "Change master password" (`vault.change.confirm`, primary, disabled until ready). About a second; "Changing..." (`vault.changing`) after 400 ms. A wrong current password: "Wrong master password." under the first input. Works locked or unlocked, and leaves the vault unlocked. No toast: the row's "Changed today" says it. The "Write it down" step is not repeated (ADR 0018, 2).
 

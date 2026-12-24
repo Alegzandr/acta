@@ -31,8 +31,11 @@ pub enum Kind {
     },
     ThematicBreak,
     Blockquote,
+    /// `loose` when a blank line separates two of its items, or two
+    /// blocks of one of them.
     List {
         ordered: bool,
+        loose: bool,
     },
     ListItem {
         checked: Option<bool>,
@@ -257,7 +260,13 @@ fn kind_of(node: &Node, text: &str, range: &Range<usize>) -> (Kind, Option<Strin
         },
         Node::ThematicBreak(_) => Kind::ThematicBreak,
         Node::Blockquote(_) => Kind::Blockquote,
-        Node::List(l) => Kind::List { ordered: l.ordered },
+        Node::List(l) => Kind::List {
+            ordered: l.ordered,
+            loose: l.spread
+                || l.children
+                    .iter()
+                    .any(|item| matches!(item, Node::ListItem(item) if item.spread)),
+        },
         Node::ListItem(i) => Kind::ListItem { checked: i.checked },
         Node::Code(_) => {
             let src = text[range.clone()].trim_start_matches([' ', '\t']);
