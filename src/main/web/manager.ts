@@ -451,7 +451,17 @@ export class WebManager implements Pages {
       ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null },
     };
     const entry: Entry = {
-      ...{ shown, view: null, opening: null, place: null, awaited: false, at: "", usedAt: Date.now(), opener: null, agent: null },
+      ...{
+        shown,
+        view: null,
+        opening: null,
+        place: null,
+        awaited: false,
+        at: "",
+        usedAt: Date.now(),
+        opener: null,
+        agent: null,
+      },
     };
     if (kind === "browser") {
       entry.agent = new AgentHost({

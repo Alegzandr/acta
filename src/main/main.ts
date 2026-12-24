@@ -7,7 +7,7 @@ import { writePlugin } from "../core/claude/plugin.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
-import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
+import { APP_KEY, baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
@@ -22,6 +22,8 @@ import { RELEASES_URL, Updater } from "./update.ts";
 import { installed, runHooks } from "./velopack.ts";
 import { createWindow, denyPermissions } from "./window.ts";
 
+/** Started by Claude Code for its browser: behind what the user does. */
+const NO_FOCUS = "--no-focus";
 /** 8 GB machines report a little less than 8 GiB, or a little more. */
 const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
 
@@ -85,11 +87,12 @@ async function start(): Promise<void> {
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
-  const { window, zoom } = createWindow(preferences);
+  const { window, zoom } = createWindow(preferences, !process.argv.includes(NO_FOCUS));
   const running = handleIpc({ window, zoom, preferences, store, openError });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
-  app.on("second-instance", () => {
-    if (window.isDestroyed()) return;
+  app.on("second-instance", (_event, argv) => {
+    // Claude Code asked for the browser while Acta was starting.
+    if (window.isDestroyed() || argv.includes(NO_FOCUS)) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
@@ -110,7 +113,7 @@ async function start(): Promise<void> {
   // Out of the way of the first frame.
   setTimeout(() => {
     if (store) maintain(window, store, () => running?.changed());
-    afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
+    afterStart(store).catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
 }
 
@@ -142,7 +145,7 @@ function updatePlugin(exe: string): void {
   if (written > 0) log(`plugin: ${written} files written`);
 }
 
-async function afterStart(): Promise<void> {
+async function afterStart(store: Store | null): Promise<void> {
   if (!app.isPackaged) {
     // Built by `node scripts/cli.mjs --dev`.
     const exe = path.join(__dirname, "../cli-dev", currentOs === "windows" ? "acta.exe" : "acta");
@@ -152,6 +155,8 @@ async function afterStart(): Promise<void> {
   await exportCliInBackground();
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
+  const started = APPIMAGE ?? process.execPath;
+  if (store?.writable && store.localValue(APP_KEY) !== started) store.setLocalValue(APP_KEY, started);
   if (currentOs === "linux" && APPIMAGE) {
     const icon = fs.readFileSync(path.join(process.resourcesPath, "acta.png"));
     if (writeDesktopEntry(APPIMAGE, icon, linuxDataHome(base))) log("desktop entry: written");

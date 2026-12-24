@@ -3,34 +3,14 @@ import { duplexPair } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
 import type { Reply, Request } from "../../src/core/browser/args.ts";
-import { type BrowserOf, browsersLine, IN_USE, NO_PAGE, type Pages, Server } from "../../src/core/browser/server.ts";
+import { browsersLine, IN_USE, NO_PAGE, Server } from "../../src/core/browser/server.ts";
 import { Conn, endpoint, greetServer, type Hello, PROTOCOL, proof, REPLY_MAX } from "../../src/core/browser/wire.ts";
-import { consoleOf, FakeHost } from "./fake.ts";
+import { consoleOf, FakeHost, FakePages } from "./fake.ts";
 
 const KEY = Buffer.alloc(32, 9);
 const NOBODY: Hello = { session: null, page: null, launch: null };
 /** A session that the terminal `launch` of `page` started. */
 const from = (page: string, launch: string): Hello => ({ session: page, page, launch: `${page}/${launch}` });
-
-class FakePages implements Pages {
-  readonly seen: string[] = [];
-  readonly launches = new Map<string, string>();
-  readonly #pages = new Map<string, (BrowserOf & { host: FakeHost })[]>();
-
-  add(page: string, opener: string | null = null, host = new FakeHost()): number {
-    const list = this.#pages.get(page) ?? [];
-    if (list.length >= 3) throw new Error("3 is the most on one page");
-    this.#pages.set(page, [...list, { n: list.length + 1, opener, host }]);
-    return list.length + 1;
-  }
-  browsers = (page: string) => this.#pages.get(page) ?? [];
-  host = (page: string, n: number) => this.browsers(page).find((b) => b.n === n)?.host ?? null;
-  open = (page: string, opener: string) => this.add(page, opener);
-  pageOfLaunch = (launch: string) => this.launches.get(launch) ?? /^([TEP]-\d+)\//.exec(launch)?.[1] ?? null;
-  driven = (page: string, n: number, driver: { session: string | null } | null) =>
-    void this.seen.push(`${page}/${n} ${driver ? driver.session : "-"}`);
-  busy() {}
-}
 
 async function connect(server: Server, hello: Hello, key = KEY) {
   const [mine, theirs] = duplexPair();
