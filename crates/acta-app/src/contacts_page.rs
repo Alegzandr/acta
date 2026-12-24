@@ -606,7 +606,7 @@ impl ContactsPage {
                 .h(px(32.))
                 .flex()
                 .items_center()
-                .child(div().flex_1().child(Input::new(input)))
+                .child(ui::boxed_input(input, t, cx).flex_1())
                 .into_any_element();
         }
         let details = cm::details(&c.contact);
@@ -617,7 +617,7 @@ impl ContactsPage {
         } else {
             t.text_tertiary
         };
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         let mut row = ui::focusable(div().id(("contact-row", index)), t, false)
             .relative()
             .flex()
@@ -629,6 +629,7 @@ impl ContactsPage {
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
             .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
             .when(selected, |r| r.bg(t.fill_selected))
             // Fitted, a click shows the contact in the reader; `Enter`
             // opens its page.
@@ -668,7 +669,11 @@ impl ContactsPage {
                     .min_w_0()
                     .truncate()
                     .text_color(quiet)
-                    .child(details),
+                    .child(if details.is_empty() {
+                        ui::empty_cell(t).text_color(quiet).into_any_element()
+                    } else {
+                        details.into_any_element()
+                    }),
             )
             .when(c.open > 0, |this| {
                 this.child(
@@ -896,7 +901,7 @@ impl ContactsPage {
                 .children(
                     self.new_row
                         .as_ref()
-                        .map(|(_, input)| div().flex_1().child(Input::new(input))),
+                        .map(|(_, input)| ui::boxed_input(input, t, cx).flex_1()),
                 )
                 .into_any_element(),
             Some(ListRow::Contact(at, contact)) => self.render_row(contact, *at, locale, t, cx),
@@ -1052,6 +1057,13 @@ impl ContactsPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_default)
+            .relative()
+            .child(ui::typing_ring(
+                self.search.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                false,
+                t,
+            ))
             .child(
                 Input::new(&self.search)
                     .appearance(false)

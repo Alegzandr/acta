@@ -1002,9 +1002,14 @@ impl Shell {
             );
         }
         Some(
-            deferred(div().absolute().top_0().left_0().children(layers))
-                .with_priority(super::OVERLAY_PRIORITY - 1)
-                .into_any_element(),
+            // One fade for as long as a menu is open: another title or a
+            // submenu swaps inside it with none (4.10.7, Motion).
+            deferred(crate::fade::fade_in_window(
+                "menu-bar-fade",
+                div().children(layers),
+            ))
+            .with_priority(super::OVERLAY_PRIORITY - 1)
+            .into_any_element(),
         )
     }
 

@@ -1,3 +1,4 @@
+// Modified for Acta (ADR 0017): exports `quote_rule`.
 #[cfg(test)]
 mod block_surface_tests;
 mod document;
@@ -24,7 +25,7 @@ mod utils;
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 pub use inline_element::*;
 pub use markdown_ext::*;
-pub use node::{CodeBlock, TableData};
+pub use node::{CodeBlock, TableData, quote_rule};
 pub use range_highlight::{RangeHighlight, RangeHighlightError, RenderedText};
 pub use state::*;
 pub use stream_fade::TextViewMotion;

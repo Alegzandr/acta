@@ -1037,7 +1037,7 @@ impl FilesView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(panel),
+                    .child(crate::fade::fade_in("files-menu-fade", panel)),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1065,7 +1065,7 @@ impl FilesView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(panel),
+                    .child(crate::fade::fade_in("files-chooser-fade", panel)),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1252,7 +1252,7 @@ pub fn nothing_to_show(shown: &Shown, no_page: Key, cx: &App) -> Option<AnyEleme
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(8.))
                 .p(px(12.))
                 .child(icon(Icon::FolderX, 14., t.warning))
                 .child(type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
@@ -1299,6 +1299,13 @@ impl Render for FilesView {
                             .bg(t.bg_raised)
                             .border(px(1.))
                             .border_color(t.border_strong)
+                            .relative()
+                            .child(ui::typing_ring(
+                                self.filter.read(cx).focus_handle(cx),
+                                RADIUS_SM,
+                                false,
+                                &t,
+                            ))
                             .child(
                                 Input::new(&self.filter)
                                     .appearance(false)

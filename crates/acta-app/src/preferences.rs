@@ -609,14 +609,21 @@ pub fn save_to(path: &Path, prefs: &Preferences) -> io::Result<()> {
 
 /// Writes `prefs` as change number `seq` unless a later change is already on
 /// disk. The lock also serializes the writer thread and [`Writer::flush`].
-fn write_if_newer(path: &Path, written: &Mutex<u64>, seq: u64, prefs: &Preferences) {
+/// Whether what is on disk is this change or a later one.
+fn write_if_newer(path: &Path, written: &Mutex<u64>, seq: u64, prefs: &Preferences) -> bool {
     let mut last = written.lock().unwrap_or_else(|poison| poison.into_inner());
     if seq <= *last {
-        return;
+        return true;
     }
     match save_to(path, prefs) {
-        Ok(()) => *last = seq,
-        Err(err) => crate::log::line(&format!("preferences: could not save: {:?}", err.kind())),
+        Ok(()) => {
+            *last = seq;
+            true
+        }
+        Err(err) => {
+            crate::log::line(&format!("preferences: could not save: {:?}", err.kind()));
+            false
+        }
     }
 }
 
@@ -627,24 +634,32 @@ pub struct Writer {
     sender: Option<Sender<(u64, Preferences)>>,
     seq: u64,
     written: Arc<Mutex<u64>>,
+    /// A message when saving starts to fail: one, until a save succeeds.
+    failures: async_channel::Receiver<()>,
 }
 
 impl Writer {
     /// A writer for `path`. `None` writes nothing (no data directory).
     pub fn new(path: Option<PathBuf>) -> Self {
         let written = Arc::new(Mutex::new(0));
+        let (failed, failures) = async_channel::unbounded();
         let sender = path.clone().and_then(|path| {
             let (sender, receiver) = mpsc::channel::<(u64, Preferences)>();
             let written = Arc::clone(&written);
             let spawned = thread::Builder::new()
                 .name("acta-preferences".into())
                 .spawn(move || {
+                    let mut failing = false;
                     while let Ok(mut latest) = receiver.recv() {
                         // Only the newest of a burst of changes is written.
                         while let Ok(newer) = receiver.try_recv() {
                             latest = newer;
                         }
-                        write_if_newer(&path, &written, latest.0, &latest.1);
+                        let saved = write_if_newer(&path, &written, latest.0, &latest.1);
+                        if !saved && !failing {
+                            let _ = failed.try_send(());
+                        }
+                        failing = !saved;
                     }
                 });
             match spawned {
@@ -663,7 +678,13 @@ impl Writer {
             sender,
             seq: 0,
             written,
+            failures,
         }
+    }
+
+    /// Where [`Writer::save`]'s failures are heard.
+    pub fn failures(&self) -> async_channel::Receiver<()> {
+        self.failures.clone()
     }
 
     /// Queue `prefs` for the writer thread.
@@ -736,6 +757,25 @@ mod tests {
         assert!(prefs.chat_started && prefs.chat_help_dismissed);
         forget_records(&mut prefs, true);
         assert!(!prefs.chat_started && !prefs.chat_help_dismissed);
+    }
+
+    /// One message when saving starts to fail, not one per change; the next
+    /// failure after a save that worked is said again.
+    #[test]
+    fn a_save_that_fails_is_said_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        // The parent of the file is a file: nothing can be written there.
+        let parent = tmp.path().join("data");
+        fs::write(&parent, "").unwrap();
+        let mut writer = Writer::new(Some(parent.join(FILE_NAME)));
+        let failures = writer.failures();
+        writer.save(Preferences::default());
+        assert_eq!(failures.recv_blocking(), Ok(()));
+        writer.save(Preferences::default());
+        writer.save(Preferences::default());
+        // Dropped, the writer ends once its queue is empty.
+        drop(writer);
+        assert!(failures.recv_blocking().is_err());
     }
 
     #[test]

@@ -1020,7 +1020,8 @@ impl BrowserPanel {
                         .anchor(gpui::Anchor::BottomRight)
                         .position_mode(gpui::AnchoredPositionMode::Local)
                         .position(point(px(24.), px(-6.)))
-                        .child(
+                        .child(crate::fade::fade_in(
+                            ("browser-tip-fade", which as usize),
                             type_scale::SMALL
                                 .el()
                                 .px(px(8.))
@@ -1033,7 +1034,7 @@ impl BrowserPanel {
                                 .shadow(vec![t.shadow_overlay()])
                                 .text_color(t.text_primary)
                                 .child(label),
-                        ),
+                        )),
                 )
                 .with_priority(2)
             })
@@ -1206,7 +1207,7 @@ impl BrowserPanel {
     }
 
     /// The address field, 28 high, under the header.
-    fn address_row(&self, t: &Tokens) -> AnyElement {
+    fn address_row(&self, t: &Tokens, cx: &App) -> AnyElement {
         div()
             .flex_shrink_0()
             .px(px(8.))
@@ -1221,6 +1222,13 @@ impl BrowserPanel {
                     .bg(t.bg_raised)
                     .border(px(1.))
                     .border_color(t.border_strong)
+                    .relative()
+                    .child(ui::typing_ring(
+                        self.address.read(cx).focus_handle(cx),
+                        RADIUS_SM,
+                        false,
+                        t,
+                    ))
                     .child(
                         Input::new(&self.address)
                             .appearance(false)
@@ -1397,7 +1405,7 @@ impl BrowserPanel {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(self.address_row(&t))
+            .child(self.address_row(&t, cx))
             .children(activity)
             .child(notices)
             .child(div().flex().flex_col().flex_1().min_h_0().child(content))

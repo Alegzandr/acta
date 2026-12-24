@@ -1046,7 +1046,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.check.missing` | Missing | À faire |
 | `settings.check.unknown` | Could not check | Vérification impossible |
 | `settings.status.ready` | Acta is set up in Claude Code | Acta est configuré dans Claude Code |
-| `settings.status.partial` | Setup incomplete: {n} of 3 step done · Setup incomplete: {n} of 3 steps done | Configuration incomplète : {n} étape sur 3 faite · Configuration incomplète : {n} étapes sur 3 faites |
+| `settings.status.partial` | Setup incomplete: {n} of 3 steps done · Setup incomplete: {n} of 3 steps done | Configuration incomplète : {n} étape sur 3 faite · Configuration incomplète : {n} étapes sur 3 faites |
 | `settings.status.unknown` | Could not check the setup | Impossible de vérifier la configuration |
 | `settings.setup` | Set up Claude Code | Configurer Claude Code |
 | `settings.setup_again` | Run setup again | Relancer la configuration |
@@ -2026,7 +2026,7 @@ From the clarity review of 2026-11-22 ([reviews/2026-11-22-clarity.md](reviews/2
 |---|---|---|
 | `folders.also.tip` | A session started in this folder outside Acta opens on {level} and is told about both. | Une session lancée dans ce dossier hors d'Acta s'ouvre sur : {level}, et est informée des deux. |
 | `settings.status.ready` | Acta is set up in Claude Code | Acta est configuré dans Claude Code |
-| `settings.status.partial` | Setup incomplete: {n} of 3 step done · Setup incomplete: {n} of 3 steps done | Configuration incomplète : {n} étape sur 3 faite · Configuration incomplète : {n} étapes sur 3 faites |
+| `settings.status.partial` | Setup incomplete: {n} of 3 steps done · Setup incomplete: {n} of 3 steps done | Configuration incomplète : {n} étape sur 3 faite · Configuration incomplète : {n} étapes sur 3 faites |
 | `settings.status.unknown` | Could not check the setup | Impossible de vérifier la configuration |
 | `settings.setup.what` | What setup changes | Ce que change la configuration |
 | `settings.setup.details` | Setup installs Acta's plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta's status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code, ajoute deux lignes d'autorisation (Acta et son navigateur) et la ligne d'état d'Acta à ~/.claude/settings.json (après votre propre ligne d'état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |

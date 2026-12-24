@@ -2140,7 +2140,7 @@ The bar is docked at the bottom of the page group showing the session's page (he
 
 ### 8.55 Settings > Vault, and the vault lines of the backup dialogs
 
-**The Vault region of Settings at 1440** (the second of two columns, 589 wide; (W) at the left, (M/L) at the right)
+**The Vault section of Settings at 1440** (the second of two columns, 589 wide; (W) at the left, (M/L) at the right)
 
 ```
 +-------------------------------------------------+    +-------------------------------------------------+

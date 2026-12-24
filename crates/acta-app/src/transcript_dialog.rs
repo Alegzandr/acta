@@ -500,7 +500,7 @@ impl TranscriptDialog {
             .into_any_element()
     }
 
-    fn render_fields(&self, window: &Window, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn render_fields(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let locale = settings::locale(cx);
         let label = |key: Key| {
             type_scale::UI
@@ -510,7 +510,6 @@ impl TranscriptDialog {
                 .text_color(t.text_secondary)
                 .child(text(locale, key))
         };
-        let title_focused = self.title.read(cx).focus_handle(cx).is_focused(window);
         let title = div()
             .h(px(28.))
             .px(px(8.))
@@ -520,7 +519,13 @@ impl TranscriptDialog {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_default)
-            .when(title_focused, |d| d.shadow(ui::ring_shadow(t, false)))
+            .relative()
+            .child(ui::typing_ring(
+                self.title.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                false,
+                t,
+            ))
             .child(
                 div().flex_1().child(
                     Input::new(&self.title)
@@ -681,7 +686,7 @@ impl TranscriptDialog {
 }
 
 impl Render for TranscriptDialog {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let ready = self.ready(cx);
@@ -771,7 +776,7 @@ impl Render for TranscriptDialog {
                     )
                     .child(div().mt(px(16.)).child(self.render_zone(&t, cx)))
                     .children(refusal)
-                    .child(self.render_fields(window, &t, cx))
+                    .child(self.render_fields(&t, cx))
                     .child(
                         div()
                             .mt(px(24.))

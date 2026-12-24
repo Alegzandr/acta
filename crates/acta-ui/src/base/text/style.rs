@@ -1,7 +1,7 @@
 // Modified for Acta (ADR 0017): ported to gpui 0.3.0.
 use std::sync::Arc;
 
-use gpui::{HighlightStyle, Hsla, Rems, StyleRefinement, rems};
+use gpui::{HighlightStyle, Hsla, Pixels, Rems, StyleRefinement, rems};
 
 use crate::base::ColorTokens;
 
@@ -40,6 +40,7 @@ pub struct TextViewStyle {
     /// when `None`.
     table_row_hover: Option<Hsla>,
     is_dark: bool,
+    rhythm: Option<BlockRhythm>,
 }
 
 impl PartialEq for TextViewStyle {
@@ -64,6 +65,48 @@ impl PartialEq for TextViewStyle {
             && self.table_background == other.table_background
             && self.table_row_hover == other.table_row_hover
             && self.is_dark == other.is_dark
+            && self.rhythm == other.rhythm
+    }
+}
+
+/// Fixed lengths between and inside blocks, for a host with its own
+/// vertical rhythm; without one ([`TextViewStyle::rhythm`]) they follow the
+/// body size. Added for Acta (docs/design/typography.md 3.3). Every length
+/// is measured from the line box of one block to that of the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockRhythm {
+    /// Above a heading, by level (h1 first).
+    pub heading_above: [Pixels; 6],
+    /// Between a heading and what it opens, by level.
+    pub heading_below: [Pixels; 6],
+    /// Above a heading that is the first block of a [`super::TextView`].
+    pub first_heading: Pixels,
+    /// The marker column of a list, per level.
+    pub list_indent: Pixels,
+    /// Between the items of a tight list, a nested list's first one
+    /// included; a loose list takes the paragraph gap.
+    pub item_gap: Pixels,
+    /// Above and below a horizontal rule.
+    pub rule_gap: Pixels,
+    /// The rule at the left of a blockquote (its `border_l` is then the
+    /// caller's to remove): its color and its width.
+    pub quote_rule: (Hsla, Pixels),
+    /// The widest a table column gets before its text wraps, padding
+    /// included.
+    pub column_max: Pixels,
+    /// The widest a top-level block of a [`super::TextView`] gets. Tables
+    /// and custom blocks may be wider: a table grows to its content, a
+    /// custom block does as its renderer says.
+    pub measure: Option<Pixels>,
+}
+
+impl BlockRhythm {
+    pub(super) fn heading_above(&self, level: u8) -> Pixels {
+        self.heading_above[usize::from(level.clamp(1, 6)) - 1]
+    }
+
+    pub(super) fn heading_below(&self, level: u8) -> Pixels {
+        self.heading_below[usize::from(level.clamp(1, 6)) - 1]
     }
 }
 
@@ -111,6 +154,7 @@ impl TextViewStyle {
             table_background: None,
             table_row_hover: None,
             is_dark,
+            rhythm: None,
         }
     }
 
@@ -193,6 +237,8 @@ impl TextViewStyle {
     /// Supports font family, size, features, fallbacks, weight, style, color, underline and
     /// strikethrough, background, border widths/color/style, corner radii, and
     /// padding. Sizes and padding resolve pixels/rem against the window.
+    /// A height in pixels makes the box that high whatever the text, centered
+    /// on the paragraph's line box (added for Acta).
     /// Unspecified properties keep the existing defaults. Box layout, margin,
     /// positioning, overflow, and interaction properties are not used.
     /// Line height remains owned by the paragraph. Non-finite or non-positive
@@ -273,6 +319,17 @@ impl TextViewStyle {
     pub fn with_dark(mut self, is_dark: bool) -> Self {
         self.is_dark = is_dark;
         self
+    }
+
+    /// Sets the block lengths; without it they follow the body size.
+    pub fn with_rhythm(mut self, rhythm: BlockRhythm) -> Self {
+        self.rhythm = Some(rhythm);
+        self
+    }
+
+    /// The block lengths the host set, if any.
+    pub fn rhythm(&self) -> Option<&BlockRhythm> {
+        self.rhythm.as_ref()
     }
 
     /// The default body-text color.

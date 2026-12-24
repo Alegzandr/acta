@@ -1,6 +1,7 @@
 // Modified for Acta (ADR 0017): ported to gpui 0.3.0.
 use gpui::{
-    App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window, div,
+    AnyElement, App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window,
+    div, prelude::FluentBuilder as _,
 };
 
 use std::{
@@ -36,6 +37,8 @@ pub(crate) struct NodeRenderOptions {
     /// The previous sibling block, whose own bottom gap counts toward the
     /// gap above a heading or a rule.
     pub(crate) prev: PrevBlock,
+    /// Whether the list being rendered has blank lines between its items.
+    pub(crate) loose: bool,
 }
 
 /// The kind of block before the one being rendered, as far as the gaps of
@@ -69,6 +72,33 @@ pub(crate) fn flow_position<B: std::borrow::Borrow<BlockNode>>(
         Some(BlockNode::HorizontalRule { .. }) => (false, PrevBlock::Rule),
         Some(_) => (false, PrevBlock::Other),
     }
+}
+
+/// A top-level block as the host's rhythm places it
+/// ([`super::BlockRhythm`]): at the measure, except those that may break out
+/// of it, and lower when it is a heading that opens the text.
+fn in_measure(
+    node: &BlockNode,
+    is_first: bool,
+    block: AnyElement,
+    node_cx: &NodeContext,
+) -> AnyElement {
+    let Some(rhythm) = node_cx.style.rhythm() else {
+        return block;
+    };
+    let measure = rhythm
+        .measure
+        .filter(|_| !matches!(node, BlockNode::Table(_) | BlockNode::Custom { .. }));
+    let opens = is_first && matches!(node, BlockNode::Heading { .. });
+    if measure.is_none() && !opens {
+        return block;
+    }
+    div()
+        .w_full()
+        .when_some(measure, |this, measure| this.max_w(measure))
+        .when(opens, |this| this.pt(rhythm.first_heading))
+        .child(block)
+        .into_any_element()
 }
 
 impl NodeRenderOptions {
@@ -250,7 +280,7 @@ impl ParsedDocument {
             return div().children(self.blocks.iter().enumerate().map(move |(ix, node)| {
                 let is_last = ix + 1 == blocks_len;
                 let (is_first, prev) = flow_position(&self.blocks, ix);
-                node.render_block(
+                let block = node.render_block(
                     NodeRenderOptions {
                         ix,
                         is_last,
@@ -261,7 +291,8 @@ impl ParsedDocument {
                     node_cx,
                     window,
                     cx,
-                )
+                );
+                in_measure(node, is_first, block, node_cx)
             }));
         };
 
@@ -282,20 +313,19 @@ impl ParsedDocument {
                 move |ix, window, cx| {
                     let is_last = ix + 1 == blocks.len();
                     let (is_first, prev) = flow_position(&blocks, ix);
-                    blocks[ix]
-                        .render_block(
-                            NodeRenderOptions {
-                                ix,
-                                is_last,
-                                is_first,
-                                prev,
-                                ..options
-                            },
-                            &node_cx,
-                            window,
-                            cx,
-                        )
-                        .into_any_element()
+                    let block = blocks[ix].render_block(
+                        NodeRenderOptions {
+                            ix,
+                            is_last,
+                            is_first,
+                            prev,
+                            ..options
+                        },
+                        &node_cx,
+                        window,
+                        cx,
+                    );
+                    in_measure(&blocks[ix], is_first, block, &node_cx)
                 }
             })
             .size_full(),

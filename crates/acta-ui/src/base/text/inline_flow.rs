@@ -1165,6 +1165,7 @@ fn layout_measured_flow(
                                     &mut highlights,
                                     glyph_size,
                                     baseline,
+                                    line_height / 2. - body_baseline,
                                     window,
                                 )
                             })
@@ -1307,7 +1308,10 @@ fn layout_measured_flow(
 /// the capital-height body of the text, with the descender room shared
 /// between both sides instead of added only below. Takes the background
 /// color out of `highlights`, so the text does not paint it a second time
-/// at the full line height.
+/// at the full line height. A style with a height gives the box that one,
+/// centered on the paragraph's line box, whose center is `line_center`
+/// below the baseline (above it when negative).
+#[allow(clippy::too_many_arguments)]
 fn code_background(
     shaped_line: &ShapedLine,
     runs: &[TextRun],
@@ -1315,6 +1319,7 @@ fn code_background(
     highlights: &mut [(Range<usize>, InlineHighlight)],
     fragment_size: Size<Pixels>,
     baseline: Pixels,
+    line_center: Pixels,
     window: &Window,
 ) -> Option<CodeBox> {
     let cap_height = runs
@@ -1337,6 +1342,16 @@ fn code_background(
     }
     for (_, highlight) in highlights.iter_mut() {
         highlight.style.background_color = None;
+    }
+    if let Some(gpui::Length::Definite(height)) = style.size.height {
+        let height = height.to_pixels(font_size.into(), window.rem_size());
+        return Some(CodeBox {
+            bounds: Bounds::new(
+                point(Pixels::ZERO, baseline + line_center - height / 2.),
+                size(fragment_size.width, height),
+            ),
+            style: Arc::new(style),
+        });
     }
     let insets = code_insets(highlights, font_size, window.rem_size());
     let top = if style.padding.top.is_some() {

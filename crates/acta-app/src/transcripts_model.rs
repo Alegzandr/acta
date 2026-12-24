@@ -123,7 +123,8 @@ fn parse_refusal(locale: Locale, err: &ParseError) -> String {
 /// One line of the page's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
-    /// `hh:mm:ss`, when the line has a time.
+    /// The line's time, when it has one, in the shortest form that holds
+    /// the transcript's last one: `4:05`, `14:05` or `1:04:05`.
     pub time: Option<String>,
     /// The speaker, only when it changes from the row above.
     pub speaker: Option<String>,
@@ -151,7 +152,40 @@ pub fn rows(text: &str) -> (Vec<Row>, bool) {
             words: words.to_owned(),
         });
     }
+    let last = out
+        .iter()
+        .filter_map(|row| seconds(row.time.as_deref()?))
+        .max()
+        .unwrap_or(0);
+    for row in &mut out {
+        if let Some(at) = row.time.as_deref().and_then(seconds) {
+            row.time = Some(short_time(at, last));
+        }
+    }
     (out, timed)
+}
+
+/// `hh:mm:ss` in seconds (`None`: not a time, shown as written).
+fn seconds(time: &str) -> Option<u32> {
+    let mut parts = time.split(':');
+    let mut next = || parts.next()?.parse::<u32>().ok();
+    let (h, m, s) = (next()?, next()?, next()?);
+    h.checked_mul(3600)?
+        .checked_add(m.checked_mul(60)?)?
+        .checked_add(s)
+}
+
+/// `at` in the shortest form that holds `last` (components-transcripts.md
+/// 5, Reading the text), so every line of a transcript has the same one.
+fn short_time(at: u32, last: u32) -> String {
+    let (h, m, s) = (at / 3600, at / 60 % 60, at % 60);
+    if last >= 3600 {
+        format!("{h}:{m:02}:{s:02}")
+    } else if last >= 600 {
+        format!("{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// A name as compared: case, accents and spacing do not count (the
@@ -347,7 +381,13 @@ mod tests {
         );
         assert_eq!(rows[1].words, "Shall we start?");
         assert_eq!(rows[3].words, "no speaker here");
-        assert_eq!(rows[0].time.as_deref(), Some("00:00:01"));
+        assert_eq!(rows[0].time.as_deref(), Some("0:01"));
+        // The last time decides the form of every line's.
+        assert_eq!(short_time(245, 599), "4:05");
+        assert_eq!(short_time(245, 600), "04:05");
+        assert_eq!(short_time(845, 3599), "14:05");
+        assert_eq!(short_time(245, 3600), "0:04:05");
+        assert_eq!(short_time(3845, 3845), "1:04:05");
         let (plain, timed) = super::rows("Alexandre: One.\nTwo.");
         assert!(!timed);
         assert_eq!(plain[1].speaker, None);

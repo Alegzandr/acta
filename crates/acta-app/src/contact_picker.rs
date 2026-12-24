@@ -552,10 +552,9 @@ impl ContactPicker {
 }
 
 impl Render for ContactPicker {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let new_tag = matches!(self.value, Value::New(_)) && !self.open;
         let field = div()
             .relative()
@@ -573,9 +572,12 @@ impl Render for ContactPicker {
             } else {
                 t.border_default
             })
-            .when(focused && self.error.is_none(), |this| {
-                this.shadow(ui::ring_shadow(&t, false))
-            })
+            .child(ui::typing_ring(
+                self.input.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                self.error.is_some(),
+                &t,
+            ))
             .child(
                 div().flex_1().min_w_0().child(
                     Input::new(&self.input)

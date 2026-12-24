@@ -36,6 +36,7 @@ mod drafts;
 mod due;
 mod due_picker;
 mod editors;
+mod fade;
 mod file_viewer;
 mod files_view;
 mod first_run;
@@ -491,6 +492,7 @@ async fn wait_for_launch(
                         apply,
                         &mut GpuiLaunch {
                             options,
+                            state: Arc::clone(&state),
                             updater,
                             opening: None,
                             cx,
@@ -522,6 +524,12 @@ async fn wait_for_launch(
             LaunchStep::OpenMainWindow => {
                 // The updater window closes once the main window is open, so
                 // the app never runs out of windows (which would quit it).
+                // Until then it says what failed, if something did.
+                if let Some(handle) = updater
+                    && state.status() == update::Status::Failed
+                {
+                    let _ = handle.update(cx, |_, window, _| window.refresh());
+                }
                 cx.update(|cx| open_main(options, false, cx)).await;
                 if let Some(handle) = updater {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
@@ -537,12 +545,15 @@ async fn wait_for_launch(
 /// without a display.
 trait Launch {
     fn flush_preferences(&mut self);
+    /// The updater window says the update failed.
+    fn show_failure(&mut self);
     fn open_main_window(&mut self);
     fn close_updater_window(&mut self);
 }
 
 struct GpuiLaunch<'a> {
     options: Options,
+    state: Arc<LaunchState>,
     updater: Option<AnyWindowHandle>,
     /// The main window being opened, once [`Launch::open_main_window`] ran.
     opening: Option<Task<()>>,
@@ -552,6 +563,13 @@ struct GpuiLaunch<'a> {
 impl Launch for GpuiLaunch<'_> {
     fn flush_preferences(&mut self) {
         settings::flush(self.cx);
+    }
+
+    fn show_failure(&mut self) {
+        self.state.set_status(update::Status::Failed);
+        if let Some(updater) = &self.updater {
+            let _ = updater.update(self.cx, |_, window, _| window.refresh());
+        }
     }
 
     fn open_main_window(&mut self) {
@@ -600,6 +618,7 @@ fn apply_at_launch(apply: update::Apply, launch: &mut impl Launch) {
     launch.flush_preferences();
     if let Err(err) = apply() {
         log::line(&format!("update: {err}; opening without it"));
+        launch.show_failure();
         launch.open_main_window();
         launch.close_updater_window();
     }
@@ -651,6 +670,10 @@ mod tests {
     impl Launch for FakeLaunch {
         fn flush_preferences(&mut self) {
             self.calls.push("flush");
+        }
+
+        fn show_failure(&mut self) {
+            self.calls.push("failure");
         }
 
         fn open_main_window(&mut self) {
@@ -733,7 +756,10 @@ mod tests {
             Box::new(|| Err("apply failed: other error".into())),
             &mut launch,
         );
-        assert_eq!(launch.calls, ["flush", "open main", "close updater"]);
+        assert_eq!(
+            launch.calls,
+            ["flush", "failure", "open main", "close updater"]
+        );
         assert_eq!(launch.windows, 1, "the main window is open");
         assert!(!launch.quit);
     }

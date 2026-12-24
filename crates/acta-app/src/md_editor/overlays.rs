@@ -235,7 +235,7 @@ pub(crate) fn bubble(
             anchored()
                 .position(origin)
                 .snap_to_window_with_margin(px(8.))
-                .child(bar),
+                .child(crate::fade::fade_in("bubble-fade", bar)),
         )
         .with_priority(1)
         .into_any_element(),
@@ -372,7 +372,7 @@ impl LinkPopover {
             anchored()
                 .position(self.at)
                 .snap_to_window_with_margin(px(8.))
-                .child(panel),
+                .child(crate::fade::fade_in("link-popover-fade", panel)),
         )
         .with_priority(2)
         .into_any_element()
@@ -551,7 +551,7 @@ impl Menu {
             anchored()
                 .position(self.at)
                 .snap_to_window_with_margin(px(8.))
-                .child(panel),
+                .child(crate::fade::fade_in("insert-menu-fade", panel)),
         )
         .with_priority(2)
         .into_any_element()
