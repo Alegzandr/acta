@@ -45,14 +45,17 @@ export function useLeftQuestions(questions: Question[], editing: ReturnType<type
   const seen = useRef(new Set<string>());
   const restore = useRef(editing.restore);
   restore.current = editing.restore;
-  const owners = [...new Set(questions.map(({ owner }) => ownerId(owner)))].join(" ");
+  const owners = [...new Set(questions.map(({ owner, projectId }) => `${ownerId(owner)}:${projectId}`))].join(" ");
   useEffect(() => {
-    for (const place of owners.split(" ").filter(Boolean)) {
+    for (const one of owners.split(" ").filter(Boolean)) {
+      const [place = "", projectId] = one.split(":");
       if (seen.current.has(place)) continue;
       seen.current.add(place);
-      void call("drafts.of", { place }).then((left) => {
+      void (async () => {
+        await call("drafts.settle", { place, projectId: Number(projectId) });
+        const left = await call("drafts.of", { place });
         if ("ok" in left) restore.current(leftOpen(Object.keys(left.ok), "question"));
-      });
+      })();
     }
   }, [owners]);
 }

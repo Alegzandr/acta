@@ -207,7 +207,10 @@ export function Item(props: ItemProps) {
       tabIndex={0}
       aria-current={selected || undefined}
       data-focus={focusKey}
-      onClick={onOpen}
+      onClick={(e) => {
+        // A link of the row goes where it says.
+        if (!(e.target as Element).closest("a, button")) onOpen();
+      }}
       onContextMenu={onMenu && ((e) => openMenuAt(e, onMenu))}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && e.key === "Enter") onOpen();

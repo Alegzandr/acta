@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
+import type { IsoDate } from "../../core/date.ts";
 import { ownerId, type Place, type Question } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { QUESTION_MAX } from "../../shared/limits.ts";
 import { useApp } from "../context.ts";
 import { Button, FieldNote, Labelled } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
+import { returnFocus } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import type { Person } from "../people.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
@@ -27,21 +29,29 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
   const draft = useDraft(`${ownerId(owner)}.question_${id}`, question.text, projectId);
   const place: Place = usePlaces().get(owner)?.place ?? { projectId, epicId: null };
   const [typed, setTyped] = useState<string | null>(null);
-  const [person, setPerson] = useState<Person | null>(question.askedTo);
-  const [day, setDay] = useState(question.expectedOn);
+  const [person, setPerson] = useState<Person | null | undefined>(undefined);
+  const [picked, setPicked] = useState<IsoDate | null | undefined>(undefined);
   const [dating, setDating] = useState<Anchor | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const saving = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   if (draft.initial === undefined) return null;
   const text = typed ?? draft.initial;
+  const day = picked === undefined ? question.expectedOn : picked;
   const close = () => {
     draft.done();
+    returnFocus(form.current);
     onClose();
   };
   const save = async () => {
     if (saving.current || !text.trim()) return;
     saving.current = true;
-    const result = await revise(app, question, { text: cleanText(text), askedTo: person, expectedOn: day });
+    const words = cleanText(text);
+    const result = await revise(app, question, {
+      ...(words !== draft.base && words !== question.text && { text: words }),
+      ...(person !== undefined && { askedTo: person }),
+      ...(picked !== undefined && { expectedOn: picked }),
+    });
     saving.current = false;
     if (result === "saved") close();
     else if (result === "person") setRefused(t("contact.out_of_scope", { name: person?.name ?? "" }));
@@ -49,6 +59,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
   const count = counter(text);
   return (
     <form
+      ref={form}
       className="a-question-edit"
       data-keys="own"
       onSubmit={(e) => {
@@ -56,6 +67,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
         void save();
       }}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.stopPropagation();
           close();
@@ -84,12 +96,17 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
         }}
       />
       {count !== null && <FieldNote>{t("question.counter", { n: count })}</FieldNote>}
+      {question.text !== draft.base && (
+        <FieldNote>
+          {t("conflict.notice")} {question.text}
+        </FieldNote>
+      )}
       <div className="a-question-fields">
         <Labelled label={t("question.field.asked")}>
           <PersonField
             label={t("question.field.asked")}
             place={place}
-            value={person}
+            value={person === undefined ? question.askedTo : person}
             error={refused}
             onChange={(next) => {
               setRefused(null);
@@ -124,7 +141,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
           label={t("question.field.by")}
           at={dating}
           current={day}
-          onPick={setDay}
+          onPick={setPicked}
           onClose={() => setDating(null)}
         />
       )}

@@ -142,6 +142,11 @@ function Contacts({ all }: { all: ContactSummary[] }) {
             key={chosen.id}
             contact={chosen}
             onGone={(into) => into !== null && setView({ chosen: into })}
+            onHidden={() => {
+              if (pane.hasReader()) return false;
+              openPage(chosen.id);
+              return true;
+            }}
           />
         )
       }

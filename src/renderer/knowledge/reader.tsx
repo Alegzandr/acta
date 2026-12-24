@@ -142,8 +142,9 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
     if (await actions.remove(entry)) onDeleted?.();
   };
   /** Not while it is written, where that can be seen. */
-  const when = (can: boolean, run: () => void) => ({
+  const when = (can: boolean, run: () => void, keyless = false) => ({
     run,
+    keyless,
     get disabled() {
       return !can || (mode.kind === "edit" && !hidden?.());
     },
@@ -169,7 +170,8 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
       }),
       "kb.save_file": { run: () => void actions.saveAsFile(id) },
       "kb.go_heading": { run: goHeading, disabled: mode.kind !== "read" || outline.headings.length === 0 },
-      "kb.delete": when(true, () => void remove()),
+      // On its own page, with the focus nowhere, the key was not meant for it.
+      "kb.delete": when(true, () => void remove(), !hidden),
     },
     pane.scope,
   );

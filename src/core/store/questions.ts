@@ -21,6 +21,7 @@ import {
 } from "../model.ts";
 import { collapse, length } from "../text.ts";
 import { newUuid } from "../time.ts";
+import { moveQuestionDrafts } from "./draft-keys.ts";
 import { type OwnerRow, ownedBy, ownerIds, ownerOf, placeOfOwner, sameOwner, touch } from "./owners.ts";
 import { checkRef, liftFor } from "./people.ts";
 import { epic, moveTo, project, writeOrder } from "./records.ts";
@@ -338,6 +339,7 @@ export function moveQuestion(store: Store, { id, to }: { id: number; to: Owner }
     const now = Date.now();
     set(store, cur, "epic_id = ?, topic_id = ?, position = ?", [epicId, topicId, nextPosition(store, to)], author, now);
     touch(store, to, author, now);
+    moveQuestionDrafts(store, id, cur.owner, to);
     return liftFor(store, { kind: "question", id }, author, now);
   });
 }
@@ -349,6 +351,7 @@ export function putQuestion(store: Store, before: Question, author: Author): voi
     const cur = question(store, before.id);
     const { epicId, topicId } = ownerFor(store, cur, before.owner);
     const askedTo = before.askedTo?.id ?? null;
+    const moved = !sameOwner(cur.owner, before.owner);
     if (askedTo !== null && askedTo !== cur.askedTo?.id) {
       checkRef(store, askedTo, placeOfOwner(store, before.owner), shortId("question", cur.id));
     }
@@ -369,14 +372,22 @@ export function putQuestion(store: Store, before: Question, author: Author): voi
         before.resolvedAt,
         before.resolvedBy,
         before.decisionEntryId,
-        before.position,
+        // Arranged since, it stays where it is.
+        moved || cur.status !== before.status ? before.position : cur.position,
       ],
       author,
       now,
     );
     touch(store, before.owner, author, now);
+    if (moved) moveQuestionDrafts(store, cur.id, cur.owner, before.owner);
   });
 }
+
+/** Its place among its owner's open ones; -1 once closed. */
+export const questionIndex = (store: Store, id: number): number =>
+  questionsOf(store, question(store, id).owner)
+    .filter((q) => q.status === "open")
+    .findIndex((q) => q.id === id);
 
 /** Moves an open question among its owner's open ones. */
 export function reorderQuestion(store: Store, { id, index }: { id: number; index: number }, author: Author): void {

@@ -7,6 +7,7 @@ import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { DueText, type MenuOpener } from "../design/index.ts";
 import { authorInline, due } from "../format.ts";
+import { focusWhenThere } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { type Choice, Choose } from "../pickers/choose.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
@@ -26,9 +27,11 @@ interface Options {
   /** The question a page reads answers the keys from anywhere, its row in the list to none. */
   keys?: "inside" | "page" | "none";
   onEdit(editing: boolean): void;
+  /** Shows it first, for what is corrected or picked there: a narrow list hides its reader. */
+  onShow?: () => void;
 }
 
-export function useQuestion(question: Question, { at, box, keys = "inside", onEdit }: Options) {
+export function useQuestion(question: Question, { at, box, keys = "inside", onEdit, onShow }: Options) {
   const app = useApp();
   const { t, go, preferences } = app;
   const { language } = preferences;
@@ -65,8 +68,14 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
         run: () => void move(app, question, to),
       }));
   };
-  const openMove = () => setMoving(true);
-  const openDate = () => setDating(row().getBoundingClientRect());
+  const openMove = () => {
+    onShow?.();
+    setMoving(true);
+  };
+  const openDate = () => {
+    onShow?.();
+    setDating(row().getBoundingClientRect());
+  };
   const step = (by: -1 | 1) => {
     const to = (at?.index ?? 0) + by;
     if (at && to >= 0 && to < at.count) reorder(app, question, at.index, to);
@@ -74,7 +83,13 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
 
   const handlers: CommandHandlers = {
     "question.delete": { run: () => remove(app, question) },
-    "question.edit": { run: () => onEdit(true), disabled: status === "dropped" },
+    "question.edit": {
+      run: () => {
+        onShow?.();
+        onEdit(true);
+      },
+      disabled: status === "dropped",
+    },
     ...(open
       ? {
           "question.answer": { run: () => void markAnswered(app, question) },
@@ -123,8 +138,12 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
       date: day(question.resolvedAt),
       author: authorInline(t, question.resolvedBy ?? question.updatedBy),
     });
+  const showEntry = (entryId: number | null) => {
+    go(ownerRoute(owner));
+    focusWhenThere(`[data-focus="entry:${entryId}"]`);
+  };
   const logged = question.decisionEntryId !== null && owner.level === "topic" && (
-    <button type="button" className="a-link-quiet" onClick={() => go(ownerRoute(owner))}>
+    <button type="button" className="a-link-quiet" onClick={() => showEntry(question.decisionEntryId)}>
       {t("question.logged")}
     </button>
   );
@@ -147,7 +166,7 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
     ) : (
       <TextEdit
         label={t("question.edit_answer")}
-        draftKey={`${ownerId(owner)}.question_${id}`}
+        draftKey={`${ownerId(owner)}.answer_${id}`}
         projectId={projectId}
         stored={question.answer ?? ""}
         quiet={quiet}

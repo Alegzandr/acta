@@ -5,6 +5,7 @@ import { useApp } from "../context.ts";
 import { Button, Composer, Notice } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
 import { Editor, type EditorHandle } from "../editor.tsx";
+import { returnFocus } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 
 interface Props {
@@ -34,13 +35,15 @@ export function TextEdit(props: Props) {
   const tray = useTray(filesTo ?? null, draftKey);
   const files = useFiles(filesTo ? [filesTo] : []);
   const editor = useRef<EditorHandle>(null);
-  const [base, setBase] = useState(stored);
+  const { base } = draft;
   const [theirs, setTheirs] = useState(false);
   const [empty, setEmpty] = useState(false);
   const saving = useRef(false);
 
+  const box = useRef<HTMLDivElement>(null);
   const close = () => {
     draft.done();
+    returnFocus(box.current);
     onClose();
   };
   const giveUp = () => {
@@ -55,7 +58,8 @@ export function TextEdit(props: Props) {
     const text = editor.current?.value();
     if (text === undefined || saving.current) return;
     if (required && !text.trim()) return setEmpty(true);
-    if (text.trim() === stored.trim()) return saved();
+    // Not touched, whatever was written meanwhile.
+    if (text.trim() === stored.trim() || text.trim() === base.trim()) return saved();
     saving.current = true;
     const written = await onSave(text, base);
     saving.current = false;
@@ -100,7 +104,7 @@ export function TextEdit(props: Props) {
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
-    <div className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
+    <div ref={box} className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
       {filesTo ? <TrayDrop tray={tray}>{composer}</TrayDrop> : composer}
       {changed && (
         <Notice
@@ -114,7 +118,7 @@ export function TextEdit(props: Props) {
                 variant="ghost"
                 compact
                 onClick={() => {
-                  setBase(stored);
+                  draft.rebase(stored, editor.current?.value() ?? "");
                   setTheirs(false);
                 }}
               >
@@ -138,7 +142,8 @@ interface TitleProps {
   needed: string;
   max?: number;
   placeholder?: string;
-  onSave(title: string): void;
+  /** Whether it was written: if not, the field stays. */
+  onSave(title: string): Promise<boolean>;
   onClose(): void;
 }
 
@@ -152,13 +157,13 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
     field.current?.focus();
     field.current?.select();
   }, []);
-  const end = (keep: boolean, leaving: boolean) => {
+  const end = async (keep: boolean, leaving: boolean) => {
     if (over.current) return;
     const text = title.trim();
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
-    onClose();
-    if (keep && text && text !== value) onSave(text);
+    if (keep && text && text !== value && !(await onSave(text))) over.current = false;
+    else onClose();
   };
   return (
     <input
@@ -172,12 +177,12 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
       maxLength={max}
       value={title}
       onChange={(e) => setTitle(e.target.value)}
-      onBlur={() => end(true, true)}
+      onBlur={() => void end(true, true)}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") end(true, false);
-        else if (e.key === "Escape") end(false, false);
+        if (e.key === "Enter") void end(true, false);
+        else if (e.key === "Escape") void end(false, false);
         else return;
         e.preventDefault();
         e.stopPropagation();

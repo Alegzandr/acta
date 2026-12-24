@@ -1,31 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drafts, draftToNote, setDraft, settleDrafts } from "../src/core/store/drafts.ts";
+import { draft, drafts, draftToNote, setDraft, settleDrafts } from "../src/core/store/drafts.ts";
 import { addNote, dismissNotes, inbox } from "../src/core/store/notes.ts";
-import { ask } from "../src/core/store/questions.ts";
+import * as people from "../src/core/store/people.ts";
+import { purge } from "../src/core/store/purge.ts";
+import { answer, ask, moveQuestion, putQuestion, question } from "../src/core/store/questions.ts";
 import { log } from "../src/core/store/timeline.ts";
-import { DraftBook, type DraftEditor, draftValue } from "../src/renderer/draft-book.ts";
+import { type Draft, DraftBook, draftValue } from "../src/renderer/draft-book.ts";
 import { levels, openStore, refusal, trash } from "./helpers.ts";
 
 /** A store in memory: what is kept by key, what became a note, how many writes. */
+const over = (text: string, base = "") => ({ text, base });
+
 function setup(kept: Record<string, string> = {}) {
-  const saved = new Map(Object.entries(kept));
+  const saved = new Map(Object.entries(kept).map(([key, text]) => [key, over(text)] as [string, Draft]));
+  let failing = false;
   const rescued: string[] = [];
   let writes = 0;
   const book = new DraftBook({
-    read: async (key) => saved.get(key) ?? null,
-    write: (key, value) => {
+    read: async (key) => (failing ? undefined : (saved.get(key) ?? null)),
+    write: async (key, draft) => {
       writes++;
-      if (value === null) saved.delete(key);
-      else saved.set(key, value);
+      if (failing) return false;
+      if (draft === null) saved.delete(key);
+      else saved.set(key, draft);
+      return true;
     },
     rescue: (_, text) => rescued.push(text),
   });
-  const open = async (): Promise<DraftEditor> => {
+  const open = async () => {
     const editor = book.open("T-1.state");
     await editor.read();
-    return editor;
+    return { ...editor, type: (text: string | null) => editor.type(text === null ? null : over(text)) };
   };
-  return { book, open, saved: () => saved.get("T-1.state") ?? null, rescued, writes: () => writes };
+  const fail = (on: boolean) => {
+    failing = on;
+  };
+  return { book, open, fail, saved: () => saved.get("T-1.state")?.text ?? null, rescued, writes: () => writes };
 }
 
 describe("the drafts of open editors", () => {
@@ -60,7 +70,7 @@ describe("the drafts of open editors", () => {
     (await open()).type(null);
     expect(saved()).toBeNull();
     expect(draftValue("same\n", "same")).toBeNull();
-    expect(draftValue("other", "same")).toBe("other");
+    expect(draftValue("other", "same")).toEqual(over("other", "same"));
   });
 
   it("of another tab are neither overwritten nor erased", async () => {
@@ -94,19 +104,79 @@ describe("the drafts of open editors", () => {
     const { book, saved } = setup();
     const editor = book.open("T-1.state");
     const read = editor.read();
-    editor.type("fast");
+    editor.type(over("fast"));
     await read;
     editor.close();
     expect(saved()).toBe("fast");
   });
+
+  it("of two editors are both kept when the window closes, once", async () => {
+    const { book, open, saved, rescued } = setup();
+    const [one, two] = [await open(), await open()];
+    one.type("one");
+    two.type("two");
+    book.flush();
+    book.flush();
+    expect([saved(), rescued]).toEqual(["one", ["two"]]);
+  });
+
+  it("are written again when that failed, even once the editor is gone", async () => {
+    const { open, fail, saved } = setup();
+    const editor = await open();
+    fail(true);
+    editor.type("not lost");
+    editor.close();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(saved()).toBeNull();
+    fail(false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(saved()).toBe("not lost");
+  });
+
+  it("that failed to be written are found by an editor opened again, and never written over it", async () => {
+    const { open, fail, saved } = setup();
+    const first = await open();
+    fail(true);
+    first.type("old");
+    first.close();
+    // While the write is under way.
+    const again = await open();
+    again.type("newer");
+    fail(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(saved()).toBe("newer");
+    fail(true);
+    again.done();
+    again.close();
+    const third = await open();
+    fail(false);
+    third.type("typed after");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(saved()).toBe("typed after");
+  });
+
+  it("that could not be read are not written over", async () => {
+    const { open, fail, saved, rescued } = setup({ "T-1.state": "there" });
+    fail(true);
+    const editor = await open();
+    fail(false);
+    editor.type("new");
+    editor.close();
+    expect([saved(), rescued]).toEqual(["there", ["new"]]);
+  });
 });
 
 describe("the stored drafts", () => {
-  it("are listed by page and by field", () => {
+  function pages() {
     const store = openStore();
+    return { store, ...levels(store) };
+  }
+
+  it("are listed by page and by field", () => {
+    const { store } = pages();
     setDraft(store, { key: "T-1.description", value: "d" });
     setDraft(store, { key: "T-1.entry_7", value: "e" });
-    setDraft(store, { key: "T-12.state", value: "other page" });
+    setDraft(store, { key: "T-2.state", value: "other page" });
     setDraft(store, { key: "capture", value: "note" });
     expect(drafts(store, "T-1")).toEqual({ description: "d", entry_7: "e" });
     expect(drafts(store, "capture")).toEqual({ "": "note" });
@@ -123,7 +193,7 @@ describe("the stored drafts", () => {
   });
 
   it("of the Rust app are read, and give way to new ones", () => {
-    const store = openStore();
+    const { store } = pages();
     store.write(() => {
       store.setLocalValue("draft.T-1.entry", JSON.stringify([7, "old entry"]));
       store.setLocalValue("draft.C-2.name", JSON.stringify(["Alexandre D", "Alexandre"]));
@@ -131,6 +201,10 @@ describe("the stored drafts", () => {
     });
     expect(drafts(store, "T-1")).toEqual({ entry_7: "old entry" });
     expect(drafts(store, "C-2")).toEqual({ name: "Alexandre D" });
+    expect(draft(store, "C-2.name")).toEqual({ text: "Alexandre D", base: "Alexandre" });
+    // Another item of the page is none of its business.
+    setDraft(store, { key: "T-1.entry_8", value: null });
+    expect(drafts(store, "T-1")).toEqual({ entry_7: "old entry" });
     setDraft(store, { key: "T-1.entry_7", value: null });
     expect(drafts(store, "T-1")).toEqual({});
   });
@@ -159,5 +233,57 @@ describe("the stored drafts", () => {
     setDraft(store, { key: `P-${project}.note_${note}`, value: "more" });
     expect(settleDrafts(store, { place: `P-${project}`, projectId: project }, "human")).toBe(1);
     expect(draftToNote(store, { projectId: project, text: "  " }, "human")).toBe(false);
+  });
+
+  it("keep the version they were typed over", () => {
+    const { store } = pages();
+    setDraft(store, { key: "T-1.state", value: "mine", base: "before" });
+    expect(draft(store, "T-1.state")).toEqual({ text: "mine", base: "before" });
+    expect(drafts(store, "T-1")).toEqual({ state: "mine" });
+    setDraft(store, { key: "T-1.state", value: null });
+    expect(draft(store, "T-1.state")).toBeNull();
+    expect(store.localValues("draft.").size).toBe(0);
+    // Typed like the pair the Rust app kept, it is still a text.
+    people.createContact(store, { name: "Alexandre", level: { projectId: null, epicId: null } }, "human");
+    setDraft(store, { key: "C-1.name", value: '["x","y"]', base: "" });
+    expect(drafts(store, "C-1")).toEqual({ name: '["x","y"]' });
+  });
+
+  it("follow a question to its new page, and become notes once it is closed", () => {
+    const { store, project, topic, onTopic, onProject } = pages();
+    const id = ask(store, { owner: onTopic, text: "When?" }, "human");
+    const settle = (place: string) => settleDrafts(store, { place, projectId: project }, "human");
+    setDraft(store, { key: `T-${topic}.question_${id}`, value: "When exactly?", base: "When?" });
+    const before = question(store, id);
+    moveQuestion(store, { id, to: onProject }, "human");
+    expect(drafts(store, `T-${topic}`)).toEqual({});
+    expect(draft(store, `P-${project}.question_${id}`)).toEqual({ text: "When exactly?", base: "When?" });
+    expect(settle(`P-${project}`)).toBe(false);
+    putQuestion(store, before, "human");
+    expect(drafts(store, `T-${topic}`)).toEqual({ [`question_${id}`]: "When exactly?" });
+    // Its words are not its answer.
+    answer(store, { id, answer: "Friday" }, "human");
+    setDraft(store, { key: `T-${topic}.answer_${id}`, value: "Friday at noon", base: "Friday" });
+    expect(settle(`T-${topic}`)).toBe(1);
+    expect(drafts(store, `T-${topic}`)).toEqual({ [`answer_${id}`]: "Friday at noon" });
+    expect(inbox(store, project, { limit: 5 }).items.map(({ text }) => text)).toEqual(["When exactly?"]);
+  });
+
+  it("go with what is purged, and wait for no record that takes its id", () => {
+    const { store, topic } = pages();
+    const { id } = log(store, { topicId: topic, kind: "discussion", text: "a" }, "human");
+    const key = `T-${topic}.entry_${id}`;
+    setDraft(store, { key, value: "more", base: "a" });
+    trash(store, "entries", id);
+    purge(store, [{ kind: "entry", id }]);
+    expect(store.localValues("draft.").size).toBe(0);
+    expect(refusal(() => setDraft(store, { key: "T-99.state", value: "late" }))).toMatch(/^not_found/);
+    expect(refusal(() => setDraft(store, { key: "T-1.state", value: 3 as never }))).toMatch(/^invalid/);
+  });
+
+  it("without a project are kept in the first one", () => {
+    const { store, project } = pages();
+    draftToNote(store, { projectId: null, text: "a name" }, "human");
+    expect(inbox(store, project, { limit: 5 }).items).toHaveLength(1);
   });
 });

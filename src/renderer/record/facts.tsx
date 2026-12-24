@@ -141,7 +141,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     openMenu(at, t("prop.report_to"), [
       {
         label: t(report.at === null ? "report.mark" : "report.unmark"),
-        run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
+        run: () => person && setReported(app, projectId, { kind: level, id }, person.id, report.at === null),
       },
       {
         label: t("contact.go", { name: person.name }),
@@ -215,7 +215,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     "record.copy_id": { run: copyId },
     ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
     "folder.show_all": { run: () => setFolders(true) },
-    "record.delete": { run: () => remove(app, record, onDeleted) },
+    "record.delete": { run: () => remove(app, record, onDeleted), keyless: true },
     ...(report &&
       level !== "project" && {
         "record.report": { run: () => pickAt("report", anchor("report")) },
@@ -225,7 +225,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         },
         "record.reported": {
           args: { done: Number(report.at !== null) },
-          run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
+          run: () => person && setReported(app, projectId, { kind: level, id }, person.id, report.at === null),
           disabled: !person,
           checked: report.at !== null,
         },
@@ -258,7 +258,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
             { label: t("meta.copy_id"), run: copyId },
           ]),
       "line",
-      { label: t("common.delete"), danger: true, keys: "Del", run: () => remove(app, record, onDeleted) },
+      { label: t("common.delete"), danger: true, run: () => remove(app, record, onDeleted) },
     ]);
 
   return {

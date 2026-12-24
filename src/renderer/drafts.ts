@@ -1,21 +1,37 @@
 /** The drafts of the page's editors, in the encrypted database. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useApp } from "./context.ts";
 import { call } from "./data.ts";
-import { DraftBook, type DraftEditor, draftValue } from "./draft-book.ts";
+import { DraftBook, type DraftEditor, draftValue, type Draft as Kept } from "./draft-book.ts";
 
 /** For what must become a note: the project of each place, and how its draft reads as one. */
 const notes = new Map<string, { projectId: number; asNote(draft: string): string }>();
 
+/** Says that what is typed is not kept, once until it is again. */
+let warn: () => void = () => {};
+let warned = false;
+function kept(ok: boolean): void {
+  if (!ok && !warned) warn();
+  warned = !ok;
+}
+
 const book = new DraftBook({
   read: async (key) => {
-    const [place = "", field = ""] = key.split(".");
-    const result = await call("drafts.of", { place });
-    return "ok" in result ? (result.ok[field] ?? null) : null;
+    const result = await call("drafts.one", { key });
+    kept("ok" in result);
+    return "ok" in result ? result.ok : undefined;
   },
-  write: (key, value) => void call("drafts.set", { key, value }),
+  write: async (key, draft) => {
+    const result = await call("drafts.set", { key, value: draft?.text ?? null, base: draft?.base ?? null });
+    kept("ok" in result);
+    // Its page was deleted for good: trying again changes nothing.
+    return "ok" in result || result.error.code === "not_found";
+  },
   rescue: (key, text) => {
     const note = notes.get(key);
-    if (note) void call("drafts.toNote", { projectId: note.projectId, text: note.asNote(text) });
+    void call("drafts.toNote", { projectId: note?.projectId ?? null, text: note?.asNote(text) ?? text }).then(
+      (result) => kept("ok" in result),
+    );
   },
 });
 window.addEventListener("beforeunload", () => book.flush());
@@ -25,6 +41,10 @@ export interface Draft {
   initial: string | undefined;
   /** It opens on something not saved. */
   restored: boolean;
+  /** The version it replaces: what was stored when it was first typed, maybe days ago. */
+  base: string;
+  /** The human chose to write over a newer one. */
+  rebase(base: string, text: string): void;
   typed(text: string): void;
   done(): void;
 }
@@ -36,9 +56,13 @@ export function useDraft(
   projectId: number | null,
   asNote: (draft: string) => string = (draft) => draft,
 ): Draft {
+  const { t, toast } = useApp();
+  warn = () => toast(t("error.save"), "error");
   const editor = useRef<DraftEditor | null>(null);
-  const [found, setFound] = useState<{ key: string; draft: string | null } | null>(null);
-  const base = useRef(stored);
+  const [found, setFound] = useState<{ key: string; draft: Kept | null } | null>(null);
+  const [base, setBase] = useState(stored);
+  const over = useRef(base);
+  over.current = base;
   if (projectId !== null) notes.set(key, { projectId, asNote });
 
   useEffect(() => {
@@ -46,7 +70,9 @@ export function useDraft(
     editor.current = own;
     let gone = false;
     void own.read().then((draft) => {
-      if (!gone) setFound({ key, draft });
+      if (gone) return;
+      if (draft && draft.base !== null) setBase(draft.base);
+      setFound({ key, draft });
     });
     return () => {
       gone = true;
@@ -55,11 +81,17 @@ export function useDraft(
     };
   }, [key]);
 
-  const typed = useCallback((text: string) => editor.current?.type(draftValue(text, base.current)), []);
+  const typed = useCallback((text: string) => editor.current?.type(draftValue(text, over.current)), []);
+  const rebase = useCallback((next: string, text: string) => {
+    over.current = next;
+    setBase(next);
+    editor.current?.type(draftValue(text, next));
+  }, []);
   const done = useCallback(() => editor.current?.done(), []);
   const ready = found?.key === key;
   const draft = ready ? found.draft : null;
-  return { initial: ready ? (draft ?? stored) : undefined, restored: draft !== null, typed, done };
+  const initial = ready ? (draft?.text ?? stored) : undefined;
+  return { initial, restored: draft !== null, base, rebase, typed, done };
 }
 
 /**
