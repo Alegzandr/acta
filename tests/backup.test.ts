@@ -183,9 +183,19 @@ describe("a backup", () => {
     const written = writeBackup(store, exportFile(store, null), file, PASSPHRASE, { ...FAST, replace: false });
     const outcome = refused(written);
     while (!fs.existsSync(file) || fs.statSync(file).size < 1_000_000) await setImmediate();
-    store.write(() => store.run("DELETE FROM attachment_chunks"));
+    store.write(() => {
+      for (const table of ["attachments", "attachment_chunks", "attachment_blobs"]) store.run(`DELETE FROM ${table}`);
+    });
     expect(await outcome).toMatch(/^file_gone/);
     expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("names a stored file that is damaged", async () => {
+    const store = filled();
+    const file = path.join(tempDir(), "damaged.acta-backup");
+    store.write(() => store.run("UPDATE attachment_chunks SET data = zeroblob(length(data))"));
+    const written = writeBackup(store, exportFile(store, null), file, PASSPHRASE, { ...FAST, replace: false });
+    expect(await refused(written)).toMatch(/^damaged.*content of \S+-\d+ is damaged/);
   });
 
   it("is not written larger than an import reads, its records counted", async () => {
