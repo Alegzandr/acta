@@ -7138,6 +7138,7 @@ impl Shell {
             })?;
             let layer = match &last {
                 Overlay::Palette(_) | Overlay::Capture(_) => div()
+                    .id("overlay-catcher")
                     .size_full()
                     .pt(px(96.))
                     .flex()
@@ -7148,7 +7149,7 @@ impl Shell {
                 _ => last.view(),
             };
             return Some(
-                deferred(fade::fade_out_window(("overlay-out", last.id()), layer))
+                deferred(fade::fade_out_window(("overlay", last.id()), layer))
                     .with_priority(OVERLAY_PRIORITY)
                     .into_any_element(),
             );
@@ -7178,7 +7179,7 @@ impl Shell {
             _ => overlay.view(),
         };
         Some(
-            deferred(fade::fade_in_window(("overlay-in", overlay.id()), layer))
+            deferred(fade::fade_in_window(("overlay", overlay.id()), layer))
                 .with_priority(OVERLAY_PRIORITY)
                 .into_any_element(),
         )
@@ -7219,9 +7220,12 @@ impl Shell {
             });
         // One toast that takes another's place swaps with it: one id.
         match toast {
-            Some(toast) => Some(fade::fade_in_window("toast-in", self.toast_box(toast, cx))),
+            Some(toast) => Some(fade::fade_in_window(
+                "toast-fade",
+                self.toast_box(toast, cx),
+            )),
             None => Some(fade::fade_out_window(
-                "toast-out",
+                "toast-fade",
                 self.toast_box(last?, cx),
             )),
         }

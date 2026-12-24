@@ -396,11 +396,17 @@ impl MdEditor {
     /// Replaces the whole text (Show theirs, a draft put back): a new
     /// draft, opened on it, with its own history.
     pub fn set_value(&mut self, text: impl Into<String>, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_text(text, cx);
+        cx.emit(InputEvent::Change);
+    }
+
+    /// As [`Self::set_value`], not heard as typed: a draft another editor
+    /// may still be typing stays that editor's (`drafts.rs`).
+    pub fn show_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         self.draft = Draft::open(text.into());
         self.ime = None;
         self.view.borrow_mut().reset();
         self.schedule_parse(Duration::ZERO, cx);
-        cx.emit(InputEvent::Change);
         cx.notify();
     }
 

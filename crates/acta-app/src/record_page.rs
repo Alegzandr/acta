@@ -1335,8 +1335,9 @@ impl RecordPage {
     }
 
     /// The editor of `field` just opened on the stored text: a draft left
-    /// for it since the page loaded (by the record's page in another group,
-    /// closed since) takes its place, unless something was typed meanwhile.
+    /// for it since the page loaded (by the record's page in another group)
+    /// takes its place, unless something was typed meanwhile. It stays the
+    /// draft of the editor that typed it.
     pub(super) fn take_draft_left(
         &mut self,
         field: resume::DraftField,
@@ -1379,7 +1380,7 @@ impl RecordPage {
                     _ => return page.show_composer_draft(draft, window, cx),
                 };
                 if let Some(editor) = editor {
-                    editor.update(cx, |e, cx| e.set_value(draft, window, cx));
+                    editor.update(cx, |e, cx| e.show_text(draft, cx));
                 }
                 cx.notify();
             });
@@ -5831,6 +5832,59 @@ mod tests {
             let kept = db.lock().local_value(&key).unwrap();
             assert_eq!(kept, None, "description: {description}, save: {save}");
         }
+    }
+
+    /// The editor that typed the draft is still open: Esc in the one opened
+    /// on it since leaves it kept.
+    #[gpui::test]
+    fn esc_leaves_the_draft_an_open_editor_typed_first(cx: &mut gpui::TestAppContext) {
+        use acta_core::store::NewTopic;
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        // An id of its own, as in `a_draft_shown_goes_once_its_typer_is_closed`.
+        let id = {
+            let mut store = db.lock();
+            let project = store.create_project("Acta", "", Author::Human).unwrap();
+            let ids: Vec<_> = (0..40)
+                .map(|i| {
+                    let topic = NewTopic {
+                        project,
+                        epic: None,
+                        title: format!("Topic {i}"),
+                        description: "Alexandre asked.".into(),
+                        status: Status::Active,
+                    };
+                    store.create_topic(topic, Author::Human).unwrap()
+                })
+                .collect();
+            ids[39]
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, Owner::Topic(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let key = resume::draft_key(Owner::Topic(id), resume::DraftField::Description);
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.executor()
+                .advance_clock(drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+        };
+        let typed = Some("Alexandre's draft".to_owned());
+        cx.update(|_, cx| drafts::changed(&db, key.clone(), u64::MAX, typed.clone(), cx));
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(true, window, cx);
+            page.claim_field(resume::DraftField::Description, cx);
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            let shown = page.description_edit.as_ref().unwrap().read(cx).value();
+            assert_eq!(shown.to_string(), "Alexandre's draft");
+            page.cancel_editors(window, cx);
+        });
+        settle(cx);
+        assert_eq!(db.lock().local_value(&key).unwrap(), typed);
     }
 
     /// A page loaded before the draft was left shows it once its editor

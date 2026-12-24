@@ -1,53 +1,45 @@
 //! The fades of what stands over the window (docs/design/interaction.md
 //! 6.3): in over 120 ms ease-out, out over 60 ms linear, by opacity only.
-//! With the system's "reduce motion" both are instant: GPUI's animations
-//! follow the flag `acta_ui` reads from the system, and [`Leaving`] keeps
-//! nothing.
+//! With the system's "reduce motion" (the flag `acta_ui` reads) both are
+//! instant, and [`Leaving`] keeps nothing.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, ContentMask, Context, Element, ElementId,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Styled,
-    Task, Window, div,
+    AnyElement, App, Bounds, ContentMask, Context, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Styled, Task, Window, div,
 };
 
 const IN: Duration = Duration::from_millis(120);
 const OUT: Duration = Duration::from_millis(60);
 
-fn ease_out(delta: f32) -> f32 {
-    1. - (1. - delta).powi(3)
+/// The opacity `since` the start of a fade that began at `from`: in,
+/// ease-out, to 1; out, linear, to 0.
+fn opacity(leaving: bool, from: f32, since: Duration) -> f32 {
+    let part = |of: Duration| (since.as_secs_f32() / of.as_secs_f32()).min(1.);
+    if leaving {
+        from * (1. - part(OUT))
+    } else {
+        from + (1. - from) * (1. - (1. - part(IN)).powi(3))
+    }
 }
 
 /// `layer`, sized by its content, fading in from the frame it first shows.
 /// It takes keys and clicks from that frame.
 pub fn fade_in(id: impl Into<ElementId>, layer: impl IntoElement) -> AnyElement {
-    entering(id, div().child(layer))
+    Fade::new(id, false, false, layer).into_any_element()
 }
 
 /// As [`fade_in`], for a layer that places itself in the window.
 pub fn fade_in_window(id: impl Into<ElementId>, layer: impl IntoElement) -> AnyElement {
-    entering(id, window_box().child(layer))
+    Fade::new(id, false, true, layer).into_any_element()
 }
 
-/// `layer` fading out in the window: painted, but the pointer goes through
-/// it, since what is under it is already live.
+/// `layer` fading out in the window, under the `id` it faded in with, so
+/// that what it holds (a scroll) stays as it was. It is painted, but the
+/// pointer goes through it, since what is under it is already live.
 pub fn fade_out_window(id: impl Into<ElementId>, layer: impl IntoElement) -> AnyElement {
-    window_box()
-        .child(Untouchable(layer.into_any_element()))
-        .with_animation(id, Animation::new(OUT), |el, delta| el.opacity(1. - delta))
-        .into_any_element()
-}
-
-fn entering(id: impl Into<ElementId>, el: gpui::Div) -> AnyElement {
-    el.with_animation(id, Animation::new(IN).with_easing(ease_out), |el, delta| {
-        el.opacity(delta)
-    })
-    .into_any_element()
-}
-
-fn window_box() -> gpui::Div {
-    div().absolute().top_0().left_0().size_full()
+    Fade::new(id, true, true, layer).into_any_element()
 }
 
 /// What was last shown in a place of the window, kept while it fades out.
@@ -101,15 +93,39 @@ impl<T: Clone + 'static> Leaving<T> {
     }
 }
 
-/// Paints its child, whose hitboxes are all empty.
-struct Untouchable(AnyElement);
+/// A layer at the opacity its fade has reached.
+struct Fade {
+    id: ElementId,
+    leaving: bool,
+    window: bool,
+    layer: Option<AnyElement>,
+}
 
-impl Element for Untouchable {
-    type RequestLayoutState = ();
+/// The fade under way for an id: which way, since when and from what.
+#[derive(Clone, Copy)]
+struct Phase {
+    leaving: bool,
+    start: Instant,
+    from: f32,
+}
+
+impl Fade {
+    fn new(id: impl Into<ElementId>, leaving: bool, window: bool, layer: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            leaving,
+            window,
+            layer: Some(layer.into_any_element()),
+        }
+    }
+}
+
+impl Element for Fade {
+    type RequestLayoutState = AnyElement;
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(self.id.clone())
     }
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
@@ -118,12 +134,46 @@ impl Element for Untouchable {
 
     fn request_layout(
         &mut self,
-        _: Option<&GlobalElementId>,
+        id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+    ) -> (LayoutId, AnyElement) {
+        let now = cx.background_executor().now();
+        let leaving = self.leaving;
+        let shown = match id {
+            Some(id) if !cx.reduce_motion() => {
+                window.with_element_state(id, |phase: Option<Phase>, window| {
+                    let phase = match phase {
+                        Some(p) if p.leaving == leaving => p,
+                        // Turned round, or a layer never seen fading in.
+                        last => Phase {
+                            leaving,
+                            start: now,
+                            from: last.map_or(if leaving { 1. } else { 0. }, |p| {
+                                opacity(p.leaving, p.from, now - p.start)
+                            }),
+                        },
+                    };
+                    let since = now - phase.start;
+                    if since < if leaving { OUT } else { IN } {
+                        window.request_animation_frame();
+                    }
+                    (opacity(leaving, phase.from, since), phase)
+                })
+            }
+            _ => 1.,
+        };
+        let place = if self.window {
+            div().absolute().top_0().left_0().size_full()
+        } else {
+            div()
+        };
+        let mut el = place
+            .opacity(shown)
+            .children(self.layer.take())
+            .into_any_element();
+        (el.request_layout(window, cx), el)
     }
 
     fn prepaint(
@@ -131,16 +181,16 @@ impl Element for Untouchable {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut (),
+        el: &mut AnyElement,
         window: &mut Window,
         cx: &mut App,
     ) {
         // A hitbox is cut by the mask of the prepaint, a painted shape by
         // the mask of the paint: only the first is emptied here.
-        let nothing = ContentMask {
+        let mask = self.leaving.then(|| ContentMask {
             bounds: Bounds::default(),
-        };
-        window.with_content_mask(Some(nothing), |window| self.0.prepaint(window, cx));
+        });
+        window.with_content_mask(mask, |window| el.prepaint(window, cx));
     }
 
     fn paint(
@@ -148,12 +198,12 @@ impl Element for Untouchable {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut (),
+        el: &mut AnyElement,
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.paint(window, cx);
+        el.paint(window, cx);
     }
 }
 
@@ -181,8 +231,8 @@ mod tests {
                 .occlude()
                 .on_any_mouse_down(cx.listener(|s, _, _, _| s.layer += 1));
             let layer = match (self.open, self.drawn_out) {
-                (Some(_), _) => Some(fade_in_window("in", layer)),
-                (None, Some(_)) => Some(fade_out_window("out", layer)),
+                (Some(_), _) => Some(fade_in_window("layer", layer)),
+                (None, Some(_)) => Some(fade_out_window("layer", layer)),
                 _ => None,
             };
             div()
@@ -237,5 +287,15 @@ mod tests {
         });
         cx.run_until_parked();
         place.read_with(cx, |p, _| assert_eq!(p.drawn_out, None));
+    }
+
+    #[test]
+    fn a_fade_goes_from_where_the_last_one_was() {
+        assert_eq!(opacity(false, 0., Duration::ZERO), 0.);
+        assert_eq!(opacity(false, 0., IN), 1.);
+        let half_out = opacity(true, 1., OUT / 2);
+        assert!((half_out - 0.5).abs() < 0.01);
+        assert_eq!(opacity(false, half_out, Duration::ZERO), half_out);
+        assert_eq!(opacity(true, half_out, OUT * 2), 0.);
     }
 }

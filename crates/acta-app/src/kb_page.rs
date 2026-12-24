@@ -2388,7 +2388,7 @@ impl DocPage {
             }
         }
         if let Some(b) = &self.body {
-            b.update(cx, |s, cx| s.set_value(draft.body, window, cx));
+            b.update(cx, |s, cx| s.show_text(draft.body, cx));
         }
     }
 
@@ -2437,8 +2437,8 @@ impl DocPage {
     }
 
     /// The editor just opened on the loaded entry: a draft left for it since
-    /// the load (by the entry open elsewhere, closed since) takes its place,
-    /// unless something was typed meanwhile.
+    /// the load (by the entry open elsewhere) takes its place, unless something
+    /// was typed meanwhile. It stays the draft of the editor that typed it.
     fn take_draft_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(key), Some(opened)) = (self.doc_draft_key(), self.body.clone()) else {
             return;
@@ -5121,6 +5121,48 @@ mod tests {
             assert_eq!(page.typed_doc(cx).body, "Typed.");
             assert_eq!(page.edit_base, Some(1));
         });
+    }
+
+    /// The other editor still holds the draft Edit opened on: Cancel leaves
+    /// it kept.
+    #[gpui::test]
+    fn cancel_leaves_the_draft_an_open_editor_typed_first(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let ids: Vec<_> = (0..152)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let id = ids[151];
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let ws = page.read_with(cx, |page, _| page.ws.clone());
+        let other = cx.update(|_, cx| cx.new(|cx| DocPage::open(ws, id, cx)));
+        cx.run_until_parked();
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+        };
+        other.update_in(cx, |other, window, cx| {
+            other.start_edit(window, cx);
+            other.claim_doc_draft(cx);
+            let body = other.body.clone().unwrap();
+            body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            page.start_edit(window, cx);
+            page.claim_doc_draft(cx);
+        });
+        settle(cx);
+        page.update_in(cx, |page, window, cx| {
+            assert_eq!(page.typed_doc(cx).body, "Typed.");
+            page.cancel(window, cx);
+        });
+        settle(cx);
+        let key = page.read_with(cx, |page, _| page.doc_draft_key().unwrap());
+        assert!(db.lock().local_value(&key).unwrap().is_some());
+        drop(other);
     }
 
     /// The entry is edited in two groups: Cancel or Save in one keeps what
