@@ -1,8 +1,20 @@
 /** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
 import type { Api, commands, queries } from "../core/api.ts";
 import type { IsoDate } from "../core/date.ts";
-import type { Contact, Entry, Note, Owner, Question, RecordRef, Report, Status } from "../core/model.ts";
+import type {
+  Author,
+  Contact,
+  Entry,
+  Note,
+  Owner,
+  Question,
+  RecordRef,
+  Report,
+  Status,
+  Transcript,
+} from "../core/model.ts";
 import type { ContactPatch, MergeTrace } from "../core/store/people.ts";
+import type { TranscriptPatch } from "../core/store/transcripts.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { Change } from "./undo.ts";
 
@@ -250,3 +262,51 @@ export const merged = (from: number, into: Contact, uses: RecordRef[], trace: Me
     calls: [run("people.merge", { from, into: into.id })],
   },
 });
+
+const trashed = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.delete", { kind, id }));
+const back = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.restore", { kind, id }));
+
+/** `made`: the contacts created with it. */
+export const transcriptAdded = (projectId: number, id: number, made: readonly number[]): DataChange => ({
+  projectId,
+  undo: { expect: [], calls: [...trashed("transcript", [id]), ...trashed("contact", made)] },
+  redo: { expect: [], calls: [...back("contact", made), ...back("transcript", [id])] },
+});
+
+export function transcriptChange(before: Transcript, patch: TranscriptPatch, made: readonly number[] = []): DataChange {
+  const { id, projectId, title, metOn } = before;
+  const from: TranscriptPatch = {
+    ...(patch.title !== undefined && { title }),
+    ...(patch.metOn !== undefined && { metOn }),
+    ...(patch.participants && { participants: before.participants.map((contact) => contact.id) }),
+  };
+  const is = ({ participants, ...rest }: TranscriptPatch) => [
+    so(
+      "transcripts.transcript",
+      { id },
+      { ...rest, ...(participants && { participants: participants.map((id) => ({ id })) }) },
+    ),
+  ];
+  const write = (to: TranscriptPatch) => run("transcripts.edit", { id, patch: to });
+  return between(
+    projectId,
+    { is: is(from), back: [write(from), ...trashed("contact", made)] },
+    { is: is(patch), back: [...back("contact", made), write(patch)] },
+  );
+}
+
+/** Marked as not processed by hand. */
+export function processedCleared(
+  before: Pick<Transcript, "id" | "projectId" | "outputs"> & { processedAt: number; processedBy: Author },
+): DataChange {
+  const { id, projectId, processedAt, processedBy, outputs } = before;
+  const is = (at: number | null) => [so("transcripts.transcript", { id }, { processedAt: at })];
+  return between(
+    projectId,
+    {
+      is: is(processedAt),
+      back: [run("transcripts.restoreProcessed", { id, at: processedAt, by: processedBy, outputs })],
+    },
+    { is: is(null), back: [run("transcripts.clearProcessed", { id })] },
+  );
+}

@@ -27,10 +27,13 @@ export interface ParsedTranscript {
   speakers: string[];
 }
 
-export type TranscriptProblem = "unsupported" | "tooLarge" | "tooManyLines" | "tooLong" | "empty" | "notWord";
+export type TranscriptProblem =
+  "unsupported" | "tooLarge" | "tooLargeUnpacked" | "tooManyLines" | "tooLong" | "empty" | "notWord";
 
-const refused = (problem: TranscriptProblem, message: string) => new ActaError("invalid", message, { problem });
-const tooLarge = (limit: number) => refused("tooLarge", `the text is over the limit of ${limit / 1024} KB`);
+const refused = (problem: TranscriptProblem, message: string, limit?: number) =>
+  new ActaError("invalid", message, limit === undefined ? { problem } : { problem, limit });
+const tooLarge = (limit: number, problem: TranscriptProblem = "tooLarge") =>
+  refused(problem, `the text is over the limit of ${limit / 1024} KB`, limit);
 
 type Format = "cues" | "text" | "markdown";
 const FORMATS: Record<string, Format> = {
@@ -106,7 +109,7 @@ class Lines {
       this.#chars += 1 + length(words) + (speaker ? length(speaker) + 2 : 0) + (time === null ? 0 : 11);
     }
     if (this.#lines.length > MAX_LINES) {
-      throw refused("tooManyLines", `the transcript is over the limit of ${MAX_LINES} lines`);
+      throw refused("tooManyLines", `the transcript is over the limit of ${MAX_LINES} lines`, MAX_LINES);
     }
     if (this.#chars > MAX_CHARS + 1) {
       throw refused("tooLong", `the transcript is over the limit of ${MAX_CHARS} characters`);
@@ -284,7 +287,7 @@ function wordText(bytes: Buffer): string {
   const add = (text: string) => {
     parts.push(text);
     size += Buffer.byteLength(text);
-    if (size > MAX_TEXT_BYTES) throw tooLarge(MAX_TEXT_BYTES);
+    if (size > MAX_TEXT_BYTES) throw tooLarge(MAX_TEXT_BYTES, "tooLargeUnpacked");
   };
   let from = 0;
   let inText = false;

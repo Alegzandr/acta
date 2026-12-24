@@ -28,6 +28,7 @@ import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
+import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import { trashDetails } from "./store/trash-details.ts";
@@ -129,7 +130,9 @@ export const queries = {
   "files.storedTotals": (s: Store, _: null) => files.storedTotals(s),
   "transcripts.transcript": (s: Store, a: Id) => transcripts.transcript(s, a.id),
   "transcripts.text": (s: Store, a: Id) => transcripts.transcriptText(s, a.id),
+  "transcripts.outputs": (s: Store, a: Id) => transcriptOutputs(s, a.id),
   "transcripts.of": (s: Store, a: { owner: Owner }) => transcripts.transcripts(s, a.owner),
+  "transcripts.under": (s: Store, a: { owner: Owner }) => transcripts.transcriptsUnder(s, a.owner),
   "transcripts.with": (s: Store, a: Id) => transcripts.transcriptsWith(s, a.id),
   "transcripts.unprocessed": (s: Store, a: { owner: Owner }) => transcripts.unprocessedTranscripts(s, a.owner),
   "transcripts.parseFile": (_: Store, a: { name: string; bytes: Uint8Array }) =>
@@ -245,6 +248,8 @@ const plainCommands = {
   "files.move": (s: Store, a: Ids & { to: AttachOwner }) => files.moveAttachments(s, a.ids, a.to, "human"),
   "files.setThumbnail": (s: Store, a: { hash: string; png: Uint8Array }) => files.setThumbnail(s, a),
   "transcripts.add": human(transcripts.addTranscript),
+  "transcripts.import": human(transcripts.importTranscript),
+  "transcripts.addPerson": human(transcripts.addParticipant),
   "transcripts.edit": humanPatch(transcripts.editTranscript),
   "transcripts.markProcessed": human(transcripts.markProcessed),
   "transcripts.clearProcessed": humanId(transcripts.clearProcessed),

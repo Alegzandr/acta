@@ -12,6 +12,7 @@ import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } fro
 import { OpenError } from "./pages/open-error.tsx";
 import { Page } from "./pages/page.tsx";
 import { Shell } from "./shell.tsx";
+import { AddTranscriptLayer } from "./transcripts/add.tsx";
 import { VaultProvider } from "./vault/provider.tsx";
 
 const HISTORY_MAX = 50;
@@ -99,6 +100,7 @@ export function App({ info }: { info: AppInfo }) {
               <Page route={route} />
             </Shell>
             <FilesLayer />
+            <AddTranscriptLayer />
           </VaultProvider>
         )}
         <Toasts
