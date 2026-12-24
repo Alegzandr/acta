@@ -2246,6 +2246,10 @@ impl DocPage {
     /// what: only existing text is edited; no blank document or memory).
     pub fn start_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locale = settings::locale(cx);
+        // Already open (a fitted page keeps its properties beside it).
+        if self.mode == Mode::Edit {
+            return;
+        }
         let Some(entry) = &self.entry else { return };
         let (title, summary, body) = (
             entry.title.clone(),
@@ -2928,6 +2932,10 @@ impl DocPage {
                     move |s| s.bg(hover)
                 })
                 .on_click(cx.listener(move |page, _, _, cx| {
+                    // The open editor stands in the body's place.
+                    if page.mode == Mode::Edit {
+                        return;
+                    }
                     page.mode = Mode::History;
                     page.select_revision(rev, cx);
                 }))
@@ -3380,7 +3388,6 @@ impl DocPage {
         }
         let width = ui::label_width(&labels.iter().map(String::as_str).collect::<Vec<_>>(), cx);
         let facts = div()
-            .mt(px(12.))
             .flex()
             .flex_col()
             .child(ui::property(labels[0].clone(), width, div().child(kind), t))
@@ -3420,7 +3427,7 @@ impl DocPage {
                     "doc-edit",
                     text(locale, Key::CommonEdit),
                     Variant::Ghost,
-                    false,
+                    self.mode == Mode::Edit,
                     t,
                 )
                 .on_click(cx.listener(|page, _, window, cx| page.start_edit(window, cx))),
@@ -3430,10 +3437,13 @@ impl DocPage {
                     "doc-history",
                     text(locale, Key::CommonHistory),
                     Variant::Ghost,
-                    self.history.is_empty(),
+                    self.history.is_empty() || self.mode == Mode::Edit,
                     t,
                 )
                 .on_click(cx.listener(|page, _, _, cx| {
+                    if page.mode == Mode::Edit {
+                        return;
+                    }
                     page.mode = if page.mode == Mode::History {
                         Mode::Read
                     } else {
@@ -4055,7 +4065,9 @@ impl DocPage {
 
         let line = type_scale::READING.line();
         let head = if editing {
-            let summary = self.summary_input(locale, t, cx);
+            // The input is taller than its line: centred on it, so the
+            // summary stays where it is read.
+            let summary = self.summary_input(locale, t, cx).map(|s| s.h(px(line)));
             ui::fitted::head(
                 div().children(self.title_input(t)).into_any_element(),
                 Some(div().h(px(line)).children(summary).into_any_element()),

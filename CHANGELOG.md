@@ -9,8 +9,11 @@ GitHub release.
   description, the timeline, the questions, transcripts and knowledge each have their
   own place and scroll on their own, in two columns or in three on a wide window. They
   stayed one narrow column before.
-- The knowledge base shows the list and, beside it, the entry of the focused row to read or edit; `Enter`
-  opens it as a page.
+- The knowledge base shows the list and, beside it, the entry of the focused row to read
+  or edit; `Enter` opens it as a page.
+- A document or memory page shows its contents, its properties and its history beside its
+  text: a heading in Contents scrolls the text to it, a version in History shows in the
+  text's place.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read
