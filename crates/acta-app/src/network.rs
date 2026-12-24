@@ -38,7 +38,8 @@ pub struct ProxyEntry {
 }
 
 /// The stored settings and the proxy's entry, handed to every request to
-/// come. Off the UI thread.
+/// come. Stores whether a password is kept when that changed. Off the UI
+/// thread.
 pub fn load(store: &mut Store) -> acta_core::Result<(ProxySettings, Option<ProxyEntry>)> {
     let settings = ProxySettings::current(store)?;
     let entry = settings.entry(store)?.map(|e| ProxyEntry {

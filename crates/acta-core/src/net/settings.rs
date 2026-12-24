@@ -83,13 +83,16 @@ impl ProxySettings {
     }
 
     /// The stored setting, brought in line with the vault: its entry may
-    /// have been filled, changed or deleted there.
+    /// have been filled, changed or deleted there. What cannot be stored
+    /// is still returned, and tried again the next time.
     pub fn current(store: &mut Store) -> Result<ProxySettings> {
-        let now = Self::load(store)?;
-        if now.password_kept == now.keeps_password(store)? {
+        let mut now = Self::load(store)?;
+        let kept = now.keeps_password(store)?;
+        if now.password_kept == kept {
             return Ok(now);
         }
-        Self::change(store, |_| {})
+        now.password_kept = kept;
+        Ok(Self::change(store, |_| {}).unwrap_or(now))
     }
 
     /// The manual proxy, if its address is one.

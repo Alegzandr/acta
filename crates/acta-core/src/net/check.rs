@@ -73,6 +73,8 @@ pub fn explain(error: &ureq::Error, url: &str, route: &Route, limit: Duration) -
         }
         ureq::Error::ConnectProxyFailed(reason) => match (reason.contains("407"), by_proxy) {
             (true, Some(proxy)) => sign_in_wanted(proxy, url),
+            // It hung up without an answer, which may be about the password.
+            _ if !reason.contains("responded") => NetError::Other(without_sign_in(reason)),
             _ => NetError::ProxyRefused,
         },
         ureq::Error::ConnectionFailed if by_proxy.is_some() => NetError::ProxyRefused,
@@ -322,7 +324,8 @@ pub fn check_all(report: impl Fn(Target, Result<(), NetError>) -> bool + Sync) {
 /// The places side by side, but for those behind a proxy that is sent a
 /// password: one after the other, until one ends in a way that may be a
 /// refused password, whose answer the rest take. A SOCKS proxy, or one that
-/// just hangs up, does not say so. Several failures lock an account.
+/// just hangs up, does not say so. A place that got through proves the
+/// password, and the rest are then all tried. Several failures lock an account.
 fn in_turn(
     places: &[(Target, bool)],
     check: impl Fn(Target) -> Result<(), NetError> + Sync,
@@ -333,16 +336,15 @@ fn in_turn(
         for (place, _) in places.iter().filter(|(_, signs_in)| !signs_in) {
             scope.spawn(move || report(*place, check(*place)));
         }
-        let mut refused = None;
+        let (mut refused, mut proven) = (None, false);
         for (place, _) in places.iter().filter(|(_, signs_in)| *signs_in) {
             let answer = refused.clone().unwrap_or_else(|| check(*place));
-            // These come after the sign-in, or without one.
-            let signed_in = matches!(
+            proven |= matches!(
                 answer,
-                Ok(())
-                    | Err(NetError::Certificate(_) | NetError::Status(_) | NetError::ProxyRefused)
+                Ok(()) | Err(NetError::Certificate(_) | NetError::Status(_))
             );
-            if !signed_in {
+            // Not reached, or a tunnel refused for another reason.
+            if !proven && !matches!(answer, Err(NetError::ProxyRefused)) {
                 refused = Some(answer.clone());
             }
             if !report(*place, answer) {
@@ -549,6 +551,38 @@ mod tests {
         let route = through(&format!("socks5://alexandre:wrong@{at}"));
         let answer = head(URL, &route, LIMIT);
         assert!(matches!(answer, Err(NetError::Other(_))), "{answer:?}");
+    }
+
+    #[test]
+    fn a_proxy_that_hangs_up_is_not_a_plain_refusal() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let _ = stream.unwrap().read(&mut [0u8; 1024]);
+            }
+        });
+        let route = through(&format!("http://alexandre:wrong@{at}"));
+        let answer = head(URL, &route, LIMIT);
+        assert!(matches!(answer, Err(NetError::Other(_))), "{answer:?}");
+    }
+
+    #[test]
+    fn a_place_that_got_through_proves_the_password() {
+        let asked = Mutex::new(0);
+        in_turn(
+            &Target::ALL.map(|t| (t, true)),
+            |_| {
+                let mut asked = asked.lock().unwrap();
+                *asked += 1;
+                match *asked {
+                    1 => Ok(()),
+                    _ => Err(NetError::Other("closed".into())),
+                }
+            },
+            |_, _| true,
+        );
+        assert_eq!(asked.into_inner().unwrap(), 3);
     }
 
     #[test]
