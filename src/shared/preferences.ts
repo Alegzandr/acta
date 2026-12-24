@@ -22,6 +22,14 @@ export interface Preferences {
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
   route: Route | null;
+  /** The Files view at the left, the Commits view under the page. */
+  filesShown: boolean;
+  filesWidth: number;
+  filesIgnored: boolean;
+  commitsShown: boolean;
+  commitsHeight: number;
+  /** The width of a commit's details. 0: a share of the view. */
+  commitsDetails: number;
   /** The tool window at the right. */
   toolsShown: boolean;
   toolsWidth: number;
@@ -46,6 +54,12 @@ export const DEFAULTS: Preferences = {
   sidebarHidden: false,
   folded: [],
   route: null,
+  filesShown: false,
+  filesWidth: 280,
+  filesIgnored: false,
+  commitsShown: false,
+  commitsHeight: 340,
+  commitsDetails: 0,
   toolsShown: false,
   toolsWidth: 648,
   terminalTextSize: 13,
@@ -92,6 +106,12 @@ export function parsePreferences(value: unknown): Preferences {
     sidebarHidden: v.sidebarHidden === true,
     folded: Array.isArray(v.folded) ? v.folded.filter((k) => typeof k === "string" && /^[PE]-\d+$/.test(k)) : [],
     route: route(v.route),
+    filesShown: v.filesShown === true,
+    filesWidth: number(v.filesWidth, 200, 1200, DEFAULTS.filesWidth),
+    filesIgnored: v.filesIgnored === true,
+    commitsShown: v.commitsShown === true,
+    commitsHeight: number(v.commitsHeight, 160, 2400, DEFAULTS.commitsHeight),
+    commitsDetails: v.commitsDetails === 0 ? 0 : number(v.commitsDetails, 300, 520, DEFAULTS.commitsDetails),
     toolsShown: v.toolsShown === true,
     toolsWidth: number(v.toolsWidth, 320, 2400, DEFAULTS.toolsWidth),
     terminalTextSize: Math.round(

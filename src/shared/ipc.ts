@@ -16,7 +16,7 @@ export type Result<T> = { ok: T } | { error: WireError };
 
 export interface Bridge {
   info(): Promise<AppInfo>;
-  call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<ReturnType<Api[N]>>>;
+  call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<Awaited<ReturnType<Api[N]>>>>;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
   /** The data changed, here or in another process. Returns the unsubscribe. */
   onChanged(listener: () => void): () => void;
@@ -27,6 +27,13 @@ export interface Bridge {
   copyText(text: string): void;
   /** Opens a web address in the browser, just after a key or a click; anything else is refused. */
   openLink(url: string): void;
+  // A file of a linked folder, by the folder's record and its path in it. Just after a key or a click too.
+  /** In the system's app for it: false when it would run as a program, or could not be opened. */
+  openFile(folder: number, path: string): Promise<boolean>;
+  /** Selected in the system's file manager. */
+  showFile(folder: number, path: string): Promise<void>;
+  /** False when it could not be started. */
+  openInVsCode(folder: number): Promise<boolean>;
 }
 
 /** Claude Code in Acta's terminal. `key` names an instance, `run` one of its starts. */

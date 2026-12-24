@@ -11,13 +11,16 @@ import {
 } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
 import { toWire, type WireError } from "../core/error.ts";
+import { folder } from "../core/store/folders.ts";
 import type { Store } from "../core/store/store.ts";
+import { openInVsCode } from "../core/vscode.ts";
 import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
 import { isWebLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { errorKind, log } from "./log.ts";
+import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
 import { SessionManager } from "./sessions.ts";
@@ -68,12 +71,12 @@ export function handleIpc(context: Context): SessionManager | null {
     }),
   );
 
-  handle("call", (name, args): Result<unknown> => {
+  handle("call", async (name, args): Promise<Result<unknown>> => {
     if (!isApiName(name) || !store) {
       return { error: { code: "internal", message: "internal error (no such call)", data: {} } };
     }
     try {
-      const ok = (api[name] as (store: Store, args: unknown) => unknown)(store, args);
+      const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
       if (isCommand(name) && ok !== false) send("changed");
       return { ok };
@@ -109,6 +112,9 @@ export function handleIpc(context: Context): SessionManager | null {
   });
 
   if (!store) return null;
+  handle("openFile", (id, file) => asked() && openFile(store, id, file));
+  handle("showFile", (id, file) => asked() && showFile(store, id, file));
+  handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
   watch(window, store, () => send("changed"));
   const sessions = new SessionManager({
     store,

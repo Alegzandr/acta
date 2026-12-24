@@ -34,7 +34,7 @@ function sameDir(os: Os, a: string, b: string): boolean {
   return os === "windows" ? plain(a) === plain(b) : a === b;
 }
 
-function splitPath(os: Os, value: string | undefined): string[] {
+export function splitPath(os: Os, value: string | undefined): string[] {
   const parts = (value ?? "").split(pathOf(os).delimiter);
   return parts.map((dir) => (os === "windows" ? dir.replace(/^"(.*)"$/, "$1") : dir)).filter(Boolean);
 }

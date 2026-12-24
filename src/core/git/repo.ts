@@ -5,7 +5,7 @@
  */
 import path from "node:path";
 import { invalid } from "../error.ts";
-import { type GitInfo, inspect } from "./info.ts";
+import { type GitInfo, headOid, inspect } from "./info.ts";
 import { filtersOff, GitError, type Output, read, readText } from "./run.ts";
 
 /** Milliseconds each call may take. */
@@ -261,6 +261,8 @@ export async function worktreeDiff(repo: Repo, file: ChangedFile): Promise<Diff>
   const { stdout, truncated } = await worktreeOutput(repo, LIMIT.details, DIFF_BYTES, args);
   return parseDiff(stdout.toString("utf8"), truncated);
 }
+
+export const hasCommits = async (repo: Repo) => (await headOid(repo.info)) !== null;
 
 export async function isUntracked(repo: Repo, file: string): Promise<boolean> {
   const args = ["ls-files", "-z", "--others", "--exclude-standard", "--", checkedPath(file)];

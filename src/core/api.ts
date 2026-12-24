@@ -1,11 +1,13 @@
 /**
  * What the renderer may ask of the store, by name. Each entry takes the store
  * and one plain argument; the app always writes as the human. A domain module
- * adds its functions here and nowhere else.
+ * adds its functions here and nowhere else. What reads folders on the disk is
+ * asynchronous and in `on-disk.ts`.
  */
 
 import { today } from "./date.ts";
 import type { KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import { onDisk } from "./on-disk.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
@@ -178,7 +180,7 @@ export const commands = {
     kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
 };
 
-export const api = { ...queries, ...commands };
+export const api = { ...queries, ...commands, ...onDisk };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 
