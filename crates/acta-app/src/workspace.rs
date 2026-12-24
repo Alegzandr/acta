@@ -21,7 +21,7 @@ use acta_core::model::{
     KbState, Lift, Note, NoteId, Owner, ProjectId, ProjectTree, QuestionId, Record, Status,
     TopicId,
 };
-use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, Unread};
+use acta_core::store::{EpicPatch, ProjectPatch, RestoredMany, TopicPatch, Unread};
 use acta_core::{ChangeWatcher, Store};
 use gpui::{Context, EventEmitter, Task};
 
@@ -1607,7 +1607,8 @@ impl Workspace {
         self.push_undo(task, project, None, cx).detach();
     }
 
-    /// Once `task` has written, its step goes on the stack of `project`.
+    /// Once `task` has written, its step goes on the stack of `project`
+    /// (none for a write that changed nothing).
     fn push_undo<R: Send + 'static>(
         &mut self,
         task: Task<Result<(Undo, R), WriteError>>,
@@ -1617,6 +1618,9 @@ impl Workspace {
     ) -> Task<Result<R, WriteError>> {
         cx.spawn(async move |this, cx| {
             let (undo, value) = task.await?;
+            if matches!(&undo, Undo::Many(steps) if steps.is_empty()) && message.is_none() {
+                return Ok(value);
+            }
             let _ = this.update(cx, |ws, cx| {
                 ws.undo.entry(project).or_default().push(undo);
                 ws.redo.remove(&project);
@@ -1931,37 +1935,35 @@ impl Workspace {
     }
 
     /// Several trashed records put back in one undo step (components-app.md
-    /// 5, Trash page): containers first, so a topic whose epic is also
-    /// selected comes back after it; one that cannot come back (its parent
-    /// still in the trash) is skipped. Returns how many came back.
+    /// 5, Trash page), containers first. What cannot come back is told
+    /// apart, never dropped: `message` words both, with Undo when anything
+    /// came back.
     pub fn restore_many(
         &mut self,
-        mut records: Vec<Record>,
+        records: Vec<Record>,
         project: Option<ProjectId>,
-        message: impl FnOnce(usize) -> String + Send + 'static,
+        message: impl FnOnce(&RestoredMany) -> Option<String> + Send + 'static,
         cx: &mut Context<Self>,
-    ) -> Task<Result<usize, WriteError>> {
-        records.sort_by_key(|r| restore_rank(*r));
+    ) -> Task<Result<RestoredMany, WriteError>> {
         let task = self.write_folders(cx, project, None, move |store| {
-            let mut steps = Vec::new();
-            for record in records {
-                if store.restore(record, Author::Human).is_ok() {
-                    steps.push(Undo::Delete(record));
-                }
-            }
-            let n = steps.len();
+            let done = store.restore_many(&records, Author::Human)?;
             // Undone contents first, then what held them.
-            steps.reverse();
-            Ok((Undo::Many(steps), n))
+            let steps = done.restored.iter().rev().map(|r| Undo::Delete(*r));
+            Ok((Undo::Many(steps.collect()), done))
         });
         cx.spawn(async move |ws, cx| {
-            let n = task.await?;
+            let done = task.await?;
             let _ = ws.update(cx, |ws, cx| {
-                if n > 0 {
-                    ws.toast(message(n), ToastKind::Undo, cx);
+                if let Some(message) = message(&done) {
+                    let kind = if done.restored.is_empty() {
+                        ToastKind::Error
+                    } else {
+                        ToastKind::Undo
+                    };
+                    ws.toast(message, kind, cx);
                 }
             });
-            Ok(n)
+            Ok(done)
         })
     }
 
@@ -2523,23 +2525,6 @@ pub fn active_pointer(store: &Store, owner: Owner) -> acta_core::Result<Option<F
         Owner::Epic(id) => store.epic(id)?.active_folder,
         Owner::Topic(id) => store.topic(id)?.active_folder,
     })
-}
-
-/// The order a batch of restores runs in: what contains first.
-fn restore_rank(record: Record) -> u8 {
-    match record {
-        Record::Project(_) => 0,
-        Record::Epic(_) => 1,
-        Record::Topic(_) => 2,
-        Record::Note(_) | Record::Contact(_) => 3,
-        Record::Entry(_)
-        | Record::Kb(_)
-        | Record::Folder(_)
-        | Record::Question(_)
-        | Record::Transcript(_)
-        | Record::VaultEntry(_) => 4,
-        Record::Attachment(_) => 5,
-    }
 }
 
 #[cfg(test)]
