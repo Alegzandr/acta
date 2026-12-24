@@ -7,6 +7,7 @@ import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, logFile } from "../core/paths.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCli } from "./cli-export.ts";
+import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import { PreferencesFile } from "./preferences.ts";
@@ -79,6 +80,7 @@ async function start(): Promise<void> {
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
   handleIpc({ window, preferences, store, openError });
+  if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
