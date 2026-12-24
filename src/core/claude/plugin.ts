@@ -1,6 +1,6 @@
 /**
  * The Claude Code plugin that Acta writes (ADR 0005, section 1): its MCP
- * server, its hooks and its skills, in `<data dir>/claude`, which is also the
+ * servers, its hooks and its skills, in `<data dir>/claude`, which is also the
  * local marketplace it is installed from. Rewritten where it differs, at each
  * start of the app, so that it is always the one of this version.
  */
@@ -17,7 +17,7 @@ const SKILLS = { "using-acta": usingActa, triage, wrap, transcript };
 /** The name of the plugin and of its marketplace. */
 export const PLUGIN = "acta";
 /** Each server, and how `acta` starts it. */
-const SERVERS: Record<string, string[]> = { acta: ["mcp"] };
+const SERVERS: Record<string, string[]> = { acta: ["mcp"], browser: ["mcp", "browser"] };
 
 export interface PluginSource {
   dataDir: string;

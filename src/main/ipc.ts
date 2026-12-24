@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import {
   app,
@@ -39,6 +40,7 @@ import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
+import { startWeb, type Web } from "./web/index.ts";
 import type { WindowZoom } from "./zoom.ts";
 
 /** How often another process's commits are looked for, window visible. */
@@ -80,6 +82,7 @@ export interface Running {
   sessions: SessionManager;
   settings: SettingsKeeper;
   vault: VaultSession | null;
+  web: Web;
   files: FileDesk;
   claude: ClaudeSetup;
   ready: ReadyDesk;
@@ -91,6 +94,8 @@ export interface Running {
 export function handleIpc(context: Context): Running | null {
   const { window, zoom, preferences, store, network, openError, claudeSetup, openDir } = context;
   let { notice, fresh } = context;
+  /** The reset signed out of the chat too, which then starts as new. */
+  const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -122,6 +127,7 @@ export function handleIpc(context: Context): Running | null {
   handle("info", (): AppInfo => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
+    if (fresh && signedOut) preferences.update({ chatStarted: false, chatHelpRead: false });
     fresh = false;
     const said = notice;
     notice = null;
@@ -258,6 +264,14 @@ export function handleIpc(context: Context): Running | null {
     },
   });
   handleSessions(sessions, handle, on);
+  const web = startWeb(
+    {
+      ...{ window, zoom, store, preferences, send, asked },
+      pageOfLaunch: (token) => sessions.state.instances.find((i) => i.token === token)?.page ?? null,
+    },
+    handle,
+    on,
+  );
   const files = new FileDesk({
     window,
     store,
@@ -292,7 +306,7 @@ export function handleIpc(context: Context): Running | null {
   handle("ready.signIn", () => (asked() ? ready.signIn() : null));
   window.on("focus", () => claude.focused());
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, files, claude, ready, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, web, files, claude, ready, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

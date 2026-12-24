@@ -11,6 +11,7 @@ import type { Preferences } from "./preferences.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
+import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
 
 export interface AppInfo {
@@ -44,6 +45,7 @@ export interface Bridge {
   zoom(): Promise<ZoomState>;
   onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
+  web: WebBridge;
   files: FilesBridge;
   exchange: ExchangeBridge;
   network: {
@@ -107,4 +109,39 @@ export interface SessionsBridge {
   input(key: string, text: string): void;
   /** `length` characters of its output were drawn. */
   drawn(key: string, run: number, length: number): void;
+}
+
+/** The chats and the browsers of Claude Code. `key` names one. What their pages hold never comes through here. */
+export interface WebBridge {
+  state(): Promise<WebState>;
+  onChanged(listener: (state: WebState) => void): () => void;
+  /** The user went into its web page. */
+  onFocused(listener: (key: string) => void): () => void;
+  /** A key that Acta keeps was pressed in a web page: the command it runs. */
+  onCommand(listener: (id: string) => void): () => void;
+  /** A new one on `page`: its key, or null at the limit. */
+  open(kind: WebKind, page: string): Promise<string | null>;
+  close(key: string): Promise<void>;
+  /** False for an address that Acta does not open there. */
+  go(key: string, address: string): Promise<boolean>;
+  /** Signs out of everything and closes them all. False when something could not be deleted. */
+  clear(kind: WebKind): Promise<boolean>;
+  /** The chat's page in the user's own browser, just after a key or a click. */
+  outside(key: string | null): Promise<void>;
+  /** Where it shows, in the page's own pixels. Null: off screen. */
+  place(key: string, at: Rect | null): void;
+  /** Gives the keyboard to its web page. */
+  focus(key: string): void;
+  /** Takes the keyboard back from whichever has it. */
+  leave(): void;
+  back(key: string): void;
+  forward(key: string): void;
+  reload(key: string): void;
+  /** Stop, or Resume. */
+  stop(key: string, stopped: boolean): void;
+  /** What Claude Code asked is done. */
+  done(key: string): void;
+  /** Opens the address that a chat wants outside (`leaving`), or forgets it. */
+  answer(key: string, url: string, opens: boolean): void;
+  toggleDevTools(key: string): void;
 }

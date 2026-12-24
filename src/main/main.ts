@@ -11,7 +11,16 @@ import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
-import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
+import {
+  APP_KEY,
+  baseDirsFromEnv,
+  currentOs,
+  dataDir,
+  exportedCli,
+  linuxDataHome,
+  logFile,
+  NO_FOCUS,
+} from "../core/paths.ts";
 import { unreadableName } from "../core/recover.ts";
 import { eraseIfRequested } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
@@ -172,7 +181,7 @@ async function start(): Promise<void> {
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
   const first = openStore({ empty: reset === "erased" });
-  const { window, zoom } = createWindow(preferences);
+  const { window, zoom } = createWindow(preferences, !process.argv.includes(NO_FOCUS));
   let running: Running | null = null;
   let store: Store | null = null;
   function begin(opened: OpenedStore, notice: Notice | null, fresh: boolean): Running | null {
@@ -199,8 +208,9 @@ async function start(): Promise<void> {
   }
   const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
   begin(first, notice, reset === "erased");
-  app.on("second-instance", () => {
-    if (window.isDestroyed()) return;
+  app.on("second-instance", (_event, argv) => {
+    // Claude Code asked for the browser while Acta was starting.
+    if (window.isDestroyed() || argv.includes(NO_FOCUS)) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
@@ -221,13 +231,14 @@ async function start(): Promise<void> {
     }
     running?.vault?.lock();
     running?.settings.dispose();
+    running?.web.dispose();
     running?.sessions.dispose();
     preferences.flush();
     store?.close();
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    afterStart()
+    afterStart(store)
       .catch((error) => log(`after start: ${errorKind(error)}`))
       .then(() => Promise.all([running?.claude.check(), running?.ready.atLaunch()]));
   }, AFTER_START_MS);
@@ -297,7 +308,7 @@ function claudeSetup(): Setup | null {
   };
 }
 
-async function afterStart(): Promise<void> {
+async function afterStart(store: Store | null): Promise<void> {
   if (!app.isPackaged) {
     if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
@@ -305,6 +316,8 @@ async function afterStart(): Promise<void> {
   await exportCliInBackground();
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
+  const started = APPIMAGE ?? process.execPath;
+  if (store?.writable && store.localValue(APP_KEY) !== started) store.setLocalValue(APP_KEY, started);
   if (currentOs === "linux" && APPIMAGE) {
     const icon = fs.readFileSync(path.join(process.resourcesPath, "acta.png"));
     if (writeDesktopEntry(APPIMAGE, icon, linuxDataHome(base))) log("desktop entry: written");

@@ -25,7 +25,7 @@ Le plus souvent, il n’y a rien à faire. Chaque partie trouve le proxy à sa f
 |---|---|
 | Mises à jour et modèles de dictée | Paramètres › Réseau. Par défaut, le proxy du système. |
 | Claude Code dans le terminal d’Acta | Le même proxy, qu’Acta lui donne |
-| Chat et navigateur de l’agent (Windows) | Les réglages de proxy du système |
+| Chat et navigateur de l’agent | Les réglages de proxy du système |
 | Pull, fetch et push | Les réglages de git |
 
 Paramètres › Réseau propose trois choix :

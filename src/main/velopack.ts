@@ -5,6 +5,7 @@
  */
 import { app } from "electron";
 import { loadNative } from "../core/native.ts";
+import { NO_FOCUS } from "../core/paths.ts";
 import { exportCli, removeCli } from "./cli-export.ts";
 import { errorKind, log } from "./log.ts";
 import type { Installed } from "./update.ts";
@@ -50,7 +51,7 @@ export function installed(): Installed | null {
         const update = await manager.checkForUpdatesAsync();
         if (!update) throw Object.assign(new Error("nothing"), { code: "nothing to apply" });
         await manager.downloadUpdateAsync(update);
-        manager.waitExitThenApplyUpdate(update, true, true);
+        manager.waitExitThenApplyUpdate(update, true, true, process.argv.includes(NO_FOCUS) ? [NO_FOCUS] : []);
         app.exit(0);
       },
     };

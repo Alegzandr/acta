@@ -69,15 +69,13 @@ The status bar can show how much of your Claude plan is used, over 5 hours and o
 
 ## The chat
 
-On Windows, `Mod+Shift+H` opens claude.ai in a panel beside your work. You sign in with your own account. Acta never reads the page.
+`Mod+Shift+H` opens claude.ai in a panel beside your work. You sign in with your own account. Acta never reads the page.
 
 Sign in by email if you can: Google and Apple may refuse to sign you in there. To sign out, use Tools › Sign out and clear chat data….
 
-On macOS and Linux, the same shortcut opens claude.ai in your browser.
-
 ## The agent browser
 
-On Windows, Claude Code can open web pages in Acta: your local site, or a site you signed into there. Show it with View › Agent browser.
+Claude Code can open web pages in Acta: your local site, or a site you signed into there. Show it with View › Agent browser.
 
 - You see each action as it happens, and you can click and type in the page yourself.
 - **Stop Claude Code** stops it at once. It must then ask you before it continues.

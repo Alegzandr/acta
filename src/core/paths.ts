@@ -78,6 +78,11 @@ export function cliRoot(os: Os, base: BaseDirs): string {
   return join(dir, os === "linux" ? "acta-cli" : "ActaCli");
 }
 
+/** The local value that says what starts the installed app: the CLI starts it when its browser is asked for. */
+export const APP_KEY = "app.path";
+/** Started by Claude Code for its browser: behind what the user does. */
+export const NO_FOCUS = "--no-focus";
+
 /** The `acta` that the user and Claude Code run. */
 export function exportedCli(os: Os = currentOs, base: BaseDirs = baseDirsFromEnv()): string {
   const { join } = root(os, base);

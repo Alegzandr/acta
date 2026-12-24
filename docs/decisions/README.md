@@ -14,8 +14,8 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0006](0006-import-export-and-backups.md) | Import, export and backups | accepted |
 | [0007](0007-knowledge-base.md) | Knowledge base: documents and agent memory | accepted |
 | [0008](0008-working-folders.md) | Working folders | accepted, amended by 0011 |
-| [0009](0009-claude-chat-panel.md) | Claude chat panel (embedded claude.ai) | accepted with conditions |
-| [0010](0010-agent-browser.md) | Agent browser (browser tools for Claude Code inside Acta) | accepted; built in M8 on Windows |
+| [0009](0009-claude-chat-panel.md) | Claude chat panel (embedded claude.ai) | accepted with conditions; hosted by Electron since 2026-12-24 |
+| [0010](0010-agent-browser.md) | Agent browser (browser tools for Claude Code inside Acta) | accepted; hosted by Electron since 2026-12-24 |
 | [0011](0011-folder-sets-and-commit-modes.md) | Folder sets, the active folder and commit modes | accepted (design) |
 | [0012](0012-attachments.md) | Attachments on notes, entries and descriptions | accepted ("open in another app" as edit and save back, amendment 2026-11-25) |
 | [0013](0013-claude-code-prerequisites.md) | Ready for Claude Code: detecting and installing what it needs | accepted (hand checks pending) |
