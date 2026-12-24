@@ -1,4 +1,5 @@
 /** The commands of the app itself, which apply wherever the focus is. */
+import { UserRound } from "lucide-react";
 import {
   canSplitActive,
   canSplitOff,
@@ -22,11 +23,14 @@ import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/pref
 import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
-import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
+import { type AppContext, useApp } from "../context.ts";
+import { call, useQuery } from "../data.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { openPalette } from "../palette/open.ts";
+import { details } from "../people.ts";
+import { pick } from "../pick.tsx";
 import { useActiveProject } from "../places.ts";
+import { openQuestions } from "../questions/open.ts";
 import { startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
@@ -164,12 +168,17 @@ export function useAppCommands(): void {
     "go.kb_entry": { run: () => openPalette("knowledge") },
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
+    "go.contact": { run: () => void pickContact(app) },
+    "go.trash": { run: () => go({ page: "trash" }) },
+    "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
+    "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
     "go.vault": { run: () => go({ page: "vault", id: null }) },
     back: { run: () => step(-1), disabled: at === 0 },
     forward: { run: () => step(1), disabled: at >= routes.length - 1 },
     "focus.projects": { run: () => void focusView("projects") },
     "focus.page": { run: focusPage },
     "focus.terminal": { run: () => void focusView("terminal") },
+    "focus.chat": hasView("chat") ? { run: () => void focusView("chat") } : undefined,
     "area.next": { run: () => focusArea(1) },
     "area.previous": { run: () => focusArea(-1) },
 
@@ -190,6 +199,18 @@ export function useAppCommands(): void {
   function zoomTo(next: number | undefined): CommandHandler {
     return { run: () => next !== undefined && setPreferences({ zoom: next }), disabled: next === undefined };
   }
+}
+
+async function pickContact({ t, go }: AppContext): Promise<void> {
+  const all = await call("people.contacts", null);
+  if (!("ok" in all)) return;
+  pick({
+    ...{ label: t("cmd.contact_go"), message: t("contacts.empty") },
+    rows: all.ok.map(({ contact }) => ({
+      ...{ id: String(contact.id), icon: UserRound, title: contact.name, detail: details(contact) },
+    })),
+    onPick: (id) => go({ page: "contact", id: Number(id) }),
+  });
 }
 
 const focusLeftover = () => document.activeElement === document.body && focusPage();

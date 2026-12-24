@@ -21,10 +21,10 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Electron rewrite
 - [ ] The part not merged yet: dictation
 - [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process. The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
-- [ ] Agent surface: the prerequisites in `acta setup --check`; the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
+- [ ] Agent surface: the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
-- [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
+- [ ] Weekly checks (`weekly.yml`) to complete: dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
 - [ ] README screenshots of the new app
 - [ ] Parity check against 026e1aa, then `npm run memory` with a terminal and a long page open
 
@@ -87,7 +87,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Menus and commands
 - [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
-- [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13
+- [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13; in no menu until then: "New document from file..."
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
 ## Design system audit (2026-12-16)
@@ -117,6 +117,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
+- [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
 - [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion

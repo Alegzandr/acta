@@ -1,6 +1,6 @@
 /** The working folders of a page (docs/design/components-folders.md 5). */
 import { Download, Ellipsis, GitBranch, Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
@@ -68,13 +68,17 @@ interface Asked {
   run(): void;
 }
 
+/** What to do with the active folder once it is shown, for a command. */
+export type FolderStart = "settings" | "pull" | "fetch" | "branch";
+
 interface Props {
   owner: Owner;
   projectId: number;
+  start?: FolderStart;
   onClose(): void;
 }
 
-export function FoldersDialog({ owner, projectId, onClose }: Props) {
+export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
   const app = useApp();
   const { t } = app;
   const places = usePlaces();
@@ -90,6 +94,20 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
   const [running, setRunning] = useState<number | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [others, setOthers] = useState<SameMove | null>(null);
+  const active = folders?.find((seen) => seen.active)?.folder;
+  const onDisk = active && disk.get(active.id);
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it needs was read
+  useEffect(() => {
+    if (!start || !active || !onDisk || started.current) return;
+    started.current = true;
+    const { branch } = onDisk.git ?? {};
+    const at = document.querySelector<HTMLElement>(`[data-branch-of="${active.id}"]`);
+    if (start === "settings") void settings(active);
+    else if (start === "branch" && at) void branchMenu(at, active, onDisk);
+    else if (start === "pull" && branch && canPull(onDisk)) pull(active, branch);
+    else if (start === "fetch" && branch && canPull(onDisk)) void git("git.fetch", active, branch);
+  }, [active, onDisk]);
   if (!folders) return null;
   const page = ownerId(owner);
 
@@ -295,6 +313,7 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
                     variant="ghost"
                     compact
                     icon={GitBranch}
+                    data-branch-of={id}
                     disabled={running === id}
                     aria-haspopup="menu"
                     onClick={(e) => void branchMenu(e.currentTarget, folder, state as FolderDisk)}

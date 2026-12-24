@@ -103,7 +103,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
       if (next) go({ page: "project", id: next.project.id });
     },
   });
-  useCommands(notice ? {} : { ...head.commands, "topic.new": { run: topics.add } });
+  useCommands(notice ? {} : { ...head.commands, ...overview.commands, "topic.new": { run: topics.add } });
 
   // A project holds none itself: they are on its topics and epics.
   const holder = level === "epic" ? ({ kind: "epic", id } as const) : null;
@@ -125,7 +125,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
     />
   );
   const startSteps = useStartSteps(level === "project" ? tree : undefined, place);
-  const { toCheck, ...lines } = overview;
+  const { toCheck, commands: _, ...lines } = overview;
   return (
     <>
       <ProjectScreen

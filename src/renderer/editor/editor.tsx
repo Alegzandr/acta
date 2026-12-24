@@ -15,6 +15,7 @@ import {
   TextQuote,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Button, Icon, IconButton, TextField } from "../design/components/controls";
 import { Menu, type MenuEntry } from "../design/components/overlay";
@@ -92,6 +93,7 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     },
     onImagesDropped: () => setNotice(true),
   };
+  useCommands({ "editor.source": { run: actions.onSourceToggle, checked: source } }, box);
   const now = useRef(actions);
   now.current = actions;
 
