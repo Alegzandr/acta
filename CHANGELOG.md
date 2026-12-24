@@ -17,6 +17,8 @@ GitHub release.
 - Contacts shows the list and, beside it, who the focused contact is and what is open with
   them. A contact's page fills the window the same way and lists the meeting transcripts
   they took part in.
+- A meeting transcript shows its words on the left and its date, people and what Claude
+  Code made of it on the right.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read

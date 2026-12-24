@@ -60,6 +60,9 @@ pub enum GridPage {
     /// The contacts: the list, then its reader; in three columns the
     /// reader takes the contact page's regions in two of them.
     Contacts,
+    /// A meeting transcript: its text, then its properties and what came
+    /// out of it (two columns at every fitted width).
+    Transcript,
     /// A document or memory: its body beside its properties, contents and
     /// history; in three columns the contents are the first.
     Document,
@@ -189,6 +192,11 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
                 let a = clamp_share(p, 0.34, 320., 440.);
                 vec![a, p - a]
             }
+        }
+        // A the rest, B clamp(34% of P, 360, 480).
+        GridPage::Transcript => {
+            let b = clamp_share(p, 0.34, 360., 480.);
+            vec![p - b, b]
         }
         // A the rest, B clamp(45% of P, 480, 720).
         GridPage::Knowledge => {
@@ -380,6 +388,12 @@ mod tests {
         assert_eq!(widths(GridPage::Contacts, 1660.), vec![398., 432., 830.]);
         assert_eq!(widths(GridPage::Contact, 1180.), vec![472., 708.]);
         assert_eq!(widths(GridPage::Contact, 1660.), vec![465., 597., 598.]);
+    }
+
+    #[test]
+    fn a_transcript_keeps_its_text_beside_its_properties() {
+        assert_eq!(widths(GridPage::Transcript, 1180.), vec![779., 401.]);
+        assert_eq!(widths(GridPage::Transcript, 1660.), vec![1180., 480.]);
     }
 
     #[test]
