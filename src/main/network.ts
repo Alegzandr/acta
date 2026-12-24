@@ -167,10 +167,12 @@ export class Network {
         void this.#explain(error, url).then((failure) => fail(new NetworkError(failure)));
       });
       request.on("response", (message) => {
-        if (refused) return fail(null);
         const { statusCode } = message;
         const empty = method === "HEAD" || statusCode === 204 || statusCode === 304;
         const body = message as unknown as Readable;
+        // Unheard, it would bring up the system's window for a crash.
+        body.on("error", () => {});
+        if (refused) return fail(null);
         signal?.addEventListener("abort", () => body.destroy(signal.reason), { once: true });
         if (empty) body.resume();
         resolve(new Response(empty ? null : (Readable.toWeb(body) as ReadableStream), { status: statusCode }));
