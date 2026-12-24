@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::commands::Command;
 use crate::zoom::{self, px};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -216,8 +217,10 @@ pub(super) struct Resize {
 pub(crate) enum LayoutMenu {
     Layout,
     View(ViewId),
-    /// The tab menu of an Inbox or Knowledge page tab.
-    PageTab(TabId, ViewId),
+    /// The menu of a page tab; Inbox and Knowledge also move as views.
+    PageTab(TabId, Option<ViewId>),
+    /// A pinned row of the sidebar: Vault, Contacts, Trash, Settings.
+    Pinned(crate::route::Route),
     /// The tab bar's list of every group's tabs while folded (4.8.10).
     Folded,
     /// The header's list of a folded second group's views.
@@ -270,6 +273,39 @@ pub(super) struct Menu {
     under: Option<(u64, crate::menu::Align)>,
 }
 
+/// The keyboard in the open menu: its panel takes it, its items are tab
+/// stops the arrows walk, and it goes back where it was on close.
+#[derive(Default)]
+struct MenuKeys {
+    panel: Option<FocusHandle>,
+    back: Option<FocusHandle>,
+    open: Option<Menu>,
+}
+
+impl MenuKeys {
+    /// Told in every frame which menu is open.
+    fn follow(&mut self, open: Option<Menu>, window: &mut Window, cx: &mut gpui::App) {
+        if self.open == open {
+            return;
+        }
+        let panel = self.panel.get_or_insert_with(|| cx.focus_handle()).clone();
+        // What an item did may have taken the keyboard already.
+        let inside = panel.contains_focused(window, cx);
+        if open.is_some() {
+            if !inside {
+                self.back = window.focused(cx);
+            }
+            window.focus(&panel, cx);
+        } else {
+            let back = self.back.take();
+            if inside && let Some(back) = back {
+                window.focus(&back, cx);
+            }
+        }
+        self.open = open;
+    }
+}
+
 /// The key of a menu button in `LayoutUi::menu_anchor`.
 pub(super) fn menu_button_key(id: &str) -> u64 {
     // FNV-1a: stable, and plenty for a few dozen buttons.
@@ -287,6 +323,7 @@ pub(super) struct LayoutUi {
     pub menu: Option<Menu>,
     /// Where a menu opened from a button hangs (only that button measures).
     pub menu_anchor: crate::menu::AnchorBounds,
+    menu_keys: MenuKeys,
     /// 4.8.10, step 1: the auto-hidden left sidebar shown over the page.
     pub left_overlay: bool,
     /// 4.8.10, step 3: the auto-hidden right sidebar shown over the page.
@@ -313,6 +350,7 @@ impl LayoutUi {
             resize: None,
             menu: None,
             menu_anchor: Default::default(),
+            menu_keys: MenuKeys::default(),
             left_overlay: false,
             right_overlay: false,
             zoomed: None,
@@ -1261,6 +1299,16 @@ impl Shell {
         };
         let f = layout_frame::frame(&bench.layout, w, h);
         layout_frame::split_fits(&bench.layout, &f, direction)
+    }
+
+    /// The page area has room for one more group beside the others.
+    fn can_split_a_tab(&self, window: &Window) -> bool {
+        let (w, h) = body_size(window);
+        let Content::Workbench(bench) = &self.content else {
+            return false;
+        };
+        let f = layout_frame::frame(&bench.layout, w, h);
+        layout_frame::room_to_split(&bench.layout, &f, Direction::Row)
     }
 
     pub(super) fn move_tab_to_group(
@@ -3047,13 +3095,28 @@ impl Shell {
                         let (x, y) = (zoom::eff(e.position.x), zoom::eff(e.position.y));
                         match (tab_v, view_kind) {
                             (Tab::View(v), _) => shell.open_menu(LayoutMenu::View(v), x, y, cx),
-                            (Tab::Page(id), Some(v)) => {
+                            (Tab::Page(id), v) => {
                                 shell.open_menu(LayoutMenu::PageTab(id, v), x, y, cx)
                             }
-                            _ => {}
                         }
                     }),
                 )
+                .on_key_down({
+                    let id = format!("tab-{group}-{i}");
+                    cx.listener(move |shell, e: &gpui::KeyDownEvent, _, cx| {
+                        let k = &e.keystroke;
+                        if !((k.key == "f10" && k.modifiers.shift) || k.key == "menu") {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        let kind = match tab_v {
+                            Tab::View(v) => LayoutMenu::View(v),
+                            Tab::Page(id) => LayoutMenu::PageTab(id, view_kind),
+                        };
+                        shell.open_menu_under(kind, &id, menu::Align::Start, cx)
+                    })
+                })
+                .children(self.menu_button_measure(&format!("tab-{group}-{i}")))
                 .child(leading)
                 .child(
                     type_scale::UI
@@ -3349,18 +3412,37 @@ impl Shell {
             self.can_split_page(Direction::Row, window),
             self.can_split_page(Direction::Column, window),
         );
+        let tab_splits = self.can_split_a_tab(window);
+        let leaving = self.fades.is_leaving(0);
         // Inbox and Knowledge while pages: checked when the focused group
         // shows that page, as their toggles are selected (4.8.5).
         let page_shown: Vec<ViewId> = views()
             .filter(|v| v.is_page_kind() && self.view_selected(*v, window))
             .collect();
         let bench = self.bench()?;
+        let open = bench.ui.menu.filter(|_| !leaving);
+        bench.ui.menu_keys.follow(open, window, cx);
         let menu = bench.ui.menu?;
+        let menu_focus = bench.ui.menu_keys.panel.clone()?;
         let menu_anchor = bench.ui.menu_anchor.clone();
         let layout = bench.layout.clone();
         let can_undo = !bench.layout_undo.is_empty();
         let mut panel = menu::panel("layout-menu", &t)
             .min_w(px(240.))
+            .track_focus(&menu_focus)
+            .tab_group()
+            .on_key_down(
+                cx.listener(move |shell, e: &gpui::KeyDownEvent, window, cx| {
+                    match e.keystroke.key.as_str() {
+                        "down" => menu::step(&menu_focus, true, window, cx),
+                        "up" => menu::step(&menu_focus, false, window, cx),
+                        "escape" | "tab" => shell.close_menu(cx),
+                        // An item runs on `Enter` and `Space` as on a click.
+                        _ => return,
+                    }
+                    cx.stop_propagation();
+                }),
+            )
             .on_mouse_down_out(cx.listener(|shell, _, _, cx| shell.close_menu(cx)));
         match menu.kind {
             LayoutMenu::Layout => {
@@ -3554,7 +3636,46 @@ impl Shell {
                     );
             }
             LayoutMenu::PageTab(tab, view) => {
-                panel = move_items(panel, Some(Place::Page), view, Some(tab), &t, locale, cx);
+                panel = tab_items(panel, &layout, tab, tab_splits, &t, locale, cx);
+                if let Some(view) = view {
+                    panel = panel.child(menu::separator(&t));
+                    panel = move_items(panel, Some(Place::Page), view, Some(tab), &t, locale, cx);
+                }
+            }
+            LayoutMenu::Pinned(route) => {
+                panel = panel
+                    .child(
+                        menu_row(
+                            "pin-open",
+                            text(locale, Key::CommonOpen),
+                            false,
+                            None,
+                            true,
+                            &t,
+                        )
+                        .on_click(cx.listener(
+                            move |shell, _, window, cx| {
+                                shell.close_menu(cx);
+                                shell.navigate(route, true, window, cx)
+                            },
+                        )),
+                    )
+                    .child(
+                        menu_row(
+                            "pin-tab",
+                            text(locale, Key::TabOpenNew),
+                            false,
+                            None,
+                            true,
+                            &t,
+                        )
+                        .on_click(cx.listener(
+                            move |shell, _, window, cx| {
+                                shell.close_menu(cx);
+                                shell.open_in_tab(route, window, cx)
+                            },
+                        )),
+                    );
             }
             LayoutMenu::Folded => {
                 for (gi, g) in layout.page.groups.iter().enumerate() {
@@ -3677,7 +3798,7 @@ impl Shell {
                 anchored()
                     .position(point(px(menu.x), px(menu.y)))
                     .snap_to_window()
-                    .child(crate::fade::fade_in("layout-menu-fade", panel)),
+                    .child(crate::fade::fade("layout-menu-fade", leaving, panel)),
             )
             .with_priority(3)
             .into_any_element(),
@@ -3694,6 +3815,36 @@ impl Shell {
         } else {
             self.view_action(view, ViewAction::Show, window, cx);
         }
+    }
+
+    /// An item of a page tab's menu, on `tab`.
+    fn run_on_tab(
+        &mut self,
+        command: Command,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = Tab::Page(tab);
+        match command {
+            Command::CloseTab => return self.close_page(tab, window, cx),
+            Command::CloseOtherTabs => self.close_tabs_but(tab, window, cx),
+            Command::SplitRight => {
+                self.change_layout(None, window, cx, |l| {
+                    l.split_tab(page, Direction::Row).is_ok()
+                });
+            }
+            Command::TabNextGroup | Command::TabPreviousGroup => {
+                let step = if command == Command::TabNextGroup {
+                    1
+                } else {
+                    -1
+                };
+                self.change_layout(None, window, cx, |l| l.move_tab_by(page, step).is_ok());
+            }
+            _ => return,
+        }
+        self.focus_page(window, cx);
     }
 
     /// A move from a view menu or a page tab's menu.
@@ -3745,6 +3896,8 @@ impl Shell {
                 self.open_kb_chip(*project, *chip, *kind, window, cx)
             }
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
+            // Only a document's page, never a view, makes one.
+            PageEvent::NewDocEnd(_) => {}
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
             PageEvent::Browse(folder, commits) => self.browse_folder(*folder, *commits, window, cx),
@@ -3771,6 +3924,52 @@ pub(super) fn on_resize_drag(
     cx: &mut Context<Shell>,
 ) {
     shell.resize_moved(handle, x, y, cx);
+}
+
+/// A page tab's own items (menus.md 4.10.6): the registry's commands, on
+/// the tab the menu was opened from, not on the active one.
+fn tab_items(
+    mut panel: gpui::Stateful<gpui::Div>,
+    layout: &Layout,
+    tab: TabId,
+    room: bool,
+    t: &Tokens,
+    locale: crate::i18n::Locale,
+    cx: &mut Context<Shell>,
+) -> gpui::Stateful<gpui::Div> {
+    let several = layout.page_tabs().len() > 1;
+    let page = Tab::Page(tab);
+    let group = layout.locate(page).map_or(0, |spot| spot.group);
+    let items = [
+        (Command::CloseTab, several),
+        (Command::CloseOtherTabs, several),
+        (
+            Command::SplitRight,
+            room && layout.can_split_tab(page, Direction::Row),
+        ),
+        (Command::TabNextGroup, group + 1 < layout.page.groups.len()),
+        (Command::TabPreviousGroup, group > 0),
+    ];
+    for (command, enabled) in items {
+        if command == Command::SplitRight {
+            panel = panel.child(menu::separator(t));
+        }
+        let id = SharedString::from(format!("pt-{command:?}"));
+        let label = command.label(locale);
+        let hint = ui::row_hint(command, "Workbench", t, cx);
+        let row = if enabled {
+            reached(menu::item(id, None, label, hint, false, t), t).on_click(cx.listener(
+                move |shell, _, window, cx| {
+                    shell.close_menu(cx);
+                    shell.run_on_tab(command, tab, window, cx)
+                },
+            ))
+        } else {
+            menu::disabled_item(id, label, hint, t)
+        };
+        panel = panel.child(row);
+    }
+    panel
 }
 
 /// The four Move items of a view menu (4.8.4): the current area's item
@@ -3812,6 +4011,13 @@ fn move_items(
     panel
 }
 
+/// An item the arrows stop at, highlighted there as under the pointer.
+fn reached(item: gpui::Stateful<gpui::Div>, t: &Tokens) -> gpui::Stateful<gpui::Div> {
+    let (bg, hints) = (t.fill_selected, t.text_secondary);
+    item.tab_index(0)
+        .focus(move |style| style.bg(bg).text_color(hints))
+}
+
 /// A menu row with an optional check and kbd hint; disabled rows are
 /// `text.disabled` and take no pointer.
 pub(super) fn menu_row(
@@ -3830,12 +4036,15 @@ pub(super) fn menu_row(
         .children(keys.map(|k| ui::kbd_menu(&k, t)))
         .when(checked, |this| this.child(menu::check(t)));
     if enabled {
-        menu::item(
-            id.into(),
-            None,
-            label,
-            Some(trailing.into_any_element()),
-            false,
+        reached(
+            menu::item(
+                id.into(),
+                None,
+                label,
+                Some(trailing.into_any_element()),
+                false,
+                t,
+            ),
             t,
         )
     } else {

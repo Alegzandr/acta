@@ -18,6 +18,8 @@ use acta_core::paths::Os;
 use acta_core::presence::SessionState;
 
 use super::*;
+use crate::command_keys::place;
+use crate::commands::{Command, FolderCommand, FolderLevel};
 use crate::dialogs::Confirm;
 use crate::folders_model::{self as fm, Disk, FolderItem, GitLine};
 use crate::folders_view::{self, SwitchActions, SwitchEntry, SwitchGroup};
@@ -31,19 +33,19 @@ pub(super) struct FolderUi {
     /// The row unfolded into the list.
     pub(super) open: bool,
     /// The switcher's menu, with its highlighted entry.
-    switcher: Option<usize>,
+    pub(super) switcher: Option<usize>,
     /// A list row's menu.
-    row_menu: Option<FolderId>,
+    pub(super) row_menu: Option<FolderId>,
     /// The folder whose settings form is unfolded, and its name field.
     settings: Option<FolderId>,
     name_input: Option<Entity<InputState>>,
     _name_sub: Option<Subscription>,
     /// The branch selector of a folder.
-    branch_menu: Option<BranchMenu>,
+    pub(super) branch_menu: Option<BranchMenu>,
     /// Where the switcher's, a branch's and a row's menus hang.
-    switch_anchor: menu::AnchorBounds,
-    branch_anchor: menu::AnchorBounds,
-    row_anchor: menu::AnchorBounds,
+    pub(super) switch_anchor: menu::AnchorBounds,
+    pub(super) branch_anchor: menu::AnchorBounds,
+    pub(super) row_anchor: menu::AnchorBounds,
     /// Disk facts and git state, by stored path.
     disk: HashMap<String, Disk>,
     status: HashMap<String, StatusSummary>,
@@ -61,13 +63,14 @@ pub(super) struct FolderUi {
     _git: Option<Task<()>>,
 }
 
-struct BranchMenu {
+#[derive(Clone)]
+pub(super) struct BranchMenu {
     folder: FolderId,
     /// `None` while the list loads.
     branches: Option<Branches>,
     /// "New branch...": the name field.
     new_branch: Option<Entity<InputState>>,
-    _sub: Option<Subscription>,
+    _sub: Option<std::rc::Rc<Subscription>>,
 }
 
 impl FolderUi {
@@ -282,22 +285,9 @@ impl RecordPage {
         let k = &event.keystroke;
         let m = &k.modifiers;
         let plain = !m.modified();
-        let alt_only = m.alt && !m.control && !m.platform && !m.shift;
-        let secondary = if cfg!(target_os = "macos") {
-            m.platform && !m.control
-        } else {
-            m.control && !m.platform
-        };
-        let action = folder_key(
-            &k.key,
-            plain,
-            alt_only,
-            secondary && !m.alt && !m.shift,
-            m.shift && !m.control && !m.platform && !m.alt,
-            m.platform,
-        );
+        let shift_only = m.shift && !m.control && !m.platform && !m.alt;
+        let action = folder_key(&k.key, plain, shift_only);
         let Some(action) = action else { return };
-        let own = f.own;
         match action {
             FolderKey::Step(up) => {
                 let order = self.folder_ui.row_order.borrow().clone();
@@ -322,33 +312,17 @@ impl RecordPage {
                     }
                 }
             }
-            FolderKey::Activate if !missing => self.set_active(id, cx),
             FolderKey::Open if missing => self.locate(f.origin, f.path.clone(), cx),
             FolderKey::Open => cx.reveal_path(Path::new(&f.path)),
-            FolderKey::Copy => cx.write_to_clipboard(ClipboardItem::new_string(f.path.clone())),
             FolderKey::Menu => {
                 self.folder_ui.row_menu = Some(id);
                 self.folder_ui.switcher = None;
                 self.folder_ui.branch_menu = None;
             }
-            FolderKey::Move(delta) if own => {
-                self.move_folder(id, delta, cx);
-                self.focus_folder(id, window, cx);
-            }
-            FolderKey::Settings if own => self.open_folder_settings(id, window, cx),
-            FolderKey::Settings => self.open_page_commit(id, cx),
-            FolderKey::Other if own => self.choose_other(id, cx),
-            FolderKey::Remove if own => {
-                self.remove_folder(id, cx);
-                self.focus_block(record::Block::Folders, window, cx);
-            }
             FolderKey::Fold => {
                 self.folder_ui.open = false;
                 self.focus_block(record::Block::Folders, window, cx);
             }
-            // On an inherited folder those keys do nothing; a folder not
-            // found cannot be made active.
-            _ => {}
         }
         cx.stop_propagation();
         cx.notify();
@@ -379,15 +353,26 @@ impl RecordPage {
             missing: folders.is_missing(&f.path),
             up,
             down,
-            level: match self.owner {
-                Owner::Topic(_) => crate::commands::FolderLevel::Topic,
-                Owner::Epic(_) => crate::commands::FolderLevel::Epic,
-                Owner::Project(_) => crate::commands::FolderLevel::Project,
-            },
+            level: self.folder_level(),
         })
     }
 
-    /// A palette command on the focused folder.
+    /// A folder row's key context.
+    fn folder_place(&self) -> String {
+        let level = crate::command_keys::folder_level(self.folder_level());
+        format!("{} level={level}", place::FOLDER)
+    }
+
+    /// The level "Remove folder" names on this page.
+    fn folder_level(&self) -> FolderLevel {
+        match self.owner {
+            Owner::Topic(_) => FolderLevel::Topic,
+            Owner::Epic(_) => FolderLevel::Epic,
+            Owner::Project(_) => FolderLevel::Project,
+        }
+    }
+
+    /// A command of the registry on the focused folder.
     pub fn run_folder_command(
         &mut self,
         command: crate::commands::FolderCommand,
@@ -399,16 +384,27 @@ impl RecordPage {
             return;
         };
         let Some(f) = self.folder(id) else { return };
+        // A folder not found cannot be made active, an inherited one is
+        // changed where it comes from.
+        let missing = self.folders().is_some_and(|all| all.is_missing(&f.path));
         match command {
+            C::Active if missing => {}
             C::Active => self.set_active(id, cx),
+            C::Settings if !f.own => self.open_page_commit(id, cx),
+            C::Up | C::Down | C::Other | C::Remove(_) if !f.own => {}
             C::Settings => self.open_folder_settings(id, window, cx),
-            C::Up => self.move_folder(id, -1, cx),
-            C::Down => self.move_folder(id, 1, cx),
+            C::Up | C::Down => {
+                self.move_folder(id, if command == C::Up { -1 } else { 1 }, cx);
+                self.focus_folder(id, window, cx);
+            }
             C::Other => self.choose_other(id, cx),
             C::Locate => self.locate(f.origin, f.path.clone(), cx),
             C::Copy => cx.write_to_clipboard(ClipboardItem::new_string(f.path.clone())),
             C::Show => cx.reveal_path(Path::new(&f.path)),
-            C::Remove(_) => self.remove_folder(id, cx),
+            C::Remove(_) => {
+                self.remove_folder(id, cx);
+                self.focus_block(record::Block::Folders, window, cx);
+            }
         }
         cx.notify();
     }
@@ -1077,6 +1073,14 @@ impl RecordPage {
         self.run_git(&folder, None, git_cmd::fetch, |(), _| None, cx);
     }
 
+    /// "New branch...": the active folder's branch selector on its name
+    /// field.
+    pub fn new_branch(&mut self, id: FolderId, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_folders(cx);
+        self.open_branch_menu(id, cx);
+        self.start_new_branch(window, cx);
+    }
+
     /// The branch selector: opens at once, the list follows.
     pub fn open_branch_menu(&mut self, id: FolderId, cx: &mut Context<Self>) {
         let Some(folder) = self.folder(id) else {
@@ -1175,7 +1179,7 @@ impl RecordPage {
             },
         );
         menu.new_branch = Some(input);
-        menu._sub = Some(sub);
+        menu._sub = Some(std::rc::Rc::new(sub));
         cx.notify();
     }
 
@@ -2187,6 +2191,9 @@ impl RecordPage {
         let handle = self.folder_ui.row_focus.get(&id).cloned();
         let mut row = ui::focusable(div().id(row_id.clone()), t, false)
             .when_some(handle, |this, h| this.track_focus(&h))
+            .when(!menu_open || self.fades.is_leaving(6), |this| {
+                this.key_context(self.folder_place().as_str())
+            })
             .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
                 page.on_folder_key(id, event, window, cx)
             }))
@@ -2368,8 +2375,28 @@ impl RecordPage {
         } else {
             Key::FoldersShowL
         };
-        let item =
-            |n: &'static str, key: Key| menu::item(n, None, text(locale, key), None, false, t);
+        let place = self.folder_place();
+        let app: &gpui::App = cx;
+        let hint = |command| ui::row_hint(Command::Folder(command), &place, t, app);
+        let hints = [
+            ("fm-active", hint(FolderCommand::Active)),
+            ("fm-settings", hint(FolderCommand::Settings)),
+            ("fm-copy", hint(FolderCommand::Copy)),
+            ("fm-up", hint(FolderCommand::Up)),
+            ("fm-down", hint(FolderCommand::Down)),
+            ("fm-other", hint(FolderCommand::Other)),
+            (
+                "fm-remove",
+                hint(FolderCommand::Remove(self.folder_level())),
+            ),
+        ];
+        let mut hints: HashMap<&str, AnyElement> = hints
+            .into_iter()
+            .filter_map(|(n, hint)| Some((n, hint?)))
+            .collect();
+        let mut item = |n: &'static str, key: Key| {
+            menu::item(n, None, text(locale, key), hints.remove(n), false, t)
+        };
         let mut panel =
             menu::panel("folder-row-menu", t).on_mouse_down_out(cx.listener(|page, _, _, cx| {
                 page.folder_ui.row_menu = None;
@@ -3028,52 +3055,24 @@ fn also_name(locale: Locale, owner: Owner, name: &str) -> String {
 enum FolderKey {
     /// `Up` (true) / `Down`.
     Step(bool),
-    /// `Space`: make it active here.
-    Activate,
     /// `Enter`: reveal it, or Locate when not found.
     Open,
-    /// `Mod+C`: copy its full path.
-    Copy,
     /// `Shift+F10`, the menu key.
     Menu,
-    /// `Alt+Up` (-1) / `Alt+Down` (+1), own folders only.
-    Move(i64),
-    /// `F2`: its settings on an own folder; "For this page" on an
-    /// inherited git folder.
-    Settings,
-    /// `E`: "Choose another folder...", own folders only.
-    Other,
-    /// `Delete`, `Cmd+Backspace`: remove it from this level, own only.
-    Remove,
     /// `Left`, `Esc`: fold the list.
     Fold,
 }
 
-/// The key's action on a folder row: `key` is GPUI's key name; `plain`
-/// no modifier, `alt` Alt alone, `secondary` the platform's `Mod` alone,
-/// `shift` Shift alone, `platform` Cmd (or the Windows key) held.
-fn folder_key(
-    key: &str,
-    plain: bool,
-    alt: bool,
-    secondary: bool,
-    shift: bool,
-    platform: bool,
-) -> Option<FolderKey> {
+/// What the key does on a folder row, its commands aside
+/// (`command_keys::row_bindings`): `key` is GPUI's key name; `plain` no
+/// modifier, `shift` Shift alone.
+fn folder_key(key: &str, plain: bool, shift: bool) -> Option<FolderKey> {
     Some(match key {
         "up" if plain => FolderKey::Step(true),
         "down" if plain => FolderKey::Step(false),
-        "up" if alt => FolderKey::Move(-1),
-        "down" if alt => FolderKey::Move(1),
-        "space" if plain => FolderKey::Activate,
         "enter" if plain => FolderKey::Open,
-        "c" if secondary => FolderKey::Copy,
         "f10" if shift => FolderKey::Menu,
         "menu" if plain => FolderKey::Menu,
-        "f2" if plain => FolderKey::Settings,
-        "e" if plain => FolderKey::Other,
-        "delete" if plain => FolderKey::Remove,
-        "backspace" if platform => FolderKey::Remove,
         "left" | "escape" if plain => FolderKey::Fold,
         _ => return None,
     })
@@ -3135,61 +3134,17 @@ mod form_tests {
 
     #[test]
     fn folder_rows_take_the_keys_of_the_keyboard_map() {
-        let k = |key, plain, alt, secondary, shift, platform| {
-            folder_key(key, plain, alt, secondary, shift, platform)
-        };
+        assert_eq!(folder_key("enter", true, false), Some(FolderKey::Open));
         assert_eq!(
-            k("space", true, false, false, false, false),
-            Some(FolderKey::Activate)
-        );
-        assert_eq!(
-            k("enter", true, false, false, false, false),
-            Some(FolderKey::Open)
-        );
-        assert_eq!(
-            k("up", false, true, false, false, false),
-            Some(FolderKey::Move(-1))
-        );
-        assert_eq!(
-            k("down", false, true, false, false, false),
-            Some(FolderKey::Move(1))
-        );
-        assert_eq!(
-            k("down", true, false, false, false, false),
+            folder_key("down", true, false),
             Some(FolderKey::Step(false))
         );
-        assert_eq!(
-            k("f2", true, false, false, false, false),
-            Some(FolderKey::Settings)
-        );
-        assert_eq!(
-            k("e", true, false, false, false, false),
-            Some(FolderKey::Other)
-        );
-        assert_eq!(
-            k("delete", true, false, false, false, false),
-            Some(FolderKey::Remove)
-        );
-        assert_eq!(
-            k("backspace", false, false, false, false, true),
-            Some(FolderKey::Remove)
-        );
-        assert_eq!(k("backspace", true, false, false, false, false), None);
-        assert_eq!(
-            k("c", false, false, true, false, false),
-            Some(FolderKey::Copy)
-        );
-        assert_eq!(k("c", true, false, false, false, false), None);
-        assert_eq!(
-            k("f10", false, false, false, true, false),
-            Some(FolderKey::Menu)
-        );
-        assert_eq!(
-            k("escape", true, false, false, false, false),
-            Some(FolderKey::Fold)
-        );
-        // A letter with a modifier is someone else's shortcut.
-        assert_eq!(k("e", false, false, true, false, false), None);
+        assert_eq!(folder_key("f10", false, true), Some(FolderKey::Menu));
+        assert_eq!(folder_key("escape", true, false), Some(FolderKey::Fold));
+        // Its commands' keys are the keymap's.
+        for key in ["space", "f2", "e", "delete"] {
+            assert_eq!(folder_key(key, true, false), None);
+        }
     }
 
     #[test]

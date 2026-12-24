@@ -150,7 +150,7 @@ impl gpui::Render for Tip {
             .shadow(vec![t.shadow_overlay()])
             .text_color(t.text_primary)
             .child(self.0.clone());
-        crate::fade::fade_in("tip-fade", tip)
+        crate::fade::tooltip(cx, tip)
     }
 }
 
@@ -204,7 +204,7 @@ impl gpui::Render for TipKeys {
                 &self.1.iter().map(|k| k.as_ref()).collect::<Vec<&str>>(),
                 t,
             ));
-        crate::fade::fade_in("tip-fade", tip)
+        crate::fade::tooltip(cx, tip)
     }
 }
 
@@ -237,6 +237,18 @@ pub fn kbd_on(keys: &[&str], highlighted: bool, tokens: &Tokens) -> Div {
     } else {
         tokens.text_tertiary
     })
+}
+
+/// The hint of a row's command in its menu, read from the keymap.
+pub fn row_hint(
+    command: crate::commands::Command,
+    place: &str,
+    tokens: &Tokens,
+    cx: &gpui::App,
+) -> Option<gpui::AnyElement> {
+    let keys = crate::command_keys::row_hint(command, place, cx);
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    (!keys.is_empty()).then(|| kbd_menu(&keys, tokens).into_any_element())
 }
 
 /// The kbd hint inside a menu item: its text takes the item's hint colour

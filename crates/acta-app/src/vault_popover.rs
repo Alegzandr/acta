@@ -74,6 +74,8 @@ pub struct GeneratorView {
     options: Generator,
     value: Option<SecretValue>,
     separator_open: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     separator_anchor: crate::menu::AnchorBounds,
     focus: FocusHandle,
 }
@@ -126,6 +128,7 @@ impl GeneratorView {
             options,
             value: options.generate().ok(),
             separator_open: false,
+            fades: Default::default(),
             separator_anchor: Default::default(),
             focus,
         }
@@ -329,7 +332,15 @@ fn check_row(
 }
 
 impl Render for GeneratorView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(GeneratorView { 0: separator_open @ separator_anchor });
+
+impl GeneratorView {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         use acta_core::vault::{LENGTH_MAX, LENGTH_MIN, WORDS_MAX, WORDS_MIN};
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);

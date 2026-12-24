@@ -177,7 +177,7 @@ pub fn build(
                 MenuId::Go => go(&mut b, ctx, platform),
                 MenuId::Page => page(&mut b, ctx, header.clone()),
                 MenuId::Tools => tools(&mut b, ctx, platform),
-                MenuId::Help => help(&mut b, platform),
+                MenuId::Help => help(&mut b, ctx, platform),
             }
             let items = b.done();
             let enabled = id != MenuId::Page || items.iter().any(Entry::is_stop);
@@ -195,7 +195,8 @@ fn file(b: &mut Builder, ctx: &Context, platform: Platform) {
     b.item(Command::NewTopic)
         .item(Command::NewEpic)
         .item(Command::NewProject)
-        .item(Command::ContactNew);
+        .item(Command::ContactNew)
+        .item(Command::KbFromFile);
     // Hidden until the vault exists (menus.md 4.10.5).
     if ctx.vault.is_some() {
         b.item(Command::VaultNew);
@@ -231,6 +232,7 @@ fn edit(b: &mut Builder) {
         .sep()
         .item(Command::Rename)
         .item(Command::MoveTo)
+        .item(Command::CopyMarkdown)
         .sep()
         .item(Command::Delete);
 }
@@ -385,7 +387,6 @@ pub fn page_menu_on(kind: PageKind) -> bool {
             | PageKind::Settings
             | PageKind::Shortcuts
             | PageKind::Contacts
-            | PageKind::Inbox
             | PageKind::Other
     )
 }
@@ -445,7 +446,8 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
             .sep()
             .item(Command::FolderPull)
             .item(Command::FolderFetch)
-            .item(Command::FolderBranch);
+            .item(Command::FolderBranch)
+            .item(Command::FolderNewBranch);
         let items = f.done();
         b.sub(Key::FoldersTitle, None, items);
     };
@@ -470,6 +472,7 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
             report(b);
             b.sep();
             folders(b);
+            b.sep().item(Command::CopyId);
         }
         PageKind::Epic => {
             due(b);
@@ -478,6 +481,7 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
             overview(b, false);
             b.sep();
             folders(b);
+            b.sep().item(Command::CopyId);
         }
         PageKind::Project => {
             due(b);
@@ -485,8 +489,14 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
             overview(b, true);
             b.sep();
             folders(b);
+            b.sep().item(Command::CopyId);
         }
         PageKind::Doc => {
+            b.item(Command::KbEdit).item(Command::KbHistory);
+            // Only while a past revision is shown (4.10.13).
+            if ctx.doc.restore {
+                b.item(Command::KbRestore);
+            }
             b.item(Command::SaveFile)
                 .sep()
                 .item(Command::KbVerify)
@@ -509,6 +519,13 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
                 ))
                 .item(Command::ShowInactive)
                 .item(Command::KbFindDuplicates);
+        }
+        PageKind::Inbox => {
+            for filed in [false, true] {
+                let current = ctx.inbox == Some(Some(filed));
+                let mark = if current { Mark::Dot } else { Mark::None };
+                b.push(Command::InboxShow(filed), ctx.inbox.is_some(), mark);
+            }
         }
         PageKind::Questions => {
             b.item(Command::ShowQuestionsLate);
@@ -545,12 +562,17 @@ fn tools(b: &mut Builder, ctx: &Context, platform: Platform) {
         .item(Command::ClaudeRestart)
         .item(Command::FreeNew)
         .sep();
+    #[cfg(windows)]
+    b.item(Command::ChatNew);
     b.item(Command::ChatBrowser);
     #[cfg(windows)]
     b.item(Command::ChatSignOut);
     b.sep();
     #[cfg(windows)]
-    b.item(Command::BrowserDevtools).sep();
+    b.item(Command::BrowserNew)
+        .item(Command::BrowserDevtools)
+        .item(Command::BrowserClear)
+        .sep();
     let _ = platform;
     // One item, its label by state.
     if b.on(Command::DictateStop) {
@@ -570,8 +592,12 @@ fn tools(b: &mut Builder, ctx: &Context, platform: Platform) {
         .item(Command::VoiceSettings);
 }
 
-fn help(b: &mut Builder, platform: Platform) {
+fn help(b: &mut Builder, ctx: &Context, platform: Platform) {
     b.item(Command::Shortcuts).item(Command::ReleaseNotes);
+    // Hidden until a version waits (4.10.13).
+    if ctx.update_ready {
+        b.item(Command::RestartUpdate);
+    }
     if !platform.macos {
         b.sep().item(Command::About);
     }
@@ -619,6 +645,7 @@ mod tests {
     #[test]
     fn every_page_kind_has_its_page_menu_or_none() {
         for kind in [
+            PageKind::Inbox,
             PageKind::Topic,
             PageKind::Epic,
             PageKind::Project,
@@ -649,7 +676,6 @@ mod tests {
             PageKind::Settings,
             PageKind::Shortcuts,
             PageKind::Contacts,
-            PageKind::Inbox,
             PageKind::Other,
         ] {
             let ctx = Context {

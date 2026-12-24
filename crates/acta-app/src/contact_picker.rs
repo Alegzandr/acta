@@ -84,6 +84,8 @@ pub struct ContactPicker {
     list: PickerList,
     highlight: usize,
     open: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     value: Value,
     /// "in Project Acta": where a new contact goes.
     new_in: String,
@@ -168,6 +170,7 @@ impl ContactPicker {
             list: PickerList::default(),
             highlight: 0,
             open: false,
+            fades: Default::default(),
             value,
             new_in: String::new(),
             taking: false,
@@ -552,7 +555,15 @@ impl ContactPicker {
 }
 
 impl Render for ContactPicker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(ContactPicker { 0: open @ anchor });
+
+impl ContactPicker {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let new_tag = matches!(self.value, Value::New(_)) && !self.open;

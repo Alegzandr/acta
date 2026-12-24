@@ -81,6 +81,69 @@ pub enum Status {
 /// Applies a downloaded update and restarts; returns only on failure.
 pub type Apply = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
+/// The apply of an update that was ready too late for this launch, which
+/// "Restart to update" runs. Velopack also applies it at the next launch.
+static WAITING: Mutex<Option<Apply>> = Mutex::new(None);
+/// The person asked for the restart: the quit that follows starts it.
+static ASKED: AtomicBool = AtomicBool::new(false);
+/// The worker of this launch is done.
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+fn waiting() -> std::sync::MutexGuard<'static, Option<Apply>> {
+    WAITING.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// A downloaded version waits for a restart (components.md 5, Update
+/// indicator).
+pub fn is_waiting() -> bool {
+    waiting().is_some()
+}
+
+/// "Restart to update": the next quit starts the updater. A quit the
+/// person cancels takes it back ([`cancel_restart`]).
+pub fn ask_restart() {
+    ASKED.store(true, Ordering::SeqCst);
+}
+
+pub fn cancel_restart() {
+    ASKED.store(false, Ordering::SeqCst);
+}
+
+/// As Acta quits: start the updater if a restart was asked for. It waits
+/// for Acta to end. False when it could not start, and Acta should stay.
+pub fn start_waiting() -> bool {
+    if !ASKED.swap(false, Ordering::SeqCst) {
+        return true;
+    }
+    let Some(apply) = waiting().take() else {
+        return true;
+    };
+    match apply() {
+        Ok(()) => true,
+        Err(err) => {
+            log::line(&format!("update: {err}; it is applied at the next launch"));
+            false
+        }
+    }
+}
+
+/// Once the main window is open: redraw it when the worker ends with a
+/// version that waits.
+pub async fn watch(cx: &mut gpui::AsyncApp) {
+    while !ENDED.load(Ordering::SeqCst) {
+        cx.background_executor().timer(Duration::from_secs(1)).await;
+    }
+    if is_waiting() {
+        cx.update(|cx| cx.refresh_windows());
+    }
+}
+
+/// A version that waits, for captures.
+#[cfg(debug_assertions)]
+pub fn dev_wait() {
+    *waiting() = Some(Box::new(|| Err("no updater here".into())));
+}
+
 /// Shared between the update worker, the launch wait and the UI.
 pub struct LaunchState {
     status: Mutex<Status>,
@@ -307,6 +370,8 @@ pub trait Feed {
         update: &Self::Update,
         progress: Box<dyn Fn(u8) + Send>,
     ) -> Result<(), String>;
+    /// Starts the updater, which waits for this process to end.
+    fn start(&self, update: &Self::Update) -> Result<(), String>;
     /// Exits the process on success.
     fn apply(&self, update: &Self::Update) -> Result<(), String>;
     /// A package an earlier launch downloaded and did not apply, with its
@@ -370,7 +435,7 @@ impl Feed for UpdateManager {
         result
     }
 
-    fn apply(&self, update: &Self::Update) -> Result<(), String> {
+    fn start(&self, update: &Self::Update) -> Result<(), String> {
         // `apply_updates_and_restart` would run the updater with its
         // dialog; this is the same call with `--silent`, then the exit it
         // waits for.
@@ -380,7 +445,11 @@ impl Feed for UpdateManager {
             APPLY_RESTART,
             Vec::<String>::new(),
         )
-        .map_err(|err| format!("apply failed: {}", error_kind(&err)))?;
+        .map_err(|err| format!("apply failed: {}", error_kind(&err)))
+    }
+
+    fn apply(&self, update: &Self::Update) -> Result<(), String> {
+        self.start(update)?;
         std::process::exit(0);
     }
 
@@ -390,14 +459,25 @@ impl Feed for UpdateManager {
     }
 }
 
-/// Check, download and, if this launch may still apply, return the update
-/// to apply. Runs on the worker thread.
+/// What a launch does with the update it found.
+#[derive(Debug, PartialEq, Eq)]
+enum Found<U> {
+    /// Up to date.
+    Nothing,
+    /// In time: apply it before any window.
+    Now(U),
+    /// The window came first: it waits for a restart.
+    Later(U),
+}
+
+/// Check, download, and tell whether this launch may still apply. Runs on
+/// the worker thread.
 fn work<F: Feed>(
     feed: &F,
     gate: &Gate,
     progress: &Sender<Progress>,
     state: &Arc<LaunchState>,
-) -> Result<Option<F::Update>, String> {
+) -> Result<Found<F::Update>, String> {
     let started = Instant::now();
     // A launch the updater started never applies (the relaunch-loop guard),
     // so it skips the package on disk too and asks the feed: a newer
@@ -410,18 +490,18 @@ fn work<F: Feed>(
             log::line(&format!(
                 "update: {version} on disk, not applied in this launch"
             ));
-            return Ok(None);
+            return Ok(Found::Later(update));
         }
         log::line(&format!("update: {version} on disk, applying"));
         state.set_status(Status::Restarting);
-        return Ok(Some(update));
+        return Ok(Found::Now(update));
     }
     let Some((version, update)) = feed.check()? else {
         log::line(&format!(
             "update: up to date ({} ms)",
             started.elapsed().as_millis()
         ));
-        return Ok(None);
+        return Ok(Found::Nothing);
     };
     log::line(&format!("update: {version} available, downloading"));
     let _ = progress.send(Progress::Downloading);
@@ -438,11 +518,11 @@ fn work<F: Feed>(
     ));
 
     if !gate.claim_apply() {
-        log::line("update: not applying in this launch; Velopack applies it at the next one");
-        return Ok(None);
+        log::line("update: not applying in this launch; it waits for a restart");
+        return Ok(Found::Later(update));
     }
     state.set_status(Status::Restarting);
-    Ok(Some(update))
+    Ok(Found::Now(update))
 }
 
 /// The gate a launch starts with. A launch started by the updater has already
@@ -466,8 +546,13 @@ pub fn run_at_launch(manager: UpdateManager, restarted_by_updater: bool, state: 
         .name("acta-update".into())
         .spawn(move || {
             match work(&manager, &worker_gate, &sender, &state) {
-                Ok(Some(update)) => state.post_apply(Box::new(move || manager.apply(&update))),
-                Ok(None) => {}
+                Ok(Found::Now(update)) => {
+                    state.post_apply(Box::new(move || manager.apply(&update)))
+                }
+                Ok(Found::Later(update)) => {
+                    *waiting() = Some(Box::new(move || manager.start(&update)));
+                }
+                Ok(Found::Nothing) => {}
                 Err(err) => {
                     // Before `Finished`: the launch still waits, so an
                     // updater window on screen says it before Acta opens.
@@ -475,6 +560,7 @@ pub fn run_at_launch(manager: UpdateManager, restarted_by_updater: bool, state: 
                     log::line(&format!("update: {err}; retrying at next launch"));
                 }
             }
+            ENDED.store(true, Ordering::SeqCst);
             let _ = sender.send(Progress::Finished);
         });
     if let Err(err) = spawned {
@@ -667,6 +753,10 @@ mod tests {
             }
         }
 
+        fn start(&self, _: &()) -> Result<(), String> {
+            Ok(())
+        }
+
         fn apply(&self, _: &()) -> Result<(), String> {
             self.applies.set(self.applies.get() + 1);
             // The real one exits the process; a return is a failed apply.
@@ -694,7 +784,7 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let state = Arc::new(LaunchState::default());
         let result = work(&feed, &launch_gate(false), &sender, &state);
-        assert_eq!(result, Ok(Some(())));
+        assert_eq!(result, Ok(Found::Now(())));
         assert_eq!(feed.downloads.get(), 0);
         assert_eq!(state.status(), Status::Restarting);
         assert!(reports(&receiver).is_empty());
@@ -710,7 +800,7 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let result = work(&feed, &launch_gate(true), &sender, &Arc::default());
         // Downloaded for the next launch, never applied in this one.
-        assert_eq!(result, Ok(None));
+        assert_eq!(result, Ok(Found::Later(())));
         assert_eq!((feed.downloads.get(), feed.applies.get()), (1, 0));
         assert_eq!(reports(&receiver), [Progress::Downloading]);
     }
@@ -728,7 +818,7 @@ mod tests {
         let result = work(&feed, &gate, &sender, &Arc::default());
 
         // The update comes back to be applied on the UI thread.
-        assert_eq!(result, Ok(Some(())));
+        assert_eq!(result, Ok(Found::Now(())));
         assert_eq!((feed.downloads.get(), feed.applies.get()), (1, 0));
         assert_eq!(reports(&receiver), [Progress::Downloading]);
         assert!(!gate.claim_window(), "the apply side owns the gate");
@@ -822,7 +912,7 @@ mod tests {
 
         let result = work(&feed, &gate, &sender, &Arc::default());
 
-        assert_eq!(result, Ok(None));
+        assert_eq!(result, Ok(Found::Later(())));
         assert_eq!((feed.downloads.get(), feed.applies.get()), (1, 0));
         assert_eq!(reports(&receiver), [Progress::Downloading]);
     }
@@ -834,7 +924,10 @@ mod tests {
         assert!(gate.claim_window());
         let (sender, _receiver) = mpsc::channel();
 
-        assert_eq!(work(&feed, &gate, &sender, &Arc::default()), Ok(None));
+        assert_eq!(
+            work(&feed, &gate, &sender, &Arc::default()),
+            Ok(Found::Later(()))
+        );
         assert_eq!((feed.downloads.get(), feed.applies.get()), (1, 0));
     }
 
@@ -848,7 +941,7 @@ mod tests {
         };
         assert_eq!(
             work(&feed, &launch_gate(false), &sender, &Arc::default()),
-            Ok(None)
+            Ok(Found::Nothing)
         );
         assert_eq!((feed.downloads.get(), feed.applies.get()), (0, 0));
         assert_eq!(reports(&receiver), []);

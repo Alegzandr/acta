@@ -110,6 +110,16 @@ GitHub release.
   master password or its recovery key.
 - What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
   unlock it.
+- Right click works in more places: page tabs, Contacts, Vault, Trash and Settings in the
+  tree, inbox notes and timeline entries. Projects, epics and topics in the tree also
+  offer New topic, Set Report to... and Start Claude Code here.
+- The menu bar and the palette have the commands they lacked: New document from file...,
+  Copy as Markdown, Copy id, New branch..., Edit, Show history and Restore this version on
+  a document, the open or filed notes of the inbox, New chat here, New browser here and
+  Clear browser data....
+- When an update was downloaded too late for a launch, the status bar says so, and Restart
+  to update installs it at once.
+- Menus, dropdowns and tooltips fade out when they close.
 
 ## 0.7.0 (2026-12-16)
 

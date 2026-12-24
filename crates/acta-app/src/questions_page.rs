@@ -64,6 +64,8 @@ pub struct QuestionsPage {
     keep: Option<crate::page_keep::Keep>,
     /// An open question edited in place (`E`).
     edit: Option<Edit>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     seen_revision: u64,
     fit: Rc<RefCell<FitState>>,
     /// Whether the last frame drew the fitted page.
@@ -240,6 +242,7 @@ impl QuestionsPage {
                 cx,
             )),
             edit: None,
+            fades: Default::default(),
             seen_revision: 0,
             fit: Rc::default(),
             fitted: false,
@@ -1101,7 +1104,9 @@ impl QuestionsPage {
             &self.list,
             cx.processor(|page, row: usize, window, cx| {
                 let t = cx.global::<Tokens>().clone();
-                page.list_row(row, settings::locale(cx), &t, window, cx)
+                crate::fade::with_menus(page, window, cx, |page, window, cx| {
+                    page.list_row(row, settings::locale(cx), &t, window, cx)
+                })
             }),
         );
         let columns = vec![Column {
@@ -1124,6 +1129,14 @@ impl QuestionsPage {
 
 impl Render for QuestionsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(QuestionsPage { ; in edit { 0: date_picker @ date_anchor } });
+
+impl QuestionsPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let today = due::today(cx);

@@ -168,10 +168,12 @@ pub struct VaultPage {
     fit: Rc<RefCell<ui::fitted::FitState>>,
     edit: Option<Edit>,
     menu: Option<Menu>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     menu_anchor: crate::menu::AnchorBounds,
     preview: Option<EnvPreview>,
     /// The field editor, under what opened it.
-    field_editor: Option<(Entity<FieldEditor>, Subscription)>,
+    field_editor: Option<(Entity<FieldEditor>, Rc<Subscription>)>,
     /// What waits for the unlock just asked, and the last unlock that was
     /// over as last seen.
     pending: Option<Pending>,
@@ -275,6 +277,7 @@ impl VaultPage {
             fit: Default::default(),
             edit: None,
             menu: None,
+            fades: Default::default(),
             menu_anchor: Default::default(),
             preview: None,
             field_editor: None,
@@ -644,7 +647,7 @@ impl VaultPage {
                 FieldEditorEvent::Used => page.ws.update(cx, |ws, _| ws.vault_used()),
             },
         );
-        self.field_editor = Some((editor, sub));
+        self.field_editor = Some((editor, Rc::new(sub)));
         cx.notify();
     }
 
@@ -3382,9 +3385,11 @@ impl VaultPage {
                 header: Some(self.toolbar(locale, t, cx)),
                 body: Some(ui::fitted::lazy_list(
                     &self.list,
-                    cx.processor(|page, at: usize, _, cx| {
+                    cx.processor(|page, at: usize, window, cx| {
                         let t = cx.global::<Tokens>().clone();
-                        page.table_row(at, settings::locale(cx), &t, cx)
+                        crate::fade::with_menus(page, window, cx, |page, _, cx| {
+                            page.table_row(at, settings::locale(cx), &t, cx)
+                        })
                     }),
                 )),
                 shape: Shape::FLEX.lazy(),
@@ -3626,6 +3631,14 @@ fn page_title(locale: Locale, t: &Tokens) -> AnyElement {
 
 impl Render for VaultPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(VaultPage { 0: menu @ menu_anchor, 1: field_editor @ menu_anchor  });
+
+impl VaultPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         // A new entry opens with its title to type.

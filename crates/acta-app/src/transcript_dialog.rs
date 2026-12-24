@@ -60,6 +60,8 @@ pub struct TranscriptDialog {
     date: Option<Date>,
     date_picker: Option<Entity<DuePicker>>,
     date_anchor: AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     date_focus: FocusHandle,
     /// The people chosen: a contact, or `None` for a new contact the
     /// picker's "New contact" named, created when Add writes.
@@ -174,6 +176,7 @@ impl TranscriptDialog {
             date: Some(crate::due::today(cx)),
             date_picker: None,
             date_anchor: AnchorBounds::default(),
+            fades: Default::default(),
             date_focus: cx.focus_handle(),
             people: Vec::new(),
             offered: Vec::new(),
@@ -686,7 +689,15 @@ impl TranscriptDialog {
 }
 
 impl Render for TranscriptDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(TranscriptDialog { 0: date_picker @ date_anchor });
+
+impl TranscriptDialog {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let ready = self.ready(cx);

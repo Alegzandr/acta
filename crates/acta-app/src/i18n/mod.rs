@@ -366,6 +366,7 @@ mod tests {
                     .replace("150 Mo", "150\u{202f}Mo")
                     .replace("25 Mo", "25\u{202f}Mo")
                     .replace("10 Mo", "10\u{202f}Mo")
+                    .replace("plus 1 Mo", "plus 1\u{202f}Mo")
                     .replace(" \u{2013} ", "\u{a0}\u{2013} ");
             }
             part

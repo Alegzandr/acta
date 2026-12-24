@@ -664,7 +664,7 @@ impl Render for DestinationTip {
                     .whitespace_nowrap()
                     .child(self.destination.clone()),
             );
-        crate::fade::fade_in("tip-fade", tip)
+        crate::fade::tooltip(cx, tip)
     }
 }
 

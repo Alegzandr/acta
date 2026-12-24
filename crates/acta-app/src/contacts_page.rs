@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use crate::command_keys::place;
+use crate::commands::{Command, ContactCommand};
 use crate::zoom::px;
 use acta_core::model::{Author, Contact, ContactId, ContactLevel, Record};
 use acta_core::store::{ContactPatch, ContactSummary};
@@ -283,6 +285,8 @@ pub struct ContactsPage {
     rename: Option<(ContactId, Entity<InputState>)>,
     menu: Option<(ContactId, usize)>,
     menu_anchor: AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     row_focus: Vec<FocusHandle>,
     /// The contact of each row drawn, in order.
     row_ids: Vec<ContactId>,
@@ -403,6 +407,7 @@ impl ContactsPage {
             rename: None,
             menu: None,
             menu_anchor: AnchorBounds::default(),
+            fades: Default::default(),
             row_focus: Vec::new(),
             row_ids: Vec::new(),
             fit: Default::default(),
@@ -547,6 +552,41 @@ impl ContactsPage {
         cx.notify();
     }
 
+    /// The contact row with the keyboard.
+    fn focused_row(&self, window: &Window) -> Option<ContactId> {
+        let at = self.row_focus.iter().position(|h| h.is_focused(window))?;
+        self.row_ids.get(at).copied()
+    }
+
+    /// What the registry's contact commands act on here: a row (`true`), or
+    /// the contact in the reader (`false`).
+    pub fn contact_target(&self, window: &Window, cx: &App) -> Option<bool> {
+        if self.focused_row(window).is_some() {
+            return Some(true);
+        }
+        let reader = self.reader.as_ref().filter(|_| self.fitted)?;
+        reader.read(cx).has_keyboard(window, cx).then_some(false)
+    }
+
+    /// A command of the registry on [`Self::contact_target`].
+    pub fn run(&mut self, command: ContactCommand, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.focused_row(window) else {
+            if let Some(reader) = self.reader.clone().filter(|_| self.fitted) {
+                reader.update(cx, |page, cx| page.run(command, window, cx));
+            }
+            return;
+        };
+        let item = match command {
+            ContactCommand::Rename => RowAct::Rename,
+            ContactCommand::Move => RowAct::Move,
+            ContactCommand::Merge => RowAct::Merge,
+            ContactCommand::Delete => RowAct::Delete,
+            // Fields of the contact's page: no row shows them.
+            ContactCommand::JobTitle | ContactCommand::Company | ContactCommand::Address => return,
+        };
+        self.choose(id, item, window, cx);
+    }
+
     fn on_row_key(
         &mut self,
         id: ContactId,
@@ -568,12 +608,8 @@ impl ContactsPage {
             cx.notify();
             return;
         }
-        let ws = self.ws.clone();
         match k.key.as_str() {
             "enter" if !k.modifiers.modified() => cx.emit(PageEvent::Open(Route::Contact(id))),
-            "f2" => self.start_rename(id, window, cx),
-            "m" if !k.modifiers.modified() => pick_level(&ws, id, cx),
-            "delete" if !k.modifiers.modified() => delete(&ws, id, cx),
             "f10" if k.modifiers.shift => self.menu = Some((id, 0)),
             "menu" => self.menu = Some((id, 0)),
             "up" | "down" if !k.modifiers.modified() => {
@@ -654,6 +690,9 @@ impl ContactsPage {
                     cx.notify();
                 }),
             )
+            .when(self.menu.is_none() || self.fades.is_leaving(0), |row| {
+                row.key_context(place::CONTACT_ROW)
+            })
             .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
                 page.on_row_key(id, index, event, window, cx)
             }))
@@ -713,10 +752,16 @@ impl ContactsPage {
             for (i, item) in ITEMS.iter().enumerate() {
                 let (label, hint) = match item {
                     RowAct::Open => (text(locale, Key::CommonOpen), None),
-                    RowAct::Rename => (text(locale, Key::ContactRename), Some("F2")),
-                    RowAct::Move => (text(locale, Key::ContactMove), Some("M")),
+                    RowAct::Rename => (
+                        text(locale, Key::ContactRename),
+                        Some(ContactCommand::Rename),
+                    ),
+                    RowAct::Move => (text(locale, Key::ContactMove), Some(ContactCommand::Move)),
                     RowAct::Merge => (text(locale, Key::ContactMerge), None),
-                    RowAct::Delete => (text(locale, Key::CommonDelete), Some("Delete")),
+                    RowAct::Delete => (
+                        text(locale, Key::CommonDelete),
+                        Some(ContactCommand::Delete),
+                    ),
                 };
                 if *item == RowAct::Delete {
                     panel = panel.child(crate::menu::separator(t));
@@ -727,7 +772,9 @@ impl ContactsPage {
                         ("contact-item", i),
                         None,
                         label,
-                        hint.map(|h| crate::menu::hint(h, t)),
+                        hint.and_then(|c| {
+                            ui::row_hint(Command::Contact(c), place::CONTACT_ROW, t, cx)
+                        }),
                         i == hl,
                         t,
                     )
@@ -1309,9 +1356,11 @@ impl ContactsPage {
         );
         let list = ui::fitted::lazy_list(
             &self.list,
-            cx.processor(|page, row: usize, _, cx| {
+            cx.processor(|page, row: usize, window, cx| {
                 let t = cx.global::<Tokens>().clone();
-                page.list_row(row, settings::locale(cx), &t, cx)
+                crate::fade::with_menus(page, window, cx, |page, _, cx| {
+                    page.list_row(row, settings::locale(cx), &t, cx)
+                })
             }),
         );
         let column = |width, regions: Vec<Region>| Column {
@@ -1383,6 +1432,14 @@ impl ContactsPage {
 
 impl Render for ContactsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(ContactsPage { 0: menu @ menu_anchor });
+
+impl ContactsPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let rows = if (self.load.answered() || self.held(cx))

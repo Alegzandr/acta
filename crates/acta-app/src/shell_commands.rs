@@ -17,6 +17,265 @@ impl Shell {
             .then(|| rows[bench.cursor.index(&rows)].clone())
     }
 
+    /// A key of [`crate::command_keys::row_bindings`]: its command, on what
+    /// has the keyboard. One that does not apply now stays a key: the row's
+    /// own handler, type-ahead or the next binding has it.
+    pub(super) fn key_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if command != Command::Rename
+            && self.focused_tree_row(window, cx).is_some()
+            && !self.tree_letters_act()
+        {
+            return cx.propagate();
+        }
+        if matches!(command, Command::Rename | Command::MoveTo) {
+            return self.edit_target_command(command, window, cx);
+        }
+        let ctx = self.command_context(window, cx);
+        // A focused folder answers for itself: `F2` on one from another
+        // level opens "For this page", which no menu offers.
+        let folder = matches!(command, Command::Folder(_)) && ctx.folder.is_some();
+        if folder || Command::available(ctx).contains(&command) {
+            self.run_command(command, window, cx);
+        } else {
+            cx.propagate();
+        }
+    }
+
+    /// Whether a letter in the tree is a command: not while a title is
+    /// being typed (type-ahead), nor with a row's menu or editor open.
+    pub(super) fn tree_letters_act(&mut self) -> bool {
+        self.bench().is_some_and(|bench| {
+            let typing = bench.find.1.is_some_and(|t| t.elapsed() < TYPE_AHEAD_PAUSE);
+            !typing && bench.tree_menu.is_none() && bench.rename.is_none()
+        })
+    }
+
+    /// `S`, `E`, `D`, `R` on the focused tree row.
+    pub(super) fn tree_letter(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.tree_letters_act() {
+            return cx.propagate();
+        }
+        let Some(row) = self.focused_tree_row(window, cx) else {
+            return;
+        };
+        match command {
+            Command::SetStatus(_) => {
+                let rows = self.rows(cx);
+                self.open_tree_menu(MenuKind::Status, &rows, cx)
+            }
+            Command::Rename => self.start_rename(&row, window, cx),
+            Command::SetDue => self.open_tree_due(&row, window, cx),
+            Command::ReportSet => self.open_tree_report(&row, None, window, cx),
+            _ => {}
+        }
+    }
+
+    /// Edit, Show history and Restore this version on the open document or
+    /// memory, the knowledge base's reader included.
+    pub(super) fn doc_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = match self.bench().map(|b| &b.page) {
+            Some(PageView::Doc(page)) => page.clone(),
+            Some(PageView::Knowledge(page)) => match page.read(cx).reader() {
+                Some(reader) => reader.clone(),
+                None => return,
+            },
+            _ => return,
+        };
+        page.update(cx, |page, cx| match command {
+            Command::KbEdit => page.start_edit(window, cx),
+            Command::KbHistory => page.toggle_history(cx),
+            _ => page.restore_selected(cx),
+        });
+    }
+
+    /// On the focused note of the inbox, or which list it shows.
+    pub(super) fn inbox_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(PageView::Inbox(page)) = self.bench().map(|b| &b.page) else {
+            return;
+        };
+        page.clone().update(cx, |page, cx| match command {
+            Command::Note(note) => page.run_note(note, window, cx),
+            Command::InboxShow(filed) => page.show(filed, window, cx),
+            _ => {}
+        });
+    }
+
+    /// The updater did not start: say so, Acta stays open.
+    pub(super) fn update_failed(&mut self, cx: &mut Context<Self>) {
+        let failed = text(settings::locale(cx), Key::UpdateFailed);
+        if let Some(bench) = self.bench() {
+            bench
+                .ws
+                .update(cx, |ws, cx| ws.toast(failed, ToastKind::Error, cx));
+        }
+    }
+
+    /// `R` on an epic or topic row: the Report to popover of its page
+    /// (components-questions.md 5), anchored to the row. `refused` is a
+    /// contact that went out of sight meanwhile: it opens saying so.
+    pub(super) fn open_tree_report(
+        &mut self,
+        row: &Row,
+        refused: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        let (record, place) = match row {
+            Row::Epic { id, project, .. } => (
+                Record::Epic(*id),
+                acta_core::model::Place {
+                    project: *project,
+                    epic: Some(*id),
+                },
+            ),
+            Row::Topic { id, .. } => {
+                let at = tree::locate_topic(&ws.read(cx).projects, *id);
+                let Some((at, project)) = at.and_then(|at| {
+                    let project = at.project.as_ref()?.0;
+                    Some((at, project))
+                }) else {
+                    return;
+                };
+                (
+                    Record::Topic(*id),
+                    acta_core::model::Place {
+                        project,
+                        epic: at.epic.map(|(e, _)| e),
+                    },
+                )
+            }
+            _ => return,
+        };
+        bench.tree_menu = None;
+        let key = row.key();
+        let task = ws.read(cx).db.run(cx, move |store| {
+            let (current, _) = crate::workspace::report_state(store, record)?;
+            // One in the trash shows as none, as on the page.
+            Ok(current.and_then(|id| {
+                let contact = store.contact(id).ok()?;
+                Some((id, contact.name))
+            }))
+        });
+        cx.spawn_in(window, async move |shell, cx| {
+            let Ok(current) = task.await else { return };
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                shell.show_tree_report(key, record, place, current, refused, window, cx)
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn show_tree_report(
+        &mut self,
+        row: RowKey,
+        record: Record,
+        place: acta_core::model::Place,
+        current: Option<(acta_core::model::ContactId, String)>,
+        refused: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
+        let Some(ws) = self.bench().map(|b| b.ws.clone()) else {
+            return;
+        };
+        let id = current.as_ref().map(|(id, _)| *id);
+        let value = current
+            .map(|(id, name)| Value::Contact(id, name))
+            .unwrap_or_default();
+        let picker = cx.new(|cx| ContactPicker::new(ws, place, value, Mode::Popover, window, cx));
+        picker.update(cx, |p, cx| {
+            p.focus(window, cx);
+            if let Some(name) = &refused {
+                p.refuse(name, place, window, cx);
+            }
+        });
+        let sub = cx.subscribe_in(
+            &picker,
+            window,
+            |shell, _, event: &PickerEvent, window, cx| match event {
+                PickerEvent::Taken(value, _) => shell.close_tree_report(Some(value), window, cx),
+                PickerEvent::Cancel => shell.close_tree_report(None, window, cx),
+                _ => {}
+            },
+        );
+        let Some(bench) = self.bench() else { return };
+        bench.tree_report = Some(TreeReport {
+            row,
+            record,
+            place,
+            current: id,
+            picker,
+            anchor: AnchorBounds::default(),
+            _sub: std::rc::Rc::new(sub),
+        });
+        cx.notify();
+    }
+
+    /// The tree's Report to popover closed: write what was taken, focus
+    /// back on the tree.
+    pub(super) fn close_tree_report(
+        &mut self,
+        taken: Option<&crate::contact_picker::Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let Some(open) = bench.tree_report.take() else {
+            return;
+        };
+        let focus = bench.tree_focus.clone();
+        window.focus(&focus, cx);
+        cx.notify();
+        let Some(value) = taken.cloned() else { return };
+        let name = value.name().to_owned();
+        let ws = bench.ws.clone();
+        let written = crate::record_page::questions::write_report_to(
+            &ws,
+            open.record,
+            open.place,
+            open.current,
+            value,
+            cx,
+        );
+        let Some(task) = written else { return };
+        cx.spawn_in(window, async move |shell, cx| {
+            if let Err(crate::workspace::WriteError::OutOfScope) = task.await {
+                let _ = shell.update_in(cx, |shell, window, cx| {
+                    let rows = shell.rows(cx);
+                    if let Some(row) = rows.iter().find(|r| r.key() == open.row).cloned() {
+                        shell.open_tree_report(&row, Some(name), window, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
     /// What the Edit menu's commands act on now (menus.md 4.10.5): the
     /// focused row, else the open page.
     pub(super) fn edit_targets(
@@ -58,6 +317,14 @@ impl Shell {
         let ctx = self.command_context(window, cx);
         if let Some(q) = ctx.question {
             out.move_to = q.open;
+            out.delete = true;
+            return out;
+        }
+        if ctx.contact_row {
+            (out.rename, out.move_to, out.delete) = (true, true, true);
+            return out;
+        }
+        if ctx.entry.is_some() || ctx.note.is_some() {
             out.delete = true;
             return out;
         }
@@ -109,7 +376,8 @@ impl Shell {
     ) {
         match command {
             Command::Search => self.open_palette(None, None, window, cx),
-            Command::Quit => request_quit(cx),
+            // Once this window is free again: it may have to ask.
+            Command::Quit => cx.defer(request_quit),
             Command::About => self.open_settings(window, cx),
             Command::ReleaseNotes => cx.open_url(crate::settings_page::RELEASES),
             Command::SetUpClaude => self.confirm_setup(window, cx),
@@ -190,8 +458,18 @@ impl Shell {
             }
             return;
         }
+        let ctx = self.command_context(window, cx);
         let Some(bench) = self.bench() else { return };
         let next = match (&bench.page, command) {
+            (PageView::Contacts(_), Command::Rename) => Some(Command::Contact(C::Rename)),
+            (PageView::Contacts(_), Command::MoveTo) => Some(Command::Contact(C::Move)),
+            (PageView::Contacts(_), Command::Delete) => Some(Command::Contact(C::Delete)),
+            (_, Command::Delete) if ctx.entry.is_some() => {
+                Some(Command::Entry(commands::EntryCommand::Delete))
+            }
+            (_, Command::Delete) if ctx.note.is_some() => {
+                Some(Command::Note(commands::NoteCommand::Delete))
+            }
             (PageView::Contact(_), Command::Rename) => Some(Command::Contact(C::Rename)),
             (PageView::Contact(_), Command::MoveTo) => Some(Command::Contact(C::Move)),
             (PageView::Contact(_), Command::Delete) => Some(Command::Contact(C::Delete)),
@@ -287,6 +565,7 @@ impl Shell {
         format!("{:?}", window.focused(cx)).hash(&mut h);
         settings::locale(cx).hash(&mut h);
         settings::current(cx).theme.hash(&mut h);
+        crate::update::is_waiting().hash(&mut h);
         if let Some(bench) = self.bench() {
             bench.history.current().map(|r| r.key()).hash(&mut h);
             bench.ws.read(cx).revision.hash(&mut h);

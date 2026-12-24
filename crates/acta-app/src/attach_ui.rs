@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::command_keys::{KeyCommand, place};
+use crate::commands::Command;
 use crate::zoom::{self, px};
 use acta_core::Store;
 use acta_core::model::{
@@ -635,32 +637,34 @@ fn file_element(
             Arc::clone(siblings),
             Arc::clone(ids),
         );
-        base.on_key_down(move |event: &KeyDownEvent, window, cx| {
-            let k = &event.keystroke;
-            let here = ids.iter().position(|i| *i == file.id).unwrap_or(0);
-            let go = |to: usize, window: &mut Window, cx: &mut App| {
-                if let Some(target) = ids.get(to) {
-                    let handle = hub.update(cx, |h, cx| h.focus_for(*target, cx));
-                    window.focus(&handle, cx);
+        base.key_context(place::FILE)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let k = &event.keystroke;
+                let here = ids.iter().position(|i| *i == file.id).unwrap_or(0);
+                let go = |to: usize, window: &mut Window, cx: &mut App| {
+                    if let Some(target) = ids.get(to) {
+                        let handle = hub.update(cx, |h, cx| h.focus_for(*target, cx));
+                        window.focus(&handle, cx);
+                    }
+                };
+                match k.key.as_str() {
+                    "left" if !k.modifiers.modified() => go(here.saturating_sub(1), window, cx),
+                    "right" if !k.modifiers.modified() => go(here + 1, window, cx),
+                    "home" => go(0, window, cx),
+                    "end" => go(ids.len().saturating_sub(1), window, cx),
+                    "delete" => hub.update(cx, |h, cx| h.remove(&file, cx)),
+                    "backspace" if k.modifiers.platform => {
+                        hub.update(cx, |h, cx| h.remove(&file, cx))
+                    }
+                    "f10" if k.modifiers.shift => {
+                        hub.update(cx, |h, cx| h.open_menu_here(&file, &siblings, cx))
+                    }
+                    "menu" => hub.update(cx, |h, cx| h.open_menu_here(&file, &siblings, cx)),
+                    "escape" => window.focus_prev(cx),
+                    _ => return,
                 }
-            };
-            match k.key.as_str() {
-                "left" if !k.modifiers.modified() => go(here.saturating_sub(1), window, cx),
-                "right" if !k.modifiers.modified() => go(here + 1, window, cx),
-                "home" => go(0, window, cx),
-                "end" => go(ids.len().saturating_sub(1), window, cx),
-                "s" if mod_key(&k.modifiers) => hub.update(cx, |h, cx| h.save_as(&file, cx)),
-                "delete" => hub.update(cx, |h, cx| h.remove(&file, cx)),
-                "backspace" if k.modifiers.platform => hub.update(cx, |h, cx| h.remove(&file, cx)),
-                "f10" if k.modifiers.shift => {
-                    hub.update(cx, |h, cx| h.open_menu_here(&file, &siblings, cx))
-                }
-                "menu" => hub.update(cx, |h, cx| h.open_menu_here(&file, &siblings, cx)),
-                "escape" => window.focus_prev(cx),
-                _ => return,
-            }
-            cx.stop_propagation();
-        })
+                cx.stop_propagation();
+            })
     };
     if style == StripStyle::Full && file.kind == FileKind::Image {
         let strong = t.border_strong;
@@ -1460,12 +1464,10 @@ pub fn drop_zone(
             let paths = paths.paths().to_vec();
             drop_tray.update(cx, |tray, cx| tray.add_paths(paths, cx));
         })
-        .capture_key_down(move |event: &KeyDownEvent, _, cx| {
-            let k = &event.keystroke;
-            if k.key == "a" && k.modifiers.shift && mod_key(&k.modifiers) {
-                key_tray.update(cx, |tray, cx| tray.pick(cx));
-                cx.stop_propagation();
-            }
+        .key_context(place::ATTACH)
+        .on_action(move |action: &KeyCommand, _, cx| match action.0 {
+            Command::Attach => key_tray.update(cx, |tray, cx| tray.pick(cx)),
+            _ => cx.propagate(),
         })
         .child(label)
 }
@@ -1475,12 +1477,7 @@ pub fn drop_zone(
 pub fn attach_button(id: &str, tray: &Entity<Tray>, cx: &App) -> AnyElement {
     let t = cx.global::<Tokens>();
     let locale = settings::locale(cx);
-    let macos = cfg!(target_os = "macos");
-    let keys = vec![
-        KeyName::Mod.label(locale, macos),
-        KeyName::Shift.label(locale, macos),
-        "A",
-    ];
+    let keys = crate::command_keys::row_hint(Command::Attach, place::ATTACH, cx);
     let tray = tray.clone();
     ui::ghost_icon_button(
         format!("attach-{id}"),
@@ -1633,7 +1630,6 @@ impl Render for FileMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let macos = cfg!(target_os = "macos");
         let items = self.items();
         let mut panel = crate::menu::panel("file-menu", &t)
             .track_focus(&self.focus)
@@ -1684,10 +1680,7 @@ impl Render for FileMenu {
                 }
                 MenuItem::SaveAs => (
                     text(locale, Key::AttachSaveAs),
-                    Some(
-                        ui::kbd_menu(&[KeyName::Mod.label(locale, macos), "S"], &t)
-                            .into_any_element(),
-                    ),
+                    ui::row_hint(Command::AttachmentSave, place::FILE, &t, cx),
                 ),
                 MenuItem::Remove => (text(locale, Key::AttachRemove), None),
             };

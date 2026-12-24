@@ -38,7 +38,7 @@ use crate::ui::fitted::{Column, FitState, Item, REGION_SIDE, Region, Shape};
 use crate::ui::page_grid::GridPage;
 use crate::ui::{self, Variant};
 use crate::when;
-use crate::workspace::{ToastKind, Workspace};
+use crate::workspace::Workspace;
 use crate::zoom::px;
 
 /// Where an output opens.
@@ -226,6 +226,8 @@ pub struct TranscriptPage {
     people: Option<Entity<ContactPicker>>,
     menu: Option<usize>,
     menu_anchor: AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     /// Scroll (the first row shown) and focus across launches.
     keep: Option<crate::page_keep::Keep>,
     keep_write: Task<()>,
@@ -276,6 +278,7 @@ impl TranscriptPage {
             people: None,
             menu: None,
             menu_anchor: AnchorBounds::default(),
+            fades: Default::default(),
             keep: Some(crate::page_keep::Keep::new(Route::Transcript(id).key(), cx)),
             keep_write: Task::ready(()),
             seen_revision: 0,
@@ -642,10 +645,7 @@ impl TranscriptPage {
 
     fn copy_command(&mut self, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(model::ask_command(self.id)));
-        let locale = settings::locale(cx);
-        self.ws.update(cx, |ws, cx| {
-            ws.toast(text(locale, Key::CommonCopied), ToastKind::Done, cx)
-        });
+        self.ws.update(cx, |ws, cx| ws.toast_copied(cx));
     }
 
     /// The palette's commands on this page (interaction.md 6.1).
@@ -821,7 +821,11 @@ impl TranscriptPage {
         let head = ui::fitted::head(self.render_title(&data.transcript, locale, t, cx), None, t);
         let text = ui::fitted::lazy_list(
             &self.list,
-            cx.processor(|page, ix: usize, window, cx| page.render_item(ix, window, cx)),
+            cx.processor(|page, ix: usize, window, cx| {
+                crate::fade::with_menus(page, window, cx, |page, window, cx| {
+                    page.render_item(ix, window, cx)
+                })
+            }),
         );
         let about = {
             let _scope = ui::column_scope(widths[1] - 2. * REGION_SIDE, REGION_SIDE);
@@ -1391,15 +1395,30 @@ fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
 
 impl Render for TranscriptPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(TranscriptPage { 0: menu @ menu_anchor, 1: date_picker @ date_anchor });
+
+impl TranscriptPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // The header's height follows its editors and data.
         self.list.remeasure_items(0..1);
         self.fitted = false;
         let fitted = self.render_fitted(window, cx);
+        // The page's letters are its own: not from a control in it.
+        let page_keys = self.focus.is_focused(window);
         div()
             .id("transcript-page")
             .size_full()
             .track_focus(&self.focus)
-            .key_context("TranscriptPage")
+            .when(
+                page_keys
+                    && self.title_edit.is_none()
+                    && (self.menu.is_none() || self.fades.is_leaving(0)),
+                |el| el.key_context(crate::command_keys::place::TRANSCRIPT),
+            )
             .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
                 if page.title_edit.is_some() {
@@ -1432,13 +1451,6 @@ impl Render for TranscriptPage {
                     return;
                 }
                 match k.key.as_str() {
-                    "f2" | "e" if !k.modifiers.modified() || k.key == "f2" => {
-                        page.edit_title(window, cx)
-                    }
-                    "d" if !k.modifiers.modified() => page.open_date_picker(window, cx),
-                    "p" if !k.modifiers.modified() => page.open_people(window, cx),
-                    "c" if !k.modifiers.modified() => page.copy_command(cx),
-                    "delete" if !k.modifiers.modified() => page.delete(cx),
                     key @ ("up" | "down" | "pageup" | "pagedown" | "home" | "end")
                         if !k.modifiers.modified() =>
                     {
@@ -1455,7 +1467,11 @@ impl Render for TranscriptPage {
                 Some(page) => page,
                 None => list(
                     self.list.clone(),
-                    cx.processor(|page, ix: usize, window, cx| page.render_item(ix, window, cx)),
+                    cx.processor(|page, ix: usize, window, cx| {
+                        crate::fade::with_menus(page, window, cx, |page, window, cx| {
+                            page.render_item(ix, window, cx)
+                        })
+                    }),
                 )
                 .size_full()
                 .into_any_element(),

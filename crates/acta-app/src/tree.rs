@@ -274,14 +274,6 @@ pub fn type_ahead(rows: &[Row], from: usize, query: &str) -> Option<usize> {
 pub enum Letter {
     Up,
     Down,
-    /// `S`: the status menu.
-    Status,
-    /// `E`: rename.
-    Rename,
-    /// `M`: move to epic.
-    Move,
-    /// `D`: the due date picker of a project, epic or topic row.
-    Due,
     /// `Space`: open in the active tab, focus stays in the tree (6.2).
     Preview,
     /// Type-ahead with the buffer so far.
@@ -298,10 +290,6 @@ pub fn letter(buffer: &str, ch: char) -> Letter {
     match ch.to_ascii_lowercase() {
         'j' => Letter::Down,
         'k' => Letter::Up,
-        's' => Letter::Status,
-        'e' => Letter::Rename,
-        'm' => Letter::Move,
-        'd' => Letter::Due,
         ' ' => Letter::Preview,
         _ => Letter::Find(ch.to_string()),
     }
@@ -317,6 +305,12 @@ pub enum MenuItem {
     StatusMenu,
     /// "Set due date...", opening the due picker on the row.
     SetDue,
+    /// "New topic", in this project or epic.
+    NewTopic,
+    /// "Set Report to...", the popover on the row.
+    ReportTo,
+    /// "Start Claude Code here": its page first, then the session.
+    StartClaude,
     /// "Move to epic", opening the epic menu.
     MoveMenu,
     Status(Status),
@@ -334,8 +328,8 @@ impl MenuItem {
     pub fn group(&self) -> u8 {
         match self {
             MenuItem::Open | MenuItem::OpenInNewTab => 0,
-            MenuItem::StatusMenu | MenuItem::SetDue => 1,
-            MenuItem::Handover => 2,
+            MenuItem::NewTopic | MenuItem::StatusMenu | MenuItem::SetDue | MenuItem::ReportTo => 1,
+            MenuItem::StartClaude | MenuItem::Handover => 2,
             MenuItem::Rename | MenuItem::MoveMenu => 3,
             MenuItem::Delete => 4,
             // The status and epic menus are one group.
@@ -370,19 +364,32 @@ pub fn menu_items(
             MenuItem::OpenInNewTab,
             MenuItem::StatusMenu,
             MenuItem::SetDue,
+            MenuItem::ReportTo,
+            MenuItem::StartClaude,
             MenuItem::Handover,
             MenuItem::Rename,
             MenuItem::MoveMenu,
             MenuItem::Delete,
         ],
-        (MenuKind::Row, Row::Project { .. } | Row::Epic { .. }) => vec![
-            MenuItem::Open,
-            MenuItem::OpenInNewTab,
-            MenuItem::SetDue,
-            MenuItem::Handover,
-            MenuItem::Rename,
-            MenuItem::Delete,
-        ],
+        (MenuKind::Row, Row::Project { .. } | Row::Epic { .. }) => {
+            let mut out = vec![
+                MenuItem::Open,
+                MenuItem::OpenInNewTab,
+                MenuItem::NewTopic,
+                MenuItem::SetDue,
+            ];
+            // A project has no Report to.
+            if matches!(row, Row::Epic { .. }) {
+                out.push(MenuItem::ReportTo);
+            }
+            out.extend([
+                MenuItem::StartClaude,
+                MenuItem::Handover,
+                MenuItem::Rename,
+                MenuItem::Delete,
+            ]);
+            out
+        }
         (MenuKind::Row, Row::Inbox { .. } | Row::Knowledge { .. } | Row::Vault { .. }) => {
             vec![MenuItem::Open, MenuItem::OpenInNewTab]
         }
@@ -463,6 +470,7 @@ impl Folds {
             Route::Epic(id) => locate_epic(projects, id),
             Route::Topic(id) => locate_topic(projects, id),
             Route::Kb(_)
+            | Route::NewDoc(_)
             | Route::Transcript(_)
             | Route::Trash
             | Route::Settings
@@ -1433,10 +1441,6 @@ mod tests {
     fn letters_act_unless_a_type_ahead_is_going() {
         assert_eq!(letter("", 'j'), Letter::Down);
         assert_eq!(letter("", 'K'), Letter::Up);
-        assert_eq!(letter("", 's'), Letter::Status);
-        assert_eq!(letter("", 'e'), Letter::Rename);
-        assert_eq!(letter("", 'm'), Letter::Move);
-        assert_eq!(letter("", 'D'), Letter::Due);
         assert_eq!(letter("de", 'd'), Letter::Find("ded".into()));
         assert_eq!(letter("", ' '), Letter::Preview);
         assert_eq!(letter("", 'n'), Letter::Find("n".into()));

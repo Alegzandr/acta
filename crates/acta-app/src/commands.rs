@@ -5,7 +5,7 @@
 //! cannot drift. Shortcut hints are not written here: they are read from
 //! the keymap (`command_keys.rs`).
 
-use acta_core::model::{KbId, Owner, Status};
+use acta_core::model::{EntryKind, KbId, Owner, Status};
 use acta_core::store::OverviewFilter;
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
@@ -27,6 +27,23 @@ pub enum Command {
     /// knowledge.
     OpenKnowledge,
     ReviewMemories,
+    /// "New document from file..." (components-knowledge.md 5).
+    KbFromFile,
+    /// The open entry's "Edit" (`E`), "Show history" (`H`) and "Restore
+    /// this version" (menus.md 4.10.13).
+    KbEdit,
+    KbHistory,
+    KbRestore,
+    /// "Copy as Markdown" on the focused timeline entry.
+    CopyMarkdown,
+    /// "Copy id" of the open topic, epic or project.
+    CopyId,
+    /// On the focused timeline entry.
+    Entry(EntryCommand),
+    /// On the focused note of the inbox.
+    Note(NoteCommand),
+    /// "Show open notes" (false) / "Show filed notes" (true).
+    InboxShow(bool),
     /// The open document's "Go to heading...", "Save as file...",
     /// "Move to..." (components-knowledge.md 5).
     GoHeading,
@@ -141,6 +158,14 @@ pub enum Command {
     LayoutReset,
     #[cfg(windows)]
     ChatSignOut,
+    /// "New chat here", "New browser here": what the views' `plus` does.
+    #[cfg(windows)]
+    ChatNew,
+    #[cfg(windows)]
+    BrowserNew,
+    /// "Clear browser data...", with its confirmation.
+    #[cfg(windows)]
+    BrowserClear,
     /// "Restart Claude Code": the session in view (layout.md 4.5.1).
     ClaudeRestart,
     /// "Start Claude Code here" (``Ctrl+Shift+` ``).
@@ -167,6 +192,8 @@ pub enum Command {
     FolderPull,
     FolderFetch,
     FolderBranch,
+    /// "New branch...": the branch selector on its name field.
+    FolderNewBranch,
     /// On the focused folder row of the list (interaction.md 6.1).
     Folder(FolderCommand),
     /// A Markdown editor's formatting commands (catalogue 10.4.21), on the
@@ -218,6 +245,8 @@ pub enum Command {
     About,
     /// "Release notes": the release page, as Settings opens it.
     ReleaseNotes,
+    /// "Restart to update": into the version downloaded behind the window.
+    RestartUpdate,
     /// "Set up Claude Code" (Settings at Claude Code).
     SetUpClaude,
     /// Edit menu: the clipboard and selection of the focused editor or
@@ -368,6 +397,42 @@ pub enum PageKind {
     Other,
 }
 
+/// What the palette and its menu do to the focused timeline entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EntryCommand {
+    Edit,
+    /// "Change type: Decision".
+    Type(EntryKind),
+    Delete,
+}
+
+/// What the palette and its menu do to the focused note of the inbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoteCommand {
+    MakeTopic,
+    File,
+    Unfile,
+    Edit,
+    Delete,
+}
+
+/// The commands on a note, in the order of its menu (menus.md 4.10.6).
+pub fn note_commands(filed: bool) -> Vec<NoteCommand> {
+    use NoteCommand as N;
+    if filed {
+        vec![N::Unfile, N::Edit, N::Delete]
+    } else {
+        vec![N::MakeTopic, N::File, N::Edit, N::Delete]
+    }
+}
+
+/// The types an entry can be changed to, in menu order.
+pub const ENTRY_KINDS: [EntryKind; 3] = [
+    EntryKind::Progress,
+    EntryKind::Decision,
+    EntryKind::Discussion,
+];
+
 /// What the palette does to the focused question.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum QuestionCommand {
@@ -508,6 +573,15 @@ pub struct Context {
     pub report: Option<(bool, bool)>,
     /// A question row has the keyboard.
     pub question: Option<FocusedQuestion>,
+    /// A timeline entry has the keyboard: its type.
+    pub entry: Option<EntryKind>,
+    /// A note of the inbox has the keyboard: whether it is filed.
+    pub note: Option<bool>,
+    /// The inbox is open: which list its segmented control shows, `None`
+    /// while both show at once (a fitted page).
+    pub inbox: Option<Option<bool>>,
+    /// The open document or memory: what can be done to it.
+    pub doc: DocCommands,
     /// A folder row of the list has the keyboard.
     pub folder: Option<FocusedFolder>,
     /// An editor that takes files has (or last had) the focus.
@@ -518,6 +592,10 @@ pub struct Context {
     pub attachment_openable: bool,
     /// A contact page is open.
     pub on_contact: bool,
+    /// A row of the contacts page has the keyboard.
+    pub contact_row: bool,
+    /// A new version is downloaded and waits for a restart.
+    pub update_ready: bool,
     /// A transcript page is open: whether it is processed.
     pub transcript: Option<bool>,
     /// An editor that offers dictation has, or last had, the focus.
@@ -559,6 +637,15 @@ pub struct Context {
     pub status: Option<Status>,
     /// The vault, once it exists.
     pub vault: Option<VaultState>,
+}
+
+/// What the open document or memory allows now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DocCommands {
+    pub edit: bool,
+    pub history: bool,
+    /// A past revision is shown.
+    pub restore: bool,
 }
 
 /// What the trash page's toolbar can do: restore or delete something of the
@@ -608,6 +695,9 @@ pub struct ToolCommands {
     pub free_new: bool,
     /// The agent browser is shown with a page in it.
     pub browser_devtools: bool,
+    /// The page owns tools and is below the limit of chats, of browsers.
+    pub chat_new: bool,
+    pub browser_new: bool,
 }
 
 /// What the open page's folders allow (interaction.md 6.1).
@@ -703,6 +793,7 @@ impl Command {
                 Command::GoKnowledge,
                 Command::OpenKnowledge,
                 Command::ReviewMemories,
+                Command::KbFromFile,
             ]);
         }
         if ctx.on_topic {
@@ -737,6 +828,31 @@ impl Command {
             } else {
                 out.push(Command::KbMakeLive);
             }
+        }
+        for (on, c) in [
+            (ctx.doc.edit, Command::KbEdit),
+            (ctx.doc.history, Command::KbHistory),
+            (ctx.doc.restore, Command::KbRestore),
+        ] {
+            if on {
+                out.push(c);
+            }
+        }
+        if let Some(kind) = ctx.entry {
+            out.extend([Command::Entry(EntryCommand::Edit), Command::CopyMarkdown]);
+            out.extend(
+                ENTRY_KINDS
+                    .into_iter()
+                    .filter(|k| *k != kind)
+                    .map(|k| Command::Entry(EntryCommand::Type(k))),
+            );
+            out.push(Command::Entry(EntryCommand::Delete));
+        }
+        if let Some(filed) = ctx.note {
+            out.extend(note_commands(filed).into_iter().map(Command::Note));
+        }
+        if ctx.inbox.is_some() {
+            out.extend([Command::InboxShow(false), Command::InboxShow(true)]);
         }
         if ctx.transcript_add {
             out.push(Command::TranscriptAdd);
@@ -795,6 +911,13 @@ impl Command {
                     out.push(Command::VaultChangeMaster);
                 }
             }
+        }
+        if ctx.contact_row {
+            use ContactCommand as C;
+            out.extend([C::Rename, C::Move, C::Merge, C::Delete].map(Command::Contact));
+        }
+        if ctx.update_ready {
+            out.push(Command::RestartUpdate);
         }
         if ctx.on_contact {
             use ContactCommand as C;
@@ -864,7 +987,7 @@ impl Command {
             out.push(Command::SectionsExpand);
         }
         if ctx.on_record {
-            out.extend([Command::ShowFolders, Command::AddFolder]);
+            out.extend([Command::CopyId, Command::ShowFolders, Command::AddFolder]);
             let f = ctx.folders;
             out.extend(
                 [
@@ -874,6 +997,7 @@ impl Command {
                     (f.git, Command::FolderPull),
                     (f.git, Command::FolderFetch),
                     (f.git, Command::FolderBranch),
+                    (f.git, Command::FolderNewBranch),
                 ]
                 .into_iter()
                 .filter_map(|(on, c)| on.then_some(c)),
@@ -921,7 +1045,16 @@ impl Command {
         out.push(Command::ToggleChat);
         out.push(Command::ChatBrowser);
         #[cfg(windows)]
-        out.push(Command::ChatSignOut);
+        {
+            if tools.chat_new {
+                out.push(Command::ChatNew);
+            }
+            out.push(Command::ChatSignOut);
+            if tools.browser_new {
+                out.push(Command::BrowserNew);
+            }
+            out.push(Command::BrowserClear);
+        }
         if ctx.on_doc {
             out.extend([Command::GoHeading, Command::SaveFile, Command::KbMoveTo]);
         }
@@ -1091,6 +1224,7 @@ impl Command {
             | Command::NewProject
             | Command::ContactNew
             | Command::VaultNew
+            | Command::KbFromFile
             | Command::Capture
             | Command::TranscriptAdd
             | Command::Attach
@@ -1112,6 +1246,7 @@ impl Command {
             | Command::Md(crate::md_editor::Format::PastePlain)
             | Command::Rename
             | Command::MoveTo
+            | Command::CopyMarkdown
             | Command::Delete => M::Edit,
             Command::ToggleView(_)
             | Command::ToggleTerminal
@@ -1181,6 +1316,12 @@ impl Command {
             | Command::FolderPull
             | Command::FolderFetch
             | Command::FolderBranch
+            | Command::FolderNewBranch
+            | Command::CopyId
+            | Command::InboxShow(_)
+            | Command::KbEdit
+            | Command::KbHistory
+            | Command::KbRestore
             | Command::SaveFile
             | Command::KbVerify
             | Command::KbRetire
@@ -1220,8 +1361,15 @@ impl Command {
             | Command::SetUpClaude
             | Command::VoiceSettings => M::Tools,
             #[cfg(windows)]
-            Command::ChatSignOut | Command::BrowserDevtools => M::Tools,
-            Command::Shortcuts | Command::ReleaseNotes | Command::About => M::Help,
+            Command::ChatSignOut
+            | Command::BrowserDevtools
+            | Command::ChatNew
+            | Command::BrowserNew
+            | Command::BrowserClear => M::Tools,
+            Command::Shortcuts
+            | Command::ReleaseNotes
+            | Command::RestartUpdate
+            | Command::About => M::Help,
             Command::TextSize(_)
             | Command::Language(_)
             | Command::Claude(..)
@@ -1238,6 +1386,8 @@ impl Command {
             Command::TreeCollapseAll
             | Command::KbMoveTo
             | Command::Question(_)
+            | Command::Entry(_)
+            | Command::Note(_)
             | Command::Contact(_)
             | Command::Transcript(_)
             | Command::Folder(_)
@@ -1293,6 +1443,8 @@ impl Command {
                 | Command::TrashDelete
                 | Command::TrashEmpty
                 | Command::Question(QuestionCommand::Delete)
+                | Command::Entry(EntryCommand::Delete)
+                | Command::Note(NoteCommand::Delete)
                 | Command::Contact(ContactCommand::Delete)
                 | Command::Transcript(TranscriptCommand::Delete)
         )
@@ -1366,6 +1518,29 @@ impl Command {
             Command::GoKnowledge => Key::CmdKbGo,
             Command::OpenKnowledge => Key::CmdKbOpen,
             Command::ReviewMemories => Key::CmdKbReview,
+            Command::KbFromFile => Key::CmdKbFromFile,
+            Command::KbEdit => Key::CommonEdit,
+            Command::KbHistory => Key::KbShowHistory,
+            Command::KbRestore => Key::HistoryRestore,
+            Command::CopyMarkdown => Key::EntryCopyMarkdown,
+            Command::CopyId => Key::MetaCopyId,
+            Command::InboxShow(false) => Key::CmdInboxOpen,
+            Command::InboxShow(true) => Key::CmdInboxFiled,
+            Command::Entry(e) => match e {
+                EntryCommand::Edit => Key::CmdEntryEdit,
+                EntryCommand::Type(kind) => {
+                    let value = text(locale, entry_kind_key(kind));
+                    return tr(locale, Key::CmdEntryType, &[("value", Arg::Text(&value))]);
+                }
+                EntryCommand::Delete => Key::CmdEntryDelete,
+            },
+            Command::Note(n) => match n {
+                NoteCommand::MakeTopic => Key::CmdNoteTopic,
+                NoteCommand::File => Key::CmdNoteFile,
+                NoteCommand::Unfile => Key::CmdNoteUnfile,
+                NoteCommand::Edit => Key::CmdNoteEdit,
+                NoteCommand::Delete => Key::CmdNoteDelete,
+            },
             Command::GoHeading => Key::CmdGoHeading,
             Command::SaveFile => Key::CmdSaveFile,
             Command::KbMoveTo => Key::KbMoveTo,
@@ -1422,6 +1597,12 @@ impl Command {
             Command::ChatBrowser => Key::ChatBrowser,
             #[cfg(windows)]
             Command::ChatSignOut => Key::ChatSignout,
+            #[cfg(windows)]
+            Command::ChatNew => Key::ToolChatNew,
+            #[cfg(windows)]
+            Command::BrowserNew => Key::ToolBrowserNew,
+            #[cfg(windows)]
+            Command::BrowserClear => Key::CmdClearBrowser,
             Command::ClaudeRestart => Key::CmdClaudeRestart,
             Command::ClaudeStart => Key::ToolClaudeStart,
             Command::FreeNew => Key::ToolFreeNew,
@@ -1438,6 +1619,7 @@ impl Command {
             Command::FolderPull => Key::CmdFolderPull,
             Command::FolderFetch => Key::CmdFolderFetch,
             Command::FolderBranch => Key::CmdFolderBranch,
+            Command::FolderNewBranch => Key::CmdNewBranch,
             Command::Folder(f) => match f {
                 FolderCommand::Active => Key::CmdFolderActive,
                 FolderCommand::Settings => Key::CmdFolderSettings,
@@ -1575,6 +1757,7 @@ impl Command {
             Command::Quit => Key::CmdQuit,
             Command::About => Key::CmdAbout,
             Command::ReleaseNotes => Key::SettingsReleaseNotes,
+            Command::RestartUpdate => Key::CmdRestartUpdate,
             Command::SetUpClaude => Key::CmdSetup,
             Command::Cut => Key::MdCut,
             Command::Copy => Key::MdCopy,
@@ -1602,6 +1785,15 @@ impl Command {
             }
         };
         text(locale, key)
+    }
+}
+
+/// The name of an entry's type.
+pub fn entry_kind_key(kind: EntryKind) -> Key {
+    match kind {
+        EntryKind::Progress | EntryKind::System => Key::EntryProgress,
+        EntryKind::Decision => Key::EntryDecision,
+        EntryKind::Discussion => Key::EntryDiscussion,
     }
 }
 

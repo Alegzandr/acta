@@ -26,6 +26,8 @@ pub struct VaultSettings {
     ws: Entity<Workspace>,
     focus: FocusHandle,
     open: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     highlighted: usize,
     anchor: crate::menu::AnchorBounds,
     _sub: Subscription,
@@ -122,6 +124,7 @@ impl VaultSettings {
             ws,
             focus: cx.focus_handle(),
             open: false,
+            fades: Default::default(),
             highlighted: 0,
             anchor: Default::default(),
         }
@@ -223,6 +226,14 @@ impl VaultSettings {
 
 impl Render for VaultSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(VaultSettings { 0: open @ anchor });
+
+impl VaultSettings {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         // The menu belongs to its control: it closes when focus leaves it.

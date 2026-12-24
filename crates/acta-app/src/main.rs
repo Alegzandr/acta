@@ -60,6 +60,7 @@ mod markdown_view;
 mod md_editor;
 mod menu;
 mod menu_bar;
+mod new_doc;
 mod open_with;
 mod open_with_ui;
 mod page_keep;
@@ -529,6 +530,8 @@ async fn wait_for_launch(
                     let _ = handle.update(cx, |_, window, _| window.refresh());
                 }
                 cx.update(|cx| open_main(options, false, cx)).await;
+                // A download still running says when it is ready.
+                cx.spawn(async |cx| update::watch(cx).await).detach();
                 if let Some(handle) = updater {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 }

@@ -1862,6 +1862,16 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
 | `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
 | `vault.totp_left` | {n} s | {n} s |
+| `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
+| `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
+| `cmd.note_topic` | Make topic from note | Créer un sujet depuis la note |
+| `cmd.note_file` | File note... | Classer la note... |
+| `cmd.note_unfile` | Unfile note | Remettre la note à traiter |
+| `cmd.note_edit` | Edit note | Modifier la note |
+| `cmd.note_delete` | Delete note | Supprimer la note |
+| `cmd.entry_edit` | Edit timeline entry | Modifier l'entrée du journal |
+| `cmd.entry_type` | Change entry type to {value} | Changer le type de l'entrée en {value} |
+| `cmd.entry_delete` | Delete timeline entry | Supprimer l'entrée du journal |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -2399,8 +2409,6 @@ Written with the specs that let every open PLAN.md item be built without waiting
 | `kb.kind.too_long` | A memory holds at most {max} characters; this document has {n}. | Une mémoire contient au plus {max} caractères ; ce document en a {n}. |
 | `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
 | `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
-| `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
-| `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
 
 `history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
 

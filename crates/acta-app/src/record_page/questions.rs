@@ -14,6 +14,8 @@ use acta_core::model::{Question, QuestionId, QuestionStatus};
 use acta_ui::component::input::{Enter, Textarea, TextareaState};
 
 use super::*;
+use crate::command_keys::place;
+use crate::commands::Command;
 use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
 use crate::question_view::{self, RowLook};
 use crate::questions_model::{self as qm, Section};
@@ -41,8 +43,8 @@ pub(super) struct Composer {
     text: Entity<TextareaState>,
     picker: Entity<ContactPicker>,
     date: Option<Date>,
-    date_picker: Option<Entity<DuePicker>>,
-    date_anchor: AnchorBounds,
+    pub(super) date_picker: Option<Entity<DuePicker>>,
+    pub(super) date_anchor: AnchorBounds,
     date_focus: FocusHandle,
     _subs: Vec<Subscription>,
 }
@@ -56,11 +58,12 @@ pub(super) struct AnswerEdit {
 }
 
 /// A row's answer date picker (`D`).
+#[derive(Clone)]
 pub(super) struct RowDate {
     id: QuestionId,
     row: usize,
     picker: Entity<DuePicker>,
-    _sub: Subscription,
+    _sub: std::rc::Rc<Subscription>,
 }
 
 /// The items of a row's menu, in order.
@@ -113,17 +116,17 @@ pub(super) struct QuestionUi {
     pub(super) composer: Option<Composer>,
     answer: Option<AnswerEdit>,
     /// A row's menu: the question and the highlighted item.
-    menu: Option<(QuestionId, usize, usize)>,
-    menu_anchor: AnchorBounds,
+    pub(super) menu: Option<(QuestionId, usize, usize)>,
+    pub(super) menu_anchor: AnchorBounds,
     pub(super) row_focus: Vec<FocusHandle>,
     row_ids: std::cell::RefCell<Vec<QuestionId>>,
-    date: Option<RowDate>,
+    pub(super) date: Option<RowDate>,
     /// Unread dots stay for as long as the page is open.
     seen_unread: HashSet<QuestionId>,
     /// The Report to popover, its anchor, and the row's menu.
-    report: Option<(Entity<ContactPicker>, Subscription)>,
-    report_anchor: AnchorBounds,
-    report_menu: Option<usize>,
+    pub(super) report: Option<(Entity<ContactPicker>, std::rc::Rc<Subscription>)>,
+    pub(super) report_anchor: AnchorBounds,
+    pub(super) report_menu: Option<usize>,
     report_focus: Option<FocusHandle>,
     /// The composer, just opened, is brought into view once laid out.
     reveal: std::rc::Rc<std::cell::Cell<bool>>,
@@ -144,6 +147,95 @@ pub(super) struct QDrag {
     from: usize,
     x: f32,
     y: f32,
+}
+
+/// "Clear" under the picker of the Report to popover.
+pub fn report_clear(locale: Locale, t: &Tokens) -> gpui::Stateful<gpui::Div> {
+    ui::button(
+        "report-clear",
+        text(locale, Key::CommonClear),
+        Variant::Ghost,
+        false,
+        t,
+    )
+    .ml(px(-12.))
+}
+
+/// The Report to popover (components-questions.md 5), on the page and in
+/// the tree.
+pub fn report_popover(
+    picker: &Entity<ContactPicker>,
+    clear: Option<gpui::Stateful<gpui::Div>>,
+    t: &Tokens,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("report-popover")
+        .occlude()
+        .w(px(280.))
+        .p(px(12.))
+        .flex()
+        .flex_col()
+        .bg(t.bg_overlay)
+        .border(px(1.))
+        .border_color(t.border_default)
+        .rounded(px(RADIUS_LG))
+        .shadow(vec![t.shadow_overlay()])
+        .child(picker.clone())
+        .children(clear.map(|clear| div().mt(px(8.)).h(px(28.)).flex().flex_row().child(clear)))
+}
+
+/// The write behind [`RecordPage::set_report`], also the tree's: `None`
+/// when `value` is what is there already.
+pub fn write_report_to<V: 'static>(
+    ws: &Entity<Workspace>,
+    record: Record,
+    place: acta_core::model::Place,
+    current: Option<acta_core::model::ContactId>,
+    value: Value,
+    cx: &mut Context<V>,
+) -> Option<Task<Result<(), WriteError>>> {
+    if let Value::Contact(id, _) = &value
+        && Some(*id) == current
+    {
+        return None;
+    }
+    if value == Value::None && current.is_none() {
+        return None;
+    }
+    let project = Some(place.project);
+    Some(ws.update(cx, |ws, cx| {
+        ws.write_undoable_picked(cx, project, move |store| {
+            let me = Author::Human;
+            let back = report_state(store, record)?;
+            let mut extra = Vec::new();
+            let contact = match value {
+                Value::None => None,
+                Value::Contact(id, _) => Some(id),
+                Value::New(name) => {
+                    let id = store.create_contact(
+                        &name,
+                        crate::contacts_model::default_level(place.project),
+                        me,
+                    )?;
+                    extra.push(Undo::Delete(Record::Contact(id)));
+                    Some(id)
+                }
+            };
+            store.set_report_to(record, contact, me)?;
+            let mut steps = vec![Undo::ReportTo {
+                record,
+                back,
+                expect: report_state(store, record)?,
+            }];
+            steps.extend(extra);
+            let undo = if steps.len() == 1 {
+                steps.remove(0)
+            } else {
+                Undo::Many(steps)
+            };
+            Ok((undo, ()))
+        })
+    }))
 }
 
 impl RecordPage {
@@ -894,7 +986,7 @@ impl RecordPage {
             id,
             row,
             picker,
-            _sub: sub,
+            _sub: std::rc::Rc::new(sub),
         });
         cx.notify();
     }
@@ -955,7 +1047,6 @@ impl RecordPage {
         let alt = k.modifiers.alt;
         let plain = !k.modifiers.modified();
         match k.key.as_str() {
-            "a" if plain && q.is_open() => self.mark_answered(id, window, cx),
             "enter" if plain => {
                 if q.is_open() {
                     self.open_composer(&q, window, cx);
@@ -963,9 +1054,6 @@ impl RecordPage {
                     self.start_answer(id, window, cx);
                 }
             }
-            "delete" if plain => self.delete_question(id, window, cx),
-            "backspace" if k.modifiers.platform => self.delete_question(id, window, cx),
-            "m" if plain => self.pick_question_owner(id, cx),
             "up" if alt && q.is_open() => self.reorder_question(id, false, window, cx),
             "down" if alt && q.is_open() => self.reorder_question(id, true, window, cx),
             "up" | "down" if plain => {
@@ -1188,6 +1276,10 @@ impl RecordPage {
         let Some((_, id)) = self.focused_question(window) else {
             return;
         };
+        let open = self.question(id, cx).is_some_and(|q| q.is_open());
+        if !open && matches!(command, C::Answer | C::Date) {
+            return;
+        }
         let item = match command {
             C::Answer => QItem::Answer,
             C::Edit => {
@@ -1260,7 +1352,7 @@ impl RecordPage {
                 _ => {}
             },
         );
-        self.q.report = Some((picker, sub));
+        self.q.report = Some((picker, std::rc::Rc::new(sub)));
         self.q.report_menu = None;
         if self.q.report_focus.is_none() {
             self.q.report_focus = Some(cx.focus_handle());
@@ -1307,48 +1399,7 @@ impl RecordPage {
             .as_ref()
             .and_then(|d| d.report.to.as_ref())
             .map(|c| c.id);
-        if let Value::Contact(id, _) = &value
-            && Some(*id) == current
-        {
-            return None;
-        }
-        if value == Value::None && current.is_none() {
-            return None;
-        }
-        let project = self.q_project();
-        Some(self.ws.update(cx, |ws, cx| {
-            ws.write_undoable_picked(cx, project, move |store| {
-                let me = Author::Human;
-                let back = report_state(store, record)?;
-                let mut extra = Vec::new();
-                let contact = match value {
-                    Value::None => None,
-                    Value::Contact(id, _) => Some(id),
-                    Value::New(name) => {
-                        let id = store.create_contact(
-                            &name,
-                            crate::contacts_model::default_level(place.project),
-                            me,
-                        )?;
-                        extra.push(Undo::Delete(Record::Contact(id)));
-                        Some(id)
-                    }
-                };
-                store.set_report_to(record, contact, me)?;
-                let mut steps = vec![Undo::ReportTo {
-                    record,
-                    back,
-                    expect: report_state(store, record)?,
-                }];
-                steps.extend(extra);
-                let undo = if steps.len() == 1 {
-                    steps.remove(0)
-                } else {
-                    Undo::Many(steps)
-                };
-                Ok((undo, ()))
-            })
-        }))
+        write_report_to(&self.ws, record, place, current, value, cx)
     }
 
     /// "Mark reported" / "Mark not reported".
@@ -1655,7 +1706,9 @@ impl RecordPage {
                 RItem::Go => tr(locale, Key::ContactGo, &[("name", Arg::Text(name))]),
                 RItem::Clear => text(locale, Key::CommonClear),
             };
-            let hint = matches!(item, RItem::Change).then(|| crate::menu::hint("R", t));
+            let hint = matches!(item, RItem::Change)
+                .then(|| ui::row_hint(Command::ReportSet, "RecordPage", t, cx))
+                .flatten();
             let item = *item;
             panel = panel.child(
                 crate::menu::item(("report-item", i), None, label, hint, i == hl, t).on_click(
@@ -1677,38 +1730,14 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let set = self.data.as_ref().is_some_and(|d| d.report.to.is_some());
-        div()
-            .id("report-popover")
-            .occlude()
-            .w(px(280.))
-            .p(px(12.))
-            .flex()
-            .flex_col()
-            .bg(t.bg_overlay)
-            .border(px(1.))
-            .border_color(t.border_default)
-            .rounded(px(RADIUS_LG))
-            .shadow(vec![t.shadow_overlay()])
+        let clear = set.then(|| {
+            report_clear(locale, t).on_click(cx.listener(|page, _, window, cx| {
+                page.close_report(window, cx);
+                page.set_report(Value::None, cx);
+            }))
+        });
+        report_popover(picker, clear, t)
             .on_mouse_down_out(cx.listener(|page, _, window, cx| page.close_report(window, cx)))
-            .child(picker.clone())
-            .when(set, |this| {
-                this.child(
-                    div().mt(px(8.)).h(px(28.)).flex().flex_row().child(
-                        ui::button(
-                            "report-clear",
-                            text(locale, Key::CommonClear),
-                            Variant::Ghost,
-                            false,
-                            t,
-                        )
-                        .ml(px(-12.))
-                        .on_click(cx.listener(|page, _, window, cx| {
-                            page.close_report(window, cx);
-                            page.set_report(Value::None, cx);
-                        })),
-                    ),
-                )
-            })
             .into_any_element()
     }
 
@@ -2081,6 +2110,11 @@ impl RecordPage {
                 || self.q.date.as_ref().is_some_and(|d| d.id == id),
             |this| this.child(self.q.menu_anchor.measure_keyed(index as u64)),
         )
+        .when(
+            (self.q.menu.is_none() || self.fades.is_leaving(7))
+                && (self.q.date.is_none() || self.fades.is_leaving(8)),
+            |this| this.key_context(place::QUESTION),
+        )
         .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
             page.on_question_key(id, event, window, cx)
         }))
@@ -2132,6 +2166,7 @@ impl RecordPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use crate::commands::QuestionCommand as C;
         let id = q.id;
         let mut panel =
             crate::menu::panel("q-menu", t).on_mouse_down_out(cx.listener(|page, _, _, cx| {
@@ -2140,33 +2175,34 @@ impl RecordPage {
             }));
         for (i, item) in menu_items(q).into_iter().enumerate() {
             let (label, key) = match item {
-                QItem::Answer => (text(locale, Key::QuestionMarkAnswered), Some("A")),
-                QItem::Edit => (text(locale, Key::CommonEdit), Some("E")),
-                QItem::SetDate => (text(locale, Key::QuestionSetDate), Some("D")),
+                QItem::Answer => (text(locale, Key::QuestionMarkAnswered), Some(C::Answer)),
+                QItem::Edit => (text(locale, Key::CommonEdit), Some(C::Edit)),
+                QItem::SetDate => (text(locale, Key::QuestionSetDate), Some(C::Date)),
                 QItem::ClearDate => (text(locale, Key::QuestionClearDate), None),
                 QItem::Drop => (text(locale, Key::QuestionDrop), None),
-                QItem::Move => (text(locale, Key::QuestionMove), Some("M")),
+                QItem::Move => (text(locale, Key::QuestionMove), Some(C::Move)),
                 QItem::Reopen => (text(locale, Key::QuestionReopen), None),
-                QItem::EditAnswer => (text(locale, Key::QuestionEditAnswer), Some("E")),
-                QItem::Delete => (text(locale, Key::CommonDelete), Some("Delete")),
+                QItem::EditAnswer => (text(locale, Key::QuestionEditAnswer), Some(C::Edit)),
+                QItem::Delete => (text(locale, Key::CommonDelete), Some(C::Delete)),
             };
             if item == QItem::Delete {
                 panel = panel.child(crate::menu::separator(t));
             }
-            panel =
-                panel.child(
-                    crate::menu::item(
-                        ("q-item", i),
-                        None,
-                        label,
-                        key.map(|k| crate::menu::hint(k, t)),
-                        i == hl,
-                        t,
-                    )
-                    .on_click(cx.listener(move |page, _, window, cx| {
+            panel = panel.child(
+                crate::menu::item(
+                    ("q-item", i),
+                    None,
+                    label,
+                    key.and_then(|c| ui::row_hint(Command::Question(c), place::QUESTION, t, cx)),
+                    i == hl,
+                    t,
+                )
+                .on_click(
+                    cx.listener(move |page, _, window, cx| {
                         page.choose_q_item(id, item, window, cx)
-                    })),
-                );
+                    }),
+                ),
+            );
         }
         self.q
             .menu_anchor

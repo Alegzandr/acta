@@ -172,6 +172,8 @@ pub struct ChatPanel {
     help: bool,
     /// The header's menu is open (it would fall under the web view).
     menu: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     menu_anchor: crate::menu::AnchorBounds,
     /// The profile is being deleted; a start waits for it.
     clearing: bool,
@@ -229,6 +231,7 @@ impl ChatPanel {
             can_split: false,
             help: false,
             menu: false,
+            fades: Default::default(),
             menu_anchor: Default::default(),
             clearing: false,
             build_after_clear: Vec::new(),
@@ -1413,7 +1416,15 @@ impl ChatPanel {
 }
 
 impl Render for ChatPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(ChatPanel { 0: menu @ menu_anchor });
+
+impl ChatPanel {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let strip = self.strip(&t, cx);
         let body = self.body(cx);

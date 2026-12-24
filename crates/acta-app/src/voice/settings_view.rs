@@ -43,6 +43,8 @@ enum Menu {
 pub struct VoiceSettings {
     d: Entity<Dictation>,
     open: Option<Menu>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     highlighted: usize,
     engine_focus: FocusHandle,
     language_focus: FocusHandle,
@@ -107,6 +109,7 @@ impl VoiceSettings {
         VoiceSettings {
             d,
             open: None,
+            fades: Default::default(),
             highlighted: 0,
             engine_focus,
             language_focus,
@@ -264,6 +267,7 @@ impl VoiceSettings {
             }))
             .child(button);
         let layer = open.then(|| self.menu_panel(menu, items, selected, t, cx));
+        self.anchors[slot].set_leaving(self.fades.is_leaving(0));
         let layer = layer.and_then(|panel| self.anchors[slot].below(panel, Align::End));
         div().child(control).children(layer)
     }
@@ -379,6 +383,7 @@ impl VoiceSettings {
                             t,
                             cx,
                         );
+                        s.model_anchor.set_leaving(s.fades.is_leaving(0));
                         s.model_anchor
                             .below_keyed(model as u64, panel, Align::End, 1)
                     })
@@ -477,6 +482,14 @@ impl VoiceSettings {
 
 impl Render for VoiceSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(VoiceSettings { 0: open });
+
+impl VoiceSettings {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let prefs = settings::current(cx).voice;

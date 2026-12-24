@@ -581,16 +581,8 @@ impl TrashPage {
                 self.selection.clear();
                 true
             }
-            "enter" | "r" if plain && !m.shift => {
+            "enter" if plain && !m.shift => {
                 self.restore_selected(cx);
-                true
-            }
-            "delete" if plain && !m.shift => {
-                self.confirm_purge(false, cx);
-                true
-            }
-            "backspace" if m.platform && cfg!(target_os = "macos") => {
-                self.confirm_purge(false, cx);
                 true
             }
             _ => false,
@@ -1032,7 +1024,7 @@ impl Render for TrashPage {
             .flex()
             .flex_col()
             .track_focus(&self.focus)
-            .key_context("Trash")
+            .key_context(crate::command_keys::place::TRASH)
             .on_key_down(cx.listener(Self::on_key))
             .child(page)
     }

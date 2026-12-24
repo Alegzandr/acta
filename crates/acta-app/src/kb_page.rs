@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::command_keys::place;
 use crate::zoom::px;
 use acta_core::model::{
     Author, ChangeKind, KbEntry, KbId, KbKind, KbSummary, Level, Owner, PageReq, ProjectId, Record,
@@ -358,6 +359,8 @@ pub struct KnowledgePage {
     menu: Option<FilterMenu>,
     /// Where the open filter menu hangs.
     menu_anchor: menu::AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     open_memory: Option<KbId>,
     /// The unfolded memory's notice facts and body, once loaded.
     open_q: Option<crate::kbq_ui::EntryQuality>,
@@ -542,6 +545,7 @@ impl KnowledgePage {
             filters,
             menu: None,
             menu_anchor: Default::default(),
+            fades: Default::default(),
             open_memory: None,
             open_q: None,
             as_view,
@@ -788,13 +792,6 @@ impl KnowledgePage {
         let to = match event.keystroke.key.as_str() {
             "down" | "j" => (index + 1 < rows).then_some(index + 1),
             "up" | "k" => index.checked_sub(1),
-            "v" => {
-                if let Some(id) = self.row_ids.get(index).copied() {
-                    self.verify_row(id, cx);
-                }
-                cx.stop_propagation();
-                return;
-            }
             "escape" if self.chip.is_some() => {
                 self.set_chip(None, cx);
                 cx.stop_propagation();
@@ -1020,6 +1017,8 @@ impl KnowledgePage {
 enum ListRow {
     /// The search's count, or a filter that found nothing.
     Line { text: String, small: bool },
+    /// Nothing written yet: the line and "New document from file...".
+    Empty,
     /// The space above an ungrouped list.
     Gap,
     /// A level's header: its name and how many entries it lists.
@@ -1040,6 +1039,7 @@ impl ListRow {
     fn same_place(&self, other: &ListRow) -> bool {
         match (self, other) {
             (ListRow::Line { .. }, ListRow::Line { .. })
+            | (ListRow::Empty, ListRow::Empty)
             | (ListRow::Gap, ListRow::Gap)
             | (ListRow::Inactive(_), ListRow::Inactive(_)) => true,
             (ListRow::Group(a, ..), ListRow::Group(b, ..)) => a == b,
@@ -1277,10 +1277,7 @@ impl KnowledgePage {
         let searching = self.hits.is_some();
         let unfiltered = !searching && self.chip.is_none() && self.filters.is_default();
         if unfiltered && self.entries.is_empty() {
-            rows.push(ListRow::Line {
-                text: text(locale, Key::KbEmpty),
-                small: false,
-            });
+            rows.push(ListRow::Empty);
         } else if searching {
             let query = self.search.read(cx).value().to_string();
             let query = ("query", Arg::Text(query.trim()));
@@ -1433,6 +1430,31 @@ impl KnowledgePage {
             .text_color(t.text_tertiary)
             .child(text)
             .into_any_element(),
+            Some(ListRow::Empty) => div()
+                .pt(top(24.))
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(8.))
+                .child(
+                    type_scale::UI
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .child(text(locale, Key::KbEmpty)),
+                )
+                .child(
+                    ui::button(
+                        "kb-from-file",
+                        text(locale, Key::CmdKbFromFile),
+                        Variant::Secondary,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(PageEvent::Run(crate::commands::Command::KbFromFile))
+                    })),
+                )
+                .into_any_element(),
             Some(ListRow::Gap) => div()
                 .h(px(if self.fitted { 8. } else { 16. }))
                 .into_any_element(),
@@ -1528,6 +1550,7 @@ impl KnowledgePage {
             .when(fitted && self.selected == Some(id), |r| {
                 r.bg(t.fill_selected)
             })
+            .key_context(place::KB)
             .when_some(self.row_focus.get(index), |r, handle| r.track_focus(handle))
             .on_key_down(
                 cx.listener(move |page, event: &gpui::KeyDownEvent, window, cx| {
@@ -1760,9 +1783,11 @@ impl KnowledgePage {
         };
         let list = ui::fitted::lazy_list(
             &self.list,
-            cx.processor(|page, row: usize, _, cx| {
+            cx.processor(|page, row: usize, window, cx| {
                 let t = cx.global::<Tokens>().clone();
-                page.list_row(row, settings::locale(cx), &t, cx)
+                crate::fade::with_menus(page, window, cx, |page, _, cx| {
+                    page.list_row(row, settings::locale(cx), &t, cx)
+                })
             }),
         );
         let mut columns = vec![Column {
@@ -1795,6 +1820,14 @@ impl KnowledgePage {
 
 impl Render for KnowledgePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(KnowledgePage { 0: menu @ menu_anchor });
+
+impl KnowledgePage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let shown = self.listing(cx);
@@ -1917,6 +1950,8 @@ pub struct DocPage {
     /// The `ellipsis` menu of the reading view is open.
     doc_menu: bool,
     doc_menu_anchor: menu::AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     /// The page's scroll, and where each heading of the body was laid out
     /// (by its index in the outline), for "Go to heading".
     scroll: gpui::ScrollHandle,
@@ -2002,6 +2037,48 @@ impl DocPage {
         page
     }
 
+    /// A document that does not exist yet (New document from file): its
+    /// editor on what the file gave. `id` is `None` until Save creates it.
+    pub fn from_file(
+        ws: Entity<Workspace>,
+        owner: Owner,
+        project: ProjectId,
+        file: crate::new_doc::FromFile,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut page = Self::blank(ws, None, cx);
+        page.project = Some(project);
+        page.entry = Some(KbEntry {
+            id: KbId(0),
+            kind: KbKind::Document,
+            owner,
+            project,
+            title: file.title,
+            summary: String::new(),
+            body: file.body,
+            rev: 0,
+            created_by: Author::Human,
+            stamp: acta_core::model::Stamp {
+                uuid: String::new(),
+                created_at: 0,
+                updated_at: 0,
+                updated_by: Author::Human,
+                deleted_at: None,
+                deleted_by: None,
+            },
+            verified_at: 0,
+            verified_by: Author::Human,
+            state: acta_core::model::KbState::Live,
+            superseded_by: None,
+            context_branch: None,
+            context_folder: None,
+            created_session: None,
+            created_topic: None,
+        });
+        page.pending_edit = true;
+        page
+    }
+
     /// The reader of the knowledge base's list (components-knowledge.md 5,
     /// List and reader): `entry` read and edited in the region `scroll`
     /// scrolls.
@@ -2057,6 +2134,7 @@ impl DocPage {
             reader: None,
             doc_menu: false,
             doc_menu_anchor: Default::default(),
+            fades: Default::default(),
             scroll: scroll.clone(),
             headings: Default::default(),
             fit: Default::default(),
@@ -2430,7 +2508,10 @@ impl DocPage {
             return;
         }
         self.open_editor(window, cx);
-        if let Some(body) = self.body.clone() {
+        if let Some(summary) = self.summary.clone().filter(|_| self.id.is_none()) {
+            // What a file does not give.
+            summary.update(cx, |s, cx| s.focus(window, cx));
+        } else if let Some(body) = self.body.clone() {
             body.update(cx, |s, cx| s.focus(window, cx));
         }
         self.take_draft_left(window, cx);
@@ -2575,6 +2656,11 @@ impl DocPage {
     }
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.id.is_none() {
+            // Nothing is lost: the file is still where it was.
+            cx.emit(PageEvent::NewDocEnd(None));
+            return;
+        }
         if self.mode == Mode::Edit {
             self.discard_doc_draft(cx);
         }
@@ -2617,6 +2703,9 @@ impl DocPage {
         self.saving = true;
         cx.notify();
         let project = self.project;
+        if self.id.is_none() {
+            return self.create(title, summary, body, cx);
+        }
         if let Some(id) = self.id {
             let rev = self
                 .conflict
@@ -2667,6 +2756,42 @@ impl DocPage {
             })
             .detach();
         }
+    }
+
+    /// Save of a document made from a file: one undo step, which sends it
+    /// to the trash.
+    fn create(&mut self, title: String, summary: String, body: String, cx: &mut Context<Self>) {
+        let Some(owner) = self.entry.as_ref().map(|e| e.owner) else {
+            return;
+        };
+        let project = self.project;
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write_undoable(cx, project, None, move |store| {
+                let id = store.kb_create(
+                    acta_core::store::NewKb {
+                        owner,
+                        kind: KbKind::Document,
+                        title,
+                        summary,
+                        body,
+                        from_file: true,
+                    },
+                    Author::Human,
+                )?;
+                Ok((Undo::Delete(Record::Kb(id)), id))
+            })
+        });
+        cx.spawn(async move |page, cx| {
+            let created = task.await;
+            let _ = page.update(cx, |page, cx| {
+                page.saving = false;
+                if let Ok(id) = created {
+                    cx.emit(PageEvent::NewDocEnd(Some(id)));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn close_editor(&mut self, cx: &mut Context<Self>) {
@@ -2794,6 +2919,41 @@ impl DocPage {
         self.mode = Mode::History;
     }
 
+    /// History (`H`): the newest revision first, or back to the text.
+    pub fn toggle_history(&mut self, cx: &mut Context<Self>) {
+        if self.mode == Mode::Edit || self.history.is_empty() {
+            return;
+        }
+        if self.mode == Mode::History {
+            self.leave_history();
+        } else {
+            self.open_history();
+        }
+        if self.selected.is_none()
+            && let Some(rev) = self.history.first().map(|h| h.rev)
+        {
+            self.select_revision(rev, cx);
+        }
+        cx.notify();
+    }
+
+    /// What the registry offers on this entry now.
+    pub fn commands(&self) -> crate::commands::DocCommands {
+        let read = self.id.is_some() && self.entry.is_some() && self.mode != Mode::Edit;
+        crate::commands::DocCommands {
+            edit: read,
+            history: read && !self.history.is_empty(),
+            restore: read && self.restorable().is_some(),
+        }
+    }
+
+    /// The past revision shown, which "Restore this version" puts back.
+    fn restorable(&self) -> Option<i64> {
+        let (rev, ..) = self.selected.as_ref()?;
+        let current = self.entry.as_ref()?.rev;
+        (self.mode == Mode::History && *rev != current).then_some(*rev)
+    }
+
     fn leave_history(&mut self) {
         if self.mode != Mode::History {
             return;
@@ -2829,11 +2989,10 @@ impl DocPage {
         .detach();
     }
 
-    fn restore_selected(&mut self, cx: &mut Context<Self>) {
-        let (Some(id), Some((rev, _, _))) = (self.id, &self.selected) else {
+    pub fn restore_selected(&mut self, cx: &mut Context<Self>) {
+        let (Some(id), Some(rev)) = (self.id, self.restorable()) else {
             return;
         };
-        let rev = *rev;
         let locale = settings::locale(cx);
         let at = self
             .history
@@ -3752,22 +3911,7 @@ impl DocPage {
                     self.history.is_empty() || self.mode == Mode::Edit,
                     t,
                 )
-                .on_click(cx.listener(|page, _, _, cx| {
-                    if page.mode == Mode::Edit {
-                        return;
-                    }
-                    if page.mode == Mode::History {
-                        page.leave_history();
-                    } else {
-                        page.open_history();
-                    }
-                    if page.selected.is_none()
-                        && let Some(rev) = page.history.first().map(|h| h.rev)
-                    {
-                        page.select_revision(rev, cx);
-                    }
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|page, _, _, cx| page.toggle_history(cx))),
             )
             .children(self.reader.is_some().then(|| {
                 ui::button(
@@ -3887,15 +4031,16 @@ impl DocPage {
                             )
                             .child(menu::separator(t))
                             .child(
-                                menu::item(
+                                menu::item_with(
                                     "doc-delete",
                                     None,
                                     text(locale, Key::CommonDelete),
                                     None,
+                                    None,
                                     false,
+                                    true,
                                     t,
                                 )
-                                .text_color(t.danger)
                                 .on_click(cx.listener(
                                     |page, _, _, cx| {
                                         page.doc_menu = false;
@@ -3999,20 +4144,15 @@ impl DocPage {
             .children(self.body_input().map(|b| b.mt(px(16.))))
     }
 
-    /// The page's focus and its keys around `el`: `V` marks as still true
-    /// in the reading view (in the editor it types), `Esc` leaves the
-    /// history or the editor.
+    /// The page's focus and its keys around `el`: those of the reading view
+    /// (in the editor they type), and `Esc`, which leaves the history or
+    /// the editor.
     fn with_keys(&self, el: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         el.track_focus(&self.focus)
-            .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, _, cx| {
-                if page.mode == Mode::Read
-                    && !event.keystroke.modifiers.modified()
-                    && event.keystroke.key == "v"
-                {
-                    page.verify(cx);
-                    cx.stop_propagation();
-                }
-            }))
+            .when(
+                self.mode != Mode::Edit && (!self.doc_menu || self.fades.is_leaving(0)),
+                |el| el.key_context(place::DOC),
+            )
             .on_action(cx.listener(|page, _: &Escape, window, cx| {
                 if page.mode == Mode::History {
                     page.leave_history();
@@ -4124,6 +4264,14 @@ impl DocPage {
 
 impl Render for DocPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(DocPage { 0: doc_menu @ doc_menu_anchor });
+
+impl DocPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.restore_kept(window, cx);
         // A merge's survivor: its editor opens once the merged text is in.
         if self.pending_edit && !self.loading && self.entry.is_some() && self.mode != Mode::Edit {
@@ -4136,7 +4284,12 @@ impl Render for DocPage {
             return self.with_keys(body, cx).into_any_element();
         }
         let locale = settings::locale(cx);
-        let page = self.render_fitted(locale, &t, window, cx);
+        // A document that does not exist yet has no properties, no history.
+        let page = self
+            .id
+            .is_some()
+            .then(|| self.render_fitted(locale, &t, window, cx))
+            .flatten();
         self.fitted = page.is_some();
         if !self.fitted {
             self.fit.borrow_mut().forget_choice();
@@ -4675,6 +4828,35 @@ mod tests {
             let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
             KnowledgePage::new(ws, project, Filters::default(), window, cx)
         })
+    }
+
+    /// Nothing is written before Save, and Save keeps what was typed.
+    #[gpui::test]
+    fn a_document_from_a_file_is_made_by_save(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, last) = temp_kb();
+        let made = || db.lock().kb_entry(KbId(last.0 + 1)).ok();
+        let file = crate::new_doc::FromFile {
+            title: "Plan".into(),
+            body: "Written by Alexandre.".into(),
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            DocPage::from_file(ws, Owner::Project(p), p, file, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.read_with(cx, |page, _| assert!(page.mode == Mode::Edit));
+        assert!(made().is_none());
+        page.update_in(cx, |page, window, cx| {
+            let summary = page.summary.clone().unwrap();
+            summary.update(cx, |s, cx| s.set_value("What we do next", window, cx));
+            page.save(window, cx);
+        });
+        cx.run_until_parked();
+        let made = made().unwrap();
+        assert_eq!(made.title, "Plan");
+        assert_eq!(made.summary, "What we do next");
+        assert_eq!(made.body, "Written by Alexandre.");
     }
 
     #[gpui::test]

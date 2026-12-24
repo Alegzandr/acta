@@ -235,7 +235,7 @@ pub(crate) fn bubble(
             anchored()
                 .position(origin)
                 .snap_to_window_with_margin(px(8.))
-                .child(crate::fade::fade_in("bubble-fade", bar)),
+                .child(crate::fade::fade("bubble-fade", e.fades.is_leaving(0), bar)),
         )
         .with_priority(1)
         .into_any_element(),
@@ -244,6 +244,7 @@ pub(crate) fn bubble(
 
 // ---- the link popover ----
 
+#[derive(Clone)]
 pub(crate) struct LinkPopover {
     at: Point<Pixels>,
     /// With no selection: the link's text first.
@@ -252,7 +253,7 @@ pub(crate) struct LinkPopover {
     /// On an existing link: its destination, with Open and Remove link.
     existing: Option<String>,
     invalid: bool,
-    _subs: Vec<Subscription>,
+    _subs: std::rc::Rc<Vec<Subscription>>,
 }
 
 impl LinkPopover {
@@ -288,11 +289,16 @@ impl LinkPopover {
             url,
             existing,
             invalid: false,
-            _subs: subs,
+            _subs: std::rc::Rc::new(subs),
         }
     }
 
-    pub(crate) fn render(&self, t: &Tokens, cx: &mut Context<MdEditor>) -> AnyElement {
+    pub(crate) fn render(
+        &self,
+        leaving: bool,
+        t: &Tokens,
+        cx: &mut Context<MdEditor>,
+    ) -> AnyElement {
         let locale = settings::locale(cx);
         let input = |state: &Entity<InputState>| {
             div()
@@ -372,7 +378,7 @@ impl LinkPopover {
             anchored()
                 .position(self.at)
                 .snap_to_window_with_margin(px(8.))
-                .child(crate::fade::fade_in("link-popover-fade", panel)),
+                .child(crate::fade::fade("link-popover-fade", leaving, panel)),
         )
         .with_priority(2)
         .into_any_element()
@@ -441,6 +447,7 @@ fn menu_rows(turn_only: bool) -> Vec<Option<Result<Format, Key>>> {
     rows
 }
 
+#[derive(Clone)]
 pub(crate) struct Menu {
     at: Point<Pixels>,
     /// Only Text and the headings (the bubble's Turn into).
@@ -481,7 +488,6 @@ impl Menu {
         t: &Tokens,
         cx: &mut Context<MdEditor>,
     ) -> AnyElement {
-        let _ = e;
         let locale = settings::locale(cx);
         let mut panel = crate::menu::panel("md-menu", t)
             .track_focus(&self.focus)
@@ -551,7 +557,11 @@ impl Menu {
             anchored()
                 .position(self.at)
                 .snap_to_window_with_margin(px(8.))
-                .child(crate::fade::fade_in("insert-menu-fade", panel)),
+                .child(crate::fade::fade(
+                    "insert-menu-fade",
+                    e.fades.is_leaving(2),
+                    panel,
+                )),
         )
         .with_priority(2)
         .into_any_element()

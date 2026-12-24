@@ -8,8 +8,9 @@ use std::rc::Rc;
 use crate::zoom::{self, px};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Anchor, AnyElement, Bounds, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Point, SharedString, Stateful, Styled, anchored, deferred, div, point,
+    Anchor, AnyElement, App, Bounds, Div, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, SharedString, Stateful, Styled, Window, anchored, deferred, div,
+    point,
 };
 
 use crate::icons::{Icon, icon};
@@ -202,6 +203,42 @@ pub fn attach_spec(align: Align) -> (Anchor, Anchor, Point<Pixels>) {
     }
 }
 
+/// The next item of the menu whose panel is `panel`, or the one before,
+/// from the one with the keyboard; it wraps.
+pub fn step(panel: &FocusHandle, down: bool, window: &mut Window, cx: &mut App) {
+    let on_item =
+        |window: &Window, cx: &App| panel.contains_focused(window, cx) && !panel.is_focused(window);
+    if down {
+        window.focus_next(cx);
+        if !on_item(window, cx) {
+            window.focus(panel, cx);
+            window.focus_next(cx);
+        }
+        return;
+    }
+    if on_item(window, cx) {
+        window.focus_prev(cx);
+        if on_item(window, cx) {
+            return;
+        }
+    }
+    window.focus(panel, cx);
+    window.focus_next(cx);
+    let first = window.focused(cx);
+    let mut last = first.clone();
+    loop {
+        window.focus_next(cx);
+        // Past the last item, or back on the first.
+        if !on_item(window, cx) || window.focused(cx) == first {
+            break;
+        }
+        last = window.focused(cx);
+    }
+    if let Some(last) = last {
+        window.focus(&last, cx);
+    }
+}
+
 /// Where a layer of `size` lands under `trigger` before any flip or slide
 /// (both are GPUI's, tested there): what [`attach_spec`] asks for.
 #[cfg(test)]
@@ -222,7 +259,18 @@ pub fn layer_bounds(
 /// entry): each measures under its own key, and a layer only hangs from
 /// the bounds of the key it asks for, never from another trigger's.
 #[derive(Clone, Default)]
-pub struct AnchorBounds(Rc<Cell<Measured>>);
+pub struct AnchorBounds {
+    measured: Rc<Cell<Measured>>,
+    /// What hangs from it is closed, and fades out.
+    leaving: Rc<Cell<bool>>,
+}
+
+/// The same trigger, wherever it is.
+impl PartialEq for AnchorBounds {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.measured, &other.measured)
+    }
+}
 
 /// The key of the trigger last measured, and its bounds.
 type Measured = Option<(u64, Bounds<Pixels>)>;
@@ -238,7 +286,7 @@ impl AnchorBounds {
 
     /// As [`Self::measure`], for the trigger `key` of a family.
     pub fn measure_keyed(&self, key: u64) -> AnyElement {
-        let cell = self.0.clone();
+        let cell = self.measured.clone();
         crate::ui::measure(move |bounds, window| {
             if cell.get() != Some((key, bounds)) {
                 cell.set(Some((key, bounds)));
@@ -251,9 +299,15 @@ impl AnchorBounds {
         })
     }
 
+    /// Whether what hangs from it now is closed, drawn while it fades out
+    /// ([`crate::fade::Fades`]).
+    pub fn set_leaving(&self, leaving: bool) {
+        self.leaving.set(leaving);
+    }
+
     /// The trigger's width as last measured.
     pub fn width(&self) -> Option<f32> {
-        self.0.get().map(|(_, b)| zoom::eff(b.size.width))
+        self.measured.get().map(|(_, b)| zoom::eff(b.size.width))
     }
 
     /// `layer` 4 below the trigger, lined up with its start or end edge,
@@ -280,7 +334,7 @@ impl AnchorBounds {
         align: Align,
         priority: usize,
     ) -> Option<AnyElement> {
-        let (measured, bounds) = self.0.get()?;
+        let (measured, bounds) = self.measured.get()?;
         if measured != key {
             return None;
         }
@@ -292,14 +346,15 @@ impl AnchorBounds {
                     .anchor(anchor)
                     .offset(offset)
                     .snap_to_window_with_margin(px(8.))
-                    .child(crate::fade::fade_in(
+                    .child(crate::fade::fade(
                         // The trigger's own cell tells its menu from the others.
                         ElementId::NamedInteger(
                             "menu-fade".into(),
-                            (Rc::as_ptr(&self.0) as usize as u64)
+                            (Rc::as_ptr(&self.measured) as usize as u64)
                                 .wrapping_mul(31)
                                 .wrapping_add(key),
                         ),
+                        self.leaving.get(),
                         layer,
                     )),
             )
@@ -351,5 +406,56 @@ mod tests {
             assert!(matches!(anchor, Anchor::TopLeft | Anchor::TopRight));
             assert_eq!(offset, point(px(0.), px(GAP)));
         }
+    }
+
+    struct Items {
+        panel: FocusHandle,
+        items: Vec<FocusHandle>,
+    }
+
+    impl gpui::Render for Items {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let stop = |id: &'static str| div().id(id).size(px(10.)).tab_index(0);
+            div().child(stop("before")).child(
+                div().track_focus(&self.panel).tab_group().children(
+                    self.items
+                        .iter()
+                        .map(|f| div().size(px(10.)).track_focus(f)),
+                ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn the_arrows_walk_the_items_of_the_menu_and_wrap(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, cx| Items {
+            panel: cx.focus_handle(),
+            items: (0..3)
+                .map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
+                .collect(),
+        });
+        view.update_in(cx, |v, window, cx| window.focus(&v.panel, cx));
+        cx.run_until_parked();
+        for (down, at) in [
+            (true, 0),
+            (true, 1),
+            (true, 2),
+            (true, 0),
+            (false, 2),
+            (false, 1),
+        ] {
+            view.update_in(cx, |v, window, cx| step(&v.panel, down, window, cx));
+            cx.run_until_parked();
+            view.update_in(cx, |v, window, _| {
+                let focused = v.items.iter().position(|f| f.is_focused(window));
+                assert_eq!(focused, Some(at), "down: {down}");
+            });
+        }
+        // From the panel itself, up starts at the last.
+        view.update_in(cx, |v, window, cx| {
+            window.focus(&v.panel, cx);
+            step(&v.panel, false, window, cx);
+            assert!(v.items[2].is_focused(window));
+        });
     }
 }

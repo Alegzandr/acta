@@ -7414,4 +7414,44 @@ catalogue! {
         en: t("{n} s"),
         fr: t("{n} s"),
     }
+    KbFileNotText "kb.file_not_text" {
+        en: t("{name} is not a text file. A document is made from a Markdown or text file."),
+        fr: t("{name} n\u{2019}est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte."),
+    }
+    KbFileTooLarge "kb.file_too_large" {
+        en: t("{name} is {size}; a document from a file holds at most 1 MB."),
+        fr: t("{name} fait {size}\u{202f}; un document créé depuis un fichier fait au plus 1\u{202f}Mo."),
+    }
+    CmdNoteTopic "cmd.note_topic" {
+        en: t("Make topic from note"),
+        fr: t("Créer un sujet depuis la note"),
+    }
+    CmdNoteFile "cmd.note_file" {
+        en: t("File note\u{2026}"),
+        fr: t("Classer la note\u{2026}"),
+    }
+    CmdNoteUnfile "cmd.note_unfile" {
+        en: t("Unfile note"),
+        fr: t("Remettre la note à traiter"),
+    }
+    CmdNoteEdit "cmd.note_edit" {
+        en: t("Edit note"),
+        fr: t("Modifier la note"),
+    }
+    CmdNoteDelete "cmd.note_delete" {
+        en: t("Delete note"),
+        fr: t("Supprimer la note"),
+    }
+    CmdEntryEdit "cmd.entry_edit" {
+        en: t("Edit timeline entry"),
+        fr: t("Modifier l\u{2019}entrée du journal"),
+    }
+    CmdEntryType "cmd.entry_type" {
+        en: t("Change entry type to {value}"),
+        fr: t("Changer le type de l\u{2019}entrée en {value}"),
+    }
+    CmdEntryDelete "cmd.entry_delete" {
+        en: t("Delete timeline entry"),
+        fr: t("Supprimer l\u{2019}entrée du journal"),
+    }
 }

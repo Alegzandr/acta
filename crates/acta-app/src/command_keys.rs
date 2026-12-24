@@ -31,8 +31,25 @@ pub struct RunCommand(pub Command);
 pub struct MenuOff(pub Command);
 
 /// The actions a command's keys dispatch, the one whose keymap entry names
-/// its hint first. Empty for a command with no key.
+/// its hint first.
 pub fn actions(command: Command) -> Vec<Box<dyn Action>> {
+    let key: Box<dyn Action> = Box::new(KeyCommand(match command {
+        // One key starts and stops.
+        Command::DictateStop => Command::Dictate,
+        command => command,
+    }));
+    let mut out = own_actions(command);
+    match command {
+        // The row's `F2` is the hint, `E` works too.
+        Command::Rename => out.insert(0, key),
+        _ => out.push(key),
+    }
+    out
+}
+
+/// The commands with an action of their own; the keys of the others are
+/// bound to [`KeyCommand`].
+fn own_actions(command: Command) -> Vec<Box<dyn Action>> {
     use crate::md_editor as md;
     use acta_editor::{ListKind, Mark as M};
     use acta_ui::component::input as edit;
@@ -98,8 +115,16 @@ pub fn actions(command: Command) -> Vec<Box<dyn Action>> {
         Command::ReportSet => one(Box::new(crate::record_page::questions::OpenReportTo)),
         Command::Delete => one(Box::new(shell::TreeDelete)),
         Command::Cut => vec![Box::new(edit::Cut), Box::new(md::Cut)],
-        Command::Copy => vec![Box::new(edit::Copy), Box::new(md::Copy)],
-        Command::Paste => vec![Box::new(edit::Paste), Box::new(md::Paste)],
+        Command::Copy => vec![
+            Box::new(edit::Copy),
+            Box::new(md::Copy),
+            Box::new(acta_terminal::view::Copy),
+        ],
+        Command::Paste => vec![
+            Box::new(edit::Paste),
+            Box::new(md::Paste),
+            Box::new(acta_terminal::view::Paste),
+        ],
         Command::SelectAll => vec![Box::new(edit::SelectAll), Box::new(md::SelectAll)],
         Command::MdSource(_) => one(Box::new(md::ToggleSource)),
         Command::Md(f) => {
@@ -130,45 +155,187 @@ pub fn actions(command: Command) -> Vec<Box<dyn Action>> {
     }
 }
 
-/// The keys of a command that a row's key handler reads instead of the
-/// keymap (the rows of questions, folders, files and the trash, the
-/// editors' attach and dictation keys): written once here until those
-/// handlers become key bindings.
-fn handler_keys(command: Command, locale: Locale, macos: bool) -> Vec<String> {
-    use crate::commands::{FolderCommand as F, QuestionCommand as Q, TranscriptCommand as R};
-    let m = KeyName::Mod.label(locale, macos);
-    let shift = KeyName::Shift.label(locale, macos);
-    let alt = KeyName::Alt.label(locale, macos);
-    let delete = KeyName::Delete.label(locale, macos);
-    let keys: Vec<&str> = match command {
-        Command::Attach => vec![m, shift, "A"],
-        Command::Dictate | Command::DictateStop => vec![m, shift, "Space"],
-        Command::TrashRestore => vec!["R"],
-        Command::TrashDelete => vec![delete],
-        Command::KbVerify => vec!["V"],
-        Command::MoveTo => vec!["M"],
-        Command::Question(Q::Answer) => vec!["A"],
-        Command::Question(Q::Edit) => vec!["E"],
-        Command::Question(Q::Date) => vec!["D"],
-        Command::Question(Q::Move) => vec!["M"],
-        Command::Question(Q::Delete) => vec![delete],
-        Command::Folder(F::Active) => vec!["Space"],
-        Command::Folder(F::Settings) => vec!["F2"],
-        Command::Folder(F::Up) => vec![alt, "\u{2191}"],
-        Command::Folder(F::Down) => vec![alt, "\u{2193}"],
-        Command::Folder(F::Other) => vec!["E"],
-        Command::Folder(F::Copy) => vec![m, "C"],
-        Command::Folder(F::Remove(_)) => vec![delete],
-        Command::Contact(crate::commands::ContactCommand::Rename) => vec!["F2"],
-        Command::Contact(crate::commands::ContactCommand::Move) => vec!["M"],
-        Command::Transcript(R::Rename) => vec!["F2"],
-        Command::Transcript(R::Date) => vec!["D"],
-        Command::Transcript(R::AddPerson) => vec!["P"],
-        Command::Transcript(R::CopyCommand) => vec!["C"],
-        Command::Transcript(R::Delete) => vec![delete],
-        _ => Vec::new(),
+/// A key that runs a registry command where the keyboard is: on a row, a
+/// card, a file, an editor. One action for all of them, so that a key of a
+/// row is one line of [`row_bindings`]. Never [`RunCommand`], which the
+/// macOS menus dispatch: a menu item bound to a row's key would fire from
+/// anywhere (4.10.5).
+#[derive(Clone, PartialEq, gpui::Action)]
+#[action(namespace = acta, no_json)]
+pub struct KeyCommand(pub Command);
+
+/// Where a row's keys work: the key context of the element that has them.
+/// It is not set while the row's own menu or editor is open.
+pub mod place {
+    pub const QUESTION: &str = "QuestionRow";
+    pub const FOLDER: &str = "FolderRow";
+    pub const ENTRY: &str = "EntryRow";
+    pub const NOTE: &str = "NoteCard";
+    pub const KB: &str = "KbRow";
+    pub const DOC: &str = "DocPage";
+    pub const CONTACT_ROW: &str = "ContactRow";
+    pub const CONTACT: &str = "ContactPage";
+    pub const TRANSCRIPT: &str = "TranscriptPage";
+    pub const TRASH: &str = "Trash";
+    pub const FILE: &str = "FileChip";
+    /// An editor that takes files.
+    pub const ATTACH: &str = "AttachZone";
+    pub const TREE: &str = "Tree";
+}
+
+/// The keys of rows and pages (interaction.md 6.1), in the order the
+/// shortcuts page lists the alternatives of a command.
+pub fn row_bindings(mac: bool) -> Vec<KeyBinding> {
+    use crate::commands::{
+        ContactCommand as C, EntryCommand as E, FolderCommand as F, FolderLevel as L,
+        NoteCommand as N, QuestionCommand as Q, TranscriptCommand as R,
     };
-    keys.into_iter().map(str::to_owned).collect()
+    let m = |apple: &'static str, other: &'static str| if mac { apple } else { other };
+    let remove = [L::Topic, L::Epic, L::Project].map(|l| Command::Folder(F::Remove(l)));
+    let mut keys: Vec<(&str, &str, Command)> = vec![
+        (place::QUESTION, "a", Command::Question(Q::Answer)),
+        (place::QUESTION, "e", Command::Question(Q::Edit)),
+        (place::QUESTION, "d", Command::Question(Q::Date)),
+        (place::QUESTION, "m", Command::Question(Q::Move)),
+        (place::QUESTION, "delete", Command::Question(Q::Delete)),
+        (place::FOLDER, "space", Command::Folder(F::Active)),
+        (place::FOLDER, "f2", Command::Folder(F::Settings)),
+        (place::FOLDER, "alt-up", Command::Folder(F::Up)),
+        (place::FOLDER, "alt-down", Command::Folder(F::Down)),
+        (place::FOLDER, "e", Command::Folder(F::Other)),
+        (
+            place::FOLDER,
+            m("cmd-c", "ctrl-c"),
+            Command::Folder(F::Copy),
+        ),
+        (place::ENTRY, "e", Command::Entry(E::Edit)),
+        (place::NOTE, "e", Command::Note(N::Edit)),
+        (place::KB, "v", Command::KbVerify),
+        (place::DOC, "v", Command::KbVerify),
+        (place::DOC, "e", Command::KbEdit),
+        (place::DOC, "h", Command::KbHistory),
+        (place::CONTACT_ROW, "f2", Command::Contact(C::Rename)),
+        (place::CONTACT_ROW, "m", Command::Contact(C::Move)),
+        (place::CONTACT_ROW, "delete", Command::Contact(C::Delete)),
+        (place::CONTACT, "f2", Command::Contact(C::Rename)),
+        (place::CONTACT, "m", Command::Contact(C::Move)),
+        (place::CONTACT, "e", Command::Contact(C::Address)),
+        (place::TRANSCRIPT, "f2", Command::Transcript(R::Rename)),
+        (place::TRANSCRIPT, "e", Command::Transcript(R::Rename)),
+        (place::TRANSCRIPT, "d", Command::Transcript(R::Date)),
+        (place::TRANSCRIPT, "p", Command::Transcript(R::AddPerson)),
+        (place::TRANSCRIPT, "c", Command::Transcript(R::CopyCommand)),
+        (place::TRANSCRIPT, "delete", Command::Transcript(R::Delete)),
+        (place::TRASH, "r", Command::TrashRestore),
+        (place::TRASH, "delete", Command::TrashDelete),
+        (place::FILE, m("cmd-s", "ctrl-s"), Command::AttachmentSave),
+        (place::TREE, "f2", Command::Rename),
+        (place::TREE, "m", Command::MoveTo),
+    ];
+    // One key, the name of the level it removes from being the command's.
+    keys.extend(remove.map(|c| (place::FOLDER, "delete", c)));
+    if mac {
+        keys.extend([
+            (
+                place::QUESTION,
+                "cmd-backspace",
+                Command::Question(Q::Delete),
+            ),
+            (place::TRASH, "cmd-backspace", Command::TrashDelete),
+        ]);
+        keys.extend(remove.map(|c| (place::FOLDER, "cmd-backspace", c)));
+    }
+    let mut out: Vec<KeyBinding> = keys
+        .into_iter()
+        .map(|(place, keys, command)| {
+            let mut context = format!("{place} && !Input");
+            if let Command::Folder(F::Remove(level)) = command {
+                context = format!("{context} && level == {}", folder_level(level));
+            }
+            KeyBinding::new(keys, KeyCommand(command), Some(&context))
+        })
+        .collect();
+    // In an editor: files, and dictation, whose key `voice` also reads
+    // here (it needs its release).
+    out.push(KeyBinding::new(
+        m("cmd-shift-a", "ctrl-shift-a"),
+        KeyCommand(Command::Attach),
+        Some(place::ATTACH),
+    ));
+    for context in ["Input", crate::md_editor::CONTEXT] {
+        out.push(KeyBinding::new(
+            m("cmd-shift-space", "ctrl-shift-space"),
+            KeyCommand(Command::Dictate),
+            Some(context),
+        ));
+    }
+    // The letters the tree and the record page share an action for.
+    let tree = Some("Tree && !Input");
+    out.extend([
+        KeyBinding::new("s", crate::record_page::OpenStatusMenu, tree),
+        KeyBinding::new("e", crate::record_page::EditTitle, tree),
+        KeyBinding::new("d", crate::record_page::OpenDuePicker, tree),
+        KeyBinding::new("r", crate::record_page::questions::OpenReportTo, tree),
+        KeyBinding::new(
+            m("cmd-c", "ctrl-shift-c"),
+            acta_terminal::view::Copy,
+            Some("Terminal"),
+        ),
+        KeyBinding::new(
+            m("cmd-v", "ctrl-shift-v"),
+            acta_terminal::view::Paste,
+            Some("Terminal"),
+        ),
+    ]);
+    out
+}
+
+/// The `level` of a folder row's key context: what "Remove folder" names.
+pub fn folder_level(level: crate::commands::FolderLevel) -> &'static str {
+    match level {
+        crate::commands::FolderLevel::Topic => "topic",
+        crate::commands::FolderLevel::Epic => "epic",
+        crate::commands::FolderLevel::Project => "project",
+    }
+}
+
+/// Whether `pressed` is a key of `command` in the keymap, whatever the
+/// context: for `voice`, which sees keys before they are dispatched.
+pub fn is_key_of(command: Command, pressed: &gpui::Keystroke, cx: &gpui::App) -> bool {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    keymap
+        .bindings_for_action(&KeyCommand(command))
+        .any(|b| matches!(b.keystrokes(), [ks] if pressed.should_match(ks)))
+}
+
+/// The hint of `command` on a row of `place`, whatever has the keyboard: a
+/// row's menu shows the keys of its row (4.10.6 rule 4).
+pub fn row_hint(command: Command, place: &str, cx: &gpui::App) -> Vec<String> {
+    actions(command)
+        .iter()
+        .map(|action| action_hint(action.as_ref(), place, cx))
+        .find(|keys| !keys.is_empty())
+        .unwrap_or_default()
+}
+
+/// As [`row_hint`], for an action no command has ("Open in new tab").
+pub fn action_hint(action: &dyn Action, place: &str, cx: &gpui::App) -> Vec<String> {
+    let locale = crate::settings::locale(cx);
+    let Ok(context) = gpui::KeyContext::parse(place) else {
+        return Vec::new();
+    };
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    for binding in keymap.bindings_for_action(action) {
+        let here = binding
+            .predicate()
+            .is_none_or(|p| p.eval(std::slice::from_ref(&context)));
+        if here && let [ks] = binding.keystrokes() {
+            return keystroke_keys(ks, locale, cfg!(target_os = "macos"));
+        }
+    }
+    Vec::new()
 }
 
 /// One keystroke as kbd keys (components.md 5, kbd): the modifiers in the
@@ -238,7 +405,7 @@ pub fn hint(
             return keystroke_keys(ks, locale, macos);
         }
     }
-    handler_keys(command, locale, macos)
+    Vec::new()
 }
 
 /// The action a macOS menu item dispatches (menus.md 4.10.5): the
@@ -426,7 +593,20 @@ pub fn every() -> Vec<Command> {
             claude_restart: true,
             free_new: true,
             browser_devtools: true,
+            chat_new: true,
+            browser_new: true,
         },
+        entry: Some(acta_core::model::EntryKind::System),
+        inbox: Some(Some(false)),
+        doc: crate::commands::DocCommands {
+            edit: true,
+            history: true,
+            restore: true,
+        },
+        update_ready: true,
+        on_contact: true,
+        transcript: Some(false),
+        attachment: true,
         dictating: true,
         trash: Some(crate::commands::TrashCommands {
             restore: true,
@@ -493,12 +673,6 @@ pub fn all_keys(
                     out.push(keys);
                 }
             }
-        }
-    }
-    if out.is_empty() {
-        let keys = handler_keys(command, locale, macos);
-        if !keys.is_empty() {
-            out.push(keys);
         }
     }
     out
@@ -607,15 +781,73 @@ mod tests {
                 .any(|c| actions(*c).iter().any(|a| a.partial_eq(action)))
     }
 
+    /// The commands of the rows that can have the keyboard, one of each.
+    fn on_rows() -> Vec<Command> {
+        use crate::commands::{FocusedFolder, FocusedKb, FocusedQuestion, FolderLevel};
+        use acta_core::model::{KbId, Owner, ProjectId};
+        let at = Context {
+            has_project: true,
+            ..Context::default()
+        };
+        let mut rows = vec![
+            Context {
+                question: Some(FocusedQuestion {
+                    open: true,
+                    dated: true,
+                }),
+                ..at
+            },
+            Context {
+                note: Some(false),
+                ..at
+            },
+            Context {
+                contact_row: true,
+                ..at
+            },
+            Context {
+                kb: Some(FocusedKb {
+                    id: KbId(1),
+                    rev: 1,
+                    owner: Owner::Project(ProjectId(1)),
+                    memory: true,
+                    live: true,
+                    conflict: None,
+                    duplicate: None,
+                }),
+                ..at
+            },
+        ];
+        for level in [FolderLevel::Topic, FolderLevel::Epic, FolderLevel::Project] {
+            rows.push(Context {
+                folder: Some(FocusedFolder {
+                    own: true,
+                    up: true,
+                    down: true,
+                    level,
+                    ..Default::default()
+                }),
+                ..at
+            });
+        }
+        rows.into_iter().flat_map(Command::available).collect()
+    }
+
     #[test]
     fn every_key_binding_reaches_a_registry_entry() {
-        let commands = every();
+        let mut commands = every();
+        commands.extend(on_rows());
         for mac in [false, true] {
             for binding in shell::key_bindings_for(mac) {
                 assert!(
                     reachable(&binding, &commands),
-                    "{} (mac: {mac}) has no registry entry",
-                    binding.action().name()
+                    "{} {:?} (mac: {mac}) has no registry entry",
+                    binding.action().name(),
+                    binding
+                        .action()
+                        .as_any()
+                        .downcast_ref::<KeyCommand>()
+                        .map(|k| k.0)
                 );
             }
         }
@@ -778,5 +1010,54 @@ mod tests {
         assert!(undo.as_any().downcast_ref::<RunCommand>() == Some(&RunCommand(Command::Undo)));
         let redo = action_of("Redo").expect("Redo");
         assert!(redo.as_any().downcast_ref::<MenuOff>() == Some(&MenuOff(Command::Redo)));
+    }
+
+    fn row_commands(keys: &'static str, contexts: &[&str]) -> Vec<Command> {
+        let keymap = gpui::Keymap::new(row_bindings(false));
+        let contexts: Vec<gpui::KeyContext> = contexts
+            .iter()
+            .map(|c| gpui::KeyContext::parse(c).unwrap())
+            .collect();
+        let pressed = [gpui::Keystroke::parse(keys).unwrap()];
+        let (bindings, _) = keymap.bindings_for_input(&pressed, &contexts);
+        bindings
+            .iter()
+            .filter_map(|b| b.action().as_any().downcast_ref::<KeyCommand>())
+            .map(|k| k.0)
+            .collect()
+    }
+
+    #[test]
+    fn a_rows_key_is_the_command_of_that_row() {
+        use crate::commands::{EntryCommand, FolderCommand, FolderLevel, QuestionCommand};
+        let on = |keys: &'static str, place: &str| row_commands(keys, &["Workspace", place]);
+        assert_eq!(
+            on("e", place::QUESTION),
+            [Command::Question(QuestionCommand::Edit)]
+        );
+        assert_eq!(on("e", place::ENTRY), [Command::Entry(EntryCommand::Edit)]);
+        assert_eq!(
+            on("delete", "FolderRow level=epic"),
+            [Command::Folder(FolderCommand::Remove(FolderLevel::Epic))]
+        );
+        assert_eq!(on("e", "Workspace"), []);
+        // Typing in an editor inside the row types.
+        for place in [place::QUESTION, place::ENTRY, place::NOTE, place::DOC] {
+            assert_eq!(row_commands("e", &["Workspace", place, "Input"]), []);
+        }
+    }
+
+    #[test]
+    fn no_row_gives_one_key_to_two_commands() {
+        for mac in [false, true] {
+            let mut seen = std::collections::HashSet::new();
+            for b in row_bindings(mac) {
+                let at = (
+                    format!("{:?}", b.keystrokes()),
+                    b.predicate().map(|p| p.to_string()),
+                );
+                assert!(seen.insert(at.clone()), "{at:?} twice (mac: {mac})");
+            }
+        }
     }
 }

@@ -100,6 +100,8 @@ pub struct CommitsView {
     search: Entity<InputState>,
     branch_menu: Option<Point<Pixels>>,
     chooser: Option<Point<Pixels>>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     width: Rc<Cell<f32>>,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
@@ -169,6 +171,7 @@ impl CommitsView {
             search,
             branch_menu: None,
             chooser: None,
+            fades: Default::default(),
             width: Rc::new(Cell::new(0.)),
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -1444,7 +1447,11 @@ impl CommitsView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(crate::fade::fade_in("commits-menu-fade", panel)),
+                    .child(crate::fade::fade(
+                        "commits-menu-fade",
+                        self.fades.is_leaving(0),
+                        panel,
+                    )),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1475,7 +1482,11 @@ impl CommitsView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(crate::fade::fade_in("commits-chooser-fade", panel)),
+                    .child(crate::fade::fade(
+                        "commits-chooser-fade",
+                        self.fades.is_leaving(1),
+                        panel,
+                    )),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1680,7 +1691,18 @@ fn paint_row(
 }
 
 impl Render for CommitsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(CommitsView {
+    0: branch_menu,
+    1: chooser
+});
+
+impl CommitsView {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.drawn_at = Some(Instant::now());
         let t = cx.global::<Tokens>().clone();
         let width_cell = self.width.clone();

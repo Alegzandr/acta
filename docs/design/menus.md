@@ -509,9 +509,11 @@ Decided by the user on 2026-12-16, each as recommended in the proposal; the two 
 4. **The menu bar is always visible on Windows and Linux**, folding into one menu button on narrow windows (4.10.4); there is no hidden-until-`Alt` mode and no setting for it.
 5. **Two new keys**: `Mod+Shift+T` reopens the closed tab; `Ctrl+Q` quits on Linux (Windows keeps `Alt+F4`).
 
-#### 4.10.13 Commands still to build (backlog specs, 2026-12-16)
+#### 4.10.13 Commands specified after the menu bar (2026-12-16, built 2026-12-24)
 
-The menu items of 4.10.5 whose command does not exist yet, and the context menus of 4.10.6 not built, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
+Built on 2026-12-24, except the items that come with their feature: the File viewer rows, Change kind, the imports rows and Fill from this folder.
+
+The menu items of 4.10.5 whose command did not exist with the menu bar, and the context menus of 4.10.6 left then, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
 
 | Command | Home | Label key | What it does, and where it is specified |
 |---|---|---|---|
@@ -536,9 +538,9 @@ The menu items of 4.10.5 whose command does not exist yet, and the context menus
 | Undo import {id}… | Page (Imports) | `cmd.import_undo` | Opens the undo confirmation for the row under the cursor, else the active project's newest import; off when that one cannot be undone, and absent from the palette then |
 | Fill from this folder with Claude Code | Row-only (Getting started, palette) | `cmd.fill` | Runs `/acta:init` in the project page's session, as File with Claude Code runs triage; only on a project page with a working folder |
 
-Context menus of 4.10.6 still to build, with what each item runs:
+Context menus of 4.10.6 built with them, and what each item runs:
 - **Page tab** (right click on a tab, `Shift+F10` on a focused tab): Close tab, Close other tabs, Split right, Move tab to next group, Move tab to previous group: the registry's commands, acting on that tab, not on the active one (the target captured at open, 4.10.7); for Inbox and Knowledge the four "Move to" items of workbench.md 4.8.6, as today. Close other tabs is off with one tab; the two Move tab items are off unless the area is split (or, for Split right, off at three groups).
-- **Pinned tree rows** (Contacts, Vault, Trash, Settings): Open, Open in new tab `Mod+Enter`. Nothing else: these pages have no Page-menu commands that apply from the tree.
+- **Pinned tree rows** (Contacts, Vault, Trash, Settings): Open, Open in new tab (no key: these rows never have the keyboard). Nothing else: these pages have no Page-menu commands that apply from the tree.
 - **Inbox note**: Make topic, File…, Unfile (filed notes only), Edit `E`; separator; Delete. Each runs the hover button of the same name (components-records.md 5, Note card; Filing a note by hand), on that note; `Delete` is `danger`, last, and its toast and undo are the card's.
 - **Timeline entry**: Edit `E`, Copy as Markdown, Change type ›; separator; Delete: as the entry's `ellipsis` menu today (components-records.md 5, Timeline entry), now registry entries, the submenu holding the entry types with a `check` on the current one.
 - **Tree rows, the missing items**: "New topic" `Mod+T` on a project row (a topic at the project's top level) and an epic row (in that epic), as the row's hover `plus`; "Set Report to…" `R` on epic and topic rows, the Report to popover of components-questions.md 5 anchored to the row; "Start Claude Code here" on project, epic and topic rows, as layout.md 4.5.1 (it opens that row's page first if it is not the active one, since a session belongs to the page it was started from, then starts the session there).

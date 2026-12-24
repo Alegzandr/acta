@@ -20,6 +20,7 @@ use gpui::{
     Subscription, Window, anchored, deferred, div, point,
 };
 
+use super::leaving;
 use super::{Content, Shell};
 use crate::commands::{Command, MenuId};
 use crate::i18n::{Key, Locale, text};
@@ -522,10 +523,13 @@ impl Shell {
         let Content::Workbench(bench) = &self.content else {
             return true;
         };
+        // One that fades out is closed.
+        let open = |state: bool, place| state && !self.fades.is_leaving(place);
         bench.overlay.is_some()
-            || bench.tree_menu.is_some()
-            || bench.tree_due.is_some()
-            || bench.ui.menu.is_some()
+            || open(bench.tree_menu.is_some(), leaving::TREE)
+            || open(bench.tree_due.is_some(), leaving::TREE_DUE)
+            || open(bench.tree_report.is_some(), leaving::TREE_REPORT)
+            || open(bench.ui.menu.is_some(), leaving::LAYOUT)
     }
 
     fn open_items(&self) -> Option<(Open, Vec<Entry>)> {
@@ -701,6 +705,11 @@ impl Shell {
             .on_action(
                 cx.listener(|s, a: &crate::command_keys::RunCommand, w, cx| {
                     s.run_command(a.0, w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|s, a: &crate::command_keys::KeyCommand, w, cx| {
+                    s.key_command(a.0, w, cx)
                 }),
             )
             .on_action(cx.listener(|s, _: &super::ReopenTab, w, cx| {
@@ -900,12 +909,23 @@ impl Shell {
         Some(row.into_any_element())
     }
 
-    /// The open menu and its submenu, over everything but dialogs.
+    /// The open menu and its submenu, over everything but dialogs, or
+    /// those just closed, fading out.
     pub(crate) fn menu_bar_overlay(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let open = &mut self.menu_bar.open;
+        self.fades
+            .lend(leaving::BAR, open, None, cx, |s: &mut Self| &mut s.fades);
+        let overlay = self.menu_bar_layers(window, cx);
+        self.fades
+            .take_back(leaving::BAR, &mut self.menu_bar.open, None);
+        overlay
+    }
+
+    fn menu_bar_layers(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (open, items) = self.open_items()?;
         // A submenu hangs from the panel and item laid out last frame.
         if open.sub.is_some() && self.menu_bar.panel.get().is_none() {
@@ -1004,8 +1024,9 @@ impl Shell {
         Some(
             // One fade for as long as a menu is open: another title or a
             // submenu swaps inside it with none (4.10.7, Motion).
-            deferred(crate::fade::fade_in_window(
+            deferred(crate::fade::fade_window(
                 "menu-bar-fade",
+                self.fades.is_leaving(leaving::BAR),
                 div().children(layers),
             ))
             .with_priority(super::OVERLAY_PRIORITY - 1)

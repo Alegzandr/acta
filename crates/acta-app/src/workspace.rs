@@ -1077,6 +1077,9 @@ pub enum ToastKind {
     Error,
     /// A fact with nothing to act on (an export written); gone after 6 s.
     Done,
+    /// "Copied" from a menu or the palette, where no control says it; gone
+    /// after 2 s (menus.md 4.10.13).
+    Copied,
     /// A layout change (workbench.md 4.8.11): Undo and Reset layout; gone
     /// after 6 s.
     Layout,
@@ -2336,6 +2339,11 @@ impl Workspace {
             kind,
             action,
         }));
+    }
+
+    pub fn toast_copied(&mut self, cx: &mut Context<Self>) {
+        let copied = text(crate::settings::locale(cx), Key::CommonCopied);
+        self.toast(copied, ToastKind::Copied, cx);
     }
 
     pub fn toast_error(&mut self, key: Key, cx: &mut Context<Self>) {

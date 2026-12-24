@@ -369,7 +369,8 @@ fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
     let k = &event.keystroke;
     let m = k.modifiers;
     let only_secondary = m.secondary(cx) && !m.alt && !m.function && !(m.control && m.platform);
-    let dictate = k.key == "space" && only_secondary && m.shift;
+    let dictate =
+        crate::command_keys::is_key_of(crate::commands::Command::Dictate, &event.keystroke, cx);
     let save = k.key == "enter" && only_secondary && !m.shift;
     let escape = k.key == "escape" && !m.modified();
     if !(dictate || save || escape) {

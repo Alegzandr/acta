@@ -79,6 +79,8 @@ mod focus_walk;
 mod layout_ui;
 #[path = "shell_menu_bar.rs"]
 pub(crate) mod menu_bar_ui;
+#[path = "shell_new_doc.rs"]
+mod new_doc_ui;
 #[path = "shell_repo.rs"]
 mod repo_ui;
 #[path = "shell_tree.rs"]
@@ -100,8 +102,12 @@ pub const DEFAULT_SIZE: (f32, f32) = (1440., 900.);
 pub const MIN_SIZE: (f32, f32) = (880., 560.);
 /// docs/design/layout.md 4.6: the status bar is 24 high.
 const STATUS_BAR_HEIGHT: f32 = 24.;
+/// A tooltip that fades out is over everything, as while it was shown.
+const TIP_PRIORITY: usize = usize::MAX;
 /// docs/design/components.md 5, Toast: 6 s.
 const TOAST_TIME: Duration = Duration::from_secs(6);
+
+const TOAST_TIME_COPIED: Duration = Duration::from_secs(2);
 
 /// A toast about a failure stays until dismissed (components.md 5, Toast):
 /// an error, and "Not enough room", which also carries the way out.
@@ -307,6 +313,18 @@ pub fn keep_all_for_quit(cx: &mut App) {
 }
 
 pub fn request_quit(cx: &mut App) {
+    crate::update::cancel_restart();
+    quit_or_ask(cx);
+}
+
+/// "Restart to update": a quit after which the updater, which waits for
+/// Acta to end, installs the version downloaded and starts it.
+fn restart_to_update(cx: &mut App) {
+    crate::update::ask_restart();
+    quit_or_ask(cx);
+}
+
+fn quit_or_ask(cx: &mut App) {
     if let Some(tool) = crate::ready::must_ask_quit(cx) {
         for handle in cx.windows() {
             if let Some(shell) = handle.downcast::<Shell>() {
@@ -318,6 +336,15 @@ pub fn request_quit(cx: &mut App) {
                 }
             }
         }
+    }
+    // The updater could not start: Acta stays open.
+    if !crate::update::start_waiting() {
+        for handle in cx.windows() {
+            if let Some(shell) = handle.downcast::<Shell>() {
+                let _ = shell.update(cx, |shell, _, cx| shell.update_failed(cx));
+            }
+        }
+        return;
     }
     keep_all_for_quit(cx);
     cx.quit();
@@ -446,6 +473,7 @@ pub fn key_bindings_for(mac: bool) -> Vec<KeyBinding> {
     }
     out.extend(crate::due_picker::bindings());
     out.extend(crate::record_page::questions::bindings());
+    out.extend(crate::command_keys::row_bindings(mac));
     // interaction.md 6.1: only Windows has a chat panel to focus.
     if cfg!(windows) && !mac {
         out.push(KeyBinding::new(m("cmd-4", "ctrl-4"), FocusChat, None));
@@ -566,13 +594,26 @@ struct TreeMenu {
     highlight: usize,
 }
 
+/// The Report to popover opened on a tree row (`R`, "Set Report to...").
+#[derive(Clone)]
+struct TreeReport {
+    row: RowKey,
+    record: Record,
+    place: acta_core::model::Place,
+    current: Option<acta_core::model::ContactId>,
+    picker: Entity<crate::contact_picker::ContactPicker>,
+    anchor: AnchorBounds,
+    _sub: std::rc::Rc<Subscription>,
+}
+
 /// The due date picker opened on a tree row (`D`, "Set due date...").
+#[derive(Clone)]
 struct TreeDue {
     row: RowKey,
     owner: Owner,
     picker: Entity<DuePicker>,
     anchor: AnchorBounds,
-    _sub: Subscription,
+    _sub: std::rc::Rc<Subscription>,
 }
 
 /// A tree row being renamed in place.
@@ -647,6 +688,9 @@ struct Bench {
     /// Every other page tab.
     slots: HashMap<TabId, PageSlot>,
     next_tab: u64,
+    /// The last number given, and the documents made from a file that are
+    /// not saved yet, whichever tab's history holds them.
+    new_docs: (u32, HashMap<u32, Entity<DocPage>>),
     /// Closed tabs, most recent last ("Reopen closed tab").
     closed_tabs: Vec<History>,
     /// Page tabs a layout change closed (an Inbox page that became the
@@ -669,6 +713,7 @@ struct Bench {
     tree_menu_anchor: crate::menu::AnchorBounds,
     /// The due date picker on a tree row (`D`).
     tree_due: Option<TreeDue>,
+    tree_report: Option<TreeReport>,
     /// The row being renamed in place.
     rename: Option<Rename>,
     /// Type-ahead: what was typed, and when the last key came.
@@ -806,6 +851,8 @@ pub struct Shell {
     app_menus_key: Option<u64>,
     /// Windows and Linux: the menu bar drawn in the titlebar.
     pub(crate) menu_bar: menu_bar_ui::MenuBarState,
+    /// The menus that fade out, by [`leaving`].
+    fades: fade::Fades,
     _menu_keys: Subscription,
 }
 
@@ -884,6 +931,7 @@ impl Shell {
             app_menus: Vec::new(),
             app_menus_key: None,
             menu_bar: Default::default(),
+            fades: Default::default(),
             _menu_keys: menu_bar_ui::intercept(window, cx),
         }
     }
@@ -1034,6 +1082,7 @@ impl Shell {
             page: PageView::FirstRun(first_run.clone()),
             slots: HashMap::new(),
             next_tab: 1,
+            new_docs: Default::default(),
             closed_tabs: Vec::new(),
             retired: HashMap::new(),
             kb_titles: Default::default(),
@@ -1046,6 +1095,7 @@ impl Shell {
             tree_menu: None,
             tree_menu_anchor: Default::default(),
             tree_due: None,
+            tree_report: None,
             rename: None,
             find: (String::new(), None),
             tree_focus: cx.focus_handle(),
@@ -1688,6 +1738,17 @@ impl Shell {
                 | "ready-reveal"),
             ) => self.dev_ready(which, window, cx),
             Ok("capture") => self.open_capture(window, cx),
+            #[cfg(debug_assertions)]
+            Ok("update-ready") => crate::update::dev_wait(),
+            // "New document from file..." with the file `ACTA_DEV_FILE`.
+            #[cfg(debug_assertions)]
+            Ok("new-doc") => {
+                if let Some(path) = std::env::var_os("ACTA_DEV_FILE")
+                    && let Some(owner) = self.new_doc_owner(cx)
+                {
+                    self.open_new_doc(owner, path.into(), window, cx)
+                }
+            }
             Ok("terminal") => self.view_action(ViewId::Terminal, ViewAction::Show, window, cx),
             // Claude Code (no project), shown with nothing started.
             Ok("free-claude") => {
@@ -2363,6 +2424,13 @@ impl Shell {
                 let sub = Self::page_events(&page, tab, window, cx);
                 (PageView::Doc(page), Some(sub))
             }
+            Route::NewDoc(n) => match bench.new_docs.1.get(&n).cloned() {
+                Some(page) => {
+                    let sub = Self::page_events(&page, tab, window, cx);
+                    (PageView::Doc(page), Some(sub))
+                }
+                None => (PageView::Settings(settings_page), None),
+            },
             Route::Trash => {
                 let page = cx.new(|cx| TrashPage::new(ws, cx));
                 let sub = Self::page_events(&page, tab, window, cx);
@@ -2506,6 +2574,7 @@ impl Shell {
             Route::Vault(project) => project,
             Route::VaultEntry(_) => None,
             Route::Kb(_)
+            | Route::NewDoc(_)
             | Route::Trash
             | Route::Settings
             | Route::Shortcuts
@@ -2549,7 +2618,10 @@ impl Shell {
         // A page in another group: that group takes focus first.
         let current = self.bench().map(|b| b.current);
         if current != Some(tab)
-            && matches!(event, PageEvent::Open(_) | PageEvent::OpenEntry(..))
+            && matches!(
+                event,
+                PageEvent::Open(_) | PageEvent::OpenEntry(..) | PageEvent::NewDocEnd(_)
+            )
             && let Some(bench) = self.bench()
             && let Some(spot) = bench.layout.locate(Tab::Page(tab))
         {
@@ -2585,6 +2657,7 @@ impl Shell {
             PageEvent::KbChip(project, chip, kind) => {
                 self.open_kb_chip(*project, *chip, *kind, window, cx)
             }
+            PageEvent::NewDocEnd(saved) => self.end_new_doc(*saved, window, cx),
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
@@ -2894,6 +2967,7 @@ impl Shell {
     /// `preferences.json` (ids only, 4.7).
     fn save_layout(&mut self, cx: &mut Context<Self>) {
         self.refresh_kb_titles(cx);
+        self.drop_new_docs();
         let Some(bench) = self.bench() else { return };
         let mut collapsed: Vec<String> = bench.folds.collapsed.iter().cloned().collect();
         let mut closed: Vec<String> = bench.folds.closed_shown.iter().cloned().collect();
@@ -2914,9 +2988,9 @@ impl Shell {
             .into_iter()
             .filter_map(|id| {
                 let route = if id == bench.current {
-                    bench.history.current()
+                    bench.history.kept()
                 } else {
-                    bench.slots.get(&id).and_then(|s| s.history.current())
+                    bench.slots.get(&id).and_then(|s| s.history.kept())
                 };
                 route.map(|r| (id, r.key()))
             })
@@ -2995,19 +3069,30 @@ impl Shell {
 
     /// "Close other tabs": every page but the checked-out one.
     fn close_other_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(current) = self.bench().map(|b| b.current) {
+            self.close_tabs_but(current, window, cx);
+        }
+    }
+
+    /// Every page tab but `keep`, which takes the keyboard.
+    fn close_tabs_but(&mut self, keep: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let others: Vec<TabId> = bench
             .layout
             .page_tabs()
             .into_iter()
-            .filter(|id| *id != bench.current)
+            .filter(|id| *id != keep)
             .collect();
         for id in others {
-            if bench.layout.close_page(id).is_ok()
-                && let Some(slot) = bench.slots.get(&id)
-            {
-                bench.closed_tabs.push(slot.history.clone());
+            if bench.layout.close_page(id).is_err() {
+                continue;
             }
+            let history = if id == bench.current {
+                Some(bench.history.clone())
+            } else {
+                bench.slots.get(&id).map(|slot| slot.history.clone())
+            };
+            bench.closed_tabs.extend(history);
         }
         self.after_layout(window, cx);
     }
@@ -3111,6 +3196,17 @@ impl Shell {
                     title.unwrap_or_else(|| id.to_string()),
                 )
             }
+            Route::NewDoc(n) => (
+                Icon::FileText,
+                None,
+                bench
+                    .new_docs
+                    .1
+                    .get(&n)
+                    .and_then(|page| page.read(cx).located())
+                    .and_then(|(_, title)| title)
+                    .unwrap_or_default(),
+            ),
             Route::Inbox(_) => (Icon::Inbox, None, text(locale, Key::TreeInbox)),
             Route::Knowledge(_) => (Icon::Library, None, text(locale, Key::TreeKnowledge)),
             Route::Trash => (Icon::Trash2, None, text(locale, Key::TreeTrash)),
@@ -3225,7 +3321,9 @@ impl Shell {
         let bench = self.bench()?;
         let route = bench.history.current()?;
         let kb_owner = match (&bench.page, route) {
-            (PageView::Doc(page), Route::Kb(_)) => page.read(cx).located().map(|(o, _)| o),
+            (PageView::Doc(page), Route::Kb(_) | Route::NewDoc(_)) => {
+                page.read(cx).located().map(|(o, _)| o)
+            }
             (PageView::Transcript(page), Route::Transcript(_)) => page.read(cx).owner(),
             _ => None,
         };
@@ -3489,7 +3587,25 @@ impl Shell {
                     && bench.browser.read(cx).has_page(cx),
                 #[cfg(not(windows))]
                 browser_devtools: false,
+                #[cfg(windows)]
+                chat_new: bench.chat.read(cx).can_open(),
+                #[cfg(not(windows))]
+                chat_new: false,
+                #[cfg(windows)]
+                browser_new: bench.browser.read(cx).can_open(),
+                #[cfg(not(windows))]
+                browser_new: false,
             }
+        };
+        let contact = match &bench.page {
+            PageView::Contact(_) => Some(false),
+            PageView::Contacts(page) => page.read(cx).contact_target(window, cx),
+            _ => None,
+        };
+        let doc = match &bench.page {
+            PageView::Doc(page) => Some(page),
+            PageView::Knowledge(page) => page.read(cx).reader(),
+            _ => None,
         };
         commands::Context {
             tools,
@@ -3542,7 +3658,22 @@ impl Shell {
             attachment: crate::attach_ui::focused_file(window, cx).is_some(),
             attachment_openable: crate::attach_ui::focused_file(window, cx)
                 .is_some_and(|f| crate::open_with_ui::openable(&f)),
-            on_contact: matches!(bench.page, PageView::Contact(_)),
+            on_contact: contact == Some(false),
+            contact_row: contact == Some(true),
+            entry: match &bench.page {
+                PageView::Record(page) => page.read(cx).entry_context(window),
+                _ => None,
+            },
+            note: match &bench.page {
+                PageView::Inbox(page) => page.read(cx).note_context(window),
+                _ => None,
+            },
+            inbox: match &bench.page {
+                PageView::Inbox(page) => Some(page.read(cx).shown()),
+                _ => None,
+            },
+            doc: doc.map(|page| page.read(cx).commands()).unwrap_or_default(),
+            update_ready: crate::update::is_waiting(),
             transcript: match &bench.page {
                 PageView::Transcript(page) => Some(page.read(cx).processed().unwrap_or(false)),
                 _ => None,
@@ -3878,6 +4009,47 @@ impl Shell {
 
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            // Once this window is free again: it may have to ask.
+            Command::RestartUpdate => cx.defer(restart_to_update),
+            Command::KbFromFile => self.new_doc_from_file(window, cx),
+            Command::KbEdit | Command::KbHistory | Command::KbRestore => {
+                self.doc_command(command, window, cx)
+            }
+            Command::CopyMarkdown => {
+                self.with_record(cx, |page, window, cx| page.copy_entry(window, cx), window)
+            }
+            Command::CopyId => self.with_record(cx, |page, _, cx| page.copy_id(cx), window),
+            Command::Entry(entry) => self.with_record(
+                cx,
+                |page, window, cx| page.run_entry(entry, window, cx),
+                window,
+            ),
+            Command::Note(_) | Command::InboxShow(_) => self.inbox_command(command, window, cx),
+            #[cfg(windows)]
+            Command::ChatNew => {
+                self.view_action(ViewId::Chat, ViewAction::Show, window, cx);
+                if let Some(chat) = self.bench().map(|b| b.chat.clone()) {
+                    chat.update(cx, |chat, cx| chat.open_new(window, cx));
+                }
+            }
+            #[cfg(windows)]
+            Command::BrowserNew => {
+                self.view_action(ViewId::AgentBrowser, ViewAction::Show, window, cx);
+                if let Some(browser) = self.bench().map(|b| b.browser.clone()) {
+                    browser.update(cx, |browser, cx| browser.open_new(window, cx));
+                }
+            }
+            #[cfg(windows)]
+            Command::BrowserClear => self.open_dialog(DialogKind::BrowserClear, window, cx),
+            Command::FolderNewBranch => self.with_record(
+                cx,
+                |page, window, cx| {
+                    if let Some(id) = page.git_target() {
+                        page.new_branch(id, window, cx)
+                    }
+                },
+                window,
+            ),
             Command::GoTopic => self.open_palette(Some(Group::Topics), None, window, cx),
             Command::SwitchProject => self.open_palette(Some(Group::Projects), None, window, cx),
             Command::NewTopic => self.open_palette(None, Some(CreateKind::Topic), window, cx),
@@ -4095,14 +4267,15 @@ impl Shell {
                 self.open_settings_at("settings.vault", window, cx);
             }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
-            Command::Contact(c) => {
-                if let Some(bench) = self.bench()
-                    && let PageView::Contact(page) = &bench.page
-                {
-                    let page = page.clone();
-                    page.update(cx, |page, cx| page.run(c, window, cx));
+            Command::Contact(c) => match self.bench().map(|b| &b.page) {
+                Some(PageView::Contact(page)) => {
+                    page.clone().update(cx, |page, cx| page.run(c, window, cx))
                 }
-            }
+                Some(PageView::Contacts(page)) => {
+                    page.clone().update(cx, |page, cx| page.run(c, window, cx))
+                }
+                _ => {}
+            },
             Command::ProfileName | Command::ProfileJobTitle => {
                 let name = command == Command::ProfileName;
                 self.open_settings(window, cx);
@@ -4586,6 +4759,10 @@ impl Shell {
                 }
                 DialogEvent::Quit => {
                     shell.close_overlay(window, cx);
+                    if !crate::update::start_waiting() {
+                        shell.update_failed(cx);
+                        return;
+                    }
                     crate::ready::confirm_quit(cx);
                     // The last window closing quits the app (main.rs).
                     window.remove_window();
@@ -5607,11 +5784,15 @@ impl Shell {
     fn arm_toast_timer(&mut self, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let stays = bench.toast.as_ref().is_none_or(|t| toast_stays(t.kind));
+        let time = match bench.toast.as_ref().map(|t| t.kind) {
+            Some(ToastKind::Copied) => TOAST_TIME_COPIED,
+            _ => TOAST_TIME,
+        };
         bench.toast_timer = if stays {
             Task::ready(())
         } else {
             cx.spawn(async move |shell, cx| {
-                cx.background_executor().timer(TOAST_TIME).await;
+                cx.background_executor().timer(time).await;
                 let _ = shell.update(cx, |shell, cx| {
                     if let Some(bench) = shell.bench() {
                         bench.toast = None;
@@ -5923,11 +6104,6 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
-        if keystroke.key == "f2" {
-            self.start_rename(&row, window, cx);
-            cx.stop_propagation();
-            return;
-        }
         // In the status menu, 1 to 6 pick a status.
         if let Some(menu) = bench.tree_menu {
             if menu.kind == MenuKind::Status
@@ -5960,10 +6136,6 @@ impl Shell {
         match tree::letter(&buffer, ch) {
             tree::Letter::Up => self.tree_key(TreeKey::Up, window, cx),
             tree::Letter::Down => self.tree_key(TreeKey::Down, window, cx),
-            tree::Letter::Status => self.open_tree_menu(MenuKind::Status, &rows, cx),
-            tree::Letter::Move => self.open_tree_menu(MenuKind::Epics, &rows, cx),
-            tree::Letter::Due => self.open_tree_due(&row, window, cx),
-            tree::Letter::Rename => self.start_rename(&row, window, cx),
             tree::Letter::Preview => match (row.route(), &row) {
                 (Some(route), _) => {
                     if let Some(bench) = self.bench() {
@@ -6092,7 +6264,7 @@ impl Shell {
             owner,
             picker,
             anchor: AnchorBounds::default(),
-            _sub: sub,
+            _sub: std::rc::Rc::new(sub),
         });
         cx.notify();
     }
@@ -6179,6 +6351,19 @@ impl Shell {
             MenuItem::Rename => self.start_rename(&row, window, cx),
             MenuItem::StatusMenu => self.open_tree_menu(MenuKind::Status, &rows, cx),
             MenuItem::SetDue => self.open_tree_due(&row, window, cx),
+            MenuItem::NewTopic => match row {
+                Row::Project { id, .. } => self.new_topic_in(id, None, window, cx),
+                Row::Epic { id, project, .. } => self.new_topic_in(project, Some(id), window, cx),
+                _ => {}
+            },
+            MenuItem::ReportTo => self.open_tree_report(&row, None, window, cx),
+            // A session belongs to the page it was started from.
+            MenuItem::StartClaude => {
+                if let Some(route) = row.route() {
+                    self.navigate(route, true, window, cx);
+                    self.start_claude_here(window, cx);
+                }
+            }
             MenuItem::MoveMenu => self.open_tree_menu(MenuKind::Epics, &rows, cx),
             MenuItem::Status(status) => {
                 if let Row::Topic { id, .. } = row {
@@ -6612,6 +6797,28 @@ impl Shell {
                     .h_full()
                     .children(editing_item)
                     .children(zoom_item)
+                    // The download finished after the window had opened.
+                    .when(crate::update::is_waiting(), |this| {
+                        this.child(
+                            ui::bar_item("status-update", &tokens)
+                                .child(
+                                    div()
+                                        .size(px(6.))
+                                        .flex_shrink_0()
+                                        .rounded_full()
+                                        .bg(tokens.accent),
+                                )
+                                .child(
+                                    type_scale::SMALL
+                                        .el()
+                                        .text_color(tokens.text_secondary)
+                                        .child(text(locale, Key::UpdateReady)),
+                                )
+                                .on_click(cx.listener(|shell, _, window, cx| {
+                                    shell.run_command(Command::RestartUpdate, window, cx)
+                                })),
+                        )
+                    })
                     .when(settings::updated_this_session(cx), |this| {
                         // components.md 5, Update indicator: "Updated to
                         // 0.4.1" for the first session on a new version,
@@ -6779,7 +6986,7 @@ impl Shell {
                 .into_iter()
                 .chain([crumb(text(locale, Key::TreeKnowledge), None)])
                 .collect(),
-            (Some(Route::Kb(_)), _) => Vec::new(),
+            (Some(Route::Kb(_) | Route::NewDoc(_)), _) => Vec::new(),
             (Some(Route::Trash), _) => vec![crumb(text(locale, Key::TreeTrash), None)],
             (Some(Route::Settings), _) => vec![crumb(text(locale, Key::TreeSettings), None)],
             (Some(Route::Shortcuts), _) => vec![crumb(text(locale, Key::CmdShortcuts), None)],
@@ -7245,7 +7452,7 @@ impl Shell {
         }
         let glyph = match toast.kind {
             ToastKind::Error => Some(icon(Icon::TriangleAlert, 16., t.danger)),
-            ToastKind::Done => Some(icon(Icon::Check, 16., t.success)),
+            ToastKind::Done | ToastKind::Copied => Some(icon(Icon::Check, 16., t.success)),
             _ => None,
         };
         div()
@@ -7846,6 +8053,14 @@ fn usage_items(t: &Tokens, locale: Locale, cx: &mut Context<Shell>) -> Vec<AnyEl
 
 /// The open menu of a tree row (components.md 5, Context menu): the row
 /// menu, the status menu (`S`, then `1` to `6`) or the epics (`M`).
+/// The keys of "Open in new tab" on a tree row.
+fn open_tab_hint(t: &Tokens, cx: &App) -> Option<AnyElement> {
+    let place = crate::command_keys::place::TREE;
+    let keys = crate::command_keys::action_hint(&TreeOpenTab, place, cx);
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    (!keys.is_empty()).then(|| ui::kbd_menu(&keys, t).into_any_element())
+}
+
 fn tree_menu(
     anchor: &crate::menu::AnchorBounds,
     items: &[MenuItem],
@@ -7861,15 +8076,37 @@ fn tree_menu(
         }));
     for (i, item) in items.iter().enumerate() {
         let hint = |s: &str| Some(crate::menu::hint(s.to_owned(), t));
+        let key = |command| ui::row_hint(command, crate::command_keys::place::TREE, t, cx);
         let (leading, label, trailing): (Option<AnyElement>, String, Option<AnyElement>) =
             match item {
                 MenuItem::Open => (None, text(locale, Key::CommonOpen), None),
-                MenuItem::OpenInNewTab => (None, text(locale, Key::TabOpenNew), None),
+                MenuItem::OpenInNewTab => {
+                    (None, text(locale, Key::TabOpenNew), open_tab_hint(t, cx))
+                }
                 // One hint per command (4.10.6): Rename is F2 everywhere.
-                MenuItem::Rename => (None, text(locale, Key::TreeRename), hint("F2")),
-                MenuItem::StatusMenu => (None, text(locale, Key::TreeSetStatus), hint("S")),
-                MenuItem::SetDue => (None, text(locale, Key::CmdDueSet), hint("D")),
-                MenuItem::MoveMenu => (None, text(locale, Key::CmdMoveTo), hint("M")),
+                MenuItem::Rename => (None, text(locale, Key::TreeRename), key(Command::Rename)),
+                MenuItem::StatusMenu => (
+                    None,
+                    text(locale, Key::TreeSetStatus),
+                    key(Command::SetStatus(Status::Draft)),
+                ),
+                MenuItem::SetDue => (None, text(locale, Key::CmdDueSet), key(Command::SetDue)),
+                MenuItem::MoveMenu => (None, text(locale, Key::CmdMoveTo), key(Command::MoveTo)),
+                MenuItem::NewTopic => (
+                    None,
+                    Command::NewTopic.label(locale),
+                    key(Command::NewTopic),
+                ),
+                MenuItem::ReportTo => (
+                    None,
+                    Command::ReportSet.label(locale),
+                    key(Command::ReportSet),
+                ),
+                MenuItem::StartClaude => (
+                    None,
+                    Command::ClaudeStart.label(locale),
+                    key(Command::ClaudeStart),
+                ),
                 MenuItem::Status(s) => (
                     Some(ui::status_glyph(*s, 16., t).into_any_element()),
                     text(locale, ui::status_key(*s)),
@@ -7881,7 +8118,7 @@ fn tree_menu(
                 ),
                 MenuItem::MoveTo(_, name) => (None, name.clone(), None),
                 MenuItem::Handover => (None, text(locale, Key::CmdHandover), None),
-                MenuItem::Delete => (None, text(locale, Key::CommonDelete), None),
+                MenuItem::Delete => (None, text(locale, Key::CommonDelete), key(Command::Delete)),
             };
         let danger = *item == MenuItem::Delete;
         if i > 0 && items[i - 1].group() != item.group() {
@@ -7915,6 +8152,60 @@ fn tree_menu(
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+/// The places of the shell's menus in its [`fade::Fades`].
+mod leaving {
+    pub const LAYOUT: usize = 0;
+    pub const TREE: usize = 1;
+    pub const TREE_DUE: usize = 2;
+    pub const TREE_REPORT: usize = 3;
+    /// The menu bar's, lent by its own overlay: its titles are up at once.
+    pub const BAR: usize = 4;
+}
+
+impl fade::FadingMenus for Shell {
+    fn lend_menus(&mut self, cx: &mut Context<Self>) {
+        let Content::Workbench(bench) = &mut self.content else {
+            return;
+        };
+        fn of(shell: &mut Shell) -> &mut fade::Fades {
+            &mut shell.fades
+        }
+        let anchor = bench.ui.menu_anchor.clone();
+        let fades = &mut self.fades;
+        fades.lend(leaving::LAYOUT, &mut bench.ui.menu, Some(&anchor), cx, of);
+        let anchor = bench.tree_menu_anchor.clone();
+        fades.lend(leaving::TREE, &mut bench.tree_menu, Some(&anchor), cx, of);
+        fades.lend(leaving::TREE_DUE, &mut bench.tree_due, None, cx, of);
+        fades.lend(leaving::TREE_REPORT, &mut bench.tree_report, None, cx, of);
+        if let Some(due) = &bench.tree_due {
+            due.anchor.set_leaving(fades.is_leaving(leaving::TREE_DUE));
+        }
+        if let Some(report) = &bench.tree_report {
+            let out = fades.is_leaving(leaving::TREE_REPORT);
+            report.anchor.set_leaving(out);
+        }
+    }
+
+    fn take_menus_back(&mut self) {
+        let Content::Workbench(bench) = &mut self.content else {
+            return;
+        };
+        let fades = &mut self.fades;
+        let anchor = bench.ui.menu_anchor.clone();
+        fades.take_back(leaving::LAYOUT, &mut bench.ui.menu, Some(&anchor));
+        let anchor = bench.tree_menu_anchor.clone();
+        fades.take_back(leaving::TREE, &mut bench.tree_menu, Some(&anchor));
+        fades.take_back(leaving::TREE_DUE, &mut bench.tree_due, None);
+        fades.take_back(leaving::TREE_REPORT, &mut bench.tree_report, None);
+    }
+}
+
+impl Shell {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // layout.md 4.9: the applied zoom, before anything is sized; every
         // view of this window renders after this one, in this frame.
         let viewport = window.viewport_size();
@@ -8214,7 +8505,8 @@ impl Render for Shell {
             .child(body)
             .children(status_bar)
             .children(overlay)
-            .children(menu_bar_overlay);
+            .children(menu_bar_overlay)
+            .child(deferred(fade::TipGhost).with_priority(TIP_PRIORITY));
 
         if cfg!(target_os = "linux") {
             // Client-side decorations: resize edges and the window shadow.

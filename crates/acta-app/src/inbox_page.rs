@@ -29,6 +29,8 @@ use gpui::{
 };
 
 use crate::attach_ui::{self, StripStyle, Tray};
+use crate::command_keys::place;
+use crate::commands::{Command, NoteCommand, note_commands};
 use crate::fold;
 use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
 use crate::icons::Icon;
@@ -343,9 +345,14 @@ pub struct InboxPage {
     fitted: bool,
     /// The filed note shown as its card in the Filed region.
     opened: Option<NoteId>,
-    /// The keyboard's place on each filed note, the same on its row and on
-    /// its card, so opening and closing it keep it there.
-    filed_focus: HashMap<NoteId, FocusHandle>,
+    /// The keyboard's place on each note: a filed one keeps it from its row
+    /// to its card, so opening and closing it leave it there.
+    note_focus: HashMap<NoteId, FocusHandle>,
+    /// The menu of a note (menus.md 4.10.6) and its highlighted item.
+    menu: Option<(NoteId, usize)>,
+    menu_anchor: crate::menu::AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     fold_focus: FocusHandle,
     /// Scroll across launches, as a page (interaction.md 6.6), once the
     /// notes are loaded.
@@ -529,7 +536,10 @@ impl InboxPage {
             fit: Default::default(),
             fitted: false,
             opened: None,
-            filed_focus: HashMap::new(),
+            note_focus: HashMap::new(),
+            menu: None,
+            menu_anchor: Default::default(),
+            fades: Default::default(),
             fold_focus: cx.focus_handle(),
             capture,
             capture_tray,
@@ -570,9 +580,14 @@ impl InboxPage {
                     page.total_open = open.total;
                     page.notes = open.items;
                     page.filed = filed;
-                    let kept = &page.filed;
-                    page.filed_focus
-                        .retain(|id, _| kept.iter().any(|(n, _)| n.id == *id));
+                    let (open, filed) = (&page.notes, &page.filed);
+                    let kept = |id: NoteId| {
+                        open.iter()
+                            .chain(filed.iter().map(|(n, _)| n))
+                            .any(|n| n.id == id)
+                    };
+                    page.note_focus.retain(|id, _| kept(*id));
+                    page.menu = page.menu.filter(|(id, _)| kept(*id));
                     page.files = files;
                     page.moved = moved;
                     let live: Vec<NoteId> = page.notes.iter().map(|n| n.id).collect();
@@ -913,7 +928,7 @@ impl InboxPage {
                     if text.is_empty() {
                         return;
                     }
-                    page.focus_filed(id, window, cx);
+                    page.focus_note(id, window, cx);
                     if let Some((_, _, tray)) = page.editing.take() {
                         let project = page.project;
                         tray.update(cx, |tray, cx| {
@@ -969,16 +984,216 @@ impl InboxPage {
     fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((id, _, tray)) = self.editing.take() {
             tray.update(cx, |tray, cx| tray.discard(cx));
-            self.focus_filed(id, window, cx);
+            self.focus_note(id, window, cx);
         }
         cx.notify();
     }
 
-    /// The keyboard goes to the filed note `id`, drawn as a row or a card.
-    fn focus_filed(&self, id: NoteId, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(handle) = self.filed_focus.get(&id) {
+    /// The keyboard goes to the note `id`, drawn as a row or a card.
+    fn focus_note(&self, id: NoteId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(handle) = self.note_focus.get(&id) {
             window.focus(handle, cx);
         }
+    }
+
+    fn note(&self, id: NoteId) -> Option<&Note> {
+        self.notes
+            .iter()
+            .chain(self.filed.iter().map(|(n, _)| n))
+            .find(|n| n.id == id)
+    }
+
+    fn focused_note(&self, window: &Window) -> Option<&Note> {
+        let (id, _) = self.note_focus.iter().find(|(_, h)| h.is_focused(window))?;
+        self.note(*id)
+    }
+
+    /// Whether the note with the keyboard is filed, for the registry.
+    pub fn note_context(&self, window: &Window) -> Option<bool> {
+        self.focused_note(window)
+            .map(|n| n.fate() != NoteFate::Open)
+    }
+
+    /// The list the stacked page's control shows, `None` on a fitted page,
+    /// which shows both.
+    pub fn shown(&self) -> Option<bool> {
+        (!self.fitted).then_some(self.show_filed)
+    }
+
+    /// "Show open notes" and "Show filed notes": the stacked page's control,
+    /// or the keyboard to that region of a fitted one.
+    pub fn show(&mut self, filed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        if !self.fitted {
+            self.show_filed = filed;
+            return;
+        }
+        if filed && Self::filed_folded(cx) {
+            self.fold_filed(false, window, cx);
+        }
+        let first = if filed {
+            self.filed.first().map(|(n, _)| n.id)
+        } else {
+            self.notes.first().map(|n| n.id)
+        };
+        match first {
+            Some(id) => {
+                let handle = self.handle_of(id, cx);
+                window.focus(&handle, cx);
+            }
+            None if filed => window.focus(&self.fold_focus.clone(), cx),
+            None => self.capture.update(cx, |s, cx| s.focus(window, cx)),
+        }
+    }
+
+    fn handle_of(&mut self, id: NoteId, cx: &mut Context<Self>) -> FocusHandle {
+        self.note_focus
+            .entry(id)
+            .or_insert_with(|| cx.focus_handle())
+            .clone()
+    }
+
+    /// A command of the registry on the note with the keyboard.
+    pub fn run_note(&mut self, command: NoteCommand, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(note) = self.focused_note(window).cloned() {
+            self.act(&note, command, window, cx);
+        }
+    }
+
+    fn act(
+        &mut self,
+        note: &Note,
+        command: NoteCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        match command {
+            NoteCommand::MakeTopic => self.make_topic(note, cx),
+            NoteCommand::File => self.pick_destination(note.id, cx),
+            NoteCommand::Unfile => self.unfile(note.id, cx),
+            NoteCommand::Edit => self.edit(note, window, cx),
+            NoteCommand::Delete => self.delete(note.id, cx),
+        }
+        cx.notify();
+    }
+
+    fn open_menu(&mut self, id: NoteId, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_note(id, window, cx);
+        self.menu = Some((id, 0));
+        cx.notify();
+    }
+
+    /// `Shift+F10` or the menu key on a note, then the keys of its menu.
+    fn note_key(
+        &mut self,
+        id: NoteId,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let k = &event.keystroke;
+        // A control inside the card has its own keys.
+        if !self
+            .note_focus
+            .get(&id)
+            .is_some_and(|h| h.is_focused(window))
+        {
+            return;
+        }
+        let Some((_, at)) = self.menu.filter(|(open, _)| *open == id) else {
+            if (k.key == "f10" && k.modifiers.shift) || k.key == "menu" {
+                self.open_menu(id, window, cx);
+                cx.stop_propagation();
+            }
+            return;
+        };
+        let Some(note) = self.note(id).cloned() else {
+            return;
+        };
+        let items = note_commands(note.fate() != NoteFate::Open);
+        match k.key.as_str() {
+            "up" => self.menu = Some((id, at.saturating_sub(1))),
+            "down" => self.menu = Some((id, (at + 1).min(items.len() - 1))),
+            "enter" | "space" => self.act(&note, items[at.min(items.len() - 1)], window, cx),
+            "escape" => self.menu = None,
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// A note's place for the keyboard and its menu, on its card or its row.
+    fn note_menu_on(
+        &mut self,
+        el: gpui::Stateful<gpui::Div>,
+        note: &Note,
+        place: &'static str,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let id = note.id;
+        let handle = self.handle_of(id, cx);
+        let open = self.menu.filter(|(m, _)| *m == id).map(|(_, at)| at);
+        let editing = self.editing.as_ref().is_some_and(|(e, _, _)| *e == id);
+        el.track_focus(&handle)
+            .when(open.is_none() && !editing, |el| {
+                el.key_context(place).on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(move |page, _, window, cx| page.open_menu(id, window, cx)),
+                )
+            })
+            .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
+                page.note_key(id, event, window, cx)
+            }))
+            .when_some(open, |el, at| {
+                el.child(self.menu_anchor.measure_keyed(id.0 as u64))
+                    .children(self.render_menu(note, at, locale, t, cx))
+            })
+    }
+
+    fn render_menu(
+        &self,
+        note: &Note,
+        at: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let mut panel =
+            crate::menu::panel("note-menu", t).on_mouse_down_out(cx.listener(|page, _, _, cx| {
+                page.menu = None;
+                cx.notify();
+            }));
+        for (i, command) in note_commands(note.fate() != NoteFate::Open)
+            .into_iter()
+            .enumerate()
+        {
+            let danger = command == NoteCommand::Delete;
+            if danger {
+                panel = panel.child(crate::menu::separator(t));
+            }
+            let note = note.clone();
+            panel = panel.child(
+                crate::menu::item_with(
+                    ("note-item", i),
+                    None,
+                    text(locale, note_label(command)),
+                    None,
+                    ui::row_hint(Command::Note(command), place::NOTE, t, cx),
+                    i == at,
+                    danger,
+                    t,
+                )
+                .on_click(cx.listener(move |page, _, window, cx| {
+                    cx.stop_propagation();
+                    page.act(&note, command, window, cx)
+                })),
+            );
+        }
+        self.menu_anchor
+            .below_keyed(note.id.0 as u64, panel, crate::menu::Align::Start, 2)
     }
 
     fn delete(&mut self, id: NoteId, cx: &mut Context<Self>) {
@@ -1209,6 +1424,7 @@ impl InboxPage {
                         true,
                         t,
                     )
+                    .tooltip(ui::tip(text(locale, note_label(NoteCommand::MakeTopic))))
                     .on_click(cx.listener(move |page, _, _, cx| page.make_topic(&for_topic, cx))),
                 )
                 .child(
@@ -1221,6 +1437,7 @@ impl InboxPage {
                         true,
                         t,
                     )
+                    .tooltip(ui::tip(text(locale, note_label(NoteCommand::File))))
                     .on_click(cx.listener(move |page, _, _, cx| page.pick_destination(id, cx))),
                 )
             })
@@ -1235,6 +1452,7 @@ impl InboxPage {
                         true,
                         t,
                     )
+                    .tooltip(ui::tip(text(locale, note_label(NoteCommand::Unfile))))
                     .on_click(cx.listener(move |page, _, _, cx| page.unfile(id, cx))),
                 )
             })
@@ -1248,6 +1466,14 @@ impl InboxPage {
                     true,
                     t,
                 )
+                .tooltip(ui::tip_keys(
+                    text(locale, note_label(NoteCommand::Edit)),
+                    crate::command_keys::row_hint(
+                        Command::Note(NoteCommand::Edit),
+                        place::NOTE,
+                        cx,
+                    ),
+                ))
                 .on_click(cx.listener(move |page, _, window, cx| page.edit(&for_edit, window, cx))),
             )
             .child(
@@ -1260,6 +1486,7 @@ impl InboxPage {
                     true,
                     t,
                 )
+                .tooltip(ui::tip(text(locale, note_label(NoteCommand::Delete))))
                 .on_click(cx.listener(move |page, _, _, cx| page.delete(id, cx))),
             );
         let macos = cfg!(target_os = "macos");
@@ -1399,9 +1626,10 @@ impl InboxPage {
         } else {
             card.id(("note", index))
         };
-        let focus = self.filed_focus.get(&id).filter(|_| filed);
-        ui::focusable(card, t, false)
-            .when_some(focus, |card, handle| card.track_focus(handle))
+        // An open card takes files with the editors' key too.
+        let place = if filed { place::NOTE } else { NOTE_WITH_FILES };
+        let card = ui::focusable(card, t, false);
+        self.note_menu_on(card, note, place, locale, t, cx)
             .group(group)
             .child(meta.child(div().flex_1()).child(actions))
             .into_any_element()
@@ -1813,18 +2041,13 @@ impl InboxPage {
                     return;
                 }
                 if let Some(id) = page.opened.take() {
-                    page.focus_filed(id, window, cx);
+                    page.focus_note(id, window, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }
             },
         ));
         for (i, (note, title)) in self.filed.clone().iter().enumerate() {
-            let handle = self
-                .filed_focus
-                .entry(note.id)
-                .or_insert_with(|| cx.focus_handle())
-                .clone();
             let editing = self
                 .editing
                 .as_ref()
@@ -1851,7 +2074,7 @@ impl InboxPage {
                 .text_color(t.text_secondary)
                 .child(first_line(&note.text).to_owned());
             let row = ui::focusable(div().id(("note-filed", i)), t, false)
-                .track_focus(&handle)
+                .relative()
                 .mx(px(-8.))
                 .px(px(8.))
                 .rounded(px(RADIUS_SM))
@@ -1860,6 +2083,7 @@ impl InboxPage {
                     page.opened = Some(id);
                     cx.notify();
                 }));
+            let row = self.note_menu_on(row, note, place::NOTE, locale, t, cx);
             list = list.child(if wide {
                 row.h(px(32.))
                     .flex()
@@ -1899,6 +2123,21 @@ impl InboxPage {
 /// lines (components-records.md 5, Note card).
 const FILED_WIDE_FROM: f32 = 720.;
 
+/// An open note's card: the keys of a note, and those of an editor that
+/// takes files.
+const NOTE_WITH_FILES: &str = "NoteCard AttachZone";
+
+/// A note command in its menu and on its button.
+fn note_label(command: NoteCommand) -> Key {
+    match command {
+        NoteCommand::MakeTopic => Key::InboxMakeTopic,
+        NoteCommand::File => Key::InboxFileTo,
+        NoteCommand::Unfile => Key::CmdUnfile,
+        NoteCommand::Edit => Key::CommonEdit,
+        NoteCommand::Delete => Key::CommonDelete,
+    }
+}
+
 /// What became of a filed note, in its row: "Filed as T-42 Embed the
 /// terminal", "Asked Q-12", "Dismissed".
 fn filed_outcome(note: &Note, title: Option<&str>, locale: Locale) -> String {
@@ -1930,6 +2169,14 @@ fn filed_outcome(note: &Note, title: Option<&str>, locale: Locale) -> String {
 
 impl Render for InboxPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(InboxPage { 0: menu @ menu_anchor, 1: filter_menu @ filter_anchor });
+
+impl InboxPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // The palette's "Attach files..." finds these editors' trays.
         attach_ui::pair(&self.capture, &self.capture_tray, cx);
         if let Some((_, editor, tray)) = &self.editing {
@@ -2214,7 +2461,7 @@ mod tests {
         let state = |cx: &mut gpui::VisualTestContext| {
             cx.run_until_parked();
             page.update_in(cx, |page, window, _| {
-                (page.opened, page.filed_focus[&note].is_focused(window))
+                (page.opened, page.note_focus[&note].is_focused(window))
             })
         };
         // A keyboard click ends when the key goes up.
@@ -2223,7 +2470,7 @@ mod tests {
             cx.simulate_keystrokes("enter");
             cx.simulate_event(gpui::KeyUpEvent { keystroke });
         };
-        page.update_in(cx, |page, window, cx| page.focus_filed(note, window, cx));
+        page.update_in(cx, |page, window, cx| page.focus_note(note, window, cx));
         cx.run_until_parked();
         for _ in 0..2 {
             press_enter(cx);

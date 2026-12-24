@@ -167,6 +167,8 @@ pub struct SettingsPage {
     text_size_focus: FocusHandle,
     language_focus: FocusHandle,
     language_menu_open: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     language_highlighted: usize,
     language_anchor: crate::menu::AnchorBounds,
     /// The setup checks unfolded or folded by the reader (`None`: as the
@@ -263,6 +265,7 @@ impl SettingsPage {
             text_size_focus: cx.focus_handle(),
             language_focus,
             language_menu_open: false,
+            fades: Default::default(),
             language_highlighted: 0,
             language_anchor: Default::default(),
             checks_open: None,
@@ -825,6 +828,14 @@ fn heading(title: String, t: &Tokens) -> Div {
 
 impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(SettingsPage { 0: language_menu_open @ language_anchor });
+
+impl SettingsPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         if std::mem::take(&mut self.profile_fresh) {
             let focused =
                 |input: &Entity<InputState>| input.read(cx).focus_handle(cx).is_focused(window);

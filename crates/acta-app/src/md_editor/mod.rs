@@ -263,6 +263,8 @@ pub struct MdEditor {
     bubble: bool,
     popover: Option<overlays::LinkPopover>,
     menu: Option<overlays::Menu>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     paste_hook: Option<PasteHook>,
     /// Where its notices go (images left out of a paste).
     workspace: Option<WeakEntity<crate::workspace::Workspace>>,
@@ -328,6 +330,7 @@ impl MdEditor {
             bubble: false,
             popover: None,
             menu: None,
+            fades: Default::default(),
             paste_hook: None,
             workspace: None,
             link_host: markdown_view::link_host(cx),
@@ -1216,6 +1219,18 @@ impl MdEditor {
 
 impl Render for MdEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(MdEditor {
+    0: bubble,
+    1: popover,
+    2: menu
+});
+
+impl MdEditor {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         markdown_view::listen_for_highlights(cx);
         let t = cx.global::<Tokens>().clone();
         let body = self.render_box(window, cx);
@@ -1223,7 +1238,10 @@ impl Render for MdEditor {
             .bubble
             .then(|| overlays::bubble(self, &t, window, cx))
             .flatten();
-        let popover = self.popover.as_ref().map(|p| p.render(&t, cx));
+        let popover = self
+            .popover
+            .as_ref()
+            .map(|p| p.render(self.fades.is_leaving(1), &t, cx));
         let menu = self.menu.as_ref().map(|m| m.render(self, &t, cx));
         let warning = markdown_view::link_warning(&self.link_host, &t, cx);
         div()

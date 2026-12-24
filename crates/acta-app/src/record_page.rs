@@ -11,6 +11,8 @@
 
 use std::path::PathBuf;
 
+use crate::command_keys::place;
+use crate::commands::ENTRY_KINDS;
 use crate::zoom::{self, px};
 use acta_core::date::{Date, DueState, due_state};
 use acta_core::model::{
@@ -91,6 +93,8 @@ pub enum PageEvent {
     /// A merge's survivor opens in its editor (components-knowledge.md 5,
     /// Merge).
     EditKb(KbId),
+    /// A document made from a file was saved, or cancelled (`None`).
+    NewDocEnd(Option<KbId>),
     /// The Overview's late answers: the Questions page of this scope with
     /// Overdue selected.
     LateAnswers(Owner),
@@ -211,6 +215,8 @@ pub struct RecordPage {
     row_ids: std::cell::RefCell<Vec<TopicId>>,
     /// The due date picker on a table row, anchored to its title.
     table_due: Option<TableDue>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     /// The Questions section and the Report to row.
     q: questions::QuestionUi,
     /// The columns the page was last drawn in (0: stacked), which set its
@@ -258,12 +264,13 @@ struct OpenText {
 }
 
 /// The due date picker opened on a row of the topic table (`D`).
+#[derive(Clone)]
 struct TableDue {
     row: usize,
     topic: TopicId,
     picker: Entity<DuePicker>,
     anchor: AnchorBounds,
-    _sub: Subscription,
+    _sub: std::rc::Rc<Subscription>,
 }
 
 /// The entry menu: Edit, Copy as Markdown, Change type, Delete; "Change
@@ -274,13 +281,6 @@ struct EntryMenu {
     kinds: bool,
     highlight: usize,
 }
-
-/// The types an entry can be changed to, in menu order.
-const ENTRY_KINDS: [EntryKind; 3] = [
-    EntryKind::Progress,
-    EntryKind::Decision,
-    EntryKind::Discussion,
-];
 
 impl EventEmitter<PageEvent> for RecordPage {}
 
@@ -384,6 +384,7 @@ impl RecordPage {
             row_focus: Vec::new(),
             row_ids: Default::default(),
             table_due: None,
+            fades: Default::default(),
             q: questions::QuestionUi::default(),
             drawn_columns: 0,
             block_order: Vec::new(),
@@ -606,7 +607,7 @@ impl RecordPage {
             topic,
             picker,
             anchor: AnchorBounds::default(),
-            _sub: sub,
+            _sub: std::rc::Rc::new(sub),
         });
         cx.notify();
     }
@@ -1719,7 +1720,7 @@ impl RecordPage {
         }
         match index {
             0 => self.start_entry_edit(entry, window, cx),
-            1 => cx.write_to_clipboard(ClipboardItem::new_string(entry.text.clone())),
+            1 => self.copy_markdown(entry.text.clone(), cx),
             2 => {
                 let at = ENTRY_KINDS
                     .iter()
@@ -1734,6 +1735,75 @@ impl RecordPage {
             _ => self.delete_entry(&entry, cx),
         }
         cx.notify();
+    }
+
+    /// The entry with the keyboard.
+    fn focused_entry(&self, window: &Window) -> Option<&Entry> {
+        let Some(record::Block::Entry(id)) = self.focused_block(window) else {
+            return None;
+        };
+        self.data.as_ref()?.entries.iter().find(|e| e.id == id)
+    }
+
+    /// The type of the entry the registry's commands act on.
+    pub fn entry_context(&self, window: &Window) -> Option<EntryKind> {
+        self.focused_entry(window)
+            .map(|e| e.kind)
+            .filter(|k| *k != EntryKind::System)
+    }
+
+    /// A command of the registry on the entry with the keyboard.
+    pub fn run_entry(
+        &mut self,
+        command: crate::commands::EntryCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::commands::EntryCommand as C;
+        let Some(entry) = self.focused_entry(window).cloned() else {
+            return;
+        };
+        match command {
+            C::Edit => self.start_entry_edit(entry, window, cx),
+            C::Type(kind) => self.write_entry(&entry, entry.text.clone(), kind, cx),
+            C::Delete => self.delete_entry(&entry, cx),
+        }
+    }
+
+    /// "Copy as Markdown" on the entry with the keyboard: its text as
+    /// stored.
+    pub fn copy_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.focused_entry(window).map(|e| e.text.clone()) {
+            self.copy_markdown(text, cx);
+        }
+    }
+
+    /// The clipboard is not in view, so a short toast says it.
+    fn copy_markdown(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.ws.update(cx, |ws, cx| ws.toast_copied(cx));
+    }
+
+    /// "Copy id": the record's, and the meta line's control says it too.
+    pub fn copy_id(&mut self, cx: &mut Context<Self>) {
+        self.copy_meta_id(self.owner.to_string(), cx);
+        self.ws.update(cx, |ws, cx| ws.toast_copied(cx));
+    }
+
+    fn copy_meta_id(&mut self, id: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(id));
+        self.id_copied = true;
+        cx.notify();
+        cx.spawn(async move |page, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(1500))
+                .await;
+            let _ = page.update(cx, |page, cx| {
+                page.id_copied = false;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Edit: the body becomes the multi-line editor in place.
@@ -2266,7 +2336,13 @@ impl RecordPage {
                     let at = menu.highlight;
                     self.choose_entry_item(at, window, cx);
                 }
-                "escape" => self.entry_menu = None,
+                "escape" => {
+                    // The keyboard goes back to the entry.
+                    let block = record::Block::Entry(menu.entry.id);
+                    self.entry_menu = None;
+                    let handle = self.block_handle(block, cx);
+                    window.focus(&handle, cx);
+                }
                 _ => return,
             }
             cx.stop_propagation();
@@ -2607,21 +2683,7 @@ impl RecordPage {
                     .text_color(t.text_tertiary)
                     .hover(move |s| s.bg(hover))
                     .tooltip(ui::tip(text(locale, Key::MetaCopyId)))
-                    .on_click(cx.listener(move |page, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
-                        page.id_copied = true;
-                        cx.notify();
-                        cx.spawn(async move |page, cx| {
-                            cx.background_executor()
-                                .timer(std::time::Duration::from_millis(1500))
-                                .await;
-                            let _ = page.update(cx, |page, cx| {
-                                page.id_copied = false;
-                                cx.notify();
-                            });
-                        })
-                        .detach();
-                    }))
+                    .on_click(cx.listener(move |page, _, _, cx| page.copy_meta_id(id.clone(), cx)))
                     .child(shown),
             );
         }
@@ -3039,13 +3101,7 @@ impl RecordPage {
         }
         let row = crate::kb_page::kb_row(entry, None, signal, false, index, locale, t)
             .track_focus(&handle)
-            .on_key_down(cx.listener(move |page, event: &gpui::KeyDownEvent, _, cx| {
-                // `V`: Mark as still true (components-knowledge.md 5).
-                if !event.keystroke.modifiers.modified() && event.keystroke.key == "v" {
-                    page.verify_kb(id, cx);
-                    cx.stop_propagation();
-                }
-            }))
+            .key_context(place::KB)
             .on_click(cx.listener(move |page, _, _, cx| match kind {
                 KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
                 KbKind::Memory => {
@@ -3577,12 +3633,25 @@ impl RecordPage {
             .child(header)
             .child(body);
         let entry_for_keys = entry.clone();
+        let entry_for_click = entry.clone();
+        let keys = (!menu_open || self.fades.is_leaving(1))
+            && self
+                .entry_edit
+                .as_ref()
+                .is_none_or(|(id, _)| *id != entry.id);
         let block = record::Block::Entry(entry.id);
         let handle = self.block_focus.get(&block).cloned();
         let reveal = std::rc::Rc::clone(&self.reveal_block);
         let scroll = self.reveal_scroll();
         ui::focusable(div().id(("entry-row", index)), t, false)
             .when_some(handle, |this, h| this.track_focus(&h))
+            .when(keys, |this| this.key_context(place::ENTRY))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |page, _, window, cx| {
+                    page.open_entry_menu(entry_for_click.clone(), window, cx)
+                }),
+            )
             .relative()
             .child(ui::measure(move |bounds, window| {
                 if reveal.get() == Some(block) {
@@ -3878,6 +3947,7 @@ impl RecordPage {
                 .as_ref()
                 .filter(|d| d.row == row_index && d.topic == id)
                 .map(|d| {
+                    d.anchor.set_leaving(self.fades.is_leaving(3));
                     div()
                         .absolute()
                         .top_0()
@@ -4749,20 +4819,24 @@ impl RecordPage {
             ];
             for (i, key) in items.into_iter().enumerate() {
                 let danger = i == 3;
+                let command = (i == 0).then_some(crate::commands::Command::Entry(
+                    crate::commands::EntryCommand::Edit,
+                ));
                 if danger {
                     panel = panel.child(menu::separator(t));
                 }
                 panel =
                     panel.child(
-                        menu::item(
+                        menu::item_with(
                             ("entry-item", i),
                             None,
                             text(locale, key),
                             None,
+                            command.and_then(|c| ui::row_hint(c, place::ENTRY, t, cx)),
                             i == menu.highlight,
+                            danger,
                             t,
                         )
-                        .when(danger, |this| this.text_color(t.danger))
                         .on_click(cx.listener(
                             move |page, _, window, cx| page.choose_entry_item(i, window, cx),
                         )),
@@ -5158,6 +5232,27 @@ fn editor_box_with(
 
 impl Render for RecordPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(RecordPage {
+   0: status_menu @ status_anchor,
+   1: entry_menu @ entry_anchor,
+   2: due_picker @ due_anchor,
+   3: table_due,
+   4: folder_ui.switcher @ folder_ui.switch_anchor,
+   5: folder_ui.branch_menu @ folder_ui.branch_anchor,
+   6: folder_ui.row_menu @ folder_ui.row_anchor,
+   7: q.menu @ q.menu_anchor,
+   8: q.date,
+   9: q.report @ q.report_anchor,
+   10: q.report_menu @ q.report_anchor,
+   ; in q.composer { 11: date_picker @ date_anchor }
+});
+
+impl RecordPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         // The add chip stays while it has the keyboard (the picker closed

@@ -669,12 +669,16 @@ pub fn handle_position(
 /// Whether "Split right" or "Split down" may run (4.8.8): the rules of
 /// the layout, and room for every group at its minimum once split.
 pub fn split_fits(l: &Layout, f: &Frame, direction: Direction) -> bool {
+    room_to_split(l, f, direction) && l.can_split_active(direction)
+}
+
+/// Whether the page area has room for one more group.
+pub fn room_to_split(l: &Layout, f: &Frame, direction: Direction) -> bool {
     let n = l.page.groups.len() as f32 + 1.;
-    let room = match direction {
+    match direction {
         Direction::Row => f.page_w >= GROUP_MIN_W * n,
         Direction::Column => f.page_h >= PAGE_MIN_H * n,
-    };
-    room && l.can_split_active(direction)
+    }
 }
 
 /// What the shell draws over or instead of the layout, which decides what

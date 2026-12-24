@@ -882,10 +882,21 @@ impl Layout {
     /// "Split right" / "Split down": the focused group's active tab moves
     /// into a new group after it.
     pub fn split_active(&mut self, direction: Direction) -> Result<Spot, Refused> {
-        let group = self.focused;
-        let tab = self.page.groups[group]
+        let tab = self.page.groups[self.focused]
             .active_tab()
             .ok_or(Refused::Invalid)?;
+        self.split_tab(tab, direction)
+    }
+
+    /// The group of the page area `tab` is in.
+    fn page_group(&self, tab: Tab) -> Option<usize> {
+        let spot = self.locate(tab)?;
+        (spot.place == Place::Page).then_some(spot.group)
+    }
+
+    /// As [`Self::split_active`], for any tab of the page area.
+    pub fn split_tab(&mut self, tab: Tab, direction: Direction) -> Result<Spot, Refused> {
+        let group = self.page_group(tab).ok_or(Refused::Invalid)?;
         self.move_tab(
             tab,
             Target::Split {
@@ -898,12 +909,17 @@ impl Layout {
 
     /// Whether "Split right" or "Split down" may run (pixels aside).
     pub fn can_split_active(&self, direction: Direction) -> bool {
-        let group = self.focused;
-        let g = &self.page.groups[group];
-        let Some(tab) = g.active_tab() else {
+        self.page.groups[self.focused]
+            .active_tab()
+            .is_some_and(|tab| self.can_split_tab(tab, direction))
+    }
+
+    /// As [`Self::can_split_active`], for any tab of the page area.
+    pub fn can_split_tab(&self, tab: Tab, direction: Direction) -> bool {
+        let Some(group) = self.page_group(tab) else {
             return false;
         };
-        g.tabs.len() >= 2
+        self.page.groups[group].tabs.len() >= 2
             && self.may_split(Place::Page, group, after_edge(direction), self.locate(tab))
     }
 
@@ -911,13 +927,19 @@ impl Layout {
     /// group's active tab goes to the end of that group, which takes focus.
     /// At an edge group it does nothing.
     pub fn move_active_to_group(&mut self, step: isize) -> Result<Spot, Refused> {
-        let to = self.focused as isize + step;
-        if to < 0 || to as usize >= self.page.groups.len() {
-            return Err(Refused::NoChange);
-        }
         let tab = self.page.groups[self.focused]
             .active_tab()
             .ok_or(Refused::Invalid)?;
+        self.move_tab_by(tab, step)
+    }
+
+    /// As [`Self::move_active_to_group`], for any tab of the page area.
+    pub fn move_tab_by(&mut self, tab: Tab, step: isize) -> Result<Spot, Refused> {
+        let group = self.page_group(tab).ok_or(Refused::Invalid)?;
+        let to = group as isize + step;
+        if to < 0 || to as usize >= self.page.groups.len() {
+            return Err(Refused::NoChange);
+        }
         self.move_tab(
             tab,
             Target::Into {
@@ -2188,5 +2210,25 @@ mod tests {
         // A new change drops what was left to redo.
         log.record(b.clone(), 9, None);
         assert!(log.newest_redo().is_none());
+    }
+
+    #[test]
+    fn a_tabs_menu_splits_and_moves_that_tab_not_the_active_one() {
+        let mut l = base();
+        let active = l.page.groups[0].active_tab();
+        assert_ne!(active, Some(Tab::Page(P3)));
+        assert!(l.can_split_tab(Tab::Page(P3), Direction::Row));
+        let spot = l.split_tab(Tab::Page(P3), Direction::Row).unwrap();
+        assert_eq!((spot.place, spot.group), (Place::Page, 1));
+        assert_whole(&l);
+        // Alone in its group: nothing to split, and no group after it.
+        assert!(!l.can_split_tab(Tab::Page(P3), Direction::Row));
+        assert_eq!(l.move_tab_by(Tab::Page(P3), 1), Err(Refused::NoChange));
+        let spot = l.move_tab_by(Tab::Page(P1), 1).unwrap();
+        assert_eq!((spot.place, spot.group), (Place::Page, 1));
+        assert_whole(&l);
+        // A tab that is not in the page area has neither.
+        assert!(!l.can_split_tab(Tab::Page(P4), Direction::Row));
+        assert_eq!(l.move_tab_by(Tab::Page(P4), 1), Err(Refused::Invalid));
     }
 }

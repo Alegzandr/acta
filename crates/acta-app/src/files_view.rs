@@ -82,6 +82,8 @@ pub struct FilesView {
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     chooser: Option<Point<Pixels>>,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     /// The row menu: its row, where, whether a folder, and whether the
     /// file is a program (read off the UI thread; disabled until known).
     menu: Option<(String, Point<Pixels>)>,
@@ -147,6 +149,7 @@ impl FilesView {
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
             chooser: None,
+            fades: Default::default(),
             menu: None,
             menu_dir: false,
             menu_program: None,
@@ -1037,7 +1040,11 @@ impl FilesView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(crate::fade::fade_in("files-menu-fade", panel)),
+                    .child(crate::fade::fade(
+                        "files-menu-fade",
+                        self.fades.is_leaving(0),
+                        panel,
+                    )),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1065,7 +1072,11 @@ impl FilesView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(crate::fade::fade_in("files-chooser-fade", panel)),
+                    .child(crate::fade::fade(
+                        "files-chooser-fade",
+                        self.fades.is_leaving(1),
+                        panel,
+                    )),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1266,7 +1277,18 @@ pub fn nothing_to_show(shown: &Shown, no_page: Key, cx: &App) -> Option<AnyEleme
 }
 
 impl Render for FilesView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(FilesView {
+    0: menu,
+    1: chooser
+});
+
+impl FilesView {
+    fn draw(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.drawn_at = Some(Instant::now());
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);

@@ -15,12 +15,14 @@ use gpui::{
 };
 
 use super::{
-    DismissSidebar, Shell, TreeDelete, TreeDown, TreeEnd, TreeHome, TreeKey, TreeLeft,
+    DismissSidebar, LayoutMenu, Shell, TreeDelete, TreeDown, TreeEnd, TreeHome, TreeKey, TreeLeft,
     TreeMoveDown, TreeMoveUp, TreeOpen, TreeOpenTab, TreeRight, TreeUp, busy_dot, tree_menu,
 };
+use crate::commands::Command;
 use crate::i18n::{Arg, Key, Locale, short_count, text, tr};
 use crate::icons::{Icon, icon};
 use crate::palette::CreateKind;
+use crate::record_page::{EditTitle, OpenDuePicker, OpenStatusMenu};
 use crate::route::Route;
 use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
@@ -515,6 +517,14 @@ impl Shell {
             .tree_due
             .as_ref()
             .map(|d| (d.row, d.anchor.clone(), d.picker.clone()));
+        let tree_report = bench.tree_report.as_ref().map(|r| {
+            (
+                r.row,
+                r.anchor.clone(),
+                r.picker.clone(),
+                r.current.is_some(),
+            )
+        });
         let renaming = bench.rename.as_ref().map(|r| (r.key, r.state.clone()));
         let active_project = bench.active_project;
         let has_contacts = bench.ws.read(cx).contacts > 0;
@@ -559,7 +569,8 @@ impl Shell {
             unread,
             cursor: !sticky && ring && i == cursor,
             sticky,
-            width,
+            // No tooltip over an open menu.
+            width: if menu.is_some() { 0. } else { width },
             dragged: !sticky && drag.is_some_and(|d| d.key == row.key()),
             target: !sticky && drop.is_some_and(|d| d.show == tree::DropShow::Onto(i)),
         };
@@ -578,7 +589,16 @@ impl Shell {
                 tree_menu(&menu_anchor, &menu_items, m, status, locale, t, cx)
             });
             let menu = menu.or_else(|| {
-                let (_, anchor, picker) = tree_due.as_ref().filter(|(row, _, _)| *row == key)?;
+                let at = |row: &RowKey| *row == key;
+                let (anchor, layer) = match (&tree_due, &tree_report) {
+                    (Some((row, anchor, picker)), _) if at(row) => {
+                        (anchor, picker.clone().into_any_element())
+                    }
+                    (_, Some((row, anchor, picker, set))) if at(row) => {
+                        (anchor, tree_report_popover(picker, *set, locale, t, cx))
+                    }
+                    _ => return None,
+                };
                 // Anchored to the row's title (components-records.md 5).
                 Some(
                     div()
@@ -587,7 +607,7 @@ impl Shell {
                         .h(px(tree::ROW))
                         .relative()
                         .child(anchor.measure())
-                        .children(anchor.below_at(picker.clone(), crate::menu::Align::Start, 2))
+                        .children(anchor.below_at(layer, crate::menu::Align::Start, 2))
                         .into_any_element(),
                 )
             });
@@ -718,7 +738,11 @@ impl Shell {
                     )
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.navigate(Route::Vault(None), true, window, cx)
-                    })),
+                    }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        pinned_menu(Route::Vault(None), cx),
+                    ),
                 )
             })
             .when(has_contacts, |this| {
@@ -732,7 +756,8 @@ impl Shell {
                     )
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.navigate(Route::Contacts, true, window, cx)
-                    })),
+                    }))
+                    .on_mouse_down(gpui::MouseButton::Right, pinned_menu(Route::Contacts, cx)),
                 )
             })
             .child(
@@ -745,7 +770,8 @@ impl Shell {
                 )
                 .on_click(cx.listener(|shell, _, window, cx| {
                     shell.navigate(Route::Trash, true, window, cx)
-                })),
+                }))
+                .on_mouse_down(gpui::MouseButton::Right, pinned_menu(Route::Trash, cx)),
             )
             .child(
                 sidebar_row(
@@ -755,7 +781,8 @@ impl Shell {
                     on_settings,
                     t,
                 )
-                .on_click(cx.listener(|shell, _, window, cx| shell.open_settings(window, cx))),
+                .on_click(cx.listener(|shell, _, window, cx| shell.open_settings(window, cx)))
+                .on_mouse_down(gpui::MouseButton::Right, pinned_menu(Route::Settings, cx)),
             );
         let tree = div()
             .id("tree")
@@ -793,6 +820,18 @@ impl Shell {
                 }
             }))
             .on_action(cx.listener(|s, _: &Escape, w, cx| s.cancel_rename(w, cx)))
+            .on_action(cx.listener(|s, _: &OpenStatusMenu, w, cx| {
+                s.tree_letter(Command::SetStatus(Status::Draft), w, cx)
+            }))
+            .on_action(cx.listener(|s, _: &EditTitle, w, cx| s.tree_letter(Command::Rename, w, cx)))
+            .on_action(
+                cx.listener(|s, _: &OpenDuePicker, w, cx| s.tree_letter(Command::SetDue, w, cx)),
+            )
+            .on_action(cx.listener(
+                |s, _: &crate::record_page::questions::OpenReportTo, w, cx| {
+                    s.tree_letter(Command::ReportSet, w, cx)
+                },
+            ))
             .on_key_down(cx.listener(Self::tree_key_down))
             .children(items);
         div()
@@ -820,6 +859,28 @@ impl Shell {
             .child(pinned)
             .into_any_element()
     }
+}
+
+/// "Set Report to..." on a tree row.
+fn tree_report_popover(
+    picker: &Entity<crate::contact_picker::ContactPicker>,
+    set: bool,
+    locale: Locale,
+    t: &Tokens,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    use crate::contact_picker::Value;
+    use crate::record_page::questions::{report_clear, report_popover};
+    let clear = set.then(|| {
+        report_clear(locale, t).on_click(cx.listener(|shell, _, window, cx| {
+            shell.close_tree_report(Some(&Value::None), window, cx)
+        }))
+    });
+    report_popover(picker, clear, t)
+        .on_mouse_down_out(
+            cx.listener(|shell, _, window, cx| shell.close_tree_report(None, window, cx)),
+        )
+        .into_any_element()
 }
 
 /// A row's key as an element id: the route key ("T-12"), the group key of a
@@ -1354,6 +1415,18 @@ fn tree_row(
             .child(menu)
     }))
     .into_any_element()
+}
+
+/// Opens the menu of a pinned row where it is right-clicked: Open, Open in
+/// new tab (menus.md 4.10.6).
+fn pinned_menu(
+    route: Route,
+    cx: &mut Context<Shell>,
+) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static {
+    cx.listener(move |shell, e: &gpui::MouseDownEvent, _, cx| {
+        let (x, y) = (zoom::eff(e.position.x), zoom::eff(e.position.y));
+        shell.open_menu(LayoutMenu::Pinned(route), x, y, cx)
+    })
 }
 
 /// A pinned row of the sidebar (components.md 5, Tree row): weight 400 in

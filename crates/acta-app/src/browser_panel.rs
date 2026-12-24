@@ -272,6 +272,8 @@ pub struct BrowserPanel {
     place: Place,
     can_split: bool,
     menu: bool,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     menu_anchor: crate::menu::AnchorBounds,
     tip: Option<Tip>,
     web: Option<Web>,
@@ -349,6 +351,7 @@ impl BrowserPanel {
             place: Place::Side(Side::Right),
             can_split: false,
             menu: false,
+            fades: Default::default(),
             menu_anchor: Default::default(),
             tip: None,
             web: None,
@@ -1415,6 +1418,14 @@ impl BrowserPanel {
 
 impl Render for BrowserPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(BrowserPanel { 0: menu @ menu_anchor });
+
+impl BrowserPanel {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.global::<Tokens>().clone();
         let _ = window;
         let body = self.body(cx);

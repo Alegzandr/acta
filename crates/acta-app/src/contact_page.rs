@@ -9,6 +9,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::command_keys::place;
+use crate::commands::{Command, ContactCommand};
 use crate::zoom::px;
 use acta_core::model::{
     Contact, ContactId, ContactLevel, Note, Owner, ProjectId, Question, Record, Status,
@@ -257,6 +259,8 @@ pub struct ContactPage {
     /// The page's menu (Rename, Move to..., Merge into..., Delete).
     menu: Option<usize>,
     menu_anchor: AnchorBounds,
+    /// The menus that fade out.
+    fades: crate::fade::Fades,
     asked_closed: bool,
     reported_open: bool,
     props_hover: bool,
@@ -387,6 +391,7 @@ impl ContactPage {
             address: None,
             menu: None,
             menu_anchor: AnchorBounds::default(),
+            fades: Default::default(),
             asked_closed: false,
             reported_open: false,
             props_hover: false,
@@ -1027,8 +1032,11 @@ impl ContactPage {
             );
             for (i, item) in MENU.iter().enumerate() {
                 let (label, hint) = match item {
-                    MenuItem::Rename => (text(locale, Key::ContactRename), Some("F2")),
-                    MenuItem::Move => (text(locale, Key::ContactMove), Some("M")),
+                    MenuItem::Rename => (
+                        text(locale, Key::ContactRename),
+                        Some(ContactCommand::Rename),
+                    ),
+                    MenuItem::Move => (text(locale, Key::ContactMove), Some(ContactCommand::Move)),
                     MenuItem::Merge => (text(locale, Key::ContactMerge), None),
                     MenuItem::Delete => (text(locale, Key::ContactDelete), None),
                 };
@@ -1041,7 +1049,7 @@ impl ContactPage {
                         ("contact-page-item", i),
                         None,
                         label,
-                        hint.map(|h| crate::menu::hint(h, t)),
+                        hint.and_then(|c| ui::row_hint(Command::Contact(c), place::CONTACT, t, cx)),
                         i == hl,
                         t,
                     )
@@ -2213,7 +2221,7 @@ impl ContactPage {
                 );
             // A page of its own has its focus and keys around all of it.
             let properties = if reader {
-                self.with_keys(properties, cx)
+                self.with_keys(properties, window, cx)
             } else {
                 properties
             };
@@ -2326,10 +2334,19 @@ impl ContactPage {
         )
     }
 
-    /// The page's own focus and its keys, on `el`.
-    fn with_keys(&self, el: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+    pub fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
+        self.focus.contains_focused(window, cx)
+    }
+
+    /// The page's own focus and its keys, on `el`: not from a control in
+    /// it, nor with an editor or the menu open.
+    fn with_keys(&self, el: gpui::Div, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
+        let menu = self.menu.is_some() && !self.fades.is_leaving(0);
+        let rest = self.edit.is_none() && self.address.is_none() && !menu;
         el.track_focus(&self.focus)
-            .key_context("ContactPage")
+            .when(rest && self.focus.is_focused(window), |el| {
+                el.key_context(place::CONTACT)
+            })
             .on_key_down(cx.listener(Self::on_key))
     }
 
@@ -2414,11 +2431,7 @@ impl ContactPage {
         if !self.focus.is_focused(window) {
             return;
         }
-        let ws = self.ws.clone();
         match k.key.as_str() {
-            "f2" => self.start_edit(Field::Name, window, cx),
-            "m" if !k.modifiers.modified() => contacts_page::pick_level(&ws, self.id, cx),
-            "e" if !k.modifiers.modified() => self.start_address(window, cx),
             "f10" if k.modifiers.shift => self.menu = Some(0),
             "menu" => self.menu = Some(0),
             _ => return,
@@ -2430,21 +2443,29 @@ impl ContactPage {
 
 impl Render for ContactPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::fade::with_menus(self, window, cx, Self::draw)
+    }
+}
+
+crate::fading_menus!(ContactPage { 0: menu @ menu_anchor });
+
+impl ContactPage {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         if self.reader {
             self.prepare(false, window, cx);
             let column = self.stacked(div().flex().flex_col(), window, cx);
-            return self.with_keys(column, cx).into_any_element();
+            return self.with_keys(column, window, cx).into_any_element();
         }
         if let Some(page) = self.render_fitted(window, cx) {
             return self
-                .with_keys(div().size_full(), cx)
+                .with_keys(div().size_full(), window, cx)
                 .child(page)
                 .into_any_element();
         }
         self.fit.borrow_mut().forget_choice();
         self.prepare(false, window, cx);
         let column = self.stacked(ui::column(), window, cx);
-        self.with_keys(div().size_full(), cx)
+        self.with_keys(div().size_full(), window, cx)
             .child(
                 ui::page_scroll("contact-page")
                     .when_some(

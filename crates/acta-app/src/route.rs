@@ -33,6 +33,9 @@ pub enum Route {
     /// entry's page (components-vault.md 5).
     Vault(Option<ProjectId>),
     VaultEntry(VaultEntryId),
+    /// A document made from a file and not saved yet (components-knowledge.md
+    /// 5, New document from file): its number in this run, never saved.
+    NewDoc(u32),
     /// The file viewer tab (components-repo.md 5.R.4): one, reused, never
     /// saved (its key does not parse back).
     Viewer,
@@ -59,6 +62,8 @@ impl Route {
             Route::Vault(None) => "vault".into(),
             Route::Vault(Some(id)) => format!("vault:{id}"),
             Route::VaultEntry(id) => id.to_string(),
+            // Does not parse back: nothing of it outlives the run.
+            Route::NewDoc(n) => format!("new-doc:{n}"),
             Route::Viewer => "viewer".into(),
         }
     }
@@ -166,6 +171,26 @@ impl History {
     /// longer exists, or the first page of a run).
     pub fn replace(&mut self, route: Route) {
         self.current = Some(route);
+    }
+
+    /// Drop `route` everywhere: the page before it (else the one after)
+    /// takes its place.
+    pub fn forget(&mut self, route: Route) {
+        self.back.retain(|r| *r != route);
+        self.forward.retain(|r| *r != route);
+        if self.current == Some(route) {
+            self.current = self.back.pop().or_else(|| self.forward.pop());
+        }
+    }
+
+    /// The page a next launch opens: the current one, or the one before a
+    /// document that is not saved yet.
+    pub fn kept(&self) -> Option<Route> {
+        self.current
+            .iter()
+            .chain(self.back.iter().rev())
+            .find(|r| !matches!(r, Route::NewDoc(_)))
+            .copied()
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -294,5 +319,22 @@ mod tests {
             Route::parse(&Route::Shortcuts.key()),
             Some(Route::Shortcuts)
         );
+    }
+
+    #[test]
+    fn a_document_not_saved_is_never_kept_and_leaves_the_history() {
+        let page = Route::Knowledge(ProjectId(1));
+        let new = Route::NewDoc(1);
+        assert_eq!(Route::parse(&new.key()), None);
+        let mut h = History::default();
+        h.open(new);
+        assert_eq!(h.kept(), None);
+        h = History::default();
+        h.open(page);
+        h.open(new);
+        assert_eq!((h.current(), h.kept()), (Some(new), Some(page)));
+        h.forget(new);
+        assert_eq!(h.current(), Some(page));
+        assert!(!h.can_go_back() && !h.can_go_forward());
     }
 }
