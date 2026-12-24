@@ -773,3 +773,34 @@ fn a_participant_in_the_trash_stays_named_while_others_are_added() {
         .is_err()
     );
 }
+
+/// Undoing a merge leaves out what was deleted for good since.
+#[test]
+fn an_unmerge_does_without_a_purged_transcript_and_contact() {
+    let mut f = fixture();
+    let (from, into) = (f.marie, f.alexandre);
+    let (gone, kept) = (add(&mut f, false, "Weekly"), add(&mut f, false, "Monthly"));
+    let s = &mut f.t.store;
+    let other = s
+        .create_contact("Marie Dubois", ContactLevel::All, H)
+        .unwrap();
+    s.mark_distinct(from, other).unwrap();
+    let before = s.contact(into).unwrap();
+    let uses = [Record::Transcript(gone), Record::Transcript(kept)];
+    let trace = s.merge_contacts(from, into, H).unwrap();
+    assert_eq!(trace.both_participants.len(), 2);
+    let purged = [Record::Transcript(gone), Record::Contact(other)];
+    for r in purged {
+        s.delete(r, H).unwrap();
+    }
+    s.trash_purge(&purged).unwrap();
+    s.unmerge_contacts(from, &before, &uses, &trace, H).unwrap();
+    assert!(s.contact(from).is_ok());
+    let uses: Vec<Record> = s
+        .contact_uses(from)
+        .unwrap()
+        .into_iter()
+        .map(|u| u.record)
+        .collect();
+    assert_eq!(uses, [Record::Transcript(kept)]);
+}

@@ -2142,10 +2142,6 @@ catalogue! {
         en: t("Merged into {name}."),
         fr: t("Fusionné avec : {name}."),
     }
-    ContactRestoredMerged "contact.restored_merged" {
-        en: t("Contact restored. Its uses stayed with {name}."),
-        fr: t("Contact restauré. Ses usages restent à : {name}."),
-    }
     ContactDeleted "contact.deleted" {
         en: t("Contact deleted."),
         fr: t("Contact supprimé."),
@@ -4634,10 +4630,6 @@ catalogue! {
         en: t("{topics}, {notes}"),
         fr: t("{topics}, {notes}"),
     }
-    TrashRestoredWithEpic "trash.restored_with_epic" {
-        en: t("Topic and its epic restored."),
-        fr: t("Sujet et son epic restaurés."),
-    }
     TrashRestoredItem "trash.restored" {
         en: t("Item restored."),
         fr: t("Élément restauré."),
@@ -4705,6 +4697,22 @@ catalogue! {
     TrashKeptLive "trash.kept_live" {
         en: t("Kept: holds live records"),
         fr: t("Conservé\u{a0}: contient des éléments actifs"),
+    }
+    TrashConfirmSeparate "trash.confirm_separate" {
+        en: p("This includes {n} record deleted separately.", "This includes {n} records deleted separately."),
+        fr: p("Cela comprend {n} élément supprimé séparément.", "Cela comprend {n} éléments supprimés séparément."),
+    }
+    TrashKeptLiveTip "trash.kept_live_tip" {
+        en: t("Restore it: it holds records that are not in the trash."),
+        fr: t("À restaurer\u{a0}: il contient des éléments qui ne sont pas dans la corbeille."),
+    }
+    TrashParentFirst "trash.parent_first" {
+        en: t("Restore {what} first"),
+        fr: t("Restaurez d\u{2019}abord {what}"),
+    }
+    TrashNotRestored "trash.not_restored" {
+        en: p("{n} item not restored: what holds it is still in the trash.", "{n} items not restored: what holds them is still in the trash."),
+        fr: p("{n} élément non restauré\u{a0}: ce qui le contient est encore dans la corbeille.", "{n} éléments non restaurés\u{a0}: ce qui les contient est encore dans la corbeille."),
     }
     CmdTrashRestore "cmd.trash_restore" {
         en: t("Restore selected"),

@@ -7564,7 +7564,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             || seed == "quality"
             || seed == "markdown"
             || seed == "transcripts"
-            || seed == "vault")
+            || seed == "vault"
+            || seed == "trash")
         && let Some(dir) = crate::launch_dir()
         && let Err(err) = match seed.as_str() {
             "bare" => crate::dev_seed::bare(store, &dir),
@@ -7585,6 +7586,8 @@ fn seed_if_asked(store: &mut acta_core::Store) {
             "transcripts" => crate::dev_seed::transcripts(store, &dir),
             #[cfg(debug_assertions)]
             "vault" => crate::dev_seed::vault(store, &dir),
+            #[cfg(debug_assertions)]
+            "trash" => crate::dev_seed::trash(store, &dir),
             _ => crate::dev_seed::seed(store, &dir),
         }
     {

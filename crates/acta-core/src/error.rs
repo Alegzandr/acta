@@ -195,6 +195,15 @@ pub enum Error {
     Db(rusqlite::Error),
 }
 
+impl Error {
+    /// The write named a record that is no longer there: it would fail the
+    /// same way each time, unlike a busy database.
+    pub fn is_broken_reference(&self) -> bool {
+        matches!(self, Error::Db(rusqlite::Error::SqliteFailure(e, _))
+            if e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY)
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
