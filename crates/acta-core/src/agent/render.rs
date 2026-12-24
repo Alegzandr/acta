@@ -22,6 +22,9 @@ pub mod budget {
     pub const ACK: usize = 160;
     pub const FIND: usize = 2_000;
     pub const CREATE: usize = 320;
+    /// `fill`: a dry run, and the write's ack (ADR 0020, 3).
+    pub const FILL_DRY_RUN: usize = 1_200;
+    pub const FILL_ACK: usize = 320;
     pub const KB: usize = 1_800;
     pub const KB_READ: usize = 6_000;
     /// The `SessionStart` briefing (ADR 0005, hooks).

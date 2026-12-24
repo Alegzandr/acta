@@ -159,7 +159,7 @@ pub fn near_duplicate(title: &str, summary: &str, other: &KbSummary) -> bool {
 }
 
 impl Agent<'_> {
-    fn author(&self) -> Author {
+    pub(super) fn author(&self) -> Author {
         self.session.author
     }
 

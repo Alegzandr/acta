@@ -212,13 +212,26 @@ pub struct TranscriptArgs {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+pub struct FillArgs {
+    /// Dry run.
+    pub outline: Option<String>,
+    /// Its code.
+    pub confirm: Option<String>,
+    /// I-n, to continue.
+    pub batch: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 pub struct HookArgs {
-    /// clear, compact or subagent (briefings); prompt, tool, waiting, stop
-    /// or end (session presence).
+    // Plain comments, not field docs: only Acta's own hooks call this, so
+    // its schema describes nothing (ADR 0020, Consequences).
+    //
+    // clear, compact or subagent (briefings); prompt, tool, waiting, stop
+    // or end (session presence).
     pub event: String,
     pub session: Option<String>,
     pub agent: Option<String>,
-    /// tool: the tool name; end: the reason.
+    // tool: the tool name; end: the reason.
     pub detail: Option<String>,
 }
 
