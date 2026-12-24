@@ -78,6 +78,12 @@ export function cliRoot(os: Os, base: BaseDirs): string {
   return join(dir, os === "linux" ? "acta-cli" : "ActaCli");
 }
 
+/** The `acta` that the user and Claude Code run. */
+export function exportedCli(os: Os = currentOs, base: BaseDirs = baseDirsFromEnv()): string {
+  const { join } = root(os, base);
+  return join(cliRoot(os, base), "bin", os === "windows" ? "acta.exe" : "acta");
+}
+
 export function logFile(os: Os, base: BaseDirs): string {
   switch (os) {
     case "windows":

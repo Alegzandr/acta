@@ -25,7 +25,7 @@ export function store<T>(initial: T) {
   };
 }
 
-export const sessions = store<Sessions>({ instances: [], live: [], skipped: false });
+export const sessions = store<Sessions>({ instances: [], live: [], usage: null, skipped: false });
 window.acta.sessions.onChanged(sessions.set);
 void window.acta.sessions.state().then(sessions.set);
 export const useSessions = sessions.use;

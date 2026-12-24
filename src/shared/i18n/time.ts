@@ -23,6 +23,12 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 /** "14:05", local. */
 export const clockTime = (at: number) => clock(new Date(at));
 
+/** "Mon", "lun.". */
+export const shortWeekday = (language: Language, at: number) => WEEKDAYS[language][new Date(at).getDay()] ?? "";
+export const isSameDay = (a: number, b: number) => localDay(new Date(a)) === localDay(new Date(b));
+/** "42%", "42 %". */
+export const percent = (language: Language, n: number) => (language === "fr" ? `${n}\u00a0%` : `${n}%`);
+
 /** "3 Nov 2026". */
 export const dateText = (language: Language, d: Date) =>
   `${dayOfMonth(language, d)} ${month(language, d)} ${d.getFullYear()}`;
@@ -58,7 +64,7 @@ export function compactTime(language: Language, at: number, now = Date.now()): s
   const days = localDay(today) - localDay(then);
   if (now - at < 3_600_000 || days === 0) return capitalize(longTime(language, at, now));
   if (days === 1) return translate(language, "time.short.yesterday");
-  if (days <= 6) return capitalize(WEEKDAYS[language][then.getDay()] ?? "");
+  if (days <= 6) return capitalize(shortWeekday(language, at));
   const text =
     then.getFullYear() === today.getFullYear()
       ? `${dayOfMonth(language, then)} ${month(language, then)}`

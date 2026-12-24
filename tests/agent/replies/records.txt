@@ -1,0 +1,402 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+>>> brief
+[acta data ········]
+P-1 work · 0/0 topics done · inbox 0 · knowledge 0
+No focus topic: brief(id="T-n", focus=true) sets one.
+[end acta data ········]
+>>> entries
+refused: no focus topic: pass topic="T-n", or set one with brief(id, focus=true)
+>>> log {"type": "progress", "text": "x"}
+refused: no focus topic: pass topic="T-n", or set one with brief(id, focus=true)
+>>> create {"items": [{"kind": "epic", "title": "Terminal", "description": "The embedded terminal"}, {"kind": "topic", "title": "Embed the terminal", "epic": "@1", "description": "line one\nline two", "due": "2026-12-20"}, {"kind": "contact", "title": "Marie Curie"}, {"kind": "question", "title": "Which shell on Windows?", "asked_to": "@3", "owner": "P-1", "due": "2026-12-26"}, {"kind": "note", "title": "Remember to test zsh", "report_to": "@3"}]}
+ok E-1 · T-1 in E-1 · created C-1 Marie Curie (P-1) · Q-1 (P-1) · asked C-1 (created in this call) · by 2026-12-26 (in 2d) · N-1
+>>> create {"items": [{"kind": "topic", "title": "Loose topic", "report_to": "Marie Curie"}, {"kind": "topic", "title": "Quick capture", "due": "2026-12-27"}, {"kind": "note", "title": "Second note\nwith two lines"}, {"kind": "note", "title": "Third"}]}
+ok T-2 · T-3 · N-2 · N-3
+>>> create {"items": []}
+refused: nothing to do: pass items, dismiss or both
+>>> create {"items": [{"kind": "topic"}]}
+refused: item 1: a topic needs a title
+>>> create {"items": [{"kind": "x", "title": "a"}]}
+refused: item 1: kind must be topic, epic, note, entry, question or contact
+>>> create {"items": [{"kind": "topic", "title": "a", "epic": "@9"}]}
+refused: item 1: epic @9 must name an epic item of this call (@1 is item 1)
+>>> create {"items": [{"kind": "topic", "title": "a", "epic": "E-9"}]}
+refused: E-9 not found (or in the trash)
+>>> create {"items": [{"kind": "topic", "title": "{x*300}"}]}
+refused: item 1 title is 300 chars; the limit is 120. Shorten it.
+>>> create {"items": [{"kind": "question", "title": "q", "asked_to": "Bob"}]}
+refused: item 1: pass owner (no focus)
+>>> create {"items": [{"kind": "question", "title": "q", "asked_to": "Mari"}]}
+refused: item 1: pass owner (no focus)
+>>> create {"items": [{"kind": "topic", "title": "a", "due": "tomorrow"}]}
+refused: item 1: due must be YYYY-MM-DD (2000-2099) or "" to clear, got "tomorrow"
+>>> create {"items": [{"kind": "topic", "title": "a", "report_to": "C-99"}]}
+refused: item 1: C-99 not found (or in the trash)
+>>> create {"items": [{"kind": "question", "title": "a", "owner": "T-99"}]}
+refused: T-99 not found (or in the trash)
+>>> create {"items": [{"kind": "question", "title": "a", "owner": "P-1", "asked_to": "C-99"}]}
+refused: item 1: C-99 not found (or in the trash)
+>>> create {"items": [{"kind": "topic", "title": "0"}, {"kind": "topic", "title": "1"}, {"kind": "topic", "title": "2"}, {"kind": "topic", "title": "3"}, {"kind": "topic", "title": "4"}, {"kind": "topic", "title": "5"}, {"kind": "topic", "title": "6"}, {"kind": "topic", "title": "7"}, {"kind": "topic", "title": "8"}, {"kind": "topic", "title": "9"}, {"kind": "topic", "title": "10"}]}
+refused: 11 items; the limit is 10 per call
+>>> create {"items": [{"kind": "entry", "topic": "T-1"}]}
+refused: item 1: an entry comes from notes; for your own text call log
+>>> create {"items": [{"kind": "contact", "title": "marie curie"}]}
+ok created C-2 marie curie (P-1)
+>>> create {"items": [{"kind": "contact", "title": "Paul", "level": "E-1"}]}
+ok created C-3 Paul (E-1)
+>>> create {"items": [{"kind": "contact", "title": "Zoe", "level": "all"}]}
+ok created C-4 Zoe (all)
+>>> create {"dismiss": ["N-9"]}
+refused: N-9 not found (or in the trash)
+>>> create {"dismiss": ["N-3"]}
+ok dismissed N-3
+>>> create {"dismiss": ["T-1"]}
+refused: dismiss: T-1 is not a note id
+>>> create {"items": [{"kind": "entry", "topic": "T-1", "from_notes": ["N-2"]}]}
+ok T-1 +1 entry (N-2)
+>>> create {"items": [{"kind": "topic", "title": "From a note", "from_notes": ["N-1"], "epic": "E-1"}]}
+ok T-4 draft in E-1 (N-1)
+[acta data ········]
+T-4 report to C-1
+[end acta data ········]
+>>> brief
+[acta data ········]
+P-1 work · 0/4 topics done · inbox 0 · knowledge 0
+Attention: overdue T-1 4d
+E-1 Terminal (0/2 done)
+T-2 planned  Loose topic
+T-3 planned  Quick capture · due 12-27
+No focus topic: brief(id="T-n", focus=true) sets one.
+[end acta data ········]
+>>> brief {"id": "E-1"}
+[acta data ········]
+E-1 Terminal · 0/2 done
+Attention: overdue T-1 4d
+T-1 planned  Embed the terminal · overdue 4d
+T-4 draft  From a note · report Marie Curie
+knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
+>>> brief {"id": "T-1"}
+[acta data ········]
+T-1 Embed the terminal · planned · overdue 4d (due 12-20) · E-1 Terminal (0/2 done)
+State: none yet. Set one with log(..., state=...).
+#1 12-24 discussion claude  Second note with two lines
+1 entry · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
+>>> brief {"id": "T-99"}
+refused: T-99 not found (or in the trash)
+>>> brief {"id": "zz"}
+refused: id must be T-n, E-n or P-n
+>>> brief {"id": "P-1"}
+[acta data ········]
+P-1 work · 0/4 topics done · inbox 0 · knowledge 0
+Attention: overdue T-1 4d
+E-1 Terminal (0/2 done)
+T-2 planned  Loose topic
+T-3 planned  Quick capture · due 12-27
+No focus topic: brief(id="T-n", focus=true) sets one.
+[end acta data ········]
+>>> brief {"id": "T-1", "focus": true}
+[acta data ········]
+T-1 Embed the terminal · planned · overdue 4d (due 12-20) · E-1 Terminal (0/2 done) · focus
+State: none yet. Set one with log(..., state=...).
+#1 12-24 discussion claude  Second note with two lines
+1 entry · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
+>>> brief
+[acta data ········]
+T-1 Embed the terminal · planned · overdue 4d (due 12-20) · E-1 Terminal (0/2 done) · focus
+State: none yet. Set one with log(..., state=...).
+#1 12-24 discussion claude  Second note with two lines
+1 entry · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
+>>> log {"type": "decision", "text": "Use ConPTY on Windows", "state": "ConPTY chosen.\nNext: resize.", "status": "active"}
+ok T-1#2 decision · state updated · status active
+>>> log {"type": "progress", "text": "Resize works"}
+ok T-1#3 progress
+>>> log {"type": "discussion", "text": "Alexandre wants tabs", "topic": "T-2"}
+ok T-2#1 discussion
+>>> log {"type": "foo", "text": "x"}
+refused: type must be progress, decision or discussion
+>>> log {"type": "progress", "text": ""}
+refused: text must not be empty
+>>> log {"type": "progress", "text": "{y*1501}"}
+refused: text is 1501 chars; the limit is 1500. Shorten it.
+>>> log {"type": "progress", "text": "x", "state": "{y*601}"}
+refused: state is 601 chars; the limit is 600. Shorten it.
+>>> log {"type": "progress", "text": "x", "status": "bogus"}
+refused: unknown status "bogus": use draft, planned, active, blocked, done or dropped
+>>> log {"type": "progress", "text": "x", "topic": "E-1"}
+refused: topic must be a topic id such as T-42
+>>> log {"type": "progress", "text": "x", "topic": "T-77"}
+refused: T-77 not found (or in the trash)
+>>> log {"type": "progress", "text": "{z *600}", "status": "blocked"}
+ok T-1#4 progress · status blocked
+>>> entries
+T-1 entries #4-#1 of 4
+[acta data ········]
+#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1014 chars, id="T-1#4"]
+#3 12-24 progress claude  Resize works
+#2 12-24 decision claude  Use ConPTY on Windows
+#1 12-24 discussion claude  Second note with two lines
+[end acta data ········]
+>>> entries {"limit": 2}
+T-1 entries #4-#3 of 4 · older: before=3
+[acta data ········]
+#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1014 chars, id="T-1#4"]
+#3 12-24 progress claude  Resize works
+[end acta data ········]
+>>> entries {"before": 2}
+T-1 entries #1-#1 of 4
+[acta data ········]
+#1 12-24 discussion claude  Second note with two lines
+[end acta data ········]
+>>> entries {"type": "decision"}
+T-1 entries #2-#2 of 4
+[acta data ········]
+#2 12-24 decision claude  Use ConPTY on Windows
+[end acta data ········]
+>>> entries {"id": "T-1#1"}
+T-1#1 12-24 discussion claude
+[acta data ········]
+Second note
+with two lines
+[end acta data ········]
+>>> entries {"id": "T-1#99"}
+refused: T-1#99 not found (or in the trash)
+>>> entries {"id": "x"}
+refused: id must be an entry id such as T-42#14
+>>> entries {"topic": "T-2"}
+T-2 entries #1-#1 of 1
+[acta data ········]
+#1 12-24 discussion claude  Alexandre wants tabs
+[end acta data ········]
+>>> entries {"limit": 50}
+T-1 entries #4-#1 of 4
+[acta data ········]
+#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1014 chars, id="T-1#4"]
+#3 12-24 progress claude  Resize works
+#2 12-24 decision claude  Use ConPTY on Windows
+#1 12-24 discussion claude  Second note with two lines
+[end acta data ········]
+>>> entries {"limit": 0}
+T-1 entries #4-#4 of 4 · older: before=4
+[acta data ········]
+#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1014 chars, id="T-1#4"]
+[end acta data ········]
+>>> update {"id": "T-1", "title": "New title"}
+ok T-1 updated: title
+>>> update {"id": "T-1", "description": ""}
+ok T-1 updated: description
+>>> update {"id": "T-1", "due": "2027-01-05"}
+ok T-1 · due 2027-01-05 (in 12d)
+>>> update {"id": "T-1", "due": ""}
+ok T-1 · due cleared
+>>> update {"id": "T-1", "epic": "none"}
+ok T-1 updated: epic
+>>> update {"id": "T-1", "epic": "E-1"}
+ok T-1 updated: epic
+>>> update {"id": "T-1", "status": "done"}
+ok T-1 updated: status
+>>> update {"id": "T-1", "status": "active"}
+ok T-1 updated: status
+>>> update {"id": "T-1", "report_to": "Marie Curie"}
+refused: 2 contacts "Marie Curie" here: C-1 (P-1), C-2 (P-1); pass the id
+>>> update {"id": "T-1", "status": "done"}
+ok T-1 updated: status
+>>> update {"id": "T-1", "reported": true}
+refused: T-1 has no report_to; set one first
+>>> update {"id": "T-1", "reported": false}
+refused: T-1 has no report_to; set one first
+>>> update {"id": "T-1"}
+refused: nothing to change: pass title, description, state, status, epic, due, report_to or reported
+>>> update {"id": "E-1", "title": "Term", "due": "2026-12-25"}
+ok E-1 updated: title · due 2026-12-25 (tomorrow)
+>>> update {"id": "E-1", "status": "done"}
+refused: an epic has no status or epic; set those on its topics
+>>> update {"id": "N-4", "status": "dismissed"}
+refused: N-4 not found (or in the trash)
+>>> update {"id": "N-4", "status": "open"}
+refused: N-4 not found (or in the trash)
+>>> update {"id": "N-4", "title": "zz"}
+refused: N-4 not found (or in the trash)
+>>> update {"id": "Q-1", "answer": "PowerShell", "log_decision": true}
+refused: log_decision goes with status="answered"
+>>> update {"id": "Q-1", "status": "open"}
+ok Q-1 already open
+>>> update {"id": "Q-1", "status": "answered"}
+ok Q-1 answered
+>>> update {"id": "Q-1", "asked_to": "Zoe"}
+ok Q-1 · updated: asked_to
+>>> update {"id": "Q-1", "asked_to": "none"}
+refused: no contact "none" here; create(kind="contact") only if the user named someone new
+>>> update {"id": "Q-1", "due": ""}
+ok Q-1 · answer date cleared
+>>> update {"id": "Q-1", "title": "Which?"}
+ok Q-1 · updated: title
+>>> update {"id": "Q-1", "status": "dropped"}
+ok Q-1 dropped
+>>> update {"id": "C-1", "level": "all"}
+ok C-1 · level all
+>>> update {"id": "C-1", "level": "E-1"}
+refused: C-1 is named outside E-1: T-2 (report_to), N-1 (report_to); change those first
+>>> update {"id": "C-1", "title": "Marie S"}
+refused: a contact takes only level here; its name and details are the user's, in Acta
+>>> update {"id": "P-1", "due": "2027-02-01"}
+ok P-1 · due 2027-02-01 (in 39d)
+>>> update {"id": "P-1", "title": "q"}
+refused: a project takes only due here; edit the rest in Acta
+>>> update {"id": "K-1", "title": "a"}
+refused: id must be T-n, E-n, N-n, Q-n, C-n or P-n
+>>> update {"id": "x"}
+refused: id must be T-n, E-n, N-n, Q-n, C-n or P-n
+>>> update {"id": "T-1", "answer": "a"}
+refused: asked_to, answer and log_decision are for questions (Q-n)
+>>> update {"id": "T-1", "level": "all"}
+refused: level is for contacts (C-n)
+>>> update {"id": "T-1", "state": "s", "status": "draft"}
+ok T-1 updated: state, status
+>>> find
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+T-3 planned  Quick capture · due 12-27
+T-4 draft  From a note · E-1 · report Marie Curie
+T-1 draft  New title · E-1
+[end acta data ········]
+4 hits
+>>> find {"query": "terminal"}
+0 hits
+>>> find {"query": "shell"}
+0 hits
+>>> find {"kind": "note"}
+0 hits
+>>> find {"kind": "topic"}
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+T-3 planned  Quick capture · due 12-27
+T-4 draft  From a note · E-1 · report Marie Curie
+T-1 draft  New title · E-1
+[end acta data ········]
+4 hits
+>>> find {"kind": "epic"}
+[acta data ········]
+E-1 epic  Term (0/2 done) · due tomorrow
+[end acta data ········]
+1 hit
+>>> find {"kind": "question"}
+0 hits
+>>> find {"kind": "question", "status": "all"}
+[acta data ········]
+Q-1 dropped 12-24 P-1 · Zoe · Which?
+[end acta data ········]
+1 hit
+>>> find {"kind": "contact"}
+[acta data ········]
+C-3 Paul · E-1
+C-2 marie curie · P-1
+C-1 Marie Curie · all · 2 open
+C-4 Zoe · all
+[end acta data ········]
+4 hits
+>>> find {"kind": "entry"}
+refused: entries are found by query; for a timeline call entries(topic)
+>>> find {"kind": "entry", "query": "resize"}
+[acta data ········]
+T-1#3 progress  Resize works
+[end acta data ········]
+1 hit
+>>> find {"status": "all"}
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+T-3 planned  Quick capture · due 12-27
+T-4 draft  From a note · E-1 · report Marie Curie
+T-1 draft  New title · E-1
+[end acta data ········]
+4 hits
+>>> find {"status": "done"}
+0 hits
+>>> find {"status": "closed"}
+0 hits
+>>> find {"due": "week"}
+[acta data ········]
+E-1 epic  Term (0/2 done) · due tomorrow
+T-3 planned  Quick capture · due 12-27 (3d)
+[end acta data ········]
+2 hits
+>>> find {"due": "overdue"}
+0 hits
+>>> find {"due": "x"}
+refused: due must be overdue or week
+>>> find {"person": "Marie"}
+[acta data ········]
+no contact "Marie" here · near: C-2 marie curie, C-1 Marie Curie
+[end acta data ········]
+>>> find {"person": "C-1"}
+[acta data ········]
+C-1 Marie Curie · all
+T-2 planned  Loose topic · report Marie Curie
+T-4 draft  From a note · E-1 · report Marie Curie
+[end acta data ········]
+2 hits
+>>> find {"person": "Nobody"}
+[acta data ········]
+no contact "Nobody" here
+[end acta data ········]
+>>> find {"query": "nothinghere"}
+0 hits
+>>> find {"limit": 1}
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+[end acta data ········]
+1-1 of 4 · more: cursor=1
+>>> find {"limit": 1, "cursor": 1}
+[acta data ········]
+T-3 planned  Quick capture · due 12-27
+[end acta data ········]
+2-2 of 4 · more: cursor=2
+>>> find {"limit": 30}
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+T-3 planned  Quick capture · due 12-27
+T-4 draft  From a note · E-1 · report Marie Curie
+T-1 draft  New title · E-1
+[end acta data ········]
+4 hits
+>>> find {"kind": "zz"}
+refused: kind must be topic, epic, note, entry, question or contact
+>>> find {"epic": "E-1"}
+[acta data ········]
+T-4 draft  From a note · E-1 · report Marie Curie
+T-1 draft  New title · E-1
+[end acta data ········]
+2 hits
+>>> find {"epic": "E-1", "query": "note"}
+[acta data ········]
+T-4 draft  From a note - From a note
+T-1#1 discussion  Second note with two lines
+[end acta data ········]
+2 hits
+>>> find {"query": "\"unbalanced"}
+0 hits
+>>> find {"query": "a* OR b"}
+0 hits
+>>> find {"status": "zz"}
+refused: unknown status "zz": use draft, planned, active, blocked, done or dropped
+>>> find {"query": "zsh", "kind": "note", "status": "all"}
+[acta data ········]
+N-1 note  Remember to test zsh
+[end acta data ········]
+1 hit
+>>> hook {"event": "clear", "session": "s2"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nT-1 New title · draft · E-1 Term (0/2 done) · focus\nState (12-24, claude): s\n#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1124 chars, id=\"T-1#4\"]\n#3 12-24 progress claude  Resize works\n#2 12-24 decision claude  Use ConPTY on Windows\n4 entries · knowledge in scope: 0 documents, 0 memories · inbox 0\nFolders: work in work (active).\n[end acta data ········]"}}
+>>> hook {"event": "compact"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nT-1 New title · draft · E-1 Term (0/2 done) · focus\nState (12-24, claude): s\n#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1124 chars, id=\"T-1#4\"]\n#3 12-24 progress claude  Resize works\n#2 12-24 decision claude  Use ConPTY on Windows\n4 entries · knowledge in scope: 0 documents, 0 memories · inbox 0\nFolders: work in work (active).\n[end acta data ········]\nContext was compacted: log decisions and progress not yet logged, then continue."}}
+>>> hook {"event": "subagent"}
+{"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Acta: project P-1 work, epic E-1, parent focus T-1. Pass ids explicitly to Acta tools (topic=\"T-n\"); log findings with log; check kb before unfamiliar areas."}}
+>>> hook {"event": "prompt"}
+
+>>> hook {"event": "zz"}
+refused: event must be clear, compact or subagent
+>>> hook {"event": "tool", "detail": "mcp__acta__brief"}
+
