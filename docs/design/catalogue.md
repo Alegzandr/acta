@@ -1038,7 +1038,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.claude` | Claude Code | Claude Code |
 | `settings.check.files` | Plugin files written | Fichiers du plugin écrits |
 | `settings.check.plugin` | Plugin installed | Plugin installé |
-| `settings.check.rule` | Permission rule added | Règle d'autorisation ajoutée |
+| `settings.check.rule` | Permission rules added | Règles d'autorisation ajoutées |
 | `settings.check.done` | Done | Fait |
 | `settings.check.missing` | Missing | À faire |
 | `settings.check.unknown` | Could not check | Vérification impossible |
@@ -1050,9 +1050,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.setup_remove` | Remove from Claude Code | Retirer de Claude Code |
 | `settings.setup.hint` | Lets Claude Code read and update your projects in Acta. | Permet à Claude Code de lire et de mettre à jour vos projets dans Acta. |
 | `settings.setup.what` | What setup changes | Ce que change la configuration |
-| `settings.setup.details` | Setup installs Acta's plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta's status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code, ajoute deux lignes d'autorisation (Acta et son navigateur) et la ligne d'état d'Acta à ~/.claude/settings.json (après votre propre ligne d'état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
+| `settings.setup.details` | Setup installs Acta's plugin in Claude Code and writes to ~/.claude/settings.json: three permission rules that let Claude Code use Acta, its browser and its vault without asking, rules that stop it reading or editing Acta's own data files, and Acta's status line (after your own status line, if you have one). It also turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code et écrit dans ~/.claude/settings.json : trois règles d'autorisation qui permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, des règles qui l'empêchent de lire ou de modifier les fichiers de données d'Acta, et la ligne d'état d'Acta (après votre propre ligne d'état, si vous en avez une). Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
 | `settings.remove.title` | Remove Acta from Claude Code? | Retirer Acta de Claude Code ? |
-| `settings.remove.body` | Removes Acta's plugin, permissions and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les autorisations et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
+| `settings.remove.body` | Removes Acta's plugin, permission rules and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les règles d'autorisation et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
 | `settings.remove.confirm` | Remove | Retirer |
 | `settings.data` | Data | Données |
 | `settings.export.last` | Last backup: {days} (`time.days` or `time.today_word`) | Dernière sauvegarde : {days} |
@@ -1337,7 +1337,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.usage_on` | Show plan usage in the status bar | Afficher l'utilisation du forfait dans la barre d'état |
 | `cmd.usage_off` | Hide plan usage | Masquer l'utilisation du forfait |
 | `settings.setup.title` | Set up Claude Code? | Configurer Claude Code ? |
-| `settings.setup.body` | Acta adds its plugin, two permissions and its status line to ~/.claude/settings.json. Your own status line still shows first. | Acta ajoute son plugin, deux autorisations et sa ligne d'état à ~/.claude/settings.json. Votre propre ligne d'état reste affichée en premier. |
+| `settings.setup.body` | Acta adds its plugin, its status line and permission rules to ~/.claude/settings.json: three let Claude Code use Acta, its browser and its vault without asking, the others stop it reading or editing Acta's own data files. Your own status line still shows first. | Acta ajoute son plugin, sa ligne d'état et des règles d'autorisation à ~/.claude/settings.json : trois permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, les autres l'empêchent de lire ou de modifier les fichiers de données d'Acta. Votre propre ligne d'état reste affichée en premier. |
 | `settings.setup.folders` | It also turns Claude Code's own memory off in {n} folder of {project}. · It also turns Claude Code's own memory off in {n} folders of {project}. | Il désactive aussi la mémoire propre à Claude Code dans {n} dossier de {project}. · Il désactive aussi la mémoire propre à Claude Code dans {n} dossiers de {project}. |
 | `settings.setup.confirm` | Set up | Configurer |
 | `settings.plugin.hint` | Sessions started in Acta's terminal always load Acta's plugin. To stop that, set "acta@inline": false under enabledPlugins. | Les sessions lancées dans le terminal d'Acta chargent toujours le plugin d'Acta. Pour l'éviter, mettez "acta@inline": false sous enabledPlugins. |

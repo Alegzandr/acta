@@ -5,6 +5,9 @@ GitHub release.
 
 ## Unreleased
 
+- The text shown before Claude Code is set up says exactly which permission rules setup
+  writes: three that allow Acta, its browser and its vault, and the ones that keep
+  Claude Code out of Acta's data files.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files

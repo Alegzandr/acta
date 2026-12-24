@@ -78,7 +78,8 @@ enum Command {
         #[command(subcommand)]
         action: FoldersAction,
     },
-    /// Install Acta in Claude Code: plugin, MCP server, hooks, skills, allow rule
+    /// Install Acta in Claude Code: plugin, MCP servers, hooks, skills,
+    /// the allow rules of its three servers, and deny rules on Acta's data files
     Setup {
         /// Report each step without changing anything
         #[arg(long)]
@@ -86,7 +87,7 @@ enum Command {
         /// Undo what setup did
         #[arg(long, visible_alias = "undo")]
         remove: bool,
-        /// Do not add the allow rule to Claude Code's settings.json
+        /// Do not add the allow and deny rules to Claude Code's settings.json
         #[arg(long)]
         no_allow: bool,
         /// Do not set Acta's status line (plan usage) in Claude Code
