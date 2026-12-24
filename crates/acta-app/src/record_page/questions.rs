@@ -294,6 +294,7 @@ impl RecordPage {
             date_focus: cx.focus_handle(),
             _subs: subs,
         });
+        self.take_draft_left(DraftField::Question, window, cx);
         self.q.reveal.set(true);
         cx.notify();
     }
@@ -333,9 +334,29 @@ impl RecordPage {
             return;
         };
         self.open_composer(&editing, window, cx);
+        self.show_composer_draft(text, window, cx);
+    }
+
+    pub(super) fn show_composer_draft(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(c) = &self.q.composer {
             c.text.update(cx, |s, cx| s.set_value(text, window, cx));
         }
+        cx.notify();
+    }
+
+    pub(super) fn composer_text(&self, cx: &App) -> Option<super::OpenText> {
+        let c = self.q.composer.as_ref()?;
+        Some(super::OpenText {
+            editor: c.text.entity_id(),
+            item: Some(c.editing.0),
+            stored: self.question_by_id(c.editing)?.text,
+            shown: c.text.read(cx).value().to_string(),
+        })
     }
 
     fn close_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {

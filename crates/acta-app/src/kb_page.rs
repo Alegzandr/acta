@@ -2294,12 +2294,8 @@ impl DocPage {
         ))
     }
 
-    /// The editor changed: its three fields are kept 400 ms after the last
-    /// change, when they differ from the entry.
-    fn write_doc_draft(&self, cx: &mut Context<Self>) {
-        let (Some(key), Some(entry)) = (self.doc_draft_key(), &self.entry) else {
-            return;
-        };
+    /// What the open editor holds, over the revision it started from.
+    fn typed_doc(&self, cx: &App) -> crate::resume::DocDraft {
         let read = |s: &Option<Entity<InputState>>| {
             s.as_ref()
                 .map(|s| s.read(cx).value().to_string())
@@ -2311,12 +2307,21 @@ impl DocPage {
             .as_ref()
             .map(|b| b.read(cx).value().to_string())
             .unwrap_or_default();
-        let draft = crate::resume::DocDraft {
+        crate::resume::DocDraft {
             title,
             summary,
             body,
             base: self.edit_base,
+        }
+    }
+
+    /// The editor changed: its three fields are kept 400 ms after the last
+    /// change, when they differ from the entry.
+    fn write_doc_draft(&self, cx: &mut Context<Self>) {
+        let (Some(key), Some(entry)) = (self.doc_draft_key(), &self.entry) else {
+            return;
         };
+        let draft = self.typed_doc(cx);
         let value = (!same_text(&draft, entry)).then(|| crate::resume::encode_doc(&draft));
         let db = self.ws.read(cx).db.clone();
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
@@ -2367,21 +2372,31 @@ impl DocPage {
         .detach();
     }
 
+    /// The open editor shows `draft`, over the revision it was typed on.
+    fn show_doc_draft(
+        &mut self,
+        draft: crate::resume::DocDraft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if draft.base.is_some() {
+            self.edit_base = draft.base;
+        }
+        for (state, value) in [(&self.title, draft.title), (&self.summary, draft.summary)] {
+            if let Some(state) = state {
+                state.update(cx, |s, cx| s.set_value(value, window, cx));
+            }
+        }
+        if let Some(b) = &self.body {
+            b.update(cx, |s, cx| s.set_value(draft.body, window, cx));
+        }
+    }
+
     /// In render: the kept draft's editor, then the kept scroll and focus.
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = self.pending_doc_draft.take() {
             self.open_editor(window, cx);
-            if draft.base.is_some() {
-                self.edit_base = draft.base;
-            }
-            for (state, value) in [(&self.title, draft.title), (&self.summary, draft.summary)] {
-                if let Some(state) = state {
-                    state.update(cx, |s, cx| s.set_value(value, window, cx));
-                }
-            }
-            if let Some(b) = &self.body {
-                b.update(cx, |s, cx| s.set_value(draft.body, window, cx));
-            }
+            self.show_doc_draft(draft, window, cx);
             // A reader opens under the list or the search, which keep the
             // keyboard.
             if self.reader.is_none() {
@@ -2418,6 +2433,42 @@ impl DocPage {
         if let Some(body) = self.body.clone() {
             body.update(cx, |s, cx| s.focus(window, cx));
         }
+        self.take_draft_left(window, cx);
+    }
+
+    /// The editor just opened on the loaded entry: a draft left for it since
+    /// the load (by the entry open elsewhere, closed since) takes its place,
+    /// unless something was typed meanwhile.
+    fn take_draft_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(key), Some(opened)) = (self.doc_draft_key(), self.body.clone()) else {
+            return;
+        };
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.local_value(&key));
+        cx.spawn_in(window, async move |page, cx| {
+            let Ok(Some(raw)) = task.await else { return };
+            let Some(draft) = crate::resume::decode_doc(&raw) else {
+                return;
+            };
+            let _ = page.update_in(cx, |page, window, cx| {
+                let untouched = page.body.as_ref() == Some(&opened)
+                    && page.entry.as_ref().is_some_and(|entry| {
+                        same_text(&page.typed_doc(cx), entry) && !same_text(&draft, entry)
+                    });
+                if !untouched {
+                    return;
+                }
+                if let Some(key) = page.doc_draft_key() {
+                    crate::drafts::reopened(&key, cx.entity_id().as_u64());
+                }
+                page.show_doc_draft(draft, window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The field of the open editor that has the keyboard, else its body.
@@ -5046,6 +5097,30 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(db.lock().local_value(&key).unwrap(), None);
+    }
+
+    /// The entry was loaded before its draft was left elsewhere: Edit opens
+    /// on the draft, over the revision it was typed on.
+    #[gpui::test]
+    fn edit_opens_on_the_draft_left_since_the_load(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let id = (0..150)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .last()
+            .unwrap();
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        keep_draft(&db, id, "Typed.", Some(1));
+        page.update_in(cx, |page, window, cx| {
+            assert!(!page.editing());
+            page.start_edit(window, cx);
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert_eq!(page.typed_doc(cx).body, "Typed.");
+            assert_eq!(page.edit_base, Some(1));
+        });
     }
 
     /// The entry is edited in two groups: Cancel or Save in one keeps what

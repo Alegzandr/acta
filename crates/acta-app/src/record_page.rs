@@ -248,6 +248,15 @@ pub struct RecordPage {
     _subs: Vec<Subscription>,
 }
 
+/// An open editor and its text, compared to know that nothing was typed.
+#[derive(PartialEq)]
+struct OpenText {
+    editor: gpui::EntityId,
+    item: Option<i64>,
+    stored: String,
+    shown: String,
+}
+
 /// The due date picker opened on a row of the topic table (`D`).
 struct TableDue {
     row: usize,
@@ -1038,6 +1047,7 @@ impl RecordPage {
 
     fn open_editor(&mut self, description: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_editor_with(description, None, true, window, cx);
+        self.take_draft_left(Self::draft_field(description), window, cx);
     }
 
     /// Open the state or description editor on `draft` (a kept draft) or
@@ -1294,6 +1304,87 @@ impl RecordPage {
             }
             _ => {}
         }
+    }
+
+    /// The open editor of `field`: itself, the entry or question it edits,
+    /// what is stored and what it shows.
+    fn open_text(&self, field: resume::DraftField, cx: &App) -> Option<OpenText> {
+        use resume::DraftField as F;
+        let of = |editor: &Entity<MdEditor>, item, stored| OpenText {
+            editor: editor.entity_id(),
+            item,
+            stored,
+            shown: editor.read(cx).value().to_string(),
+        };
+        match field {
+            F::State => Some(of(self.state_edit.as_ref()?, None, self.stored_text(false))),
+            F::Description => Some(of(
+                self.description_edit.as_ref()?,
+                None,
+                self.stored_text(true),
+            )),
+            F::Entry => {
+                let (id, editor) = self.entry_edit.as_ref()?;
+                let entries = &self.data.as_ref()?.entries;
+                let entry = entries.iter().find(|e| e.id == *id)?;
+                Some(of(editor, Some(id.0), entry.text.clone()))
+            }
+            F::Question => self.composer_text(cx),
+            _ => None,
+        }
+    }
+
+    /// The editor of `field` just opened on the stored text: a draft left
+    /// for it since the page loaded (by the record's page in another group,
+    /// closed since) takes its place, unless something was typed meanwhile.
+    pub(super) fn take_draft_left(
+        &mut self,
+        field: resume::DraftField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open_text(field, cx) else {
+            return;
+        };
+        let key = resume::draft_key(self.owner, field);
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.local_value(&key));
+        cx.spawn_in(window, async move |page, cx| {
+            let Ok(Some(draft)) = task.await else { return };
+            let _ = page.update_in(cx, |page, window, cx| {
+                if page.open_text(field, cx).as_ref() != Some(&open) {
+                    return;
+                }
+                let draft = match open.item {
+                    None => draft,
+                    Some(item) => match resume::decode_item(&draft) {
+                        Some((id, text)) if id == item => text,
+                        _ => return,
+                    },
+                };
+                if resume::draft_value(&draft, &open.stored).is_none() {
+                    return;
+                }
+                drafts::reopened(
+                    &resume::draft_key(page.owner, field),
+                    cx.entity_id().as_u64(),
+                );
+                let editor = match field {
+                    resume::DraftField::State => page.state_edit.clone(),
+                    resume::DraftField::Description => page.description_edit.clone(),
+                    resume::DraftField::Entry => page.entry_edit.as_ref().map(|(_, e)| e.clone()),
+                    _ => return page.show_composer_draft(draft, window, cx),
+                };
+                if let Some(editor) = editor {
+                    editor.update(cx, |e, cx| e.set_value(draft, window, cx));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Once the page first loaded: the editors that had a draft reopen
@@ -1647,6 +1738,7 @@ impl RecordPage {
     /// Edit: the body becomes the multi-line editor in place.
     fn start_entry_edit(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
         self.start_entry_edit_with(entry, None, true, window, cx);
+        self.take_draft_left(resume::DraftField::Entry, window, cx);
     }
 
     /// The entry's editor, on `draft` (a kept draft) or its text.
@@ -5738,6 +5830,58 @@ mod tests {
             });
             let kept = db.lock().local_value(&key).unwrap();
             assert_eq!(kept, None, "description: {description}, save: {save}");
+        }
+    }
+
+    /// A page loaded before the draft was left shows it once its editor
+    /// opens, and nothing when the draft is of another entry.
+    #[gpui::test]
+    fn an_editor_opens_on_the_draft_left_since_the_load(cx: &mut gpui::TestAppContext) {
+        use resume::DraftField as F;
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let topic = sample(&mut db.lock()).0;
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, topic, window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let leave = |field, value: &str| {
+            let key = resume::draft_key(topic, field);
+            db.lock().set_local_value(&key, Some(value)).unwrap();
+        };
+        leave(F::Description, "Alexandre's draft");
+        page.update_in(cx, |page, window, cx| page.open_editor(true, window, cx));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let editor = page.description_edit.as_ref().unwrap().read(cx);
+            assert_eq!(editor.value().to_string(), "Alexandre's draft");
+        });
+
+        // Typed before the read came back: the keys stay.
+        leave(F::State, "Alexandre's draft");
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(false, window, cx);
+            let editor = page.state_edit.clone().unwrap();
+            editor.update(cx, |e, cx| e.set_value("Typed", window, cx));
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let editor = page.state_edit.as_ref().unwrap().read(cx);
+            assert_eq!(editor.value().to_string(), "Typed");
+        });
+
+        let entry = page.read_with(cx, |page, _| page.data.as_ref().unwrap().entries[0].clone());
+        for (item, shown) in [(entry.id.0 + 1, entry.text.as_str()), (entry.id.0, "Draft")] {
+            leave(F::Entry, &resume::encode_item(item, "Draft"));
+            page.update_in(cx, |page, window, cx| {
+                page.start_entry_edit(entry.clone(), window, cx)
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, cx| {
+                let (_, editor) = page.entry_edit.as_ref().unwrap();
+                assert_eq!(editor.read(cx).value().to_string(), shown);
+            });
         }
     }
 
