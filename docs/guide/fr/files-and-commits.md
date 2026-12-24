@@ -1,0 +1,57 @@
+# Fichiers et commits
+
+Acta montre les fichiers et l’historique git de vos dossiers de travail, à côté du travail auquel ils appartiennent. Il ne fait que les lire : les fichiers sont modifiés par Claude Code, par git ou par votre propre éditeur.
+
+## Dossiers de travail
+
+Un dossier de travail est l’endroit où travaille Claude Code. Un projet en a généralement un. Un epic ou un sujet peut avoir le sien, par exemple un worktree git pour une fonctionnalité.
+
+- Page › Dossiers de travail › Ajouter un dossier de travail… en ajoute un.
+- Page › Dossiers de travail › Changer de dossier actif… choisit celui où démarre Claude Code. Il peut aussi utiliser les autres.
+- Une page sans dossier propre utilise ceux de son epic, puis ceux de son projet.
+
+Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.
+
+Outils › Ouvrir dans VS Code ouvre le dossier actif dans VS Code.
+
+## Pull, fetch et branches
+
+Le sous-menu Dossiers de travail de la page permet aussi de faire un pull ou un fetch, ou de changer de branche. Un pull ne fait qu’avancer la branche : si votre branche et la branche distante ont divergé, Acta ne change rien et le dit.
+
+Acta ne demande jamais de mot de passe git. Si le dépôt distant en demande un, connectez-vous d’abord avec git.
+
+## Les commits de Claude Code
+
+Vous décidez, pour chaque dossier, jusqu’où Claude Code peut aller. Utilisez Page › Dossiers de travail › Définir le mode de commit… :
+
+| Mode | Ce que fait Claude Code |
+|---|---|
+| Manuel | Il ne commite que si vous le demandez |
+| Commit | Il commite chaque modification terminée et testée |
+| Commit et push | Il pousse ensuite, jamais en force. Il s’arrête si un push échoue. |
+
+Le mode manuel est celui de départ. Dans les réglages du dossier, vous pouvez aussi :
+
+- autoriser les commits automatiques sur la branche par défaut, ce qui est désactivé au départ ;
+- commiter en votre nom seulement, sans la ligne « Co-Authored-By ».
+
+Ces règles sont écrites dans le fichier `.claude/settings.local.json` du dossier, qu’Acta tient à l’écart de git.
+
+## La vue Fichiers
+
+`Mod+Shift+E` montre les fichiers du dossier de la page. Les fichiers modifiés depuis le dernier commit sont signalés.
+
+- Cliquez sur un fichier pour le lire dans un onglet. Le Markdown et les images s’affichent comme tels.
+- `Mod+F` filtre par nom.
+- Les fichiers ignorés par git sont masqués. Le menu de la vue peut les afficher.
+- Un clic droit sur un fichier permet de l’ouvrir dans son application, de copier son chemin ou de voir son historique.
+
+Dans le lecteur, `Mod+G` va à une ligne.
+
+## La vue Commits
+
+`Mod+Shift+G` montre l’historique, avec ses branches. Sélectionnez un commit pour voir son message et ses fichiers, et choisissez un fichier pour voir ce qui a changé.
+
+- La première ligne, « Modifications non commitées », montre le travail en cours.
+- Filtrez par branche, ou par message, auteur ou hash.
+- `Mod+C` copie le hash du commit sélectionné.

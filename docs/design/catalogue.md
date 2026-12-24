@@ -2466,11 +2466,11 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `settings.proxy.username` | Username | Nom d'utilisateur |
 | `settings.proxy.password` | Password | Mot de passe |
 | `settings.proxy.entry_title` | Proxy | Proxy |
-| `settings.proxy.in_vault` | In the vault: {entry} | Dans le coffre : {entry} |
+| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
 | `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
 | `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
-| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans le coffre, qui est verrouillé. |
-| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans le coffre. |
+| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
+| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
 | `settings.network.test_label` | Test connection | Tester la connexion |
 | `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
 | `settings.network.test` | Test connection | Tester la connexion |
@@ -2520,3 +2520,87 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `viewer.selection_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
 
 Placement in 10.4: after `viewer.find_none`.
+
+#### Imports by Claude Code (components-app.md 5, Imports by Claude Code; ADR 0020)
+
+Added 2026-12-24.
+
+| Key | English | French |
+|---|---|---|
+| `count.records` | {n} record · {n} records | {n} élément · {n} éléments |
+| `count.epics` | {n} epic · {n} epics | {n} epic · {n} epics |
+| `count.questions` | {n} question · {n} questions | {n} question · {n} questions |
+| `tree.import_unread` | New import by Claude Code | Nouvel import de Claude Code |
+| `imports.title` | Imports by Claude Code | Imports de Claude Code |
+| `imports.hint` | Only the newest import of a project can be undone. | Seul l'import le plus récent d'un projet peut être annulé. |
+| `imports.count` | {n} import · {n} imports | {n} import · {n} imports |
+| `imports.show_all` | Show imports | Afficher les imports |
+| `imports.show` | Show import | Afficher l'import |
+| `imports.undo` | Undo import... | Annuler l'import... |
+| `imports.notice.created` | Claude Code created this project from the folder {folder}: {records}. | Claude Code a créé ce projet à partir du dossier {folder} : {records}. |
+| `imports.notice.filled` | Claude Code imported {records} into this project. | Claude Code a importé {records} dans ce projet. |
+| `imports.notice.updated` | Claude Code updated {records} in this project. | Claude Code a mis à jour {records} dans ce projet. |
+| `imports.state.undone` | Undone | Annulé |
+| `imports.by` | By {author} | Par {author} |
+| `imports.parts` | {n} parts, the last {datetime} | {n} parties, la dernière le {datetime} |
+| `imports.part` | Part {n} | Partie {n} |
+| `imports.created` | Created: {counts} | Créés : {counts} |
+| `imports.updated` | Updated: {counts} | Mis à jour : {counts} |
+| `imports.kept` | {n} value kept as you had it · {n} values kept as you had them | {n} valeur gardée telle que vous l'aviez · {n} valeurs gardées telles que vous les aviez |
+| `imports.linked` | Linked the folder | Dossier rattaché |
+| `imports.records_show` | Show records | Afficher les éléments |
+| `imports.records_hide` | Hide records | Masquer les éléments |
+| `imports.new` | new | nouveau |
+| `imports.record_updated` | updated | mis à jour |
+| `imports.undo_first` | Undo {id} first: it is newer. | Annulez d'abord {id} : il est plus récent. |
+| `imports.undo_project` | Restore {project} from the trash first. | Restaurez d'abord ce projet depuis la corbeille : {project}. |
+| `imports.undone_by` | Undone {when} by {author} | Annulé {when} par {author} |
+| `imports.undone_gone` | Undone {when} by {author}. Its records were deleted permanently. | Annulé {when} par {author}. Ses éléments ont été supprimés définitivement. |
+| `imports.show_trash` | Show in trash | Afficher dans la corbeille |
+| `imports.empty.title` | No imports yet | Aucun import pour l'instant |
+| `imports.empty.body` | When Claude Code fills a project from its folder and your notes, the import is listed here. | Quand Claude Code remplit un projet à partir de son dossier et de vos notes, l'import figure ici. |
+| `imports.undo.title` | Undo import {id}? | Annuler l'import {id} ? |
+| `imports.undo.project` | The project {project} goes to the trash, with everything in it. | Le projet {project} va à la corbeille, avec tout ce qu'il contient. |
+| `imports.undo.records` | {n} record goes to the trash. · {n} records go to the trash. | {n} élément va à la corbeille. · {n} éléments vont à la corbeille. |
+| `imports.undo.records_more` | {n} records go to the trash, {more} of them added since the import. | {n} éléments vont à la corbeille ; ajoutés depuis l'import : {more}. |
+| `imports.undo.values` | {n} value goes back to what it was before the import. · {n} values go back to what they were before the import. | {n} valeur redevient ce qu'elle était avant l'import. · {n} valeurs redeviennent ce qu'elles étaient avant l'import. |
+| `imports.undo.values_kept` | {n} value stays: it was changed since. · {n} values stay: they were changed since. | {n} valeur reste : elle a été modifiée depuis. · {n} valeurs restent : elles ont été modifiées depuis. |
+| `imports.undo.contacts_kept` | {n} contact stays: it is named elsewhere. · {n} contacts stay: they are named elsewhere. | {n} contact reste : il est cité ailleurs. · {n} contacts restent : ils sont cités ailleurs. |
+| `imports.undo.link` | {folder} is no longer linked, and Acta's settings for Claude Code are removed from it. | {folder} n'est plus rattaché, et les réglages d'Acta pour Claude Code en sont retirés. |
+| `imports.undo.settings_kept` | {n} setting stays: it was changed since. · {n} settings stay: they were changed since. | {n} réglage reste : il a été modifié depuis. · {n} réglages restent : ils ont été modifiés depuis. |
+| `imports.undo.restore` | You can restore the import from the trash for 30 days. | Vous pouvez restaurer l'import depuis la corbeille pendant 30 jours. |
+| `imports.undo.restore_values` | You can restore the records from the trash for 30 days, but not these values. | Vous pouvez restaurer les éléments depuis la corbeille pendant 30 jours, mais pas ces valeurs. |
+| `imports.undo.confirm` | Undo import | Annuler l'import |
+| `imports.undo.keep` | Keep import | Garder l'import |
+| `imports.undo.changed` | This changed while you were reading. Check the numbers, then undo again. | Cela a changé pendant votre lecture. Vérifiez les nombres, puis relancez l'annulation. |
+| `imports.undo.running` | Undoing... | Annulation... |
+| `imports.undo.failed` | Could not undo the import. Nothing was changed. Try again. | Impossible d'annuler l'import. Rien n'a été modifié. Réessayez. |
+| `imports.undo.unreachable` | The folder could not be reached; it keeps Acta's settings for Claude Code. | Le dossier est injoignable ; il garde les réglages d'Acta pour Claude Code. |
+| `imports.undone` | Import {id} undone. | Import {id} annulé. |
+| `imports.restoring` | Restoring... | Restauration... |
+| `imports.restored` | Import {id} restored. | Import {id} restauré. |
+| `imports.restored.unlinked` | The folder stays unlinked: it now belongs to {project}. | Le dossier reste détaché : il appartient désormais au projet {project}. |
+| `imports.restored.values` | The {n} value the undo put back stays as it is. · The {n} values the undo put back stay as they are. | La valeur rétablie par l'annulation reste telle quelle ({n}). · Les {n} valeurs rétablies par l'annulation restent telles quelles. |
+| `trash.import` | Import {id}, {records} | Import {id}, {records} |
+| `trash.import_first` | Restore {id} first: this import adds to it. | Restaurez d'abord {id} : cet import le complète. |
+| `trash.import_rebound` | {id} has imported the same things since. Undo it first. | {id} a importé les mêmes éléments depuis. Annulez-le d'abord. |
+| `trash.confirm_import` | {n} import with {content} · {n} imports with {content} | {n} import avec {content} · {n} imports avec {content} |
+| `trash.import_holds` | To delete it permanently, also select the {n} record deleted before the undo. · To delete it permanently, also select the {n} records deleted before the undo. | Pour le supprimer définitivement, sélectionnez aussi l'élément supprimé avant l'annulation ({n}). · Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l'annulation. |
+| `trash.confirm_separate` | This includes {n} record deleted separately. · This includes {n} records deleted separately. | Cela comprend {n} élément supprimé séparément. · Cela comprend {n} éléments supprimés séparément. |
+| `trash.kept_live` | Kept: holds live records | Conservé : contient des éléments actifs |
+| `trash.kept_live_tip` | Restore it: it holds records that are not in the trash. | À restaurer : il contient des éléments qui ne sont pas dans la corbeille. |
+| `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
+| `trash.parent_first` | Restore {what} first | Restaurez d'abord {what} |
+| `trash.not_restored` | {n} item not restored: what holds it is still in the trash. · {n} items not restored: what holds them is still in the trash. | {n} élément non restauré : ce qui le contient est encore dans la corbeille. · {n} éléments non restaurés : ce qui les contient est encore dans la corbeille. |
+| `event.import_created` | Created by import {id} ({source}) | Créé par l'import {id} ({source}) |
+| `event.import_updated` | Updated by import {id} ({source}) | Modifié par l'import {id} ({source}) |
+| `meta.from_import` | From import {id} | De l'import {id} |
+| `history.import` | Updated by import {id} | Mis à jour par l'import {id} |
+| `overview.week.imports` | {n} import · {n} imports | {n} import · {n} imports |
+| `onboarding.fill_tip` | Claude Code proposes an outline first. Nothing is written until you agree. | Claude Code propose d'abord un plan. Rien n'est écrit sans votre accord. |
+| `onboarding.fill_needs_setup` | Set up Claude Code first | Configurez d'abord Claude Code |
+| `cmd.imports_go` | Go to imports | Aller aux imports |
+| `cmd.import_undo` | Undo import {id}... | Annuler l'import {id}... |
+| `cmd.fill` | Fill from this folder with Claude Code | Remplir depuis ce dossier avec Claude Code |
+
+`{id}` is the import's short id ("I-3"), a link where components-app.md 5 says so; `{records}` is `count.records`; `{counts}` and `{content}` are lists of counts joined by ", " (copy.md 10.3), from `count.projects`, `count.epics`, `count.topics`, `count.questions`, `count.notes`, `count.contacts`, `count.memories`, `count.documents` and `section.count.entries`; `{source}` is a source label exactly as Claude Code gave it, never translated; `{folder}` a folder's name; `{more}` a number; `{what}` an import's id ("I-3"), or a record's id and title ("E-5 Kitchen"). *Import* is masculine in French; « Annuler » is also the French of Cancel (`common.cancel`), so the undo dialog's safe button is `imports.undo.keep`, never `common.cancel`: « Annuler » beside « Annuler l'import » would leave the person guessing which one does nothing. French uses « élément » for "record", as `import.safe` does. `imports.undo.records_more` and `imports.restored.values` are phrased in French so that a count of 1 needs no second agreement. The events agree with *sujet* (masculine). No string holds a " · " of its own: segments are joined by the view, so the plural split of 10.4 stays unambiguous. Placement in 10.4: `count.*` with the other counts; `tree.import_unread` after `tree.unread`; `event.import_*` after `event.report_cleared`; `meta.from_import` after `meta.copy_id`; `overview.week.imports` after `overview.week.new`; `history.import` after `history.merged`; `imports.*` after `import.open`; `trash.import*`, `trash.confirm_import`, `trash.confirm_separate`, `trash.kept_live*`, `trash.parent_first` and `trash.not_restored` after `trash.kept_tip`; `import.revives` after `import.safe`; `trash.restored_with_epic`, which nothing uses, is removed (components-app.md 5, Trash page, Restore); `onboarding.fill_*` after `onboarding.triage`; `cmd.imports_go` before `cmd.go_trash`, `cmd.import_undo` after `cmd.import`, `cmd.fill` after `cmd.setup`.
