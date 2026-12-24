@@ -830,7 +830,7 @@
   "folders.for_page.from": "{from} : {mode}.",
   "folders.for_page.menu": "Commits pour cette page…",
   "terminal.rules_off": "Les règles de commit de cette page ne s’appliquent pas à cette session.",
-  "terminal.no_random": "Claude Code n’a pas été lancé : le système n’a pas pu créer d’identifiant de session. Réessayez.",
+  "terminal.failed": "Claude Code n’a pas pu être lancé. Réessayez.",
   "folders.commit.identity": "Commits au nom de : {name}.",
   "folders.commit.no_identity": "Git n’a pas de nom d’utilisateur ici : les commits échoueront.",
   "folders.commit.file": "Enregistré dans .claude/settings.local.json, exclu de git.",
@@ -1657,7 +1657,11 @@
     "one": "Pas de Claude Code sur ce {level_lower}",
     "other": "Pas de Claude Code sur cet {level_lower}"
   },
-  "tool.claude_none_body": "Démarre dans {folder} avec ce que sait ce {level_lower}.",
+  "tool.claude_none_body": {
+    "by": "level_lower",
+    "one": "Démarre dans {folder} avec ce que sait ce {level_lower}.",
+    "other": "Démarre dans {folder} avec ce que sait cet {level_lower}."
+  },
   "tool.no_owner": "Claude Code appartient à un projet, un epic ou un sujet. Ouvrez-en un pour le démarrer ou voir ses sessions.",
   "tool.chat_new": "Nouveau chat ici",
   "tool.browser_new": "Nouveau navigateur ici",

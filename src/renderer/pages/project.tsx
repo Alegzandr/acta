@@ -17,6 +17,7 @@ import {
 import { authorInline, today, topicRow } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
+import { PageSessionButton } from "./session-button.tsx";
 
 const nothing = () => {};
 
@@ -127,6 +128,7 @@ function Record({ id, record, groups }: RecordProps) {
             author: authorInline(t, record.updatedBy),
           })}
           title={record.title}
+          actions={<PageSessionButton page={id} />}
         />
       }
       attention={[]}

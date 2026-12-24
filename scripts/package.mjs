@@ -67,6 +67,22 @@ const FUSES = {
   [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
 };
 
+/** Starts a terminal with the modules as they are packed: a file left out shows here, not at the user's. */
+function checkTerminal(resources) {
+  const script = `
+    const pty = require(process.argv[1]);
+    const [file, args] = process.platform === "win32" ? ["cmd.exe", ["/c", "echo packed"]] : ["/bin/echo", ["packed"]];
+    let said = "";
+    const options = process.platform === "win32" ? { useConptyDll: true } : {};
+    const terminal = pty.spawn(file, args, options);
+    terminal.onData((text) => { said += text; });
+    terminal.onExit(() => setTimeout(() => process.exit(said.includes("packed") ? 0 : 1), 200));
+    setTimeout(() => process.exit(2), 20_000);`;
+  execFileSync(process.execPath, ["-e", script, path.join(resources, "native/node_modules/node-pty")], {
+    stdio: "inherit",
+  });
+}
+
 /** Returns the directory (macOS: the bundle) that vpk packs. */
 async function stage() {
   const work = path.join(root, "dist", "stage", channel);
@@ -75,7 +91,8 @@ async function stage() {
   const resources = path.join(work, "resources");
   await build();
   layOutApp(app);
-  layOutNative(channel, resources, { updater: true });
+  layOutNative(channel, resources, { app: true });
+  if (channel === currentChannel()) checkTerminal(resources);
   await buildCli(channel, path.join(resources, "cli"));
   writeLicenses(path.join(resources, "licenses"));
 

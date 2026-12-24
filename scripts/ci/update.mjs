@@ -94,8 +94,10 @@ function running() {
   const pattern = mac ? `${at.app}/Contents/` : "\\.mount_Acta|Acta\\.AppImage";
   return quiet("pgrep", ["-f", pattern]).split(/\s+/).filter(Boolean);
 }
+/** On macOS the app alone, as install.sh does: signalled together with its helpers, it may wait for them. */
 function stop() {
-  for (const pid of running()) {
+  const pids = mac ? quiet("pgrep", ["-f", `^${at.app}/Contents/MacOS/Acta$`]).split(/\s+/).filter(Boolean) : running();
+  for (const pid of pids) {
     try {
       process.kill(Number(pid), windows ? "SIGKILL" : "SIGTERM");
     } catch {}
@@ -103,7 +105,10 @@ function stop() {
 }
 async function stopped() {
   stop();
-  await until(() => running().length === 0, "Acta closed", 20_000);
+  const deadline = Date.now() + 20_000;
+  while (running().length > 0 && Date.now() < deadline) await sleep(500);
+  if (running().length > 0 && !windows) console.error(quiet("ps", ["-p", running().join(","), "-o", "pid,stat,command"]));
+  check(running().length === 0, "Acta closed");
 }
 
 function launch(env = {}) {

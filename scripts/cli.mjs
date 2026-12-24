@@ -79,7 +79,7 @@ export async function buildCli(channel, dir, { dev = false } = {}) {
   execFileSync(await runtime(currentChannel()), ["--build-sea", config], { stdio: ["ignore", "ignore", "inherit"] });
   if (!windows) fs.chmodSync(output, 0o755);
   if (TARGETS[channel].platform === "darwin") execFileSync("codesign", ["--force", "--sign", "-", output]);
-  layOutNative(channel, dir, { updater: false });
+  layOutNative(channel, dir, { app: false });
   return output;
 }
 

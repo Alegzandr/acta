@@ -28,7 +28,9 @@ export function translate(language: Language, key: Key, args: Args = {}): string
   if (typeof message === "string") template = message;
   else {
     const n = args[message.by ?? "n"];
-    template = typeof n === "number" && isOne(language, n) ? message.one : message.other;
+    // "ce sujet", "cet epic": French chooses by the word that follows.
+    const one = typeof n === "number" ? isOne(language, n) : typeof n === "string" && !/^[aeiou]/i.test(n);
+    template = one ? message.one : message.other;
   }
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = args[name];

@@ -156,6 +156,11 @@ export class Store {
     return this.#key.derive(label);
   }
 
+  /** Another database of this data directory, under the same key. */
+  openBeside<T>(open: (dir: string, key: Key) => T): T {
+    return open(this.dir, this.#key);
+  }
+
   // ---- snapshots (ADR 0006) ----
 
   snapshot(kind: SnapshotKind): Snapshot {
