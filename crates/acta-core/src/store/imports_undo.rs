@@ -109,6 +109,10 @@ pub(super) struct Item {
     pub(super) bound: bool,
     /// The import that held the key before, when it was not `bound`.
     pub(super) previous: Option<i64>,
+    /// The derived key `key` stands for since this import: the record held
+    /// it when `previous` is set, and an undo gives it back. A restore puts
+    /// it in the binding's `base`.
+    pub(super) base: Option<String>,
     pub(super) fields: BTreeMap<String, Known>,
 }
 
@@ -301,7 +305,7 @@ impl Store {
     /// takes back and what a restore binds again.
     pub(super) fn undo_items(&self, id: ImportId) -> Result<Vec<Item>> {
         let mut stmt = self.conn.prepare(
-            "SELECT kind, record_id, action, key, bound, previous_import, fields
+            "SELECT kind, record_id, action, key, bound, previous_import, fields, base
              FROM import_items WHERE import_id = ?1 ORDER BY kind, record_id",
         )?;
         let rows = stmt.query_map([id.0], |r| {
@@ -309,12 +313,12 @@ impl Store {
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(6)?,
-                (r.get(1)?, r.get(3)?, r.get(4)?, r.get(5)?),
+                (r.get(1)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(7)?),
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (kind, action, fields, (id, key, bound, previous)) = row?;
+            let (kind, action, fields, (id, key, bound, previous, base)) = row?;
             // A wrong guess here would trash or rewrite the wrong thing:
             // what cannot be read refuses the whole undo.
             let broken = || Error::Invalid("this import's record cannot be read".into());
@@ -325,6 +329,7 @@ impl Store {
                 key,
                 bound,
                 previous,
+                base,
                 fields: serde_json::from_str(&fields).map_err(|_| broken())?,
             });
         }
@@ -632,8 +637,8 @@ fn release_key(conn: &Connection, import: &Import, i: &Item) -> Result<()> {
     let held: Option<String> = conn
         .query_row(
             "SELECT fields FROM import_keys
-             WHERE project_id = ?1 AND key = ?2 AND kind = ?3 AND record_id = ?4 AND import_id = ?5",
-            params![import.project.0, key, i.kind.as_str(), i.id, import.id.0],
+             WHERE project_id = ?1 AND key = ?2 AND import_id = ?3",
+            params![import.project.0, key, import.id.0],
             |r| r.get(0),
         )
         .optional()?;
@@ -654,13 +659,18 @@ fn release_key(conn: &Connection, import: &Import, i: &Item) -> Result<()> {
                     None => hashes.remove(name),
                 };
             }
+            // The derived key it replaced comes back under its own name.
             conn.execute(
-                "UPDATE import_keys SET import_id = ?3, fields = ?4 WHERE project_id = ?1 AND key = ?2",
+                "UPDATE import_keys SET import_id = ?3, fields = ?4, key = coalesce(?5, key),
+                        derived = CASE WHEN ?5 IS NULL THEN derived ELSE 1 END,
+                        base = CASE WHEN ?5 IS NULL THEN base END
+                 WHERE project_id = ?1 AND key = ?2",
                 params![
                     import.project.0,
                     key,
                     previous,
-                    serde_json::to_string(&hashes).expect("json")
+                    serde_json::to_string(&hashes).expect("json"),
+                    i.base
                 ],
             )?
         }

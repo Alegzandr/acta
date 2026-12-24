@@ -733,6 +733,26 @@ fn claude_code_undoes_nothing() {
     assert_eq!(w.preview(id), p);
 }
 
+#[test]
+fn a_key_that_replaced_a_derived_one_goes_back() {
+    let (mut w, _) = mine();
+    let old = "epic \"Storage\"\n  topic \"A\"";
+    w.fill(old);
+    let keys = w.keys();
+    // At once, or in a part after one that wrote the record.
+    let id = w.fill("epic = E-1 [notes:storage]\n  topic \"B\"");
+    assert!(w.keys().contains_key("notes:storage"));
+    w.undo(id);
+    assert_eq!(w.keys(), keys);
+    let id = w.fill(&old.replace("\"Storage\"", "\"Storage\" · due 2027-01-01"));
+    w.part("epic = E-1 [notes:storage]", Some(id));
+    w.part("epic \"The storage\" [notes:storage]", Some(id));
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values), (0, 2));
+    assert_eq!(w.keys(), keys);
+    assert!(w.dry(old).contains("nothing to write"));
+}
+
 /// Nothing Claude Code reaches calls it: neither the tools' logic nor the
 /// MCP server.
 #[test]

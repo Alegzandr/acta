@@ -105,6 +105,9 @@ struct Planner<'a> {
     people: HashMap<String, usize>,
     /// The key each line has or stands for, for the keys under it.
     line_keys: Vec<String>,
+    /// What the derived keys under each line are made from: its key, or the
+    /// derived one that key replaced.
+    bases: Vec<String>,
     rerun_of: Option<ImportId>,
 }
 
@@ -162,6 +165,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         notes: Vec::new(),
         people: HashMap::new(),
         line_keys: Vec::new(),
+        bases: Vec::new(),
         rerun_of: None,
     };
     if let Some(b) = batch {
@@ -177,6 +181,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
             line: l.line,
             kind: l.kind,
             key: None,
+            base: None,
             parent: Parent::Project,
             action: PlanAction::Skip,
             kept: 0,
@@ -196,7 +201,12 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
     p.title_matches()?;
     p.file_blobs();
 
-    let named: std::collections::HashSet<&str> = p.line_keys.iter().map(String::as_str).collect();
+    let named: std::collections::HashSet<&str> = p
+        .line_keys
+        .iter()
+        .chain(&p.bases)
+        .map(String::as_str)
+        .collect();
     let mut other_keys = 0;
     if total_keys > 0 {
         other_keys = p
@@ -275,18 +285,19 @@ impl Planner<'_> {
     /// normalised title, so the same outline finds its records again.
     fn derive_keys(&mut self) {
         for l in self.lines {
-            let parent = l.parent.map_or("", |p| self.line_keys[p].as_str());
-            let key = match (&l.head, &l.key) {
+            let parent = l.parent.map_or("", |p| self.bases[p].as_str());
+            // The key a named record holds, or the one it is known by.
+            let held = match l.head {
+                Head::Id(id) => Some(self.key_of(l.kind, id).map_or_else(
+                    || (format!("{DERIVED}{} {id}", word(l.kind)), None),
+                    |k| (k.key.clone(), k.base.clone()),
+                )),
+                _ => None,
+            };
+            let mut key = match (&l.head, &l.key) {
                 (_, Some(k)) => k.clone(),
                 // Its own key, so what is under it derives the same ones.
-                (Head::Id(id), None) => self
-                    .keys
-                    .values()
-                    .find(|k| k.kind == l.kind && k.id == *id)
-                    .map_or_else(
-                        || format!("{DERIVED}{} {id}", word(l.kind)),
-                        |k| k.key.clone(),
-                    ),
+                (Head::Id(_), None) => held.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
                 (Head::Key, None) => String::new(),
                 (Head::New(t), None) => {
                     let title = match l.entry {
@@ -310,6 +321,21 @@ impl Planner<'_> {
                     format!("the same title as line {other}; add a [key] or merge them"),
                 );
             }
+            // A line without the key its record was given since.
+            if let Some(k) = self
+                .keys
+                .values()
+                .find(|k| k.base.as_deref() == Some(key.as_str()))
+            {
+                key = k.key.clone();
+            }
+            self.bases.push(match held {
+                Some((key, base)) => base.unwrap_or(key),
+                None => match self.keys.get(&key).and_then(|k| k.base.clone()) {
+                    Some(base) => base,
+                    None => key.clone(),
+                },
+            });
             self.line_keys.push(key);
         }
     }
@@ -341,6 +367,7 @@ impl Planner<'_> {
             line: l.line,
             kind: l.kind,
             key: None,
+            base: None,
             parent: self.parent(i)?,
             action: PlanAction::Skip,
             kept: 0,
@@ -494,20 +521,21 @@ impl Planner<'_> {
             return Err(none());
         }
         let has = self.key_of(l.kind, id);
+        let base = self.bases[i].clone();
         item.action = match (&l.key, has) {
             (None, _) => PlanAction::Unchanged { id },
             (Some(key), Some(k)) if k.key == *key => PlanAction::Unchanged { id },
-            (Some(_), Some(k)) if k.derived => {
-                return Err(format!(
-                    "{record} came from an import without a key; drop the [key]"
-                ));
+            (Some(_), Some(k)) if !k.derived => {
+                return Err(format!("{record} already has another key"));
             }
-            (Some(_), Some(_)) => return Err(format!("{record} already has another key")),
-            (Some(key), None) => {
+            // It has none, or one derived from its title, which this one
+            // replaces.
+            (Some(key), _) => {
                 if let Some(k) = self.keys.get(key) {
                     return Err(format!("this key is {}'s", k.kind.record(k.id)));
                 }
                 item.key = Some((key.clone(), false));
+                item.base = Some(base);
                 PlanAction::Adopt { id }
             }
         };
@@ -571,8 +599,9 @@ impl Planner<'_> {
     fn record(&mut self, i: usize, item: &mut PlanItem) -> Result<(), Fail> {
         let l = &self.lines[i];
         let key = self.line_keys[i].clone();
-        item.key = Some((key.clone(), l.key.is_none()));
         let known = self.keys.get(&key).cloned();
+        let derived = known.as_ref().map_or(l.key.is_none(), |k| k.derived);
+        item.key = Some((key.clone(), derived));
         if let Some(k) = &known
             && k.kind != l.kind
         {
@@ -1145,15 +1174,20 @@ impl Planner<'_> {
             };
             let l = &self.lines[i];
             let (record, w) = (kind.record(id), word(kind));
-            let text = if self.keys.values().any(|k| k.kind == kind && k.id == id) {
+            let held = self.key_of(kind, id).map(|k| k.derived);
+            let text = if held == Some(false) || (held.is_some() && l.key.is_none()) {
                 format!("title matches {record}, imported under another key; kept as a new {w}")
             } else {
                 let key = l
                     .key
                     .as_deref()
                     .map_or("key".to_owned(), |k| render::defuse(&render::clip(k, 24)));
+                let (had, to) = match held {
+                    Some(_) => ("imported without a key", "give it this key"),
+                    None => ("which has no key", "adopt it"),
+                };
                 format!(
-                    "title matches {record}, which has no key; add \"{w} = {record} [{key}]\" to adopt it, or keep as is for a new {w}"
+                    "title matches {record}, {had}; add \"{w} = {record} [{key}]\" to {to}, or keep as is for a new {w}"
                 )
             };
             self.note(l.line, false, text);

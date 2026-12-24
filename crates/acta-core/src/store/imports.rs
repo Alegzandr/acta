@@ -261,6 +261,9 @@ pub struct PlanItem {
     /// The key and whether it was derived; `None` for a line that only
     /// names a record.
     pub key: Option<(String, bool)>,
+    /// Adopting with a source key: the derived key the record is known by
+    /// so far, which the new key replaces where it is bound.
+    pub base: Option<String>,
     pub parent: Parent,
     pub action: PlanAction,
     /// Values left alone because they were changed in Acta since.
@@ -465,6 +468,8 @@ pub struct ImportKey {
     pub kind: ImportKind,
     pub id: i64,
     pub import: ImportId,
+    /// What the derived keys under it are made from, when not `key`.
+    pub base: Option<String>,
     /// The hash of each field as the last import wrote it.
     pub fields: BTreeMap<String, String>,
 }
@@ -668,7 +673,7 @@ impl Store {
     /// The keys bound in a project.
     pub fn import_keys(&self, project: ProjectId) -> Result<Vec<ImportKey>> {
         let mut stmt = self.conn.prepare(
-            "SELECT key, derived, kind, record_id, import_id, fields FROM import_keys
+            "SELECT key, derived, kind, record_id, import_id, fields, base FROM import_keys
              WHERE project_id = ?1 ORDER BY kind, record_id",
         )?;
         let rows = stmt.query_map([project.0], |r| {
@@ -679,11 +684,12 @@ impl Store {
                 r.get::<_, i64>(3)?,
                 r.get::<_, i64>(4)?,
                 r.get::<_, String>(5)?,
+                r.get::<_, Option<String>>(6)?,
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (key, derived, kind, id, import, fields) = row?;
+            let (key, derived, kind, id, import, fields, base) = row?;
             let Some(kind) = ImportKind::parse(&kind) else {
                 continue;
             };
@@ -698,6 +704,7 @@ impl Store {
                 kind,
                 id,
                 import: ImportId(import),
+                base,
                 fields: serde_json::from_str(&fields).unwrap_or_default(),
             });
         }
@@ -1564,6 +1571,7 @@ impl Store {
             let line = PlanItem {
                 kind,
                 key: None,
+                base: None,
                 ..item.clone()
             };
             let fields = BTreeMap::from([(Field::Live.as_str().to_owned(), known)]);
@@ -1585,6 +1593,14 @@ impl Store {
         let kind = item.kind.as_str();
         let project = w.project.0;
         let tx = self.write()?;
+        let base = item.base.as_deref().filter(|_| item.key.is_some());
+        if let (Some(base), Some((key, _))) = (base, &item.key) {
+            // The derived key it held becomes the source's, in place.
+            tx.execute(
+                "UPDATE import_keys SET key = ?3, derived = 0 WHERE project_id = ?1 AND key = ?2",
+                params![project, base, key],
+            )?;
+        }
         // The key's binding before this write.
         let (known, previous): (BTreeMap<String, String>, Option<i64>) = match &item.key {
             Some((key, _)) => tx
@@ -1607,9 +1623,10 @@ impl Store {
             let mut hashes = known;
             hashes.extend(fields.iter().map(|(n, k)| (n.clone(), k.wrote.clone())));
             tx.execute(
-                "INSERT INTO import_keys (project_id, key, derived, kind, record_id, import_id, fields)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT (project_id, key) DO UPDATE SET import_id = ?6, fields = ?7",
+                "INSERT INTO import_keys (project_id, key, derived, kind, record_id, import_id, fields, base)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (project_id, key)
+                 DO UPDATE SET import_id = ?6, fields = ?7, base = coalesce(base, ?8)",
                 params![
                     project,
                     key,
@@ -1617,7 +1634,8 @@ impl Store {
                     kind,
                     id,
                     w.import.0,
-                    serde_json::to_string(&hashes).expect("json")
+                    serde_json::to_string(&hashes).expect("json"),
+                    base
                 ],
             )?;
         }
@@ -1656,12 +1674,13 @@ impl Store {
         };
         tx.execute(
             "INSERT INTO import_items (import_id, kind, record_id, part, action, key, derived, bound,
-                                       previous_import, fields)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                       previous_import, fields, base)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT (import_id, kind, record_id)
-             DO UPDATE SET action = ?5, key = coalesce(key, ?6), fields = ?10,
-                           derived = CASE WHEN key IS NULL THEN ?7 ELSE derived END,
-                           bound = max(bound, ?8)",
+             DO UPDATE SET action = ?5, fields = ?10,
+                           key = CASE WHEN key IS NULL OR ?11 IS NOT NULL THEN ?6 ELSE key END,
+                           derived = CASE WHEN key IS NULL OR ?11 IS NOT NULL THEN ?7 ELSE derived END,
+                           bound = max(bound, ?8), base = coalesce(base, ?11)",
             params![
                 w.import.0,
                 kind,
@@ -1672,7 +1691,8 @@ impl Store {
                 derived,
                 fresh,
                 previous.filter(|p| *p != w.import.0),
-                serde_json::to_string(&fields).expect("json")
+                serde_json::to_string(&fields).expect("json"),
+                base
             ],
         )?;
         tx.commit()?;

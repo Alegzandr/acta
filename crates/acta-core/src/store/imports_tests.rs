@@ -18,6 +18,7 @@ fn item(kind: ImportKind, key: &str, parent: Parent, fields: Vec<(Field, PlanVal
         line: 1,
         kind,
         key: Some((key.into(), false)),
+        base: None,
         parent,
         action: PlanAction::Create(CreatePlan {
             fields,

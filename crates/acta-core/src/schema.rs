@@ -1001,8 +1001,12 @@ CREATE INDEX vault_keys_key ON vault_keys(key_id);
 ///   or superseded. `fields` is JSON: field name to `{"old": the value
 ///   before (absent when created), "wrote": the hash of the value written,
 ///   "was": the key's hash before}`. `bound`: the batch bound `key` to it.
+///   `base`, when `key` was given to a record that had none from its source:
+///   the derived key it stands for since (it held that one unless `bound`).
 /// - `import_keys`: the live binding of a source key to a record, with the
-///   hash of each field as the last import wrote it.
+///   hash of each field as the last import wrote it. The derived keys of the
+///   lines under the record are made from `base` when it has one, else from
+///   `key`, so they still match once a source key is given.
 const IMPORTS: &str = r#"
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
@@ -1048,6 +1052,7 @@ CREATE TABLE import_items (
     derived INTEGER NOT NULL DEFAULT 0,
     bound INTEGER NOT NULL DEFAULT 0,
     previous_import INTEGER,
+    base TEXT,
     fields TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (import_id, kind, record_id)
 ) STRICT, WITHOUT ROWID;
@@ -1060,6 +1065,7 @@ CREATE TABLE import_keys (
     kind TEXT NOT NULL,
     record_id INTEGER NOT NULL,
     import_id INTEGER NOT NULL REFERENCES imports(id),
+    base TEXT,
     fields TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (project_id, key),
     UNIQUE (project_id, kind, record_id)

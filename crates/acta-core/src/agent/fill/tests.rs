@@ -1290,3 +1290,66 @@ fn a_memory_is_not_superseded_and_updated_at_once() {
         KbState::Superseded
     );
 }
+
+#[test]
+fn an_explicit_key_replaces_a_derived_one() {
+    let (mut w, p) = linked();
+    let old = "epic \"Storage\"\n  > First.\n  topic \"A\"\n    question \"Q?\"\n  topic \"B\"";
+    w.fill(old);
+    let new = old.replace("\"Storage\"", "\"Storage\" [notes:storage]");
+    let dry = w.dry(&new);
+    assert!(
+        dry.contains("line 1: title matches E-1, imported without a key; add \"epic = E-1 [notes:storage]\" to give it this key, or keep as is for a new epic"),
+        "{dry}"
+    );
+    // Adopted, with its children under it: found again, not doubled.
+    let ack =
+        w.fill("epic = E-1 [notes:storage]\n  topic \"A\"\n    question \"Q?\"\n  topic \"C\"");
+    assert_eq!(
+        ack,
+        "ok I-2 part 1 · E-1 existing · T-3 · undo in Acta: Imports, I-2"
+    );
+    let keys = w.t.store.import_keys(p).unwrap();
+    let of: Vec<_> = keys.iter().filter(|k| k.kind == ImportKind::Epic).collect();
+    assert_eq!(
+        (of.len(), of[0].key.as_str(), of[0].derived),
+        (1, "notes:storage", false)
+    );
+
+    // The keyed outline, the reference and the old outline all match.
+    let by_key = "epic = [notes:storage]\n  topic \"A\"\n  topic \"B\"";
+    let by_id = "epic = E-1\n  topic \"A\"\n  topic \"B\"";
+    for o in [new.as_str(), by_key, by_id, old] {
+        let dry = w.dry(o);
+        assert!(dry.contains("nothing to write"), "{o}: {dry}");
+        assert!(!dry.contains("title matches"), "{dry}");
+    }
+    let dry = w.dry(&format!("{new}\n  topic \"C\""));
+    assert!(!dry.contains("untouched"), "{dry}");
+    // It still knows what the first import wrote.
+    w.fill(&new.replace("First.", "Second."));
+    assert_eq!(w.t.store.epic(EpicId(1)).unwrap().description, "Second.");
+    // Twice in one outline is refused; so is a second explicit key.
+    let e = w.dry("epic \"Storage\" [notes:storage]\nepic \"Storage\"");
+    assert!(
+        e.contains("line 2: ") && e.contains("line 1") && !e.contains("\ncode "),
+        "{e}"
+    );
+    assert!(
+        w.dry("epic = E-1 [other]")
+            .contains("E-1 already has another key")
+    );
+}
+
+#[test]
+fn a_record_adopted_later_keeps_the_lines_under_it() {
+    let (mut w, p) = linked();
+    w.t.store.create_epic(p, "Docks", "", H).unwrap();
+    w.fill("epic = E-1\n  topic \"A\"");
+    w.fill("epic = E-1 [gh#1]\n  topic \"A\"");
+    assert!(w.t.store.topic(TopicId(2)).is_err());
+    assert!(
+        w.dry("epic \"Docks\" [gh#1]\n  topic \"A\"")
+            .contains("nothing to write")
+    );
+}
