@@ -35,6 +35,7 @@ import { APP_ORIGIN } from "./protocol.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
+import { startWeb, type Web } from "./web/index.ts";
 import type { WindowZoom } from "./zoom.ts";
 
 /** How often another process's commits are looked for, window visible. */
@@ -65,6 +66,7 @@ export interface Running {
   sessions: SessionManager;
   settings: SettingsKeeper;
   vault: VaultSession | null;
+  web: Web;
   files: FileDesk;
   claude: ClaudeSetup;
   /** The app itself wrote data, or found linked folders again. */
@@ -225,6 +227,14 @@ export function handleIpc(context: Context): Running | null {
     },
   });
   handleSessions(sessions, handle, on);
+  const web = startWeb(
+    {
+      ...{ window, zoom, store, preferences, send, asked },
+      pageOfLaunch: (token) => sessions.state.instances.find((i) => i.token === token)?.page ?? null,
+    },
+    handle,
+    on,
+  );
   const files = new FileDesk({
     window,
     store,
@@ -244,7 +254,7 @@ export function handleIpc(context: Context): Running | null {
   handle("claude.remove", () => asked() && claude.remove());
   window.on("focus", () => claude.focused());
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, files, claude, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, web, files, claude, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

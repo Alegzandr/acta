@@ -57,6 +57,10 @@ export interface Preferences {
   hideUsage: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
+  /** The user opened claude.ai here once: from then on the chat opens by itself. */
+  chatStarted: boolean;
+  /** The help on signing in there was read. */
+  chatHelpRead: boolean;
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
 }
@@ -85,6 +89,8 @@ export const DEFAULTS: Preferences = {
   flashWaiting: false,
   hideUsage: false,
   editorSource: false,
+  chatStarted: false,
+  chatHelpRead: false,
   openNoticeSeen: false,
 };
 
@@ -140,6 +146,8 @@ export function parsePreferences(value: unknown): Preferences {
     flashWaiting: v.flashWaiting === true,
     hideUsage: v.hideUsage === true,
     editorSource: v.editorSource === true,
+    chatStarted: v.chatStarted === true,
+    chatHelpRead: v.chatHelpRead === true,
     openNoticeSeen: v.openNoticeSeen === true,
   };
 }

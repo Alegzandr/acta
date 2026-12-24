@@ -19,7 +19,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Everything in English: code, docs, commits.
 - Commits: imperative subject, no co-author trailers, no generated-by lines.
 - Sample and test data uses the name "Alexandre".
-- Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm start` runs the app, `npm run dev` rebuilds on change.
+- Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm run test:web` checks the chat's and the agent browser's views in a real Electron (Linux: under `xvfb-run`). `npm start` runs the app, `npm run dev` rebuilds on change.
 - Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
 - Native modules are loaded through `src/core/native.ts` only, and laid out for packaging by `scripts/native.mjs`. A new dependency needs a reason: what it saves, what it adds in memory and in package size.
 - Memory is a feature: 250 MB private for the whole app on an 8 GB machine (`npm run memory`). Long lists are virtualised, heavy parts load with `import()` when first shown, nothing polls or animates at rest.
@@ -37,7 +37,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Housekeeping: close every Acta (or other) window you start as soon as you are done (WM_CLOSE, verify the process exited). Delete your worktree when your branch is merged.
 - `preferences.json` (theme, language, pane sizes, open tabs and tree expansion) may live outside the encrypted database: it holds settings and opaque record ids or fixed page keys only, never titles, paths, drafts or any content.
 - `<data dir>/open` holds decrypted working copies of attachments opened in another app (ADR 0012, amendment 2026-11-25): synced back encrypted and deleted when the app lets go, when Acta quits and at the next start. It is the third accepted exception to the plaintext rule.
-- The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by the system web view, in Acta's data directory.
+- The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by Chromium, in Acta's data directory.
 
 ## Cloud sessions
 Since 2026-12-24 the queue is worked from Claude Code on the web (Linux), to leave the user's machine free. There:

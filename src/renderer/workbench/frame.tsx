@@ -20,6 +20,7 @@ import { VIEW_NAMES } from "../commands/registry.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Sheet, type TabItem, TabStrip } from "../design/index.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { useWebMark } from "../web/store.ts";
 import { bench, closeOthers, closeTab, moveToGroup, pageViewOf, show, split, splitOffView } from "./bench.ts";
 import { focusInside, takeFocus, useFocusAsked } from "./focus.ts";
 import { GroupContext, type GroupPlace } from "./group.ts";
@@ -75,10 +76,12 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
     return history?.routes[history.at] ?? null;
   });
   const titleOf = useRouteTitles(routes);
+  const mark = useWebMark();
   const lastPage = pageTabs(layout).length === 1;
   const tabs = group.tabs.map((tab, i): TabItem => {
+    const unread = i !== group.active && viewOf(tab) === "agent_browser" && mark;
     const view = viewOf(tab);
-    if (view) return { id: tab, title: t(VIEW_NAMES[view]), icon: VIEW_ICONS[view] };
+    if (view) return { id: tab, title: t(VIEW_NAMES[view]), icon: VIEW_ICONS[view], unread };
     return { id: tab, ...titleOf(routes[i] ?? null), closable: !lastPage };
   });
   const pageEntries = (tab: Tab): MenuAction[] => {

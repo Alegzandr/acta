@@ -1,0 +1,559 @@
+/**
+ * The chats and the browsers of Claude Code, by page (docs/design/layout.md
+ * 4.5.1): which exist, which are open, where they were. A view costs about as
+ * much memory as the rest of Acta: it is made when it is first shown or driven,
+ * and closed when nobody used it for a while.
+ */
+import type { Notice } from "../../core/browser/events.ts";
+import type { Host } from "../../core/browser/ops.ts";
+import { allows, allowsFrame, check, originOf } from "../../core/browser/policy.ts";
+import type { BrowserOf, Pages } from "../../core/browser/server.ts";
+import { recordExists } from "../../core/store/records.ts";
+import type { Store } from "../../core/store/store.ts";
+import { parsePage } from "../../shared/sessions.ts";
+import {
+  BROWSER_POLICY,
+  CHAT_HOME,
+  chatTarget,
+  frameInChat,
+  instancesOf,
+  keptKey,
+  keptPrefix,
+  nextNumber,
+  type Rect,
+  readKept,
+  typedAddress,
+  URL_MAX,
+  WEB_IDLE_MS,
+  WEB_KINDS,
+  WEB_PER_PAGE_MAX,
+  type WebInstance,
+  type WebKind,
+  type WebState,
+  webToClose,
+  writeKept,
+} from "../../shared/web.ts";
+import { errorKind, log } from "../log.ts";
+import { AgentHost, within } from "./agent-host.ts";
+import type { View, ViewEvents } from "./view.ts";
+
+const START_MS = 10_000;
+/** After this many pages that closed themselves in a minute, no other opens by itself: it could go on for ever. */
+const CLOSES_MAX = 3;
+const CLOSES_MS = 60_000;
+/** A chat whose user said no to this many sites asks no more. */
+const REFUSED_MAX = 5;
+
+export interface WebHost {
+  store: Store;
+  /** Makes a view, hidden. */
+  create(kind: WebKind, events: ViewEvents): View;
+  /** Everything the sites kept on this computer goes. Its views are closed. */
+  clear(kind: WebKind): Promise<void>;
+  /** Another program could drive the browser through a debugging port. */
+  exposed(): boolean;
+  /** The page and the number of the terminal with this token. */
+  pageOfLaunch(token: string): string | null;
+  /** In the user's own browser. */
+  outside(url: string): void;
+  changed(state: WebState): void;
+  focused(key: string): void;
+  command(id: string): void;
+}
+
+/** What only this process knows of an instance. */
+interface Entry {
+  shown: WebInstance;
+  view: View | null;
+  /** While its view is made. */
+  opening: Promise<void> | null;
+  place: Rect | null;
+  /** The keyboard goes to it once it is there. */
+  awaited: boolean;
+  usedAt: number;
+  /** What its view shows. */
+  at: string;
+  /** Where a page that closes itself leaves the user: what opened it, else what came before it. */
+  before: string;
+  popup: boolean;
+  /** When its pages last closed themselves. */
+  closes: number[];
+  /** The sites that the user did not want in their browser. */
+  unwanted: Set<string>;
+  /** The session that opened it, as the server names it. */
+  opener: string | null;
+  /** The browsers' side of Claude Code. */
+  agent: AgentHost | null;
+}
+
+export class WebManager implements Pages {
+  readonly #host: WebHost;
+  readonly #entries = new Map<string, Entry>();
+  readonly #clearing = new Set<WebKind>();
+  #unreachable: WebState["unreachable"] = null;
+  #timer: NodeJS.Timeout | undefined;
+  #disposed = false;
+
+  constructor(host: WebHost) {
+    this.#host = host;
+    for (const kind of WEB_KINDS) this.#restore(kind);
+  }
+
+  get state(): WebState {
+    return { instances: [...this.#entries.values()].map(({ shown }) => shown), unreachable: this.#unreachable };
+  }
+
+  set unreachable(why: WebState["unreachable"]) {
+    this.#unreachable = why;
+    this.#publish();
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    clearTimeout(this.#timer);
+    for (const entry of this.#entries.values()) this.#closeView(entry);
+  }
+
+  // ---- what the page asks for ----
+
+  /** A new one on `page`, or null at the limit. It opens once it is shown. */
+  add(kind: WebKind, page: string): string | null {
+    const n = nextNumber(instancesOf(this.state.instances, kind, page).map((i) => i.n));
+    if (n === null || !this.#exists(page)) return null;
+    const { key } = this.#add(kind, page, n).shown;
+    this.#save(kind, page);
+    this.#publish();
+    return key;
+  }
+
+  close(key: string): void {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    this.#entries.delete(key);
+    entry.agent?.end();
+    this.#closeView(entry);
+    this.#save(entry.shown.kind, entry.shown.page);
+    this.#publish();
+  }
+
+  /** On screen there, or off screen. Seen again, a closed one opens at its address. */
+  place(key: string, at: Rect | null): void {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    const seen = at !== null;
+    if (seen !== (entry.place !== null)) entry.usedAt = Date.now();
+    entry.place = at;
+    entry.awaited &&= seen;
+    entry.view?.place(entry.shown.error === null ? at : null);
+    this.#focusAwaited(entry);
+    // A browser without an address has nothing to show yet.
+    const opens = entry.shown.kind === "chat" || entry.shown.address !== "";
+    if (seen && opens && entry.shown.phase === "closed") this.#open(entry).catch(() => {});
+    else this.#tidy();
+  }
+
+  /** The page that said where they are is gone. */
+  hideAll(): void {
+    for (const key of this.#entries.keys()) this.place(key, null);
+  }
+
+  focus(key: string): void {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    entry.awaited = true;
+    this.#focusAwaited(entry);
+  }
+
+  #focusAwaited(entry: Entry): void {
+    if (!entry.awaited || !entry.place || !entry.view || entry.opening) return;
+    entry.awaited = false;
+    entry.view.focus();
+  }
+
+  /** The keyboard goes elsewhere. */
+  leave(): void {
+    for (const entry of this.#entries.values()) entry.awaited = false;
+  }
+
+  /** False when Acta does not open this address there. */
+  go(key: string, typed: string): boolean {
+    const entry = this.#entries.get(key);
+    if (entry?.shown.kind !== "browser") return false;
+    const checked = check(BROWSER_POLICY, typedAddress(typed));
+    if ("refusal" in checked) return false;
+    entry.popup = false;
+    this.#set(entry, { address: checked.url.href, error: null });
+    if (entry.view && !entry.opening) {
+      entry.view.place(entry.place);
+      entry.view.load(checked.url.href);
+    } else this.#open(entry).catch(() => {});
+    return true;
+  }
+
+  /** To the address that the chat asked for, or not. */
+  answer(key: string, url: string, opens: boolean): void {
+    const entry = this.#entries.get(key);
+    // The page may have asked for another one since the user read this one.
+    if (!entry || !url || entry.shown.leaving !== url) return;
+    if (opens) this.#host.outside(url);
+    else entry.unwanted.add(new URL(url).host);
+    this.#set(entry, { leaving: null });
+  }
+
+  back(key: string): void {
+    this.#entries.get(key)?.view?.back();
+  }
+
+  forward(key: string): void {
+    this.#entries.get(key)?.view?.forward();
+  }
+
+  /** Again, or for the first time after it failed. */
+  reload(key: string): void {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    if (!entry.view) return void this.#open(entry).catch(() => {});
+    if (entry.shown.error === null) {
+      entry.view.reload();
+      return;
+    }
+    this.#set(entry, { error: null });
+    entry.view.place(entry.place);
+    this.#load(entry);
+  }
+
+  /** Stop, and Resume. */
+  stop(key: string, stopped: boolean): void {
+    const entry = this.#entries.get(key);
+    if (!entry?.agent) return;
+    entry.agent.stop(stopped);
+    if (stopped) entry.view?.stopLoading();
+    this.#set(entry, { stopped });
+  }
+
+  /** The user did what Claude Code asked. */
+  done(key: string): void {
+    this.#entries.get(key)?.agent?.finish("done");
+  }
+
+  toggleDevTools(key: string): void {
+    const entry = this.#entries.get(key);
+    if (entry?.shown.kind === "browser") entry.view?.toggleDevTools();
+  }
+
+  /** Signs out of everything and closes them all. False when something was left behind. */
+  async clear(kind: WebKind): Promise<boolean> {
+    if (this.#clearing.has(kind)) return false;
+    this.#clearing.add(kind);
+    try {
+      for (const { shown } of [...this.#entries.values()]) if (shown.kind === kind) this.close(shown.key);
+      await this.#host.clear(kind);
+      return true;
+    } catch (error) {
+      log(`web: ${kind} data not cleared (${errorKind(error)})`);
+      return false;
+    } finally {
+      this.#clearing.delete(kind);
+      // Those opened meanwhile.
+      for (const entry of this.#entries.values()) {
+        if (entry.shown.kind === kind && entry.place && !entry.view) this.#open(entry).catch(() => {});
+      }
+    }
+  }
+
+  // ---- what Claude Code asks for (Pages) ----
+
+  browsers(page: string): BrowserOf[] {
+    return instancesOf(this.state.instances, "browser", page).map(({ key, n }) => ({
+      n,
+      opener: this.#entries.get(key)?.opener ?? null,
+    }));
+  }
+
+  host(page: string, n: number): Host | null {
+    return this.#entries.get(keyOf("browser", page, n))?.agent ?? null;
+  }
+
+  open(page: string, opener: string, launch: string | null): number {
+    const n = nextNumber(instancesOf(this.state.instances, "browser", page).map((i) => i.n));
+    if (n === null) {
+      throw new Error(
+        `${WEB_PER_PAGE_MAX} is the most on one page; use one by its number (browser) or ask the user to close one`,
+      );
+    }
+    if (!this.#exists(page)) throw new Error(`there is no ${page} in Acta`);
+    const entry = this.#add("browser", page, n);
+    entry.opener = opener;
+    this.#set(entry, { launch });
+    return n;
+  }
+
+  pageOfLaunch(launch: string): string | null {
+    return this.#host.pageOfLaunch(launch);
+  }
+
+  driven(page: string, n: number, driver: { session: string | null } | null): void {
+    const entry = this.#entries.get(keyOf("browser", page, n));
+    if (entry) this.#set(entry, { driver });
+  }
+
+  busy(page: string, n: number, busy: boolean): void {
+    const entry = this.#entries.get(keyOf("browser", page, n));
+    if (!entry) return;
+    entry.usedAt = Date.now();
+    if (!busy) entry.view?.awake(false);
+    this.#set(entry, { busy });
+    this.#tidy();
+  }
+
+  // ---- views ----
+
+  /** With its view, ready. Throws the line for Claude Code that says why not. */
+  #open(entry: Entry): Promise<void> {
+    if (entry.view && !entry.opening) return Promise.resolve();
+    entry.opening ??= this.#make(entry).finally(() => {
+      entry.opening = null;
+      this.#focusAwaited(entry);
+    });
+    return entry.opening;
+  }
+
+  async #make(entry: Entry): Promise<void> {
+    const { kind, key } = entry.shown;
+    if (this.#clearing.has(kind)) throw new Error("the browser's data is being cleared; try again in a moment");
+    if (kind === "browser" && this.#host.exposed()) {
+      this.#set(entry, { phase: "refused" });
+      throw new Error(
+        "Acta did not start its browser: a debugging port is configured for Acta; the user must remove it",
+      );
+    }
+    this.#set(entry, { phase: "starting", error: null });
+    let view: View | null = null;
+    try {
+      view = this.#host.create(kind, this.#eventsOf(entry));
+      entry.view = view;
+      await within(START_MS, "no answer in 10 s", view.start());
+      await entry.agent?.setUp(view);
+      if (entry.view !== view) throw new Error("closed meanwhile");
+    } catch (error) {
+      if (this.#entries.get(key) === entry && entry.view === view) {
+        log(`web: no ${kind} (${errorKind(error)})`);
+        this.#closeView(entry);
+        this.#set(entry, { phase: "failed" });
+      }
+      throw new Error("the agent browser could not be created");
+    }
+    entry.usedAt = Date.now();
+    view.place(entry.place);
+    this.#set(entry, { phase: "open" });
+    this.#load(entry);
+    this.#tidy();
+  }
+
+  #load({ view, shown }: Entry): void {
+    if (shown.kind === "chat") view?.load(chatTarget(shown.address) === "panel" ? shown.address : CHAT_HOME);
+    else if (shown.address) view?.load(shown.address);
+  }
+
+  #eventsOf(entry: Entry): ViewEvents {
+    const { kind, key } = entry.shown;
+    const chat = kind === "chat";
+    const notice = (what: Notice["kind"], about: string) => entry.agent?.events.notice(what, about);
+    /** A view that was closed says nothing more. */
+    const live = () => this.#entries.get(key) === entry && entry.view !== null;
+    const outside = (url: string, byUser: boolean) => {
+      if (!live() || !/^https?:/i.test(url) || chatTarget(url) === "nowhere") return;
+      // A click in a frame of another site does not reach us: then the user says so in Acta.
+      if (byUser) this.#host.outside(url);
+      const { unwanted } = entry;
+      const asks = !byUser && url.length <= URL_MAX && unwanted.size < REFUSED_MAX && !unwanted.has(new URL(url).host);
+      // The first one stays until it is answered: never another one under the user's click.
+      const leaving = byUser ? null : (entry.shown.leaving ?? (asks ? url : null));
+      if (leaving !== entry.shown.leaving) this.#set(entry, { leaving });
+    };
+    return {
+      allows: (url, inFrame) => {
+        if (chat) return inFrame ? frameInChat(url) : chatTarget(url) === "panel";
+        return inFrame ? allowsFrame(BROWSER_POLICY, url) : allows(BROWSER_POLICY, url);
+      },
+      refused: (url, inFrame, byUser) => {
+        log(`web: ${kind} did not open ${originOf(url)}`);
+        if (chat) return inFrame ? undefined : outside(url, byUser);
+        // It stays where it was.
+        if (!inFrame && live() && entry.at) this.#set(entry, { address: entry.at });
+        notice(...refusal(url));
+      },
+      popup: (url, byUser) => {
+        if (chat) return outside(url, byUser);
+        if (url === "about:blank" || !allows(BROWSER_POLICY, url)) return notice("popup", originOf(url));
+        notice("popup_here", originOf(url));
+        entry.before = entry.at;
+        entry.popup = true;
+        entry.view?.load(url);
+      },
+      notice,
+      moved: (at) => {
+        if (!live() || (at.address === "about:blank" && entry.opening)) return;
+        if (at.address !== entry.at && !entry.popup) entry.before = entry.at;
+        entry.at = at.address;
+        this.#set(entry, { ...at, error: null });
+        entry.view?.place(entry.place);
+        this.#save(kind, entry.shown.page);
+      },
+      failed: (address, error) => {
+        if (!live()) return;
+        entry.popup = false;
+        log(`web: ${kind} could not load ${originOf(address)} (${error})`);
+        this.#set(entry, { address, error });
+        // Chromium shows nothing for it: Acta says it in its place.
+        entry.view?.place(null);
+      },
+      gone: () => {
+        if (!live()) return;
+        log(`web: the process of a ${kind} is gone`);
+        this.#closeView(entry);
+        this.#set(entry, { phase: "failed" });
+      },
+      closedItself: () => {
+        if (!live()) return;
+        const now = Date.now();
+        entry.closes = [...entry.closes.filter((at) => now - at < CLOSES_MS), now].slice(-CLOSES_MAX - 1);
+        const { length: closes } = entry.closes;
+        // Beyond, the address itself is the trouble: Claude Code could not leave it.
+        const before = closes > CLOSES_MAX ? "" : entry.before;
+        const { place } = entry;
+        this.#closeView(entry, "the page closed itself; call again to go on");
+        ({ before: entry.at, popup: entry.popup } = { before, popup: false });
+        entry.before = "";
+        this.#set(entry, { phase: "closed", address: before, error: null, canBack: false, canForward: false });
+        this.#save(kind, entry.shown.page);
+        // A browser without an address stays closed. A chat would open claude.ai again.
+        if (closes === CLOSES_MAX || (chat && !before)) this.#set(entry, { phase: "failed" });
+        else this.place(key, place);
+      },
+      focused: () => this.#host.focused(key),
+      command: (id) => this.#host.command(id),
+      devtools: (method, params) => entry.agent?.events.on(method, params),
+    };
+  }
+
+  #closeView(entry: Entry, why?: string): void {
+    const { view } = entry;
+    entry.view = null;
+    entry.unwanted.clear();
+    if (entry.shown.leaving) this.#set(entry, { leaving: null });
+    entry.agent?.closed(why);
+    view?.close();
+  }
+
+  /** Closes what nobody uses, now and when the next one will have waited long enough. */
+  #tidy(): void {
+    clearTimeout(this.#timer);
+    if (this.#disposed) return;
+    const now = Date.now();
+    const uses = () =>
+      [...this.#entries.values()]
+        .filter(({ view }) => view !== null)
+        .map(({ shown, place, usedAt, opening }) => ({
+          ...{ key: shown.key, usedAt, onScreen: place !== null, busy: shown.busy || opening !== null },
+        }));
+    for (const key of webToClose(uses(), now)) {
+      const entry = this.#entries.get(key);
+      if (!entry) continue;
+      this.#closeView(entry);
+      this.#set(entry, { phase: "closed", error: null, canBack: false, canForward: false });
+    }
+    const waiting = uses().filter(({ onScreen, busy }) => !onScreen && !busy);
+    if (waiting.length === 0) return;
+    const next = Math.min(...waiting.map(({ usedAt }) => usedAt)) + WEB_IDLE_MS - now;
+    this.#timer = setTimeout(() => this.#tidy(), Math.max(next, 1_000));
+  }
+
+  // ---- what is kept ----
+
+  #restore(kind: WebKind): void {
+    const { store } = this.#host;
+    for (const [page, text] of store.localValues(keptPrefix(kind))) {
+      if (!this.#exists(page)) {
+        // A record gone for good leaves nothing to reopen.
+        if (store.writable) store.setLocalValue(keptKey(kind, page), null);
+        continue;
+      }
+      for (const { n, address } of readKept(kind, text, BROWSER_POLICY)) this.#add(kind, page, n, address ?? "");
+    }
+  }
+
+  /** Encrypted, in the database: never in a file of its own. */
+  #save(kind: WebKind, page: string): void {
+    const { store } = this.#host;
+    const text = writeKept(kind, instancesOf(this.state.instances, kind, page));
+    const key = keptKey(kind, page);
+    try {
+      if (store.writable && store.localValue(key) !== text) store.setLocalValue(key, text);
+    } catch (error) {
+      log(`web: addresses not kept (${errorKind(error)})`);
+    }
+  }
+
+  #exists(page: string): boolean {
+    const owner = parsePage(page);
+    return owner !== null && recordExists(this.#host.store, owner);
+  }
+
+  #add(kind: WebKind, page: string, n: number, address = ""): Entry {
+    const key = keyOf(kind, page, n);
+    const shown: WebInstance = {
+      ...{ key, kind, page, n, phase: "closed", error: null, address, canBack: false, canForward: false },
+      ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null, leaving: null },
+    };
+    const entry: Entry = {
+      ...{
+        shown,
+        view: null,
+        opening: null,
+        place: null,
+        awaited: false,
+        at: "",
+        before: "",
+        popup: false,
+        closes: [],
+        unwanted: new Set(),
+        usedAt: Date.now(),
+        opener: null,
+        agent: null,
+      },
+    };
+    if (kind === "browser") {
+      entry.agent = new AgentHost({
+        policy: BROWSER_POLICY,
+        open: () => this.#open(entry),
+        view: () => entry.view,
+        address: () => entry.shown.address,
+        changed: (patch) => {
+          if (patch.activity?.kind === "opened") entry.popup = false;
+          this.#set(entry, patch);
+        },
+      });
+    }
+    this.#entries.set(key, entry);
+    return entry;
+  }
+
+  #set(entry: Entry, patch: Partial<WebInstance>): void {
+    entry.shown = { ...entry.shown, ...patch };
+    if (this.#entries.get(entry.shown.key) === entry) this.#publish();
+  }
+
+  #publish(): void {
+    if (!this.#disposed) this.#host.changed(this.state);
+  }
+}
+
+const keyOf = (kind: WebKind, page: string, n: number) => `${kind}:${page}#${n}`;
+
+/** What the reply says of an address that was not opened. */
+function refusal(url: string): [Notice["kind"], string] {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase() ?? "";
+  const web = ["http", "https", "file", "data", "javascript", "blob", "about", "view-source"].includes(scheme);
+  return web ? ["navigation", originOf(url)] : ["external_app", scheme];
+}

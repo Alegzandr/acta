@@ -6,7 +6,6 @@
 import { Bot, Plus, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { folderName } from "../../core/model.ts";
-import type { ViewId } from "../../shared/layout.ts";
 import { TERMINAL_TEXT_SIZES } from "../../shared/preferences.ts";
 import {
   afterClosing,
@@ -38,8 +37,9 @@ import {
 import { SessionGlyph } from "../session-glyph.tsx";
 import { select, shownInstance, startSession, useSelected, useSessions, viewOfPage } from "../sessions.ts";
 import { levelWord, ownerLabel, useTitles } from "../titles.ts";
-import { focusView, takeFocus, useFocusAsked, viewElement } from "../workbench/focus.ts";
+import { focusView, takeFocus, useFocusAsked } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
+import { useInstanceKeys } from "../workbench/instance-keys.ts";
 import { screenOf, screens } from "./screens.ts";
 import "./terminal.css";
 
@@ -174,29 +174,6 @@ function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
       )}
     </ViewFrame>
   );
-}
-
-/** Ctrl+PageUp and Ctrl+PageDown go through the sessions of the view that has the focus. */
-function useInstanceKeys(
-  own: Instance[],
-  shown: Instance | undefined,
-  view: ViewId,
-  choose: (key: string) => void,
-): void {
-  const onKey = (e: KeyboardEvent) => {
-    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !["PageUp", "PageDown"].includes(e.key)) return;
-    if (!viewElement(view)?.contains(document.activeElement)) return;
-    const at = own.findIndex(({ key }) => key === shown?.key);
-    const next = own[(at + (e.key === "PageDown" ? 1 : -1) + own.length) % own.length];
-    if (!next) return;
-    e.preventDefault();
-    choose(next.key);
-  };
-  // Each render's keys see that render's sessions.
-  useEffect(() => {
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
 }
 
 interface PageSessionProps {

@@ -17,6 +17,8 @@ import { ClaudeStatus } from "./settings/claude-status.tsx";
 import { undoFrom } from "./undo.ts";
 import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
+import { HandoffStatus } from "./web/status.tsx";
+import { useWebCommands } from "./web/store.ts";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
 import { toggleView } from "./workbench/focus.ts";
 import { useWorkbench } from "./workbench/workbench.tsx";
@@ -31,6 +33,7 @@ export function Shell() {
   windowed.use();
   const { left, desk } = useWorkbench();
   useAppCommands();
+  useWebCommands();
   useSettingsCommands();
   const mac = info.platform === "darwin";
   const { bar, layer } = useMenuBar();
@@ -100,6 +103,7 @@ export function Shell() {
           }
         >
           <ClaudeStatus />
+          <HandoffStatus />
           <VaultStatus />
           <CopiesStatus />
           <UsageStatus />

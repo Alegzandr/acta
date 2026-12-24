@@ -5,14 +5,14 @@
  */
 import { invalid } from "../error.ts";
 
-interface Field<T> {
+export interface Field<T> {
   schema: object;
   required?: boolean;
   read(value: unknown, name: string): T;
 }
 type Shape = Record<string, Field<unknown>>;
 
-type Value<F> = F extends Field<infer T> ? T : never;
+export type Value<F> = F extends Field<infer T> ? T : never;
 type RequiredKeys<S extends Shape> = { [K in keyof S]: S[K] extends { required: true } ? K : never }[keyof S];
 export type ArgsOf<S extends Shape> = { [K in RequiredKeys<S>]: Value<S[K]> } & {
   [K in Exclude<keyof S, RequiredKeys<S>>]?: Value<S[K]> | undefined;
@@ -28,9 +28,19 @@ const field =
     },
   });
 
-const text = field("string", "text", (v) => typeof v === "string");
-const int = field("integer", "a whole number", (v): v is number => Number.isSafeInteger(v));
-const flag = field("boolean", "true or false", (v) => typeof v === "boolean");
+export const text = field("string", "text", (v) => typeof v === "string");
+export const int = field("integer", "a whole number", (v): v is number => Number.isSafeInteger(v));
+export const flag = field("boolean", "true or false", (v) => typeof v === "boolean");
+
+/** One of `values`. */
+export const choice = <const T extends string>(values: readonly T[], description?: string): Field<T> => ({
+  schema: { ...(description && { description }), type: "string", enum: values },
+  read(value, name) {
+    const found = values.find((v) => v === value);
+    if (!found) throw invalid(`${name} must be one of ${values.join(", ")}`);
+    return found;
+  },
+});
 
 /** Text that models also send as a number: `3`, `3.1`. */
 const outlineNumber = (description?: string): Field<string> => ({
@@ -46,10 +56,10 @@ const list = <T>(items: Field<T>, description?: string): Field<T[]> => ({
   },
 });
 
-const required = <T>(of: Field<T>) => ({ ...of, required: true as const });
+export const required = <T>(of: Field<T>) => ({ ...of, required: true as const });
 
 /** Unknown names are ignored, and null is the same as absent. */
-function object<S extends Shape>(shape: S): Field<ArgsOf<S>> {
+export function object<S extends Shape>(shape: S): Field<ArgsOf<S>> {
   const names = Object.keys(shape).filter((name) => shape[name]?.required);
   return {
     schema: {
