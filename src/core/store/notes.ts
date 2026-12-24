@@ -97,7 +97,7 @@ export const filedNotes = (store: Store, projectId: number, page?: PageRequest) 
  * Takes open notes out of the inbox, to `target` or nowhere in particular.
  * Read here, so that a note another process filed since is refused.
  */
-function setFate(store: Store, ids: number[], projectId: number, target: Owner | null, author: Author): void {
+function setFate(store: Store, ids: readonly number[], projectId: number, target: Owner | null, author: Author): void {
   const now = Date.now();
   for (const id of ids) {
     const found = note(store, id);
@@ -120,7 +120,7 @@ function setFate(store: Store, ids: number[], projectId: number, target: Owner |
 }
 
 export interface Filing {
-  notes: number[];
+  notes: readonly number[];
   to: Owner & { level: "topic" | "epic" };
 }
 
