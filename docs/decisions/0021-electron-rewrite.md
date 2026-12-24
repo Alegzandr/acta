@@ -17,6 +17,7 @@ The user decided to rewrite the Rust + GPUI app, with no Rust left: same feature
 **Same database format, new place.** SQLCipher 4 pages through `better-sqlite3-multiple-ciphers`, the same 14 migrations, the same exports. The database lives in a directory of its own (`%LOCALAPPDATA%\ActaStore`, `~/Library/Application Support/Acta/store`, `$XDG_DATA_HOME/acta/store`) with a key of its own. At the first start with no database, the files of the Rust app are copied, the copy is opened, migrated and written under the new key, then renamed into place. The original is only ever read: whoever goes back to 0.7.0 finds it as they left it.
 - The library is pinned at 13.0.3: 13.1.1 and 13.2.0 (sqlite3mc 2.7) damage encrypted files that use `auto_vacuum`.
 - On Linux the key goes to the Secret Service or to a key file, never to the kernel keyring that the keychain library falls back to: it is emptied at logout.
+- On macOS nothing Acta runs uses the Keychain, Chromium included: cookie encryption is off there, since its key would make the system ask for the password after each unsigned update. Cookies are then kept as the web view of 0.7.0 kept them (ADR 0009).
 
 **The page is untrusted by construction.** Sandbox, context isolation, `acta://app` with a strict CSP, no navigation, no permission. Its one door is `src/core/api.ts`; calls from any other frame are refused.
 

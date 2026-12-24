@@ -62,7 +62,9 @@ const FUSES = {
   [FuseV1Options.RunAsNode]: false,
   [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
   [FuseV1Options.EnableNodeCliInspectArguments]: false,
-  [FuseV1Options.EnableCookieEncryption]: true,
+  // Its key sits in the macOS Keychain, which asks for the user's password whenever an
+  // unsigned app changes, so at every update: there, cookies are kept as the system's web view does.
+  [FuseV1Options.EnableCookieEncryption]: target.platform !== "darwin",
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
   [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
 };
