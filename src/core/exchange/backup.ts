@@ -13,6 +13,7 @@ import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { AGE_MAGIC, AgeError, AgeWriter, decryptStream, MAX_LOG_N, type Source, workFactor } from "../age.ts";
 import { ActaError, invalid, vaultError } from "../error.ts";
+import { shortId } from "../model.ts";
 import { blobChunks, blobId } from "../store/blobs.ts";
 import type { Store } from "../store/store.ts";
 import { PASSPHRASE_MIN } from "../strength.ts";
@@ -56,6 +57,14 @@ function* base64(chunks: Iterable<Buffer>): Generator<string> {
   yield rest.toString("base64");
 }
 
+/** Trying again would not help: the person deletes the file, or makes the backup without files. */
+function damagedFile(store: Store, blob: number): ActaError {
+  const file = shortId("attachment", store.value<number>("SELECT id FROM attachments WHERE blob_id = ?", blob) ?? 0);
+  return new ActaError("damaged", `the stored content of ${file} is damaged; delete it, or leave the files out`, {
+    file,
+  });
+}
+
 function* hashed(chunks: Iterable<Buffer>, hash: Hash): Generator<Buffer> {
   for (const chunk of chunks) {
     hash.update(chunk);
@@ -75,6 +84,7 @@ function* blobText(store: Store, { hash, size, media_type }: XBlob, files: boole
   if (id !== null) yield* base64(hashed(blobChunks(store, id), read));
   // The app runs on meanwhile: the file may have been purged before its first chunk or between two.
   if (read.digest("hex") !== hash) {
+    if (id !== null && blobId(store, hash) === id) throw damagedFile(store, id);
     throw new ActaError("file_gone", "a file was deleted while the backup was written; try again");
   }
   yield '"}';
