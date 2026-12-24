@@ -90,7 +90,7 @@ export function InboxPage(props: InboxPageProps) {
             <div className={note.editing ? "a-note" : "a-prose a-note"} data-role="lead">
               {note.body}
             </div>
-            {note.attachments}
+            <div className="a-note-files">{note.attachments}</div>
             {filing && (
               <section className="a-file" aria-label={t("inbox.file_to")}>
                 <TextField

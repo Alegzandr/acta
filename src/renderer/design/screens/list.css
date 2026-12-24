@@ -178,6 +178,12 @@
 .a-note {
   margin: var(--s1) 0 var(--s5);
 }
+.a-note-files {
+  margin-bottom: var(--s5);
+}
+.a-note-files:empty {
+  display: none;
+}
 .a-file {
   padding-top: var(--s4);
   border-top: 1px solid var(--border);

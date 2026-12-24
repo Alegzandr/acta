@@ -13,6 +13,8 @@ export function keyMove(e: KeyboardEvent): 1 | -1 | "open" | null {
   const from = e.target instanceof Element ? e.target : null;
   const searching = from?.closest(".a-list-tools") != null;
   if (from !== document.body && !searching && !from?.closest(".a-item, .a-list-scroll")) return null;
+  // What is typed in there is not a search.
+  if (from?.closest("[data-keys=own]")) return null;
   if (document.querySelector("dialog[open], .a-menu")) return null;
   if (e.key === "ArrowDown" || (e.key === "j" && !searching)) return 1;
   if (e.key === "ArrowUp" || (e.key === "k" && !searching)) return -1;
