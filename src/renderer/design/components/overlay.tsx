@@ -197,13 +197,15 @@ type DialogProps = {
   children: ReactNode;
 };
 
-/** Mount it to open it. The focus goes back where it was on unmount. */
+/** Mount it to open it: `data-autofocus` marks where the focus starts. The focus goes back where it was on unmount. */
 export function Dialog({ size = "default", label, light, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     const before = document.activeElement;
     dialog?.showModal();
+    // Without a mark, the browser takes the first control.
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => {
       dialog?.close();
       if (before instanceof HTMLElement) before.focus();
@@ -229,6 +231,42 @@ export function Dialog({ size = "default", label, light, onClose, children }: Di
   );
 }
 
+type DialogFormProps = {
+  title: string;
+  text?: ReactNode;
+  children?: ReactNode;
+  /** At the left of the buttons: another way to do the same thing. */
+  aside?: ReactNode;
+  actions: ReactNode;
+  onSubmit?: () => void;
+};
+
+/**
+ * What a dialog holds. The title and the buttons stay, the rest scrolls.
+ * Enter in a field presses the one button of type submit.
+ */
+export function DialogForm({ title, text, children, aside, actions, onSubmit }: DialogFormProps) {
+  return (
+    <form
+      className="a-dialog-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit?.();
+      }}
+    >
+      <h2 className="a-dialog-title">{title}</h2>
+      <div className="a-dialog-body">
+        {text && <p className="a-dialog-text">{text}</p>}
+        {children}
+      </div>
+      <div className="a-dialog-actions">
+        {aside && <span className="a-dialog-aside">{aside}</span>}
+        {actions}
+      </div>
+    </form>
+  );
+}
+
 type ConfirmProps = {
   title: string;
   text: string;
@@ -242,16 +280,21 @@ type ConfirmProps = {
 export function Confirm(props: ConfirmProps) {
   return (
     <Dialog label={props.title} onClose={props.onClose}>
-      <div className="a-dialog-body">
-        <h2 className="a-dialog-title">{props.title}</h2>
-        <p className="a-dialog-text">{props.text}</p>
-        <div className="a-dialog-actions">
-          <Button onClick={props.onClose}>{props.cancelLabel}</Button>
-          <Button variant={props.danger ? "danger" : "primary"} onClick={props.onConfirm}>
-            {props.confirmLabel}
-          </Button>
-        </div>
-      </div>
+      <DialogForm
+        title={props.title}
+        text={props.text}
+        onSubmit={props.onConfirm}
+        actions={
+          <>
+            <Button onClick={props.onClose} data-autofocus>
+              {props.cancelLabel}
+            </Button>
+            <Button type="submit" variant={props.danger ? "danger" : "primary"}>
+              {props.confirmLabel}
+            </Button>
+          </>
+        }
+      />
     </Dialog>
   );
 }

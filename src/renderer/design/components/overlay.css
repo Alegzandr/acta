@@ -95,14 +95,34 @@
 .a-dialog[data-size="palette"]::backdrop {
   background: transparent;
 }
+.a-dialog[open]:not([data-size="palette"]) {
+  display: flex;
+  overflow: hidden;
+}
+.a-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.a-dialog-title {
+  padding: var(--s5) var(--s5) var(--s2);
+  font: var(--type-heading);
+  overflow-wrap: anywhere;
+  flex: none;
+}
 .a-dialog-body {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
-  padding: var(--s5);
+  min-height: 0;
+  /* Room for the ring of a focused field, which overflow would cut. */
+  padding: var(--s1) var(--s5);
+  overflow: hidden auto;
 }
-.a-dialog-title {
-  font: var(--type-heading);
+.a-dialog-body > * {
+  flex: none;
 }
 .a-dialog-text {
   color: var(--text-muted);
@@ -110,8 +130,15 @@
 .a-dialog-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: var(--s2);
-  margin-top: var(--s2);
+  padding: var(--s4) var(--s5) var(--s5);
+  flex: none;
+}
+.a-dialog-aside {
+  display: flex;
+  gap: var(--s2);
+  margin-right: auto;
 }
 
 /* --- Palette --- */

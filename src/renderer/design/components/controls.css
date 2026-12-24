@@ -231,6 +231,76 @@
   color: var(--text-subtle);
 }
 
+.a-field > .a-icon-button {
+  margin-right: -4px;
+}
+.a-select {
+  color: var(--text);
+  text-align: left;
+}
+.a-select:hover {
+  background: var(--surface-muted);
+}
+.a-select > span {
+  flex: 1;
+}
+.a-select > svg {
+  color: var(--text-muted);
+}
+.a-labelled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.a-labelled > span:first-child {
+  color: var(--text-muted);
+  font: var(--type-label);
+}
+.a-field-note {
+  display: flex;
+  gap: var(--s1);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.a-field-note > svg {
+  margin-top: 1px;
+  flex: none;
+}
+.a-field-note[data-tone="danger"] {
+  color: var(--danger);
+}
+.a-field-note[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.a-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.a-checkmark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--surface);
+  flex: none;
+}
+.a-checkmark[data-on] {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+.a-checkbox:hover .a-checkmark:not([data-on]) {
+  box-shadow: inset 0 0 0 1px var(--text-subtle);
+}
+
 .a-switch {
   width: 32px;
   height: 18px;
@@ -276,6 +346,6 @@
   pointer-events: none;
   animation: a-fade-in var(--motion-in);
 }
-.a-tooltip span + span {
+.a-tooltip > :nth-child(2) {
   color: var(--text-subtle);
 }

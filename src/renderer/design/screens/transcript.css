@@ -1,0 +1,112 @@
+/* --- A transcript as a page --- */
+.a-transcript-text .a-region-header .a-field {
+  height: var(--height-control-compact);
+}
+.a-line {
+  display: grid;
+  grid-template-columns: 120px minmax(0, var(--measure));
+  column-gap: var(--s4);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  user-select: text;
+}
+.a-line[data-timed] {
+  grid-template-columns: 48px 120px minmax(0, var(--measure));
+}
+.a-line[data-turn]:not(:first-child) {
+  padding-top: var(--s2);
+}
+.a-line-time {
+  color: var(--text-subtle);
+  font: var(--type-code-small);
+  line-height: inherit;
+}
+.a-line-speaker {
+  color: var(--text-muted);
+}
+.a-outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+  color: var(--text-muted);
+}
+.a-outcome[data-done] > svg {
+  color: var(--success);
+}
+.a-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.a-command code {
+  font: var(--type-code);
+  user-select: text;
+}
+
+@container page (width < 640px) {
+  .a-line,
+  .a-line[data-timed] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a-line-speaker:empty {
+    display: none;
+  }
+}
+@container page (width >= 960px) and (height >= 560px) {
+  .a-transcript {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 30cqw, 400px);
+  }
+  .a-transcript-side {
+    order: 2;
+  }
+  .a-transcript-text > .a-region {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+}
+
+/* --- Adding one --- */
+.a-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  height: 160px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+.a-drop[data-over] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.a-preview {
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.a-preview pre {
+  height: 160px;
+  padding: var(--s3);
+  color: var(--text-muted);
+  font: var(--type-code);
+  overflow: hidden;
+}
+.a-preview-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.a-preview-foot > :last-child {
+  margin-left: auto;
+}

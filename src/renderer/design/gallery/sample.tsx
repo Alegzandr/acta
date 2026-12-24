@@ -278,18 +278,22 @@ export function SampleProject({ empty }: { empty?: boolean }) {
           }
         />
       }
-      figures={[
-        { id: "done", label: t("status.done"), value: 5, of: "/ 13" },
-        { id: "blocked", label: t("status.blocked"), value: 1, onOpen: nothing },
-        {
-          id: "overdue",
-          label: t("table.filter.overdue"),
-          value: 1,
-          pressed: filter === "overdue",
-          onOpen: () => setFilter("overdue"),
-        },
-        { id: "questions", label: t("section.questions"), value: 6, onOpen: nothing },
-      ]}
+      figures={
+        empty
+          ? undefined
+          : [
+              { id: "done", label: t("status.done"), value: 5, of: "/ 13" },
+              { id: "blocked", label: t("status.blocked"), value: 1, onOpen: nothing },
+              {
+                id: "overdue",
+                label: t("table.filter.overdue"),
+                value: 1,
+                pressed: filter === "overdue",
+                onOpen: () => setFilter("overdue"),
+              },
+              { id: "questions", label: t("section.questions"), value: 6, onOpen: nothing },
+            ]
+      }
       attention={[
         {
           id: "blocked",
