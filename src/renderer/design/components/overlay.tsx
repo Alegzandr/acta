@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { Check, ChevronRight, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Icon, Kbd } from "./controls";
+import { Button, Icon, Kbd, tip } from "./controls";
 
 export type MenuEntry =
   | "line"
@@ -14,6 +14,8 @@ export type MenuEntry =
       checked?: boolean;
       keys?: string;
       disabled?: boolean;
+      /** Why it is disabled, when the page does not show it: said on hover. */
+      why?: string;
       danger?: boolean;
       /** Opens to the side instead of acting. */
       submenu?: MenuEntry[];
@@ -149,6 +151,8 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
                 ? { role: "menuitem" }
                 : { role: "menuitemcheckbox", "aria-checked": item.checked })}
               aria-disabled={item.disabled || undefined}
+              aria-description={item.disabled ? item.why : undefined}
+              {...(item.disabled && item.why ? tip(item.why) : {})}
               aria-haspopup={item.submenu ? "menu" : undefined}
               aria-expanded={item.submenu ? open?.id === item.id : undefined}
               tabIndex={-1}
