@@ -6,9 +6,12 @@ import path from "node:path";
 /** Beside it first, then in its place: a failure leaves what was there. */
 export async function writeReplacing(file: string, chunks: Iterable<Uint8Array | string>): Promise<void> {
   const partial = path.join(path.dirname(file), `.acta-${randomBytes(6).toString("hex")}.part`);
+  // Who may read it is as any file the user saves: that of the one it replaces, or the system's usual.
+  const before = await fs.stat(file).catch(() => null);
   try {
-    const out = await fs.open(partial, "wx", 0o600);
+    const out = await fs.open(partial, "wx", 0o666);
     try {
+      if (before) await out.chmod(before.mode & 0o777);
       for (const chunk of chunks) await out.writeFile(chunk);
       await out.sync();
     } finally {

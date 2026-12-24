@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Dialog } from "../design/index.ts";
+import { type Early, EarlyField } from "../editor.tsx";
 import { useActiveProject, usePlaces } from "../places.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { NoteForm } from "./note-form.tsx";
@@ -11,21 +12,40 @@ import { type Capture, capture, closeCapture } from "./open.ts";
 export function CaptureLayer() {
   const open = capture.use();
   const active = useActiveProject();
-  const [link, setLink] = useState<{ projectId: number; questionId: number | null } | null>(null);
+  // Without a project there is no inbox to write in.
+  const nowhere = open !== null && active === null;
   useEffect(() => {
-    if (open && active === null) closeCapture();
-    if (!open || active === null) return setLink(null);
+    if (nowhere) closeCapture();
+  }, [nowhere]);
+  return open && active !== null && <CaptureDialog open={open} active={active} />;
+}
+
+/** It takes the keyboard at once, and finds after where the note goes. */
+function CaptureDialog({ open, active }: { open: Capture; active: number }) {
+  const { t } = useApp();
+  const early = useRef("");
+  const [link, setLink] = useState<{ projectId: number; questionId: number | null } | null>(null);
+  // Where it was opened: what is shown under it may change.
+  const start = useRef({ open, active });
+  useEffect(() => {
     let gone = false;
-    void linkOf(open).then((found) => {
-      if (!gone) setLink(found ?? { projectId: active, questionId: null });
+    const from = start.current;
+    void linkOf(from.open).then((found) => {
+      if (!gone) setLink(found ?? { projectId: from.active, questionId: null });
     });
     return () => {
       gone = true;
     };
-  }, [open, active]);
-  // Without a project there is no inbox to write in.
-  if (!open || !link) return null;
-  return <CaptureDialog {...link} />;
+  }, []);
+  return (
+    <Dialog size="palette" label={t("cmd.capture")} light onClose={closeCapture}>
+      {link ? (
+        <CaptureForm {...link} early={early} />
+      ) : (
+        <EarlyField early={early} label={t("cmd.capture")} onCancel={closeCapture} />
+      )}
+    </Dialog>
+  );
 }
 
 const ANSWERS = "capture.answers";
@@ -47,7 +67,13 @@ async function linkOf({ answers }: Capture): Promise<{ projectId: number; questi
   return "ok" in question ? { projectId: question.ok.projectId, questionId: question.ok.id } : null;
 }
 
-function CaptureDialog({ projectId, questionId }: { projectId: number; questionId: number | null }) {
+interface FormProps {
+  projectId: number;
+  questionId: number | null;
+  early: Early;
+}
+
+function CaptureForm({ projectId, questionId, early }: FormProps) {
   const { t } = useApp();
   const places = usePlaces();
   const [menu, openMenu] = useMenu();
@@ -58,8 +84,9 @@ function CaptureDialog({ projectId, questionId }: { projectId: number; questionI
     void call("drafts.set", { key: ANSWERS, value: null });
   };
   return (
-    <Dialog size="palette" label={t("cmd.capture")} light onClose={closeCapture}>
+    <>
       <NoteForm
+        early={early}
         autoFocus
         minLines={4}
         projectId={project}
@@ -93,6 +120,6 @@ function CaptureDialog({ projectId, questionId }: { projectId: number; questionI
         }
       />
       {menu}
-    </Dialog>
+    </>
   );
 }
