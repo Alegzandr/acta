@@ -597,7 +597,7 @@ impl VaultPage {
         match (k.key.as_str(), self.preview.is_some()) {
             ("enter", true) => self.add_env(window, cx),
             ("escape", true) => self.preview = None,
-            ("enter", false) => self.trash_env(cx),
+            ("enter", false) => self.trash_env(window, cx),
             ("escape", false) => self.keep_env(cx),
             _ => {}
         }
@@ -611,11 +611,13 @@ impl VaultPage {
         cx.notify();
     }
 
-    fn trash_env(&mut self, cx: &mut Context<Self>) {
+    fn trash_env(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(done) = self.file.env.as_mut().filter(|d| !d.busy) else {
             return;
         };
         done.busy = true;
+        // The button that was pressed turns off: it loses the keyboard.
+        window.focus(&self.modal, cx);
         done.error = None;
         let (id, path) = (done.entry, done.path.clone());
         let from = path.clone();
@@ -670,7 +672,7 @@ impl VaultPage {
                 done.busy,
                 t,
             )
-            .on_click(cx.listener(|page, _, _, cx| page.trash_env(cx)))
+            .on_click(cx.listener(|page, _, window, cx| page.trash_env(window, cx)))
             .into_any_element(),
         ];
         if cfg!(windows) {

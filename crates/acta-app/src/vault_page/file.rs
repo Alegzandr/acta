@@ -1082,10 +1082,15 @@ mod tests {
             page.take_file(cert, SecretField::File, path.clone(), window, cx);
         });
         cx.run_until_parked();
-        cx.simulate_keystrokes("down e m delete enter");
+        cx.simulate_keystrokes("down e m delete");
+        page.read_with(cx, |page, cx| {
+            let ask = page.file.ask.as_ref().unwrap();
+            assert_eq!(ask.input.read(cx).value().as_ref() as &str, "em");
+        });
+        cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         page.update_in(cx, |page, window, cx| {
-            assert!(page.file.ask.is_some() && page.edit.is_none());
+            assert!(page.file.ask.as_ref().unwrap().wrong && page.edit.is_none());
             assert!(page.modal.contains_focused(window, cx));
         });
         assert!(db.lock().vault_entry(cert).is_ok());

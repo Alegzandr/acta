@@ -234,6 +234,7 @@ impl Shell {
         let Some(bench) = self.bench() else { return };
         let ws = bench.ws.clone();
         let Some(info) = ws.read(cx).vault.info.clone() else {
+            self.vault_unlock_over(false, window, cx);
             return;
         };
         if ws.read(cx).vault.lock.is_unlocked() {

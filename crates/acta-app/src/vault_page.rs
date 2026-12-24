@@ -4052,13 +4052,14 @@ impl Render for VaultPage {
         let keys = cx.listener(|page, event: &KeyDownEvent, window, cx| {
             let k = &event.keystroke;
             // A dialog over the page takes every key: Enter and Esc answer
-            // it, unless one of its buttons has the keyboard. The password
-            // of a file is typed there: none of it may reach the page.
+            // it, unless one of its buttons has the keyboard. What is typed
+            // for a file's password goes on to its input: a stopped key
+            // types nothing.
             if let Some(modal) = page.modal() {
                 let here = page.focus.is_focused(window) || page.modal.is_focused(window);
                 match modal {
                     Modal::Password if k.key == "escape" => page.close_password(window, cx),
-                    Modal::Password => {}
+                    Modal::Password => return,
                     _ if here || k.key == "escape" => page.answer_env(event, window, cx),
                     _ => {}
                 }
@@ -4067,7 +4068,6 @@ impl Render for VaultPage {
             }
             // An unlock is asked: a key that lands here was meant for it.
             if page.pending.is_some() {
-                cx.stop_propagation();
                 return;
             }
             if page.edit.is_some() || page.field_editor.is_some() {
@@ -4136,7 +4136,9 @@ impl Render for VaultPage {
             .children(self.render_popover())
             .children(self.render_preview(locale, &t, cx))
             .children(self.render_password(locale, &t, cx))
-            .children(self.render_env_done(locale, &t, cx))
+            .when(modal == Some(Modal::EnvDone), |d| {
+                d.children(self.render_env_done(locale, &t, cx))
+            })
     }
 }
 
