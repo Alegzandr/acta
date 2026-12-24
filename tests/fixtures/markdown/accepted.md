@@ -1,17 +1,13 @@
 # Accepted differences
 
-Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension examples (`gfm <n>`) whose tree differs from the spec's HTML, each with its reason. Read by `conformance.rs`. The trees compare block kinds, list starts and looseness, task states, code with its language, table alignments and cells, and inline runs with emphasis, strong, strikethrough, code (spaces kept) and links with their titles; an unknown block or inline kind fails the suite.
+Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension examples (`gfm <n>`) whose tree differs from the spec's HTML, each with its reason. Read by `tests/markdown-render.test.ts`, which compares what is drawn: blocks, list starts, task states, code with its language, table alignments and cells, and inline text with its marks, links and images. An example that stops to differ fails the suite too, so the list stays true.
 
 ## CommonMark 0.31.2
 
-- commonmark 5: markdown-rs drops the columns left over from a partial tab before a tab-indented code block inside a container
-- commonmark 6: markdown-rs drops the columns left over from a partial tab before a tab-indented code block inside a container
-- commonmark 7: markdown-rs drops the columns left over from a partial tab before a tab-indented code block inside a container
 - commonmark 21: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 31: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 96: front matter is on (components-editor.md 5): a text opening with `---` starts YAML front matter
 - commonmark 98: front matter is on (components-editor.md 5): a text opening with `---` starts YAML front matter
-- commonmark 138: acta-ui's parser drops the space after a code span that ends in a space (the soft break before `aaa`)
 - commonmark 148: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 149: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 150: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
@@ -32,6 +28,7 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 - commonmark 165: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 166: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 167: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
+- commonmark 168: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 169: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 170: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 171: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
@@ -57,13 +54,13 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 - commonmark 191: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 308: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 309: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
-- commonmark 318: markdown-rs drops a trailing blank line inside a fenced code block in a list item
 - commonmark 344: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 475: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 476: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 477: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
-- commonmark 574: markdown-rs leaves a nested image's alt text out of the outer image's alt
 - commonmark 602: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
+- commonmark 603: the address is shown as the browser reads it, a backslash being a slash
+- commonmark 606: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 608: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 611: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 612: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
@@ -79,5 +76,5 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 
 ## GFM 0.29 extensions
 
-- gfm 628: markdown-rs follows GitHub today, which no longer links `ftp://` addresses; Acta would not open one anyway
+- gfm 628: the parser follows GitHub today, which no longer links `ftp://` addresses; Acta would not open one anyway
 - gfm 652: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)

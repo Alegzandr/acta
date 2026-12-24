@@ -123,7 +123,12 @@ test("what is nested too deep is never parsed", () => {
     expect(document.parts.map((part) => document.tree(part))).toEqual([null]);
   }
   expect(performance.now() - start).toBeLessThan(5_000);
-  for (const fine of ["- ".repeat(MAX_DEPTH), "> ".repeat(MAX_DEPTH), "[^1]: [link][x] and [^2]", `\`\`\`\n${"> ".repeat(99)}\n\`\`\``]) {
+  for (const fine of [
+    "- ".repeat(MAX_DEPTH),
+    "> ".repeat(MAX_DEPTH),
+    "[^1]: [link][x] and [^2]",
+    `\`\`\`\n${"> ".repeat(99)}\n\`\`\``,
+  ]) {
     expect(tooDeep(fine)).toBe(false);
   }
 });

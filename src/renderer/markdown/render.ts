@@ -5,11 +5,12 @@
  */
 import type { Blockquote, Image, ImageReference, List, Nodes, Parent, Table, Text } from "mdast";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { classifyLink } from "../../shared/links.ts";
 import type { Document, Part } from "./document.ts";
 import { walk } from "./document.ts";
 import { expandTabs, languageOf } from "./highlight.ts";
 import { icon } from "./icons.ts";
-import { classifyLink, deceptiveHost, isBreak, looksLikePath, middleTruncate } from "./policy.ts";
+import { deceptiveHost, isBreak, looksLikePath, middleTruncate } from "./policy.ts";
 
 export interface Drawing {
   t: Translate;
@@ -133,8 +134,7 @@ class Renderer {
   private quote(node: Blockquote): HTMLElement {
     const [first, ...rest] = node.children;
     const marker = first?.type === "paragraph" ? first.children[0] : undefined;
-    const [line = "", name = ""] =
-      (marker?.type === "text" && /^\[!(\w+)\][ \t]*(?:\n|$)/.exec(marker.value)) || [];
+    const [line = "", name = ""] = (marker?.type === "text" && /^\[!(\w+)\][ \t]*(?:\n|$)/.exec(marker.value)) || [];
     const kind = ALERTS.find((alert) => alert === name.toLowerCase());
     if (!kind || first?.type !== "paragraph" || marker?.type !== "text") {
       return element("blockquote", "", ...this.blocks(node.children));

@@ -17,6 +17,8 @@ export interface Bridge {
   info(): Promise<AppInfo>;
   call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<ReturnType<Api[N]>>>;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
+  /** Opens a web or e-mail address outside Acta; anything else is ignored. */
+  openLink(url: string): Promise<void>;
   /** The data changed, here or in another process. Returns the unsubscribe. */
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;

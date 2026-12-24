@@ -1,8 +1,9 @@
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, nativeTheme } from "electron";
+import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, nativeTheme, shell } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import type { Store } from "../core/store/store.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
+import { classifyLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { errorKind, log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
@@ -65,6 +66,11 @@ export function handleIpc(context: Context): void {
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
     return next;
+  });
+
+  handle("open-link", async (url) => {
+    const target = classifyLink(typeof url === "string" ? url : "");
+    if (target.kind === "web" || target.kind === "mail") await shell.openExternal(target.url);
   });
 
   if (store) watch(window, store, () => send("changed"));

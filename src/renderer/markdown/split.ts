@@ -72,7 +72,8 @@ export function partStarts(text: string): number[] {
     let column = indent;
     if (marker) {
       if (indent === 0) unsure = false;
-      if (indent < container || container === 0) container = marker[0].includes("[") ? 4 : indentOf(marker[0]) + 1 + marker[0].trim().length;
+      if (indent < container || container === 0)
+        container = marker[0].includes("[") ? 4 : indentOf(marker[0]) + 1 + marker[0].trim().length;
       // `- 1. ```: what the innermost item holds.
       for (let m: RegExpExecArray | null = marker; m; m = MARKER.exec(content)) {
         const rest = content.slice(m[0].trimStart().length);

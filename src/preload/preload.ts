@@ -11,6 +11,7 @@ const bridge: Bridge = {
   info: () => ipcRenderer.invoke("info"),
   call: (name, args) => ipcRenderer.invoke("call", name, args),
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
+  openLink: (url) => ipcRenderer.invoke("open-link", url),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),
 };

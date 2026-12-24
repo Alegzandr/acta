@@ -1,7 +1,10 @@
 /** The few Lucide icons drawn text needs, without React (lucide.dev, ISC licence): 24 by 24, stroked. */
 const PATHS = {
   check: ["M20 6 9 17l-5-5"],
-  copy: ["M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z", "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"],
+  copy: [
+    "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z",
+    "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+  ],
   imageOff: [
     "M2 2l20 20",
     "M10.41 10.41a2 2 0 1 1-2.83-2.83",
