@@ -62,6 +62,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-subtle);
 }
+.f-viewer-name + .f-size {
+  margin-right: auto;
+}
 .f-chip:hover .f-size {
   color: var(--text-muted);
 }
@@ -142,9 +145,6 @@
 }
 .f-viewer-name {
   font: var(--type-ui-strong);
-}
-.f-viewer-name + .f-size {
-  margin-right: auto;
 }
 .f-image {
   display: flex;
