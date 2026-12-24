@@ -13,11 +13,14 @@
 //! or `Down` open the menu, `Up` / `Down` move in it, `Enter` / `Space`
 //! choose and `Esc` closes.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use crate::zoom::px;
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    AnyElement, App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
@@ -29,6 +32,8 @@ use crate::settings;
 use crate::theme::{RADIUS_SM, ThemeSetting, Tokens};
 use crate::type_scale;
 use crate::ui;
+use crate::ui::fitted::{Column, FitState, Item, REGION_SIDE, Region, RegionKey, Shape};
+use crate::ui::page_grid::GridPage;
 use crate::workspace::Workspace;
 
 const THEMES: [ThemeSetting; 3] = [
@@ -187,11 +192,14 @@ pub struct SettingsPage {
     /// The page scroll, and a pending scroll to the Ready block (the
     /// status bar opens Settings there).
     scroll: gpui::ScrollHandle,
-    reveal_ready: std::rc::Rc<std::cell::Cell<u8>>,
+    reveal_ready: Rc<Cell<u8>>,
     /// Settings > Voice (components-voice.md 5), and a pending scroll to
     /// it ("Voice settings").
     voice: Option<Entity<crate::voice::settings_view::VoiceSettings>>,
-    reveal_voice: std::rc::Rc<std::cell::Cell<u8>>,
+    reveal_voice: Rc<Cell<u8>>,
+    fit: Rc<RefCell<FitState>>,
+    /// Whether the last frame drew the fitted page.
+    fitted: bool,
 }
 
 impl EventEmitter<crate::ready::Request> for SettingsPage {}
@@ -271,6 +279,8 @@ impl SettingsPage {
                 cx.new(|cx| crate::voice::settings_view::VoiceSettings::new(d, window, cx))
             }),
             reveal_voice: Default::default(),
+            fit: Rc::default(),
+            fitted: false,
         }
     }
 
@@ -292,8 +302,9 @@ impl SettingsPage {
     /// captures.
     #[cfg(debug_assertions)]
     pub fn dev_scroll_end(&mut self, cx: &mut Context<Self>) {
-        let max = self.scroll.max_offset();
-        self.scroll.set_offset(gpui::point(gpui::px(0.), -max.y));
+        let scroll = self.scroll_of("settings.data");
+        let max = scroll.max_offset();
+        scroll.set_offset(gpui::point(gpui::px(0.), -max.y));
         cx.notify();
     }
 
@@ -314,6 +325,9 @@ impl SettingsPage {
 }
 
 use crate::ui::focus_ring;
+
+/// The widest a setting's description runs.
+const DESCRIPTION_MAX: f32 = 420.;
 
 /// A setting row: label and description at the left, the control at the
 /// right; at least 44 high with 8 of vertical padding; no boxes, no lines.
@@ -344,7 +358,7 @@ pub(crate) fn setting_row(
                     this.child(
                         type_scale::SMALL
                             .el()
-                            .max_w(px(420.))
+                            .max_w(px(DESCRIPTION_MAX))
                             .text_color(t.text_tertiary)
                             .child(description),
                     )
@@ -511,9 +525,288 @@ impl SettingsPage {
     }
 }
 
-fn locale_and_theme(cx: &App) -> (Locale, ThemeSetting) {
-    let current = settings::current(cx);
-    (current.language, current.theme)
+/// One section of the page: a region of its own on a fitted page.
+struct Section {
+    key: RegionKey,
+    /// `None`: the load error, in the profile's place.
+    title: Option<String>,
+    rows: Vec<AnyElement>,
+}
+
+/// The sections of each column, in two and in three columns (layout.md
+/// 4.2.2). `settings.vault` and `settings.network` take their places here
+/// when they are built: after Claude Code, and before Data.
+const TWO: [&[RegionKey]; 2] = [
+    &[
+        "settings.profile",
+        "settings.appearance",
+        "settings.voice",
+        "settings.chat",
+        "settings.about",
+    ],
+    &["settings.claude", "settings.folders", "settings.data"],
+];
+const THREE: [&[RegionKey]; 3] = [
+    &["settings.profile", "settings.appearance", "settings.about"],
+    &["settings.claude", "settings.folders"],
+    &["settings.voice", "settings.chat", "settings.data"],
+];
+
+/// Scrolls `scroll` to the element it measures, once, when `left` asks:
+/// after the page is laid out, a few frames at most.
+fn reveal_on(left: Rc<Cell<u8>>, scroll: gpui::ScrollHandle) -> impl IntoElement {
+    ui::measure(move |bounds, window| {
+        let frames = left.get();
+        if frames == 0 {
+            return;
+        }
+        if f32::from(scroll.max_offset().y) > 0. || frames == 1 {
+            ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
+            left.set(0);
+        } else {
+            left.set(frames - 1);
+        }
+        window.refresh();
+    })
+}
+
+impl SettingsPage {
+    /// What scrolls the section `key`: its region, or the stacked page.
+    fn scroll_of(&self, key: RegionKey) -> gpui::ScrollHandle {
+        if self.fitted {
+            self.fit.borrow_mut().scroll(key)
+        } else {
+            self.scroll.clone()
+        }
+    }
+
+    /// Every section with something to show, in the stacked page's order.
+    fn sections(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Section> {
+        // Voice, after Claude Code and before Data (components-voice.md 5).
+        let voice = self.voice.clone().map(|voice| {
+            let reveal = self.reveal_voice.clone();
+            div()
+                .relative()
+                .child(voice)
+                .child(reveal_on(reveal, self.scroll_of("settings.voice")))
+                .into_any_element()
+        });
+        // A failure shows its error where the profile goes (components.md
+        // 5, Page states).
+        let profile = match stored_part(&self.load) {
+            StoredPart::Failed => {
+                let me = cx.entity().downgrade();
+                let failed = page_state::load_failed("settings", locale, t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                });
+                vec![failed.into_any_element()]
+            }
+            StoredPart::Fields => self.profile_section(locale, t, cx),
+            StoredPart::Waiting => Vec::new(),
+        };
+        let fields = stored_part(&self.load) == StoredPart::Fields;
+        let (folders, data) = if fields {
+            (
+                self.folders_section(locale, t, cx),
+                self.data_section(locale, t),
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let section = |key, title: Key, rows| Section {
+            key,
+            title: Some(text(locale, title)),
+            rows,
+        };
+        let mut all = vec![
+            Section {
+                key: "settings.profile",
+                title: fields.then(|| text(locale, Key::SettingsProfile)),
+                rows: profile,
+            },
+            section(
+                "settings.appearance",
+                Key::SettingsAppearance,
+                self.appearance_section(locale, t, window, cx),
+            ),
+            section(
+                "settings.claude",
+                Key::SettingsClaude,
+                self.claude_section(locale, t, cx),
+            ),
+            section(
+                "settings.voice",
+                Key::VoiceSettingsTitle,
+                voice.into_iter().collect(),
+            ),
+            section("settings.folders", Key::SettingsFolders, folders),
+            section("settings.data", Key::SettingsData, data),
+            section("settings.chat", Key::SettingsChat, chat_section(locale, t)),
+            section(
+                "settings.about",
+                Key::SettingsAbout,
+                about_section(locale, t),
+            ),
+        ];
+        all.retain(|s| !s.rows.is_empty());
+        all
+    }
+
+    fn appearance_section(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let theme = settings::current(cx).theme;
+        let text_size = settings::current(cx).text_size;
+        let text_size_control = choice_control(
+            "text-size-control",
+            &self.text_size_focus,
+            crate::type_scale::TextSize::ALL
+                .into_iter()
+                .zip(["text-size-small", "text-size-default", "text-size-large"])
+                .map(|(size, id)| (size, id, text(locale, crate::commands::text_size_key(size))))
+                .collect(),
+            text_size,
+            settings::set_text_size,
+            t,
+        );
+        let row = |label: Key, hint: Option<Key>, control: AnyElement| {
+            let hint = hint.map(|hint| text(locale, hint)).unwrap_or_default();
+            setting_row(text(locale, label), hint, control, t).into_any_element()
+        };
+        vec![
+            row(
+                Key::SettingsTheme,
+                None,
+                self.theme_control(locale, theme, t).into_any_element(),
+            ),
+            row(
+                Key::SettingsLanguage,
+                Some(Key::SettingsLanguageHint),
+                self.language_control(locale, t, cx).into_any_element(),
+            ),
+            // layout.md 4.9: after Language, before Text size.
+            row(
+                Key::SettingsZoom,
+                Some(Key::SettingsZoomHint),
+                zoom_control(window, t, cx).into_any_element(),
+            ),
+            row(
+                Key::SettingsTextSize,
+                Some(Key::SettingsTextSizeHint),
+                text_size_control.into_any_element(),
+            ),
+            // workbench.md 4.8.13: undoable, so it asks nothing.
+            row(
+                Key::SettingsLayout,
+                Some(Key::SettingsLayoutDesc),
+                action(
+                    "settings-layout-reset",
+                    text(locale, Key::CmdLayoutReset),
+                    Box::new(crate::shell::ResetLayout),
+                    t,
+                )
+                .into_any_element(),
+            ),
+            row(
+                Key::SettingsTerminalSize,
+                None,
+                self.text_size_control(t, cx).into_any_element(),
+            ),
+        ]
+    }
+
+    /// What asks a new layout of the regions beside the window's own acts:
+    /// the answers a page that opens waits for, and the person's choice of
+    /// engine, which adds and removes the rows under it.
+    fn act(&self, cx: &App) -> String {
+        let setup = crate::claude_setup::state(cx);
+        let voice = crate::voice::get(cx);
+        format!(
+            "{:?}|{}|{}|{:?}|{}|{:?}",
+            stored_part(&self.load),
+            self.facts.is_some(),
+            setup.is_some_and(|s| s.checked),
+            crate::ready::readiness(cx),
+            voice.is_some_and(|d| d.read(cx).machine.is_some()),
+            settings::current(cx).voice.engine,
+        )
+    }
+
+    /// Each section a region, in two or three columns (layout.md 4.2.2);
+    /// `None` when the page is stacked.
+    fn render_fitted(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let widths = ui::fitted::columns(GridPage::Settings)?;
+        self.fitted = true;
+        let mut sections = {
+            let _scope = ui::column_scope(widths[0] - 2. * REGION_SIDE, REGION_SIDE);
+            self.sections(locale, t, window, cx)
+        };
+        let places: &[&[RegionKey]] = if widths.len() == 3 { &THREE } else { &TWO };
+        let columns = places
+            .iter()
+            .zip(&widths)
+            .map(|(keys, width)| Column {
+                width: *width,
+                items: keys
+                    .iter()
+                    .filter_map(|key| {
+                        let at = sections.iter().position(|s| s.key == *key)?;
+                        let section = sections.remove(at);
+                        Some(Item::Region(Region {
+                            key: section.key,
+                            header: section
+                                .title
+                                .map(|title| heading(title, t).into_any_element()),
+                            body: Some(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .children(section.rows)
+                                    .into_any_element(),
+                            ),
+                            // The table of 4.2.2 gives no cap: a section keeps
+                            // its content while the column holds it, then the
+                            // last ones give first, down to three rows. The
+                            // column's last region takes the rest.
+                            shape: Shape::capped(1.),
+                        }))
+                    })
+                    .collect(),
+            })
+            .collect();
+        let head = ui::fitted::list_head(text(locale, Key::TreeSettings), None, t);
+        let act = self.act(cx);
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), &act, head, columns, None, t);
+        self.fitted = page.is_some();
+        page
+    }
+}
+
+/// A section's heading.
+fn heading(title: String, t: &Tokens) -> Div {
+    type_scale::SUBTITLE
+        .el()
+        .text_color(t.text_primary)
+        .child(title)
 }
 
 impl Render for SettingsPage {
@@ -526,154 +819,32 @@ impl Render for SettingsPage {
             }
         }
         let t = cx.global::<Tokens>().clone();
-        let (locale, theme) = locale_and_theme(cx);
-        let theme_control = self.theme_control(locale, theme, &t);
-        let prefs = settings::current(cx);
-        let text_size_control = choice_control(
-            "text-size-control",
-            &self.text_size_focus,
-            crate::type_scale::TextSize::ALL
-                .into_iter()
-                .zip(["text-size-small", "text-size-default", "text-size-large"])
-                .map(|(size, id)| (size, id, text(locale, crate::commands::text_size_key(size))))
-                .collect(),
-            prefs.text_size,
-            settings::set_text_size,
-            &t,
+        let locale = settings::locale(cx);
+        self.fitted = false;
+        if let Some(page) = self.render_fitted(locale, &t, window, cx) {
+            return page;
+        }
+        let mut column = ui::column().child(
+            type_scale::TITLE
+                .el()
+                .text_color(t.text_primary)
+                .child(text(locale, Key::TreeSettings)),
         );
-        let language = self.language_control(locale, &t, cx);
-        let text_size = self.text_size_control(&t, cx);
-        let zoom_control = zoom_control(window, &t, cx);
-        let claude = self.claude_section(locale, &t, cx);
-        // Voice, after Claude Code and before Data (components-voice.md 5).
-        let voice = self.voice.clone().map(|voice| {
-            let reveal = self.reveal_voice.clone();
-            let scroll = self.scroll.clone();
-            div()
-                .relative()
-                .child(voice)
-                .child(ui::measure(move |bounds, window| {
-                    let left = reveal.get();
-                    if left == 0 {
-                        return;
-                    }
-                    if f32::from(scroll.max_offset().y) > 0. || left == 1 {
-                        ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
-                        reveal.set(0);
-                    } else {
-                        reveal.set(left - 1);
-                    }
-                    window.refresh();
-                }))
-        });
-        // A failure shows its error where the profile goes (components.md
-        // 5, Page states).
-        let stored = stored_part(&self.load);
-        let (profile, data) = if stored == StoredPart::Failed {
-            let me = cx.entity().downgrade();
-            let failed = page_state::load_failed("settings", locale, &t, move |_, cx| {
-                let _ = me.update(cx, |page, cx| {
-                    page.load.retry(cx);
-                    page.reload(cx);
-                });
-            })
-            .mt(px(32.))
-            .into_any_element();
-            (vec![failed], Vec::new())
-        } else if stored == StoredPart::Fields {
-            (
-                self.profile_section(locale, &t, cx),
-                self.data_sections(locale, &t, cx),
-            )
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        let about = about_section(locale, &t);
-
-        div()
-            .id("settings")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .flex()
-            .flex_col()
-            .items_center()
-            .px(px(ui::page_padding()))
-            .child(
+        for section in self.sections(locale, &t, window, cx) {
+            let title = section.title.map(|title| heading(title, &t).mb(px(8.)));
+            column = column.child(
                 div()
-                    .w_full()
-                    .max_w(px(crate::ui::prose_measure()))
-                    .pt(px(32.))
-                    .pb(px(48.))
+                    .mt(px(32.))
                     .flex()
                     .flex_col()
-                    .child(
-                        type_scale::TITLE
-                            .el()
-                            .text_color(t.text_primary)
-                            .child(text(locale, Key::TreeSettings)),
-                    )
-                    .children(profile)
-                    .child(
-                        type_scale::SUBTITLE
-                            .el()
-                            .mt(px(32.))
-                            .mb(px(8.))
-                            .text_color(t.text_primary)
-                            .child(text(locale, Key::SettingsAppearance)),
-                    )
-                    .child(setting_row(
-                        text(locale, Key::SettingsTheme),
-                        String::new(),
-                        theme_control,
-                        &t,
-                    ))
-                    .child(setting_row(
-                        text(locale, Key::SettingsLanguage),
-                        text(locale, Key::SettingsLanguageHint),
-                        language,
-                        &t,
-                    ))
-                    // layout.md 4.9: after Language, before Text size.
-                    .child(setting_row(
-                        text(locale, Key::SettingsZoom),
-                        text(locale, Key::SettingsZoomHint),
-                        zoom_control,
-                        &t,
-                    ))
-                    .child(setting_row(
-                        text(locale, Key::SettingsTextSize),
-                        text(locale, Key::SettingsTextSizeHint),
-                        text_size_control,
-                        &t,
-                    ))
-                    .child(setting_row(
-                        text(locale, Key::SettingsLayout),
-                        text(locale, Key::SettingsLayoutDesc),
-                        // workbench.md 4.8.13: undoable, so it asks nothing.
-                        ui::button(
-                            "settings-layout-reset",
-                            text(locale, Key::CmdLayoutReset),
-                            ui::Variant::Secondary,
-                            false,
-                            &t,
-                        )
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(crate::shell::ResetLayout), cx)
-                        }),
-                        &t,
-                    ))
-                    .child(setting_row(
-                        text(locale, Key::SettingsTerminalSize),
-                        String::new(),
-                        text_size,
-                        &t,
-                    ))
-                    .children(claude)
-                    .children(voice)
-                    .children(data)
-                    .children(about),
-            )
+                    .children(title)
+                    .children(section.rows),
+            );
+        }
+        ui::page_scroll("settings")
+            .track_scroll(&self.scroll)
+            .child(column)
+            .into_any_element()
     }
 }
 
@@ -863,15 +1034,8 @@ impl SettingsPage {
                 )
         };
         vec![
-            type_scale::SUBTITLE
-                .el()
-                .mt(px(32.))
-                .text_color(t.text_primary)
-                .child(text(locale, Key::SettingsProfile))
-                .into_any_element(),
             type_scale::SMALL
                 .el()
-                .mt(px(4.))
                 .mb(px(8.))
                 .text_color(t.text_tertiary)
                 .child(text(locale, Key::SettingsProfileHint))
@@ -1008,33 +1172,19 @@ impl SettingsPage {
             )
     }
 
-    fn data_sections(
+    /// Working folders: the one place folders not found are listed across
+    /// projects (present only when some exist).
+    fn folders_section(
         &self,
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
-        let Some(facts) = &self.facts else {
-            return Vec::new();
-        };
         let mut out = Vec::new();
-        let subtitle = |key: Key| {
-            type_scale::SUBTITLE
-                .el()
-                .mt(px(32.))
-                .mb(px(8.))
-                .text_color(t.text_primary)
-                .child(text(locale, key))
-                .into_any_element()
+        let Some(facts) = &self.facts else {
+            return out;
         };
-        let action = |id: &'static str, label: String, act: Box<dyn gpui::Action>| {
-            ui::button(id, label, ui::Variant::Secondary, false, t)
-                .on_click(move |_, window, cx| window.dispatch_action(act.boxed_clone(), cx))
-        };
-        // Working folders: the one place folders not found are listed
-        // across projects (present only when some exist).
         if !facts.missing.is_empty() {
-            out.push(subtitle(Key::SettingsFolders));
             let home = crate::paths_view::home();
             let mut list = div().flex().flex_col();
             for (i, (id, path, owner)) in facts.missing.iter().take(6).enumerate() {
@@ -1085,7 +1235,14 @@ impl SettingsPage {
             );
             out.push(list.into_any_element());
         }
-        out.push(subtitle(Key::SettingsData));
+        out
+    }
+
+    fn data_section(&self, locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
+        let mut out = Vec::new();
+        let Some(facts) = &self.facts else {
+            return out;
+        };
         let export_line = match facts.last_export {
             Some(at) => {
                 let days = crate::i18n::time::days_ago(locale, crate::when::days_between(at));
@@ -1105,6 +1262,7 @@ impl SettingsPage {
                     "settings-export",
                     text(locale, Key::CmdExport),
                     Box::new(crate::shell::ExportData),
+                    t,
                 ),
                 t,
             )
@@ -1118,6 +1276,7 @@ impl SettingsPage {
                     "settings-import",
                     text(locale, Key::CmdImport),
                     Box::new(crate::shell::ImportData),
+                    t,
                 ),
                 t,
             )
@@ -1156,6 +1315,7 @@ impl SettingsPage {
                     "settings-snapshots",
                     text(locale, Key::SettingsRestore),
                     Box::new(crate::shell::RestoreSnapshot),
+                    t,
                 ),
                 t,
             )
@@ -1173,6 +1333,7 @@ impl SettingsPage {
                     "settings-trash",
                     text(locale, Key::CommonOpen),
                     Box::new(crate::shell::OpenTrash),
+                    t,
                 ),
                 t,
             )
@@ -1186,6 +1347,7 @@ impl SettingsPage {
                     "settings-reset",
                     text(locale, Key::SettingsReset),
                     Box::new(crate::shell::ResetData),
+                    t,
                 ),
                 t,
             )
@@ -1194,7 +1356,10 @@ impl SettingsPage {
         // The path, middle-truncated by folder, in full in the tooltip;
         // "Show in Explorer" (Finder, file manager) reveals the file.
         let database = facts.database.clone();
-        let shown = crate::paths_view::fit(&database, crate::paths_view::budget(420.));
+        let shown = crate::paths_view::fit(
+            &database,
+            crate::paths_view::budget(DESCRIPTION_MAX.min(ui::column_width() - 180.)),
+        );
         let reveal_key = if cfg!(windows) {
             Key::FoldersShowW
         } else if cfg!(target_os = "macos") {
@@ -1262,34 +1427,49 @@ impl SettingsPage {
                 )
                 .into_any_element(),
         );
-        // components-app.md 5, Settings: Chat.
-        out.push(subtitle(Key::SettingsChat));
-        let chat_row = if cfg!(windows) {
-            setting_row(
-                text(locale, Key::SettingsChatData),
-                String::new(),
-                action(
-                    "settings-chat-signout",
-                    format!("{}\u{2026}", text(locale, Key::ChatSignoutConfirm)),
-                    Box::new(crate::shell::ChatSignOut),
-                ),
-                t,
-            )
-        } else {
-            setting_row(
-                text(locale, Key::ChatBrowser),
-                String::new(),
-                action(
-                    "settings-chat-browser",
-                    text(locale, Key::ChatOpenBrowser),
-                    Box::new(crate::shell::OpenChatInBrowser),
-                ),
-                t,
-            )
-        };
-        out.push(chat_row.into_any_element());
         out
     }
+}
+
+/// Chat (components-app.md 5, Settings).
+fn chat_section(locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
+    let row = if cfg!(windows) {
+        setting_row(
+            text(locale, Key::SettingsChatData),
+            String::new(),
+            action(
+                "settings-chat-signout",
+                format!("{}\u{2026}", text(locale, Key::ChatSignoutConfirm)),
+                Box::new(crate::shell::ChatSignOut),
+                t,
+            ),
+            t,
+        )
+    } else {
+        setting_row(
+            text(locale, Key::ChatBrowser),
+            String::new(),
+            action(
+                "settings-chat-browser",
+                text(locale, Key::ChatOpenBrowser),
+                Box::new(crate::shell::OpenChatInBrowser),
+                t,
+            ),
+            t,
+        )
+    };
+    vec![row.into_any_element()]
+}
+
+/// A setting's button that runs an action of the shell.
+fn action(
+    id: &'static str,
+    label: String,
+    act: Box<dyn gpui::Action>,
+    t: &Tokens,
+) -> gpui::Stateful<Div> {
+    ui::button(id, label, ui::Variant::Secondary, false, t)
+        .on_click(move |_, window, cx| window.dispatch_action(act.boxed_clone(), cx))
 }
 
 /// The one status row of Acta's setup (components-app.md 5, Settings):
@@ -1373,19 +1553,11 @@ impl SettingsPage {
         let checked = state.is_some_and(|s| s.checked);
         let busy = state.is_some_and(|s| s.busy);
         let status = setup_status(checked, answer);
-        let mut out = vec![
-            type_scale::SUBTITLE
-                .el()
-                .mt(px(32.))
-                .mb(px(8.))
-                .text_color(t.text_primary)
-                .child(text(locale, Key::SettingsClaude))
-                .into_any_element(),
-        ];
+        let mut out = Vec::new();
         // Ready for Claude Code (ADR 0013) heads the section; the status
         // bar can ask to scroll here.
         let reveal = self.reveal_ready.clone();
-        let scroll = self.scroll.clone();
+        let scroll = self.scroll_of("settings.claude");
         out.push(
             div()
                 .relative()
@@ -1394,19 +1566,7 @@ impl SettingsPage {
                 .children(crate::ready::block::<Self, crate::ready::Request>(
                     false, locale, t, cx,
                 ))
-                .child(ui::measure(move |bounds, window| {
-                    let left = reveal.get();
-                    if left == 0 {
-                        return;
-                    }
-                    if f32::from(scroll.max_offset().y) > 0. || left == 1 {
-                        ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
-                        reveal.set(0);
-                    } else {
-                        reveal.set(left - 1);
-                    }
-                    window.refresh();
-                }))
+                .child(reveal_on(reveal, scroll))
                 .into_any_element(),
         );
         let ready_primary = crate::ready::has_primary(cx, false);
@@ -1815,13 +1975,6 @@ fn about_section(locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
         &[("version", crate::i18n::Arg::Text(acta_core::VERSION))],
     );
     vec![
-        type_scale::SUBTITLE
-            .el()
-            .mt(px(32.))
-            .mb(px(8.))
-            .text_color(t.text_primary)
-            .child(text(locale, Key::SettingsAbout))
-            .into_any_element(),
         setting_row(
             version,
             String::new(),
@@ -1905,6 +2058,45 @@ mod tests {
         assert_eq!(stored_part(&load), StoredPart::Failed);
         load.answer("settings", Ok(()));
         assert_eq!(stored_part(&load), StoredPart::Fields);
+    }
+
+    /// Every section is a region, in the column the page gives it; a
+    /// narrow group stacks them.
+    #[gpui::test]
+    fn each_section_is_a_region(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let two = vec![
+            vec![
+                "settings.profile",
+                "settings.appearance",
+                "settings.chat",
+                "settings.about",
+            ],
+            vec!["settings.claude", "settings.data"],
+        ];
+        let three = vec![
+            vec!["settings.profile", "settings.appearance", "settings.about"],
+            vec!["settings.claude"],
+            vec!["settings.chat", "settings.data"],
+        ];
+        for (size, regions) in [
+            ((1180., 840.), Some(two)),
+            ((1660., 1020.), Some(three)),
+            ((900., 840.), None),
+        ] {
+            let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
+                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+                let mut page = SettingsPage::new(window, cx);
+                page.attach(ws, cx);
+                page
+            });
+            drawn.page.read_with(drawn.cx, |page, _| {
+                assert_eq!(page.fitted, regions.is_some());
+                if let Some(regions) = regions {
+                    assert_eq!(page.fit.borrow().shown(), regions);
+                }
+            });
+        }
     }
 
     /// A failed load shows the load error, never an empty profile or no

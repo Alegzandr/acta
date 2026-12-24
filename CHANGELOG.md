@@ -21,6 +21,8 @@ GitHub release.
   Code made of it on the right.
 - The Questions page and the trash fill the window, with who was asked, the answer date
   or the place and the days left in columns.
+- Settings shows its sections side by side, each with its own place, and the keyboard
+  shortcuts stand in columns, so most of them are in view at once.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read

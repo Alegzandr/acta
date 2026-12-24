@@ -66,6 +66,8 @@ pub enum GridPage {
     /// A page that is one list, the whole width at every fitted size: the
     /// questions, the trash, the keyboard shortcuts.
     List,
+    /// Settings: its sections in two equal columns, three from 1500.
+    Settings,
     /// A document or memory: its body beside its properties, contents and
     /// history; in three columns the contents are the first.
     Document,
@@ -119,9 +121,20 @@ pub fn decide(page: GridPage, p: f32, h: f32, size: TextSize) -> Grid {
 /// The columns of a fitted page (4.2.2, Arrangement of each page), whole
 /// px: the first takes its share of `p` within its limits, the rest is
 /// shared by the others.
+/// The width from which Settings stands in three columns.
+const SETTINGS_THREE_FROM: f32 = 1500.;
+
 fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
     match page {
         GridPage::List => vec![p],
+        // Halves; from 1500, thirds.
+        GridPage::Settings => {
+            let n = if p >= SETTINGS_THREE_FROM { 3 } else { 2 };
+            let each = (p / n as f32).floor();
+            let mut widths = vec![each; n];
+            widths[n - 1] = p - each * (n - 1) as f32;
+            widths
+        }
         // B, clamp(36% of P, 360, 480), beside the rest; in three, C,
         // clamp(26% of P, 360, 520), beside A and B, halves of the rest.
         GridPage::Topic => {
