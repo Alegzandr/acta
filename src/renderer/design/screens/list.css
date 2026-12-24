@@ -77,7 +77,7 @@
   padding: var(--s4) var(--s5) var(--s6);
 }
 .a-reader-page > .a-reader {
-  max-width: 1040px;
+  width: min(1040px, 100% - 2 * var(--s5));
   margin: var(--s5) auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -244,4 +244,68 @@
 }
 .a-field-value[data-mono] {
   font: var(--type-code);
+}
+/* A row keeps its height when its value turns into a field. */
+.a-field-value[data-open] {
+  align-items: flex-start;
+  padding: 1px 0 2px;
+}
+.a-field-value:has(> .a-field-open > :nth-child(2)) {
+  padding-bottom: var(--s1);
+}
+.a-field-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  flex: 1;
+  min-width: 0;
+}
+.a-field-open > .a-field {
+  height: 32px;
+}
+/* A value of the row that a press edits in place. */
+.a-field-edit {
+  max-width: 100%;
+  margin-left: calc(-1 * var(--s2));
+  padding: 2px var(--s2);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a-field-edit:hover {
+  background: var(--fill-hover);
+}
+.a-field-edit[data-empty] {
+  color: var(--text-subtle);
+}
+.a-field-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.a-field-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.a-field-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The entry is the card: its sections are not boxed again, and line up. */
+.a-reader .a-region {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.a-reader .a-fields {
+  grid-template-columns: 136px minmax(0, 1fr);
+}
+/* The icon of a button that adds a row stands level with the rows. */
+.a-field-open > span > .a-button,
+.a-field-line > span:first-child > .a-button:first-child {
+  margin-left: calc(-1 * var(--s2));
 }

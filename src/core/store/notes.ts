@@ -1,6 +1,7 @@
 /** The notes inbox, and what becomes of a note that leaves it. */
 import { ActaError, invalid, notFound } from "../error.ts";
 import {
+  type AttachOwner,
   type Author,
   clampPage,
   type Entry,
@@ -13,7 +14,7 @@ import {
 } from "../model.ts";
 import { collapse } from "../text.ts";
 import { newUuid } from "../time.ts";
-import { type AttachOwner, carryFromNotes, returnToNote } from "./attachments.ts";
+import { carryFromNotes, returnToNote } from "./attachments.ts";
 import { ownerIds } from "./owners.ts";
 import { carryPerson } from "./people.ts";
 import { answer, ask, QUESTION_MAX, question } from "./questions.ts";

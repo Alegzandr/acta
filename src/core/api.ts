@@ -5,7 +5,9 @@
  */
 
 import { today } from "./date.ts";
-import type { KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import { lastExportAt } from "./exchange/backup.ts";
+import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import * as files from "./store/attachments.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
@@ -14,12 +16,17 @@ import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
 import * as overview from "./store/overview.ts";
 import * as people from "./store/people.ts";
+import { purge, purgeAll, purgePreview } from "./store/purge.ts";
 import * as questions from "./store/questions.ts";
 import * as records from "./store/records.ts";
 import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
+import * as transcripts from "./store/transcripts.ts";
+import * as trash from "./store/trash.ts";
+import * as vault from "./store/vault.ts";
+import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 
 type Id = { id: number };
 type Ids = { ids: number[] };
@@ -92,7 +99,32 @@ export const queries = {
   "kb.links": (s: Store, a: Id) => links(s, a.id),
   "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
   "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
+  "vault.info": (s: Store, _: null) => vault.vaultInfo(s),
+  "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
+  "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
+  "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
+  "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
+  /** Of the records given, or of the whole trash. */
+  "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
+  "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
+  "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
+  "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
+  "files.versions": (s: Store, a: Id) => files.versions(s, a.id),
+  "files.versionContent": (s: Store, a: Id & { versionId: number }) => files.versionContent(s, a),
+  "files.thumbnail": (s: Store, a: { hash: string }) => files.thumbnail(s, a.hash),
+  "files.totals": (s: Store, a: { projectId: number | null }) => files.fileTotals(s, a.projectId),
+  "files.storedTotals": (s: Store, _: null) => files.storedTotals(s),
+  "transcripts.transcript": (s: Store, a: Id) => transcripts.transcript(s, a.id),
+  "transcripts.text": (s: Store, a: Id) => transcripts.transcriptText(s, a.id),
+  "transcripts.of": (s: Store, a: { owner: Owner }) => transcripts.transcripts(s, a.owner),
+  "transcripts.with": (s: Store, a: Id) => transcripts.transcriptsWith(s, a.id),
+  "transcripts.unprocessed": (s: Store, a: { owner: Owner }) => transcripts.unprocessedTranscripts(s, a.owner),
+  "transcripts.parseFile": (_: Store, a: { name: string; bytes: Uint8Array }) =>
+    parseTranscriptFile(a.name, Buffer.from(a.bytes)),
+  "transcripts.parsePasted": (_: Store, a: { text: string }) => parsePastedTranscript(a.text),
 };
 
 const checked = <T>(s: Store, id: number, action: () => T): T => kbPairs.thenRecheck(s, "human", action, () => id);
@@ -176,6 +208,29 @@ export const commands = {
     kbPairs.setPairState(s, a.a, a.b, a.kind, a.state, "human"),
   "kb.scanDuplicates": (s: Store, a: { projectId: number; offset?: number }) =>
     kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
+  // What the vault seals goes through main/vault, never here.
+  "vault.create": human(vault.createEntry),
+  "vault.update": humanPatch(vault.updateVaultEntry),
+  "vault.move": human(vault.moveEntry),
+  "vault.addField": human(vault.addField),
+  "vault.updateField": human(vault.updateField),
+  "vault.deleteField": human(vault.deleteField),
+  "vault.setProp": human(vault.setProp),
+  "trash.delete": human(trash.moveToTrash),
+  "trash.restore": human(trash.restore),
+  "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),
+  "trash.purge": (s: Store, a: { records: RecordRef[] }) => purge(s, a.records),
+  "trash.purgeAll": (s: Store, _: null) => purgeAll(s),
+  "files.stage": (s: Store, a: { bytes: Uint8Array }) => files.stage(s, a.bytes),
+  "files.touchStaged": (s: Store, a: { hashes: string[] }) => files.touchStaged(s, a.hashes),
+  "files.attach": human(files.attach),
+  "files.move": (s: Store, a: Ids & { to: AttachOwner }) => files.moveAttachments(s, a.ids, a.to, "human"),
+  "files.setThumbnail": (s: Store, a: { hash: string; png: Uint8Array }) => files.setThumbnail(s, a),
+  "transcripts.add": human(transcripts.addTranscript),
+  "transcripts.edit": humanPatch(transcripts.editTranscript),
+  "transcripts.markProcessed": human(transcripts.markProcessed),
+  "transcripts.clearProcessed": humanId(transcripts.clearProcessed),
+  "transcripts.restoreProcessed": human(transcripts.restoreProcessed),
 };
 
 export const api = { ...queries, ...commands };

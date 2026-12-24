@@ -139,7 +139,8 @@ function rows(store: Store, id: number): LinkRow[] {
   );
 }
 
-const known = (kind: string) => isLinkable(kind) || kind === "commit" || kind === "file";
+/** Whether the table takes it: a newer build's kind is refused there. */
+export const knownSource = (kind: string) => isLinkable(kind) || kind === "commit" || kind === "file";
 
 /** An entry's sources, oldest first. */
 export function links(store: Store, id: number): KbLink[] {
@@ -151,14 +152,14 @@ export function links(store: Store, id: number): KbLink[] {
       const found = store.value<number>(`SELECT id FROM ${TABLES[kind]} WHERE uuid = ?`, uuid);
       if (found !== undefined) record = { kind, id: found };
     }
-    return { ...link, kind: known(kind) ? kind : "unknown", record };
+    return { ...link, kind: knownSource(kind) ? kind : "unknown", record };
   });
 }
 
 /** Copies the sources of one entry that another does not name. Returns the new ids. */
 export function copySources(store: Store, from: number, to: number, author: Author, now: number): number[] {
   return rows(store, from)
-    .filter((link) => known(link.kind))
+    .filter((link) => knownSource(link.kind))
     .map(({ kind, uuid, text, folderId, blob }) =>
       addTarget(
         store,
