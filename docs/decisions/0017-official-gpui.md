@@ -1,6 +1,6 @@
 # 0017 - Official GPUI, Longbridge's redistribution dropped
 
-Status: accepted (2026-12-10, lead's decision under the user's full delegation). Supersedes ADR 0001 points 1, 3 and 7 and the `gpui-webview` part of ADR 0009.
+Status: superseded by 0021. Was: accepted (2026-12-10, lead's decision under the user's full delegation). Supersedes ADR 0001 points 1, 3 and 7 and the `gpui-webview` part of ADR 0009.
 Date: 2026-12-10
 
 ## Context
