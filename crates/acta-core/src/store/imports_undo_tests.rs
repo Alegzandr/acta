@@ -765,6 +765,113 @@ fn an_undone_import_purged_leaves_no_mark() {
     assert!(w.dry(o).contains("code "));
 }
 
+#[test]
+fn a_reported_mark_goes_back_with_its_person() {
+    let two = "contact \"Alexandre\" [c:1]\ncontact \"Paul Morel\" [c:2]\n";
+    let world = || {
+        let (mut w, _) = mine();
+        w.fill(&format!(
+            "{two}epic \"Docks\" · report Alexandre [e:1]\ntopic \"Lights\" · report Alexandre [n:1]"
+        ));
+        for r in [Record::Epic(EpicId(1)), Record::Topic(TopicId(1))] {
+            w.s().set_reported(r, true, Author::Claude).unwrap();
+        }
+        let sql = "UPDATE topics SET reported_at = 5000 WHERE id = 1";
+        w.s().conn.execute(sql, []).unwrap();
+        let (at, epic_at) = (w.topic(1).report, w.s().epic(EpicId(1)).unwrap().report);
+        assert_eq!((at.at, at.by), (Some(5000), Some(Author::Claude)));
+        let id = w.fill(
+            "epic \"Docks\" · report Paul Morel [e:1]\ntopic \"Lights\" · report Paul Morel [n:1]",
+        );
+        assert_eq!(w.topic(1).report.at, None);
+        (w, id, at, epic_at)
+    };
+    let (mut w, id, at, epic_at) = world();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (4, 0));
+    assert_eq!(w.topic(1).report, at);
+    assert_eq!(w.s().epic(EpicId(1)).unwrap().report, epic_at);
+
+    // Reported to the new person since: that is the person's, and stays.
+    let (mut w, id, _, _) = world();
+    w.s()
+        .set_reported(Record::Topic(TopicId(1)), true, H)
+        .unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (2, 2));
+    let r = w.topic(1).report;
+    assert_eq!((r.to.unwrap().id, r.by), (ContactId(2), Some(H)));
+
+    // A mark made between two parts was for the person of the first.
+    let (mut w, _) = mine();
+    w.fill(&format!("{two}topic \"Lights\" · report Alexandre [n:1]"));
+    let id = w.fill("topic \"Lights\" · report Paul Morel [n:1]");
+    w.s()
+        .set_reported(Record::Topic(TopicId(1)), true, H)
+        .unwrap();
+    w.part(
+        "topic \"Lights\" · report C-1 [n:1]\ntopic \"Gates\"",
+        Some(id),
+    );
+    w.undo(id);
+    let r = w.topic(1).report;
+    assert_eq!((r.to.unwrap().id, r.at), (ContactId(1), None));
+}
+
+#[test]
+fn a_memorys_file_version_goes_back() {
+    let git = |w: &World, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Alexandre",
+                "-c",
+                "user.email=a@example.org",
+            ])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(w.repo())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    let mut w = world();
+    std::fs::remove_dir_all(w.repo().join(".git")).unwrap();
+    git(&w, &["init", "-q"]);
+    let commit = |w: &World, text: &str| {
+        std::fs::write(w.repo().join("RULES.md"), text).unwrap();
+        git(w, &["add", "RULES.md"]);
+        git(w, &["commit", "-q", "-m", "Rules"]);
+    };
+    commit(&w, "one\n");
+    let rule =
+        "memory project \"Clippy rules\" [file:RULES.md]\n  summary: One.\n  > Run clippy.\n";
+    let id = w.fill(&format!("project \"Harbour\" · link keep-memory\n{rule}"));
+    w.session.project = Some(w.t.store.import_record(id).unwrap().project);
+    let blob = |w: &mut World| w.s().kb_links(KbId(1)).unwrap()[0].clone();
+    let one = blob(&mut w);
+    commit(&w, "two\n");
+    let id = w.fill(&rule.replace("One.", "Two."));
+    let two = blob(&mut w);
+    assert_ne!(format!("{one:?}"), format!("{two:?}"));
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (2, 0));
+    let sql = "SELECT count(DISTINCT blob) FROM kb_links";
+    assert_eq!(w.rows(sql), 1);
+    assert_eq!(blob(&mut w).target, one.target);
+
+    // Verified against a newer version since: it stays.
+    let id = w.fill(&rule.replace("One.", "Two."));
+    let sql = "UPDATE kb_links SET blob = 'newer'";
+    w.s().conn.execute(sql, []).unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (1, 1));
+    assert_eq!(
+        w.rows("SELECT count(*) FROM kb_links WHERE blob = 'newer'"),
+        1
+    );
+}
+
 /// Nothing Claude Code reaches calls it: neither the tools' logic nor the
 /// MCP server.
 #[test]

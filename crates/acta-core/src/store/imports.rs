@@ -132,10 +132,16 @@ pub enum Field {
     Company,
     /// A knowledge entry's state: `live`, or `superseded` by this import.
     Live,
+    /// When and by whom the person of Report to was told (`<ms> <author>`,
+    /// or empty): a new person resets it.
+    Reported,
+    /// The repository file a `file:` key names and its version
+    /// ([`FileVersion`] as JSON): an update reads it again.
+    File,
 }
 
 impl Field {
-    pub const ALL: [Field; 14] = [
+    pub const ALL: [Field; 16] = [
         Field::Title,
         Field::Description,
         Field::State,
@@ -150,6 +156,8 @@ impl Field {
         Field::Job,
         Field::Company,
         Field::Live,
+        Field::Reported,
+        Field::File,
     ];
 
     pub fn parse(text: &str) -> Option<Field> {
@@ -172,6 +180,8 @@ impl Field {
             Field::Job => "job",
             Field::Company => "company",
             Field::Live => "live",
+            Field::Reported => "reported",
+            Field::File => "file",
         }
     }
 }
@@ -437,6 +447,16 @@ pub struct Known {
     /// The hash the key held before; absent when it held none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was: Option<String>,
+}
+
+/// What a memory's source of a file says, as an undo puts it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct FileVersion {
+    pub folder: i64,
+    pub path: String,
+    /// Whether the memory names the file at all.
+    pub linked: bool,
+    pub blob: Option<String>,
 }
 
 /// One record of an import (`import_items`).
@@ -1161,6 +1181,17 @@ impl Store {
             }
             PlanAction::Update { id, write, before } => {
                 w.ids[i] = Some(*id);
+                // What the write changes beside the fields it names.
+                let mut before = before.clone();
+                if has(&write.fields, Field::Report) {
+                    before.push((Field::Reported, self.reported_value(kind, *id)?));
+                }
+                let file = match (&write.file, w.folder) {
+                    (Some((path, _)), Some(f)) => Some((f.0, path.as_str())),
+                    _ => None,
+                };
+                let version = |s: &Store| file.map(|(f, p)| s.file_value(*id, f, p)).transpose();
+                before.extend(version(self)?.map(|v| (Field::File, v)));
                 self.update_item(w, item, *id, write, ctx, author)?;
                 w.done.updated.entry(kind).or_default().push(*id);
                 if kind == ImportKind::Topic {
@@ -1177,21 +1208,61 @@ impl Store {
                     tx.commit()?;
                 }
                 let now = self.live_facts(kind, *id)?;
-                let fields = before
-                    .iter()
-                    .map(|(f, old)| {
-                        let known = Known {
-                            old: Some(old.clone()),
-                            wrote: field_hash(now.get(*f).unwrap_or_default()),
-                            was: None,
-                        };
-                        (f.as_str().to_owned(), known)
-                    })
-                    .collect();
+                let mut fields = BTreeMap::new();
+                for (f, old) in before {
+                    let wrote = match f {
+                        Field::Reported => self.reported_value(kind, *id)?,
+                        Field::File => version(self)?.unwrap_or_default(),
+                        f => now.get(f).unwrap_or_default().to_owned(),
+                    };
+                    if f == Field::File && wrote == old {
+                        continue;
+                    }
+                    let known = Known {
+                        old: Some(old),
+                        wrote: field_hash(&wrote),
+                        was: None,
+                    };
+                    fields.insert(f.as_str().to_owned(), known);
+                }
                 self.save_item(w, item, *id, ImportAction::Updated, fields)?;
             }
         }
         Ok(())
+    }
+
+    /// The value of [`Field::Reported`] now.
+    pub(super) fn reported_value(&self, kind: ImportKind, id: i64) -> Result<String> {
+        let report = match kind {
+            ImportKind::Epic => self.epic(EpicId(id))?.report,
+            ImportKind::Topic => self.topic(TopicId(id))?.report,
+            _ => return Ok(String::new()),
+        };
+        Ok(match (report.at, report.by) {
+            (Some(at), Some(by)) => format!("{at} {}", by.as_str()),
+            (Some(at), None) => at.to_string(),
+            _ => String::new(),
+        })
+    }
+
+    /// The value of [`Field::File`] now, for one file.
+    pub(super) fn file_value(&self, entry: i64, folder: i64, path: &str) -> Result<String> {
+        let blob: Option<Option<String>> = self
+            .conn
+            .query_row(
+                "SELECT blob FROM kb_links
+                 WHERE entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3",
+                params![entry, folder, path],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let version = FileVersion {
+            folder,
+            path: path.to_owned(),
+            linked: blob.is_some(),
+            blob: blob.flatten(),
+        };
+        Ok(serde_json::to_string(&version).expect("json"))
     }
 
     /// The owner an item goes under.

@@ -13,7 +13,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::imports::{Field, ImportAction, ImportKind, Known, PlanValue, field_hash};
+use super::imports::{Field, FileVersion, ImportAction, ImportKind, Known, PlanValue, field_hash};
 use super::people::{follow_merges, place_of, uses_in};
 use super::trash::{cascade, table_of};
 use super::{Import, KbEdit, KbUpdate, KbWriteCtx, Store};
@@ -495,13 +495,18 @@ impl Store {
     fn undo_values(&self, i: &Item) -> Result<(Vec<(Field, String)>, usize)> {
         let old = i.fields.iter().filter_map(|(name, k)| {
             let old = k.old.clone()?;
-            Some((Field::parse(name), old, &k.wrote))
+            let field = Field::parse(name);
+            // Not reported before: nothing of it to put back.
+            (field != Some(Field::Reported) || !old.is_empty()).then_some((field, old, &k.wrote))
         });
         let Some(facts) = self.import_facts(i.kind, i.id)? else {
             // In the trash: left as the person left it.
             return Ok((Vec::new(), old.count()));
         };
         let (mut fields, mut kept) = (Vec::new(), 0);
+        // Told to the person the import named: theirs, so that person stays.
+        let told = i.fields.contains_key(Field::Report.as_str())
+            && !self.reported_value(i.kind, i.id)?.is_empty();
         for (field, old, wrote) in old {
             let now = match field {
                 Some(Field::Live) => {
@@ -511,6 +516,11 @@ impl Store {
                         (s, _) => s.as_str().to_owned(),
                     })
                 }
+                Some(Field::Reported) => Some(self.reported_value(i.kind, i.id)?),
+                Some(Field::File) => match serde_json::from_str::<FileVersion>(&old) {
+                    Ok(v) => Some(self.file_value(i.id, v.folder, &v.path)?),
+                    Err(_) => None,
+                },
                 Some(f) => facts.get(f).map(str::to_owned),
                 None => None,
             };
@@ -521,7 +531,7 @@ impl Store {
             if now == old {
                 continue;
             }
-            if field_hash(&now) != *wrote {
+            if field_hash(&now) != *wrote || (field == Field::Report && told) {
                 kept += 1;
                 continue;
             }
@@ -534,6 +544,19 @@ impl Store {
                 }
                 _ => fields.push((field, old)),
             }
+        }
+        // The mark is about the person it was made for: it goes back only
+        // where they are named again.
+        let person = |fields: &[(Field, String)]| fields.iter().any(|(f, _)| *f == Field::Report);
+        if let Some(at) = fields.iter().position(|(f, _)| *f == Field::Reported)
+            && !person(&fields)
+            && i.fields
+                .get(Field::Report.as_str())
+                .and_then(|k| k.old.as_deref())
+                != facts.get(Field::Report)
+        {
+            fields.remove(at);
+            kept += 1;
         }
         Ok((fields, kept))
     }
@@ -607,7 +630,11 @@ impl Store {
                 .into_iter()
                 .map(|(f, v)| (f, PlanValue::Text(v)))
                 .collect();
-            return self.patch_item(r.kind, r.id, &fields, &[], author);
+            self.patch_item(r.kind, r.id, &fields, &[], author)?;
+            return match r.fields.iter().find(|(f, _)| *f == Field::Reported) {
+                Some((_, was)) => self.reported_again(r, was, author),
+                None => Ok(()),
+            };
         }
         let id = KbId(r.id);
         let mut take = |field| {
@@ -623,7 +650,38 @@ impl Store {
             summary: take(Field::Summary),
             edit: take(Field::Body).map_or(KbEdit::Keep, KbEdit::Body),
         };
+        let file = take(Field::File);
         self.kb_update_with(id, update, &KbWriteCtx::default(), author)?;
+        if let Some(v) = file.and_then(|v| serde_json::from_str::<FileVersion>(&v).ok()) {
+            let sql = if v.linked {
+                "UPDATE kb_links SET blob = ?4
+                 WHERE entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3"
+            } else {
+                "DELETE FROM kb_links WHERE ?4 IS NULL
+                 AND entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3"
+            };
+            let tx = self.write()?;
+            tx.execute(sql, params![id.0, v.folder, v.path, v.blob])?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    /// Marks a record reported again, by whom and when it was before.
+    fn reported_again(&mut self, r: &Revert, was: &str, author: Author) -> Result<()> {
+        let (at, by) = was.split_once(' ').unwrap_or((was, ""));
+        let Ok(at) = at.parse::<i64>() else {
+            return Ok(());
+        };
+        let record = r.kind.record(r.id);
+        self.set_reported(record, true, author)?;
+        let (table, id) = table_of(record);
+        let tx = self.write()?;
+        tx.execute(
+            &format!("UPDATE {table} SET reported_at = ?2, reported_by = ?3 WHERE id = ?1"),
+            params![id, at, Author::parse(by)],
+        )?;
+        tx.commit()?;
         Ok(())
     }
 }
