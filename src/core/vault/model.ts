@@ -129,10 +129,17 @@ export interface VaultEntry extends Stamp {
   secrets: SecretState[];
 }
 
-export type VaultAction =
-  "sign_in" | "http" | "run" | "access_on" | "access_off" | "uses_changed" | "ask_changed" | "hosts_changed";
-export type VaultOutcome =
-  "allowed" | "allowed_session" | "allowed_earlier" | "denied" | "timed_out" | "cancelled" | "wrong_site";
+/** "unknown" is what a newer Acta wrote. */
+export const VAULT_ACTIONS = [
+  ...(["sign_in", "http", "run", "access_on", "access_off"] as const),
+  ...(["uses_changed", "ask_changed", "hosts_changed", "unknown"] as const),
+] as const;
+export type VaultAction = (typeof VAULT_ACTIONS)[number];
+export const VAULT_OUTCOMES = [
+  ...(["allowed", "allowed_session", "allowed_earlier", "denied", "timed_out"] as const),
+  ...(["cancelled", "wrong_site", "unknown"] as const),
+] as const;
+export type VaultOutcome = (typeof VAULT_OUTCOMES)[number];
 
 /** One line of an entry's activity: never a value. */
 export interface VaultActivity {

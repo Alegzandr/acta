@@ -1,21 +1,29 @@
 /**
- * Files of the age format (https://age-encryption.org/v1) with one scrypt
- * recipient, a passphrase: what wraps the vault's key, and what a backup is.
- * scrypt runs on Node's thread pool, and what is secret is in Buffers the
- * caller wipes.
+ * Files encrypted with a passphrase, in the age v1 format
+ * (https://age-encryption.org/v1) with its scrypt recipient: backups
+ * (ADR 0006) and the wraps of the vault's key (ADR 0018). Any age
+ * implementation opens them with the passphrase.
+ *
+ * What is secret is in Buffers: the caller wipes its own. scrypt runs in
+ * Node's thread pool. ChaCha20-Poly1305 comes from @noble/ciphers, since
+ * Electron's BoringSSL does not offer it to Node.
  */
-import { createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHmac, hkdfSync, randomBytes, type ScryptOptions, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 
-const MAGIC = "age-encryption.org/v1";
-const SALT_LABEL = "age-encryption.org/v1/scrypt";
-const FILE_KEY = 16;
+/** How every age file starts. */
+export const AGE_MAGIC = "age-encryption.org/v1\n";
+const SCRYPT_LABEL = "age-encryption.org/v1/scrypt";
 const CHUNK = 64 * 1024;
 const TAG = 16;
+/** More than the header of a file with one passphrase ever takes. */
+const HEADER_MAX = 512;
+
 /** 1 GiB of memory: a file that asks for more is refused before any work. */
 const MAX_LOG_N = 20;
 
-/** `wrong`: the passphrase does not open it. `damaged`: nothing will, or not without its bytes. */
+/** `wrong`: the passphrase does not open it. `damaged`: nothing will, or not without its missing bytes. */
 export type AgeFailure = "wrong" | "damaged";
 export class AgeError extends Error {
   readonly failure: AgeFailure;
@@ -25,114 +33,203 @@ export class AgeError extends Error {
   }
 }
 
-const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64").replace(/=+$/, "");
+const runScrypt = promisify<Buffer, Buffer, number, ScryptOptions, Buffer>(scrypt);
 
-/** Only the one spelling of these bytes, as the format asks. */
-function unbase64(text: string, length: number): Buffer {
-  const bytes = Buffer.from(text, "base64");
-  if (bytes.length !== length || base64(bytes) !== text) throw new AgeError("damaged");
-  return bytes;
-}
-
-function wrappingKey(passphrase: Buffer, salt: Buffer, logN: number): Promise<Buffer> {
+function wrapKey(passphrase: Buffer, salt: Buffer, logN: number): Promise<Buffer> {
   const N = 2 ** logN;
-  const options = { N, r: 8, p: 1, maxmem: 128 * 8 * (N + 16) };
-  return new Promise((resolve, reject) => {
-    scrypt(passphrase, Buffer.concat([Buffer.from(SALT_LABEL), salt]), 32, options, (error, key) =>
-      error ? reject(error) : resolve(key),
-    );
-  });
+  const labelled = Buffer.concat([Buffer.from(SCRYPT_LABEL), salt]);
+  return runScrypt(passphrase, labelled, 32, { N, r: 8, p: 1, maxmem: 256 * N * 8 });
 }
 
-const derive = (fileKey: Buffer, salt: Buffer, info: string) =>
+const derive = (fileKey: Uint8Array, salt: Uint8Array, info: string) =>
   Buffer.from(hkdfSync("sha256", fileKey, salt, info, 32));
 
-function headerMac(fileKey: Buffer, header: string): Buffer {
+function headerMac(fileKey: Uint8Array, header: string): Buffer {
   const key = derive(fileKey, Buffer.alloc(0), "header");
   const mac = createHmac("sha256", key).update(header).digest();
   key.fill(0);
   return mac;
 }
 
-const NO_NONCE = new Uint8Array(12);
+const encode = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64").replace(/=+$/, "");
 
-function chunkNonce(index: number, last: boolean): Uint8Array {
+/** Only the one way to write `size` bytes, as the format asks. */
+function decode(text: string, size: number): Buffer {
+  const bytes = Buffer.from(text, "base64");
+  if (bytes.length !== size || encode(bytes) !== text) throw new AgeError("damaged");
+  return bytes;
+}
+
+const FIRST_NONCE = new Uint8Array(12);
+
+function open(key: Buffer, nonce: Uint8Array, sealed: Uint8Array, failure: AgeFailure): Buffer {
+  if (sealed.length < TAG) throw new AgeError(failure);
+  const plain = Buffer.alloc(sealed.length - TAG);
+  try {
+    chacha20poly1305(key, nonce).decrypt(sealed, plain);
+    return plain;
+  } catch {
+    plain.fill(0);
+    throw new AgeError(failure);
+  }
+}
+
+/** 11 bytes of counter, then 1 for the last chunk. */
+function chunkNonce(index: number, last: boolean): Buffer {
   const nonce = Buffer.alloc(12);
   nonce.writeUIntBE(index, 5, 6);
   nonce[11] = last ? 1 : 0;
   return nonce;
 }
 
-export async function encrypt(plain: Buffer, passphrase: Buffer, logN: number): Promise<Buffer> {
-  const salt = randomBytes(16);
-  const wrapping = await wrappingKey(passphrase, salt, logN);
-  const fileKey = randomBytes(FILE_KEY);
-  const body = chacha20poly1305(wrapping, NO_NONCE).encrypt(fileKey);
-  const header = `${MAGIC}\n-> scrypt ${base64(salt)} ${logN}\n${base64(body)}\n---`;
-  const nonce = randomBytes(16);
-  const key = derive(fileKey, nonce, "payload");
-  const parts = [Buffer.from(`${header} ${base64(headerMac(fileKey, header))}\n`), nonce];
-  for (let index = 0, at = 0; index === 0 || at < plain.length; index++, at += CHUNK) {
-    const chunk = plain.subarray(at, at + CHUNK);
-    parts.push(Buffer.from(chacha20poly1305(key, chunkNonce(index, at + CHUNK >= plain.length)).encrypt(chunk)));
+/** Encrypts what it is given to `out`, 64 KiB at a time. */
+export class AgeWriter {
+  readonly #key: Buffer;
+  readonly #out: (bytes: Uint8Array) => void;
+  readonly #pending = Buffer.alloc(CHUNK);
+  #filled = 0;
+  #index = 0;
+
+  static async create(passphrase: Buffer, logN: number, out: (bytes: Uint8Array) => void): Promise<AgeWriter> {
+    const fileKey = randomBytes(16);
+    const salt = randomBytes(16);
+    const key = await wrapKey(passphrase, salt, logN);
+    const body = chacha20poly1305(key, FIRST_NONCE).encrypt(fileKey);
+    const header = `${AGE_MAGIC}-> scrypt ${encode(salt)} ${logN}\n${encode(body)}\n---`;
+    out(Buffer.from(`${header} ${encode(headerMac(fileKey, header))}\n`));
+    const nonce = randomBytes(16);
+    out(nonce);
+    const payloadKey = derive(fileKey, nonce, "payload");
+    fileKey.fill(0);
+    key.fill(0);
+    return new AgeWriter(payloadKey, out);
   }
-  for (const secret of [wrapping, fileKey, key]) secret.fill(0);
-  return Buffer.concat(parts);
+
+  private constructor(key: Buffer, out: (bytes: Uint8Array) => void) {
+    this.#key = key;
+    this.#out = out;
+  }
+
+  write(bytes: Uint8Array): void {
+    let at = 0;
+    while (at < bytes.length) {
+      // A full chunk waits: only what comes next says whether it is the last.
+      if (this.#filled === CHUNK) this.#flush(false);
+      const n = Math.min(CHUNK - this.#filled, bytes.length - at);
+      this.#pending.set(bytes.subarray(at, at + n), this.#filled);
+      this.#filled += n;
+      at += n;
+    }
+  }
+
+  end(): void {
+    this.#flush(true);
+    this.#pending.fill(0);
+    this.#key.fill(0);
+  }
+
+  #flush(last: boolean): void {
+    const nonce = chunkNonce(this.#index++, last);
+    this.#out(chacha20poly1305(this.#key, nonce).encrypt(this.#pending.subarray(0, this.#filled)));
+    this.#filled = 0;
+  }
 }
 
-const HEADER = /^age-encryption\.org\/v1\n-> scrypt ([\w+/]{22}) ([1-9]\d?)\n([\w+/]{43})\n--- ([\w+/]{43})\n/;
+/** The next `size` bytes, fewer only at the end. */
+export type Source = (size: number) => Uint8Array;
 
-/** The start of a file made for a passphrase, or null for anything else. */
-function readHeader(file: Buffer) {
-  // Such a header is 164 bytes at most.
-  const m = HEADER.exec(file.toString("latin1", 0, 256));
-  if (!m) return null;
-  const [all, salt, logN, body, mac] = m as unknown as [string, string, string, string, string];
-  return { length: all.length, text: all.slice(0, all.lastIndexOf("---") + 3), salt, logN: Number(logN), body, mac };
+export function sourceOf(bytes: Uint8Array): Source {
+  let at = 0;
+  return (size) => {
+    const part = bytes.subarray(at, at + size);
+    at += part.length;
+    return part;
+  };
+}
+
+interface Header {
+  text: string;
+  salt: string;
+  logN: number;
+  body: string;
+  mac: string;
+}
+
+const HEADER = /^(age-encryption\.org\/v1\n-> scrypt (\S+) ([1-9]\d?)\n(\S+)\n---) (\S+)\n$/;
+
+/** The header, read a byte at a time so that nothing of what follows is taken. Null when it is not that of a file made for a passphrase. */
+function readHeader(source: Source): Header | null {
+  let text = "";
+  while (text.length < HEADER_MAX && !/\n--- .*\n$/.test(text)) {
+    const [byte] = source(1);
+    if (byte === undefined) return null;
+    text += String.fromCharCode(byte);
+    if (text.length === AGE_MAGIC.length && text !== AGE_MAGIC) return null;
+  }
+  const m = HEADER.exec(text) as [string, string, string, string, string, string] | null;
+  return m && { text: m[1], salt: m[2], logN: Number(m[3]), body: m[4], mac: m[5] };
 }
 
 /** The work a file asks for, read before any passphrase. */
-export const workFactor = (file: Buffer): number | null => readHeader(file)?.logN ?? null;
+export const workFactor = (file: Uint8Array): number | null => readHeader(sourceOf(file))?.logN ?? null;
 
-export async function decrypt(file: Buffer, passphrase: Buffer): Promise<Buffer> {
-  const header = readHeader(file);
+/**
+ * The decrypted chunks of an age file, each authenticated. The header and the
+ * passphrase are checked before this returns; a file cut short fails at its
+ * last chunk, so what comes out must not be used before the end.
+ */
+export async function decryptStream(source: Source, passphrase: Buffer): Promise<Generator<Buffer>> {
+  const header = readHeader(source);
   if (!header || header.logN > MAX_LOG_N) throw new AgeError("damaged");
-  const salt = unbase64(header.salt, 16);
-  const body = unbase64(header.body, FILE_KEY + TAG);
-  const mac = unbase64(header.mac, 32);
-  const wrapping = await wrappingKey(passphrase, salt, header.logN);
-  const fileKey = open(wrapping, NO_NONCE, body, "wrong");
+  const salt = decode(header.salt, 16);
+  const body = decode(header.body, 32);
+  const mac = decode(header.mac, 32);
+  const wrapping = await wrapKey(passphrase, salt, header.logN);
+  const fileKey = open(wrapping, FIRST_NONCE, body, "wrong");
   wrapping.fill(0);
-  const secrets = [fileKey];
-  const chunks: Buffer[] = [];
+  if (!timingSafeEqual(headerMac(fileKey, header.text), mac)) throw new AgeError("damaged");
+  const nonce = source(16);
+  if (nonce.length < 16) throw new AgeError("damaged");
+  const payloadKey = derive(fileKey, nonce, "payload");
+  fileKey.fill(0);
+  return chunks(source, payloadKey);
+}
+
+function* chunks(source: Source, key: Buffer): Generator<Buffer> {
+  // Copied: a source may reuse its buffer.
+  const next = () => Buffer.from(source(CHUNK + TAG));
   try {
-    if (!timingSafeEqual(headerMac(fileKey, header.text), mac)) throw new AgeError("damaged");
-    const payload = file.subarray(header.length);
-    if (payload.length < 16 + TAG) throw new AgeError("damaged");
-    const key = derive(fileKey, payload.subarray(0, 16), "payload");
-    secrets.push(key);
-    const sealed = payload.subarray(16);
-    for (let index = 0, at = 0; at < sealed.length; index++, at += CHUNK + TAG) {
-      const last = at + CHUNK + TAG >= sealed.length;
-      const chunk = open(key, chunkNonce(index, last), sealed.subarray(at, at + CHUNK + TAG), "damaged");
-      chunks.push(chunk);
-      // Only a file with nothing in it ends on an empty chunk.
-      if (chunk.length === 0 && index > 0) throw new AgeError("damaged");
+    let sealed = next();
+    for (let index = 0; ; index++) {
+      const after = next();
+      const last = after.length === 0;
+      const plain = open(key, chunkNonce(index, last), sealed, "damaged");
+      // Only an empty file ends with an empty chunk.
+      if (plain.length === 0 && index > 0) throw new AgeError("damaged");
+      yield plain;
+      if (last) return;
+      sealed = after;
     }
-    return Buffer.concat(chunks);
   } finally {
-    for (const secret of [...secrets, ...chunks]) secret.fill(0);
+    key.fill(0);
   }
 }
 
-function open(key: Buffer, nonce: Uint8Array, sealed: Buffer, failure: AgeFailure): Buffer {
-  if (sealed.length < TAG) throw new AgeError(failure);
-  const out = Buffer.alloc(sealed.length - TAG);
+/** Something small, whole in memory. */
+export async function encrypt(plain: Uint8Array, passphrase: Buffer, logN: number): Promise<Buffer> {
+  const parts: Uint8Array[] = [];
+  const writer = await AgeWriter.create(passphrase, logN, (bytes) => parts.push(bytes));
+  writer.write(plain);
+  writer.end();
+  return Buffer.concat(parts);
+}
+
+export async function decrypt(file: Uint8Array, passphrase: Buffer): Promise<Buffer> {
+  const parts: Buffer[] = [];
   try {
-    chacha20poly1305(key, nonce).decrypt(sealed, out);
-    return out;
-  } catch {
-    out.fill(0);
-    throw new AgeError(failure);
+    for (const chunk of await decryptStream(sourceOf(file), passphrase)) parts.push(chunk);
+    return Buffer.concat(parts);
+  } finally {
+    for (const part of parts) part.fill(0);
   }
 }

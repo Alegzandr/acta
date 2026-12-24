@@ -15,6 +15,13 @@ export type ErrorCode =
   | "key_store"
   | "migration_failed"
   | "legacy_busy"
+  | "passphrase_too_short"
+  | "damaged"
+  | "format_too_new"
+  | "format_too_old"
+  | "too_large"
+  | "too_many_files"
+  | "file_gone"
   | VaultErrorCode;
 
 export type VaultErrorCode =
