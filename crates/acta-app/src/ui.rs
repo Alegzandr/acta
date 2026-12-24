@@ -350,6 +350,8 @@ pub enum Variant {
     Primary,
     Secondary,
     Ghost,
+    /// A ghost button in `danger`, for what deletes for good.
+    GhostDanger,
 }
 
 /// A text button (docs/design/components.md 5, Button): 28 high, padding
@@ -377,6 +379,7 @@ pub fn button_icon(
     let color = match (variant, disabled) {
         (_, true) => tokens.text_disabled,
         (Variant::Primary, false) => tokens.text_on_accent,
+        (Variant::GhostDanger, false) => tokens.danger,
         _ => tokens.text_secondary,
     };
     button_inner(
@@ -448,7 +451,13 @@ fn button_inner(
                 .hover(move |s| s.bg(hover).text_color(primary))
                 .active(move |s| s.bg(pressed))
         }
-        (Variant::Ghost, true) => base.text_color(t.text_disabled),
+        (Variant::GhostDanger, false) => {
+            let (hover, pressed) = (t.fill_hover, t.fill_pressed);
+            base.text_color(t.danger)
+                .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(pressed))
+        }
+        (Variant::Ghost | Variant::GhostDanger, true) => base.text_color(t.text_disabled),
     }
 }
 

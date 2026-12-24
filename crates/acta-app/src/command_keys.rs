@@ -428,7 +428,11 @@ pub fn every() -> Vec<Command> {
             browser_devtools: true,
         },
         dictating: true,
-        trash: Some((true, true)),
+        trash: Some(crate::commands::TrashCommands {
+            restore: true,
+            delete: true,
+            empty: true,
+        }),
         files: Some((false, true)),
         vscode: true,
         edit: crate::commands::EditTargets {

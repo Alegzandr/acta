@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use acta_core::model::{PageReq, ProjectId, Record};
-use acta_core::store::{Leaves, TrashItem};
+use acta_core::store::{Leaves, PurgePreview, Refused, RestoredMany, TrashItem};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
@@ -17,7 +17,7 @@ use gpui::{
     Styled, Subscription, Task, Window, div,
 };
 
-use crate::commands::Command;
+use crate::commands::{Command, TrashCommands};
 use crate::dialogs::Confirm;
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
@@ -143,6 +143,8 @@ impl Selection {
 pub struct TrashPage {
     ws: Entity<Workspace>,
     items: Vec<TrashItem>,
+    /// The trash holds more rows than the page lists.
+    more: bool,
     contacts: std::collections::HashMap<Record, ContactNote>,
     /// A project's trashed content, (topics, notes).
     content: std::collections::HashMap<Record, (u64, u64)>,
@@ -159,6 +161,7 @@ pub struct TrashPage {
     measured: String,
     seen_revision: u64,
     _load: Task<()>,
+    _ask: Task<()>,
     _purge: Task<()>,
     _sub: Subscription,
 }
@@ -249,6 +252,98 @@ fn content_text(locale: Locale, topics: u64, notes: u64) -> String {
     )
 }
 
+/// The row to restore before `item`, as "E-5 Kitchen": the outermost
+/// parent still in the trash that is not selected with it (components-app.md
+/// 5, Trash page, Restore). `None` when it can come back.
+fn restore_first(item: &TrashItem, items: &[TrashItem], selected: &[Record]) -> Option<String> {
+    let parent = item.above.iter().rev().find(|r| !selected.contains(r))?;
+    let label = if item.above.last() == Some(parent) {
+        item.parent_label.as_deref()
+    } else {
+        items
+            .iter()
+            .find(|i| i.record == *parent)
+            .map(|i| i.label.as_str())
+    };
+    let label = label.and_then(|l| l.lines().next()).unwrap_or_default();
+    Some(format!("{parent} {label}").trim_end().to_owned())
+}
+
+/// Whether Delete permanently is offered for a row: not for a contact still
+/// named, nor for a container of live records (data.md 11, request 30). What
+/// really goes is the store's to say ([`PurgePreview`]).
+fn deletable(item: &TrashItem) -> bool {
+    !matches!(item.leaves, Leaves::HoldsLive | Leaves::Named(_))
+}
+
+/// The confirmation's body: the counts, what goes with them, and what a
+/// permanent delete means.
+fn confirm_body(locale: Locale, goes: &PurgePreview, all: bool) -> String {
+    let mut counts = Vec::new();
+    if all {
+        counts.push(tr(
+            locale,
+            Key::CountItems,
+            &[("n", Arg::Count(goes.chosen.len() as u64))],
+        ));
+    }
+    if goes.projects > 0 {
+        let content = content_text(locale, goes.topics, goes.notes);
+        counts.push(tr(
+            locale,
+            Key::TrashConfirmProject,
+            &[
+                ("n", Arg::Count(goes.projects)),
+                ("content", Arg::Text(&content)),
+            ],
+        ));
+    }
+    let counts: Vec<String> = counts.into_iter().map(|c| format!("{c}.")).collect();
+    let end = text(locale, Key::TrashConfirmBody);
+    if goes.separate == 0 {
+        return [counts, vec![end]].concat().join(" ");
+    }
+    // A line of its own, under the counts.
+    let separate = tr(
+        locale,
+        Key::TrashConfirmSeparate,
+        &[("n", Arg::Count(goes.separate))],
+    );
+    let mut lines = vec![counts.join(" "), separate, end];
+    lines.retain(|l| !l.is_empty());
+    lines.join("\n")
+}
+
+/// The toast of a restore: what came back, then what did not because its
+/// parent is in the trash. `None` when there is nothing to say (the rows
+/// were restored or deleted elsewhere meanwhile).
+fn restored_text(locale: Locale, done: &RestoredMany, one: Option<Key>) -> Option<String> {
+    let mut said = Vec::new();
+    let n = done.restored.len();
+    match one {
+        Some(key) if n == 1 => said.push(text(locale, key)),
+        _ if n > 0 => said.push(tr(
+            locale,
+            Key::TrashRestoredN,
+            &[("n", Arg::Count(n as u64))],
+        )),
+        _ => {}
+    }
+    let held = done
+        .refused
+        .iter()
+        .filter(|(_, why)| *why == Refused::ParentInTrash)
+        .count();
+    if held > 0 {
+        said.push(tr(
+            locale,
+            Key::TrashNotRestored,
+            &[("n", Arg::Count(held as u64))],
+        ));
+    }
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
 impl TrashPage {
     pub fn new(ws: Entity<Workspace>, cx: &mut Context<Self>) -> Self {
         let sub = cx.observe(&ws, |page, ws, cx| {
@@ -261,6 +356,7 @@ impl TrashPage {
         let mut page = Self {
             ws,
             items: Vec::new(),
+            more: false,
             contacts: std::collections::HashMap::new(),
             content: std::collections::HashMap::new(),
             selection: Selection::default(),
@@ -273,6 +369,7 @@ impl TrashPage {
             measured: String::new(),
             seen_revision: 0,
             _load: Task::ready(()),
+            _ask: Task::ready(()),
             _purge: Task::ready(()),
             _sub: sub,
         };
@@ -287,6 +384,7 @@ impl TrashPage {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 if let Some((items, contacts, content)) = page.load.answer("trash", loaded) {
+                    page.more = items.total > items.items.len() as i64;
                     page.items = items.items;
                     page.contacts = contacts;
                     page.content = content;
@@ -312,9 +410,51 @@ impl TrashPage {
         self.items.iter().all(|i| i.record != r || i.named == 0)
     }
 
-    /// For the palette: (anything selected, anything in the trash).
-    pub fn command_state(&self) -> (bool, bool) {
-        (!self.selection.selected.is_empty(), !self.items.is_empty())
+    /// What the toolbar and the palette can do now.
+    pub fn command_state(&self) -> TrashCommands {
+        TrashCommands {
+            restore: self
+                .selected_items()
+                .any(|i| self.held_back(Locale::En, i).is_none()),
+            delete: self.selected_items().any(deletable),
+            empty: self.more || self.items.iter().any(deletable),
+        }
+    }
+
+    fn selected_items(&self) -> impl Iterator<Item = &TrashItem> {
+        self.items
+            .iter()
+            .filter(|i| self.selection.contains(i.record))
+    }
+
+    /// Why Restore would not bring `item` back: merged into another
+    /// contact, or a parent to restore first.
+    fn held_back(&self, locale: Locale, item: &TrashItem) -> Option<String> {
+        if let Some(ContactNote::MergedInto(name)) = self.contacts.get(&item.record) {
+            return Some(tr(
+                locale,
+                Key::TrashMergedInto,
+                &[("name", Arg::Text(name))],
+            ));
+        }
+        let what = restore_first(item, &self.items, &self.selection.selected)?;
+        Some(tr(
+            locale,
+            Key::TrashParentFirst,
+            &[("what", Arg::Text(&what))],
+        ))
+    }
+
+    /// Beside "1 selected": why a button is disabled for that row. In a
+    /// larger selection each row says its own.
+    fn reason(&self, locale: Locale) -> Option<String> {
+        let [record] = self.selection.selected[..] else {
+            return None;
+        };
+        let item = self.items.iter().find(|i| i.record == record)?;
+        self.held_back(locale, item).or_else(|| {
+            (item.leaves == Leaves::HoldsLive).then(|| text(locale, Key::TrashKeptLiveTip))
+        })
     }
 
     /// A palette command of the toolbar.
@@ -327,110 +467,77 @@ impl TrashPage {
         }
     }
 
+    /// Rows leave the list with the reload that follows, once their records
+    /// are back; the others stay, selected, with their reason.
     fn restore_selected(&mut self, cx: &mut Context<Self>) {
+        if !self.command_state().restore {
+            return;
+        }
         let records = self.selection.selected.clone();
         let Some(first) = records.first().copied() else {
             return;
         };
         let locale = settings::locale(cx);
-        let project = self
-            .items
-            .iter()
-            .find(|i| i.record == first)
-            .map(|i| i.project);
-        let one = records.len() == 1;
-        let key = match first {
+        let one = (records.len() == 1).then_some(match first {
             Record::Topic(_) => Key::TopicRestored,
             Record::Attachment(_) => Key::AttachRestored,
             _ => Key::TrashRestoredItem,
-        };
-        self.items.retain(|i| !records.contains(&i.record));
-        self.selection.clear();
-        cx.notify();
+        });
         self.ws.update(cx, |ws, cx| {
-            ws.restore_many(
-                records,
-                project,
-                move |n| {
-                    if one && n == 1 {
-                        text(locale, key)
-                    } else {
-                        tr(locale, Key::TrashRestoredN, &[("n", Arg::Count(n as u64))])
-                    }
-                },
-                cx,
-            )
-            .detach()
+            ws.restore_many(records, move |done| restored_text(locale, done, one), cx)
+                .detach()
         });
     }
 
     /// "Delete permanently..." on the selection, or "Empty trash...":
-    /// the dialog names the count; nothing happens until confirmed.
+    /// the dialog says what the store would take, the rows that stay left
+    /// out; nothing happens until confirmed.
     fn confirm_purge(&mut self, all: bool, cx: &mut Context<Self>) {
-        let records: Vec<Record> = if all {
-            self.items
-                .iter()
-                .map(|i| i.record)
-                .filter(|r| self.selectable(*r))
-                .collect()
-        } else {
-            self.selection.selected.clone()
-        };
-        if records.is_empty() {
+        let can = self.command_state();
+        if !(if all { can.empty } else { can.delete }) {
             return;
         }
+        let selected = self.selection.selected.clone();
+        let task = self.ws.read(cx).db.load(cx, move |store| {
+            store.trash_purge_preview((!all).then_some(selected.as_slice()))
+        });
+        self._ask = cx.spawn(async move |page, cx| {
+            let goes = task.await;
+            let _ = page.update(cx, |page, cx| match goes {
+                Ok(goes) if !goes.chosen.is_empty() => page.ask_purge(goes, all, cx),
+                // Restored or deleted elsewhere meanwhile: the list is stale.
+                Ok(_) => page.reload(cx),
+                Err(err) => {
+                    crate::log::line(&format!("trash: preview failed: {err}"));
+                    page.ws
+                        .update(cx, |ws, cx| ws.toast_error(Key::TrashDeleteFailed, cx));
+                }
+            });
+        });
+    }
+
+    fn ask_purge(&mut self, goes: PurgePreview, all: bool, cx: &mut Context<Self>) {
         let locale = settings::locale(cx);
-        let mut body = String::new();
-        if all {
-            body.push_str(&tr(
-                locale,
-                Key::CountItems,
-                &[("n", Arg::Count(records.len() as u64))],
-            ));
-            body.push_str(". ");
-        }
-        let projects: Vec<(u64, u64)> = records
-            .iter()
-            .filter_map(|r| self.content.get(r).copied())
-            .collect();
-        if !projects.is_empty() {
-            let (topics, notes) = projects
-                .iter()
-                .fold((0, 0), |(t, n), (a, b)| (t + a, n + b));
-            let content = content_text(locale, topics, notes);
-            body.push_str(&tr(
-                locale,
-                Key::TrashConfirmProject,
-                &[
-                    ("n", Arg::Count(projects.len() as u64)),
-                    ("content", Arg::Text(&content)),
-                ],
-            ));
-            body.push_str(". ");
-        }
-        body.push_str(&text(locale, Key::TrashConfirmBody));
         let page = cx.entity().downgrade();
         cx.emit(PageEvent::Confirm(Confirm {
-            title: confirm_title(locale, records.len(), all),
-            body,
+            title: confirm_title(locale, goes.chosen.len(), all),
+            body: confirm_body(locale, &goes, all),
             confirm: text(locale, Key::TrashConfirmDelete),
             on_confirm: OnPick::new(move |_, _, cx| {
-                let records = records.clone();
-                let _ = page.update(cx, |page, cx| page.purge(records, all, cx));
+                let records = goes.chosen.clone();
+                let _ = page.update(cx, |page, cx| page.purge(records, cx));
             }),
         }));
     }
 
     /// The purge itself, off the UI thread. No undo and no toast: the rows
     /// disappear; a failure keeps them and says so.
-    fn purge(&mut self, records: Vec<Record>, all: bool, cx: &mut Context<Self>) {
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            if all {
-                store.trash_purge_all()
-            } else {
-                store.trash_purge(&records)
-            }
-        });
+    fn purge(&mut self, records: Vec<Record>, cx: &mut Context<Self>) {
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.trash_purge(&records));
         self._purge = cx.spawn(async move |page, cx| {
             let done = task.await;
             let _ = page.update(cx, |page, cx| {
@@ -526,12 +633,15 @@ impl TrashPage {
             &[("author", Arg::Text(&when::author(locale, item.deleted_by)))],
         );
         let note = self.contacts.get(&record);
-        let left = match note {
-            Some(ContactNote::MergedInto(name)) => {
-                tr(locale, Key::TrashMergedInto, &[("name", Arg::Text(name))])
-            }
-            Some(ContactNote::Owner(_)) | None => leaves_text(locale, item.leaves, now),
-        };
+        let merged = matches!(note, Some(ContactNote::MergedInto(_)));
+        // In a larger selection, a row that would stay says why; alone, the
+        // toolbar does.
+        let held = (merged || (selected && self.selection.selected.len() > 1))
+            .then(|| self.held_back(locale, item))
+            .flatten();
+        // Only the days left are sure to fit their column.
+        let long = held.is_some() || !matches!(item.leaves, Leaves::On(_));
+        let left = held.unwrap_or_else(|| leaves_text(locale, item.leaves, now));
         let place = match (note, self.content.get(&record)) {
             // A project row counts its content (components-app.md 5).
             (_, Some((topics, notes))) => content_text(locale, *topics, *notes),
@@ -616,21 +726,20 @@ impl TrashPage {
                     // "Acta · by Claude Code · 28 days left"
                     // (components-app.md 5).
                     let meta = format!("{place} \u{b7} {by} \u{b7} {left}");
-                    let named = matches!(note, Some(ContactNote::MergedInto(_)));
                     return this.child(
                         small()
                             .id("trash-meta")
                             .debug_selector(|| "trash-left".into())
                             .max_w(gpui::relative(0.6))
                             .truncate()
-                            .when(named, |el| el.tooltip(ui::tip(meta.clone())))
+                            .when(long, |el| el.tooltip(ui::tip(meta.clone())))
                             .child(meta),
                     );
                 }
                 // The place 280, by 160, the days left 120, right-aligned
                 // (layout.md 4.2.2), the gaps before them included. A
-                // contact's note, longer than the days, takes what "by"
-                // leaves of its place, and truncates there.
+                // note, longer than the days, takes what "by" leaves of
+                // its place, truncates there and has its tooltip.
                 this.child(small().w(px(272.)).flex_none().truncate().child(place))
                     .child(
                         div()
@@ -647,9 +756,7 @@ impl TrashPage {
                                     .min_w(px(112.))
                                     .truncate()
                                     .text_right()
-                                    .when(matches!(note, Some(ContactNote::MergedInto(_))), |el| {
-                                        el.tooltip(ui::tip(left.clone()))
-                                    })
+                                    .when(long, |el| el.tooltip(ui::tip(left.clone())))
                                     .child(left),
                             ),
                     )
@@ -658,43 +765,40 @@ impl TrashPage {
     }
 
     /// The toolbar (28, always there so selecting moves nothing):
-    /// "{n} selected", Restore and Delete permanently... at the left,
-    /// Empty trash... at the right.
+    /// "{n} selected" with why a button is disabled, Restore and Delete
+    /// permanently... at the left, Empty trash... at the right.
     fn toolbar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
         let n = self.selection.selected.len();
-        let none = n == 0;
-        let (danger, hover) = (t.danger, t.fill_hover);
+        let can = self.command_state();
         let delete = ui::button(
             "trash-delete",
             text(locale, Key::TrashDeleteSelected),
-            ui::Variant::Ghost,
-            none,
+            ui::Variant::GhostDanger,
+            !can.delete,
             t,
         )
-        .when(!none, |this| {
-            this.text_color(danger)
-                .hover(move |s| s.bg(hover).text_color(danger))
-                .on_click(cx.listener(|page, _, _, cx| page.confirm_purge(false, cx)))
+        .when(can.delete, |this| {
+            this.on_click(cx.listener(|page, _, _, cx| page.confirm_purge(false, cx)))
         });
         let restore = ui::button(
             "trash-restore",
             text(locale, Key::CommonRestore),
             ui::Variant::Secondary,
-            none,
+            !can.restore,
             t,
         )
-        .when(!none, |this| {
+        .when(can.restore, |this| {
             this.on_click(cx.listener(|page, _, _, cx| page.restore_selected(cx)))
         });
-        let empty = self.items.is_empty();
         let empty_all = ui::button(
             "trash-empty",
             text(locale, Key::TrashEmptyAll),
             ui::Variant::Ghost,
-            empty,
+            !can.empty,
             t,
         )
-        .when(!empty, |this| {
+        .debug_selector(|| "trash-empty".into())
+        .when(can.empty, |this| {
             this.on_click(cx.listener(|page, _, _, cx| page.confirm_purge(true, cx)))
         });
         div()
@@ -703,10 +807,11 @@ impl TrashPage {
             .items_center()
             .gap(px(8.))
             .h(px(28.))
-            .when(!none, |this| {
+            .when(n > 0, |this| {
                 this.child(
                     type_scale::SMALL
                         .el()
+                        .flex_none()
                         .font_features(type_scale::tabular())
                         .text_color(t.text_tertiary)
                         .child(tr(
@@ -714,6 +819,19 @@ impl TrashPage {
                             Key::TrashSelected,
                             &[("n", Arg::Count(n as u64))],
                         )),
+                )
+            })
+            .when_some(self.reason(locale), |this, reason| {
+                this.child(
+                    type_scale::SMALL
+                        .el()
+                        .id("trash-reason")
+                        .debug_selector(|| "trash-reason".into())
+                        .min_w_0()
+                        .truncate()
+                        .text_color(t.text_secondary)
+                        .tooltip(ui::tip(reason.clone()))
+                        .child(reason),
                 )
             })
             .child(restore)
@@ -934,6 +1052,7 @@ fn query(db: &crate::db::Db, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> 
 mod tests {
     use super::*;
     use crate::page_state::test_support::{check_failing_load, temp_db};
+    use crate::workspace::{ToastKind, WorkspaceEvent};
     use acta_core::model::{Author, TopicId};
     use gpui::AppContext as _;
 
@@ -1039,6 +1158,328 @@ mod tests {
             assert!(right <= width - 24., "{width}: {right}");
             assert!(crate::zoom::eff(note.size.width) >= 100., "{width}");
         }
+    }
+
+    fn new_topic(
+        store: &mut acta_core::Store,
+        project: ProjectId,
+        epic: Option<acta_core::model::EpicId>,
+        title: &str,
+    ) -> Record {
+        let new = acta_core::store::NewTopic {
+            project,
+            title: title.into(),
+            epic,
+            description: String::new(),
+            status: acta_core::model::Status::Active,
+        };
+        Record::Topic(store.create_topic(new, Author::Human).unwrap())
+    }
+
+    /// The page over an epic in the trash, a topic of it deleted before it
+    /// and a free topic, with the toasts it causes.
+    struct Held<'a> {
+        drawn: ui::fitted::test_support::Drawn<'a, TrashPage>,
+        ws: Entity<Workspace>,
+        toasts: Rc<RefCell<Vec<(String, ToastKind)>>>,
+        epic: Record,
+        inside: Record,
+        free: Record,
+    }
+
+    fn held<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        size: (f32, f32),
+    ) -> Held<'a> {
+        let (epic, inside, free) = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let e = store.create_epic(p, "Kitchen", "", Author::Human).unwrap();
+            let inside = new_topic(&mut store, p, Some(e), "Choose the tiles");
+            let free = new_topic(&mut store, p, None, "Call the plumber");
+            for r in [inside, free, Record::Epic(e)] {
+                store.delete(r, Author::Human).unwrap();
+            }
+            (Record::Epic(e), inside, free)
+        };
+        let toasts = Rc::new(RefCell::new(Vec::new()));
+        let seen = toasts.clone();
+        let mut made = None;
+        let drawn = ui::fitted::test_support::draw(cx, size, |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            cx.subscribe(&ws, move |_, _, event: &WorkspaceEvent, _| {
+                if let WorkspaceEvent::Toast(t) = event {
+                    seen.borrow_mut().push((t.message.clone(), t.kind));
+                }
+            })
+            .detach();
+            made = Some(ws.clone());
+            TrashPage::new(ws, cx)
+        });
+        Held {
+            drawn,
+            ws: made.unwrap(),
+            toasts,
+            epic,
+            inside,
+            free,
+        }
+    }
+
+    impl Held<'_> {
+        fn select(&mut self, records: &[Record]) {
+            let page = self.drawn.page.clone();
+            page.update(self.drawn.cx, |page, cx| {
+                page.selection.selected = records.to_vec();
+                cx.notify();
+            });
+            self.drawn.cx.run_until_parked();
+        }
+
+        fn restore(&mut self) {
+            let page = self.drawn.page.clone();
+            page.update(self.drawn.cx, |page, cx| page.restore_selected(cx));
+            self.drawn.cx.run_until_parked();
+        }
+
+        fn look(&mut self) -> (Vec<Record>, Vec<Record>, TrashCommands, Option<String>) {
+            self.drawn.page.read_with(self.drawn.cx, |page, _| {
+                (
+                    page.items.iter().map(|i| i.record).collect(),
+                    page.selection.selected.clone(),
+                    page.command_state(),
+                    page.reason(Locale::En),
+                )
+            })
+        }
+    }
+
+    /// A topic whose epic is in the trash: said before the click, alone;
+    /// in a larger selection it stays, selected, and the toast says so
+    /// (components-app.md 5, Trash page, Restore).
+    #[gpui::test]
+    fn a_row_under_a_trashed_parent_is_never_dropped(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let mut h = held(cx, &db, (1180., 840.));
+        let (epic, inside, free) = (h.epic, h.inside, h.free);
+        h.select(&[inside]);
+        let (_, _, can, reason) = h.look();
+        assert!(!can.restore && can.delete);
+        assert_eq!(reason, Some(format!("Restore {epic} Kitchen first")));
+        h.restore();
+        assert_eq!(h.look().0.len(), 3, "nothing moved");
+        assert!(h.toasts.borrow().is_empty());
+
+        h.select(&[inside, free]);
+        assert!(h.look().2.restore);
+        assert_eq!(h.look().3, None, "the row says it");
+        h.restore();
+        let (rows, selected, ..) = h.look();
+        assert!(rows.contains(&inside) && !rows.contains(&free));
+        assert_eq!(selected, [inside]);
+        let said = "1 item restored. 1 item not restored: what holds it is still in the trash.";
+        assert_eq!(*h.toasts.borrow(), [(said.to_owned(), ToastKind::Undo)]);
+
+        // With its epic, both come back.
+        h.select(&[inside, epic]);
+        h.restore();
+        assert!(h.look().0.is_empty());
+        let last = h.toasts.borrow().last().cloned();
+        assert_eq!(last, Some(("2 items restored.".into(), ToastKind::Undo)));
+
+        // Undo takes that restore whatever project the last page was of,
+        // then the one before it.
+        for back in [vec![inside, epic], vec![inside, epic, free]] {
+            h.ws.update(h.drawn.cx, |ws, cx| {
+                ws.undo_active(Some(ProjectId(9)), cx).detach()
+            });
+            h.drawn.cx.run_until_parked();
+            let listed = h.look().0;
+            assert_eq!(listed.len(), back.len());
+            assert!(back.iter().all(|r| listed.contains(r)));
+        }
+    }
+
+    /// The parent went to the trash after the row was selected: the row
+    /// stays selected, the toast says it, and there is nothing to undo.
+    #[gpui::test]
+    fn a_refusal_after_the_click_is_said(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let mut h = held(cx, &db, (1180., 840.));
+        let inside = h.inside;
+        // The page has not seen the epic deleted.
+        h.drawn.page.clone().update(h.drawn.cx, |page, _| {
+            for i in &mut page.items {
+                i.above.clear();
+            }
+        });
+        h.select(&[inside]);
+        h.restore();
+        let said = "1 item not restored: what holds it is still in the trash.";
+        assert_eq!(*h.toasts.borrow(), [(said.to_owned(), ToastKind::Error)]);
+        let (rows, selected, ..) = h.look();
+        assert!(rows.contains(&inside));
+        assert_eq!(selected, [inside]);
+        let undo =
+            h.ws.read_with(h.drawn.cx, |ws, _| ws.newest_undo(Some(ProjectId(1))));
+        assert_eq!(undo, None);
+        // Read again, the page says why.
+        let page = h.drawn.page.clone();
+        page.update(h.drawn.cx, |page, cx| page.reload(cx));
+        h.drawn.cx.run_until_parked();
+        let first = format!("Restore {} Kitchen first", h.epic);
+        assert_eq!(h.look().3, Some(first));
+    }
+
+    /// A contact merged into another does not come back: Restore is
+    /// disabled for it alone, with the reason.
+    #[gpui::test]
+    fn a_merged_contact_is_not_restored(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let from = {
+            let mut store = db.lock();
+            let level = acta_core::model::ContactLevel::All;
+            let from = store.create_contact("Alex", level, Author::Human).unwrap();
+            let into = store
+                .create_contact("Alexandre", level, Author::Human)
+                .unwrap();
+            store.merge_contacts(from, into, Author::Human).unwrap();
+            Record::Contact(from)
+        };
+        let mut h = held(cx, &db, (1180., 840.));
+        let free = h.free;
+        h.select(&[from]);
+        let (_, _, can, reason) = h.look();
+        assert!(!can.restore && can.delete);
+        assert_eq!(reason, Some("Merged into Alexandre".into()));
+        h.select(&[from, free]);
+        h.restore();
+        let (rows, selected, ..) = h.look();
+        assert!(rows.contains(&from) && !rows.contains(&free));
+        assert_eq!(selected, [from]);
+        let said = ("1 item restored.".to_owned(), ToastKind::Undo);
+        assert_eq!(*h.toasts.borrow(), [said]);
+    }
+
+    /// The reason gives way to the toolbar's buttons, in French and stacked
+    /// too.
+    #[gpui::test]
+    fn a_long_reason_leaves_room_for_the_buttons(cx: &mut gpui::TestAppContext) {
+        for size in [(1180., 840.), (780., 840.)] {
+            let (db, _dir) = temp_db();
+            let mut h = held(cx, &db, size);
+            let inside = h.inside;
+            h.drawn
+                .cx
+                .update(|_, cx| settings::set_language(Locale::Fr, cx));
+            h.drawn.page.clone().update(h.drawn.cx, |page, _| {
+                for i in &mut page.items {
+                    i.parent_label = Some("Alexandre ".repeat(20));
+                }
+            });
+            h.select(&[inside]);
+            let reason = h.drawn.cx.debug_bounds("trash-reason").expect("a reason");
+            let empty = h.drawn.cx.debug_bounds("trash-empty").expect("the button");
+            assert!(reason.right() < empty.left());
+            let right = crate::zoom::eff(empty.right());
+            assert!(right <= size.0 - 24., "{size:?}: {right}");
+        }
+    }
+
+    #[test]
+    fn the_parent_to_restore_first_is_the_outermost_not_selected() {
+        let (project, epic) = (
+            Record::Project(ProjectId(2)),
+            Record::Epic(acta_core::model::EpicId(5)),
+        );
+        let mut e = item(5, 0);
+        e.record = epic;
+        e.label = "Kitchen\nmore".into();
+        e.above = vec![project];
+        e.parent_label = Some("House".into());
+        let mut topic = item(1, 0);
+        topic.above = vec![epic, project];
+        topic.parent_label = Some("House".into());
+        let items = [topic.clone(), e];
+        let first = |selected: &[Record]| restore_first(&topic, &items, selected);
+        assert_eq!(first(&[t(1)]), Some(format!("{project} House")));
+        assert_eq!(first(&[t(1), project]), Some(format!("{epic} Kitchen")));
+        assert_eq!(first(&[t(1), project, epic]), None);
+        assert_eq!(restore_first(&item(9, 0), &items, &[t(9)]), None);
+    }
+
+    #[test]
+    fn the_confirmation_counts_what_goes_on_its_own_line() {
+        let end = text(Locale::En, Key::TrashConfirmBody);
+        let mut goes = PurgePreview {
+            chosen: vec![t(1), t(2)],
+            ..PurgePreview::default()
+        };
+        assert_eq!(confirm_body(Locale::En, &goes, false), end);
+        assert_eq!(
+            confirm_body(Locale::En, &goes, true),
+            format!("2 items. {end}")
+        );
+        (goes.projects, goes.topics, goes.notes) = (1, 31, 12);
+        goes.separate = 3;
+        assert_eq!(
+            confirm_body(Locale::En, &goes, true),
+            format!(
+                "2 items. 1 project with 31 topics, 12 notes.\n\
+                 This includes 3 records deleted separately.\n{end}"
+            )
+        );
+    }
+
+    /// A container of live records can be restored, not deleted, and says
+    /// why; the dialog's lines leave it out.
+    #[gpui::test]
+    fn a_container_of_live_records_is_restored_not_deleted(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let mut h = held(cx, &db, (1180., 840.));
+        let (epic, free) = (h.epic, h.free);
+        let bodies = Rc::new(RefCell::new(Vec::new()));
+        let seen = bodies.clone();
+        let page = h.drawn.page.clone();
+        h.drawn.cx.update(|_, cx| {
+            cx.subscribe(&page, move |_, event: &PageEvent, _| {
+                if let PageEvent::Confirm(c) = event {
+                    seen.borrow_mut().push(c.clone());
+                }
+            })
+            .detach();
+        });
+        h.select(&[epic]);
+        page.update(h.drawn.cx, |page, cx| page.confirm_purge(false, cx));
+        h.drawn.cx.run_until_parked();
+        let end = text(Locale::En, Key::TrashConfirmBody);
+        let asked: Confirm = bodies.borrow_mut().pop().unwrap();
+        assert_eq!(asked.title, "Delete 1 item permanently?");
+        let separate = "This includes 1 record deleted separately.";
+        assert_eq!(asked.body, format!("{separate}\n{end}"));
+        page.update(h.drawn.cx, |page, _| {
+            for i in &mut page.items {
+                if i.record == epic {
+                    i.leaves = Leaves::HoldsLive;
+                }
+            }
+        });
+        h.select(&[epic]);
+        let (_, _, can, reason) = h.look();
+        assert!(can.restore && !can.delete);
+        assert_eq!(reason, Some(text(Locale::En, Key::TrashKeptLiveTip)));
+        page.update(h.drawn.cx, |page, cx| page.confirm_purge(false, cx));
+        h.drawn.cx.run_until_parked();
+        assert!(bodies.borrow().is_empty(), "nothing is asked");
+        h.select(&[epic, free]);
+        assert!(h.look().2.delete, "the other one goes");
+        // Confirming takes what was asked, and only that.
+        h.drawn
+            .cx
+            .update(|window, cx| (asked.on_confirm.0)(0, window, cx));
+        h.drawn.cx.run_until_parked();
+        assert_eq!(h.look().0, [free]);
     }
 
     #[test]

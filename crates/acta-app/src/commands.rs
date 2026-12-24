@@ -533,9 +533,8 @@ pub struct Context {
     /// (layout.md 4.9); 0 when unknown (read as 100 and 200).
     pub zoom: u16,
     pub zoom_max: u16,
-    /// The trash page is open: whether rows are selected, and whether
-    /// the trash has anything.
-    pub trash: Option<(bool, bool)>,
+    /// The trash page is open: what its toolbar can do.
+    pub trash: Option<TrashCommands>,
     /// The knowledge entry the memory-quality commands act on.
     pub kb: Option<FocusedKb>,
     /// "Find duplicate memories" is running.
@@ -560,6 +559,15 @@ pub struct Context {
     pub status: Option<Status>,
     /// The vault, once it exists.
     pub vault: Option<VaultState>,
+}
+
+/// What the trash page's toolbar can do: restore or delete something of the
+/// selection, and delete anything at all (components-app.md 5, Trash page).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrashCommands {
+    pub restore: bool,
+    pub delete: bool,
+    pub empty: bool,
 }
 
 /// What the vault's commands need to know (components-vault.md 5).
@@ -1027,11 +1035,14 @@ impl Command {
             out.push(Command::Handover);
         }
         out.extend([Command::Import, Command::Trash]);
-        if let Some((selected, any)) = ctx.trash {
-            if selected {
-                out.extend([Command::TrashRestore, Command::TrashDelete]);
+        if let Some(can) = ctx.trash {
+            if can.restore {
+                out.push(Command::TrashRestore);
             }
-            if any {
+            if can.delete {
+                out.push(Command::TrashDelete);
+            }
+            if can.empty {
                 out.push(Command::TrashEmpty);
             }
         }
