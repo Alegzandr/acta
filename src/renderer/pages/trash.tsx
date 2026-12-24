@@ -243,8 +243,9 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
         head={head}
         tools={
           <ToolLine end={buttons}>
-            <span className="a-quiet a-num">{t("trash.selected", { n: chosen.length })}</span>
-            {reason && <span className="a-quiet">{reason}</span>}
+            <span className="a-quiet a-num">
+              {[t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
+            </span>
           </ToolLine>
         }
         detail={
