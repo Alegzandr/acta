@@ -72,7 +72,11 @@ function Loader({ topic }: { topic: Topic }) {
           : undefined
       }
       description={topic.description && <Markdown text={topic.description} />}
-      days={timelineDays(t, language, timeline.data?.items ?? [], (text) => <Markdown text={text} />)}
+      days={timelineDays(t, language, timeline.data?.items ?? [], {
+        body: ({ text }) => <Markdown text={text} />,
+        names: {},
+        seenAt: null,
+      })}
       filter={filter}
       counts={{ all: 0, progress: 0, decision: 0, discussion: 0 }}
       onFilter={setFilter}
