@@ -176,7 +176,8 @@ Acta's terminal sets these itself. Add them to your environment for sessions sta
 | An older one | The same button disabled, and beside it in `type.small` `text.secondary` "Undo {id} first: it is newer." (`imports.undo_first`), the id a link that moves the cursor to that import's row and unfolds it |
 | Its project is in the trash | The button disabled, and "Restore {project} from the trash first." (`imports.undo_project`) |
 | Undone, still in the trash | "Undone {when} by {author}" (`imports.undone_by`) and the ghost "Show in trash" (`imports.show_trash`), which opens the Trash page with its row selected |
-| Undone, no longer in the trash | "Undone {when} by {author}. Its records were deleted permanently." (`imports.undone_gone`); no action |
+| Undone, deleted permanently since | "Undone {when} by {author}. Its records were deleted permanently." (`imports.undone_gone`); no action |
+| Undone, nothing in the trash and nothing deleted (it only updated) | "Undone {when} by {author}" (`imports.undone_by`); no action |
 
   A deleted project's imports stay listed under All while the project is in the trash and go with it when it is purged.
 - **States**: loading and a failed load as Page states (components.md 5). Empty (a restored tab, or a snapshot from before the first import): "No imports yet" (`imports.empty.title`) and "When Claude Code fills a project from its folder and your notes, the import is listed here." (`imports.empty.body`); no action, since it starts on a project (Fill from this folder, below).
