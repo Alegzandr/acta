@@ -22,7 +22,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Trash: purge records after 30 days, before 0.8.0 (components-app.md 5, Trash page, Purge after 30 days; data.md request 30; ADR 0006, amendment 2026-12-24)
+- [ ] Trash: purge records after 30 days, before 0.8.0 (data.md 11, request 30: the rules and the tests to write; components-app.md 5, Trash page, When things leave the trash; catalogue 10.4.28); with it, an import restores the trashed parents of what it leaves live
 - [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
