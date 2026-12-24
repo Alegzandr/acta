@@ -265,7 +265,8 @@ export function updateTopic(store: Store, id: number, patch: TopicPatch, author:
     const title = newTitle(patch, cur);
     const status = oneOf("status", patch.status ?? cur.status, STATUSES);
     const target = patch.epicId === undefined ? cur.epicId : patch.epicId;
-    const to = target === null ? null : epicOf(store, target, cur.projectId);
+    // An epic the patch does not name is not asked after: an import may have left it in the trash.
+    const to = patch.epicId == null ? null : epicOf(store, patch.epicId, cur.projectId);
     if (status !== cur.status) {
       systemEvent(store, id, { kind: "status", old: cur.status, new: status }, author, now);
     }
@@ -274,7 +275,7 @@ export function updateTopic(store: Store, id: number, patch: TopicPatch, author:
     if (newState) systemEvent(store, id, { kind: "state", old: cur.state || null, new: null }, author, now);
     const moved = target !== cur.epicId;
     if (moved) {
-      const from = cur.epicId === null ? null : epic(store, cur.epicId).uuid;
+      const from = store.value<string>("SELECT uuid FROM epics WHERE id = ?", cur.epicId) ?? null;
       systemEvent(store, id, { kind: "moved", old: from, new: to?.uuid ?? null }, author, now);
       // An active folder of the old epic is out of sight now (ADR 0011): the default rule applies again.
       store.run(
@@ -326,11 +327,13 @@ export const recordExists = (store: Store, { level, id }: Owner) =>
 /** The topic of the project that Claude Code wrote to last, and when. */
 export const lastClaudeWrite = (store: Store, projectId: number): { id: number; title: string; at: number } | null =>
   store.get<{ id: number; title: string; at: number }>(
-    `SELECT t.id, t.title, max(w.at) AS at FROM (
-       SELECT topic_id AS tid, created_at AS at FROM entries WHERE author = 'claude' AND deleted_at IS NULL
-       UNION ALL SELECT id, updated_at FROM topics WHERE updated_by = 'claude'
-     ) w JOIN topics t ON t.id = w.tid
-     WHERE t.project_id = ? AND t.deleted_at IS NULL GROUP BY t.id ORDER BY at DESC, t.id DESC LIMIT 1`,
+    `SELECT * FROM (
+       SELECT t.id, t.title, max(
+         CASE WHEN t.updated_by = 'claude' THEN t.updated_at ELSE 0 END,
+         coalesce((SELECT e.created_at FROM entries e WHERE e.topic_id = t.id AND e.deleted_at IS NULL
+                     AND e.author = 'claude' ORDER BY e.created_at DESC LIMIT 1), 0)) AS at
+       FROM topics t WHERE t.project_id = ? AND t.deleted_at IS NULL
+     ) WHERE at > 0 ORDER BY at DESC, id DESC LIMIT 1`,
     projectId,
   ) ?? null;
 
@@ -341,7 +344,6 @@ export function topicSummaries(store: Store, rest: string, ...params: SqlValue[]
   return store
     .all<TopicRow>(
       `SELECT t.id, t.project_id AS projectId, t.epic_id AS epicId, t.title, t.status, t.position,
-         (SELECT count(*) FROM entries e WHERE e.topic_id = t.id AND e.deleted_at IS NULL AND e.kind <> 'system') AS entries,
          t.updated_at AS updatedAt, t.updated_by AS updatedBy, t.due_on AS dueOn,
          ${reportContactCols("t")}, t.reported_at AS reportedAt
        FROM topics t LEFT JOIN epics e ON e.id = t.epic_id ${rest}`,
@@ -352,6 +354,19 @@ export function topicSummaries(store: Store, rest: string, ...params: SqlValue[]
       reportTo: contactRef({ reportId, reportName, reportTrashed }),
       reported: reportedAt !== null,
     }));
+}
+
+/**
+ * Timeline entries by topic, system events excluded. Asked for the topics a
+ * table shows, never for all of them: it reads every entry.
+ */
+export function entryCounts(store: Store, topicIds: readonly number[]): Record<number, number> {
+  const rows = store.all<{ id: number; n: number }>(
+    `SELECT topic_id AS id, count(*) AS n FROM entries
+     WHERE topic_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL AND kind <> 'system' GROUP BY topic_id`,
+    JSON.stringify(topicIds),
+  );
+  return Object.fromEntries(rows.map(({ id, n }) => [id, n]));
 }
 
 /** Loose topics, then each epic's in the epics' order. */

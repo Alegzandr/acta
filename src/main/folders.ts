@@ -25,7 +25,9 @@ export function followFolders(window: BrowserWindow, store: Store): void {
     try {
       const found = await monitor.pass(monitoredFolders(store), deep);
       if (window.isDestroyed()) return;
-      if (applyFolderPass(store, found).length > 0 || found.changed) window.webContents.send("changed");
+      // Read-only once a newer Acta upgraded the database.
+      const followed = store.writable ? applyFolderPass(store, found) : [];
+      if (followed.length > 0 || found.changed) window.webContents.send("changed");
     } catch (error) {
       log(`folders: ${errorKind(error)}`);
     } finally {

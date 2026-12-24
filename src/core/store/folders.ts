@@ -260,7 +260,9 @@ function writePath(store: Store, id: number, path: string, author: Author): void
   for (const prefix of [AUTO_MEMORY_PREFIX, CLAUDE_SETTINGS_PREFIX]) {
     const value = store.localValue(prefix + old);
     if (value === null) continue;
-    if (store.localValue(prefix + path) === null) store.setLocalValue(prefix + path, value);
+    // A value the new path has already is its own: the old one stays where it was written.
+    if (store.localValue(prefix + path) !== null) continue;
+    store.setLocalValue(prefix + path, value);
     if (!kept) store.setLocalValue(prefix + old, null);
   }
 }
@@ -294,6 +296,7 @@ export function setFolderPaths(store: Store, changes: FolderPath[], author: Auth
 
 /** The undo of a Locate: the old path as it was, though nothing may be there. */
 export function restoreFolderPath(store: Store, { id, path }: FolderPath, author: Author): void {
+  if (typeof path !== "string" || !path) throw invalid(`${shortId("folder", id)}: a path is needed`);
   store.write(() => writePath(store, id, path, author));
   refreshLinkIndex(store);
 }
@@ -328,8 +331,12 @@ export function relocateFolders(
 export const forgetIdentity = (store: Store, id: number) => store.setLocalValue(IDENTITY_PREFIX + id, null);
 
 function rememberIdentity(store: Store, id: number, path: string): void {
-  const identity = readIdentitySync(path);
-  if (identity) store.setLocalValue(IDENTITY_PREFIX + id, encodeIdentity(identity));
+  try {
+    const identity = readIdentitySync(path);
+    if (identity) store.setLocalValue(IDENTITY_PREFIX + id, encodeIdentity(identity));
+  } catch {
+    // The folder is attached all the same, and the monitor learns it later.
+  }
 }
 
 export function monitoredFolders(store: Store): KnownFolder[] {

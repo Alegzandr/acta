@@ -51,7 +51,8 @@ export function handleIpc(context: Context): void {
     }
     try {
       const ok = (api[name] as (store: Store, args: unknown) => unknown)(store, args);
-      if (isCommand(name)) send("changed");
+      // False: the command had nothing to write.
+      if (isCommand(name) && ok !== false) send("changed");
       return { ok };
     } catch (error) {
       const wire = toWire(error);

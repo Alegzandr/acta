@@ -85,6 +85,7 @@ const KINDS = Object.keys(SOURCES) as SearchKind[];
  */
 export function ftsQuery(text: string): string | null {
   const words = text
+    .replaceAll("\0", " ")
     .split(/\s+/)
     .map((word) => word.replaceAll('"', ""))
     .filter((word) => /[\p{L}\p{N}]/u.test(word))

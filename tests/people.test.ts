@@ -148,6 +148,51 @@ describe("questions", () => {
     expect(find({ owner: onTopic })).toEqual([c, a]);
   });
 
+  it("mark their owner as written, at each write", () => {
+    const { store, epic, topic, onTopic, onEpic, ask } = setup();
+    const [a, b] = [ask(onTopic, "A?"), ask(onTopic, "B?")];
+    const writes: [string, () => unknown][] = [
+      ["edit", () => questions.editQuestion(store, { id: a, text: "A, again?" }, "claude")],
+      ["expect", () => questions.setExpected(store, { id: a, expectedOn: "2026-12-04" }, "claude")],
+      ["reorder", () => questions.reorderQuestion(store, { id: b, index: 0 }, "claude")],
+      ["answer", () => questions.answer(store, { id: a }, "claude")],
+      ["reopen", () => questions.reopenQuestion(store, a, "claude")],
+      ["drop", () => questions.dropQuestion(store, a, "claude")],
+      ["put", () => questions.putQuestion(store, questions.question(store, a), "claude")],
+      ["move", () => questions.moveQuestion(store, { id: a, to: onEpic }, "claude")],
+    ];
+    for (const [name, write] of writes) {
+      records.updateTopic(store, topic, {}, "human");
+      write();
+      expect([name, records.topic(store, topic).updatedBy]).toEqual([name, "claude"]);
+    }
+    // The new owner of a move or of an undo too.
+    expect(records.epic(store, epic).updatedBy).toBe("claude");
+    const onE = questions.question(store, a);
+    questions.moveQuestion(store, { id: a, to: onTopic }, "human");
+    records.updateEpic(store, epic, {}, "human");
+    questions.putQuestion(store, onE, "claude");
+    expect(records.epic(store, epic).updatedBy).toBe("claude");
+  });
+
+  it("reopen at the end, keep their first place, and are sorted by owner", () => {
+    const { store, project, onProject, onEpic, onTopic, ask } = setup();
+    const [a, b, c] = [ask(onTopic, "A?"), ask(onTopic, "B?"), ask(onTopic, "C?")];
+    questions.dropQuestion(store, a, "human");
+    questions.reopenQuestion(store, a, "human");
+    expect(questions.questionsOf(store, onTopic).map((q) => q.id)).toEqual([b, c, a]);
+    questions.reorderQuestion(store, { id: a, index: 0 }, "human");
+    // Numbered from the lowest in use: 1, since the first one left 0.
+    expect(questions.questionsOf(store, onTopic).map((q) => [q.id, q.position])).toEqual([
+      [a, 1],
+      [b, 2],
+      [c, 3],
+    ]);
+    const onE = ask(onEpic, "Epic?");
+    const onP = ask(onProject, "Project?");
+    expect(questions.findQuestions(store, project).map((q) => q.id)).toEqual([onP, onE, a, b, c]);
+  });
+
   it("are put back exactly as they were", () => {
     const { store, onTopic, onEpic, inProject, contact, ask } = setup();
     const marie = contact("Marie", inProject);
@@ -402,6 +447,45 @@ describe("contacts", () => {
     expect(ask(onTopic, "Anyone?")).toBeGreaterThan(0);
   });
 
+  it("count open items only, then go by when they were last named", () => {
+    const { store, topic, onProject, inProject, contact, ask, reportTo } = setup();
+    const [ann, bea] = [contact("Ann", inProject), contact("Bea", inProject)];
+    const [first, second] = [ask(onProject, "One?", bea), ask(onProject, "Two?", ann)];
+    const at = (id: number, updatedAt: number) =>
+      store.write(() => store.run("UPDATE questions SET updated_at = ? WHERE id = ?", updatedAt, id));
+    const list = () => people.contactsVisible(store, inProject).map((c) => [c.contact.name, c.open, c.lastNamed]);
+    at(first, 2_000);
+    at(second, 1_000);
+    expect(list()).toEqual([
+      ["Bea", 1, 2_000],
+      ["Ann", 1, 1_000],
+    ]);
+    at(second, 3_000);
+    expect(list().map(([name]) => name)).toEqual(["Ann", "Bea"]);
+    // A dropped topic is not open, and one reported neither.
+    reportTo({ kind: "topic", id: topic }, bea);
+    expect(list()[0]?.slice(0, 2)).toEqual(["Bea", 2]);
+    records.updateTopic(store, topic, { status: "dropped" }, "human");
+    expect(people.contactsAll(store).map((c) => c.open)).toEqual([1, 1]);
+    records.updateTopic(store, topic, { status: "active" }, "human");
+    people.setReported(store, { record: { kind: "topic", id: topic }, reported: true }, "human");
+    expect(people.contactsAll(store).map((c) => c.open)).toEqual([1, 1]);
+  });
+
+  it("merge from a wider level: undone, the other has its own again, and transcripts are stamped", () => {
+    const { store, project, topic, inEpic, contact, level } = setup();
+    const [wide, narrow] = [contact("Marie", ALL_PROJECTS), contact("Marie", inEpic)];
+    const r = insertTranscript(store, { project_id: project, topic_id: topic });
+    insert(store, "transcript_people", { transcript_id: r, contact_id: wide, position: 1 });
+    const before = people.contact(store, narrow);
+    const uses = people.contactUses(store, wide).map((use) => use.record);
+    const trace = people.mergeContacts(store, { from: wide, into: narrow }, "human");
+    expect(level(narrow)).toEqual(ALL_PROJECTS);
+    expect(store.value("SELECT updated_at FROM transcripts WHERE id = ?", r)).toBeGreaterThan(1);
+    people.unmergeContacts(store, { from: wide, before, uses, trace }, "human");
+    expect([level(narrow), level(wide)]).toEqual([inEpic, ALL_PROJECTS]);
+  });
+
   it("merge into the wider level, and come apart again", () => {
     const { store, project, topic, loose, onLoose, inProject, inEpic, contact, ask, reportTo, level } = setup();
     const a = contact("Marie", inEpic);
@@ -476,6 +560,7 @@ describe("contacts", () => {
       store.write(() => store.run("UPDATE contacts SET merged_into = ?, deleted_at = 1 WHERE id = ?", into, id));
     merged(a, b);
     merged(b, c);
+    expect(people.followMerges(store, a)).toBe(c);
     store.write(() => people.repointMerged(store));
     expect(records.topic(store, topic).report.to?.id).toBe(c);
     // A loop, as a broken file may hold, ends.
