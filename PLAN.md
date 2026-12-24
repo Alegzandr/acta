@@ -125,6 +125,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Transcripts: real Teams, Zoom and Meet exports
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
+- [ ] Windows, an ordinary home network: with "Automatically detect settings" on (the default), an update is still found within the launch's 2 s budget; if not, cap the detection at launch
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 
 ## Settled with the user

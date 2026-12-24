@@ -3,13 +3,15 @@
 //!
 //! `ureq` says that a proxy refused or that a certificate is not trusted,
 //! not how the proxy wants its sign-in nor who issued the certificate.
-//! After such a failure one more connection asks for just that, and sends
-//! nothing on it.
+//! After such a failure one more connection asks for just that: no request
+//! goes through it, and a proxy that refused the password is not sent it
+//! again.
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpStream, ToSocketAddrs as _};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -134,8 +136,9 @@ fn connect(host: &str, port: u16) -> Option<TcpStream> {
 }
 
 /// Asks an HTTP proxy for a tunnel to `url`'s host: the stream and the
-/// head of its answer, lowercase.
-fn tunnel(proxy: &Proxy, url: &str) -> Option<(TcpStream, String)> {
+/// head of its answer, lowercase. `sign_in` sends the proxy's user name and
+/// password.
+fn tunnel(proxy: &Proxy, url: &str, sign_in: bool) -> Option<(TcpStream, String)> {
     if proxy.scheme != Scheme::Http {
         return None;
     }
@@ -146,7 +149,7 @@ fn tunnel(proxy: &Proxy, url: &str) -> Option<(TcpStream, String)> {
         "CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nUser-Agent: Acta/{}\r\n",
         crate::VERSION
     ));
-    if proxy.username.is_some() || proxy.password.is_some() {
+    if sign_in && (proxy.username.is_some() || proxy.password.is_some()) {
         let pair = zeroize::Zeroizing::new(format!(
             "{}:{}",
             proxy.username.as_deref().unwrap_or(""),
@@ -161,11 +164,12 @@ fn tunnel(proxy: &Proxy, url: &str) -> Option<(TcpStream, String)> {
     }
     request.push_str("\r\n");
     stream.write_all(request.as_bytes()).ok()?;
+    let started = Instant::now();
     // Byte by byte: what follows the head is the server's.
     let mut head = Vec::new();
     let mut byte = [0u8];
     while !head.ends_with(b"\r\n\r\n") {
-        if head.len() > 16 * 1024 || stream.read(&mut byte).ok()? == 0 {
+        if head.len() > 16 * 1024 || started.elapsed() > ASK || stream.read(&mut byte).ok()? == 0 {
             return None;
         }
         head.push(byte[0]);
@@ -175,7 +179,9 @@ fn tunnel(proxy: &Proxy, url: &str) -> Option<(TcpStream, String)> {
 
 /// What a proxy that answered 407 takes: a password, or only Windows'.
 fn sign_in_wanted(proxy: &Proxy, url: &str) -> NetError {
-    match tunnel(proxy, url) {
+    // Without the password: a proxy that just refused it counts the failures,
+    // and too many lock the person's account.
+    match tunnel(proxy, url, false) {
         Some((_, head)) => ways_in(&head),
         None => NetError::ProxyAuth,
     }
@@ -245,7 +251,7 @@ fn issuer_of(url: &str, proxy: Option<&Proxy>) -> Option<String> {
     let (host, port) = proxy::host_port(url)?;
     let mut stream = match proxy {
         Some(proxy) => {
-            let (stream, head) = tunnel(proxy, url)?;
+            let (stream, head) = tunnel(proxy, url, true)?;
             head.split(' ').nth(1).filter(|s| *s == "200")?;
             stream
         }
@@ -301,6 +307,14 @@ impl Target {
 /// The longest a place is waited for.
 pub const TEST_LIMIT: Duration = Duration::from_secs(10);
 
+/// Whether a proxy would be sent a user name and a password. A wrong one is
+/// then to be tried once, not once per place. Blocks.
+pub fn signs_in() -> bool {
+    route_for(&Target::Updates.url())
+        .proxy
+        .is_some_and(|p| p.username.is_some() || p.password.is_some())
+}
+
 /// "Test connection" for one place: one `HEAD` request as Acta makes them,
 /// [`TEST_LIMIT`] at most, finding the proxy included. Blocks.
 pub fn check(target: Target) -> Result<(), NetError> {
@@ -318,9 +332,11 @@ fn check_url(url: String, limit: Duration) -> Result<(), NetError> {
     if let Err(e) = spawned {
         return Err(NetError::Other(e.to_string()));
     }
-    answer
-        .recv_timeout(limit)
-        .unwrap_or(Err(NetError::Timeout(limit.as_secs())))
+    match answer.recv_timeout(limit) {
+        Ok(answer) => answer,
+        Err(RecvTimeoutError::Timeout) => Err(NetError::Timeout(limit.as_secs())),
+        Err(RecvTimeoutError::Disconnected) => Err(NetError::Other("the check stopped".into())),
+    }
 }
 
 fn head(url: &str, route: &Route, limit: Duration) -> Result<(), NetError> {
@@ -418,6 +434,9 @@ mod tests {
         let seen = seen.lock().unwrap();
         // alexandre:s3cret, to the proxy and only there.
         assert!(seen[0].contains("Basic YWxleGFuZHJlOnMzY3JldA=="));
+        assert_eq!(seen.len(), 2);
+        let again = seen[1].to_ascii_lowercase();
+        assert!(!again.contains("proxy-authorization"), "a wrong one, twice");
         assert!(seen[0].starts_with("CONNECT places.example.com:443 "));
     }
 

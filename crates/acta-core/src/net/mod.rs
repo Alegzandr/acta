@@ -279,11 +279,34 @@ const MAX_REDIRECTS: usize = 5;
 /// reached through its own proxy. A status other than a success is an
 /// error, and `whole` covers the body too.
 pub fn get(url: &str, whole: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    follow(url, whole, true, route_for)
+}
+
+/// [`get`] without a proxy, plain HTTP allowed: for the PAC file, which is
+/// what names the proxies.
+#[cfg(target_os = "macos")]
+fn get_directly(
+    url: &str,
+    whole: Duration,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    follow(url, whole, false, |_| Route::direct(Source::System))
+}
+
+fn not_https() -> ureq::Error {
+    ureq::Error::RequireHttpsOnly("not an https address".into())
+}
+
+fn follow(
+    url: &str,
+    whole: Duration,
+    https_only: bool,
+    route: impl Fn(&str) -> Route,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
     let started = Instant::now();
     let mut url = url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
-        if !url.starts_with("https://") {
-            return Err(ureq::Error::RequireHttpsOnly("not an https address".into()));
+        if https_only && !url.starts_with("https://") {
+            return Err(not_https());
         }
         let left = whole
             .checked_sub(started.elapsed())
@@ -293,7 +316,7 @@ pub fn get(url: &str, whole: Duration) -> Result<ureq::http::Response<ureq::Body
             whole: Some(left),
             ..Limits::default()
         };
-        let response = agent(&route_for(&url), limits)?.get(&url).call()?;
+        let response = agent(&route(&url), limits)?.get(&url).call()?;
         match response.status().as_u16() {
             200..=299 => return Ok(response),
             301 | 302 | 303 | 307 | 308 => {

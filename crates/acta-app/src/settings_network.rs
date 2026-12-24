@@ -30,8 +30,6 @@ use crate::zoom::px;
 /// Before a running check says so (components-app.md 5).
 const SAY_CHECKING: Duration = Duration::from_millis(400);
 const COPIED_FOR: Duration = Duration::from_millis(1500);
-/// How long "Set password..." waits for the vault it asked to unlock.
-const UNLOCK_WAIT: Duration = Duration::from_secs(120);
 
 pub fn mode_key(mode: ProxyMode) -> Key {
     match mode {
@@ -163,6 +161,14 @@ fn with_typed(settings: &ProxySettings, field: Field, typed: &str) -> Option<Pro
     Some(now)
 }
 
+/// The fields whose stored value differs.
+fn changed_fields(before: &ProxySettings, now: &ProxySettings) -> Vec<Field> {
+    [Field::Address, Field::Bypass, Field::Username]
+        .into_iter()
+        .filter(|f| shown(before, *f) != shown(now, *f))
+        .collect()
+}
+
 enum Check {
     Running(Instant),
     Done(Result<(), NetError>),
@@ -175,15 +181,15 @@ pub struct NetworkSettings {
     address_invalid: bool,
     /// The settings the fields, the route and the lines were made from.
     seen: ProxySettings,
-    /// The fields take `seen`'s values at the next frame.
-    fresh: bool,
+    /// These fields take `seen`'s values at the next frame.
+    fresh: Vec<Field>,
     route: Option<Route>,
     outside: Vec<String>,
     /// One line per place, once tested.
     checks: Vec<(Target, Check)>,
     copied: Option<usize>,
-    /// "Set password..." asked for the vault at this time.
-    unlocking: Option<Instant>,
+    /// "Set password..." asked for the vault to be unlocked.
+    unlocking: bool,
     _resolve: Task<()>,
     _checks: Vec<Task<()>>,
     _copied: Task<()>,
@@ -224,12 +230,12 @@ impl NetworkSettings {
             inputs,
             address_invalid: false,
             seen,
-            fresh: true,
+            fresh: vec![Field::Address, Field::Bypass, Field::Username],
             route: None,
             outside: Vec::new(),
             checks: Vec::new(),
             copied: None,
-            unlocking: None,
+            unlocking: false,
             _resolve: Task::ready(()),
             _checks: Vec::new(),
             _copied: Task::ready(()),
@@ -243,6 +249,12 @@ impl NetworkSettings {
     pub fn opened(&mut self, cx: &mut Context<Self>) {
         self.forget_checks();
         self.resolve(cx);
+    }
+
+    /// The page was left, or the vault's unlock given up: "Set password..."
+    /// no longer waits for it.
+    pub fn stop_waiting(&mut self) {
+        self.unlocking = false;
     }
 
     fn forget_checks(&mut self) {
@@ -261,17 +273,19 @@ impl NetworkSettings {
                 entry: ws.network.settings.entry.clone(),
                 ..self.seen.clone()
             } == ws.network.settings;
-            self.seen = ws.network.settings.clone();
-            if !same_route {
-                self.fresh = true;
+            let now = ws.network.settings.clone();
+            // What was typed elsewhere, a refused address above all, stays.
+            let fields = changed_fields(&self.seen, &now);
+            if fields.contains(&Field::Address) {
                 self.address_invalid = false;
+            }
+            self.fresh.extend(fields);
+            self.seen = now;
+            if !same_route {
                 self.opened(cx);
             }
         }
-        if unlocked
-            && let Some(asked) = self.unlocking.take()
-            && asked.elapsed() < UNLOCK_WAIT
-        {
+        if unlocked && std::mem::take(&mut self.unlocking) {
             self.set_password(cx);
         }
         cx.notify();
@@ -306,9 +320,13 @@ impl NetworkSettings {
             self.address_invalid = now.is_none();
             cx.notify();
         }
-        let Some(now) = now.filter(|now| *now != self.seen) else {
+        let Some(now) = now else { return };
+        if now == self.seen {
+            // Typed another way: shown as it is kept.
+            self.fresh.push(field);
+            cx.notify();
             return;
-        };
+        }
         let (address, bypass, username) = (now.address, now.bypass, now.username);
         // Only the field that was typed: another may be on its way.
         change(
@@ -327,9 +345,13 @@ impl NetworkSettings {
         &self.inputs[at.unwrap_or(0)].1
     }
 
-    /// The stored values in the fields nobody is typing in; `all` for `Esc`.
-    fn fill(&mut self, all: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// The stored values in `fields`, but for one being typed in; in every
+    /// field with `all`, which is `Esc`.
+    fn fill(&mut self, fields: &[Field], all: bool, window: &mut Window, cx: &mut Context<Self>) {
         for (field, input) in &self.inputs {
+            if !all && !fields.contains(field) {
+                continue;
+            }
             if all || !input.read(cx).focus_handle(cx).is_focused(window) {
                 let value = shown(&self.seen, *field);
                 input.update(cx, |s, cx| s.set_value(value, window, cx));
@@ -348,27 +370,57 @@ impl NetworkSettings {
         self.checks = Target::ALL
             .map(|target| (target, Check::Running(Instant::now())))
             .into();
-        self._checks = Target::ALL
-            .map(|target| {
-                let asked = cx
-                    .background_executor()
-                    .spawn(async move { check::check(target) });
-                cx.spawn(async move |this, cx| {
-                    let answer = asked.await;
-                    let _ = this.update(cx, |s, cx| {
-                        if let Some((_, check)) = s.checks.iter_mut().find(|(t, _)| *t == target) {
-                            *check = Check::Done(answer);
-                        }
-                        cx.notify();
-                    });
-                })
-            })
-            .into();
-        self._checks.push(cx.spawn(async move |this, cx| {
+        // A proxy that is sent a password gets it once before the others: a
+        // wrong one, three times at once, could lock the person's account.
+        let signs_in = cx.background_executor().spawn(async { check::signs_in() });
+        let first = cx.spawn(async move |this, cx| {
+            if !signs_in.await {
+                let _ = this.update(cx, |s, cx| s.start(&Target::ALL, cx));
+                return;
+            }
+            let answer = cx
+                .background_executor()
+                .spawn(async { check::check(Target::Updates) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if answer == Err(NetError::ProxyAuth) {
+                    for (_, check) in &mut s.checks {
+                        *check = Check::Done(answer.clone());
+                    }
+                } else {
+                    s.answered(Target::Updates, answer);
+                    s.start(&[Target::Models, Target::Claude], cx);
+                }
+                cx.notify();
+            });
+        });
+        let say = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAY_CHECKING).await;
             let _ = this.update(cx, |_, cx| cx.notify());
-        }));
+        });
+        self._checks = vec![first, say];
         cx.notify();
+    }
+
+    fn answered(&mut self, target: Target, answer: Result<(), NetError>) {
+        if let Some((_, check)) = self.checks.iter_mut().find(|(t, _)| *t == target) {
+            *check = Check::Done(answer);
+        }
+    }
+
+    fn start(&mut self, targets: &[Target], cx: &mut Context<Self>) {
+        for &target in targets {
+            let asked = cx
+                .background_executor()
+                .spawn(async move { check::check(target) });
+            self._checks.push(cx.spawn(async move |this, cx| {
+                let answer = asked.await;
+                let _ = this.update(cx, |s, cx| {
+                    s.answered(target, answer);
+                    cx.notify();
+                });
+            }));
+        }
     }
 
     fn testing(&self) -> bool {
@@ -382,7 +434,7 @@ impl NetworkSettings {
     /// is unlocked first.
     fn set_password(&mut self, cx: &mut Context<Self>) {
         if !self.ws.read(cx).vault.lock.is_unlocked() {
-            self.unlocking = Some(Instant::now());
+            self.unlocking = true;
             cx.emit(PageEvent::Run(Command::VaultUnlock));
             return;
         }
@@ -490,7 +542,7 @@ impl NetworkSettings {
             .pb(px(8.))
             .capture_action(
                 cx.listener(|s, _: &acta_ui::component::input::Escape, window, cx| {
-                    s.fill(true, window, cx);
+                    s.fill(&[], true, window, cx);
                     cx.notify();
                 }),
             )
@@ -731,9 +783,8 @@ impl NetworkSettings {
 
 impl Render for NetworkSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if std::mem::take(&mut self.fresh) {
-            self.fill(false, window, cx);
-        }
+        let fresh = std::mem::take(&mut self.fresh);
+        self.fill(&fresh, false, window, cx);
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let mode = self.seen.mode;
@@ -861,6 +912,16 @@ mod tests {
         assert_eq!(shown(&s, Field::Bypass), "localhost, *.example.com");
         let s = with_typed(&s, Field::Username, " alexandre ").unwrap();
         assert_eq!(shown(&s, Field::Username), "alexandre");
+    }
+
+    #[test]
+    fn only_a_field_stored_anew_is_filled_again() {
+        let before = ProxySettings::default();
+        let mut now = before.clone();
+        now.username = Some("alexandre".into());
+        now.mode = ProxyMode::Manual;
+        // An address typed wrong meanwhile keeps its text and its error.
+        assert_eq!(changed_fields(&before, &now), [Field::Username]);
     }
 
     #[test]

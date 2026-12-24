@@ -189,7 +189,7 @@ impl Shell {
                     ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
                 }
                 // The person said no: nothing.
-                HelloUnlock::Cancelled => {}
+                HelloUnlock::Cancelled => shell.network_stops_waiting(cx),
                 HelloUnlock::Ask(step) => {
                     shell.open_vault_dialog(step, window, cx);
                 }

@@ -29,6 +29,38 @@ pub(super) fn lookup(url: &str) -> Option<Found> {
     return gnome::lookup(url);
 }
 
+/// The PAC files that gave no answer lately. One on a company's network is
+/// out of reach from home: it is waited for once, not at each request.
+#[cfg(any(windows, target_os = "macos", test))]
+struct Failures(std::sync::Mutex<Vec<(String, std::time::Instant)>>);
+
+#[cfg(any(windows, target_os = "macos", test))]
+impl Failures {
+    const fn new() -> Self {
+        Failures(std::sync::Mutex::new(Vec::new()))
+    }
+
+    /// `ask`'s answer, or `None` at once when `pac` failed less than `keep`
+    /// ago. Requests at the same time wait for one of them to have asked.
+    fn attempt<T>(
+        &self,
+        pac: &str,
+        keep: std::time::Duration,
+        ask: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        let mut failed = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if failed.iter().any(|(p, at)| p == pac && at.elapsed() < keep) {
+            return None;
+        }
+        failed.retain(|(p, _)| p != pac);
+        let answer = ask();
+        if answer.is_none() {
+            failed.push((pac.to_owned(), std::time::Instant::now()));
+        }
+        answer
+    }
+}
+
 /// The proxy for an `https` address in Windows' own notation: one for
 /// everything (`proxy:8080`), or one per kind
 /// (`http=a:80;https=b:81;socks=c:1080`). The first that applies.
@@ -61,8 +93,7 @@ fn from_windows(text: &str) -> Option<Proxy> {
 #[cfg(windows)]
 mod windows {
     use std::ptr::{null, null_mut};
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{GetLastError, GlobalFree};
     use windows_sys::Win32::Networking::WinHttp::{
@@ -74,13 +105,15 @@ mod windows {
         WinHttpSetTimeouts,
     };
 
-    use super::{Found, List, from_windows};
+    use super::{Failures, Found, List, from_windows};
     use crate::net::proxy::split_list;
 
     /// How long each step of fetching a PAC file may take.
-    const STEP_MS: i32 = 5_000;
-    /// How long a network without a PAC file is remembered as one.
-    const LOOK_AGAIN: Duration = Duration::from_secs(5 * 60);
+    const STEP_MS: i32 = 3_000;
+    /// How long a PAC file that failed, and a network without one, are
+    /// remembered.
+    const LOOK_AGAIN: Duration = Duration::from_secs(60);
+    const DETECT_AGAIN: Duration = Duration::from_secs(5 * 60);
 
     /// Takes a string WinHTTP allocated, and frees it.
     ///
@@ -120,17 +153,19 @@ mod windows {
             )
         };
         if config.fAutoDetect != 0 || pac.is_some() {
+            static FAILURES: Failures = Failures::new();
             // "Automatically detect settings" is on by default, and on most
-            // networks there is nothing to detect: not looked for again at
-            // each request.
-            static NOTHING: Mutex<Option<Instant>> = Mutex::new(None);
-            let nothing = || NOTHING.lock().unwrap_or_else(|p| p.into_inner());
-            let known = pac.is_none() && nothing().is_some_and(|at| at.elapsed() < LOOK_AGAIN);
-            if !known {
-                match automatic(url, config.fAutoDetect != 0, pac.as_deref()) {
-                    Some(found) => return Some(found),
-                    None => *nothing() = Some(Instant::now()),
-                }
+            // networks there is nothing to detect.
+            let keep = match pac {
+                Some(_) => LOOK_AGAIN,
+                None => DETECT_AGAIN,
+            };
+            let detect = config.fAutoDetect != 0;
+            let found = FAILURES.attempt(pac.as_deref().unwrap_or(""), keep, || {
+                automatic(url, detect, pac.as_deref())
+            });
+            if found.is_some() {
+                return found;
             }
         }
         // As browsers do: the fixed proxy when the automatic one gave nothing.
@@ -230,7 +265,7 @@ mod macos {
     use core_foundation::string::{CFString, CFStringRef};
     use core_foundation::url::{CFURL, CFURLCreateWithString, CFURLRef};
 
-    use super::{Found, List, Proxy};
+    use super::{Failures, Found, List, Proxy};
     use crate::net::proxy::Scheme;
 
     #[link(name = "CFNetwork", kind = "framework")]
@@ -258,7 +293,7 @@ mod macos {
     type Dict = CFDictionary<CFString, CFType>;
 
     /// How long the PAC file may take to arrive, and how long it is kept.
-    const FETCH: Duration = Duration::from_secs(5);
+    const FETCH: Duration = Duration::from_secs(3);
     const KEEP: Duration = Duration::from_secs(60);
     const MAX_SCRIPT: u64 = 1024 * 1024;
 
@@ -371,8 +406,10 @@ mod macos {
         };
         let kind = string(first, kind_key)?;
         let script = if by_url == kind.as_str() {
+            static FAILURES: Failures = Failures::new();
             let at = first.find(&url_key)?.downcast::<CFURL>()?;
-            Some(fetched(&at.get_string().to_string())?)
+            let name = at.get_string().to_string();
+            Some(FAILURES.attempt(&name, KEEP, || fetched(&name, &at))?)
         } else if by_script == kind.as_str() {
             Some(string(first, script_key)?)
         } else {
@@ -415,38 +452,25 @@ mod macos {
     }
 
     /// The PAC file at `url`, asked for directly, kept a minute.
-    fn fetched(url: &str) -> Option<String> {
+    fn fetched(url: &str, at: &CFURL) -> Option<String> {
         static KEPT: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
         let mut kept = KEPT.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some((of, at, script)) = &*kept
+        if let Some((of, since, script)) = &*kept
             && of == url
-            && at.elapsed() < KEEP
+            && since.elapsed() < KEEP
         {
             return Some(script.clone());
         }
         let mut script = String::new();
-        if let Some(path) = url.strip_prefix("file://") {
-            let path = path.strip_prefix("localhost").unwrap_or(path);
-            std::fs::File::open(path)
+        if url.starts_with("file:") {
+            std::fs::File::open(at.to_path()?)
                 .ok()?
                 .take(MAX_SCRIPT)
                 .read_to_string(&mut script)
                 .ok()?;
         } else {
-            let limits = crate::net::Limits {
-                whole: Some(FETCH),
-                ..Default::default()
-            };
-            let direct = crate::net::Route::direct(crate::net::Source::System);
-            let response = crate::net::agent(&direct, limits)
+            crate::net::get_directly(url, FETCH)
                 .ok()?
-                .get(url)
-                .call()
-                .ok()?;
-            if response.status().as_u16() != 200 {
-                return None;
-            }
-            response
                 .into_body()
                 .into_reader()
                 .take(MAX_SCRIPT)
@@ -570,6 +594,25 @@ mod gnome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pac_file_that_failed_is_not_waited_for_again() {
+        let minute = std::time::Duration::from_secs(60);
+        let failures = Failures::new();
+        let asked = std::cell::Cell::new(0);
+        let ask = |pac: &str, keep, answer: Option<u8>| {
+            failures.attempt(pac, keep, || {
+                asked.set(asked.get() + 1);
+                answer
+            })
+        };
+        assert_eq!(ask("a", minute, None), None);
+        assert_eq!(ask("a", minute, Some(1)), None, "remembered");
+        assert_eq!(ask("b", minute, Some(2)), Some(2), "another file");
+        assert_eq!(ask("a", std::time::Duration::ZERO, Some(3)), Some(3));
+        assert_eq!(ask("a", minute, Some(4)), Some(4), "forgotten");
+        assert_eq!(asked.get(), 4);
+    }
 
     #[test]
     fn windows_notation_gives_the_https_proxy() {

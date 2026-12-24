@@ -2470,6 +2470,8 @@ impl Shell {
             if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
                 network.update(cx, |n, cx| n.opened(cx));
             }
+        } else {
+            self.network_stops_waiting(cx);
         }
         self.keep_resume_state(window, cx);
         let (page, sub) = self.make_view(route, tab, window, cx);
@@ -2814,6 +2816,13 @@ impl Shell {
             bench
                 .settings
                 .update(cx, |page, cx| page.reveal_network(cx));
+        }
+    }
+
+    /// Settings > Network's "Set password..." no longer waits for the vault.
+    fn network_stops_waiting(&mut self, cx: &mut Context<Self>) {
+        if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+            network.update(cx, |n, _| n.stop_waiting());
         }
     }
 
@@ -3709,6 +3718,11 @@ impl Shell {
             *dialog = None;
             cx.notify();
             return;
+        }
+        let Some(bench) = self.bench() else { return };
+        let vault = matches!(bench.overlay, Some(Overlay::Vault(_)));
+        if vault && !bench.ws.read(cx).vault.lock.is_unlocked() {
+            self.network_stops_waiting(cx);
         }
         let Some(bench) = self.bench() else { return };
         bench.overlay = None;

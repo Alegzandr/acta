@@ -58,5 +58,5 @@ Dans Paramètres › Réseau, « Tester la connexion » essaie les trois adres
 ## Quand quelque chose échoue
 
 - **Une mise à jour n’arrive pas.** Acta s’ouvre comme d’habitude et réessaie au lancement suivant. Votre version est dans Paramètres › À propos : comparez-la à la dernière de la [page des versions](https://github.com/Alegzandr/acta/releases). Vous pouvez y télécharger le programme d’installation et le lancer.
-- **Un modèle ne se télécharge pas.** Réessayez : le téléchargement reprend où il s’est arrêté.
+- **Un modèle ne se télécharge pas.** Réessayez : le téléchargement reprend où il s’est arrêté. Si le message parle du réseau, testez la connexion.
 - **Claude Code ne répond pas.** Son propre message est dans le terminal.

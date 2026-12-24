@@ -38,11 +38,11 @@ So behind a proxy that the environment does not name, or behind TLS inspection, 
 - **macOS** asks CFNetwork (`CFNetworkCopySystemProxySettings`, `CFNetworkCopyProxiesForURL`) rather than SystemConfiguration: the same settings, with the matching of the exceptions and the evaluation of a PAC file by the system (`CFNetworkCopyProxiesForAutoConfigurationScript`). Acta downloads the PAC file itself, directly, and keeps it a minute.
 - **The first answer of a PAC file is used**, as is the first proxy of a list: a second one for when the first is down is not tried.
 - **Linux** reads GNOME's manual proxy with `gsettings`. A PAC file set there is not evaluated (no script engine to do it with, and none is worth adding): Acta connects directly.
-- **Windows' automatic detection** finds nothing on most networks: that answer is kept 5 minutes, not asked at each request.
+- **Windows' automatic detection** finds nothing on most networks: that answer is kept 5 minutes, not asked at each request. **A PAC file out of reach** (a company's laptop at home) is waited for 3 s a step, then remembered as failed for a minute (Windows and macOS), and Acta connects directly meanwhile.
 - **`HTTP_PROXY` is not used for Acta's requests** (they are all HTTPS), and `localhost` never goes through a proxy.
 - **Redirects** are followed by hand, each address with its own proxy, for the update feed and packages too: Velopack's own HTTP client is no longer used.
 - **An update is looked for before the app opens the database.** A proxy set in Acta is then read from the encrypted database on a connection of its own, and only if an empty file, `proxy-set` in the data directory, says there is one: a person who set nothing gets no earlier key store access than before. The file says that a proxy is set, never which. The password is not there yet, the vault being locked: behind a proxy that wants one, the update waits.
-- **Why a request failed** is asked with one more connection, after a 407 (which sign-ins the proxy takes) or a refused certificate (who issued it, read by a verifier that accepts nothing). A PEM of the certificates the system has beyond Mozilla's list is at `<data dir>/certs/system-roots.pem`.
+- **Why a request failed** is asked with one more connection, after a 407 (which sign-ins the proxy takes, the password not sent again) or a refused certificate (who issued it, read by a verifier that accepts nothing). A PEM of the certificates the system has beyond Mozilla's list is at `<data dir>/certs/system-roots.pem`.
 - **A SOCKS proxy** serves Acta's requests but is not given to Claude Code, which takes none.
 
 ## Evidence
