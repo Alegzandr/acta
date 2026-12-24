@@ -42,6 +42,20 @@ export function parseShortId(kind: RecordKind, text: string): number | null {
   return Number(m[2]);
 }
 
+/** The level a knowledge entry or a folder is attached to. */
+export type Level = "project" | "epic" | "topic";
+
+/** A project, an epic or a topic: what owns knowledge and folders. */
+export interface Owner {
+  level: Level;
+  id: number;
+}
+
+export interface RecordRef {
+  kind: RecordKind;
+  id: number;
+}
+
 export interface Stamp {
   uuid: string;
   createdAt: number;
