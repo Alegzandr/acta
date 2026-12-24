@@ -28,7 +28,7 @@ import { usePane } from "../pane.ts";
 import { pick } from "../pick.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
 import { useMenu } from "../vault/use-menu.tsx";
-import { opening } from "./actions.ts";
+import { opening, openNext } from "./actions.ts";
 import { EntryEditor } from "./editor.tsx";
 import { EntryHistory } from "./history.tsx";
 import { type EntryCommands, entryMenu, KB_ICONS } from "./menu.ts";
@@ -96,7 +96,7 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const enter = useCallback(
     (to: "edit" | "history") => {
       if (hidden?.()) {
-        opening.set({ id, mode: to });
+        openNext(id, to);
         go({ page: "kb", id });
       } else setMode(to === "edit" ? { kind: "edit", quiet: false } : { kind: "history" });
     },
@@ -104,12 +104,14 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   );
   const asked = opening.use();
   useEffect(() => {
-    if (asked?.id !== id || hidden?.()) return;
+    // In one place, when it is shown in two.
+    if (asked?.id !== id || hidden?.() || opening.get() !== asked) return;
     opening.set(null);
     setMode(asked.mode === "edit" ? { kind: "edit", quiet: false } : { kind: "history" });
   }, [asked, id, hidden]);
   useLeftDrafts(shortId("kb", id), projectId, (fields) => {
-    if (fields.includes("doc")) setMode((now) => (now.kind === "edit" ? now : { kind: "edit", quiet: true }));
+    if (fields.includes("doc") && !hidden?.())
+      setMode((now) => (now.kind === "edit" ? now : { kind: "edit", quiet: true }));
   });
 
   // Another entry is read from its top, and so is a revision. The text comes back where it was read.
@@ -139,28 +141,35 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const remove = async () => {
     if (await actions.remove(entry)) onDeleted?.();
   };
-  const idle = mode.kind !== "edit";
+  /** Not while it is written, where that can be seen. */
+  const when = (can: boolean, run: () => void) => ({
+    run,
+    get disabled() {
+      return !can || (mode.kind === "edit" && !hidden?.());
+    },
+  });
   useCommands(
     {
-      "kb.edit": { run: () => enter("edit"), disabled: !live || !idle },
-      "kb.history": {
-        run: () => (mode.kind === "history" ? setMode({ kind: "read" }) : enter("history")),
-        disabled: !idle,
-      },
-      "kb.verify": { run: () => void actions.verify(entry), disabled: !live || !idle },
-      "kb.retire": { run: () => void actions.retire(entry), disabled: !live || !idle },
+      "kb.edit": when(live, () => enter("edit")),
+      "kb.history": when(true, () => (mode.kind === "history" ? setMode({ kind: "read" }) : enter("history"))),
+      "kb.verify": when(live, () => void actions.verify(entry)),
+      "kb.retire": when(live, () => void actions.retire(entry)),
       "kb.make_live": { run: () => void actions.makeLive(entry), disabled: live },
-      "kb.move": { run: () => commands.moveTo(entry), disabled: !live || !idle },
-      ...(kind === "memory" && {
-        "kb.merge": { run: () => commands.mergeInto(entry), disabled: !live || !idle },
-      }),
+      "kb.move": when(live, () => commands.moveTo(entry)),
+      ...(kind === "memory" && { "kb.merge": when(live, () => commands.mergeInto(entry)) }),
       ...((notice?.kind === "conflict" || notice?.kind === "duplicate") && {
-        "kb.keep_both": { run: () => void actions.keepBoth(entry, notice.id, notice.kind) },
-        "kb.replace": { run: () => void actions.replace(entry, notice.id) },
+        "kb.keep_both": {
+          run: () => void actions.keepBoth(entry, notice.id, notice.kind),
+          args: { a: shortId("kb", id), b: shortId("kb", notice.id) },
+        },
+        "kb.replace": {
+          run: () => void actions.replace(entry, notice.id),
+          args: { id: shortId("kb", notice.id) },
+        },
       }),
       "kb.save_file": { run: () => void actions.saveAsFile(id) },
       "kb.go_heading": { run: goHeading, disabled: mode.kind !== "read" || outline.headings.length === 0 },
-      "kb.delete": { run: () => void remove(), disabled: !idle },
+      "kb.delete": when(true, () => void remove()),
     },
     pane.scope,
   );

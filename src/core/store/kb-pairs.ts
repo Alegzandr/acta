@@ -41,7 +41,7 @@ export const pairsOf = (store: Store, id: number): KbPair[] =>
 export const pairsBetween = (store: Store, x: number, y: number): KbPair[] =>
   store.all(`SELECT ${PAIR_COLS} FROM kb_pairs WHERE a = ? AND b = ? ORDER BY kind`, ...ordered(x, y));
 
-const pairState = (store: Store, x: number, y: number, kind: KbPairKind) =>
+export const pairState = (store: Store, x: number, y: number, kind: KbPairKind) =>
   store.value<KbPairState>("SELECT state FROM kb_pairs WHERE a = ? AND b = ? AND kind = ?", ...ordered(x, y), kind);
 
 /** A trace comes back through the page: the columns SQL does not check are checked here. */

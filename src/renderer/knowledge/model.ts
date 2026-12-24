@@ -416,5 +416,15 @@ export function readDraft(raw: string): Draft | null {
   }
 }
 
+/** What a text that lost its editor becomes in the inbox. */
+export function draftAsNote(raw: string): string {
+  const draft = readDraft(raw);
+  if (!draft) return raw;
+  return [draft.title, draft.summary, draft.body]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export const sameText = (a: Omit<Draft, "base">, b: Omit<Draft, "base">) =>
   a.title.trim() === b.title.trim() && a.summary.trim() === b.summary.trim() && a.body.trimEnd() === b.body.trimEnd();

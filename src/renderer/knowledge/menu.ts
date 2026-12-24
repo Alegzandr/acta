@@ -24,7 +24,7 @@ import { call } from "../data.ts";
 import { pick } from "../pick.tsx";
 import { type Places, usePlaces } from "../places.ts";
 import type { MenuAction } from "../vault/use-menu.tsx";
-import { type Entry, KbActions, opening } from "./actions.ts";
+import { type Entry, KbActions, openNext } from "./actions.ts";
 import { moveTargets, sharesScope } from "./model.ts";
 
 export const KB_ICONS: Record<KbKind, LucideIcon> = { document: FileText, memory: Pin };
@@ -56,7 +56,7 @@ export function useEntryCommands(show: (id: number) => void): EntryCommands {
     const actions = new KbActions({ t, toast }, places);
     const merge = async (entry: Entry, survivor: number, other: number) => {
       if (!(await actions.merge(entry, survivor, other))) return;
-      opening.set({ id: survivor, mode: "edit" });
+      openNext(survivor, "edit");
       show(survivor);
     };
     return {

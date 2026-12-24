@@ -39,7 +39,7 @@ import {
   findDuplicates,
   listViews,
   NEW_VIEW,
-  opening,
+  openNext,
   reviewMemories,
   scanning,
   setView,
@@ -116,15 +116,17 @@ export function KnowledgePage({ owner }: { owner: Owner }) {
 function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
   const [flags, setFlags] = useState<Record<number, GitFlag[]>>({});
   const id = ownerId(owner);
+  const asked = useRef(0);
+  const shown = useRef(0);
+  // An answer of before the last change is still shown: while Claude Code writes, there would be none.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and new rows ask again
   useEffect(() => {
-    let stale = false;
+    const mine = ++asked.current;
     void call("kb.gitFlags", { owner }).then((found) => {
-      if (!stale && "ok" in found) setFlags(found.ok);
+      if (!("ok" in found) || mine < shown.current) return;
+      shown.current = mine;
+      setFlags(found.ok);
     });
-    return () => {
-      stale = true;
-    };
   }, [id, rows]);
   return flags;
 }
@@ -200,13 +202,25 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
     },
     [key, openPage, pane],
   );
-  const commands = useEntryCommands(choose);
+  /** After a merge, in the list when it holds the entry as it is now. */
+  const show = useCallback(
+    async (id: number) => {
+      const now = await call("kb.rows", { owner });
+      const { filters, query } = listViews.get()[key] ?? NEW_VIEW;
+      const entry = "ok" in now && now.ok.live.find((one) => one.id === id);
+      const listed = entry && filters.chip === null && !query.trim() && groupsOf([entry], filters, "", null).length > 0;
+      if (listed) choose(id);
+      else openPage(id);
+    },
+    [owner, key, choose, openPage],
+  );
+  const commands = useEntryCommands(show);
   const setFilters = (change: Partial<Filters>) => {
     setAll(false);
     setView(key, { filters: { ...filters, ...change } });
   };
   const openIn = (id: number, mode: "edit" | "history") => {
-    opening.set({ id, mode });
+    openNext(id, mode);
     choose(id);
   };
 
@@ -235,7 +249,8 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   }, [pane]);
   const duplicates = { run: () => void findDuplicates(app, projectId), disabled: busy !== null };
   const review = { run: () => reviewMemories(go, projectId) };
-  useCommands({ "kb.find_duplicates": duplicates, "kb.review": review }, pane.scope);
+  const inactive = { run: () => setFilters({ chip: "inactive" }), checked: chip === "inactive" };
+  useCommands({ "kb.find_duplicates": duplicates, "kb.review": review, "kb.inactive": inactive }, pane.scope);
 
   const counted = chip === null ? rows.live : shown.map(({ entry }) => entry);
   const documents = counted.filter(({ kind }) => kind === "document").length;
@@ -410,7 +425,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
             drawn.length > 0 && (
               <section key={group.owner ? ownerId(group.owner) : "chip"}>
                 {group.owner && <ListGroup title={places.label(t, group.owner)} count={group.rows.length} />}
-                <div className="a-items">
+                <div className="a-items r-rows" data-many={all || undefined}>
                   {drawn.map((row) => (
                     <EntryRow
                       key={row.entry.id}

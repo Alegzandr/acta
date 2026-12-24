@@ -18,14 +18,19 @@ type App = Pick<AppContext, "t" | "toast">;
 /** What an undo expects is no longer so. */
 const CHANGED = new Set<WireError["code"]>(["stale_revision", "invalid", "not_found", "parent_deleted"]);
 
-/** A change undone by what it wrote: each way is run again, and gives what undoes it next. */
-function traced<T>(
+/**
+ * A change undone by what it wrote: each way is run again, and gives what the
+ * other needs next. Done again, it expects the revisions its undo left, so
+ * that nothing is vouched for, retired or merged that was not read.
+ */
+export function traced<T, U>(
   { t, toast }: App,
   projectId: number,
   written: T,
-  { undo, redo }: { undo: (trace: T) => Promise<Result<unknown>>; redo: () => Promise<Result<T>> },
+  { undo, redo }: { undo: (trace: T) => Promise<Result<U>>; redo: (left: U, trace: T) => Promise<Result<T>> },
 ): Change {
   let trace = written;
+  let left: U;
   const settle = (result: Result<unknown>): boolean | null => {
     if ("ok" in result) return true;
     if (CHANGED.has(result.error.code)) return false;
@@ -34,9 +39,13 @@ function traced<T>(
   };
   return {
     projectId,
-    undo: async () => settle(await undo(trace)),
+    undo: async () => {
+      const undone = await undo(trace);
+      if ("ok" in undone) left = undone.ok;
+      return settle(undone);
+    },
     redo: async () => {
-      const again = await redo();
+      const again = await redo(left, trace);
       if ("ok" in again) trace = again.ok;
       return settle(again);
     },
@@ -70,7 +79,8 @@ export class KbActions {
         change: (trace) =>
           traced(this.#app, this.projectOf(entry), trace, {
             undo: (was) => call("kb.unverify", was),
-            redo: () => call("kb.verify", { id, blobs }),
+            // Taken back, the entry is at the revision the mark made.
+            redo: (_, { rev }) => call("kb.verify", { id, expectedRev: rev, blobs }),
           }),
       },
     );
@@ -84,7 +94,10 @@ export class KbActions {
       { id, expectedRev: rev },
       {
         change: (trace) =>
-          traced(this.#app, this.projectOf(entry), trace, { undo: revert, redo: () => call("kb.retire", { id }) }),
+          traced(this.#app, this.projectOf(entry), trace, {
+            undo: revert,
+            redo: (expectedRev) => call("kb.retire", { id, expectedRev }),
+          }),
         done: () => this.#app.t(`kb.retired_toast.${kind}`),
       },
     );
@@ -92,14 +105,17 @@ export class KbActions {
 
   /** The notice that goes says it. */
   async makeLive(entry: Entry): Promise<void> {
-    const { id } = entry;
+    const { id, rev } = entry;
     await act(
       this.#app,
       "kb.makeLive",
-      { id },
+      { id, expectedRev: rev },
       {
         change: (trace) =>
-          traced(this.#app, this.projectOf(entry), trace, { undo: revert, redo: () => call("kb.makeLive", { id }) }),
+          traced(this.#app, this.projectOf(entry), trace, {
+            undo: revert,
+            redo: (expectedRev) => call("kb.makeLive", { id, expectedRev }),
+          }),
       },
     );
   }
@@ -107,14 +123,25 @@ export class KbActions {
   /** `entry` takes the place of `old`. */
   async replace(entry: Entry, old: number): Promise<void> {
     const args = { by: entry.id, olds: [old] };
-    await act(this.#app, "kb.replaceWith", args, {
-      change: (traces) =>
-        traced(this.#app, this.projectOf(entry), traces, {
-          undo: ([trace]) => (trace ? revert(trace) : Promise.resolve({ ok: null })),
-          redo: () => call("kb.replaceWith", args),
-        }),
-      done: () => this.#app.t("kb.replaced_toast", { id: shortId("kb", old) }),
-    });
+    const expected = { [entry.id]: entry.rev };
+    await act(
+      this.#app,
+      "kb.replaceWith",
+      { ...args, expected },
+      {
+        change: ([trace]) =>
+          trace
+            ? traced(this.#app, this.projectOf(entry), trace, {
+                undo: revert,
+                redo: async (rev) => {
+                  const again = await call("kb.replaceWith", { ...args, expected: { ...expected, [old]: rev } });
+                  return "ok" in again ? { ok: again.ok[0] ?? trace } : again;
+                },
+              })
+            : null,
+        done: () => this.#app.t("kb.replaced_toast", { id: shortId("kb", old) }),
+      },
+    );
   }
 
   /** The two are told apart for good. */
@@ -135,7 +162,7 @@ export class KbActions {
       change: (trace) =>
         traced(this.#app, this.projectOf(entry), trace, {
           undo: (was) => call("kb.unmerge", was),
-          redo: () => call("kb.merge", args),
+          redo: (expected) => call("kb.merge", { ...args, expected }),
         }),
       done: () => this.#app.t("kb.merged", { id: shortId("kb", survivor) }),
     });
@@ -201,9 +228,10 @@ export class KbActions {
 
   async saveAsFile(id: number): Promise<void> {
     const { t, toast } = this.#app;
-    const outcome = await window.acta.files.saveAs({ kind: "knowledge", id });
-    if (!outcome) return;
-    if (outcome.saved) toast(t("kb.saved_file", { name: outcome.name }));
+    // The entry may just have been deleted.
+    const outcome = await window.acta.files.saveAs({ kind: "knowledge", id }).catch(() => undefined);
+    if (outcome === null) return;
+    if (outcome?.saved) toast(t("kb.saved_file", { name: outcome.name }));
     else toast(t("error.save"), "error");
   }
 }
@@ -264,4 +292,17 @@ export async function findDuplicates({ t, toast, go }: AppContext, projectId: nu
 }
 
 /** An entry to open in its editor or its history, where it is shown next. */
-export const opening = store<{ id: number; mode: "edit" | "history" } | null>(null);
+interface Opening {
+  id: number;
+  mode: "edit" | "history";
+}
+export const opening = store<Opening | null>(null);
+/** Not shown by then, it is forgotten: it would open by surprise much later. */
+const OPENING_MS = 3_000;
+export function openNext(id: number, mode: Opening["mode"]): void {
+  const next = { id, mode };
+  opening.set(next);
+  setTimeout(() => {
+    if (opening.get() === next) opening.set(null);
+  }, OPENING_MS);
+}

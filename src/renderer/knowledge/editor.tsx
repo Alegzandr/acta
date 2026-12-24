@@ -8,7 +8,7 @@ import { useDraft } from "../drafts.ts";
 import { Editor, type EditorHandle } from "../editor.tsx";
 import { Markdown } from "../markdown.tsx";
 import type { KbActions } from "./actions.ts";
-import { type Draft, draftOf, readDraft, SUMMARY_MAX, sameText } from "./model.ts";
+import { type Draft, draftAsNote, draftOf, readDraft, SUMMARY_MAX, sameText } from "./model.ts";
 
 interface Props {
   entry: KbEntry;
@@ -20,7 +20,7 @@ interface Props {
 
 export function EntryEditor(props: Props) {
   const { id, projectId } = props.entry;
-  const draft = useDraft(`K-${id}.doc`, "", projectId);
+  const draft = useDraft(`K-${id}.doc`, "", projectId, draftAsNote);
   if (draft.initial === undefined) return null;
   return (
     <Form

@@ -24,6 +24,7 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
+import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { openPalette } from "../palette/open.ts";
 import { useActiveProject } from "../places.ts";
 import { startSession } from "../sessions.ts";
@@ -63,7 +64,8 @@ const GROW = 40;
 const RELEASES = "https://github.com/Alegzandr/acta/releases";
 
 export function useAppCommands(): void {
-  const { preferences, setPreferences, go, route } = useApp();
+  const app = useApp();
+  const { preferences, setPreferences, go, route } = app;
   const projectId = useActiveProject();
   const records = useNewRecords();
   const moves = useMoves();
@@ -155,6 +157,9 @@ export function useAppCommands(): void {
     "go.project": { run: () => openPalette("projects") },
     "go.inbox": inProject((id) => go({ page: "inbox", id })),
     "go.knowledge": inProject((id) => go(pageRoute("knowledge", id))),
+    "kb.review": inProject((id) => reviewMemories(go, id)),
+    "kb.find_duplicates": inProject((id) => void findDuplicates(app, id)),
+    "kb.inactive": inProject((id) => showKnowledge(go, id, { chip: "inactive" })),
     "go.kb_entry": { run: () => openPalette("knowledge") },
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },

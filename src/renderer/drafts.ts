@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./data.ts";
 import { DraftBook, type DraftEditor, draftValue } from "./draft-book.ts";
 
-/** The project each place belongs to, for what must become a note. */
-const projects = new Map<string, number>();
+/** For what must become a note: the project of each place, and how its draft reads as one. */
+const notes = new Map<string, { projectId: number; asNote(draft: string): string }>();
 
 const book = new DraftBook({
   read: async (key) => {
@@ -14,8 +14,8 @@ const book = new DraftBook({
   },
   write: (key, value) => void call("drafts.set", { key, value }),
   rescue: (key, text) => {
-    const projectId = projects.get(key);
-    if (projectId !== undefined) void call("drafts.toNote", { projectId, text });
+    const note = notes.get(key);
+    if (note) void call("drafts.toNote", { projectId: note.projectId, text: note.asNote(text) });
   },
 });
 window.addEventListener("beforeunload", () => book.flush());
@@ -29,12 +29,17 @@ export interface Draft {
   done(): void;
 }
 
-/** Keeps what is typed in place of `stored` under `key`. An editor is mounted once `initial` is there. */
-export function useDraft(key: string, stored: string, projectId: number | null): Draft {
+/** Keeps what is typed in place of `stored` under `key`. `asNote`: how a draft that is not a plain text reads. An editor is mounted once `initial` is there. */
+export function useDraft(
+  key: string,
+  stored: string,
+  projectId: number | null,
+  asNote: (draft: string) => string = (draft) => draft,
+): Draft {
   const editor = useRef<DraftEditor | null>(null);
   const [found, setFound] = useState<{ key: string; draft: string | null } | null>(null);
   const base = useRef(stored);
-  if (projectId !== null) projects.set(key, projectId);
+  if (projectId !== null) notes.set(key, { projectId, asNote });
 
   useEffect(() => {
     const own = book.open(key);

@@ -5,7 +5,7 @@
 import { GitCache, type GitFlag, gitFacts } from "./agent/git-flags.ts";
 import { ALSO_OPEN_MS, askPresence } from "./agent/place.ts";
 import { inspect } from "./git/info.ts";
-import type { Owner } from "./model.ts";
+import { type Owner, ownerId } from "./model.ts";
 import { allFolders } from "./store/folders.ts";
 import { entry } from "./store/kb.ts";
 import { entriesUnder } from "./store/kb-page.ts";
@@ -19,19 +19,40 @@ async function flagsOf(store: Store, id: number): Promise<GitFlag[]> {
   return facts ? git.flags(facts) : [];
 }
 
-/** The live entries under an owner that git says something of, by id. */
-async function gitFlags(store: Store, { owner }: { owner: Owner }): Promise<Record<number, GitFlag[]>> {
+type Flags = Record<number, GitFlag[]>;
+
+async function scan(store: Store, owner: Owner): Promise<Flags> {
   // Gathered first: an entry may go while git answers for another.
   const asked = entriesUnder(store, owner, "live").flatMap(({ id }) => {
     const facts = gitFacts(store, id);
     return facts ? [{ id, facts }] : [];
   });
-  const found: Record<number, GitFlag[]> = {};
-  for (const { id, facts } of asked) {
-    const flags = await git.flags(facts);
-    if (flags.length > 0) found[id] = flags;
-  }
-  return found;
+  const flags = await git.flagsOfAll(asked.map(({ facts }) => facts));
+  return Object.fromEntries(asked.map(({ id }, i) => [id, flags[i] ?? []] as const).filter(([, of]) => of.length > 0));
+}
+
+/** By store and owner: the scan that runs, and the one that follows it for all who asked meanwhile. */
+const scans = new WeakMap<Store, Map<string, { now: Promise<Flags>; next: Promise<Flags> | null }>>();
+
+/** The live entries under an owner that git says something of, by id. One scan at a time, however often it is asked. */
+function gitFlags(store: Store, { owner }: { owner: Owner }): Promise<Flags> {
+  const own = scans.get(store) ?? new Map();
+  scans.set(store, own);
+  const key = ownerId(owner);
+  const start = (): Promise<Flags> => {
+    const now = scan(store, owner);
+    const running = { now, next: null };
+    own.set(key, running);
+    const end = () => {
+      if (own.get(key) === running && !running.next) own.delete(key);
+    };
+    now.then(end, end);
+    return now;
+  };
+  const running = own.get(key);
+  if (!running) return start();
+  running.next ??= running.now.then(start, start);
+  return running.next;
 }
 
 export interface KbAround {

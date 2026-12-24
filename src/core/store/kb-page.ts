@@ -202,8 +202,8 @@ export interface KbText {
 
 /**
  * Saves what was typed over the revision `base`. A newer one, by Claude Code,
- * is kept too when it changed other sections; otherwise the save is refused as
- * stale, and nothing is written.
+ * is kept too when it changed other sections, or not the text; otherwise the
+ * save is refused as stale, and nothing is written.
  */
 export function saveText(
   store: Store,
@@ -214,7 +214,10 @@ export function saveText(
     const theirs = entry(store, id);
     const save = (text: string) =>
       update(store, id, { expectedRev: theirs.rev, title, summary, edit: { type: "body", text } }, author);
-    if (theirs.rev === base) return { rev: save(body), before: base, merged: false };
+    // Verified, moved or retired and live again since: the text is the one that was edited.
+    if (theirs.rev === base || ifThere(() => saysAsAt(store, { id, rev: base }))) {
+      return { rev: save(body), before: theirs.rev, merged: false };
+    }
     const old = ifThere(() => revision(store, id, base));
     const both = old && mergeOver(old, { title, summary, body }, theirs);
     if (both == null) {

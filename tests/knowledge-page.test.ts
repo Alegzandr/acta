@@ -10,6 +10,7 @@ import { log } from "../src/core/store/timeline.ts";
 import { applyStep } from "../src/core/undo.ts";
 import {
   changeText,
+  draftAsNote,
   draftOf,
   excerptRuns,
   groupsOf,
@@ -260,6 +261,8 @@ describe("the text", () => {
     expect(readDraft('["Title","Summary","Body"]')).toEqual({ ...draft, base: null });
     expect(readDraft("not json")).toBeNull();
     expect(readDraft("[1]")).toBeNull();
+    const lost = draftOf({ title: "Shell", summary: "", body: 'Say "hi"\nthen stop.\n', base: 1 });
+    expect(draftAsNote(lost)).toBe('Shell\n\nSay "hi"\nthen stop.');
   });
 
   it("merges two changes only when they are in different sections", () => {
@@ -284,6 +287,55 @@ describe("in the store", () => {
     const apply = (step: Parameters<typeof applyStep>[1]) => applyStep(store, step, queries, commands);
     return { store, project, epic, topic, create, apply };
   };
+
+  it("saves over a newer revision that did not change the text", () => {
+    const { store, project, create } = setup();
+    const id = create({ level: "project", id: project }, "Shell", "One line.", "memory");
+    commands["kb.verify"](store, { id });
+    const text = { title: "The shell", summary: "A summary", body: "One line, edited." };
+    expect(commands["kb.save"](store, { id, base: 1, ...text })).toEqual({ rev: 3, before: 2, merged: false });
+    // Another text since: it is not written over.
+    expect(() => commands["kb.save"](store, { id, base: 1, ...text, body: "Late." })).toThrow("stale");
+  });
+
+  it("does a change again only to the text it was made on", () => {
+    const { store, project, create } = setup();
+    const owner: Owner = { level: "project", id: project };
+    const [a, b] = [create(owner, "A", "a", "memory"), create(owner, "B", "b", "memory")];
+    const claude = (id: number) => update(store, id, { summary: `Rewritten by Claude ${id}` }, "claude");
+
+    const mark = commands["kb.verify"](store, { id: a, expectedRev: 1 });
+    commands["kb.unverify"](store, mark);
+    claude(a);
+    expect(() => commands["kb.verify"](store, { id: a, expectedRev: mark.rev })).toThrow("stale");
+
+    const gone = commands["kb.revertState"](store, commands["kb.retire"](store, { id: b }));
+    expect(commands["kb.retire"](store, { id: b, expectedRev: gone })).toMatchObject({ state: "live" });
+    const back = commands["kb.makeLive"](store, { id: b });
+    claude(b);
+    expect(() => commands["kb.retire"](store, { id: b, expectedRev: back.rev })).toThrow("stale");
+
+    const merged = commands["kb.merge"](store, { survivor: a, other: b });
+    const expected = commands["kb.unmerge"](store, merged);
+    expect(commands["kb.unmerge"](store, commands["kb.merge"](store, { survivor: a, other: b, expected }))).not.toEqual(
+      expected,
+    );
+    expect(() => commands["kb.merge"](store, { survivor: a, other: b, expected })).toThrow("stale");
+    expect(() => commands["kb.replaceWith"](store, { by: a, olds: [b], expected })).toThrow("stale");
+  });
+
+  it("takes back Keep both only while the pair is as it was left", () => {
+    const { store, project, create, apply } = setup();
+    const owner: Owner = { level: "project", id: project };
+    const [a, b] = [create(owner, "A", "a", "memory"), create(owner, "B", "b", "memory")];
+    const pair = { a, b, kind: "duplicate" } as const;
+    commands["kb.setPairState"](store, { ...pair, state: "distinct" });
+    const change = kbPairChange(project, pair, "open", "distinct");
+    expect(apply(change.undo)).toBe(true);
+    expect(apply(change.redo)).toBe(true);
+    commands["kb.replaceWith"](store, { by: a, olds: [b] });
+    expect(apply(change.undo)).toBe(false);
+  });
 
   it("lists all that an owner holds, and finds in it", () => {
     const { store, project, topic, create } = setup();
@@ -378,6 +430,10 @@ describe("in the store", () => {
     expect(await flags()).toEqual({});
     repo.commit("kb.rs", "two\n", "b");
     expect(await flags()).toEqual({ [id]: [{ kind: "file_changed", detail: "kb.rs" }] });
+    // Asked again while it looks: one scan answers all of them.
+    const [first, second, third] = [flags(), flags(), flags()];
+    expect(second).toBe(third);
+    expect(await second).toEqual(await first);
     const around = await kbAround["kb.around"](store, { id });
     expect(around).toMatchObject({ defaults: ["main"], alsoOpen: null });
     expect(around.flags).toHaveLength(1);

@@ -57,8 +57,8 @@ import {
 import { click, extendTo, NOTHING, retain, step, toggle } from "../trash/selection.ts";
 import { Loaded } from "./loaded.tsx";
 
-const PAGE = 50;
-const FIRST_PAGES = 4;
+/** Rows asked for together, and drawn before "Show all". */
+const PAGE = 200;
 
 const ICONS: Record<RecordKind, LucideIcon> = {
   project: Folder,
@@ -76,9 +76,9 @@ const ICONS: Record<RecordKind, LucideIcon> = {
 };
 
 export function TrashPage() {
-  const [pages, setPages] = useState(FIRST_PAGES);
+  const [pages, setPages] = useState(1);
   return (
-    <Loaded query={usePaged("trash.list", {}, pages)}>
+    <Loaded query={usePaged("trash.list", { limit: PAGE }, pages)}>
       {({ items, total }) => <Trash items={items} total={total} onAll={() => setPages(Math.ceil(total / PAGE))} />}
     </Loaded>
   );
@@ -282,7 +282,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
           {[...days].map(([day, group]) => (
             <section key={day}>
               <ListGroup title={day} count={group.length} />
-              <div className="a-items">
+              <div className="a-items r-rows" data-many={rows.length > PAGE || undefined}>
                 {group.map((item) => {
                   const key = refId(item.record);
                   const text = left(item);

@@ -102,3 +102,9 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* A long list whole: only the rows near the view are drawn. */
+.r-rows[data-many] > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}

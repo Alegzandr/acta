@@ -396,7 +396,7 @@ export function kbPairChange(
   to: KbPairState,
 ): DataChange {
   const side = (state: KbPairState) => ({
-    is: [],
+    is: [so("kb.pairState", { a, b, kind }, state)],
     back: [run("kb.setPairState", { a, b, kind, state })],
   });
   return between(projectId, side(from), side(to));
