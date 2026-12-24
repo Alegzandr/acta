@@ -125,15 +125,15 @@ impl Store {
             {
                 rebound = rebound.max(Some(now.0));
             }
-            let of_key: Option<i64> = self
-                .conn
-                .query_row(
-                    "SELECT import_id FROM import_keys
-                     WHERE project_id = ?1 AND key = ?2 AND NOT (kind = ?3 AND record_id = ?4)",
-                    params![project.0, key, kind, i.id],
-                    |r| r.get(0),
-                )
-                .optional()?;
+            // Its name, or the derived one that stands for it: an outline must
+            // find one record by either.
+            let of_key: Option<i64> = self.conn.query_row(
+                "SELECT max(import_id) FROM import_keys
+                 WHERE project_id = ?1 AND (key IN (?2, ?5) OR base IN (?2, ?5))
+                   AND NOT (kind = ?3 AND record_id = ?4)",
+                params![project.0, key, kind, i.id, i.base],
+                |r| r.get(0),
+            )?;
             rebound = rebound.max(of_key);
         }
         Ok(rebound.map(ImportId))

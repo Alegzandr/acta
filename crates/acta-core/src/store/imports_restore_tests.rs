@@ -609,6 +609,28 @@ fn an_import_that_only_updated_does_not_stop_a_part() {
     w.part("topic = T-1 [gh#1]", Some(a));
 }
 
+/// An import given a source key stands for the derived one too: another
+/// record that took it since is found by the same line.
+#[test]
+fn a_derived_key_never_stands_for_two_records() {
+    let (mut w, _) = mine();
+    let old = "topic \"Lights\"";
+    let a = w.fill(old);
+    w.part("topic = T-1 [gh#1]", Some(a));
+    w.undo(a);
+    let b = w.fill(old);
+    assert_eq!(w.refused(a).1, Refused::Rebound(b));
+    // The other way round, by the key that stands for it there.
+    w.undo(b);
+    w.restore(a);
+    assert_eq!(w.refused(b).1, Refused::Rebound(a));
+    w.undo(a);
+    w.restore(b);
+    // And where both have a source key.
+    w.part("topic = T-2 [gh#2]", Some(b));
+    assert_eq!(w.refused(a).1, Refused::Rebound(b));
+}
+
 // ---- a record deleted before the undo ----
 
 /// An epic and two topics, one of them deleted before the undo.
