@@ -1,0 +1,34 @@
+/* The web view is a native layer over .a-browser-page: nothing may float there. */
+.a-browser {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.a-view-body:has(> .a-browser) {
+  padding: 0;
+  overflow: hidden;
+}
+.a-browser-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: var(--s1) var(--s3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--type-small);
+  flex: none;
+}
+.a-browser-line > span {
+  flex: 1;
+}
+.a-browser-line[data-handoff] {
+  background: var(--warning-soft);
+  color: var(--text);
+  font: var(--type-ui);
+}
+.a-browser-page {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}

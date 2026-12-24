@@ -19,7 +19,8 @@
   --s6: 32px;
   --s7: 48px;
 
-  /* Radii: rows, badges and tags; buttons, inputs and cards; what floats. */
+  /* Radii: a checkbox; rows, badges and tags; buttons, inputs and cards; what floats. */
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;

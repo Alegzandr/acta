@@ -51,6 +51,23 @@
   margin-left: auto;
 }
 
+.a-first-file {
+  margin-top: var(--s4);
+  color: var(--text-muted);
+}
+.a-first-file code {
+  display: block;
+  margin-top: var(--s1);
+  color: var(--text);
+  font: var(--type-code);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-first-note {
+  margin-top: var(--s4);
+  color: var(--text-muted);
+}
+
 /* --- Getting started, on a project with no topic yet --- */
 .a-step-done {
   display: flex;

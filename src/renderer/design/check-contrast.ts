@@ -62,7 +62,7 @@ const PAIRS: [string[], string[], number][] = [
   [["text-subtle"], ["fill-hover/canvas", "fill-hover/surface"], 4.5],
   [["text", "accent"], ["accent-soft/surface"], 4.5],
   [["success"], ["success-soft/surface"], 4.5],
-  [["warning"], ["warning-soft/surface"], 4.5],
+  [["warning", "text", "text-muted"], ["warning-soft/surface"], 4.5],
   [["danger"], ["danger-soft/surface"], 4.5],
   [["text"], ["selection/surface", "diff-added/surface", "diff-removed/surface"], 4.5],
   [["success"], ["diff-added/surface"], 4.5],
