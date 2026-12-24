@@ -12,7 +12,6 @@
   border-top: 1px solid var(--border);
   color: var(--text-muted);
 }
-/* Every width is fixed but the two texts', so rows line up without a grid. */
 /* The topic being named, in the place its row will take. */
 .a-table-new {
   display: flex;
@@ -26,6 +25,7 @@
 .a-table-new > .a-title-edit {
   box-shadow: none;
 }
+/* Every width is fixed but the two texts', so rows line up without a grid. */
 .a-table-cell {
   display: flex;
   align-items: center;

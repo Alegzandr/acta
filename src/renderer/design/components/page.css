@@ -129,7 +129,8 @@ button.a-fact:active {
 .a-fact > svg {
   color: var(--text-muted);
 }
-/* Unset facts can be added: drawn at the end of the line, empty at rest. */
+/* Unset facts can be added: drawn at the end of the line, empty at rest
+   unless they are all there is. */
 .a-fact[data-add] {
   order: 1;
   color: var(--text-subtle);
@@ -140,7 +141,8 @@ button.a-fact:active {
 }
 .a-reader .a-fact[data-add],
 .a-facts:hover .a-fact[data-add],
-.a-facts:focus-within .a-fact[data-add] {
+.a-facts:focus-within .a-fact[data-add],
+.a-facts:not(:has(.a-fact:not([data-add]))) .a-fact[data-add] {
   opacity: 1;
 }
 

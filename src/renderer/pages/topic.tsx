@@ -4,6 +4,7 @@ import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
+import { useKeyNames } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -49,6 +50,7 @@ const WRITTEN: Written[] = ["progress", "decision", "discussion"];
 /** The entries, newest first, and what is done to each. */
 function useTimeline(topic: Topic) {
   const app = useApp();
+  const keyName = useKeyNames();
   const { t, preferences } = app;
   const { projectId } = topic;
   const [filter, setFilter] = useState<EntryFilter>("all");
@@ -117,7 +119,12 @@ function useTimeline(topic: Topic) {
           ),
       },
       "line",
-      { label: t("common.delete"), danger: true, keys: "Del", run: () => deleteEntry(app, projectId, entry.id) },
+      {
+        label: t("common.delete"),
+        danger: true,
+        keys: keyName("Delete"),
+        run: () => deleteEntry(app, projectId, entry.id),
+      },
     ]);
   };
 

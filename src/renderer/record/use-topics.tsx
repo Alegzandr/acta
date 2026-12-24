@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import { type Status, shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
+import { useKeyNames } from "../commands/hints.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -46,6 +47,7 @@ interface Props {
 
 export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const app = useApp();
+  const keyName = useKeyNames();
   const { t, preferences, go } = app;
   const { language } = preferences;
   const epicId = owner.level === "epic" ? owner.id : null;
@@ -123,7 +125,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       },
       { label: t("meta.copy_id"), run: act.copyId },
       "line",
-      { label: t("common.delete"), danger: true, keys: "Del", run: act.remove },
+      { label: t("common.delete"), danger: true, keys: keyName("Delete"), run: act.remove },
     ];
     openMenu(at, topic.title, actions);
   };
