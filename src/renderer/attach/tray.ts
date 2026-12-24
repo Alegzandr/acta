@@ -116,7 +116,7 @@ export class Tray {
       file.staged = result.ok;
       file.kind = result.ok.kind;
       this.#show({ files: [...this.shown.files] });
-    } else if (this.#stored.has(file.key)) {
+    } else if (this.shown.files.includes(file)) {
       this.#show({
         files: this.shown.files.filter((one) => one !== file),
         refusals: [...this.shown.refusals, { why: "unreadable", name: file.name }],
@@ -143,11 +143,14 @@ export class Tray {
     this.#show({ files: [] });
     await Promise.all(stored);
     for (const file of files) this.#stored.delete(file.key);
-    const lost = new Map<Refusal["why"], Refusal>();
+    const lost = new Map<string, Refusal>();
     for (const group of new Set(files.map((file) => file.group))) {
       const attached: Attachment[] = [];
       for (const file of files.filter((file) => file.group === group)) {
-        if (!file.staged) continue;
+        if (!file.staged) {
+          lost.set(`${file.key}`, { why: "unreadable", name: file.name });
+          continue;
+        }
         const result = await this.#attach(owner, file, file.staged.hash);
         if ("ok" in result) attached.push(result.ok);
         else {

@@ -13,7 +13,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { runsAsProgram } from "../core/files/tree.ts";
 import { createPrivateDir } from "../core/fsutil.ts";
-import type { AttachOwner } from "../core/model.ts";
+import type { Attachment, AttachOwner } from "../core/model.ts";
 import * as files from "../core/store/attachments.ts";
 import { MAX_FILE_BYTES } from "../core/store/blobs.ts";
 import { note } from "../core/store/notes.ts";
@@ -75,6 +75,8 @@ export class OpenCopies {
   readonly #holders: Options["holders"];
   #list: Copy[] = [];
   #next = 1;
+  /** The database was too busy to tell all that the last run left. */
+  #waiting = false;
 
   constructor({ store, root, holders }: Options) {
     this.#store = store;
@@ -91,6 +93,11 @@ export class OpenCopies {
     }));
   }
 
+  /** What the last run left is still to be saved back, at the next look. */
+  get waiting(): boolean {
+    return this.#waiting;
+  }
+
   /** The copy, or its folder when the other app left something else there. */
   file(key: number): string | null {
     const copy = this.#list.find((one) => one.key === key);
@@ -99,6 +106,8 @@ export class OpenCopies {
 
   /** The path of the copy, for the system to open: the one there is, or a new one. */
   open(attachmentId: number, versionId: number | null): string {
+    // An older copy of the same file is saved back before a newer one is made.
+    if (this.#waiting) this.recover();
     const store = this.#store;
     const { name: stored, createdBy, uuid } = files.attachment(store, attachmentId);
     const name = safeFileName(stored, nameBudget(this.#root));
@@ -146,7 +155,7 @@ export class OpenCopies {
    */
   async poll(): Promise<CopyEvent[]> {
     const events: CopyEvent[] = [];
-    this.#recordAgain();
+    if (this.#waiting) this.recover();
     for (const copy of [...this.#list]) {
       const now = stampOf(copy.file);
       if (now === null) {
@@ -230,21 +239,27 @@ export class OpenCopies {
   /**
    * What the last run left, after a crash or a refusal: saved back when it
    * changed, then deleted. What stays is listed again. Only what the database
-   * records is looked at.
+   * records is looked at. What a busy database cannot tell is asked again at the next look.
    */
   recover(): Recovered {
     const done: Recovered = { saved: 0, removed: 0, kept: 0 };
     const store = this.#store;
     if (!store.writable) return done;
-    // A database that is busy now is asked again at the next start.
-    for (const { dir, attachmentId, versionId, readOnly, refused } of attempt(() => files.openCopies(store)) ?? []) {
-      if (!/^[0-9a-f]{32}$/.test(dir)) continue;
+    const rows = attempt(() => files.openCopies(store));
+    this.#waiting = rows === null;
+    const listed = new Set(this.#list.map((copy) => path.basename(copy.folder)));
+    for (const { dir, attachmentId, versionId, readOnly, refused } of rows ?? []) {
+      if (!/^[0-9a-f]{32}$/.test(dir) || listed.has(dir)) continue;
       const folder = path.join(this.#root, dir);
       if (!fs.existsSync(folder)) {
         attempt(() => files.removeOpenCopy(store, dir));
         continue;
       }
-      const stored = attempt(() => files.attachmentAny(store, attachmentId));
+      const stored = this.#stored(attachmentId);
+      if (stored === "unknown") {
+        this.#waiting = true;
+        continue;
+      }
       const file = stored ? path.join(folder, safeFileName(stored.name, nameBudget(this.#root))) : onlyFile(folder);
       const uuid = stored?.uuid ?? null;
       const kept = file ?? folder;
@@ -292,11 +307,13 @@ export class OpenCopies {
     });
   }
 
-  /** The database may have been put back as it was before these copies. */
-  #recordAgain(): void {
-    const known = attempt(() => new Set(files.openCopies(this.#store).map(({ dir }) => dir)));
-    if (!known) return;
-    for (const copy of this.#list) if (!known.has(path.basename(copy.folder))) this.#record(copy);
+  /** The file, null when it is no longer in Acta, "unknown" when the database cannot tell now. */
+  #stored(attachmentId: number): Attachment | null | "unknown" {
+    try {
+      return files.attachmentAny(this.#store, attachmentId);
+    } catch (error) {
+      return error instanceof ActaError && error.code === "not_found" ? null : "unknown";
+    }
   }
 
   /** The id still names the file that was opened. */

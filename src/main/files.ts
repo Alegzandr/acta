@@ -54,7 +54,9 @@ export class FileDesk {
 
   async open(id: number): Promise<Result<boolean>> {
     try {
+      const late = this.#copies.waiting;
       const file = this.#copies.open(id, null);
+      if (late) this.#options.dataChanged();
       this.#told();
       void this.#look();
       return { ok: (await shell.openPath(file)) === "" };
@@ -69,11 +71,13 @@ export class FileDesk {
   async #look(): Promise<void> {
     if (this.#looking) return;
     this.#looking = true;
-    while (!this.#closed && this.#copies.list.length > 0) {
+    while (!this.#closed && (this.#copies.waiting || this.#copies.list.length > 0)) {
       await new Promise((done) => setTimeout(done, POLL_MS));
       if (this.#closed) break;
       const before = JSON.stringify(this.copies);
+      const late = this.#copies.waiting;
       const events = await this.#copies.poll();
+      if (late) this.#options.dataChanged();
       if (events.length === 0 && JSON.stringify(this.copies) === before) continue;
       if (events.some(({ kind }) => kind === "saved")) this.#options.dataChanged();
       this.#told();

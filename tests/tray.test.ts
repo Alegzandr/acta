@@ -71,6 +71,20 @@ describe("the files an editor adds", () => {
     expect(attached).toEqual(["slow.txt"]);
   });
 
+  it("are each said to be lost when they cannot be read, though their text is saved", async () => {
+    const moved = (name: string) => ({
+      name,
+      source: { size: 1, arrayBuffer: () => Promise.reject(new Error("moved")) } as unknown as Blob,
+    });
+    const lost: unknown[] = [];
+    tray.onLost = (refusals) => lost.push(...refusals);
+    tray.add([file("a.txt"), moved("b.txt"), moved("c.txt")]);
+    await tray.commit(NOTE);
+    expect(attached).toEqual(["a.txt"]);
+    expect(lost).toEqual(["b.txt", "c.txt"].map((name) => ({ why: "unreadable", name })));
+    expect(tray.shown.refusals).toEqual([]);
+  });
+
   it("stop at 25 MB each and 20 in all, those of the record included", () => {
     tray.add([sized("big.bin", FILE_BYTES_MAX + 1), sized("scan.tif", FILE_BYTES_MAX)]);
     expect(names()).toEqual(["scan.tif"]);

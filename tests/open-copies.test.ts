@@ -284,6 +284,45 @@ describe("the copies left by the last run", () => {
     expect(start().recover()).toEqual({ saved: 0, removed: 1, kept: 0 });
   });
 
+  it.each(["openCopies", "attachmentAny"] as const)("are looked at again when %s met a busy database", async (name) => {
+    const id = attach("a.txt", "before");
+    const [first, second] = [start(), start()];
+    save(first.open(id, null), "after the crash");
+    const busy = vi.spyOn(attachments, name).mockImplementation(() => {
+      throw new Error("SQLITE_BUSY");
+    });
+    const copies = start();
+    for (const one of [copies, second]) {
+      expect(one.recover()).toEqual({ saved: 0, removed: 0, kept: 0 });
+      expect([one.waiting, one.list]).toEqual([true, []]);
+    }
+    await copies.poll();
+    busy.mockRestore();
+    expect(rows()).toMatchObject([{ attachmentId: id, refused: false }]);
+    // Before the same file is opened anew, or at the next look.
+    expect(fs.readFileSync(second.open(id, null), "utf8")).toBe("after the crash");
+    await copies.poll();
+    expect([copies.waiting, text(id)]).toEqual([false, "after the crash"]);
+  });
+
+  it("stay known when a snapshot is put back while Acta is closed", () => {
+    const old = attach("old.txt", "old");
+    const { path: snapshot } = store.snapshot("daily");
+    const young = attach("young.txt", "young");
+    save(start().open(old, null), "old, edited");
+    const file = start().open(young, null);
+    save(file, "young, edited");
+    store.restoreSnapshot(snapshot);
+    // The id of the young file is given to another one.
+    const other = attach("other.txt", "other");
+    expect(other).toBe(young);
+    const copies = start();
+    expect(copies.recover()).toEqual({ saved: 1, removed: 1, kept: 1 });
+    expect([text(old), text(other)]).toEqual(["old, edited", "other"]);
+    expect(copies.list).toMatchObject([{ name: "young.txt", refused: true }]);
+    expect(fs.readFileSync(file, "utf8")).toBe("young, edited");
+  });
+
   it("are only those the database knows", () => {
     const id = attach("plan.md", "# Plan\n");
     const planted = path.join(root, "0123456789abcdef0123456789abcdef");

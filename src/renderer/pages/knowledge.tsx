@@ -99,7 +99,13 @@ function OwnPage({ id, projectId, updatedAt, children }: OwnProps) {
     window.addEventListener("focus", mark);
     return () => window.removeEventListener("focus", mark);
   }, [id, updatedAt]);
-  const show = useCallback((other: number) => go({ page: "kb", id: other }), [go]);
+  const show = useCallback(
+    (other: number, mode: "edit") => {
+      openNext(other, mode);
+      go({ page: "kb", id: other });
+    },
+    [go],
+  );
   const commands = useEntryCommands(show);
   return (
     <ReaderPage>
@@ -202,14 +208,19 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
     },
     [key, openPage, pane],
   );
-  /** After a merge, in the list when it holds the entry as it is now. */
+  /**
+   * After a merge, in the list when it holds the entry as it is now. The mode is
+   * asked for last: a reader that shows the entry already takes it at once.
+   */
   const show = useCallback(
-    async (id: number) => {
+    async (id: number, mode: "edit") => {
       const now = await call("kb.rows", { owner });
       const { filters, query } = listViews.get()[key] ?? NEW_VIEW;
       const entry = "ok" in now && now.ok.live.find((one) => one.id === id);
-      const listed = entry && filters.chip === null && !query.trim() && groupsOf([entry], filters, "", null).length > 0;
-      if (listed) choose(id);
+      const under = filters.chip === null || (filters.chip === "to_check" && listed.current.includes(id));
+      const inList = entry && under && !query.trim() && groupsOf([entry], filters, "", null).length > 0;
+      openNext(id, mode);
+      if (inList) choose(id);
       else openPage(id);
     },
     [owner, key, choose, openPage],
