@@ -67,8 +67,12 @@ interface FileProps {
 function useFile(folder: number, path: string) {
   const [view, setView] = useState<FileView | null>(null);
   const [error, setError] = useState<WireError | null>(null);
+  const reading = useRef(false);
   const read = useCallback(async () => {
+    if (reading.current) return;
+    reading.current = true;
     const result = await call("files.view", { folder, path });
+    reading.current = false;
     if ("ok" in result) {
       setView((now) => (JSON.stringify(now) === JSON.stringify(result.ok) ? now : result.ok));
       setError(null);
@@ -91,6 +95,8 @@ function useChange(folder: number, path: string) {
   const [state, setState] = useState<{ inRepo: boolean; change: ChangedFile | null }>({ inRepo: false, change: null });
   const read = async () => {
     const result = await call("git.change", { folder, path });
+    // Git was slow or busy: what it said before stands.
+    if ("error" in result && result.error.data.problem !== "not_a_repository") return;
     const next = "ok" in result ? { inRepo: true, change: result.ok } : { inRepo: false, change: null };
     setState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   };
@@ -337,8 +343,8 @@ function Text({
   const [range, setRange] = useState<Range>({ from: 0, to: 0 });
   const [, redraw] = useState(0);
   const { generation, lines, size, widest } = view;
-  const now = useRef(generation);
-  now.current = generation;
+  const now = useRef({ generation, range });
+  now.current = { generation, range };
 
   // An answer of an earlier render still counts, as long as the text is the same.
   useEffect(() => {
@@ -354,10 +360,11 @@ function Text({
       void call("files.lines", { folder, path, generation, from: n * BLOCK, count: BLOCK }).then((result) => {
         asked.current.delete(key);
         // None: the file changed in between, and the next look at it says so.
-        if (now.current !== generation || !("ok" in result) || result.ok.length === 0) return;
+        if (now.current.generation !== generation || !("ok" in result) || result.ok.length === 0) return;
         const isLast = n * BLOCK + result.ok.length >= lines;
         blocks.current.set(n, { generation, lines: result.ok, ...(isLast && { end: size }) });
-        const far = [...blocks.current.keys()].sort((a, b) => Math.abs(b - first) - Math.abs(a - first));
+        const seen = Math.floor(now.current.range.from / BLOCK);
+        const far = [...blocks.current.keys()].sort((a, b) => Math.abs(b - seen) - Math.abs(a - seen));
         for (const old of far.slice(0, Math.max(0, far.length - BLOCKS))) blocks.current.delete(old);
         redraw((count) => count + 1);
       });
@@ -393,20 +400,30 @@ interface RenderedProps {
 }
 
 function Rendered({ folder, path, version, onOpenPath }: RenderedProps) {
+  const { t } = useApp();
   const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the file changed
   useEffect(() => {
     let stale = false;
     void call("files.text", { folder, path, max: MARKDOWN.asked }).then((result) => {
-      if (!stale && "ok" in result && result.ok !== null) setText(result.ok);
+      if (stale) return;
+      const read = "ok" in result ? result.ok : null;
+      if (read !== null) setText(read);
+      setFailed(read === null);
     });
     return () => {
       stale = true;
     };
-  }, [folder, path, version]);
+  }, [folder, path, version, tries]);
   const latest = useRef(onOpenPath);
   latest.current = onOpenPath;
   const open = useCallback((named: string) => latest.current(named), []);
+  if (failed && text === null) {
+    const why = t("viewer.read_failed", { name: nameOf(path), reason: "" }).trim();
+    return <NotShown path={path} why={why} onRetry={() => setTries(tries + 1)} />;
+  }
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region is read with the keyboard
     <section className="r-document a-selectable" tabIndex={0} aria-label={nameOf(path)}>

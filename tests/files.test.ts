@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import * as content from "../src/core/files/content.ts";
 import { parseIgnore, verdict } from "../src/core/files/ignore.ts";
 import { imageHeader } from "../src/core/files/image.ts";
+import { leadsHere } from "../src/core/files/links.ts";
 import { listFolder, rank, runsAsProgram, walk } from "../src/core/files/tree.ts";
 import { TestRepo } from "./git/repo.ts";
 import { tempDir } from "./helpers.ts";
@@ -184,9 +185,11 @@ test("a program is never opened", () => {
   all("setup.EXE run.cmd x.ps1 a.lnk go.url trick.exe. tool.jar panel.cpl old.pif help.CHM", windows, true);
   all("app.appref-ms disk.iso disk.vhdx x.settingcontent-ms pkg.msix pkg.appinstaller a.xll", windows, true);
   expect(windows("trick.exe ")).toBe(true);
+  all("x.py x.pyw setup.inf x.sct x.rb x.pl", windows, true);
   all("notes.md Makefile photo.png", windows, false);
   const macos = (name: string) => runsAsProgram(name, false, "macos");
   all("Acta.app go.command Disk.tool x.fileloc a.jar i.mpkg Do.workflow", macos, true);
+  all("x.inetloc x.webloc x.scpt x.prefPane x.dmg x.mobileconfig", macos, true);
   all("notes.md run.sh", macos, false);
   expect(runsAsProgram("tool", true, "macos")).toBe(true);
   const linux = (name: string) => runsAsProgram(name, false, "linux");
@@ -194,7 +197,39 @@ test("a program is never opened", () => {
   expect([linux("run.sh"), runsAsProgram("run.sh", true, "linux")]).toEqual([false, true]);
 });
 
+test("a link to another computer is told by its text, never followed", async () => {
+  const dir = folder({ "a.txt": "x" });
+  expect(await leadsHere(path.join(dir, "a.txt"))).toBe(true);
+  if (process.platform === "win32") return;
+  fs.symlinkSync("/net/acta-host/share", path.join(dir, "far"));
+  fs.symlinkSync("far", path.join(dir, "further"));
+  fs.symlinkSync("loop", path.join(dir, "loop"));
+  for (const name of ["far", "far/x", "further/x", "loop"]) {
+    expect(await leadsHere(path.join(dir, name)), name).toBe(false);
+  }
+  await expect(viewFile(dir, "far/x")).rejects.toMatchObject({ data: { problem: "outside" } });
+  expect(await listFolder(dir, "")).toContainEqual({ name: "far", kind: "file", link: true });
+});
+
 // ---- texts ----
+
+test("the bytes of a file bring nothing else of the memory along", async () => {
+  const bytes = await content.readBytes(folder({ "a.png": "Alexandre" }), "a.png", 100);
+  expect(bytes?.buffer.byteLength).toBe("Alexandre".length);
+});
+
+test("a file that grew, looked at twice at once, is indexed once", async () => {
+  const block = "x\n".repeat(100_000);
+  const dir = folder({ "a.log": block });
+  const settled = async () => {
+    const view = await viewFile(dir, "a.log");
+    return "lines" in view && view.done && view.lines;
+  };
+  await expect.poll(settled).toBe(100_000);
+  fs.appendFileSync(path.join(dir, "a.log"), block);
+  await Promise.all([viewFile(dir, "a.log"), viewFile(dir, "a.log"), viewFile(dir, "a.log")]);
+  await expect.poll(settled).toBe(200_000);
+});
 
 function indexOf(text: string | Buffer, chunk = 1 << 20, bom = false) {
   const bytes = Buffer.from(text);

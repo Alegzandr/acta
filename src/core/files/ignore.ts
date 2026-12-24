@@ -157,9 +157,10 @@ export function verdict(rules: Rule[], parts: string[], isDir: boolean): boolean
   return rules.findLast((rule) => ruleMatches(rule, parts, isDir))?.ignores ?? null;
 }
 
-const readRules = async (file: string): Promise<Rule[]> => {
+/** `links`: the user's own file may be one. In a worktree git does not follow it either. */
+const readRules = async (file: string, links = false): Promise<Rule[]> => {
   // Anything but a file (a pipe) would be waited for.
-  const stat = await fs.stat(file).catch(() => null);
+  const stat = await (links ? fs.stat(file) : fs.lstat(file)).catch(() => null);
   return stat?.isFile() ? parseIgnore(await fs.readFile(file, "utf8").catch(() => "")) : [];
 };
 
@@ -172,10 +173,13 @@ async function globalRules(): Promise<Rule[]> {
     const core = text.matchAll(/^\s*\[core\]([^[]*)/gim);
     for (const [, body = ""] of core) named = body.match(/^\s*excludesfile\s*=\s*"?(.*?)"?\s*$/im)?.[1] ?? named;
   }
-  if (named === undefined) return readRules(path.join(config, "git", "ignore"));
+  if (named === undefined) return readRules(path.join(config, "git", "ignore"), true);
   const file = named.replaceAll("\\\\", "\\").replace(/^~(?=[\\/])/, os.homedir());
-  return path.isAbsolute(file) ? readRules(file) : [];
+  return path.isAbsolute(file) ? readRules(file, true) : [];
 }
+
+/** By directory. */
+export type KnownRules = Map<string, Promise<IgnoreRules | null>>;
 
 /** The rules that apply in one directory. */
 export class IgnoreRules {
@@ -191,26 +195,31 @@ export class IgnoreRules {
     this.#ignored = ignored;
   }
 
-  /** Null outside a repository, where nothing is hidden. */
-  static async in(dir: string): Promise<IgnoreRules | null> {
+  /** Null outside a repository, where nothing is hidden. `known`: what a directory shares with those above it. */
+  static in(dir: string, known: KnownRules = new Map()): Promise<IgnoreRules | null> {
+    const found = known.get(dir) ?? IgnoreRules.#read(dir, known);
+    known.set(dir, found);
+    return found;
+  }
+
+  static async #read(dir: string, known: KnownRules): Promise<IgnoreRules | null> {
+    if (!(await fs.stat(path.join(dir, ".git")).catch(() => null))) {
+      const parent = path.dirname(dir);
+      const above = parent === dir ? null : await IgnoreRules.in(parent, known);
+      return above ? above.enter(dir, path.basename(dir)) : null;
+    }
     const info = await inspect(dir);
     if (!info) return null;
     const [global, exclude, own] = await Promise.all([
       globalRules(),
-      readRules(path.join(info.commonDir, "info", "exclude")),
+      readRules(path.join(info.commonDir, "info", "exclude"), true),
       readRules(path.join(info.root, ".gitignore")),
     ]);
-    let rules = new IgnoreRules(
+    return new IgnoreRules(
       [global, exclude, own].map((list) => ({ rules: list, depth: 0 })),
       [],
       false,
     );
-    let at = info.root;
-    for (const name of path.relative(info.root, dir).split(path.sep).filter(Boolean)) {
-      at = path.join(at, name);
-      rules = await rules.enter(at, name);
-    }
-    return rules;
   }
 
   /** The rules of a directory in this one. `hasFile`: whether it holds a `.gitignore`, when known. */

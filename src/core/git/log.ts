@@ -47,15 +47,17 @@ export interface LogQuery {
 
 export interface LogPage {
   commits: Commit[];
+  /** Where the next page starts: as many commits were taken from the history. */
+  next: number;
   more: boolean;
   /** Older commits than the newest 100,000 were left out. */
   capped: boolean;
 }
 
-const EMPTY: LogPage = { commits: [], more: false, capped: false };
+const EMPTY: LogPage = { commits: [], next: 0, more: false, capped: false };
 
 /** The page that starts `skip` commits in. */
-export async function logPage(repo: Repo, query: LogQuery, skip = 0): Promise<LogPage> {
+export async function logPage(repo: Repo, query: LogQuery, skip = 0, signal?: AbortSignal): Promise<LogPage> {
   if (!Number.isSafeInteger(skip) || skip < 0 || skip >= MAX_COMMITS) return { ...EMPTY, capped: true };
   const want = Math.min(PAGE_SIZE, MAX_COMMITS - skip);
   const text = query.text?.trim().toLowerCase();
@@ -74,7 +76,7 @@ export async function logPage(repo: Repo, query: LogQuery, skip = 0): Promise<Lo
     "--",
     ...(query.path ? [checkedPath(query.path)] : []),
   ];
-  const run = gitOutput(repo, PAGE_LIMIT, OUTPUT_BYTES, args).catch((error) => {
+  const run = gitOutput(repo, PAGE_LIMIT, OUTPUT_BYTES, args, signal).catch((error) => {
     const none = /does not have any commits|bad default revision/;
     if (error instanceof GitError && none.test(error.message)) return null;
     throw error;
@@ -87,12 +89,15 @@ export async function logPage(repo: Repo, query: LogQuery, skip = 0): Promise<Lo
     const commits = parsePage(printed);
     const extra = commits.length > want;
     const full = skip + want >= MAX_COMMITS;
-    return { commits: commits.slice(0, want), more: extra && !full, capped: extra && full };
+    const page = commits.slice(0, want);
+    return { commits: page, next: skip + page.length, more: extra && !full, capped: extra && full };
   }
   const { found, scanned } = matching(printed, text, out.truncated);
   const extra = found.length > skip + want;
+  const page = found.slice(skip, skip + want);
   return {
-    commits: found.slice(skip, skip + want),
+    commits: page,
+    next: skip + page.length,
     more: extra,
     capped: !extra && (out.truncated || scanned >= MAX_COMMITS),
   };

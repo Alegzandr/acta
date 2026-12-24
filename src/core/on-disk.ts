@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import * as content from "./files/content.ts";
+import type { KnownRules } from "./files/ignore.ts";
 import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
 import * as actions from "./git/actions.ts";
 import { type Commit, findCommit, type LogPage, type LogQuery, logPage, type Refs, refs } from "./git/log.ts";
@@ -31,9 +32,10 @@ async function list(
 ): Promise<(Listing | { problem: string })[]> {
   const root = pathOf(store, a);
   const listings: (Listing | { problem: string })[] = [];
+  const rules: KnownRules = new Map();
   for (const { path, stamp: known } of a.dirs) {
     try {
-      const entries = await listFolder(root, path, a.ignored === true);
+      const entries = await listFolder(root, path, a.ignored === true, rules);
       const stamp = createHash("sha1").update(JSON.stringify(entries)).digest("base64");
       listings.push(stamp === known ? { stamp } : { stamp, entries });
     } catch (error) {
@@ -91,12 +93,21 @@ async function state(store: Store, a: In): Promise<RepoState> {
   return { prefix: repo.prefix, refs: now, changed };
 }
 
+/** The search under way in each folder. */
+const searches = new Map<number, AbortController>();
+
 /** The first page also looks a hash up: the commit it names comes first. */
 async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Promise<LogPage> {
   const repo = await repoOf(store, a);
   const { text } = a.query;
   const named = !a.skip && typeof text === "string" ? findCommit(repo, text.trim()) : null;
-  const [page, found] = await Promise.all([logPage(repo, a.query, a.skip), named]);
+  // A search reads the whole history: only the last one asked for goes on.
+  searches.get(a.folder)?.abort();
+  const search = new AbortController();
+  if (text) searches.set(a.folder, search);
+  const [page, found] = await Promise.all([logPage(repo, a.query, a.skip, search.signal), named]).finally(() => {
+    if (searches.get(a.folder) === search) searches.delete(a.folder);
+  });
   if (!found) return page;
   const others = page.commits.filter(({ id }: Commit) => id !== found.id);
   return { ...page, commits: [found, ...others] };

@@ -10,7 +10,8 @@ import { ActaError, invalid } from "../error.ts";
 import { contains, isProbeSafe } from "../folder-path.ts";
 import { inspect } from "../git/info.ts";
 import { currentOs, type Os } from "../paths.ts";
-import { IgnoreRules } from "./ignore.ts";
+import { IgnoreRules, type KnownRules } from "./ignore.ts";
+import { leadsHere } from "./links.ts";
 
 /** What the search visits and lists at most, and how long it may take. */
 const SEARCH_CAP = 100_000;
@@ -50,6 +51,7 @@ export function join(folder: string, rel: string): string {
 export async function resolveInside(folder: string, rel: string): Promise<string> {
   const file = join(folder, rel);
   const root = (await inspect(folder))?.root ?? folder;
+  if (!(await leadsHere(file))) throw outside();
   const [realRoot, real] = await Promise.all([fs.realpath(root), fs.realpath(file)]);
   if (contains(currentOs, realRoot, real) === null) throw outside();
   return real;
@@ -71,16 +73,22 @@ async function entryOf(dir: string, entry: Dirent): Promise<FileEntry> {
   const { name } = entry;
   // A Windows junction reads as a link too.
   if (!entry.isSymbolicLink()) return { name, kind: entry.isDirectory() ? "dir" : "file" };
-  const target = await fs.stat(path.join(dir, name)).catch(() => null);
+  const full = path.join(dir, name);
+  const target = (await leadsHere(full)) ? await fs.stat(full).catch(() => null) : null;
   return { name, kind: target?.isDirectory() ? "dir" : "file", link: true };
 }
 
-/** Folders first, then files. What git ignores is left out, or marked when `showIgnored`. */
-export async function listFolder(folder: string, rel: string, showIgnored = false): Promise<FileEntry[]> {
+/** Folders first, then files. `known`: the rules read for the folders listed with it. What git ignores is left out, or marked when `showIgnored`. */
+export async function listFolder(
+  folder: string,
+  rel: string,
+  showIgnored = false,
+  known?: KnownRules,
+): Promise<FileEntry[]> {
   try {
     await resolveInside(folder, rel);
     const dir = join(folder, rel);
-    const [rules, found] = await Promise.all([IgnoreRules.in(dir), fs.readdir(dir, { withFileTypes: true })]);
+    const [rules, found] = await Promise.all([IgnoreRules.in(dir, known), fs.readdir(dir, { withFileTypes: true })]);
     const entries: FileEntry[] = [];
     for (const dirent of found) {
       if (dirent.name === ".git") continue;
@@ -183,6 +191,8 @@ function lettersIn(text: string, wanted: string[], from: number): number[] | nul
 
 /** The last walk, kept while the same folder is searched. */
 let last: { key: string; walk: Promise<Walk> } | null = null;
+let forget: NodeJS.Timeout | undefined;
+const WALK_KEPT = 60_000;
 
 export async function searchFiles(
   folder: string,
@@ -191,6 +201,10 @@ export async function searchFiles(
 ): Promise<Matches> {
   const key = JSON.stringify([folder, showIgnored]);
   if (fresh || last?.key !== key) last = { key, walk: walk(folder, showIgnored) };
+  clearTimeout(forget);
+  forget = setTimeout(() => {
+    last = null;
+  }, WALK_KEPT).unref();
   return rank(await last.walk, String(query));
 }
 
@@ -200,9 +214,13 @@ export async function searchFiles(
 const PROGRAMS: Record<Os, Set<string>> = {
   windows: new Set(
     `msi lnk scr ps1 vbs wsf hta reg url jar cpl pif chm msp appref-ms application settingcontent-ms library-ms
-    search-ms scf website xll diagcab appx msix appinstaller iso img vhd vhdx`.split(/\s+/),
+    search-ms scf website xll diagcab appx msix appinstaller iso img vhd vhdx
+    py pyw pyz wsc sct inf rb pl`.split(/\s+/),
   ),
-  macos: new Set("app command pkg terminal tool fileloc jar mpkg workflow".split(" ")),
+  macos: new Set(
+    `app command pkg terminal tool fileloc inetloc webloc ftploc jar mpkg workflow scpt prefpane dmg
+    mobileconfig`.split(/\s+/),
+  ),
   linux: new Set("desktop appimage jar".split(" ")),
 };
 const PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";

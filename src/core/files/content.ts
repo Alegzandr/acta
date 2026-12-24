@@ -57,7 +57,8 @@ export interface Line {
 export type Reader = Pick<fs.FileHandle, "read">;
 
 async function readAt(file: Reader, from: number, length: number): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(Math.max(0, length));
+  // Memory of its own: a small buffer of the shared pool would take all of it along to the page.
+  const buffer = Buffer.alloc(Math.max(0, length));
   let filled = 0;
   while (filled < buffer.length) {
     const { bytesRead } = await file.read(buffer, filled, buffer.length - filled, from + filled);
@@ -318,41 +319,58 @@ function keep(doc: Doc): Doc {
   return doc;
 }
 
+/** One look at a file at a time: two would both add what is new to its index. */
+const looks = new Map<string, Promise<unknown>>();
+
+async function inTurn<T>(file: string, look: () => Promise<T>): Promise<T> {
+  const turn = (looks.get(file) ?? Promise.resolve()).then(look, look);
+  looks.set(file, turn);
+  try {
+    return await turn;
+  } finally {
+    if (looks.get(file) === turn) looks.delete(file);
+  }
+}
+
 /** Asked again from time to time: what did not change costs one `stat`. */
 export async function viewFile(folder: string, rel: string): Promise<FileView> {
   try {
     const file = await resolveInside(folder, rel);
-    const stat = await fs.stat(file);
-    const size = stat.size;
-    // A folder, a pipe or a device is never opened.
-    if (!stat.isFile()) return { kind: "not_a_file", size: 0, program: true };
-    const program = await isProgram(file);
-    const known = docs.get(file);
-    const same = known && known.stamp === stampOf(stat) && known.identity === identityOf(stat);
-    if (!same) {
-      const head = await withFile(file, (handle) => readAt(handle, 0, HEAD_BYTES));
-      const image = await imageOf(file, head);
-      if (image) {
-        const large = size > IMAGE_MAX || Math.max(image.width, image.height) > SIDE_MAX;
-        if (large || image.width * image.height > PIXELS_MAX) return { kind: "too_large", size, program };
-        return { kind: "image", size, program, stamp: stampOf(stat), ...image };
-      }
-      if (head.includes(0)) return { kind: "binary", size, program };
-      if (!isUtf8(head, size > head.length)) return { kind: "not_utf8", size, program };
-      if (size > TEXT_MAX) return { kind: "too_large", size, program };
-      await docOf(file, stat, hasBom(head));
-    }
-    const doc = same ? keep(known) : docs.get(file);
-    if (!doc) throw invalid("the file changed while it was read");
-    if (doc.failed) {
-      docs.delete(file);
-      throw doc.failed;
-    }
-    const { lines, widest, done } = doc.index;
-    return { kind: "text", size, program, generation: doc.generation, lines, widest, done };
+    return await inTurn(file, () => look(file));
   } catch (error) {
     throw diskError(error);
   }
+}
+
+async function look(file: string): Promise<FileView> {
+  const stat = await fs.stat(file);
+  const size = stat.size;
+  // A folder, a pipe or a device is never opened.
+  if (!stat.isFile()) return { kind: "not_a_file", size: 0, program: true };
+  const program = await isProgram(file);
+  const known = docs.get(file);
+  const same = known && known.stamp === stampOf(stat) && known.identity === identityOf(stat);
+  if (!same) {
+    const head = await withFile(file, (handle) => readAt(handle, 0, HEAD_BYTES));
+    const image = await imageOf(file, head);
+    if (image) {
+      const large = size > IMAGE_MAX || Math.max(image.width, image.height) > SIDE_MAX;
+      if (large || image.width * image.height > PIXELS_MAX) return { kind: "too_large", size, program };
+      return { kind: "image", size, program, stamp: stampOf(stat), ...image };
+    }
+    if (head.includes(0)) return { kind: "binary", size, program };
+    if (!isUtf8(head, size > head.length)) return { kind: "not_utf8", size, program };
+    if (size > TEXT_MAX) return { kind: "too_large", size, program };
+    await docOf(file, stat, hasBom(head));
+  }
+  const doc = same ? keep(known) : docs.get(file);
+  if (!doc) throw invalid("the file changed while it was read");
+  if (doc.failed) {
+    docs.delete(file);
+    throw doc.failed;
+  }
+  const { lines, widest, done } = doc.index;
+  return { kind: "text", size, program, generation: doc.generation, lines, widest, done };
 }
 
 async function imageOf(file: string, head: Buffer): Promise<ImageHeader | null> {

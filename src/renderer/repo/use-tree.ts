@@ -94,7 +94,9 @@ export function useTree(folder: number) {
 
   async function readMarks(): Promise<void> {
     const result = await call("git.marks", { folder });
-    const marks = "ok" in result ? result.ok : null;
+    // Git was slow or busy: what it said before stands.
+    if (!("ok" in result)) return;
+    const marks = result.ok;
     if (JSON.stringify(marks) !== JSON.stringify(kept.get().marks)) set({ marks });
   }
 
@@ -112,10 +114,11 @@ export function useTree(folder: number) {
       const { dirs } = kept.get();
       const open = new Set(kept.get().open);
       if (!open.delete(path)) open.add(path);
-      // One that failed is tried again.
+      // What a closed one held is let go, and one that failed is tried again.
       const before = dirs.get(path);
-      const retried = before && "missing" in before ? new Map([...dirs].filter(([known]) => known !== path)) : dirs;
-      set({ open, cursor: path, dirs: retried });
+      const stale = !open.has(path) || (before && "missing" in before);
+      const others = [...dirs].filter(([known]) => known !== path && !known.startsWith(`${path}/`));
+      set({ open, cursor: path, dirs: stale ? new Map(others) : dirs });
       if (open.has(path)) void read();
     },
     retry(path: string) {
@@ -123,8 +126,12 @@ export function useTree(folder: number) {
       void read();
     },
     collapse() {
-      const { cursor } = kept.get();
-      set({ open: new Set(), cursor: cursor && (cursor.split("/")[0] ?? null) });
+      const { cursor, dirs } = kept.get();
+      set({
+        open: new Set(),
+        dirs: new Map([...dirs].filter(([path]) => path === "")),
+        cursor: cursor && (cursor.split("/")[0] ?? null),
+      });
     },
     refresh: () => Promise.all([read(), readMarks()]),
     /** Opens the folders above it and puts the cursor on it. */

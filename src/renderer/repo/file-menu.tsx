@@ -39,7 +39,8 @@ export function useFileActions(folder: Folder, page: string | null) {
       const result = await call("git.change", { folder: folder.id, path });
       if ("ok" in result && result.ok) {
         go({ page: "diff", folder: folder.id, commit: null, file: result.ok, from: page });
-      } else toast(t("files.no_changes", { folder: path }));
+      } else if ("ok" in result) toast(t("files.no_changes", { folder: path }));
+      else toast(t("commits.failed", { message: result.error.message }), true);
     },
     history: (path: string) => show.commits(page, folder.id, path),
     copy: (path: string) => window.acta.copyText(fullPath(info.platform, folder.path, path)),

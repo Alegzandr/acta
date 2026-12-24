@@ -84,7 +84,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
   const changed = log?.state.changed ?? 0;
   const withChanges = changed > 0 && !filters.text && !filters.select.startsWith("refs/");
   const offset = withChanges ? 1 : 0;
-  const commits = log?.commits ?? [];
+  const commits: readonly Commit[] = log?.commits ?? [];
   const count = offset + commits.length;
   const picks = usePicks(log);
   const indexOf = (pick: Pick) => {
@@ -311,7 +311,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
 
 /** Where each commit is in the list. */
 function usePicks(log: Log | null): Map<Pick, number> {
-  const held = useRef<{ commits: Commit[] | null; at: Map<Pick, number> }>({ commits: null, at: new Map() });
+  const held = useRef<{ commits: readonly Commit[] | null; at: Map<Pick, number> }>({ commits: null, at: new Map() });
   const commits = log?.commits ?? null;
   if (held.current.commits !== commits) {
     held.current = { commits, at: new Map(commits?.map(({ id }, i) => [id, i])) };

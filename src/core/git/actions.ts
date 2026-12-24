@@ -7,8 +7,9 @@
  * (`pull`, `switch`), as a repository encrypted by git-crypt would otherwise be
  * checked out unreadable, and so does its ssh command.
  */
+import { inspect } from "./info.ts";
 import { refOf } from "./log.ts";
-import { classify, filtersOff, GitError, output, text } from "./run.ts";
+import { classify, GitError, output, programsOff, type Run, readText, text } from "./run.ts";
 
 const STATUS_LIMIT = 2_000;
 const LOCAL_LIMIT = 10_000;
@@ -16,7 +17,21 @@ const NETWORK_LIMIT = 60_000;
 /** The guard asks from inside a hook. */
 const ALIAS_LIMIT = 2_000;
 
-const local = (dir: string, ...args: string[]) => text(dir, args, { limit: LOCAL_LIMIT });
+/** The folder's own worktree, whatever the config says (`core.worktree`). */
+async function here(dir: string): Promise<NodeJS.ProcessEnv> {
+  const info = await inspect(dir);
+  if (!info) throw new GitError("not_a_repository");
+  return { GIT_WORK_TREE: info.root };
+}
+
+const local = async (dir: string, ...args: string[]) =>
+  readText(dir, args, { limit: LOCAL_LIMIT, env: await here(dir) });
+
+/** What writes: the repository's filters run, no hook does. */
+async function write(dir: string, args: string[], options: Run): Promise<void> {
+  const env = { ...(await here(dir)), ...(await programsOff(dir, { limit: LOCAL_LIMIT }, false)) };
+  await text(dir, args, { ...options, env });
+}
 
 export interface StatusSummary {
   /** Null when detached. */
@@ -32,9 +47,9 @@ export interface StatusSummary {
 }
 
 export async function statusSummary(dir: string): Promise<StatusSummary> {
-  const env = await filtersOff(dir, { limit: STATUS_LIMIT });
+  const env = { ...(await here(dir)), ...(await programsOff(dir, { limit: STATUS_LIMIT })) };
   const args = ["status", "--ignore-submodules=dirty", "--porcelain=v2", "--branch"];
-  return parseSummary(await text(dir, args, { limit: STATUS_LIMIT, env }));
+  return parseSummary(await readText(dir, args, { limit: STATUS_LIMIT, env }));
 }
 
 export function parseSummary(out: string): StatusSummary {
@@ -58,7 +73,7 @@ export function parseSummary(out: string): StatusSummary {
 
 /** Of the current branch's remote; `statusSummary` then tells how far behind it is. */
 export async function fetch(dir: string): Promise<void> {
-  await text(dir, ["fetch", "--quiet"], { limit: NETWORK_LIMIT });
+  await write(dir, ["fetch", "--quiet"], { limit: NETWORK_LIMIT });
 }
 
 /** Fast-forwards the current branch to its upstream, or stops with nothing changed. Returns the commits gained. */
@@ -67,7 +82,7 @@ export async function pull(dir: string): Promise<number> {
   if (!before.branch) throw new GitError("detached");
   if (!before.upstream) throw new GitError("no_upstream");
   const old = (await local(dir, "rev-parse", "HEAD")).trim();
-  await text(dir, ["pull", "--ff-only", "--no-rebase", "--quiet"], { limit: NETWORK_LIMIT });
+  await write(dir, ["pull", "--ff-only", "--no-rebase", "--quiet"], { limit: NETWORK_LIMIT });
   return Number(await local(dir, "rev-list", "--count", `${old}..HEAD`));
 }
 
@@ -106,14 +121,14 @@ function plainName(name: string): string {
 
 /** `track`: a remote branch, for which a local one is created. Local changes in the way stop it. */
 export async function switchBranch(dir: string, name: string, track = false): Promise<void> {
-  await local(dir, "switch", track ? "--track" : "--no-guess", plainName(name));
+  await write(dir, ["switch", track ? "--track" : "--no-guess", plainName(name)], { limit: LOCAL_LIMIT });
 }
 
 /** From the current commit. */
 export async function createBranch(dir: string, name: string): Promise<void> {
   const checked = await output(dir, ["check-ref-format", "--branch", plainName(name)], { limit: LOCAL_LIMIT });
   if (checked.code !== 0) throw new GitError("invalid_branch_name");
-  await local(dir, "switch", "-c", name);
+  await write(dir, ["switch", "-c", name], { limit: LOCAL_LIMIT });
 }
 
 /** The name git commits under here. */

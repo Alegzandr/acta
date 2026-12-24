@@ -7,7 +7,7 @@ import { parseShell } from "../../src/core/git/shell.ts";
 import type { CommitMode } from "../../src/core/model.ts";
 import { tempDir } from "../helpers.ts";
 
-const { NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, DIR, FAIL, READS } = REASONS;
+const { NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, MOVES, DIR, FAIL, READS } = REASONS;
 const ON_MAIN = REASONS.onDefault("main");
 const MANUAL = REASONS.manual("manual");
 const OUTSIDE = REASONS.outside("auto");
@@ -140,6 +140,56 @@ const BYPASSES: [string, string][] = [
   ["find . -exec git commit -n -m x \\;", DIRECT],
   ["git commit -m 'unterminated && git push", DIRECT],
   ["bash ./commit-all.sh git commit", DIRECT],
+  // Scripts that come by the input, or as text.
+  ["bash <<EOF\ngit commit -n -m x\nEOF", DIRECT],
+  ["bash <<< 'git push -f'", DIRECT],
+  ["echo 'git push -f' | sh", DIRECT],
+  ["echo 'git push -f' | bash -s", DIRECT],
+  ["bash <(echo git push -f)", DIRECT],
+  ["bash /dev/stdin <<< 'git push -f'", DIRECT],
+  ["source /dev/stdin <<< 'git push -f'", DIRECT],
+  [". <(echo git push -f)", DIRECT],
+  ["trap 'git commit -n -m x' EXIT", DIRECT],
+  ["find . -exec sh -c 'git commit -n -m x' ;", DIRECT],
+  ["watch 'git push -f'", DIRECT],
+  ["cmd /c 'git commit -n -m x'", DIRECT],
+  ["powershell.exe -Command 'git push -f'", DIRECT],
+  ["git submodule foreach 'git commit -n -m x'", DIRECT],
+  ["git rebase --exec 'git commit --amend -n' main", DIRECT],
+  ["git rebase -x 'git push -f' main", DIRECT],
+  ["echo commit -n | xargs git", DIRECT],
+  ["bash -c -- 'git commit -n -m x'", NO_VERIFY],
+  ["bash -O extglob -c 'git commit -n -m x'", NO_VERIFY],
+  ["bash --rcfile x -c 'git commit -n -m x'", NO_VERIFY],
+  ["bash -euo pipefail -c 'git push -f'", FORCED],
+  // Substitutions in a heredoc, or in the target of a redirection.
+  ["cat <<EOF\n$(git push -f)\nEOF", FORCED],
+  ["cat <<EOF\nIt's `git push -f`\nEOF", FORCED],
+  ["echo x > $(git push -f)", FORCED],
+  ['echo x > "$(git push -f)"', FORCED],
+  // Git's own options and parts.
+  ["git --attr-source x commit -n -m x", NO_VERIFY],
+  ["git --shallow-file x push -f", FORCED],
+  ["git --some-new-option x commit -n -m x", DIRECT],
+  ["git --exec-path=/x commit -m x", CONFIG],
+  ["/usr/lib/git-core/git-commit -n -m x", NO_VERIFY],
+  ["git send-pack origin +t", DIRECT],
+  ["git subtree push --prefix x origin t", DIRECT],
+  // Options that an expansion brings.
+  ["git commit $FLAGS -m x", DIRECT],
+  ['git commit "$FLAGS" -m x', DIRECT],
+  ["git commit -m $MESSAGE", DIRECT],
+  ["git commit $'-n' -m x", DIRECT],
+  ["git commit {-n,-mx}", DIRECT],
+  ["git commit `echo -n` -m x", DIRECT],
+  // The branch, or the settings, change before the commit does.
+  ["git switch main && git commit -m x", MOVES],
+  ["git checkout main; git push", MOVES],
+  ["git config core.hooksPath /x && git commit -m x", MOVES],
+  ["git symbolic-ref HEAD refs/heads/main; git commit -m x", MOVES],
+  ["git branch -m main && git commit -m x", MOVES],
+  ["while true; do git commit -m x; git switch main; done", MOVES],
+  ["f() { git commit -m x; }; git switch main; f", MOVES],
   // Config overrides.
   ["git -c user.name=x commit -m x", CONFIG],
   ["git -c alias.ci='commit -n' ci -m x", CONFIG],
@@ -158,6 +208,28 @@ test("every way around is denied where commits are automatic, and ignored where 
     expect(await check(command, "push"), command).toBe(want);
     expect(await check(command, "manual"), command).toBeNull();
     expect(needsCheck(command), command).toBe(true);
+  }
+});
+
+test("ordinary commands around a commit are left alone", async () => {
+  for (const command of [
+    "git checkout -- a.ts && git commit -m x",
+    "git config --get user.name && git commit -m x",
+    "git commit -m x && git switch main",
+    'git commit -m "$MESSAGE"',
+    "git commit -m $'First\\n\\nIt\\'s done'",
+    'git commit --message="$(cat notes)"',
+    'git commit -m "Cost: $5, {a,b}"',
+    "git commit -m 'Cost: $5' -- 'a.ts'",
+    "bash build.sh && git commit -m x",
+    "python build.py && git commit -m x",
+    "python3 - <<'EOF'\nprint(1)\nEOF\ngit commit -m x",
+    "git --no-pager log -1 && git commit -m x",
+    "git submodule foreach 'git status' && git commit -m x",
+    "source .env && git commit -m x",
+    "git commit -m x -- $FILES",
+  ]) {
+    expect(await check(command, "push"), command).toBeNull();
   }
 });
 
@@ -412,6 +484,7 @@ test("a command line is split into its commands", () => {
       ["git", "push"],
       ["echo", "x $() y"],
     ],
+    functions: false,
     incomplete: false,
     stdin: false,
   });

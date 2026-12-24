@@ -2,8 +2,11 @@
  * A command line as a shell would split it, far enough for the git guard:
  * separators, quotes, escapes, comments and redirections are read, heredoc
  * bodies skipped (a commit message may say anything), and what `$()` and
- * backticks run is listed too.
+ * backticks run is listed too, wherever they stand.
  */
+
+/** In a word that the shell may make several of: an expansion outside quotes. */
+export const SPLIT = "\u0001";
 
 export interface Parsed {
   /** Each simple command, as its words with the quotes removed. */
@@ -12,6 +15,8 @@ export interface Parsed {
   incomplete: boolean;
   /** A pipe, or an input redirection other than a heredoc. */
   stdin: boolean;
+  /** A function is defined: what it holds may run later. */
+  functions: boolean;
 }
 
 export function parseShell(source: string): Parsed {
@@ -26,7 +31,7 @@ const WORD_END = /[ \t\n;&|()<>]/;
 class Parser {
   readonly #text: string;
   #at = 0;
-  readonly result: Parsed = { commands: [], incomplete: false, stdin: false };
+  readonly result: Parsed = { commands: [], incomplete: false, stdin: false, functions: false };
 
   constructor(text: string) {
     this.#text = text;
@@ -45,14 +50,19 @@ class Parser {
     let words: string[] = [];
     /** The word being read; null between words. */
     let word: string | null = null;
-    let heredocs: { end: string; tabs: boolean }[] = [];
+    let heredocs: { end: string; tabs: boolean; plain: boolean }[] = [];
     let depth = 0;
+    /** The next word is where a redirection goes. */
+    let target = false;
     const endWord = () => {
-      if (word !== null) words.push(word);
+      if (word === null) return;
+      if (!target) words.push(word);
+      target = false;
       word = null;
     };
     const endCommand = () => {
       endWord();
+      target = false;
       if (words.length > 0) this.result.commands.push(words);
       words = [];
     };
@@ -65,7 +75,7 @@ class Parser {
       if (c === "$" && next === "(") {
         this.#at += 2;
         this.parse(true);
-        add("$()");
+        add(`${SPLIT}$()`);
         continue;
       }
       if (c === "<" && next === "<" && this.#peek(2) !== "<") {
@@ -74,7 +84,9 @@ class Parser {
         const tabs = this.#peek() === "-";
         if (tabs) this.#at++;
         this.#skipBlanks();
-        heredocs.push({ end: this.#word(), tabs });
+        const from = this.#at;
+        const end = this.#word();
+        heredocs.push({ end, tabs, plain: /['"\\]/.test(this.#text.slice(from, this.#at)) });
         continue;
       }
       if (c === "<" || c === ">" || (c === "&" && next === ">")) {
@@ -82,7 +94,9 @@ class Parser {
         // The number of a file descriptor is not a word.
         if (c !== "&" && word !== null && /^\d*$/.test(word)) word = null;
         endWord();
-        this.#redirection();
+        this.#at++;
+        while (/[<>&]/.test(this.#peek())) this.#at++;
+        target = true;
         continue;
       }
       this.#at++;
@@ -108,6 +122,7 @@ class Parser {
           break;
         case "(":
           depth++;
+          if (words.length > 0 || word !== null) this.result.functions ||= /^\s*\)/.test(this.#text.slice(this.#at));
           endCommand();
           break;
         case ")":
@@ -118,6 +133,14 @@ class Parser {
         case "\\":
           if (next !== "\n" && next !== "") add(next);
           this.#at++;
+          break;
+        case "$":
+          if (next === "'") add(this.#ansiQuoted());
+          else add(next === '"' ? c : SPLIT + c);
+          break;
+        case "{":
+          // `{a,b}` and `{1..3}` are several words.
+          add(/^[^\s{}]*(,|\.\.)/.test(this.#text.slice(this.#at, this.#at + 1000)) ? SPLIT + c : c);
           break;
         case "'": {
           const end = this.#text.indexOf("'", this.#at);
@@ -131,7 +154,7 @@ class Parser {
           break;
         case "`":
           this.#backticks();
-          add("$()");
+          add(`${SPLIT}$()`);
           break;
         default:
           if (c === "#" && word === null) while (this.#peek() && this.#peek() !== "\n") this.#at++;
@@ -142,15 +165,15 @@ class Parser {
     this.result.incomplete ||= nested || heredocs.length > 0;
   }
 
-  /** The operator and its target. */
-  #redirection(): void {
-    this.#at++;
-    while (/[<>&]/.test(this.#peek())) this.#at++;
-    this.#skipBlanks();
-    this.#word();
+  /** `$'...'`, whose escapes are left as they are: the `$` tells that the text is not what the shell will see. */
+  #ansiQuoted(): string {
+    const from = this.#at++;
+    while (this.#peek() && this.#peek() !== "'") this.#at += this.#peek() === "\\" ? 2 : 1;
+    this.result.incomplete ||= this.#peek() === "";
+    return `$${this.#text.slice(from + 1, this.#at++)}`;
   }
 
-  /** A plain word: a heredoc's end, a redirection's target. */
+  /** A plain word: a heredoc's end. */
   #word(): string {
     let word = "";
     while (this.#peek() && !WORD_END.test(this.#peek())) {
@@ -165,21 +188,36 @@ class Parser {
     return word;
   }
 
-  #skipHeredoc({ end, tabs }: { end: string; tabs: boolean }): void {
+  /** `plain`: its end was quoted, and nothing in it is expanded. */
+  #skipHeredoc({ end, tabs, plain }: { end: string; tabs: boolean; plain: boolean }): void {
+    const from = this.#at;
     while (this.#at < this.#text.length) {
       const stop = this.#text.indexOf("\n", this.#at);
       const line = this.#text.slice(this.#at, stop === -1 ? undefined : stop).replace(/\r+$/, "");
       this.#at = stop === -1 ? this.#text.length : stop + 1;
-      if ((tabs ? line.replace(/^\t+/, "") : line) === end) return;
+      if ((tabs ? line.replace(/^\t+/, "") : line) === end) {
+        if (!plain) this.#expansions(this.#text.slice(from, stop === -1 ? undefined : stop));
+        return;
+      }
     }
     this.result.incomplete = true;
   }
 
-  #doubleQuoted(): string {
+  /** What a heredoc's body runs. */
+  #expansions(body: string): void {
+    if (!/\$\(|`/.test(body)) return;
+    const inner = new Parser(body);
+    inner.#doubleQuoted(false);
+    this.result.commands.push(...inner.result.commands);
+    this.result.incomplete ||= inner.result.incomplete;
+  }
+
+  /** `ends`: at the next quote, else at the end of the text. */
+  #doubleQuoted(ends = true): string {
     let text = "";
     while (this.#at < this.#text.length) {
       const c = this.#text[this.#at++];
-      if (c === '"') return text;
+      if (c === '"' && ends) return text;
       if (c === "\\") text += this.#text[this.#at++] ?? "";
       else if (c === "$" && this.#peek() === "(") {
         this.#at++;
@@ -190,7 +228,7 @@ class Parser {
         text += "$()";
       } else text += c;
     }
-    this.result.incomplete = true;
+    this.result.incomplete ||= ends;
     return text;
   }
 

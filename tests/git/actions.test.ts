@@ -12,7 +12,7 @@ function remoteAndClone() {
   r.gitIn(r.tmp, "init", "--bare", "-q", "-b", "main", bare);
   r.git("remote", "add", "origin", bare);
   r.git("push", "-q", "-u", "origin", "main");
-  r.gitIn(r.tmp, "clone", "-q", bare, "clone");
+  r.gitIn(r.tmp, "-c", "core.autocrlf=false", "clone", "-q", bare, "clone");
   const clone = path.join(r.tmp, "clone");
   r.configure(clone);
   const inClone = (...args: string[]) => r.gitIn(clone, ...args);
@@ -116,6 +116,15 @@ test("no hook runs on a switch, a pull or a fetch", async () => {
   expect(fs.existsSync(ran)).toBe(false);
   r.gitIn(clone, "switch", "-q", "other");
   expect(fs.existsSync(ran)).toBe(true);
+});
+
+test("a hook of the config does not run either", async () => {
+  const { clone, inClone } = remoteAndClone();
+  inClone("config", "hook.acta-test.command", leaves("config-hook-ran"));
+  inClone("config", "hook.acta-test.event", "post-checkout");
+  await actions.createBranch(clone, "side");
+  await actions.switchBranch(clone, "main");
+  expect(fs.existsSync(path.join(clone, "config-hook-ran"))).toBe(false);
 });
 
 test("tracked files and aliases", async () => {

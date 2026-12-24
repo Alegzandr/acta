@@ -22,7 +22,8 @@ type Shown = { pick: Pick; error?: WireError; commit?: Details; files?: Change[]
 
 const REST_MS = 150;
 const CHANGES_MS = 5_000;
-const KEPT = 100;
+/** Commits kept, and the files they changed all together. */
+const KEPT = { commits: 100, files: 20_000 };
 
 /** Read once the cursor rests on it. What was shown stays until the answer. */
 function useDetails(folder: number, pick: Pick | null, changed: number | null): Shown | null {
@@ -44,8 +45,12 @@ function useDetails(folder: number, pick: Pick | null, changed: number | null): 
       };
       // A commit never changes.
       if (!next.error) cache.current.set(of, next);
-      const oldest = cache.current.keys().next().value;
-      if (cache.current.size > KEPT && oldest) cache.current.delete(oldest);
+      let files = [...cache.current.values()].reduce((sum, kept) => sum + (kept.files?.length ?? 0), 0);
+      for (const [oldest, kept] of cache.current) {
+        if (cache.current.size <= KEPT.commits && files <= KEPT.files) break;
+        cache.current.delete(oldest);
+        files -= kept.files?.length ?? 0;
+      }
     }
     if (wanted.current === of) setShown((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }
