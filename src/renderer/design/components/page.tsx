@@ -109,8 +109,11 @@ export function AddFact({ label, keys, onAdd }: { label: string; keys?: string; 
   );
 }
 
-/** One column of a page. `scroll` when it moves as one, header by header. */
-type ColumnProps = { className?: string; scroll?: boolean; ref?: Ref<HTMLDivElement>; children: ReactNode };
+/**
+ * One column of a page. `scroll` when it moves as one, header by header: a
+ * name keeps where it was for when the page comes back.
+ */
+type ColumnProps = { className?: string; scroll?: boolean | string; ref?: Ref<HTMLDivElement>; children: ReactNode };
 
 export function Column({ className, scroll, ref, children }: ColumnProps) {
   return (

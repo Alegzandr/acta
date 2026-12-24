@@ -32,7 +32,8 @@ export type TopicFilter = "open" | "overdue" | "week" | "all" | "closed";
 
 export type TopicGroupData = {
   id: string;
-  title: string;
+  /** Absent for a list of its own, without a head row. */
+  title?: string;
   done: number;
   total: number;
   progress: string;
@@ -65,7 +66,6 @@ type ProjectPageProps = {
   knowledge: KnowledgeItem[];
   knowledgeMore?: ReactNode;
   onKnowledge: (id: string) => void;
-  /** An epic's page has one group; its head row is not drawn. */
   groups: TopicGroupData[];
   topicCount: number;
   /** In place of the table: no topic yet, or none under this filter. */
@@ -109,7 +109,7 @@ export function ProjectPage(props: ProjectPageProps) {
       {props.notice && <div className="a-page-notice">{props.notice}</div>}
       {props.figures && <Figures items={props.figures} />}
       <div className="a-columns a-project">
-        <Column scroll className="a-project-side">
+        <Column scroll="project.side" className="a-project-side">
           <Column>
             {props.start ?? (
               <Region title={t("overview.attention")} fold="overview">
@@ -156,7 +156,7 @@ export function ProjectPage(props: ProjectPageProps) {
             <Knowledge items={props.knowledge} more={props.knowledgeMore} onOpen={props.onKnowledge} />
           </Column>
         </Column>
-        <Column className="a-project-topics" ref={props.topicsRef}>
+        <Column scroll="project.topics" className="a-project-topics" ref={props.topicsRef}>
           <Region
             title={t("section.topics")}
             fold="topics"
@@ -194,11 +194,11 @@ export function ProjectPage(props: ProjectPageProps) {
               ) : (
                 <TopicTable columns={columnsOf(props.groups)} sort={props.sort} onSort={props.onSort}>
                   {props.groups.map((group) => (
-                    <section key={group.id} aria-label={group.title}>
-                      {props.groups.length > 1 && (
-                        <TopicGroup {...group} onToggle={() => props.onToggleGroup(group.id)} />
+                    <section key={group.id} aria-label={group.title ?? t("section.topics")}>
+                      {group.title !== undefined && (
+                        <TopicGroup {...group} title={group.title} onToggle={() => props.onToggleGroup(group.id)} />
                       )}
-                      {(group.open || props.groups.length === 1) &&
+                      {(group.open || group.title === undefined) &&
                         group.rows.map((row) => (
                           <TopicTableRow
                             key={row.id}

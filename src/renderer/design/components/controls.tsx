@@ -102,6 +102,20 @@ export function Filter({ label, value, clearLabel, onOpen, onClear }: FilterProp
   );
 }
 
+/** One filter set from elsewhere, in the place of the others until it is cleared. */
+export function Chip({ label, clearLabel, onClear }: { label: string; clearLabel: string; onClear: () => void }) {
+  return (
+    <span className="a-chip-group">
+      <span className="a-chip" data-set="">
+        {label}
+      </span>
+      <button type="button" className="a-chip-clear" aria-label={clearLabel} {...tip(clearLabel)} onClick={onClear}>
+        <Icon of={X} size={14} />
+      </button>
+    </span>
+  );
+}
+
 type SegmentedProps<T extends string> = {
   label: string;
   value: T;

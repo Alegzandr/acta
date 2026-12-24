@@ -40,6 +40,13 @@ export function markSeen(store: Store, { kind, id }: RecordRef): boolean {
   });
 }
 
+/** When this installation last showed a record; null when it never did. */
+export function seenAt(store: Store, { kind, id }: RecordRef): number | null {
+  if (!Object.hasOwn(MARKERS, kind)) return null;
+  const { markers } = MARKERS[kind as Marked];
+  return store.value<number>(`SELECT last_seen_at FROM ${markers} WHERE kind = ? AND record_id = ?`, kind, id) ?? null;
+}
+
 /** An import is the person's own act: what it wrote does not show as new. Only inside a `write`. */
 export function seenOnImport(store: Store, kind: Marked, id: number, at: number): void {
   store.run(

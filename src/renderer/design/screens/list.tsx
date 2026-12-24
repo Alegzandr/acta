@@ -22,7 +22,9 @@ export function ListPage({ head, tools, children, detail }: ListPageProps) {
       <div className="a-columns a-list">
         <Column className="a-list-side">
           {tools && <div className="a-list-tools">{tools}</div>}
-          <div className="a-list-scroll">{children}</div>
+          <div className="a-list-scroll" data-scroll="list">
+            {children}
+          </div>
         </Column>
         <Column className="a-detail">{detail}</Column>
       </div>

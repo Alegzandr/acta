@@ -1,91 +1,272 @@
+import { ClipboardCopy, Ellipsis, Pencil } from "lucide-react";
 import { useState } from "react";
-import type { EntryKind, Topic } from "../../core/model.ts";
+import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
-import { type EntryFilter, Fact, PageHead, StatusBadge, TopicPage as TopicScreen } from "../design/index.ts";
-import { authorInline, due, timelineDays } from "../format.ts";
+import { usePaged, useQuery } from "../data.ts";
+import {
+  Button,
+  type EntryFilter,
+  IconButton,
+  type MenuOpener,
+  PageHead,
+  TopicPage as TopicScreen,
+} from "../design/index.ts";
+import { useLeftDrafts } from "../drafts.ts";
+import { authorInline, namedIn, timelineDays } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
-import { Loaded } from "./loaded.tsx";
+import { usePlaces } from "../places.ts";
+import { QuestionsSection, useEditing } from "../questions/section.tsx";
+import { deleteEntry, editEntry, rename, saveText } from "../record/actions.ts";
+import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
+import { Folds } from "../record/folds.tsx";
+import { leftOpen, RecordPage, useKnowledge, useSeen } from "../record/page-parts.tsx";
+import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
+import { useMenu } from "../vault/use-menu.tsx";
 import { PageSessionButton } from "./session-button.tsx";
 
-const nothing = () => {};
-
 export function TopicPage({ id }: { id: number }) {
-  return <Loaded query={useQuery("records.topic", { id })}>{(topic) => <Loader topic={topic} />}</Loaded>;
+  return (
+    <RecordPage owner={ownerOfTopic(id)} query={useQuery("records.topic", { id })}>
+      {(topic, notice) => (
+        <Folds kind="topic">
+          <Loader topic={topic} notice={notice} />
+        </Folds>
+      )}
+    </RecordPage>
+  );
 }
 
-function Loader({ topic }: { topic: Topic }) {
-  const { t, preferences, go } = useApp();
-  const { language } = preferences;
+type Written = Exclude<EntryKind, "system">;
+const WRITTEN: Written[] = ["progress", "decision", "discussion"];
+
+/** The entries, newest first, and what is done to each. */
+function useTimeline(topic: Topic) {
+  const app = useApp();
+  const { t, preferences } = app;
+  const { projectId } = topic;
   const [filter, setFilter] = useState<EntryFilter>("all");
+  const [pages, setPages] = useState(1);
+  const editing = useEditing();
+  const [menu, openMenu] = useMenu();
   const kinds: EntryKind[] = filter === "all" ? [] : [filter];
-  const timeline = useQuery("timeline.entries", { id: topic.id, filter: { kinds, includeSystem: true } });
-  const project = useQuery("records.project", { id: topic.projectId }).data;
-  const epic = useQuery("records.trees", null)
-    .data?.flatMap(({ epics }) => epics)
-    .find((group) => group.epic.id === topic.epicId)?.epic;
-  const dueOn = due(t, language, topic.dueOn);
-  const updated = longTime(language, topic.updatedAt);
-  return (
-    <TopicScreen
-      head={
-        <PageHead
-          crumbs={
-            project && [
-              { label: project.title, onOpen: () => go({ page: "project", id: project.id }) },
-              ...(epic ? [{ label: epic.title, onOpen: () => go({ page: "epic", id: epic.id }) }] : []),
-            ]
-          }
-          meta={t("meta.record", {
-            id: shortId("topic", topic.id),
-            when: updated,
-            author: authorInline(t, topic.updatedBy),
-          })}
-          title={topic.title}
-          actions={<PageSessionButton page={shortId("topic", topic.id)} />}
-          facts={
-            <>
-              <Fact>
-                <StatusBadge status={topic.status} label={t(`status.${topic.status}`)} />
-              </Fact>
-              {dueOn && (
-                <Fact label={t("prop.due")} tooltip={dueOn.tooltip}>
-                  {dueOn.text}
-                </Fact>
-              )}
-              {topic.report.to && <Fact label={t("prop.report_to")}>{topic.report.to.name}</Fact>}
-            </>
-          }
+  const { data } = usePaged("timeline.entries", { id: topic.id, filter: { kinds, includeSystem: true } }, pages);
+  const count = (kind: Written) => ({ id: topic.id, filter: { kinds: [kind] } });
+  const decisions = useQuery("timeline.entries", count("decision")).data?.total ?? 0;
+  const discussions = useQuery("timeline.entries", count("discussion")).data?.total ?? 0;
+  const entries = data?.items ?? [];
+  const names = useQuery("people.names", { uuids: namedIn(entries) }).data ?? {};
+  const seenAt = useSeen({ kind: "topic", id: topic.id }, topic.updatedAt);
+
+  const body = (entry: Entry) =>
+    editing.has(entry.id) ? (
+      <TextEdit
+        label={t("common.edit")}
+        draftKey={`${shortId("topic", topic.id)}.entry_${entry.id}`}
+        projectId={projectId}
+        stored={entry.text}
+        required
+        quiet={editing.quiet(entry.id)}
+        onSave={(text) => editEntry(app, projectId, entry, { kind: entry.kind as Written, text })}
+        onClose={() => editing.set(entry.id, false)}
+      />
+    ) : (
+      <Markdown text={entry.text} />
+    );
+
+  const entryMenu = (id: string, at: Parameters<MenuOpener>[0]) => {
+    const entry = entries.find((one) => one.id === Number(id));
+    if (!entry) return;
+    const change = (kind: Written) => {
+      if (kind !== entry.kind) void editEntry(app, projectId, entry, { kind, text: entry.text });
+    };
+    openMenu(at, t("common.more"), [
+      { label: t("common.edit"), icon: Pencil, run: () => editing.set(entry.id, true) },
+      {
+        label: t("entry.copy_markdown"),
+        icon: ClipboardCopy,
+        run: () => {
+          void window.acta.copyText(entry.text);
+          app.toast(t("common.copied"));
+        },
+      },
+      {
+        label: t("entry.change_type"),
+        run: () =>
+          openMenu(
+            at,
+            t("entry.change_type"),
+            WRITTEN.map((kind) => ({
+              label: t(`entry.${kind}`),
+              checked: kind === entry.kind,
+              run: () => change(kind),
+            })),
+          ),
+      },
+      "line",
+      { label: t("common.delete"), danger: true, run: () => deleteEntry(app, projectId, entry.id) },
+    ]);
+  };
+
+  const days = timelineDays(t, preferences.language, entries, { body, names, seenAt });
+  const more = data !== undefined && data.items.length < data.total;
+  return {
+    menu,
+    restore: editing.restore,
+    props: {
+      days,
+      newEntries: days.reduce((n, day) => n + day.entries.filter(({ unread }) => unread).length, 0),
+      filter,
+      counts: { all: 0, progress: 0, decision: decisions, discussion: discussions },
+      onFilter: (next: EntryFilter) => {
+        setFilter(next);
+        setPages(1);
+      },
+      onEntryMenu: entryMenu,
+      older: more && (
+        <Button variant="ghost" compact onClick={() => setPages(pages + 1)}>
+          {t("timeline.older")}
+        </Button>
+      ),
+    },
+  };
+}
+
+type Field = "description" | "state";
+
+function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
+  const app = useApp();
+  const { t, preferences, go } = app;
+  const { language } = preferences;
+  const { id, projectId, epicId } = topic;
+  const owner = ownerOfTopic(id);
+  const place = shortId("topic", id);
+  const record = { owner, projectId };
+  const places = usePlaces();
+  const [naming, setNaming] = useState(false);
+  const [open, setOpen] = useState<Partial<Record<Field, "typed" | "restored">>>({});
+  const questions = useEditing();
+  const timeline = useTimeline(topic);
+  const knowledge = useKnowledge(owner);
+
+  useLeftDrafts(place, projectId, (fields) => {
+    const texts = (["description", "state"] as const).filter((field) => fields.includes(field));
+    setOpen((now) => ({ ...Object.fromEntries(texts.map((field) => [field, "restored"])), ...now }));
+    questions.restore(leftOpen(fields, "question"));
+    timeline.restore(leftOpen(fields, "entry"));
+  });
+
+  const head = useRecordHead({
+    record: {
+      ...record,
+      ...{ epicId, status: topic.status, dueOn: topic.dueOn, report: topic.report },
+      closed: topicClosed(topic.status),
+    },
+    onRename: () => setNaming(true),
+    onDeleted: () => go(epicId === null ? { page: "project", id: projectId } : { page: "epic", id: epicId }),
+  });
+  useCommands(notice ? {} : head.commands);
+
+  const text = (field: Field, title: string) => {
+    if (open[field]) {
+      return (
+        <TextEdit
+          label={title}
+          draftKey={`${place}.${field}`}
+          projectId={projectId}
+          stored={topic[field]}
+          role={field === "state" ? "lead" : undefined}
+          quiet={open[field] === "restored"}
+          onSave={(next, base) => saveText(app, record, field, { text: next, base, stored: topic[field] })}
+          onClose={() => setOpen((now) => ({ ...now, [field]: undefined }))}
         />
-      }
-      state={
-        topic.state
-          ? {
-              body: <Markdown text={topic.state} />,
-              updated: t("state.updated", {
-                when: longTime(language, topic.stateUpdatedAt ?? topic.updatedAt),
-                author: authorInline(t, topic.stateUpdatedBy ?? topic.updatedBy),
-              }),
+      );
+    }
+    return topic[field] && <Markdown text={topic[field]} />;
+  };
+  const edit = (field: Field, label: string) =>
+    !open[field] && (
+      <IconButton
+        icon={Pencil}
+        compact
+        label={`${t("common.edit")}: ${label}`}
+        onClick={() => setOpen((now) => ({ ...now, [field]: "typed" }))}
+      />
+    );
+
+  const crumbs = [
+    { label: places.title({ level: "project", id: projectId }), onOpen: () => go({ page: "project", id: projectId }) },
+    ...(epicId === null
+      ? []
+      : [{ label: places.title({ level: "epic", id: epicId }), onOpen: () => go({ page: "epic", id: epicId }) }]),
+  ];
+  const state = text("state", t("section.state"));
+  return (
+    <>
+      <TopicScreen
+        head={
+          <PageHead
+            crumbs={crumbs}
+            meta={t("meta.record", {
+              id: place,
+              when: longTime(language, topic.updatedAt),
+              author: authorInline(t, topic.updatedBy),
+            })}
+            title={
+              naming ? (
+                <TitleEdit
+                  label={t("tree.rename")}
+                  value={topic.title}
+                  needed={t("topic.needs_title")}
+                  onSave={(title) => rename(app, record, topic.title, title)}
+                  onClose={() => setNaming(false)}
+                />
+              ) : (
+                // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu do the same
+                <span onDoubleClick={() => setNaming(true)}>{topic.title}</span>
+              )
             }
-          : undefined
-      }
-      description={topic.description && <Markdown text={topic.description} />}
-      days={timelineDays(t, language, timeline.data?.items ?? [], {
-        body: ({ text }) => <Markdown text={text} />,
-        names: {},
-        seenAt: null,
-      })}
-      filter={filter}
-      counts={{ all: 0, progress: 0, decision: 0, discussion: 0 }}
-      onFilter={setFilter}
-      onEntryMenu={nothing}
-      questions={[]}
-      onQuestion={nothing}
-      onAnswered={nothing}
-      knowledge={[]}
-      onKnowledge={nothing}
-    />
+            actions={
+              <>
+                <PageSessionButton page={place} />
+                <IconButton icon={Ellipsis} label={t("common.more")} onClick={(e) => head.more(e.currentTarget)} />
+              </>
+            }
+            facts={head.facts}
+          />
+        }
+        notice={notice}
+        state={
+          state
+            ? {
+                body: state,
+                updated: (
+                  <>
+                    {t("state.updated", {
+                      when: longTime(language, topic.stateUpdatedAt ?? topic.updatedAt),
+                      author: authorInline(t, topic.stateUpdatedBy ?? topic.updatedBy),
+                    })}
+                    {edit("state", t("section.state"))}
+                  </>
+                ),
+              }
+            : undefined
+        }
+        description={text("description", t("section.description"))}
+        descriptionEnd={edit("description", t("section.description"))}
+        {...timeline.props}
+        asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
+        questions={[]}
+        onQuestion={() => {}}
+        onAnswered={() => {}}
+        knowledge={knowledge.items}
+        knowledgeMore={knowledge.more}
+        onKnowledge={knowledge.open}
+      />
+      {head.layer}
+      {timeline.menu}
+    </>
   );
 }

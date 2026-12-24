@@ -67,6 +67,7 @@ export const queries = {
   "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
   "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
   "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
+  "records.stateLines": (s: Store, a: { topicIds: number[] }) => records.stateLines(s, a.topicIds),
   "drafts.of": (s: Store, a: { place: string }) => drafts.drafts(s, a.place),
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
@@ -89,6 +90,7 @@ export const queries = {
     questions.findQuestions(s, a.projectId, a.filter),
   "questions.openByTopic": (s: Store, a: Id) => questions.openQuestionsByTopic(s, a.id, today()),
   "questions.late": (s: Store, a: questions.Scope) => questions.lateAnswers(s, a, today()),
+  "seen.at": (s: Store, a: RecordRef) => seen.seenAt(s, a),
   "seen.unread": (s: Store, _: null) => seen.unread(s),
   "overview.figures": (s: Store, a: questions.Scope) => overview.overview(s, a, today()),
   "overview.lists": (s: Store, a: { scope: questions.Scope; filters: overview.OverviewFilter[] }) =>

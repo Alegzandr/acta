@@ -3,7 +3,7 @@ import { length } from "./text.ts";
 const TITLE_MAX = 80;
 
 /** The first line with something on it, without Markdown heading or list marks. */
-const firstLine = (text: string) =>
+export const firstLine = (text: string) =>
   (
     text
       .split("\n")
