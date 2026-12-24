@@ -424,17 +424,41 @@ describe("a merge", () => {
     people.moveContact(store, { id: anne, level: { projectId: other, epicId: null } }, H);
 
     const file = exported(store, project);
-    expect(findIn(file, "topics", (t) => t.title === "Gone").report_to).toBeNull();
-    expect(findIn(file, "questions", (q) => q.text === "When?").asked_to).toBeNull();
-    // As 0.7.0 wrote it.
     const { uuid } = people.contact(store, anne);
-    const older = edited(
-      edited(file, "topics", (t) => (t.title === "Gone" ? { report_to: uuid } : null)),
-      ...(["questions", (q: X<"questions">) => (q.text === "When?" ? { asked_to: uuid } : null)] as const),
-    );
+    expect(findIn(file, "topics", (t) => t.title === "Gone").report_to).toBe(uuid);
+    const named = `SELECT (SELECT report_contact_id FROM topics WHERE title = 'Gone') AS topic,
+      (SELECT asked_contact_id FROM questions WHERE text = 'When?') AS question`;
     const copy = openStore();
-    importFile(copy, older);
-    expect(all(copy, "SELECT report_contact_id AS c FROM topics WHERE title = 'Gone'")).toEqual([{ c: null }]);
+    importFile(copy, file);
+    expect(all(copy, named)).toEqual([{ topic: null, question: null }]);
+    // Whoever is named here stays.
+    const paul = copy.value<number>("SELECT id FROM contacts WHERE name = 'Paul'") as number;
+    sql(copy, "UPDATE topics SET report_contact_id = ? WHERE title = 'Gone'", paul);
+    sql(copy, "UPDATE questions SET asked_contact_id = ? WHERE text = 'When?'", paul);
+    importFile(
+      copy,
+      edited(
+        edited(file, "topics", () => ({})),
+        "questions",
+        () => ({}),
+      ),
+    );
+    expect(all(copy, named)).toEqual([{ topic: paul, question: paul }]);
+  });
+
+  it("keeps a merge made here after the edit that the file brings", () => {
+    const { store, marie } = populated();
+    const { uuid } = people.contact(store, marie);
+    const copy = copyOf(store);
+    later();
+    people.updateContact(store, marie, { jobTitle: "Lawyer" }, H);
+    later();
+    const from = copy.value<number>("SELECT id FROM contacts WHERE uuid = ?", uuid) as number;
+    const into = people.createContact(copy, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
+    people.mergeContacts(copy, { from, into }, H);
+    importFile(copy, exported(store));
+    expect(people.contactAny(copy, from).mergedInto).toBe(into);
+    expect(copy.value("SELECT deleted_at FROM contacts WHERE id = ?", from)).not.toBeNull();
   });
 
   it("widens a contact that the file puts out of sight of its topic", () => {

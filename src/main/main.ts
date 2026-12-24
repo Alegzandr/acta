@@ -115,17 +115,22 @@ async function start(): Promise<void> {
 function maintain(window: BrowserWindow, store: Store): void {
   if (window.isDestroyed()) return;
   setTimeout(maintain, 3_600_000, window, store);
-  if (!dailyDue(store.snapshots())) return;
-  const workerData: MaintenanceInput = {
-    released: app.isPackaged,
-    nativeDir: app.isPackaged ? process.resourcesPath : null,
-  };
-  const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
-  worker.on("message", ({ changed, log: lines }: MaintenanceDone) => {
-    for (const line of lines) log(line);
-    if (changed && !window.isDestroyed()) window.webContents.send("changed");
-  });
-  worker.on("error", (error) => log(`maintenance: ${errorKind(error)}`));
+  const failed = (error: unknown) => log(`maintenance: ${errorKind(error)}`);
+  try {
+    if (!dailyDue(store.snapshots())) return;
+    const workerData: MaintenanceInput = {
+      released: app.isPackaged,
+      nativeDir: app.isPackaged ? process.resourcesPath : null,
+    };
+    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+    worker.on("message", ({ changed, log: lines }: MaintenanceDone) => {
+      for (const line of lines) log(line);
+      if (changed && !window.isDestroyed()) window.webContents.send("changed");
+    });
+    worker.on("error", failed);
+  } catch (error) {
+    failed(error);
+  }
 }
 
 async function afterStart(): Promise<void> {

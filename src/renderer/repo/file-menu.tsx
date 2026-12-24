@@ -70,7 +70,9 @@ export function useFileMenu(folder: Folder, page: string | null, inRepo: boolean
   const runs: Record<string, (path: string) => unknown> = actions;
   const items: MenuEntry[] = [
     ...(isDir || inViewer ? [] : [{ id: "open", label: t("common.open") }]),
-    ...(isDir ? [] : [{ id: "openDefault", label: t("files.open_default"), disabled: program }]),
+    ...(isDir
+      ? []
+      : [{ id: "openDefault", label: t("files.open_default"), disabled: program, why: t("files.no_run") }]),
     { id: "show", label: t(showKey(info.platform)) },
     ...(changed || inRepo ? (["line"] as const) : []),
     ...(changed && !isDir ? [{ id: "showChanges", label: t("files.show_changes") }] : []),

@@ -164,15 +164,23 @@ function put(store: Store, table: string, action: Action, x: Stamp, values: Valu
 
 /**
  * The contact a file names, or the one it was merged into. None when it is
- * nowhere: a backup of one project made by 0.7.0 may name one of another project.
+ * nowhere: what is in the trash of a project may name a contact that has since
+ * moved to another one, and so is not in a backup of the first alone.
  */
 function contactId(store: Store, uuid: string | null): number | null {
   const id = findId(store, "contacts", uuid);
   return id === null ? null : followMerges(store, id);
 }
 
+/** The column of a contact, left out when the file's is nowhere: the one here stays. */
+function contactColumn(store: Store, column: string, uuid: string | null): Values {
+  const id = contactId(store, uuid);
+  return uuid !== null && id === null ? {} : { [column]: id };
+}
+
 function reportColumns(store: Store, x: XReport): Values {
   const to = contactId(store, x.report_to);
+  if (x.report_to !== null && to === null) return {};
   return {
     report_contact_id: to,
     reported_at: to === null ? null : x.reported_at,
@@ -212,6 +220,7 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   // Contacts live in epics, and epics name contacts.
   for (const [id, x] of epicReports) {
     const { report_contact_id, reported_at, reported_by } = reportColumns(store, x);
+    if (report_contact_id === undefined) continue;
     store.run(
       "UPDATE epics SET report_contact_id = ?, reported_at = ?, reported_by = ? WHERE id = ?",
       ...([report_contact_id, reported_at, reported_by] as SqlValue[]),
@@ -280,9 +289,17 @@ function mergeEpics({ store, file, place, report }: Merge, wrote: Wrote): [numbe
   });
 }
 
+/** A merge does not make the merged contact newer: an edit made elsewhere before it does not undo it. */
+function decideContact(store: Store, x: X<"contacts">): Action {
+  const action = decide(store, "contacts", x);
+  if (action.do !== "update" || action.deletedAt === null || x.merged_into !== null) return action;
+  const merged = store.value("SELECT 1 FROM contacts WHERE id = ? AND merged_into IS NOT NULL", action.id);
+  return merged && x.updated_at < action.deletedAt ? { do: "skip", id: action.id } : action;
+}
+
 function mergeContacts({ store, file, author, place, report }: Merge): void {
   for (const x of file.contacts) {
-    const action = decide(store, "contacts", x);
+    const action = decideContact(store, x);
     count(report.contacts, action);
     if (action.do === "skip") continue;
     const { projectId, epicId } = place.level("contacts", action, x);
@@ -420,7 +437,7 @@ function mergeNotes(m: Merge): NoteWritten[] {
     const { projectId, topicId, epicId, at, by, kept } = filing(m, action, x);
     const values: Values = {
       ...{ text: x.text, project_id: projectId, filed_topic_id: topicId, filed_epic_id: epicId },
-      ...{ filed_at: at, filed_by: by, report_contact_id: contactId(store, x.report_to) },
+      ...{ filed_at: at, filed_by: by, ...contactColumn(store, "report_contact_id", x.report_to) },
     };
     const id = put(store, "notes", action, x, values, { author: x.author }) as number;
     // The entry it became is of the topic it is filed in.
@@ -608,7 +625,7 @@ function mergeQuestions({ store, file, place, report }: Merge): void {
       ...plain("questions", x),
       ...ownerColumns(owner),
       position: place.position("questions", action, x.position + (isOwnLevel(owner) ? after : 0)),
-      asked_contact_id: contactId(store, x.asked_to),
+      ...contactColumn(store, "asked_contact_id", x.asked_to),
       // A file of part of a project may not have it.
       decision_entry_id: findId(store, "entries", x.decision_entry),
     }) as number;

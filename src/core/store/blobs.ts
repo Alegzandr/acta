@@ -80,25 +80,31 @@ export interface Swept {
   bytes: number;
 }
 
-/** Deletes the contents that no file, live or trashed, and no version names. Only inside a `write`. */
-export function sweepBlobs(store: Store, now: number): Swept {
-  const orphans = `SELECT id FROM attachment_blobs b
-    WHERE NOT EXISTS (SELECT 1 FROM attachments a WHERE a.blob_id = b.id)
-      AND NOT EXISTS (SELECT 1 FROM attachment_versions v WHERE v.blob_id = b.id) AND b.created_at <= ?`;
-  const before = now - UNNAMED_GRACE_MS;
-  const swept = store.get<Swept>(
-    `SELECT count(*) AS blobs, coalesce(sum(size), 0) AS bytes FROM attachment_blobs WHERE id IN (${orphans})`,
-    before,
-  ) as Swept;
-  if (swept.blobs === 0) return swept;
-  store.run(`DELETE FROM attachment_chunks WHERE blob_id IN (${orphans})`, before);
-  store.run(`DELETE FROM attachment_blobs WHERE id IN (${orphans})`, before);
-  return swept;
+const ORPHAN = `NOT EXISTS (SELECT 1 FROM attachments a WHERE a.blob_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM attachment_versions v WHERE v.blob_id = b.id) AND b.created_at <= ?`;
+
+type Orphan = { id: number; size: number };
+
+const orphans = (store: Store, now: number) =>
+  store.all<Orphan>(`SELECT id, size FROM attachment_blobs b WHERE ${ORPHAN} ORDER BY id`, now - UNNAMED_GRACE_MS);
+
+function deleteBlobs(store: Store, blobs: readonly Orphan[]): Swept {
+  const ids = JSON.stringify(blobs.map(({ id }) => id));
+  store.run("DELETE FROM attachment_chunks WHERE blob_id IN (SELECT value FROM json_each(?))", ids);
+  store.run("DELETE FROM attachment_blobs WHERE id IN (SELECT value FROM json_each(?))", ids);
+  return { blobs: blobs.length, bytes: blobs.reduce((sum, { size }) => sum + size, 0) };
 }
+
+/** Deletes the contents that no file, live or trashed, and no version names. Only inside a `write`. */
+export const sweepBlobs = (store: Store, now: number): Swept => deleteBlobs(store, orphans(store, now));
+
+/** What one transaction deletes, so that no other process waits long to write. */
+const SWEEP_BYTES = MAX_FILE_BYTES;
+const SWEEP_BLOBS = 500;
 
 /** Drops old versions (the last ten of a file and those of the last 30 days stay), then unnamed contents. */
 export function sweepFiles(store: Store, now: number): Swept {
-  return store.write(() => {
+  store.write(() =>
     store.run(
       `DELETE FROM attachment_versions WHERE id IN (
          SELECT id FROM (SELECT id, replaced_at, row_number() OVER (
@@ -106,7 +112,23 @@ export function sweepFiles(store: Store, now: number): Swept {
          WHERE rank > ? AND replaced_at < ?)`,
       VERSIONS_KEPT,
       now - VERSIONS_KEPT_MS,
-    );
-    return sweepBlobs(store, now);
-  });
+    ),
+  );
+  const swept: Swept = { blobs: 0, bytes: 0 };
+  for (let left = 1; left > 0; ) {
+    // Read again each time: a file may name one of them since.
+    const { blobs, bytes } = store.write(() => {
+      const all = orphans(store, now);
+      let size = 0;
+      const some = all.slice(0, SWEEP_BLOBS).filter((blob, i) => {
+        size += blob.size;
+        return i === 0 || size <= SWEEP_BYTES;
+      });
+      left = all.length - some.length;
+      return some.length > 0 ? deleteBlobs(store, some) : { blobs: 0, bytes: 0 };
+    });
+    swept.blobs += blobs;
+    swept.bytes += bytes;
+  }
+  return swept;
 }
