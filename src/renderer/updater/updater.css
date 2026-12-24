@@ -1,4 +1,7 @@
 #updater {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
   height: 100vh;
   padding: var(--s5);
   border: 1px solid var(--border);
@@ -12,6 +15,7 @@
   display: none;
 }
 #updater > header {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -34,6 +38,7 @@
   display: inline;
 }
 #updater > progress {
+  grid-column: 1 / -1;
   display: block;
   width: 100%;
   height: var(--s1);
@@ -52,10 +57,8 @@
   background: var(--accent);
 }
 #updater > output {
-  display: block;
-  margin-top: var(--s1);
+  grid-area: 2 / 2;
+  margin-top: var(--s4);
   color: var(--text-muted);
-  font: var(--type-small);
   font-variant-numeric: tabular-nums;
-  text-align: right;
 }
