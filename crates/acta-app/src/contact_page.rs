@@ -52,6 +52,16 @@ enum ReportItem {
     Note(Note),
 }
 
+impl ReportItem {
+    fn record(&self) -> Record {
+        match self {
+            Self::Topic(t) => Record::Topic(t.id),
+            Self::Epic(e) => Record::Epic(e.id),
+            Self::Note(n) => Record::Note(n.id),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct Loaded {
     contact: Option<Contact>,
@@ -189,6 +199,8 @@ pub struct ContactPage {
     name_error: bool,
     focus: FocusHandle,
     row_focus: Vec<FocusHandle>,
+    /// What each row drawn is about, in order.
+    row_keys: Vec<Record>,
     /// Fitted (layout.md 4.2.2); `acts` counts the person's own changes
     /// to the rows and sections, `wrote` that one is being saved.
     fit: Rc<RefCell<FitState>>,
@@ -268,13 +280,28 @@ impl ContactPage {
     }
 
     pub fn new(ws: Entity<Workspace>, id: ContactId, cx: &mut Context<Self>) -> Self {
-        let subs = vec![cx.observe(&ws, |page, ws, cx| {
-            let revision = ws.read(cx).revision;
-            if revision != page.seen_revision {
-                page.seen_revision = revision;
-                page.reload(cx);
-            }
-        })];
+        let subs = vec![
+            cx.observe(&ws, |page, ws, cx| {
+                let revision = ws.read(cx).revision;
+                if revision != page.seen_revision {
+                    page.seen_revision = revision;
+                    page.reload(cx);
+                }
+            }),
+            // Another contact in the reader, or another page: the open
+            // field is saved, as when it loses the keyboard, which it never
+            // hears of once the page is gone.
+            cx.on_release(|page, cx| {
+                if let Some((field, input)) = page.edit.take().filter(|_| !page.gone) {
+                    let value = input.read(cx).value().trim().to_owned();
+                    if let (Some(c), Ok(Some(patch))) =
+                        (&page.data.contact, page.field_patch(field, value))
+                    {
+                        contacts_page::patch(&page.ws, c.id, patch, cx);
+                    }
+                }
+            }),
+        ];
         let mut page = Self {
             ws,
             id,
@@ -291,6 +318,7 @@ impl ContactPage {
             name_error: false,
             focus: cx.focus_handle(),
             row_focus: Vec::new(),
+            row_keys: Vec::new(),
             fit: Default::default(),
             acts: 0,
             wrote: false,
@@ -468,7 +496,10 @@ impl ContactPage {
             move |page, input, event: &InputEvent, window, cx| match event {
                 InputEvent::PressEnter { .. } | InputEvent::Blur => {
                     let value = input.read(cx).value().trim().to_owned();
-                    page.commit_edit(field, value, window, cx);
+                    // Left for another place, the keyboard stays there. It
+                    // is still here when the window lost it, not the field.
+                    let here = input.read(cx).focus_handle(cx).is_focused(window);
+                    page.commit_edit(field, value, here, window, cx);
                 }
                 _ => {}
             },
@@ -480,27 +511,16 @@ impl ContactPage {
         cx.notify();
     }
 
-    fn commit_edit(
-        &mut self,
-        field: Field,
-        value: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.edit.as_ref().map(|(f, _)| *f) != Some(field) {
-            return;
-        }
-        let Some(c) = self.contact().cloned() else {
-            return;
+    /// What saving `value` in `field` changes: nothing when it is what the
+    /// contact has. `Err`: "A contact needs a name.".
+    fn field_patch(&self, field: Field, value: String) -> Result<Option<ContactPatch>, ()> {
+        let Some(c) = self.contact() else {
+            return Ok(None);
         };
-        let patch = match field {
+        Ok(match field {
             Field::Name => {
                 if value.is_empty() {
-                    // "A contact needs a name.": the old name is kept.
-                    self.name_error = true;
-                    self.edit = None;
-                    cx.notify();
-                    return;
+                    return Err(());
                 }
                 (value != c.name).then(|| ContactPatch {
                     name: Some(value.chars().take(cm::NAME_MAX).collect()),
@@ -519,15 +539,37 @@ impl ContactPage {
                 company: Some((!value.is_empty()).then(|| value.clone())),
                 ..ContactPatch::default()
             }),
-        };
+        })
+    }
+
+    /// The open field is saved and closes; `keyboard`: it had the keyboard,
+    /// which goes back to the page.
+    fn commit_edit(
+        &mut self,
+        field: Field,
+        value: String,
+        keyboard: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.edit.as_ref().map(|(f, _)| *f) != Some(field) {
+            return;
+        }
+        match self.field_patch(field, value) {
+            // "A contact needs a name.": the old name is kept.
+            Err(()) => self.name_error = true,
+            Ok(Some(patch)) => {
+                self.wrote = true;
+                let ws = self.ws.clone();
+                contacts_page::patch(&ws, self.id, patch, cx);
+            }
+            Ok(None) => {}
+        }
         self.edit = None;
         self.acts += 1;
-        if let Some(patch) = patch {
-            self.wrote = true;
-            let ws = self.ws.clone();
-            contacts_page::patch(&ws, c.id, patch, cx);
+        if keyboard {
+            window.focus(&self.focus, cx);
         }
-        window.focus(&self.focus, cx);
         cx.notify();
     }
 
@@ -1132,9 +1174,6 @@ impl ContactPage {
 pub(crate) struct Regions {
     pub about: Vec<Region>,
     pub open: Vec<Region>,
-    /// Both the questions and the things to report exist: a page of its
-    /// own takes its three columns.
-    pub both: bool,
 }
 
 /// One of the page's sections: its header row, and its content unless it
@@ -1158,6 +1197,22 @@ impl ContactPage {
     /// An editor of the page is open.
     pub(crate) fn editing(&self) -> bool {
         self.edit.is_some() || self.address.is_some()
+    }
+
+    /// Tests: `value` typed in the open field.
+    #[cfg(test)]
+    pub(crate) fn type_in_field(&self, value: &str, window: &mut Window, cx: &mut App) {
+        let (_, input) = self.edit.as_ref().expect("an open field");
+        input.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+    }
+
+    /// Its open editor's focus.
+    pub(crate) fn editor_focus(&self, cx: &App) -> Option<FocusHandle> {
+        match (&self.edit, &self.address) {
+            (Some((_, input)), _) => Some(input.read(cx).focus_handle(cx)),
+            (None, Some(address)) => Some(address.read(cx).focus_handle(cx)),
+            (None, None) => None,
+        }
     }
 
     /// What of this page is an act of its layout (layout.md 4.2.2): its
@@ -1243,6 +1298,17 @@ impl ContactPage {
                 text(locale, Key::ContactInTrash),
                 t,
             )
+        })
+    }
+
+    /// The same, docked at the bottom of a fitted page.
+    pub(crate) fn gone_bar(&self, locale: Locale, t: &Tokens) -> Option<AnyElement> {
+        self.gone_el(locale, t).map(|notice| {
+            div()
+                .px(px(REGION_SIDE))
+                .py(px(8.))
+                .child(notice)
+                .into_any_element()
         })
     }
 
@@ -1674,24 +1740,30 @@ impl ContactPage {
         })
     }
 
-    /// A focus handle per row that can be drawn, and what a frame owes the
-    /// launches before it.
-    fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.data.asked.len()
-            + self.data.to_report.len()
-            + self.data.reported.len()
-            + self.data.transcripts.len();
-        while self.row_focus.len() < rows {
+    /// A focus handle per row drawn, the keyboard staying on its record, and
+    /// what a frame owes the launches before it.
+    fn prepare(&mut self, transcripts_first: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = self.rows_drawn(transcripts_first, cx);
+        while self.row_focus.len() < keys.len() {
             self.row_focus.push(cx.focus_handle());
         }
+        let focused = self.row_focus.iter().position(|h| h.is_focused(window));
+        if let Some(to) = focused.and_then(|at| ui::row_after(&self.row_keys, &keys, at)) {
+            window.focus(&self.row_focus[to], cx);
+        }
+        self.row_keys = keys;
         self.restore_kept(window, cx);
         if self.load.answered() {
             self.read_address_draft(window, cx);
         }
     }
 
-    /// What stands in for the contact: its failed load, or "Opening...".
+    /// What stands in for the contact: its failed load, or "Opening...";
+    /// never for an open editor, which holds typed text.
     fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.editing() && self.data.contact.is_some() {
+            return None;
+        }
         match self.load.body(self.data.contact.is_none()) {
             Body::Failed => {
                 let me = cx.entity().downgrade();
@@ -1732,7 +1804,12 @@ impl ContactPage {
             self.transcripts_part(&mut index, locale, window, t, cx),
         ];
         column
-            .children(self.gone_el(locale, t).map(|n| n.mb(px(16.))))
+            // The reader's page docks it (layout.md 4.2.2, Notices).
+            .children(
+                self.gone_el(locale, t)
+                    .filter(|_| !self.reader)
+                    .map(|n| n.mb(px(16.))),
+            )
             .child(self.render_title(&c, locale, t, cx))
             .children(self.name_error_el(locale, t).map(|e| e.mt(px(4.))))
             .child(
@@ -1766,7 +1843,7 @@ impl ContactPage {
     ) -> Regions {
         let t = &cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        self.prepare(window, cx);
+        self.prepare(true, window, cx);
         let stand_in = self.stand_in(locale, t, cx);
         let Some(c) = self.data.contact.clone().filter(|_| stand_in.is_none()) else {
             return Regions {
@@ -1782,7 +1859,6 @@ impl ContactPage {
                     body: Some(div().into_any_element()),
                     shape: Shape::FLEX,
                 }],
-                both: false,
             };
         };
         let mut index = 0;
@@ -1826,7 +1902,6 @@ impl ContactPage {
         let _scope = ui::column_scope(open - 2. * REGION_SIDE, REGION_SIDE);
         let asked = self.asked_part(&c, &mut index, locale, window, t, cx);
         let report = self.report_part(&mut index, locale, window, t, cx);
-        let both = asked.is_some() && report.is_some();
         // Each region hears the page's keys: in the Contacts page they are
         // not drawn inside one element of this one.
         let region = |part: Part, key, shape, cx: &mut Context<Self>| Region {
@@ -1867,7 +1942,6 @@ impl ContactPage {
         Regions {
             about: left,
             open: right,
-            both,
         }
     }
 
@@ -1883,10 +1957,11 @@ impl ContactPage {
         let c = self.data.contact.clone()?;
         let p: f32 = widths.iter().sum();
         let two = ui::page_grid::two_columns(GridPage::Contact, p);
-        // Three columns need the questions and the things to report.
-        let three = widths.len() == 3
-            && !self.data.asked.is_empty()
+        // Three columns need the questions and the things to report, as
+        // they were at the last act: a question that arrives waits.
+        let both = !self.data.asked.is_empty()
             && !(self.data.to_report.is_empty() && self.data.reported.is_empty());
+        let three = widths.len() == 3 && ui::fitted::keep_choice(&self.fit, &self.act(), both);
         let widths = if three { widths } else { two };
         let mut regions = self.regions(widths[0], widths[1], window, cx);
         let column = |width, regions: Vec<Region>| Column {
@@ -1894,11 +1969,16 @@ impl ContactPage {
             items: regions.into_iter().map(Item::Region).collect(),
         };
         let mut columns = vec![column(widths[0], regions.about)];
-        if three && regions.both {
-            let report = regions.open.split_off(1);
-            for region in &mut regions.open {
+        if three {
+            // One of them may have gone since: its column waits, empty.
+            let (report, mut asked): (Vec<_>, Vec<_>) = regions
+                .open
+                .into_iter()
+                .partition(|region| region.key == "contact.report");
+            for region in &mut asked {
                 region.shape = Shape::FLEX;
             }
+            regions.open = asked;
             columns.push(column(widths[1], regions.open));
             columns.push(column(widths[2], report));
         } else {
@@ -1909,13 +1989,7 @@ impl ContactPage {
             Some(self.scope_el(&c, locale, t).truncate().into_any_element()),
             t,
         );
-        let bar = self.gone_el(locale, t).map(|notice| {
-            div()
-                .px(px(REGION_SIDE))
-                .py(px(8.))
-                .child(notice)
-                .into_any_element()
-        });
+        let bar = self.gone_bar(locale, t);
         ui::fitted::page(
             &self.fit,
             cx.entity_id(),
@@ -1942,30 +2016,35 @@ impl ContactPage {
         let handle = self
             .row_focus
             .get(to)
-            .filter(|_| to < self.rows_drawn(cx))?;
+            .filter(|_| to < self.row_keys.len())?;
         window.focus(handle, cx);
         Some(())
     }
 
-    /// The rows drawn now, in the order their focus handles are given.
-    fn rows_drawn(&self, cx: &App) -> usize {
-        let of = |section, rows: usize| {
-            if Self::folded(section, cx) { 0 } else { rows }
-        };
-        let asked = self
-            .data
-            .asked
-            .iter()
-            .filter(|q| q.is_open() || self.asked_closed)
-            .count();
-        let reported = if self.reported_open {
-            self.data.reported.len()
-        } else {
-            0
-        };
-        of(fold::Section::Asked, asked)
-            + of(fold::Section::Report, self.data.to_report.len() + reported)
-            + of(fold::Section::Transcripts, self.data.transcripts.len())
+    /// The rows drawn now, in the order their focus handles are given: the
+    /// regions' or the stacked page's.
+    fn rows_drawn(&self, transcripts_first: bool, cx: &App) -> Vec<Record> {
+        let mut rows = Vec::new();
+        if !Self::folded(fold::Section::Asked, cx) {
+            let (open, closed): (Vec<_>, Vec<_>) =
+                self.data.asked.iter().partition(|q| q.is_open());
+            rows.extend(open.iter().map(|q| Record::Question(q.id)));
+            if self.asked_closed {
+                rows.extend(closed.iter().map(|q| Record::Question(q.id)));
+            }
+        }
+        if !Self::folded(fold::Section::Report, cx) {
+            rows.extend(self.data.to_report.iter().map(ReportItem::record));
+            if self.reported_open {
+                rows.extend(self.data.reported.iter().map(ReportItem::record));
+            }
+        }
+        if !Self::folded(fold::Section::Transcripts, cx) {
+            let transcripts = self.data.transcripts.iter();
+            let at = if transcripts_first { 0 } else { rows.len() };
+            rows.splice(at..at, transcripts.map(|t| Record::Transcript(t.id)));
+        }
+        rows
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -2021,7 +2100,7 @@ impl ContactPage {
 impl Render for ContactPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.reader {
-            self.prepare(window, cx);
+            self.prepare(false, window, cx);
             let column = self.stacked(div().flex().flex_col(), window, cx);
             return self.with_keys(column, cx).into_any_element();
         }
@@ -2031,7 +2110,7 @@ impl Render for ContactPage {
                 .child(page)
                 .into_any_element();
         }
-        self.prepare(window, cx);
+        self.prepare(false, window, cx);
         let column = self.stacked(ui::column(), window, cx);
         self.with_keys(div().size_full(), cx)
             .child(
@@ -2177,6 +2256,79 @@ mod tests {
                     ]
                 );
             });
+        }
+    }
+
+    /// `text` asked of `id` in their first project.
+    fn ask(db: &crate::db::Db, id: ContactId, text: &str) -> Record {
+        let mut store = db.lock();
+        let p = store.projects().unwrap()[0].id;
+        let q = store.ask(
+            acta_core::store::NewQuestion {
+                owner: Owner::Project(p),
+                text: text.into(),
+                asked_to: Some(id),
+                expected_on: None,
+            },
+            Author::Claude,
+        );
+        Record::Question(q.unwrap())
+    }
+
+    /// A first question arriving moves no column until the next act; one
+    /// that goes leaves the three there were.
+    #[gpui::test]
+    fn a_question_arriving_waits_for_an_act_to_take_its_column(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let id = seeded(&db);
+        let mut drawn = draw(cx, &db, id, (1660., 1020.));
+        let page = drawn.page.clone();
+        let columns = |cx: &mut gpui::VisualTestContext| {
+            page.read_with(cx, |page, _| page.fit.borrow().shown().len())
+        };
+        let reload = |cx: &mut gpui::VisualTestContext| {
+            page.update(cx, |page, cx| page.reload(cx));
+            cx.run_until_parked();
+        };
+        assert_eq!(columns(drawn.cx), 2);
+        let asked = ask(&db, id, "Is it late?");
+        reload(drawn.cx);
+        page.read_with(drawn.cx, |page, _| assert_eq!(page.data.asked.len(), 1));
+        assert_eq!(columns(drawn.cx), 2);
+        drawn.resize(1700., 1020.);
+        assert_eq!(columns(drawn.cx), 3);
+        db.lock().delete(asked, Author::Claude).unwrap();
+        reload(drawn.cx);
+        page.read_with(drawn.cx, |page, _| assert!(page.data.asked.is_empty()));
+        assert_eq!(columns(drawn.cx), 3);
+    }
+
+    /// The keyboard stays on its row's record when others come before it, in
+    /// the order the regions and the stacked page give the rows.
+    #[gpui::test]
+    fn the_keyboard_stays_on_its_record(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let id = seeded(&db);
+        for size in [(1180., 840.), (700., 840.)] {
+            let drawn = draw(cx, &db, id, size);
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            let on = |cx: &mut gpui::VisualTestContext| {
+                page.update_in(cx, |page, window, _| {
+                    let at = page.row_focus.iter().position(|h| h.is_focused(window));
+                    page.row_keys[at.unwrap()]
+                })
+            };
+            let topic = page.update_in(cx, |page, window, cx| {
+                let is_topic = |r: &Record| matches!(r, Record::Topic(_));
+                let at = page.row_keys.iter().position(is_topic).unwrap();
+                window.focus(&page.row_focus[at], cx);
+                page.row_keys[at]
+            });
+            ask(&db, id, "Is it late?");
+            page.update(cx, |page, cx| page.reload(cx));
+            cx.run_until_parked();
+            assert_eq!(on(cx), topic, "{size:?}");
         }
     }
 }

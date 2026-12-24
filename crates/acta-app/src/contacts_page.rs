@@ -836,15 +836,8 @@ impl ContactsPage {
             self.row_focus.push(cx.focus_handle());
         }
         let focused = self.row_focus.iter().position(|h| h.is_focused(window));
-        if let Some(i) = focused
-            && let Some(was) = self.row_ids.get(i)
-            && ids.get(i) != Some(was)
-        {
-            let last = ids.len().checked_sub(1).filter(|last| i > *last);
-            let to = ids.iter().position(|id| id == was).or(last);
-            if let Some(handle) = to.and_then(|i| self.row_focus.get(i)) {
-                window.focus(handle, cx);
-            }
+        if let Some(to) = focused.and_then(|at| ui::row_after(&self.row_ids, &ids, at)) {
+            window.focus(&self.row_focus[to], cx);
         }
         self.row_ids = ids;
         let measured = format!("{}|{:?}", crate::zoom::factor(), type_scale::text_size());
@@ -1086,6 +1079,18 @@ impl ContactsPage {
         .on_click(cx.listener(move |page, _, window, cx| page.start_new(level, window, cx)))
     }
 
+    /// The open editor's focus of the contact in the reader.
+    pub fn editor_focus(&self, cx: &App) -> Option<FocusHandle> {
+        let reader = self.reader.as_ref().filter(|_| self.fitted)?;
+        reader.read(cx).editor_focus(cx)
+    }
+
+    /// An editor is open in the reader: it outlives a failed reload and its
+    /// contact's row.
+    fn held(&self, cx: &App) -> bool {
+        self.reader.as_ref().is_some_and(|r| r.read(cx).editing())
+    }
+
     /// The load's failure, or "Opening...".
     fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
         match self.load.body(self.all.is_empty()) {
@@ -1177,7 +1182,7 @@ impl ContactsPage {
         let known = self
             .selected
             .is_some_and(|id| self.all.iter().any(|c| c.contact.id == id));
-        let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
+        let editing = self.held(cx);
         let next = crate::kb_page::reader_item(
             &self.row_ids,
             focused,
@@ -1218,10 +1223,11 @@ impl ContactsPage {
             Some(self.count_line(locale).unwrap_or_default()),
             t,
         );
-        if let Some(state) = self.stand_in(locale, t, cx) {
+        let held = self.held(cx);
+        if let Some(state) = self.stand_in(locale, t, cx).filter(|_| !held) {
             return Some(ui::fitted::whole(head, state));
         }
-        if self.all.is_empty() && self.new_row.is_none() {
+        if self.all.is_empty() && self.new_row.is_none() && !held {
             // Nothing to search or read: the empty state stands alone.
             self.selected = None;
             self.reader = None;
@@ -1279,8 +1285,12 @@ impl ContactsPage {
         )];
         // What the reader's own changes ask of the layout.
         let mut act = String::new();
+        let mut bar = None;
         if let Some(reader) = self.reader.clone() {
             act = reader.read(cx).act();
+            if held {
+                bar = reader.read(cx).gone_bar(locale, t);
+            }
             if let [_, about, open] = widths[..] {
                 let regions =
                     reader.update(cx, |reader, cx| reader.regions(about, open, window, cx));
@@ -1298,7 +1308,7 @@ impl ContactsPage {
                 ));
             }
         }
-        let page = ui::fitted::page(&self.fit, cx.entity_id(), &act, head, columns, None, t);
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), &act, head, columns, bar, t);
         self.fitted = page.is_some();
         page
     }
@@ -1329,7 +1339,9 @@ impl Render for ContactsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let rows = if self.load.answered() && !(self.all.is_empty() && self.new_row.is_none()) {
+        let rows = if (self.load.answered() || self.held(cx))
+            && !(self.all.is_empty() && self.new_row.is_none())
+        {
             self.list_rows(locale, cx)
         } else {
             Vec::new()
@@ -1483,6 +1495,107 @@ mod tests {
         let drawn = draw(cx, &db, (900., 840.));
         drawn.page.read_with(drawn.cx, |page, _| {
             assert!(!page.fitted && page.reader.is_none());
+        });
+    }
+
+    /// The page with Alexandre and Marie, Alexandre in the reader with his
+    /// company being edited to `typed`.
+    fn editing_a_company<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        size: (f32, f32),
+        typed: &str,
+    ) -> (
+        ui::fitted::test_support::Drawn<'a, ContactsPage>,
+        ContactId,
+        ContactId,
+    ) {
+        let mut store = db.lock();
+        let ids = ["Alexandre", "Marie"].map(|name| {
+            store
+                .create_contact(name, ContactLevel::All, Author::Human)
+                .unwrap()
+        });
+        drop(store);
+        let drawn = draw(cx, db, size);
+        let page = drawn.page.clone();
+        page.update_in(drawn.cx, |page, window, cx| {
+            // Only the active window's fields hear that they lost the
+            // keyboard.
+            window.activate_window();
+            page.filter = PageFilter::All;
+            cx.notify();
+        });
+        drawn.cx.run_until_parked();
+        page.update_in(drawn.cx, |page, window, cx| {
+            page.focus_contact(ids[0], window, cx)
+        });
+        drawn.cx.run_until_parked();
+        let reader = page.read_with(drawn.cx, |page, _| page.reader.clone().unwrap());
+        reader.update_in(drawn.cx, |reader, window, cx| {
+            assert_eq!(reader.id, ids[0]);
+            reader.run(crate::commands::ContactCommand::Company, window, cx);
+            reader.type_in_field(typed, window, cx);
+        });
+        drawn.cx.run_until_parked();
+        (drawn, ids[0], ids[1])
+    }
+
+    fn company(db: &crate::db::Db, id: ContactId) -> Option<String> {
+        db.lock().contact_any(id).unwrap().company
+    }
+
+    /// Another contact takes the reader while a field is open: what was
+    /// typed is saved, and the keyboard is on the contact chosen.
+    #[gpui::test]
+    fn choosing_another_contact_saves_the_open_field(cx: &mut gpui::TestAppContext) {
+        for size in [(1180., 840.), (1660., 1020.)] {
+            let (db, _dir) = temp_db();
+            let (drawn, first, second) = editing_a_company(cx, &db, size, "Acta");
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| {
+                page.focus_contact(second, window, cx)
+            });
+            cx.run_until_parked();
+            assert_eq!(company(&db, first).as_deref(), Some("Acta"));
+            page.update_in(cx, |page, window, _| {
+                assert_eq!(page.selected, Some(second));
+                let at = page.row_ids.iter().position(|id| *id == second).unwrap();
+                assert!(page.row_focus[at].is_focused(window));
+            });
+        }
+    }
+
+    /// A field left for the search is saved and leaves the keyboard there;
+    /// the reader keeps its contact, deleted meanwhile, while a field is
+    /// open, which is where the page's focus goes.
+    #[gpui::test]
+    fn a_field_left_for_the_search_leaves_it_the_keyboard(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let (drawn, first, _) = editing_a_company(cx, &db, (1180., 840.), "Acta");
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.editor_focus(cx).unwrap().is_focused(window));
+            page.search.update(cx, |s, cx| s.focus(window, cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(company(&db, first).as_deref(), Some("Acta"));
+        page.update_in(cx, |page, window, cx| {
+            assert!(!page.held(cx));
+            assert!(page.search.read(cx).focus_handle(cx).is_focused(window));
+            let reader = page.reader.clone().unwrap();
+            reader.update(cx, |reader, cx| {
+                reader.run(crate::commands::ContactCommand::Company, window, cx)
+            });
+            delete(&page.ws, first, cx);
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert!(!page.row_ids.contains(&first));
+            assert_eq!(page.selected, Some(first));
+            assert!(page.editor_focus(cx).is_some());
         });
     }
 
