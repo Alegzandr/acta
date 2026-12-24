@@ -28,7 +28,7 @@ export type Refusal =
   | { why: "too_large"; name: string; size: number }
   | { why: "too_many" }
   | { why: "unreadable"; name: string }
-  /** Stored more than an hour ago and swept, or the record is gone. */
+  /** The record is gone. */
   | { why: "gone" };
 
 /** What the tray asks of the store. */
@@ -53,6 +53,8 @@ export class Tray {
   #next = 1;
   /** Files the record has already: they count. */
   held = 0;
+  /** Files that did not follow their saved text: its editor may be closed by then. */
+  onLost: (refusals: readonly Refusal[]) => void = () => {};
   shown: Shown = { files: [], refusals: [], notice: false };
 
   constructor(store: TrayStore) {
@@ -114,7 +116,7 @@ export class Tray {
       file.staged = result.ok;
       file.kind = result.ok.kind;
       this.#show({ files: [...this.shown.files] });
-    } else if (this.#stored.has(file.key)) {
+    } else if (this.shown.files.includes(file)) {
       this.#show({
         files: this.shown.files.filter((one) => one !== file),
         refusals: [...this.shown.refusals, { why: "unreadable", name: file.name }],
@@ -141,20 +143,34 @@ export class Tray {
     this.#show({ files: [] });
     await Promise.all(stored);
     for (const file of files) this.#stored.delete(file.key);
+    const lost = new Map<string, Refusal>();
     for (const group of new Set(files.map((file) => file.group))) {
       const attached: Attachment[] = [];
-      for (const { name, staged } of files.filter((file) => file.group === group)) {
-        if (!staged) continue;
-        const result = await this.#store.attach(owner, name, staged.hash);
+      for (const file of files.filter((file) => file.group === group)) {
+        if (!file.staged) {
+          lost.set(`${file.key}`, { why: "unreadable", name: file.name });
+          continue;
+        }
+        const result = await this.#attach(owner, file, file.staged.hash);
         if ("ok" in result) attached.push(result.ok);
         else {
-          const refusal: Refusal = { why: result.error.code === "too_many_files" ? "too_many" : "gone" };
-          this.#show({ refusals: [...this.shown.refusals.filter(({ why }) => why !== refusal.why), refusal] });
+          const why = result.error.code === "too_many_files" ? "too_many" : "gone";
+          lost.set(why, { why });
         }
       }
       const [first] = attached;
       if (first) this.#store.pushUndo(filesAdded(first.projectId, attached));
     }
+    if (lost.size > 0) this.onLost([...lost.values()]);
+  }
+
+  /** A content that waited too long was swept from the store: it is stored again. */
+  async #attach(owner: AttachOwner, { name, source }: DraftFile, hash: string): Promise<Result<Attachment>> {
+    const result = await this.#store.attach(owner, name, hash);
+    if ("ok" in result || result.error.code !== "file_gone") return result;
+    const bytes = await source.arrayBuffer().catch(() => null);
+    const again = bytes && (await this.#store.stage(new Uint8Array(bytes)));
+    return again && "ok" in again ? this.#store.attach(owner, name, again.ok.hash) : result;
   }
 }
 

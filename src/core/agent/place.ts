@@ -10,7 +10,7 @@ import type { Store } from "../store/store.ts";
 import type { Agent } from "./agent.ts";
 import { lookupDirs, type Session } from "./session.ts";
 
-const ALSO_OPEN_MS = 10 * 60_000;
+export const ALSO_OPEN_MS = 10 * 60_000;
 
 /** The attached folder around the session's directory, or around its main checkout. */
 export interface WorkPlace {

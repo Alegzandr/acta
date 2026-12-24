@@ -14,6 +14,8 @@ const sized = (name: string, size: number) => ({
 
 let attached: string[];
 let undos: Change[];
+/** Contents the store no longer has. */
+let swept: Set<string>;
 let hold: Promise<void> | null;
 let tray: Tray;
 const names = () => tray.shown.files.map(({ name }) => name);
@@ -25,13 +27,15 @@ const stored = async () => {
 beforeEach(() => {
   attached = [];
   undos = [];
+  swept = new Set();
   hold = null;
   const store: TrayStore = {
     async stage(bytes) {
       await hold;
       return { ok: { hash: `h${bytes.length}`, size: bytes.length, kind: "text", pixels: null } };
     },
-    async attach(_owner, name) {
+    async attach(_owner, name, hash) {
+      if (swept.delete(hash)) return { error: { code: "file_gone", message: "", data: {} } };
       if (attached.length >= 3) return { error: { code: "too_many_files", message: "", data: {} } };
       attached.push(name);
       return { ok: { id: attached.length, projectId: 1, name } as Attachment };
@@ -67,6 +71,20 @@ describe("the files an editor adds", () => {
     expect(attached).toEqual(["slow.txt"]);
   });
 
+  it("are each said to be lost when they cannot be read, though their text is saved", async () => {
+    const moved = (name: string) => ({
+      name,
+      source: { size: 1, arrayBuffer: () => Promise.reject(new Error("moved")) } as unknown as Blob,
+    });
+    const lost: unknown[] = [];
+    tray.onLost = (refusals) => lost.push(...refusals);
+    tray.add([file("a.txt"), moved("b.txt"), moved("c.txt")]);
+    await tray.commit(NOTE);
+    expect(attached).toEqual(["a.txt"]);
+    expect(lost).toEqual(["b.txt", "c.txt"].map((name) => ({ why: "unreadable", name })));
+    expect(tray.shown.refusals).toEqual([]);
+  });
+
   it("stop at 25 MB each and 20 in all, those of the record included", () => {
     tray.add([sized("big.bin", FILE_BYTES_MAX + 1), sized("scan.tif", FILE_BYTES_MAX)]);
     expect(names()).toEqual(["scan.tif"]);
@@ -84,9 +102,19 @@ describe("the files an editor adds", () => {
     expect(names()).toEqual(["a.txt"]);
     expect(tray.shown.refusals).toEqual([{ why: "unreadable", name: "Folder" }]);
     tray.add([file("b.txt"), file("c.txt"), file("d.txt"), file("e.txt")]);
+    const lost: unknown[] = [];
+    tray.onLost = (refusals) => void lost.push(...refusals);
     await tray.commit(NOTE);
     expect(attached).toHaveLength(3);
-    expect(tray.shown.refusals).toEqual([{ why: "too_many" }]);
+    expect(lost).toEqual([{ why: "too_many" }]);
+  });
+
+  it("are stored again when they waited so long that the store let them go", async () => {
+    tray.add([file("a.txt"), file("plan.txt")]);
+    await stored();
+    swept.add("h5");
+    await tray.commit(NOTE);
+    expect(attached).toEqual(["a.txt", "plan.txt"]);
   });
 
   it("go when they are taken out or the editor is closed", async () => {

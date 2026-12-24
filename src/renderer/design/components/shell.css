@@ -9,7 +9,8 @@
 /* --- Titlebar --- */
 .a-titlebar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 400px) minmax(0, 1fr);
+  /* The field is in the middle, as long as the menus leave it there. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(200px, 400px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--s4);
   /* What the system draws (traffic lights, caption buttons) keeps its place. */

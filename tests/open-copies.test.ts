@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Author } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import { MAX_FILE_BYTES } from "../src/core/store/blobs.ts";
@@ -19,6 +20,7 @@ let store: Store;
 let note: number;
 let root: string;
 let held: number | null;
+vi.mock("../src/core/store/attachments.ts", { spy: true });
 beforeEach(() => {
   store = openStore();
   note = addNote(store, { projectId: levels(store).project, text: "\nAgenda from Alexandre\nMore" }, H);
@@ -141,6 +143,58 @@ describe("a file opened in another app", () => {
     expect([copies.list[0]?.refused, rows()[0]?.refused]).toEqual([false, false]);
   });
 
+  it("never writes into another file when the database was put back as it was before", async () => {
+    const id = attach("a.txt", "mine");
+    const copies = start();
+    const file = copies.open(id, null);
+    // The snapshot has neither the file nor the copy, and the next file takes the id.
+    store.write(() => {
+      store.run("DELETE FROM open_copies");
+      store.run("DELETE FROM attachments WHERE id = ?", id);
+    });
+    expect(attach("other.txt", "theirs")).toBe(id);
+    save(file, "mine, edited");
+    expect(await twice(copies)).toMatchObject([{ kind: "failed", reason: { code: "not_found" } }]);
+    expect(text(id)).toBe("theirs");
+    const next = start();
+    expect(next.recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+    expect(next.list).toMatchObject([{ name: "a.txt", refused: true }]);
+    expect([text(id), fs.readFileSync(file, "utf8")]).toEqual(["theirs", "mine, edited"]);
+  });
+
+  it("keeps a save that lands while the last one is read", async () => {
+    const id = attach("a.txt", "first");
+    const copies = start();
+    const file = copies.open(id, null);
+    save(file, "second");
+    const { replaceContent } = attachments;
+    const slow = vi.spyOn(attachments, "replaceContent").mockImplementationOnce((...args) => {
+      const saved = replaceContent(...args);
+      save(file, "third, just after");
+      return saved;
+    });
+    expect(await copies.finish(only(copies))).toEqual({ done: true, saved: true });
+    slow.mockRestore();
+    expect(text(id)).toBe("third, just after");
+  });
+
+  it("stays when its file is gone but not what the app wrote beside it", async () => {
+    const id = attach("a.txt", "first");
+    const copies = start();
+    const file = copies.open(id, null);
+    fs.renameSync(file, `${file}.tmp`);
+    expect(await copies.finish(only(copies))).toMatchObject({ done: false, refused: { code: "file_missing" } });
+    expect(copies.list).toMatchObject([{ refused: true }]);
+    fs.rmSync(`${file}.tmp`);
+    expect(await copies.finish(only(copies))).toEqual({ done: true, saved: false });
+  });
+
+  it.runIf(process.platform === "darwin")("is marked as downloaded when an agent wrote it", () => {
+    const file = start().open(attach("summary.md", "# Summary", "claude"), null);
+    const mark = execFileSync("/usr/bin/xattr", ["-p", "com.apple.quarantine", file]).toString();
+    expect(mark).toContain("Acta");
+  });
+
   it("goes once the app that held it lets go", async () => {
     const id = attach("held.txt", "held");
     const copies = start();
@@ -189,6 +243,104 @@ describe("the copies left by the last run", () => {
     fs.renameSync(file, path.join(path.dirname(file), "~$plan.md"));
     expect(start().recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
     expect([text(id), fs.existsSync(path.dirname(file)), rows().length]).toEqual(["# Plan\n", true, 1]);
+  });
+
+  it("are listed when their file is missing, and go when nothing is left", () => {
+    const [one, two] = [attach("one.md", "one"), attach("two.md", "two")];
+    const before = start();
+    const file = before.open(one, null);
+    fs.renameSync(file, path.join(path.dirname(file), "one.tmp"));
+    fs.rmSync(before.open(two, null));
+    const copies = start();
+    expect(copies.recover()).toEqual({ saved: 0, removed: 1, kept: 1 });
+    expect(copies.list).toMatchObject([{ name: "one.md", refused: true, unsaved: true }]);
+    expect(copies.file(only(copies))).toBe(path.dirname(file));
+  });
+
+  it("are saved later when the database was busy, before the other app lets go", async () => {
+    const id = attach("a.txt", "before");
+    save(start().open(id, null), "after the crash");
+    const copies = start();
+    const busy = vi.spyOn(attachments, "stage").mockImplementation(() => {
+      throw new Error("SQLITE_BUSY");
+    });
+    expect(copies.recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+    expect(copies.list).toMatchObject([{ refused: false, unsaved: true }]);
+    busy.mockRestore();
+    held = 1;
+    expect(await twice(copies)).toMatchObject([{ kind: "saved" }]);
+    held = 0;
+    for (let i = 0; i < 6; i++) await copies.poll();
+    expect([text(id), copies.list]).toEqual(["after the crash", []]);
+  });
+
+  it("do not stop Acta when the database does not answer", () => {
+    start().open(attach("a.txt", "a"), null);
+    const busy = vi.spyOn(attachments, "openCopies").mockImplementation(() => {
+      throw new Error("SQLITE_BUSY");
+    });
+    expect(start().recover()).toEqual({ saved: 0, removed: 0, kept: 0 });
+    busy.mockRestore();
+    expect(start().recover()).toEqual({ saved: 0, removed: 1, kept: 0 });
+  });
+
+  it.each(["openCopies", "attachmentAny"] as const)("are looked at again when %s met a busy database", async (name) => {
+    const id = attach("a.txt", "before");
+    const [first, second] = [start(), start()];
+    save(first.open(id, null), "after the crash");
+    const busy = vi.spyOn(attachments, name).mockImplementation(() => {
+      throw new Error("SQLITE_BUSY");
+    });
+    const copies = start();
+    for (const one of [copies, second]) {
+      expect(one.recover()).toEqual({ saved: 0, removed: 0, kept: 0 });
+      expect([one.waiting, one.list]).toEqual([true, []]);
+    }
+    await copies.poll();
+    busy.mockRestore();
+    expect(rows()).toMatchObject([{ attachmentId: id, refused: false }]);
+    // Before the same file is opened anew, or at the next look.
+    expect(fs.readFileSync(second.open(id, null), "utf8")).toBe("after the crash");
+    await copies.poll();
+    expect([copies.waiting, text(id)]).toEqual([false, "after the crash"]);
+  });
+
+  it("stay known when a snapshot is put back while Acta is closed", () => {
+    const old = attach("old.txt", "old");
+    const { path: snapshot } = store.snapshot("daily");
+    const young = attach("young.txt", "young");
+    save(start().open(old, null), "old, edited");
+    const file = start().open(young, null);
+    save(file, "young, edited");
+    store.restoreSnapshot(snapshot);
+    // The id of the young file is given to another one.
+    const other = attach("other.txt", "other");
+    expect(other).toBe(young);
+    const copies = start();
+    expect(copies.recover()).toEqual({ saved: 1, removed: 1, kept: 1 });
+    expect([text(old), text(other)]).toEqual(["old, edited", "other"]);
+    expect(copies.list).toMatchObject([{ name: "young.txt", refused: true }]);
+    expect(fs.readFileSync(file, "utf8")).toBe("young, edited");
+  });
+
+  it("find their file again when the restore itself is undone", () => {
+    const { path: snapshot } = store.snapshot("daily");
+    const id = attach("young.txt", "young");
+    save(start().open(id, null), "young, edited");
+    store.restoreSnapshot(snapshot);
+    const undo = store.snapshots().find(({ kind }) => kind === "restore");
+    store.restoreSnapshot(undo?.path as string);
+    expect(start().recover()).toEqual({ saved: 1, removed: 1, kept: 0 });
+    expect(text(id)).toBe("young, edited");
+  });
+
+  it("are recorded again while Acta runs, should their record be lost", async () => {
+    const id = attach("a.txt", "a");
+    const copies = start();
+    copies.open(id, null);
+    store.write(() => store.run("DELETE FROM open_copies"));
+    await copies.poll();
+    expect(rows()).toMatchObject([{ attachmentId: id, refused: false }]);
   });
 
   it("are only those the database knows", () => {
@@ -296,3 +448,15 @@ describe("a file saved out of Acta", () => {
     expect(documentFileText("Storage", "# Storage\nKeys.\n\n")).toBe("# Storage\nKeys.\n");
   });
 });
+
+it.skipIf(process.platform === "win32")(
+  "a file saved by the user is readable as any other, or as the one it replaces",
+  async () => {
+    const file = path.join(tempDir(), "note.md");
+    await writeReplacing(file, ["one"]);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o666 & ~process.umask());
+    fs.chmodSync(file, 0o640);
+    await writeReplacing(file, ["two"]);
+    expect([fs.readFileSync(file, "utf8"), fs.statSync(file).mode & 0o777]).toEqual(["two", 0o640]);
+  },
+);

@@ -7,6 +7,7 @@ import {
   isPageTab,
   isPageView,
   locate,
+  type PageView,
   type Place,
   pageTabs,
   SIDES,
@@ -23,6 +24,7 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
+import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { openPalette } from "../palette/open.ts";
 import { useActiveProject } from "../places.ts";
 import { startSession } from "../sessions.ts";
@@ -41,6 +43,7 @@ import {
   join,
   lastLayoutChange,
   moveToGroup,
+  pageRoute,
   reopenTab,
   setWindowed,
   split,
@@ -61,7 +64,8 @@ const GROW = 40;
 const RELEASES = "https://github.com/Alegzandr/acta/releases";
 
 export function useAppCommands(): void {
-  const { preferences, setPreferences, go, route } = useApp();
+  const app = useApp();
+  const { preferences, setPreferences, go, route } = app;
   const projectId = useActiveProject();
   const records = useNewRecords();
   const moves = useMoves();
@@ -114,7 +118,7 @@ export function useAppCommands(): void {
     },
 
     ...areaCommands(),
-    ...viewCommands(moves, () => projectId !== null && go({ page: "inbox", id: projectId })),
+    ...viewCommands(moves, (view) => projectId !== null && go(pageRoute(view, projectId))),
     "layout.split_right": { run: () => void split("row"), disabled: !canSplitActive(layout, "row") },
     "layout.split_down": { run: () => void split("column"), disabled: !canSplitActive(layout, "column") },
     "layout.join": { run: () => void join(), disabled: layout.page.groups.length < 2 },
@@ -153,6 +157,11 @@ export function useAppCommands(): void {
     "go.topic": { run: () => openPalette("topics") },
     "go.project": { run: () => openPalette("projects") },
     "go.inbox": inProject((id) => go({ page: "inbox", id })),
+    "go.knowledge": inProject((id) => go(pageRoute("knowledge", id))),
+    "kb.review": inProject((id) => reviewMemories(go, id)),
+    "kb.find_duplicates": inProject((id) => void findDuplicates(app, id)),
+    "kb.inactive": inProject((id) => showKnowledge(go, id, { chip: "inactive" })),
+    "go.kb_entry": { run: () => openPalette("knowledge") },
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
     "go.vault": { run: () => go({ page: "vault", id: null }) },
@@ -199,7 +208,7 @@ const areaCommands = (): CommandHandlers =>
     ]),
   );
 
-function viewCommands(moves: ReturnType<typeof useMoves>, openInbox: () => void): CommandHandlers {
+function viewCommands(moves: ReturnType<typeof useMoves>, openPage: (view: PageView) => void): CommandHandlers {
   const { layout } = bench.get();
   const handlers: CommandHandlers = {};
   for (const view of VIEWS.filter(hasView)) {
@@ -208,7 +217,7 @@ function viewCommands(moves: ReturnType<typeof useMoves>, openInbox: () => void)
     handlers[`view.toggle.${view}`] = {
       checked: isShown(view),
       // While it is a page, it is shown as one.
-      run: () => void (toggleView(view) || (view === "inbox" && openInbox())),
+      run: () => void (toggleView(view) || (isPageView(view) && openPage(view))),
     };
     for (const to of [...SIDES, "page" as const]) handlers[`view.${to}.${view}`] = moving(moves, view, to, place);
     handlers[`view.split.${view}`] = { run: () => void splitOffView(view), disabled: !canSplitOff(layout, view) };

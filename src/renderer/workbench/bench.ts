@@ -402,11 +402,11 @@ export function move(tab: Tab, target: Target, projectId: number | null): boolea
   const toPage = !("area" in target) && target.place === "page";
   const view = viewOf(tab);
   if (view && isPageView(view) && toPage) {
-    if (projectId === null || view === "knowledge") return false;
+    if (projectId === null) return false;
     const page = newTab();
     const next = viewToPage(layout, view, page, target);
     if (!next) return false;
-    const route: Route = { page: view, id: projectId };
+    const route = pageRoute(view, projectId);
     // A page is open once: the tab that shows it already goes.
     const open = tabShowing(route);
     set({ histories: { ...bench.get().histories, [page]: { routes: [route], at: 0 } } });
@@ -421,9 +421,13 @@ export function move(tab: Tab, target: Target, projectId: number | null): boolea
 
 /** The view a page can become in a side area. */
 export function pageViewOf(tab: PageTab): PageView | null {
-  const page = routeOf(tab)?.page;
-  return page === "inbox" ? page : null;
+  const route = routeOf(tab);
+  if (route?.page === "knowledge") return route.owner.level === "project" ? "knowledge" : null;
+  return route?.page === "inbox" ? "inbox" : null;
 }
+/** The page a view becomes, of that project. */
+export const pageRoute = (view: PageView, id: number): Route =>
+  view === "inbox" ? { page: view, id } : { page: view, owner: { level: "project", id } };
 
 /** The end of an area, for a menu or the palette. */
 export const targetOf = (place: Side | "page"): Target =>

@@ -3,6 +3,7 @@ import { CircleCheck, CircleDot, CircleHelp, CircleSlash, Folder, Layers } from 
 import { type ReactNode, type RefObject, useState } from "react";
 import { type Owner, ownerId, type Question, topicsOf } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
+import { useKeyNames } from "../commands/hints.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { DueText, type MenuOpener } from "../design/index.ts";
@@ -33,6 +34,7 @@ interface Options {
 
 export function useQuestion(question: Question, { at, box, keys = "inside", onEdit, onShow }: Options) {
   const app = useApp();
+  const keyName = useKeyNames();
   const { t, go, preferences } = app;
   const { language } = preferences;
   const places = usePlaces();
@@ -116,13 +118,13 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
           { label: t("question.drop"), run: () => void drop(app, question) },
           { label: t("question.move"), keys: "M", run: openMove },
           "line",
-          { label: t("common.delete"), keys: "Del", danger: true, run: () => remove(app, question) },
+          { label: t("common.delete"), keys: keyName("Delete"), danger: true, run: () => remove(app, question) },
         ]
       : [
           { label: t("question.reopen"), run: () => void reopen(app, question) },
           ...(status === "answered" ? [{ label: t("question.edit_answer"), keys: "E", run: () => onEdit(true) }] : []),
           "line",
-          { label: t("common.delete"), keys: "Del", danger: true, run: () => remove(app, question) },
+          { label: t("common.delete"), keys: keyName("Delete"), danger: true, run: () => remove(app, question) },
         ];
 
   const asked = askedTo && (

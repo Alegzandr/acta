@@ -290,6 +290,7 @@
   "filter.done_week": "Done in the last 7 days",
   "filter.decided_week": "Decided in the last 7 days",
   "filter.created_week": "Created in the last 7 days",
+  "filter.author": "Author",
   "filter.to_check": "To check",
   "filter.inactive": "Superseded and retired",
   "filter.clear": "Clear filter",
@@ -365,6 +366,7 @@
   "attach.edit_busy": "{file} is still open in another app. Close it there, then choose Done.",
   "attach.editing_show": "Show {file} (not saved back)",
   "attach.editing_discard": "Delete the copy of {file}",
+  "attach.copy_missing": "Its file is gone. What the other app left is still in its folder.",
   "attach.recover_kept": {
     "one": "A file edited in another app was not saved back to Acta. It is listed in the status bar.",
     "other": "{n} files edited in another app were not saved back to Acta. They are listed in the status bar."
@@ -488,6 +490,7 @@
     "other": "{n} results for \"{query}\""
   },
   "kb.no_results": "Nothing in this project mentions \"{query}\".",
+  "kb.no_match": "No document or memory matches these filters.",
   "kb.inactive_row": "{n} superseded or retired",
   "kb.to_check_empty": "Nothing to check.",
   "kb.inactive_empty": "Nothing is superseded or retired.",
@@ -669,6 +672,7 @@
   "contact.deleted": "Contact deleted.",
   "contact.restored": "Contact restored.",
   "contact.in_trash": "In the trash",
+  "doc.title": "Title",
   "doc.editing": "Editing",
   "doc.needs": "A document needs a title and a summary.",
   "doc.summary_too_long": "A summary holds at most 120 characters.",

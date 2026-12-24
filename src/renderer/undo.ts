@@ -20,8 +20,17 @@ async function apply(change: Change, way: "undo" | "redo"): Promise<void> {
   const { t, toast } = here.app;
   const step = change[way];
   let applied = true;
-  if (typeof step === "function") step();
-  else {
+  if (typeof step === "function") {
+    const answer = step();
+    if (answer) {
+      running = true;
+      const done = await answer.finally(() => {
+        running = false;
+      });
+      if (done === null) return;
+      applied = done;
+    }
+  } else {
     running = true;
     const result = await call("undo.apply", step);
     running = false;

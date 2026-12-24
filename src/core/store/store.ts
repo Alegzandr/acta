@@ -224,10 +224,55 @@ export class Store {
       connect(file, this.#key, { readonly: true }).close();
       takeSnapshot(this.#db, this.dir, "restore", file);
       this.#statements.clear();
-      copyFrom(this.#db, file, this.#key);
+      const copies = openCopiesOf(this.#db);
+      let kept = false;
+      copyFrom(this.#db, file, this.#key, () => {
+        kept = keepOpenCopies(this.#db, copies);
+      });
       migrate(this.#db, this.dir, this.#key);
+      if (!kept) keepOpenCopies(this.#db, copies);
     });
   }
+}
+
+interface OpenCopyRow {
+  dir: string;
+  uuid: string | null;
+  version_id: number | null;
+  read_only: number;
+  refused: number;
+  created_at: number;
+}
+
+/** The files open in another app, by the lasting id of each: they are on the disk whatever the database becomes. */
+const openCopiesOf = (db: Database) =>
+  db
+    .prepare<[], OpenCopyRow>(
+      `SELECT c.dir, a.uuid, c.version_id, c.read_only, c.refused, c.created_at
+       FROM open_copies c LEFT JOIN attachments a ON a.id = c.attachment_id`,
+    )
+    .all();
+
+/**
+ * Recorded in the database put back, refused when it does not have their file, unless it
+ * knows them itself. False when it is from before they were recorded.
+ */
+function keepOpenCopies(db: Database, copies: OpenCopyRow[]): boolean {
+  const known = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'open_copies'").get();
+  if (!known) return false;
+  const find = db.prepare<[string | null], { id: number }>("SELECT id FROM attachments WHERE uuid = ?");
+  const keep = db.prepare(
+    `INSERT INTO open_copies (dir, attachment_id, version_id, read_only, refused, created_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (dir) DO UPDATE SET attachment_id = excluded.attachment_id, refused = excluded.refused
+     WHERE excluded.attachment_id <> 0`,
+  );
+  db.transaction(() => {
+    for (const { dir, uuid, version_id, read_only, refused, created_at } of copies) {
+      const id = find.get(uuid)?.id;
+      keep.run(dir, id ?? 0, version_id, read_only, id === undefined ? 1 : refused, created_at);
+    }
+  }).immediate();
+  return true;
 }
 
 /** A title or a text that must not be blank. */
