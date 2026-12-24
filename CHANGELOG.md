@@ -19,6 +19,8 @@ GitHub release.
   they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
+- The Questions page and the trash fill the window, with who was asked, the answer date
+  or the place and the days left in columns.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read

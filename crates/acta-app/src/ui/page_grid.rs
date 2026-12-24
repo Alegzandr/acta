@@ -63,6 +63,9 @@ pub enum GridPage {
     /// A meeting transcript: its text, then its properties and what came
     /// out of it (two columns at every fitted width).
     Transcript,
+    /// A page that is one list, the whole width at every fitted size: the
+    /// questions, the trash, the keyboard shortcuts.
+    List,
     /// A document or memory: its body beside its properties, contents and
     /// history; in three columns the contents are the first.
     Document,
@@ -118,6 +121,7 @@ pub fn decide(page: GridPage, p: f32, h: f32, size: TextSize) -> Grid {
 /// shared by the others.
 fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
     match page {
+        GridPage::List => vec![p],
         // B, clamp(36% of P, 360, 480), beside the rest; in three, C,
         // clamp(26% of P, 360, 520), beside A and B, halves of the rest.
         GridPage::Topic => {

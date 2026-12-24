@@ -1505,6 +1505,7 @@ impl ContactPage {
             unread: false,
             owner: Some(owner_line),
             show_asked: false,
+            columns: false,
             today: due::today(cx),
         };
         let page = cx.entity().downgrade();

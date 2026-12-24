@@ -475,6 +475,15 @@ pub fn author_mark(author: Author, human_initial: &str, tokens: &Tokens) -> Div 
     }
 }
 
+/// A shown column with nothing for this row (components.md 5, Empty table
+/// cell).
+pub fn empty_cell(tokens: &Tokens) -> Div {
+    type_scale::SMALL
+        .el()
+        .text_color(tokens.text_tertiary)
+        .child("\u{2013}")
+}
+
 /// A Notice (docs/design/components.md 5): the one inline message.
 pub fn notice(
     glyph: Option<(Icon, Hsla)>,
