@@ -91,6 +91,25 @@
   margin-top: 2px;
   color: var(--text-muted);
 }
+.a-setting-lead[data-state="done"] > svg {
+  color: var(--success);
+}
+.a-setting-lead[data-state="missing"] > svg {
+  color: var(--warning);
+}
+.a-setting:has(> .a-setting-below) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting-below {
+  flex: 0 0 100%;
+  max-width: 72ch;
+  color: var(--text-muted);
+  font: var(--type-ui);
+}
+.a-setting-below > p + p {
+  margin-top: var(--s2);
+}
 /* A path or a variable, whole: it is there to be read and copied. */
 .a-path {
   font: var(--type-code-small);
@@ -102,7 +121,4 @@
   justify-content: space-between;
   gap: var(--s2);
   padding: var(--s1) 0;
-}
-.a-setting-said {
-  text-align: right;
 }

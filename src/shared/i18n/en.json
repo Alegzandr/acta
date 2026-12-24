@@ -1185,7 +1185,6 @@
   "settings.auto_memory": "Turn off Claude Code’s own memory in attached folders",
   "settings.auto_memory.hint": "When a folder is attached, Acta writes autoMemoryEnabled: false to its .claude/settings.local.json, so that what Claude Code learns is kept in Acta, where you can read it.",
   "settings.not_found": "Folders not found",
-  "settings.auto_commit": "Automatic commits",
   "settings.auto_commit.hint": "Default for folders that commit automatically.",
   "settings.claude": "Claude Code",
   "settings.check.files": "Plugin files written",

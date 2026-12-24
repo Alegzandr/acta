@@ -1231,7 +1231,6 @@
   "settings.auto_memory": "Désactiver la mémoire propre à Claude Code dans les dossiers rattachés",
   "settings.auto_memory.hint": "Quand un dossier est rattaché, Acta écrit autoMemoryEnabled: false dans son .claude/settings.local.json, afin que ce que Claude Code apprend soit conservé dans Acta, où vous pouvez le lire.",
   "settings.not_found": "Dossiers introuvables",
-  "settings.auto_commit": "Commits automatiques",
   "settings.auto_commit.hint": "Par défaut pour les dossiers qui commitent automatiquement.",
   "settings.claude": "Claude Code",
   "settings.check.files": "Fichiers du plugin écrits",

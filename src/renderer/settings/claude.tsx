@@ -3,7 +3,7 @@ import { useState } from "react";
 import { isSetUp, setupStatus } from "../../shared/claude-setup.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
-import { Button, Checkbox, Setting, SettingsSection, Switch } from "../design/index.ts";
+import { Button, Setting, SettingsSection, Switch } from "../design/index.ts";
 import { useSessions } from "../sessions.ts";
 import { claudeSetup, setupDialog } from "./state.ts";
 
@@ -14,10 +14,12 @@ export function ClaudeSettings({ asUser }: { asUser: boolean }) {
   return (
     <SettingsSection id="claude" title={t("settings.claude")}>
       <SetupRows />
-      <Setting label={t("settings.auto_commit")} hint={t("settings.auto_commit.hint")}>
-        <Checkbox checked={asUser} onChange={(on) => void act(app, "commits.setAsUserDefault", { on })}>
-          {t("folders.commit.as_user")}
-        </Checkbox>
+      <Setting label={t("folders.commit.as_user")} hint={t("settings.auto_commit.hint")}>
+        <Switch
+          label={t("folders.commit.as_user")}
+          on={asUser}
+          onChange={(on) => void act(app, "commits.setAsUserDefault", { on })}
+        />
       </Setting>
       <Setting label={t("settings.resume")}>
         <Switch
@@ -65,7 +67,7 @@ function SetupRows() {
       : t(status === "pending" ? "common.checking" : `settings.status.${status}`);
   return (
     <>
-      <Setting check={done ? "done" : typeof status === "number" ? "missing" : "unknown"} label={words}>
+      <Setting check={done ? "done" : status === "pending" ? "unknown" : "missing"} label={words}>
         {status === "unknown" && (
           <Button variant="ghost" disabled={busy} onClick={() => void window.acta.claude.check()}>
             {t("common.try_again")}
@@ -111,7 +113,7 @@ function SetupRows() {
       </Setting>
       <Setting
         label={t("settings.setup.what")}
-        hint={
+        below={
           what && (
             <>
               <p>{t("settings.setup.details")}</p>
