@@ -219,6 +219,9 @@ pub struct VaultPage {
     /// sealed editor and a `.env` preview, which hold values.
     seen_epoch: u64,
     focus: FocusHandle,
+    /// Around the dialog over the page, and which one was drawn last.
+    modal: FocusHandle,
+    modal_was: Option<Modal>,
     /// The input of an editor that closed under the keyboard: the next
     /// frame gives it back to the page.
     left: Option<FocusHandle>,
@@ -325,6 +328,8 @@ impl VaultPage {
             notice: None,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
+            modal: cx.focus_handle(),
+            modal_was: None,
             left: None,
             seen_revision: 0,
             _load: Task::ready(()),
@@ -458,7 +463,7 @@ impl VaultPage {
         }
         // The field editor holds a value too.
         if let Some((editor, _)) = self.field_editor.take() {
-            self.left = Some(editor.read(cx).focus_handle(cx));
+            self.left = Some(editor.read(cx).around.clone());
         }
     }
 
@@ -713,11 +718,38 @@ impl VaultPage {
         cx.notify();
     }
 
+    fn modal(&self) -> Option<Modal> {
+        if self.preview.is_some() {
+            Some(Modal::Env)
+        } else if self.file.ask.is_some() {
+            Some(Modal::Password)
+        } else {
+            self.file.env.as_ref().map(|_| Modal::EnvDone)
+        }
+    }
+
+    /// `Tab` over a dialog: its next control, never one of the page's.
+    fn focus_in_modal(&mut self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let from = window.focused(cx);
+        // The page's own stops are passed over, then the order wraps.
+        for _ in 0..1000 {
+            if next {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+            if self.modal.contains_focused(window, cx) {
+                return;
+            }
+        }
+        window.focus(&from.unwrap_or_else(|| self.focus.clone()), cx);
+    }
+
     fn close_field_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((editor, _)) = self.field_editor.take() {
             // The press that closed it may have gone to a dialog's input:
             // what is typed next belongs there.
-            if editor.focus_handle(cx).contains_focused(window, cx) {
+            if editor.read(cx).around.contains_focused(window, cx) {
                 window.focus(&self.focus, cx);
             }
             cx.notify();
@@ -953,6 +985,9 @@ impl VaultPage {
             window,
             |page, view, event: &GeneratorEvent, window, cx| {
                 page.ws.update(cx, |ws, _| ws.vault_used());
+                // Closed by a press elsewhere, it leaves the keyboard there.
+                let back = matches!(event, GeneratorEvent::Use)
+                    || view.focus_handle(cx).contains_focused(window, cx);
                 let value = match event {
                     GeneratorEvent::Used => return,
                     GeneratorEvent::Use => view.update(cx, |g, _| g.take()),
@@ -965,7 +1000,9 @@ impl VaultPage {
                         if let Some(value) = &value {
                             s.set_value(value.expose().to_owned(), window, cx);
                         }
-                        s.focus(window, cx);
+                        if back {
+                            s.focus(window, cx);
+                        }
                     });
                 }
                 cx.notify();
@@ -2989,7 +3026,7 @@ impl VaultPage {
             .children(skipped)
             .children(reserved)
             .child(button_row(buttons));
-        Some(dialog("vault-env-scrim", 520., body, t))
+        Some(dialog("vault-env-scrim", 520., &self.modal, body, t))
     }
 
     // ---- the Vault page ----
@@ -3801,11 +3838,28 @@ impl VaultPage {
     }
 }
 
-/// A dialog over the page, `width` wide.
-fn dialog(id: &'static str, width: f32, body: gpui::Div, t: &Tokens) -> AnyElement {
+/// The dialog over the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Modal {
+    /// The preview of a .env, and what becomes of its file.
+    Env,
+    EnvDone,
+    /// The password of a file.
+    Password,
+}
+
+/// A dialog over the page, `width` wide, with the keyboard in `focus`.
+fn dialog(
+    id: &'static str,
+    width: f32,
+    focus: &FocusHandle,
+    body: gpui::Div,
+    t: &Tokens,
+) -> AnyElement {
     gpui::deferred(
         div()
             .id(id)
+            .track_focus(focus)
             .absolute()
             .inset_0()
             .flex()
@@ -3963,10 +4017,17 @@ impl Render for VaultPage {
             self.fresh = Some(id);
             self.open_editor(id, Target::Title, window, cx);
         }
-        if let Some(left) = self.left.take().filter(|h| h.is_focused(window)) {
+        if let Some(left) = self.left.take().filter(|h| h.contains_focused(window, cx)) {
             drop(left);
             window.focus(&self.focus, cx);
         }
+        // A dialog that goes, or gives way to the next, takes its focused
+        // button with it: the page has the keyboard again.
+        let modal = self.modal();
+        if self.modal_was != modal && self.modal.contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        self.modal_was = modal;
         // The Overview's certificate line opens the page on an entry.
         if let Scope::List(_) = self.scope
             && self.load.answered()
@@ -3991,11 +4052,21 @@ impl Render for VaultPage {
         let keys = cx.listener(|page, event: &KeyDownEvent, window, cx| {
             let k = &event.keystroke;
             // A dialog over the page takes every key: Enter and Esc answer
-            // it, unless one of its buttons has the keyboard.
-            if page.preview.is_some() || page.file.env.is_some() {
-                if page.focus.is_focused(window) || k.key == "escape" {
-                    page.answer_env(event, window, cx);
+            // it, unless one of its buttons has the keyboard. The password
+            // of a file is typed there: none of it may reach the page.
+            if let Some(modal) = page.modal() {
+                let here = page.focus.is_focused(window) || page.modal.is_focused(window);
+                match modal {
+                    Modal::Password if k.key == "escape" => page.close_password(window, cx),
+                    Modal::Password => {}
+                    _ if here || k.key == "escape" => page.answer_env(event, window, cx),
+                    _ => {}
                 }
+                cx.stop_propagation();
+                return;
+            }
+            // An unlock is asked: a key that lands here was meant for it.
+            if page.pending.is_some() {
                 cx.stop_propagation();
                 return;
             }
@@ -4048,6 +4119,18 @@ impl Render for VaultPage {
             .track_focus(&self.focus)
             .key_context("VaultPage")
             .on_key_down(keys)
+            .when(modal.is_some(), |d| {
+                d.on_action(
+                    cx.listener(|page, _: &crate::shell::FocusNext, window, cx| {
+                        page.focus_in_modal(true, window, cx)
+                    }),
+                )
+                .on_action(cx.listener(
+                    |page, _: &crate::shell::FocusPrevious, window, cx| {
+                        page.focus_in_modal(false, window, cx)
+                    },
+                ))
+            })
             .child(body)
             .children(self.render_menu(locale, &t, cx))
             .children(self.render_popover())
@@ -4549,6 +4632,66 @@ mod tests {
         cx.simulate_keystrokes("escape");
         page.read_with(cx, |page, _| assert!(page.file.env.is_none()));
         assert!(path.exists());
+    }
+
+    /// `Tab` goes round the dialog, and the page has the keyboard back
+    /// however it is answered.
+    #[gpui::test]
+    fn a_dialog_keeps_tab_and_gives_the_keyboard_back(cx: &mut gpui::TestAppContext) {
+        let (db, dir) = vault(0);
+        let path = dir.path().join("shop.env");
+        std::fs::write(&path, "DB_USER=alexandre\n").unwrap();
+        let (page, id, cx) = entry_page(cx, &db, VaultKind::EnvVars);
+        page.update_in(cx, |page, window, cx| {
+            window.activate_window();
+            page.take_env(id, path, window, cx)
+        });
+        cx.run_until_parked();
+        for next in [true, true, true, false] {
+            page.update_in(cx, |page, window, cx| {
+                page.focus_in_modal(next, window, cx);
+                assert!(page.modal.contains_focused(window, cx));
+            });
+            cx.run_until_parked();
+        }
+        page.update(cx, |page, cx| {
+            page.preview = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, _| assert!(page.focus.is_focused(window)));
+    }
+
+    /// Closing the field editor gives the page the keyboard, from any of
+    /// its controls; an input that took it meanwhile keeps it.
+    #[gpui::test]
+    fn the_field_editor_gives_the_keyboard_back(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(1);
+        let (page, id, cx) = entry_page(cx, &db, VaultKind::Login);
+        let open = |cx: &mut gpui::VisualTestContext| {
+            page.update_in(cx, |page, window, cx| {
+                window.activate_window();
+                page.open_field_editor(id, FieldEdit::Add { secret: true }, window, cx)
+            });
+            cx.run_until_parked();
+        };
+        open(cx);
+        page.update_in(cx, |page, window, cx| {
+            let editor = page.field_editor.as_ref().unwrap().0.clone();
+            editor.update(cx, |f, cx| f.focus_value(window, cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        page.update_in(cx, |page, window, _| {
+            assert!(page.field_editor.is_none() && page.focus.is_focused(window));
+        });
+        open(cx);
+        page.update_in(cx, |page, window, cx| {
+            let elsewhere = cx.focus_handle();
+            window.focus(&elsewhere, cx);
+            page.close_field_editor(window, cx);
+            assert!(elsewhere.is_focused(window));
+        });
     }
 
     #[gpui::test]

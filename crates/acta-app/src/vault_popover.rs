@@ -505,6 +505,8 @@ pub struct FieldEditor {
     /// The entry as the page last read it, to check the name against.
     known: VaultEntry,
     unlocked: bool,
+    /// Around all its controls.
+    pub around: FocusHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -573,6 +575,7 @@ impl FieldEditor {
             value,
             known: entry.clone(),
             unlocked,
+            around: cx.focus_handle(),
             _subs: subs,
         }
     }
@@ -580,6 +583,11 @@ impl FieldEditor {
     /// Whether the person chooses between public and secret.
     pub fn offers_secret(&self) -> bool {
         matches!(self.edit, FieldEdit::Add { .. }) && !self.variable
+    }
+
+    #[cfg(test)]
+    pub fn focus_value(&self, window: &mut Window, cx: &mut App) {
+        self.value.update(cx, |s, cx| s.focus(window, cx));
     }
 
     #[cfg(test)]
@@ -698,6 +706,7 @@ impl Render for FieldEditor {
         };
         let secret = self.secret;
         frame("vault-field-editor", &t)
+            .track_focus(&self.around)
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(FieldEditorEvent::Close)))
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {

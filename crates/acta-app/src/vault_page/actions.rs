@@ -114,8 +114,7 @@ impl VaultPage {
         let k = &event.keystroke;
         let m = k.modifiers;
         let plain = !m.modified();
-        // An unlock is asked: a key that lands here was meant for it.
-        let Some(shown) = self.shown_entry().filter(|_| self.pending.is_none()) else {
+        let Some(shown) = self.shown_entry() else {
             return false;
         };
         let command = match k.key.as_str() {
@@ -711,7 +710,7 @@ impl VaultPage {
                     .map(|e| div().mt(px(8.)).child(error_line(e.clone(), t))),
             )
             .child(button_row(buttons));
-        Some(dialog("vault-env-done-scrim", 520., body, t))
+        Some(dialog("vault-env-done-scrim", 520., &self.modal, body, t))
     }
 }
 

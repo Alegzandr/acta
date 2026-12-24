@@ -19,7 +19,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct FileSide {
     /// The password a bundle or a locked key waits for.
-    ask: Option<FileAsk>,
+    pub(super) ask: Option<FileAsk>,
     /// The file just kept, still on this computer in clear.
     source: Option<(VaultEntryId, PathBuf)>,
     /// A line under a row: where the file was saved, or what failed.
@@ -33,7 +33,7 @@ pub(super) struct FileSide {
     pub(super) task: Option<Task<()>>,
 }
 
-struct FileAsk {
+pub(super) struct FileAsk {
     entry: VaultEntryId,
     path: PathBuf,
     bytes: Zeroizing<Vec<u8>>,
@@ -452,7 +452,7 @@ impl VaultPage {
     }
 
     /// Cancel keeps nothing of the file.
-    fn close_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.file.ask = None;
         window.focus(&self.focus, cx);
         cx.notify();
@@ -907,12 +907,6 @@ impl VaultPage {
         let body = div()
             .flex()
             .flex_col()
-            .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    page.close_password(window, cx);
-                    cx.stop_propagation();
-                }
-            }))
             .child(
                 type_scale::HEADING
                     .el()
@@ -950,7 +944,7 @@ impl VaultPage {
                     .child(error_line(text(locale, Key::VaultFilePasswordWrong), t))
             }))
             .child(button_row(buttons));
-        Some(dialog("vault-file-scrim", 440., body, t))
+        Some(dialog("vault-file-scrim", 440., &self.modal, body, t))
     }
 }
 
@@ -1081,6 +1075,20 @@ mod tests {
             assert!(page.file.ask.as_ref().unwrap().wrong);
         });
         assert!(db.lock().vault_entry(cert).unwrap().file_type().is_none());
+        // None of what is typed there reaches the page behind.
+        page.update_in(cx, |page, window, cx| {
+            window.activate_window();
+            page.select(cert, cx);
+            page.take_file(cert, SecretField::File, path.clone(), window, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down e m delete enter");
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.file.ask.is_some() && page.edit.is_none());
+            assert!(page.modal.contains_focused(window, cx));
+        });
+        assert!(db.lock().vault_entry(cert).is_ok());
         answer("alexandre", cx);
         page.read_with(cx, |page, _| {
             assert!(page.file.ask.is_none());

@@ -6399,8 +6399,8 @@ catalogue! {
         fr: t("Imprimer\u{2026}"),
     }
     VaultRecoveryPrintFailed "vault.recovery.print_failed" {
-        en: t("Could not print. Check the printer, then try again."),
-        fr: t("Impression impossible. Vérifiez l\u{2019}imprimante, puis réessayez."),
+        en: t("Could not print. Check the printer and its paper size, then try again."),
+        fr: t("Impression impossible. Vérifiez l\u{2019}imprimante et la taille du papier, puis réessayez."),
     }
     VaultRecoverySave "vault.recovery.save" {
         en: t("Save as file\u{2026}"),
