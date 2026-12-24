@@ -95,7 +95,7 @@ export class Surface {
 }
 
 /** What the drawing of a part with brackets depends on in the other parts. */
-function factsKey(doc: Document): string {
+export function factsKey(doc: Document): string {
   const { definitions, notes } = doc.facts;
   if (definitions.size === 0 && notes.size === 0) return "";
   return JSON.stringify([

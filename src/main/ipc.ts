@@ -1,4 +1,4 @@
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, nativeTheme, shell } from "electron";
+import { app, type BrowserWindow, clipboard, type IpcMainInvokeEvent, ipcMain, nativeTheme, shell } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import type { Store } from "../core/store/store.ts";
@@ -71,6 +71,15 @@ export function handleIpc(context: Context): void {
   handle("open-link", async (url) => {
     const target = classifyLink(typeof url === "string" ? url : "");
     if (target.kind === "web" || target.kind === "mail") await shell.openExternal(target.url);
+  });
+
+  handle("copy-text", async (text) => {
+    if (typeof text === "string") await clipboard.writeText(text);
+  });
+
+  handle("paste", (plain) => {
+    if (plain === true) window.webContents.pasteAndMatchStyle();
+    else window.webContents.paste();
   });
 
   if (store) watch(window, store, () => send("changed"));

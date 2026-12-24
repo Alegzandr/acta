@@ -19,7 +19,7 @@ import {
   nextMarker,
   spaces,
 } from "./lines.ts";
-import { type Outline, quotesOver, type Span } from "./outline.ts";
+import { type Kind, type Outline, quotesOver, type Span } from "./outline.ts";
 
 export interface Selection {
   anchor: number;
@@ -523,4 +523,32 @@ function destinationOf(outline: Outline, link: Span): { from: number; to: number
   const rest = outline.text.slice(from, link.to);
   const length = /^(?:<[^>]*>|[^\s)]*)/.exec(rest)?.[0].length ?? 0;
   return { from, to: from + length };
+}
+
+export interface Formats extends Record<Mark, boolean> {
+  link: boolean;
+  /** 0 for none. */
+  heading: number;
+  list: ListKind | null;
+  quote: boolean;
+}
+
+/** What the whole selection already is. */
+export function formats(draft: Draft): Formats {
+  const { from, to } = range(draft);
+  const { outline } = draft;
+  const over = (...kinds: Kind[]) => outline.over(from, to, ...kinds);
+  const heading = over("heading")?.node;
+  const item = over("listItem");
+  const marker = item && markerAt(outline.text, item.from);
+  return {
+    bold: over("strong") !== null,
+    italic: over("emphasis") !== null,
+    code: over("inlineCode") !== null,
+    strike: over("delete") !== null,
+    link: over("link") !== null,
+    heading: heading?.type === "heading" ? heading.depth : 0,
+    list: marker ? listKind(marker) : null,
+    quote: over("blockquote") !== null,
+  };
 }

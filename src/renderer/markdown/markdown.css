@@ -75,7 +75,7 @@
 }
 .md-check {
   position: absolute;
-  left: -1.5em;
+  left: -1.4em;
   top: calc((1lh - 14px) / 2);
   display: grid;
   place-items: center;

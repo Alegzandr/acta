@@ -100,7 +100,7 @@ export function useLinks(onOpenPath?: (path: string) => void) {
 /** Copies the block of `button`, which says so for a moment. */
 async function copyCode(button: HTMLElement, copied: string): Promise<void> {
   const code = button.closest(".md-code")?.querySelector("code")?.textContent ?? "";
-  await navigator.clipboard.writeText(code);
+  await window.acta.copyText(code);
   if (button.dataset.copied !== undefined) return;
   const { tip } = button.dataset;
   button.dataset.copied = "";

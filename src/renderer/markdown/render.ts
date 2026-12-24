@@ -16,7 +16,7 @@ export interface Drawing {
   t: Translate;
   /** Whether files of the folder can be opened from here. */
   paths: boolean;
-  /** Filled with where each drawn text comes from, when given (origins.ts). */
+  /** Filled with where each drawn text comes from, when given. */
   origins?: Origins;
 }
 
@@ -39,6 +39,11 @@ export function drawPart(doc: Document, part: Part, drawing: Drawing): HTMLEleme
   plain.textContent = part.source.trimEnd();
   drawing.origins?.set(plain, { from: 0, to: part.source.length });
   return part.source.trim() ? [plain] : [];
+}
+
+/** Draws some blocks of a part, taken out of their place. */
+export function drawNodes(doc: Document, part: Part, nodes: Nodes[], drawing: Drawing): HTMLElement[] {
+  return new Renderer(doc, part, drawing).blocks(nodes);
 }
 
 /** The footnotes, after the text; `null` without any. */

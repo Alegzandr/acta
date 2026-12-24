@@ -21,6 +21,8 @@ export interface Preferences {
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
   route: Route | null;
+  /** Editors show the Markdown source of everything. */
+  editorSource: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -33,6 +35,7 @@ export const DEFAULTS: Preferences = {
   sidebarHidden: false,
   folded: [],
   route: null,
+  editorSource: false,
 };
 
 const pick = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
@@ -70,5 +73,6 @@ export function parsePreferences(value: unknown): Preferences {
     sidebarHidden: v.sidebarHidden === true,
     folded: Array.isArray(v.folded) ? v.folded.filter((k) => typeof k === "string" && /^[PE]-\d+$/.test(k)) : [],
     route: route(v.route),
+    editorSource: v.editorSource === true,
   };
 }

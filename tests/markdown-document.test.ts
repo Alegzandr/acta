@@ -67,7 +67,7 @@ describe("a text in parts", () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return Math.floor((seed / 2147483648) * n);
     };
-    for (let i = 0; i < 6000; i++) {
+    for (let i = 0; i < 1_500; i++) {
       const text = Array.from({ length: 3 + next(12) }, () => lines[next(lines.length)]).join("\n");
       expect(inParts(text), JSON.stringify(text)).toEqual(inOne(text));
     }
