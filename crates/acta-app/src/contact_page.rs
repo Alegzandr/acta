@@ -2332,13 +2332,17 @@ impl ContactPage {
         let k = &event.keystroke;
         if self.edit.is_some() || self.address.is_some() {
             if k.key == "escape" {
-                if let Some(FieldEdit { field, .. }) = self.edit.take() {
-                    self.discard_draft(field_key(self.id, field), cx);
-                }
-                self.acts += 1;
-                if self.address.take().is_some() {
+                // Both may be open: the one with the keyboard, else the field.
+                let in_address = self
+                    .address
+                    .as_ref()
+                    .is_some_and(|a| a.read(cx).focus_handle(cx).is_focused(window));
+                if let Some(edit) = self.edit.take_if(|_| !in_address) {
+                    self.discard_draft(field_key(self.id, edit.field), cx);
+                } else if self.address.take().is_some() {
                     self.discard_draft(self.address_key(), cx);
                 }
+                self.acts += 1;
                 window.focus(&self.focus, cx);
                 cx.stop_propagation();
                 cx.notify();
@@ -2864,6 +2868,55 @@ mod tests {
             let address = page.address.as_ref().unwrap();
             assert_eq!(address.read(cx).value(), "Formal.");
         });
+    }
+
+    /// A field and the address both reopened with their drafts: Esc closes
+    /// the one with the keyboard, else the field, and keeps the other's.
+    #[gpui::test]
+    fn esc_closes_the_editor_with_the_keyboard(cx: &mut gpui::TestAppContext) {
+        for (n, on_address, on_field) in [(96, true, false), (97, false, true), (98, false, false)]
+        {
+            let (db, _dir) = temp_db();
+            let id = nth(&db, n);
+            keep_field(&db, id, Field::Company, "Acta");
+            let address_key = format!("draft.{id}.address");
+            db.lock()
+                .set_local_value(&address_key, Some("Formal."))
+                .unwrap();
+            let drawn = draw(cx, &db, id, (1180., 840.));
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| {
+                window.activate_window();
+                assert_eq!(page.address_key(), address_key);
+                let edit = page.edit.as_ref().unwrap().input.read(cx).focus_handle(cx);
+                let address = page.address.as_ref().unwrap().read(cx).focus_handle(cx);
+                let at = match (on_address, on_field) {
+                    (true, _) => address,
+                    (_, true) => edit,
+                    _ => page.focus.clone(),
+                };
+                window.focus(&at, cx);
+            });
+            cx.run_until_parked();
+            cx.simulate_keystrokes("escape");
+            wait_for_drafts(cx);
+            page.update_in(cx, |page, window, _| {
+                assert_eq!(page.edit.is_some(), on_address);
+                assert_eq!(page.address.is_some(), !on_address);
+                assert!(page.focus.is_focused(window));
+            });
+            let kept: Vec<_> = drafts_of(&db, id).into_iter().map(|d| d.0).collect();
+            let other = match on_address {
+                true => field_key(id, Field::Company),
+                false => address_key,
+            };
+            assert_eq!(kept, [other]);
+            cx.simulate_keystrokes("escape");
+            wait_for_drafts(cx);
+            page.read_with(cx, |page, _| assert!(!page.editing()));
+            assert_eq!(drafts_of(&db, id), []);
+        }
     }
 
     /// A page still open on a contact gone for good leaves no draft of it,
