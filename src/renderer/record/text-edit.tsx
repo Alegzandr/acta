@@ -4,7 +4,7 @@ import { AttachButton, TrayDrop, TrayFiles, useFiles, useTray } from "../attach/
 import { useApp } from "../context.ts";
 import { Button, Composer, Notice } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
-import { Editor, type EditorHandle } from "../editor.tsx";
+import { EarlyField, Editor, type EditorHandle } from "../editor.tsx";
 import { returnFocus } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 
@@ -35,6 +35,7 @@ export function TextEdit(props: Props) {
   const tray = useTray(filesTo ?? null, draftKey);
   const files = useFiles(filesTo ? [filesTo] : []);
   const editor = useRef<EditorHandle>(null);
+  const early = useRef("");
   const { base } = draft;
   const [theirs, setTheirs] = useState(false);
   const [empty, setEmpty] = useState(false);
@@ -66,7 +67,21 @@ export function TextEdit(props: Props) {
     if (written) saved();
   };
 
-  if (draft.initial === undefined) return null;
+  if (draft.initial === undefined) {
+    if (quiet) return null;
+    return (
+      <div ref={box} className="a-text-edit" data-keys="own">
+        <EarlyField
+          early={early}
+          label={label}
+          onCancel={() => {
+            returnFocus(box.current);
+            onClose();
+          }}
+        />
+      </div>
+    );
+  }
   const changed = stored !== base;
   const composer = (
     <Composer
@@ -74,6 +89,7 @@ export function TextEdit(props: Props) {
         <>
           <Editor
             ref={editor}
+            early={early}
             initial={draft.initial}
             label={label}
             role={role}

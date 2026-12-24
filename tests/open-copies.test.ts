@@ -296,3 +296,15 @@ describe("a file saved out of Acta", () => {
     expect(documentFileText("Storage", "# Storage\nKeys.\n\n")).toBe("# Storage\nKeys.\n");
   });
 });
+
+it.skipIf(process.platform === "win32")(
+  "a file saved by the user is readable as any other, or as the one it replaces",
+  async () => {
+    const file = path.join(tempDir(), "note.md");
+    await writeReplacing(file, ["one"]);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o666 & ~process.umask());
+    fs.chmodSync(file, 0o640);
+    await writeReplacing(file, ["two"]);
+    expect([fs.readFileSync(file, "utf8"), fs.statSync(file).mode & 0o777]).toEqual(["two", 0o640]);
+  },
+);

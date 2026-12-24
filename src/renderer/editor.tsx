@@ -36,37 +36,55 @@ export interface EditorProps {
 
 const Loaded = lazy(() => import("./editor/editor.tsx"));
 
-/** What is typed while the editor loads: it would act on the page as keys, and be missing from the text. */
+/** What is typed before the editor is there: it would act on the page as keys, and be missing from the text. */
 export type Early = RefObject<string>;
 
-function Loading({ role, label, autoFocus, onCancel, early }: EditorProps & { early: Early }) {
+interface EarlyProps {
+  early: Early;
+  label: string;
+  onCancel?: (() => void) | undefined;
+}
+
+/** Takes the keyboard until the editor does. One can follow another: each goes on from `early`. */
+export function EarlyField({ early, label, onCancel }: EarlyProps) {
   return (
-    <div className="ed ed-loading a-prose" data-role={role}>
-      {autoFocus && (
-        <textarea
-          ref={(field) => field?.focus()}
-          className="ed-early"
-          aria-label={label}
-          onChange={(e) => {
-            early.current = e.target.value;
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || !onCancel) return;
-            e.stopPropagation();
-            onCancel();
-          }}
-        />
-      )}
-    </div>
+    <textarea
+      ref={focusAtEnd}
+      className="ed-early"
+      aria-label={label}
+      defaultValue={early.current}
+      onChange={(e) => {
+        early.current = e.target.value;
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !onCancel || e.nativeEvent.isComposing) return;
+        e.stopPropagation();
+        e.preventDefault();
+        // What was typed is kept by the editor, which is about to be there.
+        if (!early.current) onCancel();
+      }}
+    />
   );
 }
 
+const focusAtEnd = (field: HTMLTextAreaElement | null) => {
+  field?.focus();
+  field?.setSelectionRange(field.value.length, field.value.length);
+};
+
 /** Where Markdown is written: the block under the caret shows its source, the others read as elsewhere. */
-export function Editor(props: EditorProps) {
-  const early = useRef("");
+export function Editor({ early, ...props }: EditorProps & { early?: Early }) {
+  const own = useRef("");
+  const typed = early ?? own;
+  const { role, label, autoFocus, onCancel } = props;
+  const loading = (
+    <div className="ed ed-loading a-prose" data-role={role}>
+      {autoFocus && <EarlyField early={typed} label={label} onCancel={onCancel} />}
+    </div>
+  );
   return (
-    <Suspense fallback={<Loading {...props} early={early} />}>
-      <Loaded {...props} early={early} />
+    <Suspense fallback={loading}>
+      <Loaded {...props} early={typed} />
     </Suspense>
   );
 }
