@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::proxy::Proxy;
 use crate::model::{Author, ContactLevel, VaultEntryId};
 use crate::store::{Store, StoreConfig};
-use crate::vault::{VaultEntry, VaultEntryPatch, VaultKind, normalise_site};
+use crate::vault::{SecretField, VaultEntry, VaultEntryPatch, VaultKind, normalise_site};
 use crate::{Result, db, fsutil, reset};
 
 /// The local value holding the setting.
@@ -44,6 +44,9 @@ pub struct ProxySettings {
     pub username: Option<String>,
     /// The vault entry holding the password, by its uuid.
     pub entry: Option<String>,
+    /// That entry is this proxy's and holds a password: known at launch,
+    /// before the vault can be asked.
+    pub password_kept: bool,
 }
 
 impl ProxySettings {
@@ -62,6 +65,7 @@ impl ProxySettings {
         let (now, dir) = store.atomically(|store| {
             let mut now = Self::load(store)?;
             f(&mut now);
+            now.password_kept = now.keeps_password(store)?;
             let text = (now != ProxySettings::default())
                 .then(|| serde_json::to_string(&now))
                 .transpose()
@@ -71,6 +75,21 @@ impl ProxySettings {
         })?;
         mark(&dir, now.mode != ProxyMode::System);
         Ok(now)
+    }
+
+    fn keeps_password(&self, store: &Store) -> Result<bool> {
+        let entry = self.entry(store)?;
+        Ok(entry.is_some_and(|e| e.has(&SecretField::Password)))
+    }
+
+    /// The stored setting, brought in line with the vault: its entry may
+    /// have been filled, changed or deleted there.
+    pub fn current(store: &mut Store) -> Result<ProxySettings> {
+        let now = Self::load(store)?;
+        if now.password_kept == now.keeps_password(store)? {
+            return Ok(now);
+        }
+        Self::change(store, |_| {})
     }
 
     /// The manual proxy, if its address is one.
@@ -176,7 +195,7 @@ pub fn read_at_launch(config: &StoreConfig) -> Option<ProxySettings> {
 mod tests {
     use super::*;
     use crate::store::test_support;
-    use crate::vault::{MasterPassword, SecretField, SecretValue, UnlockedVault};
+    use crate::vault::{MasterPassword, SecretValue, UnlockedVault};
 
     fn set(store: &mut Store) -> ProxySettings {
         ProxySettings::change(store, |s| {
@@ -241,6 +260,17 @@ mod tests {
             )
             .unwrap();
         assert!(!store.local_value(KEY).unwrap().unwrap().contains("s3cret"));
+        // Whether there is a password to wait for follows the vault and the
+        // address.
+        assert!(!settings.password_kept);
+        assert!(ProxySettings::current(store).unwrap().password_kept);
+        let at = |store: &mut Store, address: &str| {
+            let address = Some(address.to_owned());
+            ProxySettings::change(store, |s| s.address = address).unwrap()
+        };
+        assert!(!at(store, "other.example.com:8080").password_kept);
+        assert!(at(store, "proxy.example.com:8080").password_kept);
+        let settings = ProxySettings::load(store).unwrap();
 
         // Another proxy, another host in the entry, another kind, deleted.
         let elsewhere = ProxySettings {

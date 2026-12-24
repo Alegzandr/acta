@@ -4517,6 +4517,7 @@ impl Shell {
                 }
             },
         );
+        self.network_stops_waiting(cx);
         let Some(bench) = self.bench() else { return };
         bench._subs.push(sub);
         bench.overlay = Some(Overlay::Capture(capture));
@@ -4524,6 +4525,7 @@ impl Shell {
     }
 
     fn open_dialog(&mut self, kind: DialogKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.network_stops_waiting(cx);
         let ws = self.bench().map(|bench| bench.ws.clone());
         let return_focus = window.focused(cx);
         let dialog = cx.new(|cx| Dialog::new(ws, kind, window, cx));

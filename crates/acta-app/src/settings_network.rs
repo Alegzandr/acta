@@ -69,6 +69,7 @@ pub fn failure(locale: Locale, error: &NetError, in_settings: bool) -> String {
         NetError::Certificate(issuer) => (Key::NetErrCert, vec![("issuer", issuer.clone())]),
         NetError::HostNotFound(host) => (Key::NetErrDns, vec![("host", host.clone())]),
         NetError::Timeout(s) => (Key::NetErrTimeout, vec![("s", s.to_string())]),
+        NetError::Status(n) => (Key::NetErrOther, vec![("reason", format!("HTTP {n}"))]),
         NetError::Other(reason) => (Key::NetErrOther, vec![("reason", reason.clone())]),
     };
     let args: Vec<_> = args.iter().map(|(n, v)| (*n, Arg::Text(v))).collect();
@@ -274,6 +275,7 @@ impl NetworkSettings {
             // The entry's id alone changes nothing that was resolved.
             let same_route = ProxySettings {
                 entry: ws.network.settings.entry.clone(),
+                password_kept: ws.network.settings.password_kept,
                 ..self.seen.clone()
             } == ws.network.settings;
             let now = ws.network.settings.clone();
@@ -368,7 +370,7 @@ impl NetworkSettings {
         }
     }
 
-    /// "Test connection": the three places at once.
+    /// "Test connection": the three places.
     pub fn test(&mut self, cx: &mut Context<Self>) {
         if self.testing() {
             return;

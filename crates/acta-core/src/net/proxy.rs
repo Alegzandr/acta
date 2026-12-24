@@ -106,6 +106,14 @@ impl Proxy {
         format!("{}:{}", bracketed(&self.host), self.port)
     }
 
+    pub(super) fn without_sign_in(self) -> Proxy {
+        Proxy {
+            username: None,
+            password: None,
+            ..self
+        }
+    }
+
     /// `http://host:port`: what the terminal's `HTTPS_PROXY` holds.
     pub fn url_without_sign_in(&self) -> String {
         let scheme = match self.scheme {

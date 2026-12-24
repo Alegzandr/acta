@@ -141,7 +141,7 @@ fn first_env(
 }
 
 /// Whether `url` goes through a proxy that is sent a user name or a
-/// password. The system's own proxies carry none, so it is not asked.
+/// password. The system's own proxies are sent none, so it is not asked.
 fn signs_in(url: &str) -> bool {
     let (settings, password) = known();
     route_with(&settings, password, env, |_| None, url)
@@ -174,7 +174,7 @@ fn route_with(
             found.username = settings
                 .username
                 .clone()
-                .filter(|_| password.is_some() || settings.entry.is_none());
+                .filter(|_| password.is_some() || !settings.password_kept);
             found.password = password.map(std::sync::Arc::new);
             route.no_proxy = proxy::no_proxy_of(&settings.bypass);
             if !here && !proxy::bypassed(&host, port, &settings.bypass, List::Here) {
@@ -204,6 +204,7 @@ fn route_with(
         Some(found) => Route {
             proxy: found
                 .proxy
+                .map(Proxy::without_sign_in)
                 .filter(|_| !proxy::bypassed(&host, port, &found.bypass, found.list)),
             source: if found.pac {
                 Source::Pac
@@ -386,6 +387,7 @@ mod tests {
             bypass: vec!["*.example.org".into()],
             username: Some("alexandre".into()),
             entry: None,
+            password_kept: false,
         }
     }
 
@@ -528,7 +530,6 @@ mod tests {
         assert!(!format!("{route:?}").contains("s3cret"));
     }
 
-    /// Through the proxy and the certificates of the machine that runs it.
     #[test]
     fn a_name_whose_password_is_locked_away_is_not_sent_alone() {
         let mut settings = ProxySettings {
@@ -543,11 +544,12 @@ mod tests {
             route.proxy.unwrap().username
         };
         assert!(name(&settings, None).is_some(), "a proxy that takes a name");
-        settings.entry = Some("a-uuid".into());
+        settings.password_kept = true;
         assert_eq!(name(&settings, None), None);
         assert!(name(&settings, Some("s3cret")).is_some());
     }
 
+    /// Through the proxy and the certificates of the machine that runs it.
     #[test]
     #[ignore = "network"]
     fn a_page_is_fetched_with_the_system_s_certificates() {

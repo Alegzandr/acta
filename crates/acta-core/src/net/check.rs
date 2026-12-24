@@ -36,6 +36,8 @@ pub enum NetError {
     HostNotFound(String),
     /// No answer after this many seconds.
     Timeout(u64),
+    /// The server, or a filter in its place, answered with this status.
+    Status(u16),
     /// As the system says it.
     Other(String),
 }
@@ -50,6 +52,7 @@ impl std::fmt::Display for NetError {
             NetError::Certificate(_) => "the certificate is not trusted",
             NetError::HostNotFound(_) => "host not found",
             NetError::Timeout(_) => "timeout",
+            NetError::Status(_) => "the server refused",
             NetError::Other(_) => "the connection failed",
         })
     }
@@ -317,8 +320,9 @@ pub fn check_all(report: impl Fn(Target, Result<(), NetError>) -> bool + Sync) {
 }
 
 /// The places side by side, but for those behind a proxy that is sent a
-/// password: one after the other, the rest taking the answer of a refusal,
-/// or of a silence that may be one. Several failures lock an account.
+/// password: one after the other, until one ends in a way that may be a
+/// refused password, whose answer the rest take. A SOCKS proxy, or one that
+/// just hangs up, does not say so. Several failures lock an account.
 fn in_turn(
     places: &[(Target, bool)],
     check: impl Fn(Target) -> Result<(), NetError> + Sync,
@@ -332,9 +336,13 @@ fn in_turn(
         let mut refused = None;
         for (place, _) in places.iter().filter(|(_, signs_in)| *signs_in) {
             let answer = refused.clone().unwrap_or_else(|| check(*place));
-            if let Err(NetError::ProxyAuth | NetError::WindowsSignIn | NetError::Timeout(_)) =
-                answer
-            {
+            // These come after the sign-in, or without one.
+            let signed_in = matches!(
+                answer,
+                Ok(())
+                    | Err(NetError::Certificate(_) | NetError::Status(_) | NetError::ProxyRefused)
+            );
+            if !signed_in {
                 refused = Some(answer.clone());
             }
             if !report(*place, answer) {
@@ -371,7 +379,7 @@ fn head(url: &str, route: &Route, limit: Duration) -> Result<(), NetError> {
     match answer.map(|r| r.status().as_u16()) {
         // Any answer of the server is a connection, except a refusal, which
         // is how a filter says no.
-        Ok(status @ (403 | 451 | 500..)) => Err(NetError::Other(format!("HTTP {status}"))),
+        Ok(status @ (403 | 451 | 500..)) => Err(NetError::Status(status)),
         Ok(_) => Ok(()),
         Err(e) => Err(explain(&e, url, route, limit)),
     }
@@ -524,6 +532,26 @@ mod tests {
     }
 
     #[test]
+    fn a_socks_proxy_that_refuses_the_password_is_not_a_plain_refusal() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut read = [0u8; 256];
+                // Version 5, a user name wanted, then refused.
+                let _ = stream.read(&mut read);
+                let _ = stream.write_all(&[5, 2]);
+                let _ = stream.read(&mut read);
+                let _ = stream.write_all(&[1, 1]);
+            }
+        });
+        let route = through(&format!("socks5://alexandre:wrong@{at}"));
+        let answer = head(URL, &route, LIMIT);
+        assert!(matches!(answer, Err(NetError::Other(_))), "{answer:?}");
+    }
+
+    #[test]
     fn a_wrong_password_is_tried_once() {
         let run = |places: [bool; 3], answer: Result<(), NetError>| {
             let asked = Mutex::new(0);
@@ -545,6 +573,8 @@ mod tests {
         };
         assert_eq!(run([true; 3], Err(NetError::ProxyAuth)), 1);
         assert_eq!(run([true; 3], Err(NetError::Timeout(10))), 1);
+        assert_eq!(run([true; 3], Err(NetError::Other("closed".into()))), 1);
+        assert_eq!(run([true; 3], Err(NetError::Status(403))), 3);
         assert_eq!(run([false, true, true], Err(NetError::ProxyAuth)), 2);
         assert_eq!(run([true; 3], Err(NetError::ProxyRefused)), 3);
         assert_eq!(run([false; 3], Ok(())), 3);
