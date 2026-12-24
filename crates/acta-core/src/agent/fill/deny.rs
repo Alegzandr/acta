@@ -220,6 +220,11 @@ impl Rules {
         if matches!(pattern, "*" | "**" | "/**" | "//**" | "./**" | "**/*") {
             return Some(true);
         }
+        // `Read(file_path:...)`, a rule on the parameter, has no documented
+        // meaning as a pattern.
+        if pattern.contains(':') && drive_path(pattern).is_none() {
+            return None;
+        }
         let mut anchored: Vec<String> = Vec::new();
         if let Some(rest) = pattern.strip_prefix("//") {
             anchored.push(format!("/{rest}"));
@@ -488,6 +493,7 @@ mod tests {
             "Read($HOME/x)",
             "Read(~alexandre/x)",
             "Read([z-a])",
+            "Read(file_path:*docs*)",
         ] {
             assert_eq!(
                 t.verdict("docs/a.md", &[rule], false),
