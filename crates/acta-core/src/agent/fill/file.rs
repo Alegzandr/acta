@@ -51,6 +51,11 @@ impl Reader {
         let asked = self.root.join(path);
         let real = fs::canonicalize(&asked).map_err(|_| "no such file".to_owned())?;
         self.allowed(&asked, &real)?;
+        // Before opening: Windows opens no directory this way, and the
+        // answer is the same on every system. Asked again on the handle.
+        if !fs::symlink_metadata(&real).is_ok_and(|m| m.is_file()) {
+            return Err("not a regular file".into());
+        }
         let mut file = open(&real).map_err(|_| "it cannot be opened".to_owned())?;
         // A link or a directory swapped in since the checks above would
         // lead elsewhere: the path must still lead to the file held open.
