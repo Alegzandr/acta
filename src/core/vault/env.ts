@@ -54,8 +54,9 @@ export function parseEnv(input: string): EnvText {
       if (text.startsWith('"')) value = value.replace(/\\([\s\S])/g, (_, c: string) => ESCAPES[c] ?? c);
       next(head[0].length + quoted[0].length);
     } else {
-      // A `#` after a space starts a comment.
-      value = (text.split("\n", 1)[0] as string).replace(/\s#.*$/, "").trim();
+      // A `#` after a space starts a comment, also where the value would be.
+      const spaced = /\s$/.test(head[0]) ? " " : "";
+      value = (spaced + text.split("\n", 1)[0]).replace(/\s#.*$/, "").trim();
       next(head[0].length);
     }
     if (!isBuiltinName(name)) out.variables.set(name, value);

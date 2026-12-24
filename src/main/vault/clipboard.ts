@@ -61,6 +61,16 @@ function windows(): SecretClipboard {
   const globalUnlock = kernel32.func("bool GlobalUnlock(void *block)");
   const globalFree = kernel32.func("void *GlobalFree(void *block)");
   const moveMemory = kernel32.func("void RtlMoveMemory(void *to, const void *from, size_t bytes)");
+  const zeroMemory = kernel32.func("void RtlZeroMemory(void *at, size_t bytes)");
+
+  /** A program that holds the clipboard lets go within moments. */
+  async function open(): Promise<boolean> {
+    for (let tries = 0; !openClipboard(null); tries++) {
+      if (tries === 5) return false;
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    return true;
+  }
 
   /** Gives the clipboard, open, a copy of `bytes`. */
   function set(format: number, bytes: Buffer): boolean {
@@ -72,6 +82,11 @@ function windows(): SecretClipboard {
       globalUnlock(block);
       // The system owns the block from here on.
       if (setClipboardData(format, block)) return true;
+      const again = globalLock(block);
+      if (again) {
+        zeroMemory(again, bytes.length);
+        globalUnlock(block);
+      }
     }
     globalFree(block);
     return false;
@@ -81,7 +96,7 @@ function windows(): SecretClipboard {
     holds: async () => sequence() === number,
     async clear() {
       if (sequence() !== number) return true;
-      if (!openClipboard(null)) return false;
+      if (!(await open())) return false;
       // Again, now that nobody else can write to it.
       if (sequence() === number) emptyClipboard();
       closeClipboard();
@@ -91,22 +106,20 @@ function windows(): SecretClipboard {
 
   return {
     async put(text) {
-      // A program that holds the clipboard lets go within moments.
-      for (let tries = 0; !openClipboard(null); tries++) {
-        if (tries === 5) return null;
-        await new Promise((done) => setTimeout(done, 20));
-      }
+      if (!(await open())) return null;
       const string = Buffer.from(`${text.toString()}\0`, "utf16le");
       try {
         emptyClipboard();
-        if (!set(CF_UNICODETEXT, string)) return null;
+        // What keeps it out of the history and the cloud goes first: without it, no copy.
         const no = Buffer.alloc(4);
-        for (const name of [
+        const kept = [
           "ExcludeClipboardContentFromMonitorProcessing",
           "CanIncludeInClipboardHistory",
           "CanUploadToCloudClipboard",
-        ]) {
-          set(registerFormat(name), no);
+        ].every((name) => set(registerFormat(name), no));
+        if (!kept || !set(CF_UNICODETEXT, string)) {
+          emptyClipboard();
+          return null;
         }
       } finally {
         closeClipboard();
