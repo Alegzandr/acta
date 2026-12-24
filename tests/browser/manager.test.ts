@@ -73,6 +73,7 @@ const shown = (key: string | null) => {
 const opened = async (kind: WebKind, at = page) => {
   const key = manager.add(kind, at) ?? "";
   manager.place(key, HERE);
+  if (kind === "browser") manager.go(key, "http://localhost/");
   await settle();
   return { key, view: views.at(-1) as FakeView };
 };
@@ -124,6 +125,20 @@ test("a chat opens when it is shown, and stays on claude.ai", async () => {
   expect(outside).toEqual(["https://example.com/", "https://claude.ai/share/1"]);
   manager.toggleDevTools(key ?? "");
   expect(view.did).not.toContain("devtools");
+});
+
+test("a browser without an address takes no memory", async () => {
+  manager.place(manager.add("browser", page) ?? "", HERE);
+  await settle();
+  expect(views).toHaveLength(0);
+});
+
+test("a browser stays where it was when a page sends it where it may not go", async () => {
+  const { key, view } = await opened("browser");
+  view.events.failed("http://localhost/", "ERR_CONNECTION_REFUSED");
+  view.load = () => view.events.refused("https://claude.ai/x", false);
+  manager.go(key, "http://localhost/redirect");
+  expect(shown(key)).toMatchObject({ address: "http://localhost/", error: null });
 });
 
 test("a browser opens nothing that Acta blocks, and says so once", async () => {

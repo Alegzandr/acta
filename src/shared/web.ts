@@ -5,7 +5,6 @@
  */
 import type { Activity } from "../core/browser/ops.ts";
 import { allows, type Policy } from "../core/browser/policy.ts";
-import { parsePage } from "./sessions.ts";
 
 export const WEB_KINDS = ["chat", "browser"] as const;
 export type WebKind = (typeof WEB_KINDS)[number];
@@ -165,6 +164,9 @@ export function readKept(kind: WebKind, text: string, policy: Policy): Kept[] {
 }
 
 // ---- the browser ----
+
+/** The user's blocked sites have no setting yet, in 0.7 neither. */
+export const BROWSER_POLICY: Policy = { blocked: [] };
 
 /** What the user typed, as an address: a bare host is on https, this computer's on http. */
 export function typedAddress(typed: string): string {

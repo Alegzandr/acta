@@ -6,12 +6,13 @@
  */
 import type { Notice } from "../../core/browser/events.ts";
 import type { Host } from "../../core/browser/ops.ts";
-import { allows, allowsFrame, check, originOf, type Policy } from "../../core/browser/policy.ts";
+import { allows, allowsFrame, check, originOf } from "../../core/browser/policy.ts";
 import type { BrowserOf, Pages } from "../../core/browser/server.ts";
 import { recordExists } from "../../core/store/records.ts";
 import type { Store } from "../../core/store/store.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import {
+  BROWSER_POLICY,
   CHAT_HOME,
   chatTarget,
   frameInChat,
@@ -34,9 +35,6 @@ import {
 import { errorKind, log } from "../log.ts";
 import { AgentHost } from "./agent-host.ts";
 import type { View, ViewEvents } from "./view.ts";
-
-/** The user's blocked sites have no setting yet, in 0.7 neither. */
-const POLICY: Policy = { blocked: [] };
 
 export interface WebHost {
   store: Store;
@@ -62,7 +60,11 @@ interface Entry {
   /** While its view is made. */
   opening: Promise<void> | null;
   place: Rect | null;
+  /** The keyboard goes to it once it is there. */
+  awaited: boolean;
   usedAt: number;
+  /** What its view shows. */
+  at: string;
   /** The session that opened it, as the server names it. */
   opener: string | null;
   /** The browsers' side of Claude Code. */
@@ -126,8 +128,12 @@ export class WebManager implements Pages {
     const seen = at !== null;
     if (seen !== (entry.place !== null)) entry.usedAt = Date.now();
     entry.place = at;
+    entry.awaited &&= seen;
     entry.view?.place(entry.shown.error === null ? at : null);
-    if (seen && entry.shown.phase === "closed") this.#open(entry).catch(() => {});
+    this.#focusAwaited(entry);
+    // A browser without an address has nothing to show yet.
+    const opens = entry.shown.kind === "chat" || entry.shown.address !== "";
+    if (seen && opens && entry.shown.phase === "closed") this.#open(entry).catch(() => {});
     else this.#tidy();
   }
 
@@ -137,18 +143,34 @@ export class WebManager implements Pages {
   }
 
   focus(key: string): void {
-    this.#entries.get(key)?.view?.focus();
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    entry.awaited = true;
+    this.#focusAwaited(entry);
+  }
+
+  #focusAwaited(entry: Entry): void {
+    if (!entry.awaited || !entry.place || !entry.view || entry.opening) return;
+    entry.awaited = false;
+    entry.view.focus();
+  }
+
+  /** The keyboard goes elsewhere. */
+  leave(): void {
+    for (const entry of this.#entries.values()) entry.awaited = false;
   }
 
   /** False when Acta does not open this address there. */
   go(key: string, typed: string): boolean {
     const entry = this.#entries.get(key);
     if (entry?.shown.kind !== "browser") return false;
-    const checked = check(POLICY, typedAddress(typed));
+    const checked = check(BROWSER_POLICY, typedAddress(typed));
     if ("refusal" in checked) return false;
-    this.#set(entry, { address: checked.url.href });
-    if (entry.view && !entry.opening) entry.view.load(checked.url.href);
-    else this.#open(entry).catch(() => {});
+    this.#set(entry, { address: checked.url.href, error: null });
+    if (entry.view && !entry.opening) {
+      entry.view.place(entry.place);
+      entry.view.load(checked.url.href);
+    } else this.#open(entry).catch(() => {});
     return true;
   }
 
@@ -265,6 +287,7 @@ export class WebManager implements Pages {
     if (entry.view && !entry.opening) return Promise.resolve();
     entry.opening ??= this.#make(entry).finally(() => {
       entry.opening = null;
+      this.#focusAwaited(entry);
     });
     return entry.opening;
   }
@@ -318,22 +341,25 @@ export class WebManager implements Pages {
     return {
       allows: (url, inFrame) => {
         if (chat) return inFrame ? frameInChat(url) : chatTarget(url) === "panel";
-        return inFrame ? allowsFrame(POLICY, url) : allows(POLICY, url);
+        return inFrame ? allowsFrame(BROWSER_POLICY, url) : allows(BROWSER_POLICY, url);
       },
       refused: (url, inFrame) => {
         log(`web: ${kind} did not open ${originOf(url)}`);
-        if (!chat) return notice(...refusal(url));
-        if (!inFrame) outside(url);
+        if (chat) return inFrame ? undefined : outside(url);
+        // It stays where it was.
+        if (!inFrame && live() && entry.at) this.#set(entry, { address: entry.at });
+        notice(...refusal(url));
       },
       popup: (url) => {
         if (chat) return outside(url);
-        if (url === "about:blank" || !allows(POLICY, url)) return notice("popup", originOf(url));
+        if (url === "about:blank" || !allows(BROWSER_POLICY, url)) return notice("popup", originOf(url));
         notice("popup_here", originOf(url));
         entry.view?.load(url);
       },
       notice,
       moved: (at) => {
         if (!live() || (at.address === "about:blank" && entry.opening)) return;
+        entry.at = at.address;
         this.#set(entry, { ...at, error: null });
         entry.view?.place(entry.place);
         this.#save(kind, entry.shown.page);
@@ -397,7 +423,7 @@ export class WebManager implements Pages {
         if (store.writable) store.setLocalValue(keptKey(kind, page), null);
         continue;
       }
-      for (const { n, address } of readKept(kind, text, POLICY)) this.#add(kind, page, n, address ?? "");
+      for (const { n, address } of readKept(kind, text, BROWSER_POLICY)) this.#add(kind, page, n, address ?? "");
     }
   }
 
@@ -425,11 +451,11 @@ export class WebManager implements Pages {
       ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null },
     };
     const entry: Entry = {
-      ...{ shown, view: null, opening: null, place: null, usedAt: Date.now(), opener: null, agent: null },
+      ...{ shown, view: null, opening: null, place: null, awaited: false, at: "", usedAt: Date.now(), opener: null, agent: null },
     };
     if (kind === "browser") {
       entry.agent = new AgentHost({
-        policy: POLICY,
+        policy: BROWSER_POLICY,
         open: () => this.#open(entry),
         view: () => entry.view,
         address: () => entry.shown.address,

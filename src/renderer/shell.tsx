@@ -14,6 +14,7 @@ import { useSessions } from "./sessions.ts";
 import { undoFrom } from "./undo.ts";
 import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
+import { useWebCommands } from "./web/store.ts";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
 import { focusView, toggleView } from "./workbench/focus.ts";
 import { useWorkbench } from "./workbench/workbench.tsx";
@@ -28,6 +29,7 @@ export function Shell() {
   windowed.use();
   const { left, desk } = useWorkbench();
   useAppCommands();
+  useWebCommands();
   useFollowedPage();
   const projectId = projectOf(route, places);
   useEffect(() => undoFrom(app, projectId), [app, projectId]);

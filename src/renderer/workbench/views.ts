@@ -39,6 +39,8 @@ export const VIEW_CONTENT: Partial<Record<ViewId, ComponentType | LazyExoticComp
   inbox: InboxView,
   terminal: lazy(() => import("../terminal/tools.tsx").then((module) => ({ default: module.TerminalView }))),
   free_claude: lazy(() => import("../terminal/tools.tsx").then((module) => ({ default: module.FreeClaudeView }))),
+  chat: lazy(() => import("../web/chat.tsx").then((module) => ({ default: module.ChatView }))),
+  agent_browser: lazy(() => import("../web/browser.tsx").then((module) => ({ default: module.AgentBrowserView }))),
   sessions: lazy(() => import("../terminal/list.tsx").then((module) => ({ default: module.SessionsView }))),
   files: lazy(() => import("../repo/files.tsx").then((module) => ({ default: module.FilesView }))),
   commits: lazy(() => import("../repo/commits.tsx").then((module) => ({ default: module.CommitsView }))),

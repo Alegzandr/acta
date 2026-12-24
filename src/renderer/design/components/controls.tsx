@@ -292,7 +292,12 @@ export function TooltipLayer(): ReactNode {
       current = target;
       timer = window.setTimeout(() => {
         const box = target.getBoundingClientRect();
-        const below = box.bottom + 48 < window.innerHeight;
+        // A web page would cover it.
+        const covered = [...document.querySelectorAll("[data-web]")].some((page) => {
+          const { left, right, top, bottom } = page.getBoundingClientRect();
+          return left < box.left + 320 && right > box.left && top < box.bottom + 48 && bottom > box.bottom;
+        });
+        const below = !covered && box.bottom + 48 < window.innerHeight;
         setShown({
           text: target.getAttribute("data-tip") ?? "",
           keys: target.getAttribute("data-tip-keys") ?? undefined,

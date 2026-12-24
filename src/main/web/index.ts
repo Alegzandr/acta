@@ -84,7 +84,10 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
     if (!isText(key) || !(at === null || isRect(at))) return;
     manager.place(key, at && scaled(at, zoom.state.applied / 100));
   });
-  on("web.leave", () => window.webContents.focus());
+  on("web.leave", () => {
+    manager.leave();
+    window.webContents.focus();
+  });
   handle("web.outside", (key) => {
     const chat = manager.state.instances.find((i) => i.key === key && i.kind === "chat");
     const address = chat && chatTarget(chat.address) === "panel" ? chat.address : "https://claude.ai/";
