@@ -1549,6 +1549,15 @@ impl Workspace {
                     Err(acta_core::Error::OutOfScope { .. }) if quiet_scope => {
                         Err(WriteError::OutOfScope)
                     }
+                    // What holds it is in the trash too, or it went with an
+                    // undone import: trying again would not help.
+                    Err(acta_core::Error::ParentDeleted(what)) => {
+                        let locale = crate::settings::locale(cx);
+                        let what = [("what", Arg::Text(&what))];
+                        let message = tr(locale, Key::TrashParentFirst, &what);
+                        ws.toast(message, ToastKind::Error, cx);
+                        Err(WriteError::Failed)
+                    }
                     // An editor's file a purge took meanwhile says so.
                     Err(acta_core::Error::StagedGone) => {
                         ws.toast_error(Key::AttachGone, cx);
@@ -2864,6 +2873,32 @@ mod tests {
                     .unwrap();
             }
         }
+    }
+
+    /// A page's Restore of a record that went with an undone import: said
+    /// with the import to restore, nothing written.
+    #[gpui::test]
+    async fn restoring_what_went_with_an_import_names_it(cx: &mut gpui::TestAppContext) {
+        use crate::page_state::test_support as support;
+        let (ws, db, _dir, p, _, events) = retry_ws(cx);
+        let id = {
+            let mut store = db.lock();
+            let import = support::import(&mut store, p, "note \"Ask Alexandre\"");
+            support::undo_import(&mut store, import);
+            import
+        };
+        let note = Record::Note(NoteId(1));
+        let done = ws.update(cx, |ws, cx| ws.restore(note, Some(p), None, cx));
+        assert!(done.await.is_err());
+        let said = events.borrow().iter().find_map(|e| match e {
+            WorkspaceEvent::Toast(t) => Some((t.message.clone(), t.kind)),
+            _ => None,
+        });
+        assert_eq!(
+            said,
+            Some((format!("Restore {id} first"), ToastKind::Error))
+        );
+        assert!(db.lock().note(NoteId(1)).is_err());
     }
 
     /// Writes are once-only by default: a failed plain write (the vault's
