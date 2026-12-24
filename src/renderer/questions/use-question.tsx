@@ -1,7 +1,7 @@
 /** What a question says and what is done to it, for a row of a page and for the reader of theirs. */
 import { CircleCheck, CircleDot, CircleHelp, CircleSlash, Folder, Layers } from "lucide-react";
 import { type ReactNode, type RefObject, useState } from "react";
-import { type Owner, ownerId, type Question } from "../../core/model.ts";
+import { type Owner, ownerId, type Question, topicsOf } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -10,7 +10,7 @@ import { authorInline, due } from "../format.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { type Choice, Choose } from "../pickers/choose.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
-import { ownerRoute, topicsOf, usePlaces } from "../places.ts";
+import { ownerRoute, usePlaces } from "../places.ts";
 import { TextEdit } from "../record/text-edit.tsx";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { drop, editAnswer, markAnswered, move, remove, reopen, reorder, setExpected } from "./actions.ts";

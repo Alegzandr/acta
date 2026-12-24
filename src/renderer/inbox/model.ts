@@ -1,8 +1,7 @@
 /** Where a note can go, and what became of it (docs/design/screens.md 8.2). */
-import { type Note, noteFate, type Owner, type ProjectTree, shortId } from "../../core/model.ts";
+import { type Note, noteFate, type Owner, type ProjectTree, shortId, topicsOf } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
-import { topicsOf } from "../places.ts";
 
 export interface Destination {
   id: string;
