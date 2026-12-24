@@ -1961,7 +1961,8 @@ impl ContactPage {
         // they were at the last act: a question that arrives waits.
         let both = !self.data.asked.is_empty()
             && !(self.data.to_report.is_empty() && self.data.reported.is_empty());
-        let three = widths.len() == 3 && ui::fitted::keep_choice(&self.fit, &self.act(), both);
+        let both = ui::fitted::keep_choice(&self.fit, &self.act(), both);
+        let three = widths.len() == 3 && both;
         let widths = if three { widths } else { two };
         let mut regions = self.regions(widths[0], widths[1], window, cx);
         let column = |width, regions: Vec<Region>| Column {
@@ -2110,6 +2111,7 @@ impl Render for ContactPage {
                 .child(page)
                 .into_any_element();
         }
+        self.fit.borrow_mut().forget_choice();
         self.prepare(false, window, cx);
         let column = self.stacked(ui::column(), window, cx);
         self.with_keys(div().size_full(), cx)
@@ -2301,6 +2303,25 @@ mod tests {
         reload(drawn.cx);
         page.read_with(drawn.cx, |page, _| assert!(page.data.asked.is_empty()));
         assert_eq!(columns(drawn.cx), 3);
+    }
+
+    /// Two columns or none for a while are acts too.
+    #[gpui::test]
+    fn the_columns_are_chosen_again_after_a_narrower_page(cx: &mut gpui::TestAppContext) {
+        for away in [1180., 700.] {
+            let (db, _dir) = temp_db();
+            let id = seeded(&db);
+            let mut drawn = draw(cx, &db, id, (1660., 1020.));
+            let page = drawn.page.clone();
+            drawn.resize(away, 1020.);
+            ask(&db, id, "Is it late?");
+            page.update(drawn.cx, |page, cx| page.reload(cx));
+            drawn.cx.run_until_parked();
+            drawn.resize(1660., 1020.);
+            page.read_with(drawn.cx, |page, _| {
+                assert_eq!(page.fit.borrow().shown().len(), 3, "from {away}")
+            });
+        }
     }
 
     /// The keyboard stays on its row's record when others come before it, in

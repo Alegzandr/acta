@@ -3987,6 +3987,9 @@ impl Render for DocPage {
         let locale = settings::locale(cx);
         let page = self.render_fitted(locale, &t, window, cx);
         self.fitted = page.is_some();
+        if !self.fitted {
+            self.fit.borrow_mut().forget_choice();
+        }
         if self.mode == Mode::Read
             && let Some(heading) = self.pending_heading.take()
         {
@@ -4225,12 +4228,12 @@ impl DocPage {
         };
         // The three-column arrangement needs contents for its first column.
         let p: f32 = widths.iter().sum();
-        let widths =
-            if widths.len() == 3 && !ui::fitted::keep_choice(&self.fit, "", !sections.is_empty()) {
-                ui::page_grid::two_columns(GridPage::Document, p)
-            } else {
-                widths
-            };
+        let contents = ui::fitted::keep_choice(&self.fit, "", !sections.is_empty());
+        let widths = if widths.len() == 3 && !contents {
+            ui::page_grid::two_columns(GridPage::Document, p)
+        } else {
+            widths
+        };
         let three = widths.len() == 3;
         let (body_w, side_w) = if three {
             (widths[1], widths[2])
@@ -4922,6 +4925,29 @@ mod tests {
         drawn.resize(1700., 1020.);
         assert_eq!(shown(drawn.cx)[0], ["document.contents"]);
         assert_eq!(shown(drawn.cx).len(), 3);
+    }
+
+    /// Two columns or none for a while are acts too: back at its size, the
+    /// page takes the columns its content now calls for.
+    #[gpui::test]
+    fn the_columns_are_chosen_again_after_a_narrower_page(cx: &mut gpui::TestAppContext) {
+        for away in [1180., 700.] {
+            let (db, _dir, _, id) = temp_kb();
+            let mut drawn = draw_doc(cx, &db, id, (1660., 1020.));
+            let page = drawn.page.clone();
+            let columns = |cx: &mut gpui::VisualTestContext| {
+                page.read_with(cx, |page, _| page.fit.borrow().shown().len())
+            };
+            assert_eq!(columns(drawn.cx), 2);
+            drawn.resize(away, 1020.);
+            written_elsewhere(&db, id, "## First\n\nText.");
+            page.update(drawn.cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| ws.reload(cx))
+            });
+            drawn.cx.run_until_parked();
+            drawn.resize(1660., 1020.);
+            assert_eq!(columns(drawn.cx), 3, "from {away}");
+        }
     }
 
     /// A failed reload never takes the place of an open editor.

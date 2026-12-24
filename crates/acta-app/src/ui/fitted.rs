@@ -279,6 +279,12 @@ impl FitState {
         }
     }
 
+    /// The page is drawn stacked: the next fitted frame chooses again (see
+    /// [`keep_choice`]).
+    pub fn forget_choice(&mut self) {
+        self.choice = None;
+    }
+
     /// The scroll handle of a region, the same across frames.
     pub fn scroll(&mut self, key: RegionKey) -> gpui::ScrollHandle {
         self.scrolls.entry(key).or_default().clone()
@@ -495,7 +501,10 @@ fn layout_key(group: (f32, f32), tab_act: u64, extra: &str) -> String {
 /// A choice of arrangement that depends on the page's content (three
 /// columns or two): `now` at an act of the layout, what that act chose
 /// until the next one, so content that comes or goes re-arranges nothing.
-/// Ask only once the content is loaded; `extra` as for [`page`].
+/// Ask only once the content is loaded, at every fitted frame, whatever its
+/// width: an act not asked about would leave the choice of the one before.
+/// [`FitState::forget_choice`] when the page is stacked. `extra` as for
+/// [`page`].
 pub fn keep_choice(state: &Rc<RefCell<FitState>>, extra: &str, now: bool) -> bool {
     let group = super::page_group();
     let act = layout_key(
