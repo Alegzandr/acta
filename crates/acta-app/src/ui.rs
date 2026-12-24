@@ -1048,6 +1048,9 @@ pub enum Reveal {
     Whole,
 }
 
+/// The space a scroll leaves above what it brings to the top.
+pub const REVEAL_MARGIN: f32 = 24.;
+
 /// The vertical scroll offset (0 or negative, as GPUI keeps it) that
 /// brings the span `top..bottom` into the viewport `view_top..view_bottom`.
 /// Positions are in window coordinates measured at `offset`; `max` is the
@@ -1059,15 +1062,14 @@ pub fn reveal_offset(
     (top, bottom): (f32, f32),
     max: f32,
 ) -> f32 {
-    const MARGIN: f32 = 24.;
-    let to_top = offset - (top - view_top) + MARGIN;
+    let to_top = offset - (top - view_top) + REVEAL_MARGIN;
     let target = match how {
         Reveal::Top => to_top,
         Reveal::Whole => {
-            if bottom - top > view_bottom - view_top - 2. * MARGIN || top < view_top {
+            if bottom - top > view_bottom - view_top - 2. * REVEAL_MARGIN || top < view_top {
                 to_top
             } else if bottom > view_bottom {
-                offset - (bottom - view_bottom) - MARGIN
+                offset - (bottom - view_bottom) - REVEAL_MARGIN
             } else {
                 offset
             }

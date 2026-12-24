@@ -1,1 +1,0 @@
-// Alexandre's shell detection

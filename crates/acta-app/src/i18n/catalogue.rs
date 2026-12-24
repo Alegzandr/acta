@@ -2170,6 +2170,10 @@ catalogue! {
         en: t("Go to heading"),
         fr: t("Aller au titre"),
     }
+    DocContents "doc.contents" {
+        en: t("Contents"),
+        fr: t("Sommaire"),
+    }
     DocSectionLines "doc.section_lines" {
         en: p("{n} line", "{n} lines"),
         fr: p("{n} ligne", "{n} lignes"),

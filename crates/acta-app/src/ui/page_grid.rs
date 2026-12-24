@@ -54,6 +54,9 @@ pub enum GridPage {
     /// The knowledge base: the list, then its reader (two columns at every
     /// fitted width).
     Knowledge,
+    /// A document or memory: its body beside its properties, contents and
+    /// history; in three columns the contents are the first.
+    Document,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,12 +148,30 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
             let a = clamp_share(p, 0.45, 560., 720.);
             vec![a, p - a]
         }
+        // A the rest, B clamp(32% of P, 320, 440); in three, A clamp(16%
+        // of P, 220, 300), B the rest, C clamp(24% of P, 340, 440).
+        GridPage::Document => {
+            if three {
+                let a = clamp_share(p, 0.16, 220., 300.);
+                let c = clamp_share(p, 0.24, 340., 440.);
+                vec![a, p - a - c, c]
+            } else {
+                let b = clamp_share(p, 0.32, 320., 440.);
+                vec![p - b, b]
+            }
+        }
         // A the rest, B clamp(45% of P, 480, 720).
         GridPage::Knowledge => {
             let b = clamp_share(p, 0.45, 480., 720.);
             vec![p - b, b]
         }
     }
+}
+
+/// The two-column arrangement of `page` in a group `p` wide: what a page
+/// with nothing for one of three columns takes (4.2.2, Little content).
+pub fn two_columns(page: GridPage, p: f32) -> Vec<f32> {
+    column_widths(page, p, false)
 }
 
 fn clamp_share(p: f32, share: f32, min: f32, max: f32) -> f32 {
@@ -320,6 +341,15 @@ mod tests {
         assert_eq!(widths(GridPage::Knowledge, 1180.), vec![649., 531.]);
         assert_eq!(widths(GridPage::Knowledge, 1660.), vec![940., 720.]);
         assert_eq!(widths(GridPage::Knowledge, 960.), vec![480., 480.]);
+    }
+
+    #[test]
+    fn a_document_puts_its_contents_first_in_three_columns() {
+        assert_eq!(widths(GridPage::Document, 1180.), vec![802., 378.]);
+        assert_eq!(widths(GridPage::Document, 1660.), vec![266., 996., 398.]);
+        assert_eq!(widths(GridPage::Document, 2300.), vec![300., 1560., 440.]);
+        // Without headings, two at any width.
+        assert_eq!(two_columns(GridPage::Document, 1660.), vec![1220., 440.]);
     }
 
     #[test]

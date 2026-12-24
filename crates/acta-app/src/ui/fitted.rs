@@ -274,6 +274,12 @@ impl FitState {
         self.scrolls.entry(key).or_default().clone()
     }
 
+    /// Let the region `key` scroll with `handle`, which the page also
+    /// tracks (its stacked scroll, an editor's caret).
+    pub fn share_scroll(&mut self, key: RegionKey, handle: &gpui::ScrollHandle) {
+        self.scrolls.insert(key, handle.clone());
+    }
+
     /// Back to the top of a region: a reader showing another item.
     pub fn scroll_to_top(&mut self, key: RegionKey) {
         self.scroll(key).set_offset(point(px(0.), px(0.)));

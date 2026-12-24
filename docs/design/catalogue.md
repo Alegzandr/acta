@@ -550,6 +550,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `doc.needs` | A document needs a title and a summary. | Un document doit avoir un titre et un résumé. |
 | `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `doc.go_heading` | Go to heading | Aller au titre |
+| `doc.contents` | Contents | Sommaire |
 | `doc.section_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
 | `history.version` | Version from {datetime} by {author} | Version du {datetime} par {author} |
 | `history.text` | Text | Texte |
@@ -2286,11 +2287,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 
 ### 10.4.25 Keys of the page grid
 
-From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new keys into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
+From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). `doc.contents` is built and in 10.4 (2026-12-24). Pending implementation: `page.new_section`, to move into 10.4 and `catalogue.rs` after it.
 
 | Key | English | French |
 |---|---|---|
-| `doc.contents` | Contents | Sommaire |
 | `page.new_section` | New: {section} | Nouveau : {section} |
 
 `doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2). `page.new_section` is the mark in the head's reserved slot that announces a section a remote write created (layout.md 4.2.2, Agent writes); `{section}` is the section's own header label (`transcript.section`, `section.*`), so French reads « Nouveau : Transcriptions »; it goes after `doc.contents` in 10.4.

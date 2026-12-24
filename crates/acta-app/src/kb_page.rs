@@ -2,7 +2,7 @@
 //! with its editor and history (docs/design/components-knowledge.md 5;
 //! screens.md 8.7, 8.10).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::zoom::px;
@@ -1710,7 +1710,7 @@ impl KnowledgePage {
                     shape: Shape::FLEX,
                 })],
             });
-            bar = reader.update(cx, |reader, cx| reader.render_save_bar(locale, t, cx));
+            bar = reader.update(cx, |reader, cx| reader.docked_bar(locale, t, cx));
         }
         let page = ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, bar, t);
         self.fitted = page.is_some();
@@ -1837,6 +1837,15 @@ pub struct DocPage {
     /// (by its index in the outline), for "Go to heading".
     scroll: gpui::ScrollHandle,
     headings: std::rc::Rc<std::cell::RefCell<Vec<Option<gpui::Bounds<gpui::Pixels>>>>>,
+    /// Fitted (layout.md 4.2.2): the body scrolls with `scroll`.
+    fit: Rc<RefCell<FitState>>,
+    /// The scroll the headings were laid out at, and the one last drawn.
+    laid_at: Rc<Cell<gpui::Point<gpui::Pixels>>>,
+    drawn_at: gpui::Point<gpui::Pixels>,
+    /// The Contents rows' focus, and the heading picked there with the
+    /// scroll it led to: it stays selected until the body scrolls away.
+    contents_focus: Vec<FocusHandle>,
+    picked: Option<(usize, gpui::Pixels)>,
     /// The reading view's focus: where the keyboard goes when the editor
     /// closes, so `Mod+Z` reaches the window (interaction.md 6.4).
     focus: FocusHandle,
@@ -1950,6 +1959,11 @@ impl DocPage {
             doc_menu_anchor: Default::default(),
             scroll: scroll.clone(),
             headings: Default::default(),
+            fit: Default::default(),
+            laid_at: Default::default(),
+            drawn_at: Default::default(),
+            contents_focus: Vec::new(),
+            picked: None,
             focus: cx.focus_handle(),
             show_theirs: false,
             quality: None,
@@ -2618,6 +2632,7 @@ impl DocPage {
         let bounds = self.headings.borrow().get(index).copied().flatten();
         if let Some(bounds) = bounds {
             ui::scroll_into_view(&self.scroll, bounds, ui::Reveal::Top);
+            self.picked = Some((index, self.scroll.offset().y));
             cx.notify();
         }
     }
@@ -2841,6 +2856,8 @@ impl DocPage {
         }
     }
 
+    /// The history as the page's body: the revisions, at most 6 in view,
+    /// then the selected one.
     fn render_history(
         &self,
         entry: &KbEntry,
@@ -2848,6 +2865,28 @@ impl DocPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("history-list")
+                    .max_h(px(6. * 32.))
+                    .overflow_y_scroll()
+                    .child(self.history_rows(entry, locale, t, cx)),
+            )
+            .children(self.render_revision(locale, t, cx).map(|r| r.mt(px(24.))))
+            .into_any_element()
+    }
+
+    /// The revisions, newest first; a click shows one in the body.
+    fn history_rows(
+        &self,
+        entry: &KbEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let human = when::initial(&when::human_name(locale));
         let sessions = self
             .quality
@@ -2857,7 +2896,8 @@ impl DocPage {
         let defaults = self.defaults.clone();
         let rows = self.history.iter().enumerate().map(|(i, h)| {
             let rev = h.rev;
-            let selected = self.selected.as_ref().is_some_and(|s| s.0 == rev);
+            let selected =
+                self.mode == Mode::History && self.selected.as_ref().is_some_and(|s| s.0 == rev);
             // On a Claude Code revision, the name's tooltip says which
             // session wrote it, one fact per line.
             let session_tip = (h.author == Author::Claude).then(|| {
@@ -2887,7 +2927,10 @@ impl DocPage {
                     let hover = t.fill_hover;
                     move |s| s.bg(hover)
                 })
-                .on_click(cx.listener(move |page, _, _, cx| page.select_revision(rev, cx)))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.mode = Mode::History;
+                    page.select_revision(rev, cx);
+                }))
                 .child(ui::author_mark(h.author, &human, t))
                 .child(
                     type_scale::UI
@@ -2919,14 +2962,19 @@ impl DocPage {
                         .child(when::compact(locale, h.created_at)),
                 )
         });
-        let mut out = div().flex().flex_col().child(
-            div()
-                .id("history-list")
-                .max_h(px(6. * 32.))
-                .overflow_y_scroll()
-                .children(rows),
-        );
-        if let Some((rev, body, before)) = &self.selected {
+        div().flex().flex_col().children(rows)
+    }
+
+    /// The selected revision, read-only, under its notice.
+    fn render_revision(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let (rev, body, before) = self.selected.as_ref()?;
+        let mut out = div().flex().flex_col();
+        {
             let meta = self.history.iter().find(|h| h.rev == *rev);
             // A revision that changed no text is not offered for restore.
             let restorable = meta.is_none_or(|h| {
@@ -2976,7 +3024,7 @@ impl DocPage {
                     })),
                 );
             out =
-                out.child(div().mt(px(24.)).child(
+                out.child(div().child(
                     // Narrow windows wrap the controls under the version
                     // line instead of clipping it.
                     ui::notice(None, version, t).flex_wrap().child(toggle).when(
@@ -3026,7 +3074,7 @@ impl DocPage {
             };
             out = out.child(div().mt(px(16.)).child(shown));
         }
-        out.into_any_element()
+        Some(out)
     }
 }
 
@@ -3060,6 +3108,7 @@ impl DocPage {
     fn render_body(&self, body: &str, t: &Tokens) -> AnyElement {
         let parts = kb_model::body_parts(body);
         let headings = std::rc::Rc::clone(&self.headings);
+        let (scroll, laid_at) = (self.scroll.clone(), Rc::clone(&self.laid_at));
         let count = parts.iter().filter(|(h, _)| h.is_some()).count();
         headings.borrow_mut().resize(count, None);
         div()
@@ -3068,10 +3117,12 @@ impl DocPage {
             .gap(px(16.))
             .children(parts.into_iter().enumerate().map(|(i, (heading, text))| {
                 let headings = std::rc::Rc::clone(&headings);
+                let (scroll, laid_at) = (scroll.clone(), Rc::clone(&laid_at));
                 div()
                     .relative()
                     .children(heading.map(|h| {
                         ui::measure(move |bounds, _| {
+                            laid_at.set(scroll.offset());
                             if let Some(slot) = headings.borrow_mut().get_mut(h) {
                                 *slot = Some(bounds);
                             }
@@ -3088,67 +3139,80 @@ impl DocPage {
 }
 
 impl DocPage {
-    /// The edit-conflict notice of the open editor, and the other text
-    /// under it once shown.
-    fn render_conflict(
+    /// The edit-conflict notice of the open editor.
+    fn conflict_notice(
         &self,
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         self.conflict.as_ref()?;
-        let mut column = div().flex().flex_col();
-        if let Some(theirs) = &self.conflict {
-            let theirs_body = theirs.body.clone();
-            column = column.child(
-                div().mb(px(16.)).child(
-                    ui::notice(
-                        Some((Icon::TriangleAlert, t.warning)),
-                        text(locale, Key::ConflictNotice),
-                        t,
-                    )
-                    .child(
-                        ui::button(
-                            "conflict-theirs",
-                            text(locale, Key::ConflictTheirs),
-                            Variant::Ghost,
-                            false,
-                            t,
-                        )
-                        .on_click(cx.listener(|page, _, _, cx| {
-                            page.show_theirs = !page.show_theirs;
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        ui::button(
-                            "conflict-mine",
-                            text(locale, Key::ConflictMine),
-                            Variant::Ghost,
-                            false,
-                            t,
-                        )
-                        .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
-                    ),
-                ),
-            );
-            if self.show_theirs {
-                column = column.child(
-                    div()
-                        .mb(px(16.))
-                        .p(px(12.))
-                        .rounded(px(crate::theme::RADIUS_LG))
-                        .border(px(1.))
-                        .border_color(t.border_subtle)
-                        .child(ui::document_prose().child(markdown_view::document(
-                            "conflict-theirs-body",
-                            theirs_body,
-                            t,
-                        ))),
-                );
-            }
-        }
-        Some(column)
+        Some(
+            ui::notice(
+                Some((Icon::TriangleAlert, t.warning)),
+                text(locale, Key::ConflictNotice),
+                t,
+            )
+            .child(
+                ui::button(
+                    "conflict-theirs",
+                    text(locale, Key::ConflictTheirs),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| {
+                    page.show_theirs = !page.show_theirs;
+                    page.scroll.set_offset(Default::default());
+                    cx.notify();
+                })),
+            )
+            .child(
+                ui::button(
+                    "conflict-mine",
+                    text(locale, Key::ConflictMine),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
+            ),
+        )
+    }
+
+    /// The text the save ran into, once shown.
+    fn conflict_theirs(&self, t: &Tokens) -> Option<gpui::Div> {
+        let theirs = self.conflict.as_ref().filter(|_| self.show_theirs)?;
+        Some(
+            div()
+                .mb(px(16.))
+                .p(px(12.))
+                .rounded(px(crate::theme::RADIUS_LG))
+                .border(px(1.))
+                .border_color(t.border_subtle)
+                .child(ui::document_prose().child(markdown_view::document(
+                    "conflict-theirs-body",
+                    theirs.body.clone(),
+                    t,
+                ))),
+        )
+    }
+
+    /// What a fitted page docks at the bottom while the editor is open: the
+    /// save bar, the edit-conflict notice above it (layout.md 4.2.2, Bars
+    /// and Notices).
+    fn docked_bar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bar = self.render_save_bar(locale, t, cx)?;
+        let notice = self.conflict_notice(locale, t, cx);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .bg(t.bg_base)
+                .children(notice.map(|n| div().px(px(16.)).pt(px(12.)).child(n)))
+                .child(bar)
+                .into_any_element(),
+        )
     }
 
     /// The open editor's title.
@@ -3325,6 +3389,9 @@ impl DocPage {
                 width,
                 div()
                     .id("doc-level")
+                    .min_w_0()
+                    .truncate()
+                    .tooltip(ui::tip(level.clone()))
                     .cursor_pointer()
                     .text_color(t.accent)
                     .hover(|s| s.underline())
@@ -3597,8 +3664,13 @@ impl DocPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
+        // Fitted, the notice is in the docked bar.
+        let notice = self
+            .conflict_notice(locale, t, cx)
+            .filter(|_| self.reader.is_none());
         column
-            .children(self.render_conflict(locale, t, cx))
+            .children(notice.map(|n| div().mb(px(16.)).child(n)))
+            .children(self.conflict_theirs(t))
             .children(self.title_input(t))
             .children(self.summary_input(locale, t, cx).map(|s| s.mt(px(8.))))
             .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
@@ -3741,6 +3813,12 @@ impl Render for DocPage {
             return self.with_keys(body, cx).into_any_element();
         }
         let locale = settings::locale(cx);
+        if let Some(page) = self.render_fitted(locale, &t, window, cx) {
+            return self
+                .with_keys(div().size_full().flex().flex_col(), cx)
+                .child(page)
+                .into_any_element();
+        }
         let entry = self.entry.clone();
         let mut column = ui::column();
         if self.mode == Mode::Edit {
@@ -3783,6 +3861,334 @@ impl Render for DocPage {
             }))
             .into_any_element()
     }
+}
+
+/// The heading whose section holds the body's first visible line: the last
+/// one at or above `line`, where "Go to heading" puts a heading. `tops`:
+/// where each heading is, in order.
+fn heading_at(tops: &[Option<f32>], line: f32) -> Option<usize> {
+    tops.iter()
+        .rposition(|top| top.is_some_and(|top| top <= line))
+}
+
+impl DocPage {
+    /// The selected row of Contents: the heading picked there while the
+    /// body has not moved since (the last sections cannot reach the top),
+    /// else the one being read.
+    fn current_heading(&self) -> Option<usize> {
+        let at = self.scroll.offset().y;
+        if let Some((picked, then)) = self.picked
+            && then == at
+        {
+            return Some(picked);
+        }
+        let moved = crate::zoom::eff(at - self.laid_at.get().y);
+        let tops: Vec<Option<f32>> = self
+            .headings
+            .borrow()
+            .iter()
+            .map(|b| b.map(|b| crate::zoom::eff(b.top()) + moved))
+            .collect();
+        let top = crate::zoom::eff(self.scroll.bounds().top());
+        heading_at(&tops, top + ui::REVEAL_MARGIN + 1.)
+    }
+
+    /// The Contents region's rows (components-knowledge.md 5, Document
+    /// reading view): the headings of the text, or of the open editor's.
+    fn render_contents(
+        &mut self,
+        sections: &[acta_core::markdown::Section],
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        while self.contents_focus.len() < sections.len() {
+            self.contents_focus.push(cx.focus_handle());
+        }
+        let current = (self.mode == Mode::Read)
+            .then(|| self.current_heading())
+            .flatten();
+        let count = sections.len();
+        let rows = sections.iter().enumerate().map(|(i, section)| {
+            let selected = current == Some(i);
+            let start = section.start;
+            let hover = t.fill_hover;
+            ui::focusable(div().id(("doc-contents", i)), t, false)
+                .track_focus(&self.contents_focus[i])
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.))
+                .h(px(28.))
+                .px(px(8.))
+                .mx(px(-8.))
+                .rounded(px(RADIUS_SM))
+                .hover(move |s| s.bg(hover))
+                .when(selected, |r| r.bg(t.fill_selected))
+                .on_key_down(
+                    cx.listener(move |page, event: &gpui::KeyDownEvent, window, cx| {
+                        let to = match event.keystroke.key.as_str() {
+                            _ if event.keystroke.modifiers.modified() => return,
+                            "down" => (i + 1 < count).then_some(i + 1),
+                            "up" => i.checked_sub(1),
+                            _ => return,
+                        };
+                        if let Some(handle) = to.and_then(|i| page.contents_focus.get(i)) {
+                            window.focus(handle, cx);
+                        }
+                        cx.stop_propagation();
+                    }),
+                )
+                .on_click(
+                    cx.listener(move |page, _, window, cx| page.show_heading(i, start, window, cx)),
+                )
+                .child(
+                    type_scale::UI
+                        .el()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .pl(px(12. * section.level.saturating_sub(2) as f32))
+                        .text_color(if selected {
+                            t.text_primary
+                        } else {
+                            t.text_secondary
+                        })
+                        .child(section.title.clone()),
+                )
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .flex_none()
+                        .font_features(type_scale::tabular())
+                        .text_color(t.text_tertiary)
+                        .child(tr(
+                            locale,
+                            Key::DocSectionLines,
+                            &[("n", Arg::Count((section.end - section.start) as u64))],
+                        )),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .children(rows.collect::<Vec<_>>())
+            .into_any_element()
+    }
+
+    /// A Contents row was chosen: the body shows that heading at its top;
+    /// in the editor, the caret goes to its line.
+    fn show_heading(
+        &mut self,
+        index: usize,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(body) = self.body.clone().filter(|_| self.mode == Mode::Edit) {
+            body.update(cx, |body, cx| {
+                let at = line_start(body.value(), line);
+                body.set_selected_range(at..at, cx);
+                body.focus(window, cx);
+            });
+            return;
+        }
+        if self.mode == Mode::History {
+            // The headings are the text's, not the old revision's: back to
+            // reading, there once it is laid out.
+            self.mode = Mode::Read;
+            cx.on_next_frame(window, move |page, _, cx| page.scroll_to_heading(index, cx));
+            cx.notify();
+            return;
+        }
+        self.scroll_to_heading(index, cx);
+    }
+
+    /// The fitted page (layout.md 4.2.2): the body, its contents, its
+    /// properties and its history, each scrolling on its own. `None` when
+    /// it is stacked.
+    fn render_fitted(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use ui::fitted::{Column, Item, REGION_SIDE, Region, Shape};
+        use ui::page_grid::GridPage;
+        let widths = ui::fitted::columns(GridPage::Document)?;
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            let head = ui::fitted::list_head(String::new(), None, t);
+            return Some(ui::fitted::whole(head, state));
+        }
+        let entry = self.entry.clone()?;
+        // The body and the stacked page are one scroll: "Go to heading",
+        // the editor's caret and the kept place work in both.
+        self.fit
+            .borrow_mut()
+            .share_scroll("document.body", &self.scroll);
+        if self.scroll.offset() != self.drawn_at {
+            self.drawn_at = self.scroll.offset();
+            if let Some(keep) = self.keep.as_mut() {
+                keep.scrolled(cx);
+            }
+        }
+
+        let editing = self.mode == Mode::Edit;
+        let sections = match self.body.as_ref().filter(|_| editing) {
+            Some(body) => acta_core::markdown::outline(body.read(cx).value()),
+            None => acta_core::markdown::outline(&entry.body),
+        };
+        // The three-column arrangement needs contents for its first column.
+        let p: f32 = widths.iter().sum();
+        let widths = if widths.len() == 3 && sections.is_empty() {
+            ui::page_grid::two_columns(GridPage::Document, p)
+        } else {
+            widths
+        };
+        let three = widths.len() == 3;
+        let (body_w, side_w) = if three {
+            (widths[1], widths[2])
+        } else {
+            (widths[0], widths[1])
+        };
+
+        let line = type_scale::READING.line();
+        let head = if editing {
+            let summary = self.summary_input(locale, t, cx);
+            ui::fitted::head(
+                div().children(self.title_input(t)).into_any_element(),
+                Some(div().h(px(line)).children(summary).into_any_element()),
+                t,
+            )
+        } else {
+            let (title, summary) = (entry.title.clone(), entry.summary.clone());
+            ui::fitted::head(
+                type_scale::TITLE
+                    .el()
+                    .id("doc-title")
+                    .text_color(t.text_primary)
+                    .truncate()
+                    .tooltip(ui::tip(title.clone()))
+                    .child(title)
+                    .into_any_element(),
+                Some(
+                    type_scale::READING
+                        .el()
+                        .id("doc-summary")
+                        .h(px(line))
+                        .text_color(t.text_secondary)
+                        .truncate()
+                        .tooltip(ui::tip(summary.clone()))
+                        .child(summary)
+                        .into_any_element(),
+                ),
+                t,
+            )
+        };
+
+        let (facts, notice) = {
+            let _scope = ui::column_scope(side_w - 2. * REGION_SIDE, REGION_SIDE);
+            self.render_facts(&entry, locale, t, cx)
+        };
+        let properties = facts.child(self.render_actions(locale, t, cx).mt(px(8.)));
+        let body = {
+            let _scope = ui::column_scope(body_w - 2. * REGION_SIDE, REGION_SIDE);
+            let column = div().flex().flex_col();
+            match self.mode {
+                Mode::Edit => column
+                    .children(self.conflict_theirs(t))
+                    .children(self.body_input()),
+                Mode::History => column.children(self.render_revision(locale, t, cx)),
+                // The notice is about the text under it.
+                Mode::Read => column
+                    .children(notice.map(|n| div().mb(px(16.)).child(n)))
+                    .child(self.render_body(&entry.body, t)),
+            }
+        };
+        let history = self.history_rows(&entry, locale, t, cx);
+        let contents =
+            (!sections.is_empty()).then(|| self.render_contents(&sections, locale, t, cx));
+        if contents.is_some() && !editing && self.headings.borrow().iter().all(Option::is_none) {
+            // The first frame lays the headings out; the next selects the
+            // one being read.
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
+        }
+
+        let region = |key, label: Option<Key>, body: AnyElement, shape| {
+            Item::Region(Region {
+                key,
+                header: label.map(|label| {
+                    div()
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .child(ui::section_header(text(locale, label), t))
+                        .into_any_element()
+                }),
+                body: Some(body),
+                shape,
+            })
+        };
+        let body = region("document.body", None, body.into_any_element(), Shape::FLEX);
+        let properties = region(
+            "document.properties",
+            None,
+            properties.into_any_element(),
+            Shape::CONTENT,
+        );
+        let history = region(
+            "document.history",
+            Some(Key::CommonHistory),
+            history.into_any_element(),
+            Shape::FLEX,
+        );
+        let columns = if three {
+            vec![
+                Column {
+                    width: widths[0],
+                    items: contents
+                        .map(|c| {
+                            region("document.contents", Some(Key::DocContents), c, Shape::FLEX)
+                        })
+                        .into_iter()
+                        .collect(),
+                },
+                Column {
+                    width: body_w,
+                    items: vec![body],
+                },
+                Column {
+                    width: side_w,
+                    items: vec![properties, history],
+                },
+            ]
+        } else {
+            let mut side = vec![properties];
+            side.extend(contents.map(|c| {
+                let shape = Shape::capped(0.4);
+                region("document.contents", Some(Key::DocContents), c, shape)
+            }));
+            side.push(history);
+            vec![
+                Column {
+                    width: body_w,
+                    items: vec![body],
+                },
+                Column {
+                    width: side_w,
+                    items: side,
+                },
+            ]
+        };
+        let bar = self.docked_bar(locale, t, cx);
+        ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, bar, t)
+    }
+}
+
+/// Where the line `line` of `text` starts.
+fn line_start(text: &str, line: usize) -> usize {
+    text.split_inclusive('\n').take(line).map(str::len).sum()
 }
 
 /// The summary's limit, the one Claude Code writes under
@@ -4025,6 +4431,84 @@ mod tests {
         );
         assert_eq!(reader_entry(&ids, None, gone, false, true, 7), Some(ids[2]));
         assert_eq!(reader_entry(&[], None, gone, false, false, 0), None);
+    }
+
+    #[test]
+    fn the_heading_being_read_is_the_last_one_above_the_line() {
+        let tops = [Some(-300.), Some(-20.), Some(24.), None, Some(400.)];
+        assert_eq!(heading_at(&tops, 25.), Some(2));
+        assert_eq!(heading_at(&tops, 0.), Some(1));
+        assert_eq!(heading_at(&[Some(80.)], 25.), None);
+        assert_eq!(line_start("a\r\nb\nc", 2), 5);
+        assert_eq!(line_start("a", 3), 1);
+    }
+
+    /// The regions of `id`'s page in a group of `size`.
+    fn doc_regions(
+        cx: &mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        id: KbId,
+        size: (f32, f32),
+    ) -> Vec<Vec<ui::fitted::RegionKey>> {
+        let drawn = ui::fitted::test_support::draw(cx, size, |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            DocPage::open(ws, id, cx)
+        });
+        drawn
+            .page
+            .read_with(drawn.cx, |page, _| page.fit.borrow().shown())
+    }
+
+    #[gpui::test]
+    fn a_document_shows_its_contents_and_history_beside_its_body(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let id = db
+            .lock()
+            .kb_create(
+                acta_core::store::NewKb {
+                    owner: Owner::Project(p),
+                    kind: KbKind::Document,
+                    title: "Architecture".into(),
+                    summary: "Where things live.".into(),
+                    body: "Intro.\n\n## Crates\n\nText.\n\n## Storage\n\nText.".into(),
+                    from_file: false,
+                },
+                acta_core::model::Author::Human,
+            )
+            .unwrap();
+        assert_eq!(
+            doc_regions(cx, &db, id, (1180., 840.)),
+            [
+                vec!["document.body"],
+                vec![
+                    "document.properties",
+                    "document.contents",
+                    "document.history"
+                ]
+            ]
+        );
+        assert_eq!(
+            doc_regions(cx, &db, id, (1660., 1020.)),
+            [
+                vec!["document.contents"],
+                vec!["document.body"],
+                vec!["document.properties", "document.history"]
+            ]
+        );
+        assert!(doc_regions(cx, &db, id, (700., 840.)).is_empty());
+    }
+
+    /// Nothing to list in Contents: no region, and two columns at any width.
+    #[gpui::test]
+    fn a_document_without_headings_has_no_contents(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, _, id) = temp_kb();
+        assert_eq!(
+            doc_regions(cx, &db, id, (1660., 1020.)),
+            [
+                vec!["document.body"],
+                vec!["document.properties", "document.history"]
+            ]
+        );
     }
 
     #[test]
