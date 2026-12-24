@@ -12,6 +12,7 @@ import type { Anchor } from "../markdown/popover.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { type Places, usePlaces } from "../places.ts";
+import { openAddTranscript } from "../transcripts/open.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { moveTopic, type OwnerIn, remove, setDue, setReported, setReportTo, setStatus } from "./actions.ts";
 
@@ -104,8 +105,6 @@ interface HeadProps {
   /** The page of a record deleted here has nothing left to show. */
   onDeleted(): void;
 }
-
-import { openAddTranscript } from "../transcripts/open.ts";
 
 /** Loaded when the folders are first opened. */
 const FoldersDialog = lazy(() => import("../folders/dialog.tsx").then((module) => ({ default: module.FoldersDialog })));
