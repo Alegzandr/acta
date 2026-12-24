@@ -142,7 +142,8 @@ function fingerprint(dir) {
 async function verify(version) {
   await until(() => logged().includes(`[${version} pid`), `Acta ${version} runs`, 60_000);
   await until(() => logged().includes("cli: exported"), "it exported the command line", 60_000);
-  check(execFileSync(at.cli, ["--version"], { encoding: "utf8" }).trim() === `acta ${version}`, `acta is ${version}`);
+  const said = execFileSync(at.cli, ["--version"], { encoding: "utf8" }).trim();
+  check(said === `acta ${version}`, `the command line says acta ${version} ("${said}")`);
   if (mac) {
     execFileSync("codesign", ["--verify", "--deep", at.app], { stdio: "inherit" });
     ok("the bundle's ad hoc signature is valid");
@@ -157,11 +158,12 @@ if (scenario === "rust") {
   const file = path.join(os.tmpdir(), installer);
   await download(installer, file);
   install(file);
-  // Its own start, without its update check, makes its database and key.
+  // A start without its update check, which exports its command line, which makes
+  // the database and the key as the app would.
   if (mac) execFileSync("open", [at.app, "--args", "--specimen"]);
   else spawn(at.app, ["--specimen"], { detached: true, stdio: "ignore" }).unref();
-  await until(() => fs.existsSync(path.join(at.oldData, "acta.db")), `Acta ${RUST} made its database`, 60_000);
-  await sleep(3_000);
+  await until(() => fs.existsSync(path.join(path.dirname(at.cli), "version.txt")), `Acta ${RUST} runs`, 60_000);
+  execFileSync(at.cli, ["snapshot", "list"], { stdio: "inherit" });
   await stopped();
   const before = fingerprint(at.oldData);
   const packed = path.join(root, "releases", channel, current.FileName);

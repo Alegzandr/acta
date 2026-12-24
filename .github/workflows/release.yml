@@ -2,12 +2,13 @@ name: Release
 
 # A `v*` tag builds every channel and publishes the GitHub release.
 # A push to main or a manual run is a dry run: same build and packaging, artifacts
-# only, no release. See docs/releasing.md.
+# only, no release, and the packages are installed and updated for real on the runners.
+# See docs/releasing.md.
 on:
   push:
     tags: ['v*']
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'spikes/**']
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -23,17 +24,15 @@ defaults:
     shell: bash
 
 env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
   DOTNET_NOLOGO: 1
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
-  # Must equal the `velopack` crate version in Cargo.lock; the check job enforces it.
+  # Must equal the version of the `velopack` package; the check job enforces it.
   VPK_VERSION: 1.2.161
   REPO_URL: https://github.com/${{ github.repository }}
 
 jobs:
   check:
-    name: version check and notices
+    name: version check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -61,29 +60,21 @@ jobs:
             exit 1
           fi
           echo "$GITHUB_REF_NAME is on main"
-      - name: Rust toolchain
-        run: scripts/ci/setup-rust.sh
-      - name: Workspace version, tag and vpk pin
+      - name: Version, tag and vpk pin
         id: version
         env:
           IS_TAG_PUSH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          version=$(cargo metadata --no-deps --locked --format-version 1 |
-            jq -r '.packages[] | select(.name == "acta-app") | .version')
-          if [ -z "$version" ] || [ "$version" = null ]; then
-            echo "::error::could not read the acta-app version from cargo metadata"
-            exit 1
-          fi
-
-          locked=$(awk '/^name = "velopack"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          version=$(jq -r .version package.json)
+          locked=$(jq -r '.packages["node_modules/velopack"].version' package-lock.json)
           if [ "$locked" != "$VPK_VERSION" ]; then
-            echo "::error::Cargo.lock has velopack '$locked' but the workflow installs vpk $VPK_VERSION; they must match"
+            echo "::error::package-lock.json has velopack '$locked' but the workflow installs vpk $VPK_VERSION; they must match"
             exit 1
           fi
 
           if [ "$IS_TAG_PUSH" = true ]; then
             if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-              echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version (expected v$version)"
+              echo "::error::tag $GITHUB_REF_NAME does not match the version $version of package.json (expected v$version)"
               exit 1
             fi
             echo "Releasing Acta $version"
@@ -100,18 +91,6 @@ jobs:
             echo "publish=$IS_TAG_PUSH"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
-      # Once for all channels: the notices cover the crates of every target. Fails when
-      # a dependency has a licence about.toml does not accept.
-      - name: Third-party notices
-        run: |
-          scripts/ci/install-cargo-about.sh
-          scripts/licenses.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: licenses
-          path: dist/licenses/
-          if-no-files-found: error
-          retention-days: 14
 
   build:
     name: build ${{ matrix.channel }}
@@ -122,103 +101,35 @@ jobs:
         include:
           - channel: win-x64
             os: windows-latest
-            target: x86_64-pc-windows-msvc
           - channel: osx-arm64
             os: macos-latest
-            target: aarch64-apple-darwin
-          # Cross-compiled on the Apple silicon runner. If that ever fails, the free
-          # Intel runner is `macos-26-intel`.
+          # Assembled on the Apple silicon runner from Intel parts, never run there.
           - channel: osx-x64
             os: macos-latest
-            target: x86_64-apple-darwin
-          # Oldest available Ubuntu, for the oldest glibc baseline (2.35).
           - channel: linux-x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     env:
       VERSION: ${{ needs.check.outputs.version }}
       CHANNEL: ${{ matrix.channel }}
-      TARGET: ${{ matrix.target }}
-      # rustls's aws-lc-rs provider (ureq 3.6): build AWS-LC from the crate's own
-      # sources, never a system libcrypto aws-lc-sys would otherwise detect.
-      AWS_LC_SYS_USE_SYSTEM: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Linux system packages
-        if: runner.os == 'Linux'
-        run: scripts/ci/linux-deps.sh --package --headless
-      - name: Rust toolchain
-        run: scripts/ci/setup-rust.sh "$TARGET"
-      # Dry runs only. What a tag build ships is compiled from scratch: nothing restored
-      # from a cache, which any earlier run on main could have written, ends up in a
-      # release. Only main saves the cache.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: needs.check.outputs.publish != 'true'
+      # No cache here: what a release ships is downloaded afresh, and checked against
+      # package-lock.json and the hashes in scripts/cli.mjs.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          key: ${{ matrix.channel }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Native Perl for OpenSSL (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/ci/windows-perl.ps1
-      - name: libclang for whisper.cpp's bindings (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/ci/windows-libclang.ps1
-      # The Silero VAD every package ships (ADR 0014, 4), before the build: build.rs
-      # checks it against its pin, and the packaging scripts copy it beside the app.
-      # Small (885 KB) and pinned by SHA-256, so it is fetched on every build, never cached.
-      - name: Silero VAD
-        run: scripts/vad.sh --fetch
-      # whisper.cpp's Vulkan backend (ADR 0014, amendment "Vulkan in Acta.exe"): LunarG's
-      # SDK headers and glslc, pinned and hash-checked by the scripts. A tag build
-      # downloads and checks it afresh; dry runs use the cache.
-      - name: Vulkan SDK cache (Windows, Linux)
-        if: runner.os != 'macOS' && needs.check.outputs.publish != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/vulkan-sdk
-          key: vulkan-sdk-${{ runner.os }}-${{ hashFiles('scripts/ci/vulkan-sdk.*') }}
-      - name: Vulkan SDK (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/ci/vulkan-sdk.ps1 -Dir (Join-Path $env:RUNNER_TEMP 'vulkan-sdk')
-      - name: Vulkan SDK (Linux)
+          node-version-file: package.json
+      - run: npm ci
+      - name: Linux packages
         if: runner.os == 'Linux'
-        run: scripts/ci/vulkan-sdk.sh "$RUNNER_TEMP/vulkan-sdk"
-      # whisper.cpp is built with CMake (ADR 0014). For the Intel build on the Apple
-      # silicon runner, CMake must target x86_64: whisper-rs-sys hands CMAKE_*
-      # variables to CMake, and ggml then picks its x86 code paths. The cmake crate
-      # would pass the same value; stating it keeps the cross build explicit.
-      - name: cargo build --release
         run: |
-          if [ "$TARGET" = x86_64-apple-darwin ]; then
-            export CMAKE_OSX_ARCHITECTURES=x86_64
-          fi
-          # ggml-vulkan's nested CMake build overruns Windows' 260-character
-          # paths under the workspace: build in a short directory and link it
-          # back as ./target so packaging finds target/<triple>/release.
-          # ggml-vulkan's nested shader-generator build also fails when cargo
-          # cross-targets (--target) on Windows, so the Windows build is a
-          # native one, linked back as target/<triple> for packaging.
-          if [ "$RUNNER_OS" = Windows ]; then
-            export CARGO_TARGET_DIR=C:/t
-            cargo build --release --locked
-            mkdir -p target
-            rm -rf "target/$TARGET"
-            powershell -NoProfile -Command "New-Item -ItemType Junction -Path target/$TARGET -Target C:/t | Out-Null"
-          else
-            cargo build --release --locked --target "$TARGET"
-          fi
-      # The packaging scripts put this directory into every package.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: licenses
-          path: dist/licenses
+          sudo apt-get update -q
+          # fuse3 mounts the AppImage; the last five are what Acta 0.7.0 needs to start.
+          sudo apt-get install -y -q --no-install-recommends squashfs-tools xvfb fuse3 \
+            libxkbcommon-x11-0 libwayland-client0 libfontconfig1 libvulkan1 mesa-vulkan-drivers
       - name: Install vpk
         shell: pwsh
         run: |
@@ -250,32 +161,28 @@ jobs:
             Write-Output "::error::vpk is installed but does not start"
             exit 1
           }
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Package
         env:
           VPK_TOKEN: ${{ github.token }}
-        run: ./scripts/package.ps1 -Version $env:VERSION -Target $env:TARGET -FetchPrevious
-      - name: Package (macOS, Linux)
-        if: runner.os != 'Windows'
-        env:
-          VPK_TOKEN: ${{ github.token }}
-        run: scripts/package.sh --channel "$CHANNEL" --target "$TARGET" --version "$VERSION" --fetch-previous
-      # Runs a copy of the packaged AppImage without FUSE. The window has to stay up
-      # for 15 seconds (timeout exits with 124). Not blocking until proven reliable.
-      - name: Smoke run of the AppImage under Xvfb (Linux)
-        if: runner.os == 'Linux'
-        continue-on-error: true
+        run: npm run package -- --channel "$CHANNEL" --fetch-previous
+      # Installs the packages for this user, as a person's machine would, and lets Acta
+      # replace itself: first the Rust app by this one, then this one by a newer one.
+      # Not in a tag build: what is tried there must be what the dry run tried here.
+      - name: A newer version, for the update
+        if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
+        run: npm run package -- --channel "$CHANNEL" --out next --version "${VERSION%.*}.999"
+      - name: Acta 0.7.0 becomes this version, with its data
+        if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
+        timeout-minutes: 8
         run: |
-          cp "releases/$CHANNEL/Acta-$CHANNEL.AppImage" "$RUNNER_TEMP/Acta.AppImage"
-          chmod +x "$RUNNER_TEMP/Acta.AppImage"
-          status=0
-          xvfb-run -a timeout 15 "$RUNNER_TEMP/Acta.AppImage" --appimage-extract-and-run || status=$?
-          echo "exit status: $status"
-          if [ "$status" -ne 124 ]; then
-            echo "::warning::the AppImage did not stay up for 15 seconds under Xvfb (exit status $status)"
-            exit 1
-          fi
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; else run=; fi
+          $run node scripts/ci/update.mjs rust
+      - name: This version updates itself
+        if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
+        timeout-minutes: 8
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; else run=; fi
+          $run node scripts/ci/update.mjs electron
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: acta-${{ matrix.channel }}
