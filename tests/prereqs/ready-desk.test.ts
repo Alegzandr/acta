@@ -64,6 +64,12 @@ async function installed(): Promise<Job> {
   return job();
 }
 
+test.skipIf(process.platform === "win32")("an installer that a signal stopped has no code", async () => {
+  manager('process.kill(process.pid, "SIGTERM"); setTimeout(() => {}, 10_000);');
+  const { phase, failure } = await installed();
+  expect({ phase, failure }).toEqual({ phase: "failed", failure: { why: "exit", code: null } });
+});
+
 test("an installer that fails keeps its code and what it said", { timeout: 60_000 }, async () => {
   manager('console.log("Installing for Alexandre"); console.error("oops"); process.exitCode = 17;');
   const files = fs.readdirSync(dir);

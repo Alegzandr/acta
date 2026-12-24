@@ -122,7 +122,7 @@ export function useAppCommands(): void {
     },
 
     ...areaCommands(),
-    ...viewCommands(moves, (view) => projectId !== null && go(pageRoute(view, projectId))),
+    ...viewCommands(moves, projectId === null ? null : (view) => go(pageRoute(view, projectId))),
     "layout.split_right": { run: () => void split("row"), disabled: !canSplitActive(layout, "row") },
     "layout.split_down": { run: () => void split("column"), disabled: !canSplitActive(layout, "column") },
     "layout.join": { run: () => void join(), disabled: layout.page.groups.length < 2 },
@@ -229,7 +229,11 @@ const areaCommands = (): CommandHandlers =>
     ]),
   );
 
-function viewCommands(moves: ReturnType<typeof useMoves>, openPage: (view: PageView) => void): CommandHandlers {
+/** `openPage`: null with no project whose page could be opened. */
+function viewCommands(
+  moves: ReturnType<typeof useMoves>,
+  openPage: ((view: PageView) => void) | null,
+): CommandHandlers {
   const { layout } = bench.get();
   const handlers: CommandHandlers = {};
   for (const view of VIEWS.filter(hasView)) {
@@ -238,7 +242,8 @@ function viewCommands(moves: ReturnType<typeof useMoves>, openPage: (view: PageV
     handlers[`view.toggle.${view}`] = {
       checked: isShown(view),
       // While it is a page, it is shown as one.
-      run: () => void (toggleView(view) || (isPageView(view) && openPage(view))),
+      run: () => void (toggleView(view) || (isPageView(view) && openPage?.(view))),
+      disabled: isPageView(view) && !placed && !openPage,
     };
     for (const to of [...SIDES, "page" as const]) handlers[`view.${to}.${view}`] = moving(moves, view, to, place);
     handlers[`view.split.${view}`] = { run: () => void splitOffView(view), disabled: !canSplitOff(layout, view) };

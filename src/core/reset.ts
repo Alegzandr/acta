@@ -123,6 +123,11 @@ export function eraseIfRequested(dir: string, stores: KeyStore[]): Erased | null
 /** Given up: the user was told that nothing was erased, so nothing may be erased later. */
 export const dropRequest = (dir: string) => fs.rmSync(path.join(dir, REQUEST_FILE), { force: true });
 
+/** For a request whose file could not be deleted: it is then refused. */
+export function forgetRequest(store: Store): void {
+  if (store.localValue(TOKEN) !== null) store.setLocalValue(TOKEN, null);
+}
+
 /** Nobody can open this database any more, or only this process could: no token. */
 export const eraseHere = (dir: string, stores: KeyStore[], options: ResetOptions): Erased =>
   erase(dir, stores, options, null);

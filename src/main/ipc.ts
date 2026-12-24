@@ -71,6 +71,8 @@ export interface Context {
   claudeSetup(): Setup | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
+  /** The first launch of this version, on a computer that had an older one. */
+  updated: boolean;
 }
 
 const NO_SUCH_CALL: Result<never> = {
@@ -92,7 +94,7 @@ export interface Running {
 
 /** Null without a database. Called again once there is one. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir } = context;
+  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir, updated } = context;
   let { notice, fresh } = context;
   /** The reset signed out of the chat too, which then starts as new. */
   const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
@@ -134,6 +136,7 @@ export function handleIpc(context: Context): Running | null {
     notice = null;
     return {
       version: app.getVersion(),
+      updated,
       platform: process.platform,
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },

@@ -49,7 +49,7 @@ import { Loaded } from "./loaded.tsx";
 
 export function TranscriptPage({ id }: { id: number }) {
   return (
-    <Loaded query={useQuery("transcripts.transcript", { id })}>
+    <Loaded query={useQuery("transcripts.transcript", { id })} record={{ kind: "transcript", id }}>
       {(transcript) => <View transcript={transcript} />}
     </Loaded>
   );

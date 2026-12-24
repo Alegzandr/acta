@@ -50,6 +50,7 @@ export const mainBuilds = (dev) => [
   { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/certs.ts"], outfile: "dist/main/certs.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/preload/preload.ts"], outfile: "dist/preload/preload.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/preload/updater.ts"], outfile: "dist/preload/updater.cjs" },
 ];
 
 export const pageConfig = (dev) => ({
@@ -61,6 +62,9 @@ export const pageConfig = (dev) => ({
   build: {
     outDir: path.join(root, "dist/renderer"),
     emptyOutDir: true,
+    rolldownOptions: {
+      input: ["index.html", "updater.html"].map((page) => path.join(root, "src/renderer", page)),
+    },
     target: "chrome146",
     // Every file is served by our own scheme: nothing is inlined, no preload shim.
     assetsInlineLimit: 0,

@@ -7,7 +7,14 @@ import { DB_FILE } from "../src/core/db.ts";
 import { Key, MemoryKeyStore } from "../src/core/keys.ts";
 import { Presence } from "../src/core/presence.ts";
 import { startEmpty, unreadableName } from "../src/core/recover.ts";
-import { dropRequest, eraseHere, eraseIfRequested, requestReset, resetCounts } from "../src/core/reset.ts";
+import {
+  dropRequest,
+  eraseHere,
+  eraseIfRequested,
+  forgetRequest,
+  requestReset,
+  resetCounts,
+} from "../src/core/reset.ts";
 import { createProject, projects } from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
@@ -97,6 +104,14 @@ describe("reset", () => {
     store.close();
     expect(eraseIfRequested(dir, [keys])).toBeNull();
     expect(projects(openStore(dir, keys))).toHaveLength(1);
+  });
+
+  it("refuses a request that the database forgot, when its file could not be deleted", async () => {
+    await requestReset(store, KEEP, false);
+    forgetRequest(store);
+    store.close();
+    expect(eraseIfRequested(dir, [keys])).toEqual({ done: false, why: "refused" });
+    expect([has("acta.db"), has(REQUEST)]).toEqual([true, false]);
   });
 
   it("waits for a live session, and for a key store that does not answer", async () => {

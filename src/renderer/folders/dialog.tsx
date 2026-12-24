@@ -94,19 +94,28 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
   const [running, setRunning] = useState<number | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [others, setOthers] = useState<SameMove | null>(null);
-  const active = folders?.find((seen) => seen.active)?.folder;
+  const inUse = folders?.find((seen) => seen.active);
+  const active = inUse?.folder;
   const onDisk = active && disk.get(active.id);
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it needs was read
   useEffect(() => {
     if (!start || !active || !onDisk || started.current) return;
     started.current = true;
-    const { branch } = onDisk.git ?? {};
+    const { git: repo, missing } = onDisk;
+    const { branch } = repo ?? {};
+    const folder = folderName(active);
+    const mine = inUse && ownerId(inUse.origin) === ownerId(owner);
+    const refuse = (text: string) => setSaid({ id: active.id, text, failed: true });
     const at = document.querySelector<HTMLElement>(`[data-branch-of="${active.id}"]`);
-    if (start === "settings") void settings(active);
+    if (missing) refuse(t("files.not_found", { folder }));
+    else if (!repo && (start !== "settings" || !mine)) refuse(t("commits.not_repo", { folder }));
+    else if (start === "settings") void settings(active);
     else if (start === "branch" && at) void branchMenu(at, active, onDisk);
-    else if (start === "pull" && branch && canPull(onDisk)) pull(active, branch);
-    else if (start === "fetch" && branch && canPull(onDisk)) void git("git.fetch", active, branch);
+    else if (!branch) refuse(t("folders.git.err.detached"));
+    else if (!canPull(onDisk)) refuse(t("folders.git.err.no_upstream", { branch }));
+    else if (start === "pull") pull(active, branch);
+    else if (start === "fetch") void git("git.fetch", active, branch);
   }, [active, onDisk]);
   if (!folders) return null;
   const page = ownerId(owner);

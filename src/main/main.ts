@@ -22,7 +22,7 @@ import {
   NO_FOCUS,
 } from "../core/paths.ts";
 import { unreadableName } from "../core/recover.ts";
-import { dropRequest, eraseIfRequested } from "../core/reset.ts";
+import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
@@ -39,6 +39,7 @@ import { Network } from "./network.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
+import { UpdaterWindow } from "./updater-window.ts";
 import { forgetHello } from "./vault/index.ts";
 import { installed, runHooks } from "./velopack.ts";
 import { createWindow, denyPermissions } from "./window.ts";
@@ -57,6 +58,9 @@ app.setPath("userData", path.join(dir, "chromium"));
 app.setPath("crashDumps", path.join(dir, "chromium", "crashes"));
 
 const preferences = new PreferencesFile(dir);
+const { lastVersion } = preferences.value;
+const updated = lastVersion !== null && lastVersion !== app.getVersion();
+if (lastVersion !== app.getVersion()) preferences.update({ lastVersion: app.getVersion() });
 const acceleration = preferences.value.hardwareAcceleration;
 const lowMemory = os.totalmem() < LOW_MEMORY_BYTES;
 if (acceleration === "off" || (acceleration === "auto" && lowMemory && currentOs !== "macos")) {
@@ -100,6 +104,15 @@ function openStore({ empty = false } = {}): OpenedStore {
 const ERASE_TRIES = 10;
 const ERASE_RETRY_MS = 500;
 
+/** Without its file, or once the database forgets that it asked (see `start`), nothing is erased later. */
+function giveUpReset(): void {
+  try {
+    dropRequest(dir);
+  } catch (error) {
+    log(`reset: request not deleted (${errorKind(error)})`);
+  }
+}
+
 /** Before anything opens the database. */
 async function resetIfAsked(): Promise<"erased" | "failed" | null> {
   try {
@@ -110,14 +123,14 @@ async function resetIfAsked(): Promise<"erased" | "failed" | null> {
       erased = eraseIfRequested(dir, keys);
     }
     if (!erased) return null;
-    if (!erased.done) dropRequest(dir);
+    if (!erased.done) giveUpReset();
     log(erased.done ? `reset: data erased (${erased.left} left)` : `reset: not done (${erased.why})`);
     if (erased.done && erased.vault) void forgetHello(erased.vault);
     return erased.done ? "erased" : erased.why === "busy" ? "failed" : null;
   } catch (error) {
     log(`reset: failed (${errorKind(error)})`);
     // Without the database, part of it is done: the next start ends it.
-    if (fs.existsSync(path.join(dir, DB_FILE))) dropRequest(dir);
+    if (fs.existsSync(path.join(dir, DB_FILE))) giveUpReset();
     return "failed";
   }
 }
@@ -157,18 +170,22 @@ function startNetwork(): void {
   }
 }
 
-async function updating(): Promise<boolean> {
+/** True when Acta is about to be replaced; else the window that said what the launch waited for, if one did. */
+async function updating(takesFocus: boolean): Promise<true | UpdaterWindow | null> {
   const current = app.isPackaged ? installed() : null;
-  if (!current) return false;
+  if (!current) return null;
+  const said = new UpdaterWindow(preferences.value, takesFocus);
   const channel = { windows: "win-x64", macos: `osx-${process.arch}`, linux: "linux-x64" }[currentOs];
-  return new Updater({
+  const replaced = await new Updater({
     installed: current,
     dir: path.join(dir, "update"),
     channel,
     base: testFeed ?? RELEASES_URL,
     fetch: (url, init) => network.fetch(url, init),
     log,
+    tell: (step) => said.show(step),
   }).atLaunch(startedByUpdater);
+  return replaced || said;
 }
 
 const AFTER_START_MS = 5_000;
@@ -177,15 +194,18 @@ async function start(): Promise<void> {
   await app.whenReady();
   const reset = await resetIfAsked();
   startNetwork();
-  if (reset !== "erased" && (await updating())) return;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
   else Menu.setApplicationMenu(null);
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
+  const takesFocus = !process.argv.includes(NO_FOCUS);
+  const update = reset === "erased" ? null : await updating(takesFocus);
+  if (update === true) return;
   let empty = reset === "erased";
   const first = openStore({ empty });
-  const { window, zoom } = createWindow(preferences, !process.argv.includes(NO_FOCUS));
+  const { window, zoom } = createWindow(preferences, takesFocus);
+  update?.giveWayTo(window);
   let running: Running | null = null;
   let store: Store | null = null;
   function begin(opened: OpenedStore, notice: Notice | null, fresh: boolean): Running | null {
@@ -193,7 +213,7 @@ async function start(): Promise<void> {
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ claudeSetup, openDir: path.join(dir, "open"), restart },
+      ...{ claudeSetup, openDir: path.join(dir, "open"), restart, updated },
       showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
       reopen(next, said) {
         if (next === "empty") empty = true;
@@ -211,6 +231,11 @@ async function start(): Promise<void> {
       setTimeout(maintain, AFTER_START_MS, window, open, () => running?.changed());
     }
     return running;
+  }
+  try {
+    if (first.store) forgetRequest(first.store);
+  } catch {
+    // A newer Acta upgraded the database: nothing is written to it.
   }
   const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
   begin(first, notice, reset === "erased");

@@ -55,9 +55,12 @@ export function runInstall(
     };
     read(child.stdout);
     read(child.stderr);
-    child.on("close", (code) => resolve({ code }));
+    child.on("close", (code) => resolve({ code: stoppedBySystem(code) ? null : code }));
   });
 }
+
+/** How a shell tells of a program that a signal ended. */
+const stoppedBySystem = (code: number | null) => currentOs !== "windows" && code !== null && code > 128 && code < 160;
 
 const ESC = "\u001b";
 const SEQUENCES = new RegExp(
