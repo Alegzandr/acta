@@ -131,7 +131,7 @@
 }
 
 /* A page is the canvas itself: its cards are the surfaces. */
-.a-sheet:has(> :is(.a-page, .a-reader-page, .a-first)) {
+.a-sheet:has(> :is(.a-page, .a-reader-page, .a-first), > .w-kept > :is(.a-page, .a-reader-page, .a-first)) {
   border: 0;
   border-radius: 0;
   background: none;
