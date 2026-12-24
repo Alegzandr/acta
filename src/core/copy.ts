@@ -113,9 +113,12 @@ export function copyTo(db: Database, file: string, key: Key): void {
   });
 }
 
-/** Replaces the open database's content with `file`'s, in one commit. */
-export function copyFrom(db: Database, file: string, key: Key): void {
+/** Replaces the open database's content with `file`'s, in one commit that ends with `last`. */
+export function copyFrom(db: Database, file: string, key: Key, last: () => void = () => {}): void {
   withAttached(db, file, key, () => {
-    db.transaction(() => replaceAll(db, "other", "main")).immediate();
+    db.transaction(() => {
+      replaceAll(db, "other", "main");
+      last();
+    }).immediate();
   });
 }

@@ -156,6 +156,7 @@ export class OpenCopies {
   async poll(): Promise<CopyEvent[]> {
     const events: CopyEvent[] = [];
     if (this.#waiting) this.recover();
+    this.#recordAgain();
     for (const copy of [...this.#list]) {
       const now = stampOf(copy.file);
       if (now === null) {
@@ -314,6 +315,13 @@ export class OpenCopies {
     } catch (error) {
       return error instanceof ActaError && error.code === "not_found" ? null : "unknown";
     }
+  }
+
+  /** Without its row, the next start would not find a copy: a restore that was cut short may have lost it. */
+  #recordAgain(): void {
+    const known = attempt(() => new Set(files.openCopies(this.#store).map(({ dir }) => dir)));
+    if (!known) return;
+    for (const copy of this.#list) if (!known.has(path.basename(copy.folder))) this.#record(copy);
   }
 
   /** The id still names the file that was opened. */

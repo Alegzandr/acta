@@ -225,9 +225,12 @@ export class Store {
       takeSnapshot(this.#db, this.dir, "restore", file);
       this.#statements.clear();
       const copies = openCopiesOf(this.#db);
-      copyFrom(this.#db, file, this.#key);
+      let kept = false;
+      copyFrom(this.#db, file, this.#key, () => {
+        kept = keepOpenCopies(this.#db, copies);
+      });
       migrate(this.#db, this.dir, this.#key);
-      keepOpenCopies(this.#db, copies);
+      if (!kept) keepOpenCopies(this.#db, copies);
     });
   }
 }
@@ -250,19 +253,26 @@ const openCopiesOf = (db: Database) =>
     )
     .all();
 
-/** Recorded in the database put back, refused when it does not have their file. */
-function keepOpenCopies(db: Database, copies: OpenCopyRow[]): void {
+/**
+ * Recorded in the database put back, refused when it does not have their file, unless it
+ * knows them itself. False when it is from before they were recorded.
+ */
+function keepOpenCopies(db: Database, copies: OpenCopyRow[]): boolean {
+  const known = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'open_copies'").get();
+  if (!known) return false;
   const find = db.prepare<[string | null], { id: number }>("SELECT id FROM attachments WHERE uuid = ?");
   const keep = db.prepare(
     `INSERT INTO open_copies (dir, attachment_id, version_id, read_only, refused, created_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (dir) DO UPDATE SET attachment_id = excluded.attachment_id, refused = excluded.refused`,
+     ON CONFLICT (dir) DO UPDATE SET attachment_id = excluded.attachment_id, refused = excluded.refused
+     WHERE excluded.attachment_id <> 0`,
   );
   db.transaction(() => {
     for (const { dir, uuid, version_id, read_only, refused, created_at } of copies) {
       const id = find.get(uuid)?.id;
       keep.run(dir, id ?? 0, version_id, read_only, id === undefined ? 1 : refused, created_at);
     }
-  }).immediate();
+  })();
+  return true;
 }
 
 /** A title or a text that must not be blank. */

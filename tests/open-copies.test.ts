@@ -323,6 +323,26 @@ describe("the copies left by the last run", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("young, edited");
   });
 
+  it("find their file again when the restore itself is undone", () => {
+    const { path: snapshot } = store.snapshot("daily");
+    const id = attach("young.txt", "young");
+    save(start().open(id, null), "young, edited");
+    store.restoreSnapshot(snapshot);
+    const undo = store.snapshots().find(({ kind }) => kind === "restore");
+    store.restoreSnapshot(undo?.path as string);
+    expect(start().recover()).toEqual({ saved: 1, removed: 1, kept: 0 });
+    expect(text(id)).toBe("young, edited");
+  });
+
+  it("are recorded again while Acta runs, should their record be lost", async () => {
+    const id = attach("a.txt", "a");
+    const copies = start();
+    copies.open(id, null);
+    store.write(() => store.run("DELETE FROM open_copies"));
+    await copies.poll();
+    expect(rows()).toMatchObject([{ attachmentId: id, refused: false }]);
+  });
+
   it("are only those the database knows", () => {
     const id = attach("plan.md", "# Plan\n");
     const planted = path.join(root, "0123456789abcdef0123456789abcdef");

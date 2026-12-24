@@ -53,11 +53,15 @@ export class FileDesk {
   }
 
   async open(id: number): Promise<Result<boolean>> {
+    const late = this.#copies.waiting;
     try {
-      const late = this.#copies.waiting;
-      const file = this.#copies.open(id, null);
-      if (late) this.#options.dataChanged();
-      this.#told();
+      let file: string;
+      try {
+        file = this.#copies.open(id, null);
+      } finally {
+        if (late) this.#options.dataChanged();
+        this.#told();
+      }
       void this.#look();
       return { ok: (await shell.openPath(file)) === "" };
     } catch (error) {
