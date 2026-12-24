@@ -301,7 +301,7 @@ pub struct TerminalTokens(pub Vec<InActa>);
 /// browsers, layout.md 4.5.1). Written by the terminal dock.
 #[derive(Clone, Default)]
 pub struct LaunchPages(
-    pub std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Owner>>>,
+    pub std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (Owner, u8)>>>,
 );
 
 impl gpui::Global for LaunchPages {}

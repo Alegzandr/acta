@@ -175,13 +175,17 @@ impl Shell {
     fn vault_unlock_over(&mut self, go_on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let ws = bench.ws.clone();
-        let (then, unlocked) = ws.update(cx, |ws, cx| {
+        let (then, unlocked, for_request) = ws.update(cx, |ws, cx| {
             let unlocked = go_on && ws.vault.lock.is_unlocked();
             ws.vault.unlock_over += 1;
+            let for_request = ws.vault.for_request.take().is_some();
             ws.vault.unlock_done = unlocked;
             cx.notify();
-            (ws.vault.then.take(), unlocked)
+            (ws.vault.then.take(), unlocked, for_request)
         });
+        if for_request && unlocked {
+            self.focus_request(window, cx);
+        }
         if let Some(command) = then.filter(|_| unlocked) {
             self.run_command(command, window, cx);
         }
@@ -394,6 +398,9 @@ impl Shell {
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if let Some(item) = self.request_status_item(t, locale, cx) {
+            return Some(item);
+        }
         let bench = self.bench()?;
         let ws = bench.ws.read(cx);
         ws.vault.info.as_ref()?;
@@ -476,7 +483,9 @@ impl Shell {
     /// `vault-write`, `vault-unlock`, `vault-recovery`, `vault-hello-failed`,
     /// `vault-hello-setup`, `vault-change`, `vault-master-setup`, `vault-foreign`,
     /// `vault-foreign-recovery`, `vault-damaged`, `vault-menu`), and
-    /// `vault-unlocked`, the vault unlocked with the dev Windows Hello.
+    /// `vault-unlocked`, the vault unlocked with the dev Windows Hello;
+    /// `vault-request` and `vault-request-locked`, a session of T-1 asking
+    /// to sign in with GitHub (the `vault` seed's V-1).
     #[cfg(debug_assertions)]
     pub(super) fn dev_vault(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
         use vault_dialog::RecoveryWhy;
@@ -557,6 +566,16 @@ impl Shell {
                     });
                 })
                 .detach();
+                return;
+            }
+            "vault-request" | "vault-request-locked" => {
+                if which == "vault-request" {
+                    self.vault_unlock(window, cx);
+                }
+                if let Some(bench) = self.bench() {
+                    let broker = bench.ws.read(cx).vault_broker.clone();
+                    std::thread::spawn(move || broker.dev_ask());
+                }
                 return;
             }
             _ => return,

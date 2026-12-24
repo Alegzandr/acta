@@ -21,7 +21,9 @@ use super::exchange::{
 use super::people::check_level;
 use super::{Store, new_uuid, stamp};
 use crate::error::{Error, Result};
-use crate::model::{Author, ContactLevel, EpicId, Page, PageReq, Place, ProjectId, VaultEntryId};
+use crate::model::{
+    Author, ContactLevel, EpicId, Owner, Page, PageReq, Place, ProjectId, TopicId, VaultEntryId,
+};
 use crate::time::now_ms;
 use crate::vault::crypto::{WrapKind, wrap_kind};
 use crate::vault::{
@@ -949,6 +951,29 @@ impl Store {
         let uuid = insert_activity(&tx, id, line)?;
         tx.commit()?;
         Ok(uuid)
+    }
+
+    /// The live page an activity line names by its uuid, with its title;
+    /// `None` once it is gone.
+    pub fn page_by_uuid(&self, uuid: &str) -> Result<Option<(Owner, String)>> {
+        let find = |table: &str| {
+            self.conn
+                .query_row(
+                    &format!(
+                        "SELECT id, title FROM {table} WHERE uuid = ?1 AND deleted_at IS NULL"
+                    ),
+                    [uuid],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()
+        };
+        if let Some((id, title)) = find("topics")? {
+            return Ok(Some((Owner::Topic(TopicId(id)), title)));
+        }
+        if let Some((id, title)) = find("epics")? {
+            return Ok(Some((Owner::Epic(EpicId(id)), title)));
+        }
+        Ok(find("projects")?.map(|(id, title)| (Owner::Project(ProjectId(id)), title)))
     }
 
     /// An entry's activity, newest first.

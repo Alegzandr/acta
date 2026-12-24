@@ -1289,6 +1289,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `browser.refused.body` | A debugging port or another WebView2 override is configured for Acta (a WebView2 policy, an environment variable or a DevToolsActivePort file). It could let another program control or read the browser. Remove it, then try again. | Un port de débogage ou un autre réglage WebView2 est configuré pour Acta (une stratégie WebView2, une variable d'environnement ou un fichier DevToolsActivePort). Il pourrait permettre à un autre programme de piloter ou de lire le navigateur. Supprimez-le, puis réessayez. |
 | `browser.runtime.title` | The agent browser needs WebView2 | Le navigateur de l'agent a besoin de WebView2 |
 | `browser.runtime.body` | WebView2 is not installed, so the browser cannot start. Everything else works. | WebView2 n'est pas installé : le navigateur ne peut pas démarrer. Tout le reste fonctionne. |
+| `browser.runtime_old.title` | The agent browser needs a newer WebView2 | Le navigateur de l'agent a besoin d'un WebView2 plus récent |
+| `browser.runtime_old.body` | This version of WebView2 cannot be told not to save passwords, so the browser does not start. Update WebView2, then restart Acta. Everything else works. | Cette version de WebView2 ne permet pas d'empêcher l'enregistrement des mots de passe : le navigateur ne démarre pas. Mettez WebView2 à jour, puis redémarrez Acta. Tout le reste fonctionne. |
 | `browser.failed.title` | The browser could not be started | Le navigateur n'a pas pu être démarré |
 | `browser.pipe.taken` | Claude Code cannot reach this browser: another copy of Acta, or another program, already serves it. Close it and restart Acta. | Claude Code ne peut pas joindre ce navigateur : une autre copie d'Acta, ou un autre programme, le sert déjà. Fermez-le et redémarrez Acta. |
 | `browser.pipe.failed` | Claude Code cannot reach this browser. Restart Acta; the log says why. | Claude Code ne peut pas joindre ce navigateur. Redémarrez Acta ; le journal indique pourquoi. |
@@ -1921,6 +1923,102 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.totp_placeholder` | otpauth:// link or setup key | Lien otpauth:// ou clé de configuration |
 | `vault.totp_invalid` | Paste the otpauth:// link or the setup key the site shows. | Collez le lien otpauth:// ou la clé de configuration que le site affiche. |
 | `vault.totp_left` | {n} s | {n} s |
+| `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
+| `vault.help_project` | Claude Code, working on this project, can use the entries you share with it. It never reads their values. | Claude Code, quand il travaille sur ce projet, peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
+| `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
+| `vault.col.access` | Claude Code | Claude Code |
+| `vault.access.off` | Off | Désactivé |
+| `vault.access.on` | On | Activé |
+| `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
+| `vault.access.foreign` | From a backup | D'une sauvegarde |
+| `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
+| `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
+| `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |
+| `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
+| `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
+| `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
+| `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
+| `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
+| `vault.section.access` | Claude Code access | Autorisation de Claude Code |
+| `vault.access.label` | Access | Autorisation |
+| `vault.access.off_hint` | Claude Code does not know this entry exists. | Claude Code ne sait pas que cet accès existe. |
+| `vault.access.on_hint` | Sessions working on {level} or below can ask to use it. Claude Code never receives the value. | Les sessions qui travaillent sur {level} ou en dessous peuvent demander à l'utiliser. Claude Code ne reçoit jamais la valeur. |
+| `vault.access.on_hint_all` | Every Claude Code session can ask to use it. Claude Code never receives the value. | Toute session Claude Code peut demander à l'utiliser. Claude Code ne reçoit jamais la valeur. |
+| `vault.uses.label` | Allowed uses | Utilisations autorisées |
+| `vault.uses.none_hint` | Claude Code sees this entry but cannot use it yet. | Claude Code voit cet accès mais ne peut pas encore l'utiliser. |
+| `vault.use.signin` | Sign in on its sites in Acta's browser | Se connecter à ses sites dans le navigateur d'Acta |
+| `vault.use.signin_needs` | Add a site and a password first. | Ajoutez d'abord un site et un mot de passe. |
+| `vault.use.http` | Send HTTPS requests to its hosts | Envoyer des requêtes HTTPS à ses hôtes |
+| `vault.use.http_cert` | Send HTTPS requests to its hosts with this certificate | Envoyer des requêtes HTTPS à ses hôtes avec ce certificat |
+| `vault.use.http_needs` | Add a host and a secret first. | Ajoutez d'abord un hôte et un secret. |
+| `vault.use.http_cert_needs` | Add a host first. The file must hold the private key. | Ajoutez d'abord un hôte. Le fichier doit contenir la clé privée. |
+| `vault.kind_hint.server` | Acta does not open SSH or remote desktop sessions for Claude Code yet: a command receives the values. Acta asks you every time, showing the exact command. | Acta n'ouvre pas encore de session SSH ou de bureau à distance pour Claude Code : une commande reçoit les valeurs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.database` | The command receives DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD, which Acta builds from these fields. Acta asks you every time, showing the exact command. | La commande reçoit DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER et DB_PASSWORD, construites par Acta à partir de ces champs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.env` | The command receives every variable of this entry. Acta asks you every time, showing the exact command. | La commande reçoit toutes les variables de cet accès. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.kind_hint.note` | Claude Code cannot use a secret note: it is for you to read. | Claude Code ne peut pas utiliser une note secrète : elle n'est lisible que par vous. |
+| `vault.use.run` | Run a command with it | L'utiliser dans une commande |
+| `vault.use.run_hint` | The command receives the value. Acta asks you every time, showing the exact command. | La commande reçoit la valeur. Acta vous le demande à chaque fois, en montrant la commande exacte. |
+| `vault.use.short.signin` | sign in | connexion |
+| `vault.use.short.http` | HTTPS requests | requêtes HTTPS |
+| `vault.use.short.run` | commands | commandes |
+| `vault.hosts` | Hosts: {hosts} | Hôtes : {hosts} |
+| `vault.hosts_same` | Same as its sites | Les mêmes que ses sites |
+| `vault.hosts_reset` | Use its sites | Utiliser ses sites |
+| `vault.host_https_only` | Requests go over HTTPS only. Type a host like api.github.com. | Les requêtes passent uniquement par HTTPS. Saisissez un hôte comme api.github.com. |
+| `vault.ask.label` | Ask | Demander |
+| `vault.ask.each` | Each time | À chaque fois |
+| `vault.ask.session` | Once per session | Une fois par session |
+| `vault.ask.hint` | Once per session: Allow for this session covers the rest of that session, until the vault locks. | Une fois par session : « Autoriser pour cette session » vaut pour le reste de la session, jusqu'au verrouillage des accès. |
+| `vault.ask.run_always` | Running a command always asks. | Une commande demande toujours votre accord. |
+| `vault.allowed_now` | {session} on {record}: {use}, for this session | {session} sur {record} : {use}, pour cette session |
+| `vault.revoke` | Revoke | Révoquer |
+| `vault.section.activity` | Activity | Activité |
+| `vault.act.signin` | Sign in to {site} | Connexion à {site} |
+| `vault.act.line` | {outcome} · {session} on {record} · {when} | {outcome} · {session} sur {record} · {when} |
+| `vault.act.access_on` | {author} turned Claude Code access on · {when} | {author} a activé l'autorisation de Claude Code · {when} |
+| `vault.act.access_off` | {author} turned Claude Code access off · {when} | {author} a désactivé l'autorisation de Claude Code · {when} |
+| `vault.act.uses_changed` | {author} changed what Claude Code may do · {when} | {author} a modifié ce que Claude Code peut faire · {when} |
+| `vault.act.ask_changed` | {author} changed when Claude Code must ask · {when} | {author} a modifié quand Claude Code doit demander · {when} |
+| `vault.act.hosts_changed` | {author} changed the hosts Claude Code may call · {when} | {author} a modifié les hôtes que Claude Code peut appeler · {when} |
+| `vault.act.empty` | Claude Code has not asked to use this entry. | Claude Code n'a pas demandé à utiliser cet accès. |
+| `vault.out.allowed` | Allowed | Autorisé |
+| `vault.out.session` | Allowed for the session | Autorisé pour la session |
+| `vault.out.by_session` | Allowed by an earlier answer | Autorisé par une réponse précédente |
+| `vault.out.denied` | Denied | Refusé |
+| `vault.out.timed_out` | Timed out | Délai dépassé |
+| `vault.out.cancelled` | Cancelled: the session ended | Annulé : la session s'est terminée |
+| `vault.out.wrong_site` | Refused: the page is not one of its sites | Refusé : la page n'est pas l'un de ses sites |
+| `vault.unlock.for_request` | {session} on {record} is waiting to {use_phrase} with {title} ({id}). | {session} sur {record} attend de pouvoir {use_phrase} avec {title} ({id}). |
+| `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
+| `vault.status.asking` | Vault: Claude Code is asking | Accès : Claude Code demande |
+| `vault.status.requests` | Vault: {n} request · Vault: {n} requests | Accès : {n} demande · Accès : {n} demandes |
+| `vault.req.signin` | {session} on {record} wants to sign in to {site} with {title} ({id}). | {session} sur {record} veut se connecter à {site} avec {title} ({id}). |
+| `vault.req.signin_detail` | In {browser} · this sign-in: {fields}, for 2 minutes | Dans {browser} · cette connexion : {fields}, pendant 2 minutes |
+| `vault.req.field.username` | username | nom d'utilisateur |
+| `vault.req.field.password` | password | mot de passe |
+| `vault.req.field.totp` | one-time code | code à usage unique |
+| `vault.req.left` | {m_ss} | {m_ss} |
+| `vault.req.left_tip` | Claude Code waits up to 2 minutes, then is told no. | Claude Code attend jusqu'à 2 minutes, puis reçoit un refus. |
+| `vault.req.more` | {n} more waiting · {n} more waiting | {n} autre en attente · {n} autres en attente |
+| `vault.req.more_tip` | Requests are answered oldest first. | Les demandes sont traitées de la plus ancienne à la plus récente. |
+| `vault.req.unlock_first` | Unlock the vault to answer. | Déverrouillez les accès pour répondre. |
+| `vault.req.timed_out` | {session} on {record} stopped waiting to {use_phrase}. It was told no. | {session} sur {record} a cessé d'attendre pour {use_phrase}. Il a reçu un refus. |
+| `vault.allow` | Allow | Autoriser |
+| `vault.allow_session` | Allow for this session | Autoriser pour cette session |
+| `vault.deny` | Deny | Refuser |
+| `vault.presence` | asks to use the vault | demande à utiliser un accès |
+| `vault.badge` | Claude Code is waiting for the vault | Claude Code attend un accès |
+| `vault.save_failed` | Could not save the vault entry. {reason} | Impossible d'enregistrer l'accès. {reason} |
+| `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
+| `cmd.vault_access_on` | Claude Code access: On | Autorisation de Claude Code : activée |
+| `cmd.vault_access_off` | Claude Code access: Off | Autorisation de Claude Code : désactivée |
+| `cmd.vault_request_show` | Show vault request | Afficher la demande d'accès |
+| `cmd.vault_request_allow` | Allow vault request | Autoriser la demande d'accès |
+| `cmd.vault_request_allow_session` | Allow vault request for this session | Autoriser la demande d'accès pour cette session |
+| `cmd.vault_request_deny` | Deny vault request | Refuser la demande d'accès |
+| `vault.out.refused` | Refused: the request did not match the entry | Refusé : la demande ne correspondait pas à l'accès |
+| `vault.out.failed` | Failed | Échec |
+| `vault.out.unconfirmed` | Allowed, not confirmed: the field may not hold the value | Autorisé, non confirmé : le champ ne contient peut-être pas la valeur |
 Strings that exist in the behaviour sections but are not in this table are a defect of the table: add the row in the same change that adds the string.
 
 ### 10.4.1 Keys of the workbench layout (4.8)
@@ -2169,84 +2267,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 
 | Key | English | French |
 |---|---|---|
-| `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
-| `vault.help_project` | Claude Code, working on this project, can use the entries you share with it. It never reads their values. | Claude Code, quand il travaille sur ce projet, peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
-| `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
-| `vault.col.access` | Claude Code | Claude Code |
-| `vault.access.off` | Off | Désactivé |
-| `vault.access.on` | On | Activé |
-| `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
-| `vault.access.foreign` | From a backup | D'une sauvegarde |
-| `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
-| `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
-| `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |
-| `vault.meta_used_claude` | {id} · Added {date} · Last used {when} by Claude Code | {id} · Ajouté le {date} · Utilisé {when} par Claude Code |
-| `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
-| `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
-| `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
-| `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
-| `vault.section.access` | Claude Code access | Autorisation de Claude Code |
-| `vault.access.label` | Access | Autorisation |
-| `vault.access.off_hint` | Claude Code does not know this entry exists. | Claude Code ne sait pas que cet accès existe. |
-| `vault.access.on_hint` | Sessions working on {level} or below can ask to use it. Claude Code never receives the value. | Les sessions qui travaillent sur {level} ou en dessous peuvent demander à l'utiliser. Claude Code ne reçoit jamais la valeur. |
-| `vault.access.on_hint_all` | Every Claude Code session can ask to use it. Claude Code never receives the value. | Toute session Claude Code peut demander à l'utiliser. Claude Code ne reçoit jamais la valeur. |
-| `vault.uses.label` | Allowed uses | Utilisations autorisées |
-| `vault.uses.none_hint` | Claude Code sees this entry but cannot use it yet. | Claude Code voit cet accès mais ne peut pas encore l'utiliser. |
-| `vault.use.signin` | Sign in on its sites in Acta's browser | Se connecter à ses sites dans le navigateur d'Acta |
-| `vault.use.signin_needs` | Add a site and a password first. | Ajoutez d'abord un site et un mot de passe. |
-| `vault.use.http` | Send HTTPS requests to its hosts | Envoyer des requêtes HTTPS à ses hôtes |
-| `vault.use.http_cert` | Send HTTPS requests to its hosts with this certificate | Envoyer des requêtes HTTPS à ses hôtes avec ce certificat |
-| `vault.use.http_needs` | Add a host and a secret first. | Ajoutez d'abord un hôte et un secret. |
-| `vault.use.http_cert_needs` | Add a host first. The file must hold the private key. | Ajoutez d'abord un hôte. Le fichier doit contenir la clé privée. |
-| `vault.kind_hint.server` | Acta does not open SSH or remote desktop sessions for Claude Code yet: a command receives the values. Acta asks you every time, showing the exact command. | Acta n'ouvre pas encore de session SSH ou de bureau à distance pour Claude Code : une commande reçoit les valeurs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
-| `vault.kind_hint.database` | The command receives DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD, which Acta builds from these fields. Acta asks you every time, showing the exact command. | La commande reçoit DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER et DB_PASSWORD, construites par Acta à partir de ces champs. Acta vous le demande à chaque fois, en montrant la commande exacte. |
-| `vault.kind_hint.env` | The command receives every variable of this entry. Acta asks you every time, showing the exact command. | La commande reçoit toutes les variables de cet accès. Acta vous le demande à chaque fois, en montrant la commande exacte. |
-| `vault.kind_hint.note` | Claude Code cannot use a secret note: it is for you to read. | Claude Code ne peut pas utiliser une note secrète : elle n'est lisible que par vous. |
-| `vault.use.run` | Run a command with it | L'utiliser dans une commande |
-| `vault.use.run_hint` | The command receives the value. Acta asks you every time, showing the exact command. | La commande reçoit la valeur. Acta vous le demande à chaque fois, en montrant la commande exacte. |
-| `vault.use.short.signin` | sign in | connexion |
-| `vault.use.short.http` | HTTPS requests | requêtes HTTPS |
-| `vault.use.short.run` | commands | commandes |
-| `vault.hosts` | Hosts: {hosts} | Hôtes : {hosts} |
-| `vault.hosts_same` | Same as its sites | Les mêmes que ses sites |
-| `vault.hosts_reset` | Use its sites | Utiliser ses sites |
-| `vault.host_https_only` | Requests go over HTTPS only. Type a host like api.github.com. | Les requêtes passent uniquement par HTTPS. Saisissez un hôte comme api.github.com. |
-| `vault.ask.label` | Ask | Demander |
-| `vault.ask.each` | Each time | À chaque fois |
-| `vault.ask.session` | Once per session | Une fois par session |
-| `vault.ask.hint` | Once per session: Allow for this session covers the rest of that session, until the vault locks. | Une fois par session : « Autoriser pour cette session » vaut pour le reste de la session, jusqu'au verrouillage des accès. |
-| `vault.ask.run_always` | Running a command always asks. | Une commande demande toujours votre accord. |
-| `vault.allowed_now` | {session} on {record}: {use}, for this session | {session} sur {record} : {use}, pour cette session |
-| `vault.revoke` | Revoke | Révoquer |
-| `vault.section.activity` | Activity | Activité |
-| `vault.act.signin` | Sign in to {site} | Connexion à {site} |
 | `vault.act.http` | {method} {url} | {method} {url} |
 | `vault.act.run` | Run {command} | Exécution de {command} |
-| `vault.act.line` | {outcome} · {session} on {record} · {when} | {outcome} · {session} sur {record} · {when} |
-| `vault.act.access_on` | {author} turned Claude Code access on · {when} | {author} a activé l'autorisation de Claude Code · {when} |
-| `vault.act.access_off` | {author} turned Claude Code access off · {when} | {author} a désactivé l'autorisation de Claude Code · {when} |
-| `vault.act.uses_changed` | {author} changed what Claude Code may do · {when} | {author} a modifié ce que Claude Code peut faire · {when} |
-| `vault.act.ask_changed` | {author} changed when Claude Code must ask · {when} | {author} a modifié quand Claude Code doit demander · {when} |
-| `vault.act.hosts_changed` | {author} changed the hosts Claude Code may call · {when} | {author} a modifié les hôtes que Claude Code peut appeler · {when} |
-| `vault.act.empty` | Claude Code has not asked to use this entry. | Claude Code n'a pas demandé à utiliser cet accès. |
-| `vault.out.allowed` | Allowed | Autorisé |
-| `vault.out.session` | Allowed for the session | Autorisé pour la session |
-| `vault.out.by_session` | Allowed by an earlier answer | Autorisé par une réponse précédente |
-| `vault.out.denied` | Denied | Refusé |
-| `vault.out.timed_out` | Timed out | Délai dépassé |
-| `vault.out.cancelled` | Cancelled: the session ended | Annulé : la session s'est terminée |
-| `vault.out.wrong_site` | Refused: the page is not one of its sites | Refusé : la page n'est pas l'un de ses sites |
-| `vault.unlock.for_request` | {session} on {record} is waiting to {use_phrase} with {title} ({id}). | {session} sur {record} attend de pouvoir {use_phrase} avec {title} ({id}). |
-| `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
-| `vault.status.asking` | Vault: Claude Code is asking | Accès : Claude Code demande |
-| `vault.status.requests` | Vault: {n} request · Vault: {n} requests | Accès : {n} demande · Accès : {n} demandes |
-| `vault.req.signin` | {session} on {record} wants to sign in to {site} with {title} ({id}). | {session} sur {record} veut se connecter à {site} avec {title} ({id}). |
-| `vault.req.signin_detail` | In {browser} · this sign-in: {fields}, for 2 minutes | Dans {browser} · cette connexion : {fields}, pendant 2 minutes |
-| `vault.req.field.username` | username | nom d'utilisateur |
-| `vault.req.field.password` | password | mot de passe |
-| `vault.req.field.totp` | one-time code | code à usage unique |
 | `vault.req.http` | {session} on {record} wants to send a request to {host} with {title} ({id}). | {session} sur {record} veut envoyer une requête à {host} avec {title} ({id}). |
 | `vault.req.http_in_header` | in the {name} header | dans l'en-tête {name} |
 | `vault.req.http_in_query` | in the address | dans l'adresse |
@@ -2259,17 +2283,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.req.run_detail_env` | In {folder} · its {variables}: {names} | Dans {folder} · ses {variables} : {names} |
 | `vault.req.http_client_cert` | with the certificate as client identity | avec le certificat comme identité client |
 | `vault.req.run_warning` | This command receives this value. · This command receives these values. | Cette commande reçoit cette valeur. · Cette commande reçoit ces valeurs. |
-| `vault.req.left` | {m_ss} | {m_ss} |
-| `vault.req.left_tip` | Claude Code waits up to 2 minutes, then is told no. | Claude Code attend jusqu'à 2 minutes, puis reçoit un refus. |
-| `vault.req.more` | {n} more waiting · {n} more waiting | {n} autre en attente · {n} autres en attente |
-| `vault.req.more_tip` | Requests are answered oldest first. | Les demandes sont traitées de la plus ancienne à la plus récente. |
-| `vault.req.unlock_first` | Unlock the vault to answer. | Déverrouillez les accès pour répondre. |
-| `vault.req.timed_out` | {session} on {record} stopped waiting to {use_phrase}. It was told no. | {session} sur {record} a cessé d'attendre pour {use_phrase}. Il a reçu un refus. |
-| `vault.allow` | Allow | Autoriser |
-| `vault.allow_session` | Allow for this session | Autoriser pour cette session |
-| `vault.deny` | Deny | Refuser |
-| `vault.presence` | asks to use the vault | demande à utiliser un accès |
-| `vault.badge` | Claude Code is waiting for the vault | Claude Code attend un accès |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
 | `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
 | `vault.import.into` | Into | Dans |
@@ -2279,18 +2292,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.import.confirm` | Import | Importer |
 | `vault.import.done` | Imported {n} entry. · Imported {n} entries. | {n} accès importé. · {n} accès importés. |
 | `vault.import.plain_warning` | The export file still holds every password in plain text. | Le fichier d'export contient toujours chaque mot de passe en clair. |
-| `vault.save_failed` | Could not save the vault entry. {reason} | Impossible d'enregistrer l'accès. {reason} |
-| `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
-| `cmd.vault_access_on` | Claude Code access: On | Autorisation de Claude Code : activée |
-| `cmd.vault_access_off` | Claude Code access: Off | Autorisation de Claude Code : désactivée |
-| `cmd.vault_request_show` | Show vault request | Afficher la demande d'accès |
-| `cmd.vault_request_allow` | Allow vault request | Autoriser la demande d'accès |
-| `cmd.vault_request_allow_session` | Allow vault request for this session | Autoriser la demande d'accès pour cette session |
-| `cmd.vault_request_deny` | Deny vault request | Refuser la demande d'accès |
 
 `vault.use_phrase.*` fills `{use_phrase}` in `vault.unlock.for_request` and `vault.req.timed_out`; `vault.use.short.*` fills `{uses}` and `{use}`, joined by ", " as 10.3 licenses for lists. `{fields}` in `vault.req.signin_detail` is a list of `vault.req.field.*` joined by ", ". `{browser}` is `tool.browser_n` or `tool.browser_for`. **Two-part strings, not plurals.** The test of 10.4 reads a cell with exactly one " · " as "one · other" (`crates/acta-app/src/i18n/mod.rs`, `expected`). These keys hold one string with one middle dot and must join its `one_string` list when they move into 10.4: `vault.meta`, `vault.req.signin_detail`, `vault.req.run_detail`, `vault.gen.strength`, `vault.act.access_on`, `vault.act.access_off`, `vault.act.uses_changed`, `vault.act.ask_changed`, `vault.act.hosts_changed`, and the three that take a count key, `vault.scope_project`, `vault.scope_all` and `vault.import.meta` (their `{entries}` is `vault.count`, as `import.meta` takes `count.projects`, and `import.meta` is on that list for the same reason). A count inside a string is always a count key, never a "one · other" cell of its own. `vault.foreign.skip` is « Plus tard » rather than « Ignorer », which would read as discarding the entries. `vault.import.format.*` are product names (Bitwarden, 1Password, KeePassXC, Chrome, Firefox, "Bitwarden JSON"), never translated, so they are not rows; so are the protocols "SSH" and "RDP" (only "Other" is a row, `vault.protocol.other`) and the engines "PostgreSQL", "MySQL", "SQL Server", "Oracle", "MongoDB". **Kinds** (2026-12-15, ADR 0018 amendment as revised; components-vault.md 5, Kinds): `vault.kind.token`, `vault.field.token`, `vault.copy_main.token` and `vault.col.sites` are **removed**, never built in the UI (replaced by `vault.kind.api_key`, `vault.field.secret`, `vault.copy_main.secret`, `vault.col.hosts`); the stored kind `api_token` of stage 1a reads as `vault.kind.api_key`, and its stored `password` field as `vault.field.secret` with "Copy secret" (the alias of ADR 0018's amendment). `vault.copy_main.login` ("Copy password") is also the main copy of a Server and a Database. `{ref}` and `{refs}` are names for Claude Code ("V-12.password"), protocol text in mono, never translated; `{lines}` is line numbers joined as 10.3 joins lists ("4 and 9", « 4 et 9 »); `{variables}` is `vault.env.count`; `{names}` in `vault.req.run_detail_env` is at most three names then ", +9". `{file}` is a file's name as written; `{size}` a size in KB with one decimal (10.2). `overview.certs` and `overview.certs_expired` move into 10.4 after `overview.questions_late`, the `cmd.vault_*` with the others. **Two-part strings**, add to the `one_string` list: `vault.file.summary`, `vault.req.run_detail_db`, `vault.req.run_detail_env` (the plural cells above, `vault.cert.*`, `vault.env.*`, `vault.req.run_warning` and `overview.certs*`, are "one · other" plurals and stay off it; `vault.req.run_detail` already is on it). `{mapping}` is `vault.req.map` items joined by ", ", a binary file's field as `vault.req.base64`; `{variable}` and `{field}` are protocol text in mono. Every "+N" overflow (names, variables) reuses `vault.sites_more`. A custom field's name for Claude Code is ASCII only (components-vault.md 5, Names for Claude Code). Copy, Reveal, Change and the other row actions of a secret take the field's own name in the palette ("Copy token", "Reveal token"): the palette's `cmd.vault_reveal` has the `.secret` and `.note` variants (rows above); `cmd.vault_generate` needs none, since only passwords are generated. **Platforms** (components-vault.md 5, Platform marks). Rows for Windows only (W): `vault.create.pin_title`, `vault.create.pin_body`, `vault.create.open_signin`, `vault.create.hello_body`, `vault.create.hello_failed`, `vault.recovery.title`, `vault.recovery.title_new`, `vault.recovery.body`, `vault.recovery.body_reset`, `vault.recovery.body_not_set`, `vault.unlock.hello_failed`, `vault.unlock.try_again`, `vault.hello_setup.*`, `settings.vault.hello*`, `settings.vault.recovery*`, `vault.replace_recovery_ellipsis`, `vault.make_recovery_ellipsis`, `vault.unlock_recovery_ellipsis`, `vault.replace.*`, `export.vault_opens_recovery`, `import.vault_new`, `cmd.vault_unlock_recovery`, `cmd.vault_replace_recovery`, `cmd.vault_make_recovery`, `vault.badge`. Rows for macOS and Linux only (M/L): `vault.create.body`, `vault.master_repeat`, `vault.master.*`, `vault.create.write_title`, `vault.create.write_body`, `vault.create.written`, `vault.create.back`, `vault.create.confirm`, `vault.creating`, `vault.master_setup.*`, `vault.change_master_ellipsis`, `vault.change.*`, `vault.changing`, `settings.vault.master`, `settings.vault.master_changed`, `export.vault_opens_master`, `import.vault_new_master`, `import.vault_new_choose`, `cmd.vault_change_master`. Every other row is drawn on the three systems (`vault.master` and `vault.unlock.wrong` included: Windows shows the master password dialog for a vault made on macOS or Linux that has no recovery key yet): the recovery-key form, the backup step's keys and the import lines of a locked backup can meet a vault made on the other system. A row marked for one platform still has both languages and moves into 10.4 like the others; only the code that draws it is platform-bound. **Removed** by the amendment, never built: `vault.unlock.hello` (Windows Hello is no longer a button beside a password: it is the unlock), `vault.unlock.hello_reset` (now `vault.recovery.body_reset`), `settings.vault.hello_hint`, `settings.vault.hello_unavailable` and `settings.vault.hello_failed` (the checkbox is gone: Windows Hello is not optional on Windows); and, with the fitted grid, `vault.locked_notice` (an auto-lock must change no height, so the Secrets header's slot and the rows say "Locked" instead of a notice that would appear above them). `vault.recovery.count` reads "1 of 24 words" for every count, so it is one string, not a plural; `vault.req.more` is a plural whose English forms are the same. `vault.recovery.file_name` is also the saved file's first line, and the file's name with ".txt" added; its other lines are the date (10.2) and the numbered words.
 

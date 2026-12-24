@@ -83,6 +83,8 @@ pub(crate) mod menu_bar_ui;
 mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
+#[path = "shell_vault_bar.rs"]
+mod vault_bar_ui;
 #[path = "shell_vault.rs"]
 mod vault_ui;
 
@@ -698,6 +700,8 @@ struct Bench {
     overlay: Option<Overlay>,
     /// Where focus returns when the overlay closes.
     return_focus: Option<FocusHandle>,
+    /// The approval bars of the page groups (components-vault.md 5).
+    vault_focus: vault_bar_ui::BarFocus,
     capture_draft: String,
     /// Quick capture's files, kept with its draft when it closes.
     capture_tray: Option<Entity<crate::attach_ui::Tray>>,
@@ -913,11 +917,6 @@ impl Shell {
     }
 
     fn start_workbench(&mut self, db: Db, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(windows)]
-        let browser = {
-            let db = db.clone();
-            cx.new(|cx| BrowserDock::new(db, window, cx))
-        };
         // Session presence (components-app.md 5, Claude Code sessions), the
         // store for setup's folder links, and this build's plugin files
         // for the sessions the terminal starts (ADR 0008 amendment).
@@ -934,7 +933,14 @@ impl Shell {
             .detach();
         #[cfg(windows)]
         let chat_db = db.clone();
+        #[cfg(windows)]
+        let browser_db = db.clone();
         let ws = cx.new(|cx| Workspace::new(db, cx));
+        #[cfg(windows)]
+        let browser = {
+            let broker = ws.read(cx).vault_broker.clone();
+            cx.new(|cx| BrowserDock::new(browser_db, broker, window, cx))
+        };
         if db::RESET_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed) {
             ws.update(cx, |ws, cx| {
                 let message = text(settings::locale(cx), Key::ResetFailed);
@@ -1063,6 +1069,7 @@ impl Shell {
             recent: Vec::new(),
             overlay: None,
             return_focus: None,
+            vault_focus: vault_bar_ui::BarFocus::new(cx),
             capture_draft: String::new(),
             capture_tray: None,
             capture_answers: None,
@@ -3040,7 +3047,9 @@ impl Shell {
         } else {
             bench.slots.get(&id).map(|s| s.history.clone())
         };
+        let closed = history.as_ref().and_then(|h| h.current());
         bench.closed_tabs.extend(history);
+        self.request_page_closed(closed, cx);
         self.after_layout(window, cx);
         self.focus_page(window, cx);
     }
@@ -3631,6 +3640,7 @@ impl Shell {
             },
             vscode: crate::repo_ui::vscode().is_some(),
             vault: self.vault_state(cx),
+            vault_request: self.request_state(cx),
             ..commands::Context::default()
         }
     }
@@ -4134,6 +4144,7 @@ impl Shell {
                     page.update(cx, |page, cx| page.run_entry(v, window, cx));
                 }
             }
+            Command::VaultRequest(r) => self.run_request(r, window, cx),
             Command::VaultNew => {
                 if self.vault_state(cx).is_none() {
                     self.vault_create(window, cx);

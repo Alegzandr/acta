@@ -395,6 +395,14 @@ mod tests {
                 | "vault.meta"
                 | "vault.gen.strength"
                 | "vault.file.summary"
+                | "vault.req.signin_detail"
+                | "vault.act.access_on"
+                | "vault.act.access_off"
+                | "vault.act.uses_changed"
+                | "vault.act.ask_changed"
+                | "vault.act.hosts_changed"
+                | "vault.meta_used"
+                | "vault.meta_used_claude"
                 | "vault.scope_all"
         );
         if parts.len() == 2 && !one_string {

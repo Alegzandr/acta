@@ -89,6 +89,10 @@ pub trait Host: Send + Sync {
     fn set_up(&self);
     /// One DevTools Protocol call on the agent view's top-level page.
     fn cdp(&self, method: &str, params: Value) -> Result<Value, String>;
+    /// `Input.insertText` with a value of the vault (ADR 0018, 6): apart
+    /// from [`Host::cdp`], whose parameters are ordinary strings, so that
+    /// every copy the app makes of the value on its way is wiped.
+    fn insert_secret(&self, value: &acta_core::vault::SecretValue) -> Result<(), String>;
     fn events(&self) -> &Events;
     /// The navigation policy now (the user's blocked sites included).
     fn policy(&self) -> Policy;

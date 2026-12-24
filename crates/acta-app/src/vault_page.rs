@@ -7,6 +7,7 @@
 //! Copy) or straight into the store from an input (Set..., Change...,
 //! Paste .env); a typed secret is never kept as a draft.
 
+mod access;
 mod actions;
 mod file;
 
@@ -44,6 +45,11 @@ use crate::vault_popover::{
 use crate::workspace::Workspace;
 use crate::zoom::px;
 
+/// The table's last two columns; with the gap between them, the room of
+/// "Clears in 28 s".
+const ACCESS_COL: f32 = 88.;
+const USED_COL: f32 = 72.;
+
 /// What the page shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -68,6 +74,8 @@ enum Target {
     Field(String),
     /// A new site.
     Site,
+    /// A new host for HTTPS requests (Claude Code access).
+    Host,
     /// A sealed value (Set..., Change...).
     Secret(SecretField),
 }
@@ -215,6 +223,10 @@ pub struct VaultPage {
     file: file::FileSide,
     /// A line under the Secrets header (a paste that found nothing).
     notice: Option<String>,
+    /// The entry page's activity (Activity region).
+    activity: access::Activity,
+    /// The help line's "Details" is unfolded.
+    help_open: bool,
     /// The vault's lock epoch last seen: a lock or unlock drops an open
     /// sealed editor and a `.env` preview, which hold values.
     seen_epoch: u64,
@@ -326,6 +338,8 @@ impl VaultPage {
             seen_over: ws.read(cx).vault.unlock_over,
             file: Default::default(),
             notice: None,
+            activity: Default::default(),
+            help_open: false,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
             modal: cx.focus_handle(),
@@ -351,6 +365,7 @@ impl VaultPage {
         self.load.begin(cx);
         let scope = self.scope;
         let task = query(&self.ws.read(cx).db, scope, cx);
+        self.reload_activity(cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
@@ -688,6 +703,7 @@ impl VaultPage {
             let mut fit = self.fit.borrow_mut();
             fit.rows_changed("vault_entry.properties");
             fit.rows_changed("vault_entry.secrets");
+            fit.rows_changed("vault_entry.access");
         }
     }
 
@@ -914,6 +930,11 @@ impl VaultPage {
                 Some(text(locale, Key::VaultSitePlaceholder)),
                 false,
             ),
+            Target::Host => (
+                String::new(),
+                Some(text(locale, Key::VaultHostPlaceholder)),
+                false,
+            ),
             Target::Secret(field) => (
                 String::new(),
                 (*field == SecretField::Totp).then(|| text(locale, Key::VaultTotpPlaceholder)),
@@ -1090,6 +1111,23 @@ impl VaultPage {
                     );
                 }
                 // The input stays open for the next site.
+                let input = self.edit.as_ref().map(|e| e.input.clone());
+                if let Some(EditInput::Line(input)) = input {
+                    input.update(cx, |s, cx| s.set_value(String::new(), window, cx));
+                }
+                return;
+            }
+            Target::Host => {
+                if value.trim().is_empty() {
+                    return self.cancel_editor(window, cx);
+                }
+                let host = match v::normalise_site(&value) {
+                    Ok(host) if host.starts_with("https://") => host,
+                    Ok(_) => return error(self, Key::VaultHostHttpsOnly, cx),
+                    Err(_) => return error(self, Key::VaultSiteInvalid, cx),
+                };
+                self.add_http_host(id, host, cx);
+                // The input stays open for the next host.
                 let input = self.edit.as_ref().map(|e| e.input.clone());
                 if let Some(EditInput::Line(input)) = input {
                     input.update(cx, |s, cx| s.set_value(String::new(), window, cx));
@@ -1674,17 +1712,21 @@ impl VaultPage {
         ));
         let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         let width = ui::label_width(&label_refs, cx);
-        let meta = tr(
-            locale,
-            Key::VaultMeta,
-            &[
-                ("id", Arg::Text(&e.id.to_string())),
-                (
-                    "date",
-                    Arg::Text(&crate::when::date(locale, e.stamp.created_at)),
-                ),
-            ],
-        );
+        let meta = {
+            let id = e.id.to_string();
+            let date = crate::when::date(locale, e.stamp.created_at);
+            let when = e.last_used_at.map(|at| crate::when::long(locale, at));
+            let key = match (&when, e.last_used_by) {
+                (None, _) => Key::VaultMeta,
+                (Some(_), Some(Author::Claude)) => Key::VaultMetaUsedClaude,
+                (Some(_), _) => Key::VaultMetaUsed,
+            };
+            let mut args = vec![("id", Arg::Text(&id)), ("date", Arg::Text(&date))];
+            if let Some(when) = &when {
+                args.push(("when", Arg::Text(when)));
+            }
+            tr(locale, key, &args)
+        };
         div()
             .flex()
             .flex_col()
@@ -3217,7 +3259,7 @@ impl VaultPage {
                 .el()
                 .pb(px(12.))
                 .text_color(t.text_tertiary)
-                .child(text(locale, Key::VaultHelpStage1))
+                .child(self.help(locale, t, cx))
                 .into_any_element(),
             Some(TableRow::NoMatch) => {
                 let query = self.search.read(cx).value().to_string();
@@ -3268,7 +3310,13 @@ impl VaultPage {
                 .child(
                     type_scale::SMALL
                         .el()
-                        .w(px(168.))
+                        .w(px(ACCESS_COL))
+                        .child(text(locale, Key::VaultColAccess)),
+                )
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .w(px(USED_COL))
                         .flex()
                         .justify_end()
                         .child(text(locale, Key::VaultColUsed)),
@@ -3323,10 +3371,6 @@ impl VaultPage {
         let folded = (!cols.wide)
             .then(|| vm::details(e))
             .filter(|s| !s.is_empty());
-        let right = match copied {
-            Some(n) => Some(tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))])),
-            None => e.last_used_at.map(|at| crate::when::compact(locale, at)),
-        };
         let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         let dash = || ui::empty_cell(t).text_color(meta).into_any_element();
         // Renamed in place, over the whole row.
@@ -3442,19 +3486,33 @@ impl VaultPage {
                         }),
                 )
             })
-            .child(
-                type_scale::SMALL
-                    .el()
-                    .w(px(168.))
-                    .flex()
-                    .when(copied.is_none(), |d| d.justify_end())
-                    .text_color(meta)
-                    .font_features(type_scale::tabular())
-                    .child(match right {
-                        Some(right) => right.into_any_element(),
-                        None => dash(),
-                    }),
-            )
+            // While its value is on the clipboard, the countdown takes the
+            // place of both cells.
+            .map(|d| match copied {
+                Some(n) => d.child(
+                    type_scale::SMALL
+                        .el()
+                        .w(px(ACCESS_COL + USED_COL + 8.))
+                        .text_color(meta)
+                        .font_features(type_scale::tabular())
+                        .child(tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))])),
+                ),
+                None => d
+                    .child(access::access_cell(e, meta, locale, t).w(px(ACCESS_COL)))
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .w(px(USED_COL))
+                            .flex()
+                            .justify_end()
+                            .text_color(meta)
+                            .font_features(type_scale::tabular())
+                            .child(match e.last_used_at {
+                                Some(at) => crate::when::compact(locale, at).into_any_element(),
+                                None => dash(),
+                            }),
+                    ),
+            })
             .on_click(cx.listener(move |page, event: &gpui::ClickEvent, _, cx| {
                 if event.click_count() >= 2 {
                     cx.emit(PageEvent::Open(Route::VaultEntry(id)));
@@ -3644,7 +3702,7 @@ impl VaultPage {
             let head = ui::fitted::head(title, None, t);
             let body = self.empty_state(
                 Key::VaultNoneTitle,
-                text(locale, Key::VaultNoneBodyStage1),
+                text(locale, Key::VaultNoneBody),
                 (Key::VaultCreateEllipsis, Command::VaultCreate),
                 t,
                 locale,
@@ -3778,12 +3836,24 @@ impl VaultPage {
                 key: "vault_entry.properties",
                 header: None,
                 body: Some(self.properties(&e, locale, t, cx)),
-                shape: Shape::FLEX,
+                shape: Shape::CONTENT,
             };
             let secrets = Region {
                 key: "vault_entry.secrets",
                 header: Some(self.secrets_header(&e, locale, t, cx)),
-                body: Some(self.secrets(&e, b - 2. * ui::fitted::REGION_SIDE, locale, t, cx)),
+                body: Some(self.secrets(&e, a - 2. * ui::fitted::REGION_SIDE, locale, t, cx)),
+                shape: Shape::FLEX,
+            };
+            let access = Region {
+                key: "vault_entry.access",
+                header: Some(access::access_header(locale, t)),
+                body: Some(self.access(&e, locale, t, cx)),
+                shape: Shape::capped(0.45),
+            };
+            let activity = Region {
+                key: "vault_entry.activity",
+                header: Some(self.activity_header(locale, t)),
+                body: Some(self.activity(&e, locale, t, cx)),
                 shape: Shape::FLEX,
             };
             let head = {
@@ -3798,11 +3868,11 @@ impl VaultPage {
                 vec![
                     Column {
                         width: a,
-                        items: vec![Item::Region(properties)],
+                        items: vec![Item::Region(properties), Item::Region(secrets)],
                     },
                     Column {
                         width: b,
-                        items: vec![Item::Region(secrets)],
+                        items: vec![Item::Region(access), Item::Region(activity)],
                     },
                 ],
                 self.gone_notice(locale, t),
@@ -3832,7 +3902,11 @@ impl VaultPage {
                         div()
                             .mt(px(8.))
                             .child(self.secrets(&e, width, locale, t, cx)),
-                    ),
+                    )
+                    .child(div().mt(px(32.)).child(access::access_header(locale, t)))
+                    .child(div().mt(px(8.)).child(self.access(&e, locale, t, cx)))
+                    .child(div().mt(px(32.)).child(self.activity_header(locale, t)))
+                    .child(div().mt(px(8.)).child(self.activity(&e, locale, t, cx))),
             )
             .into_any_element()
     }
@@ -4309,6 +4383,62 @@ mod tests {
             assert!(page.ws.read(cx).vault.revealed.is_none());
             assert!(page.focus.is_focused(window));
         });
+    }
+
+    /// The person turns access on: the entry holds it, the activity region
+    /// is there, and an undo takes the access back without bringing back
+    /// what a session had been allowed.
+    #[gpui::test]
+    async fn access_is_one_undo_step_and_never_gives_back_a_permission(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use acta_core::vault::{VaultEntryPatch, VaultUse};
+        let (db, _dir) = vault(1);
+        let id = db.lock().vault_entries(None).unwrap()[0].id;
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            VaultPage::new(ws, Scope::Entry(id), window, cx)
+        });
+        let ws = drawn.page.read_with(drawn.cx, |page, _| page.ws.clone());
+        let cx = drawn.cx;
+        let access = || db.lock().vault_entry(id).unwrap().access;
+        let write = ws.update(cx, |ws, cx| {
+            ws.write_vault_access(id, cx, |a| (a.on, a.sign_in) = (true, true))
+        });
+        assert!(write.await.is_ok());
+        cx.run_until_parked();
+        assert!(access().allows(VaultUse::SignIn));
+        let broker = ws.read_with(cx, |ws, _| ws.vault_broker.clone());
+        broker.allow_for_test("s1", id);
+        // Off, then back on by an undo.
+        let write = ws.update(cx, |ws, cx| ws.write_vault_access(id, cx, |a| a.on = false));
+        assert!(write.await.is_ok());
+        assert!(broker.allowances(id).is_empty());
+        broker.allow_for_test("s1", id);
+        let undone = ws.update(cx, |ws, cx| ws.undo_active(None, cx)).await;
+        assert!(undone.is_some() && access().on);
+        cx.run_until_parked();
+        assert!(broker.allowances(id).is_empty());
+
+        // A kind that offers no use shares nothing; one undo puts back both.
+        broker.allow_for_test("s1", id);
+        let write = ws.update(cx, |ws, cx| {
+            ws.write_vault_entry(id, cx, move |store| {
+                let patch = VaultEntryPatch {
+                    kind: Some(VaultKind::SecretNote),
+                    ..Default::default()
+                };
+                store.update_vault_entry(id, patch, Author::Human)
+            })
+        });
+        assert!(write.await.is_ok());
+        assert!(!access().on && !access().sign_in);
+        assert!(broker.allowances(id).is_empty());
+        let undone = ws.update(cx, |ws, cx| ws.undo_active(None, cx)).await;
+        assert!(undone.is_some());
+        assert_eq!(db.lock().vault_entry(id).unwrap().kind, VaultKind::Login);
+        assert!(access().on && access().sign_in);
     }
 
     /// What needs the vault unlocked waits for the unlock it asks: done

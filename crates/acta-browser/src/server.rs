@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::args::{Reply, Request};
 use crate::ops::{self, Host, VaultCtx};
-use crate::vault::{Caller, VaultBroker};
+use crate::vault::{Caller, Line, VaultBroker};
 use crate::wire::{self, Conn, Hello, REQUEST_MAX};
 
 pub const IN_USE: &str = "the browser is in use by another Claude Code session";
@@ -115,6 +115,20 @@ impl<P: Pages> Drop for Held<'_, P> {
         for (page, n) in mine {
             self.server.pages.busy(&page, n, false);
             self.server.pages.driver(&page, n, None, false);
+        }
+    }
+}
+
+/// Tells the vault that a session's connection is over, a panic included.
+struct Told<'a> {
+    broker: Option<&'a dyn VaultBroker>,
+    caller: &'a Caller,
+}
+
+impl Drop for Told<'_> {
+    fn drop(&mut self) {
+        if let Some(broker) = self.broker {
+            broker.closed(self.caller);
         }
     }
 }
@@ -250,10 +264,17 @@ impl<P: Pages> Server<P> {
 
     /// Serves one connection until it closes. `Err` only for a failed
     /// handshake, with the line to log.
-    pub fn serve<R: Read, W: Write>(
+    pub fn serve<R: Read, W: Write>(&self, conn: Conn<R, W>, key: &[u8; 32]) -> Result<(), String> {
+        self.serve_line(conn, key, Line::default())
+    }
+
+    /// [`Server::serve`], on a transport that can tell whether its client
+    /// is still there while a request waits.
+    pub fn serve_line<R: Read, W: Write>(
         &self,
         mut conn: Conn<R, W>,
         key: &[u8; 32],
+        line: Line,
     ) -> Result<(), String> {
         let hello = wire::server_handshake(&mut conn, key)?;
         let id = self.next.fetch_add(1, Ordering::Relaxed);
@@ -266,8 +287,17 @@ impl<P: Pages> Server<P> {
             page: page.clone(),
             claude_session: hello.claude_session.clone(),
             launch: hello.launch.clone(),
+            line,
         };
         let _held = Held { server: self, id };
+        let broker = self.vault.as_deref();
+        if let Some(broker) = broker {
+            broker.opened(&caller);
+        }
+        let _told = Told {
+            broker,
+            caller: &caller,
+        };
         loop {
             let req: Result<Option<Request>, _> = conn.recv(LINE_MAX);
             let reply = match req {

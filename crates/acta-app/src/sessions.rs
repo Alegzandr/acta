@@ -23,11 +23,62 @@ const EXPIRE_CHECK: Duration = Duration::from_secs(15);
 #[derive(Default)]
 pub struct Live {
     pub list: Vec<LiveSession>,
+    /// The sessions as `presence.db` has them: `list` before `asking`.
+    read: Vec<LiveSession>,
+    /// The sessions whose vault request waits (components-vault.md 5,
+    /// Approval bar): waiting for the person, whatever `presence.db` says.
+    /// Known to this app only, never written there.
+    asking: Vec<String>,
     /// Bumped on every change, for views that cache.
     pub revision: u64,
 }
 
 impl Global for Live {}
+
+impl Live {
+    /// Draws `list` again; whether it changed, and the sessions that
+    /// started waiting.
+    fn refresh(&mut self, locale: Locale) -> Option<Vec<String>> {
+        let list = with_asking(&self.read, &self.asking, locale);
+        if list == self.list {
+            return None;
+        }
+        let waiting = newly_waiting(&self.list, &list);
+        self.list = list;
+        self.revision += 1;
+        Some(waiting)
+    }
+}
+
+/// `read` with the sessions in `asking` waiting for the person.
+fn with_asking(read: &[LiveSession], asking: &[String], locale: Locale) -> Vec<LiveSession> {
+    read.iter()
+        .cloned()
+        .map(|mut s| {
+            if asking.contains(&s.id) {
+                s.state = SessionState::Waiting;
+                s.activity = Some(text(locale, Key::VaultPresence));
+            }
+            s
+        })
+        .collect()
+}
+
+/// The Claude Code sessions whose vault request waits now. `new`: one of
+/// them just came, which flashes the taskbar where the person asked for it.
+pub fn set_asking(asking: Vec<String>, new: bool, cx: &mut App) {
+    let locale = crate::settings::locale(cx);
+    let flash = new && crate::settings::current(cx).flash_waiting;
+    let state = cx.default_global::<Live>();
+    state.asking = asking;
+    let changed = state.refresh(locale).is_some();
+    if flash {
+        flash_taskbar();
+    }
+    if changed {
+        cx.refresh_windows();
+    }
+}
 
 /// The plan usage last reported through `acta statusline`
 /// (acta_core::usage), read from its file every few seconds.
@@ -160,11 +211,10 @@ pub fn start(db: crate::db::Db, cx: &mut App) {
                     .await;
                 cx.update(|cx| {
                     let flash = crate::settings::current(cx).flash_waiting;
+                    let locale = crate::settings::locale(cx);
                     let state = cx.default_global::<Live>();
-                    if state.list != list {
-                        let waiting = newly_waiting(&state.list, &list);
-                        state.list = list;
-                        state.revision += 1;
+                    state.read = list;
+                    if let Some(waiting) = state.refresh(locale) {
                         if flash && !waiting.is_empty() {
                             flash_taskbar();
                         }
@@ -184,11 +234,44 @@ pub fn start(db: crate::db::Db, cx: &mut App) {
 /// "Flash Acta in the taskbar"). Never activates a window or takes focus.
 #[cfg(windows)]
 fn flash_taskbar() {
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GetForegroundWindow,
+        GetWindowThreadProcessId,
+    };
+    // SAFETY: plain Win32 calls that read window state.
+    let in_front = unsafe {
+        let front = GetForegroundWindow();
+        let mut pid = 0u32;
+        if !front.is_null() {
+            GetWindowThreadProcessId(front, &mut pid);
+        }
+        pid == GetCurrentProcessId()
+    };
+    if in_front {
+        return;
+    }
+    let Some(hwnd) = main_window() else { return };
+    let info = FLASHWINFO {
+        cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+        hwnd,
+        dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
+        uCount: 0,
+        dwTimeout: 0,
+    };
+    // SAFETY: `info` is a whole FLASHWINFO on this stack frame.
+    unsafe {
+        FlashWindowEx(&info);
+    }
+}
+
+/// Acta's window: this process's first visible window with no owner.
+#[cfg(windows)]
+pub fn main_window() -> Option<windows_sys::Win32::Foundation::HWND> {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GW_OWNER,
-        GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsWindowVisible,
+        EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible,
     };
     struct Found {
         pid: u32,
@@ -209,35 +292,17 @@ fn flash_taskbar() {
         }
         1
     }
-    // SAFETY: plain Win32 calls on window handles of this process; the
-    // callback's pointer lives on this stack frame until EnumWindows returns.
+    let mut found = Found {
+        // SAFETY: a plain read of this process's id.
+        pid: unsafe { GetCurrentProcessId() },
+        hwnd: std::ptr::null_mut(),
+    };
+    // SAFETY: the callback's pointer lives on this stack frame until
+    // EnumWindows returns.
     unsafe {
-        let pid = GetCurrentProcessId();
-        let front = GetForegroundWindow();
-        let mut front_pid = 0u32;
-        if !front.is_null() {
-            GetWindowThreadProcessId(front, &mut front_pid);
-        }
-        if front_pid == pid {
-            return;
-        }
-        let mut found = Found {
-            pid,
-            hwnd: std::ptr::null_mut(),
-        };
         EnumWindows(Some(each), &mut found as *mut Found as LPARAM);
-        if found.hwnd.is_null() {
-            return;
-        }
-        let info = FLASHWINFO {
-            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
-            hwnd: found.hwnd,
-            dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
-            uCount: 0,
-            dwTimeout: 0,
-        };
-        FlashWindowEx(&info);
     }
+    (!found.hwnd.is_null()).then_some(found.hwnd)
 }
 
 #[cfg(not(windows))]
@@ -387,6 +452,10 @@ pub fn since(locale: Locale, started_at: i64) -> String {
 /// "last: WAL on", else "last tool: Bash", else nothing.
 pub fn last(locale: Locale, s: &LiveSession) -> Option<String> {
     if let Some(a) = &s.activity {
+        // What it does now, not the last thing it did.
+        if *a == text(locale, Key::VaultPresence) {
+            return Some(a.clone());
+        }
         return Some(tr(locale, Key::SessionsLast, &[("activity", Arg::Text(a))]));
     }
     s.tool
@@ -450,6 +519,23 @@ mod tests {
             tool: Some("Bash".into()),
             activity: None,
         }
+    }
+
+    #[test]
+    fn a_session_whose_vault_request_waits_is_waiting_for_the_person() {
+        let read = [
+            s("a", None, SessionState::Working, None),
+            s("b", None, SessionState::Working, None),
+        ];
+        let shown = with_asking(&read, &["b".into()], Locale::En);
+        assert_eq!(shown[0], read[0]);
+        assert_eq!(shown[1].state, SessionState::Waiting);
+        assert_eq!(
+            shown[1].activity.as_deref(),
+            Some(text(Locale::En, Key::VaultPresence).as_str())
+        );
+        assert_eq!(newly_waiting(&read, &shown), ["b"]);
+        assert_eq!(with_asking(&read, &[], Locale::En), read);
     }
 
     #[test]

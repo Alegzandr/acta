@@ -130,8 +130,7 @@ fn over_ssh(e: &VaultEntry) -> bool {
 pub fn secret_ref(kind: VaultKind, row: &SecretRow) -> String {
     match (&row.name, &row.field) {
         (Some(name), _) => ref_name(name),
-        (None, SecretField::Password) if kind == VaultKind::ApiToken => "secret".into(),
-        (None, field) => field.stored(),
+        (None, field) => acta_core::vault::secret_name(kind, field),
     }
 }
 

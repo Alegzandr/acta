@@ -739,6 +739,7 @@ pub fn page(
                 page,
                 act,
                 group_h: size.1,
+                docked: group.map_or(0., |g| g.docked),
                 columns,
                 bar,
                 border: t.border_subtle,
@@ -775,6 +776,8 @@ struct FitArea {
     page: gpui::EntityId,
     act: String,
     group_h: f32,
+    /// What the shell's bar takes under the area.
+    docked: f32,
     columns: Vec<Column>,
     bar: Option<AnyElement>,
     border: Hsla,
@@ -860,7 +863,9 @@ impl gpui::Element for FitArea {
         let (ox, oy) = (eff(bounds.origin.x), eff(bounds.origin.y));
         let (x0, y0) = (snap.ceil(ox), snap.ceil(oy));
         let width = eff(bounds.size.width) - (x0 - ox);
-        let total = eff(bounds.size.height) - (y0 - oy);
+        // As if the shell's bar were not there: it takes its height from
+        // the bottom, as the page's own does.
+        let total = eff(bounds.size.height) - (y0 - oy) + self.docked;
 
         let columns = std::mem::take(&mut self.columns);
         let frame = self.state.borrow_mut().begin(&self.act, &plan_of(&columns));
@@ -937,7 +942,7 @@ impl gpui::Element for FitArea {
             );
             (bar, snap.round(eff(h.height)))
         });
-        let band = bar.as_ref().map_or(0., |(_, h)| *h);
+        let band = bar.as_ref().map_or(0., |(_, h)| *h) + self.docked;
 
         let state = self.state.borrow();
         let mut area = div()
@@ -970,7 +975,7 @@ impl gpui::Element for FitArea {
         );
         tree.prepaint_at(point(px(x0), px(y0)), window, cx);
         let bar = bar.take().map(|(mut bar, h)| {
-            bar.prepaint_at(point(px(x0), px(y0 + total - h)), window, cx);
+            bar.prepaint_at(point(px(x0), px(y0 + total - self.docked - h)), window, cx);
             bar
         });
         Some((tree, bar))
@@ -1916,6 +1921,7 @@ mod tests {
                 page: cx.entity_id(),
                 act: "act".into(),
                 group_h: 600.,
+                docked: 0.,
                 columns: vec![Column {
                     width: 800.,
                     items: vec![Item::Region(Region {

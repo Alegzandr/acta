@@ -56,6 +56,7 @@ impl VaultPage {
             username: e.username.as_deref().is_some_and(|u| !u.is_empty()),
             totp: opens(SecretField::Totp),
             rows: matches!(self.scope, Scope::Entry(_)) || self.reader,
+            access: (!e.kind.uses().is_empty()).then_some(e.access.on),
         })
     }
 
@@ -99,6 +100,7 @@ impl VaultPage {
             }
             V::Move => self.move_to(id, cx),
             V::Delete => self.delete(id, cx),
+            V::Access(on) => self.set_access(id, cx, move |a| a.on = on),
         }
     }
 

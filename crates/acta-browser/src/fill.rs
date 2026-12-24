@@ -19,20 +19,27 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 use acta_core::model::VaultEntryId;
-use acta_core::vault::site_matches;
+use acta_core::vault::{SecretValue, VaultUse, site_matches};
 
 use crate::args::{FillCredentialArgs, FillField, Outcome, Reply};
 use crate::ops::{Activity, Host, backend, failed, focused_in, target};
 use crate::policy::clip;
 use crate::render::budget;
-use crate::vault::{Caller, FillRequest, VaultBroker, has_value, refusal_line, shared};
+use crate::vault::{Caller, FillRequest, Given, VaultBroker, has_value, refusal_line, shared};
 
 /// The most values the app masks. Never dropped while the app runs: once
 /// full, `fill_credential` refuses until Acta is restarted.
 pub const MASKS_MAX: usize = 64;
+/// How long a one-time code stays masked once it is no longer valid: a
+/// site takes a code a little late, and six digits masked for good would
+/// hide ordinary numbers and fill the [`MASKS_MAX`] places.
+pub const CODE_MASK_AFTER: Duration = Duration::from_secs(5 * 60);
+/// The most codes masked at once, apart from the values.
+const CODES_MAX: usize = 64;
 /// Encodings shorter than this are not masked: they would hit ordinary
 /// text everywhere and hide nothing a 2-character value could protect.
 const NEEDLE_MIN: usize = 3;
@@ -40,18 +47,51 @@ const NEEDLE_MIN: usize = 3;
 /// One form of a filled value to look for, and the mask it belongs to.
 struct Needle {
     text: Zeroizing<String>,
-    mask: usize,
+    mask: u64,
+    /// How it is written in a reply.
+    label: Arc<str>,
+}
+
+/// A filled value.
+struct Mask {
+    id: u64,
+    /// How it is written in a reply (`[V-12.password]`).
+    label: Arc<str>,
+    /// The value, to tell a value filled again.
+    value: Zeroizing<String>,
+    /// A one-time code: when it stops being masked. `None` for a value,
+    /// masked for the app's life.
+    until: Option<Instant>,
 }
 
 #[derive(Default)]
 struct MaskState {
-    /// How each value is written in a reply (`[V-12.password]`), by mask.
-    labels: Vec<String>,
-    /// The value of each mask, to tell a value filled again.
-    values: Vec<Zeroizing<String>>,
+    next: u64,
+    masks: Vec<Mask>,
     /// Every form of every value, longest first across all masks, so a
     /// longer form is replaced before a shorter one it contains.
     needles: Vec<Needle>,
+}
+
+impl MaskState {
+    /// Forgets the codes whose time is over.
+    fn expire(&mut self, now: Instant) {
+        let over = |m: &Mask| m.until.is_some_and(|u| u <= now);
+        if !self.masks.iter().any(over) {
+            return;
+        }
+        self.masks.retain(|m| !over(m));
+        let masks = &self.masks;
+        self.needles
+            .retain(|n| masks.iter().any(|m| m.id == n.mask));
+    }
+
+    fn count(&self, codes: bool) -> usize {
+        self.masks
+            .iter()
+            .filter(|m| m.until.is_some() == codes)
+            .count()
+    }
 }
 
 /// The filled values to mask, and their encodings. Every copy is wiped
@@ -149,31 +189,64 @@ fn needles(value: &str) -> Vec<Zeroizing<String>> {
 }
 
 impl Masks {
+    /// The masks as they are now: codes whose time is over are gone.
     fn lock(&self) -> MutexGuard<'_, MaskState> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
+        let mut s = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        s.expire(Instant::now());
+        s
     }
 
     /// Masks `value` from now on, written as `label` (`[V-12.password]`).
     /// The same value under the same label is kept once. `false` when
     /// [`MASKS_MAX`] values are masked already: nothing is dropped.
     pub fn remember(&self, label: &str, value: &str) -> bool {
+        self.keep(label, value, None)
+    }
+
+    /// Masks a one-time code valid for `valid` more, until
+    /// [`CODE_MASK_AFTER`] after that. Codes take none of the
+    /// [`MASKS_MAX`] places.
+    pub fn remember_code(&self, label: &str, value: &str, valid: Duration) -> bool {
+        self.keep(label, value, Some(Instant::now() + valid + CODE_MASK_AFTER))
+    }
+
+    fn keep(&self, label: &str, value: &str, until: Option<Instant>) -> bool {
         let mut s = self.lock();
-        let known = s
-            .labels
-            .iter()
-            .zip(&s.values)
-            .any(|(l, v)| l == label && v.as_str() == value);
-        if known {
+        if let Some(known) = s
+            .masks
+            .iter_mut()
+            .find(|m| &*m.label == label && m.value.as_str() == value)
+        {
+            // The longer of the two lives; a value's never ends.
+            known.until = match (known.until, until) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                _ => None,
+            };
             return true;
         }
-        if s.labels.len() >= MASKS_MAX {
+        let max = if until.is_some() {
+            CODES_MAX
+        } else {
+            MASKS_MAX
+        };
+        if s.count(until.is_some()) >= max {
             return false;
         }
-        let mask = s.labels.len();
-        s.labels.push(label.to_string());
-        s.values.push(Zeroizing::new(value.to_string()));
+        let id = s.next;
+        s.next += 1;
+        let label: Arc<str> = label.into();
+        s.masks.push(Mask {
+            id,
+            label: label.clone(),
+            value: Zeroizing::new(value.to_string()),
+            until,
+        });
         for text in needles(value) {
-            s.needles.push(Needle { text, mask });
+            s.needles.push(Needle {
+                text,
+                mask: id,
+                label: label.clone(),
+            });
         }
         s.needles.sort_by(|a, b| {
             b.text
@@ -186,11 +259,11 @@ impl Masks {
 
     /// Whether no more values can be masked.
     pub fn full(&self) -> bool {
-        self.lock().labels.len() >= MASKS_MAX
+        self.lock().count(false) >= MASKS_MAX
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lock().labels.is_empty()
+        self.lock().masks.is_empty()
     }
 
     /// `text` with every remembered value and its encodings replaced,
@@ -200,7 +273,7 @@ impl Masks {
         let mut out = text.to_string();
         for n in &s.needles {
             if out.contains(n.text.as_str()) {
-                out = out.replace(n.text.as_str(), &s.labels[n.mask]);
+                out = out.replace(n.text.as_str(), &n.label);
             }
         }
         out
@@ -208,7 +281,7 @@ impl Masks {
 
     /// Whether masked `text` shows one of the values (holds a label).
     pub fn shows_a_value(&self, text: &str) -> bool {
-        self.lock().labels.iter().any(|l| text.contains(l.as_str()))
+        self.lock().masks.iter().any(|m| text.contains(&*m.label))
     }
 
     /// Forgets every value (tests; the app keeps its masks).
@@ -263,6 +336,11 @@ impl Filled {
     /// Masks `value` from now on; `false` when no more can be masked.
     pub fn remember(&self, label: &str, value: &str) -> bool {
         self.masks.remember(label, value)
+    }
+
+    /// Masks a one-time code valid for `valid` more, and a while after.
+    pub fn remember_code(&self, label: &str, value: &str, valid: Duration) -> bool {
+        self.masks.remember_code(label, value, valid)
     }
 
     /// A field of `document` received a secret value.
@@ -516,24 +594,73 @@ fn field_name(host: &dyn Host, b: i64) -> String {
     .unwrap_or_default()
 }
 
-/// The length of the field's value, read in the page (the value itself
-/// never leaves it). `None` when it cannot be read.
-fn value_len(host: &dyn Host, b: i64) -> Option<i64> {
-    let o = host
-        .cdp("DOM.resolveNode", json!({ "backendNodeId": b }))
-        .ok()?;
-    let id = o["object"]["objectId"].as_str()?.to_string();
-    let r = host.cdp(
-        "Runtime.callFunctionOn",
-        json!({
-            "objectId": id,
-            "functionDeclaration": "function(){return typeof this.value==='string'?this.value.length:-1}",
-            "returnByValue": true,
-        }),
-    );
-    let _ = host.cdp("Runtime.releaseObject", json!({ "objectId": id }));
-    r.ok()?["result"]["value"].as_i64().filter(|n| *n >= 0)
+/// The parameters of `Input.insertText` for a value, in one buffer wiped
+/// when dropped: large enough from the start, so no smaller copy is left
+/// behind by a growth.
+pub fn insert_text_params(value: &SecretValue) -> Zeroizing<String> {
+    let text = value.expose();
+    let mut out = Zeroizing::new(String::with_capacity(text.len() * 6 + 16));
+    out.push_str("{\"text\":\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                out.push_str("\\u00");
+                out.push(HEX[(c as usize) >> 4] as char);
+                out.push(HEX[(c as usize) & 15] as char);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push_str("\"}");
+    out
 }
+
+/// The length of the field's value, from the accessibility tree: no
+/// script runs in the page for it, so a page that replaces the field's
+/// `value` property neither sees the read nor answers it. Chromium shows a
+/// password as one dot a character. `None` when it cannot be read.
+fn value_len(host: &dyn Host, b: i64) -> Option<usize> {
+    let tree = host
+        .cdp(
+            "Accessibility.getPartialAXTree",
+            json!({ "backendNodeId": b, "fetchRelatives": false }),
+        )
+        .ok()?;
+    let node = tree["nodes"]
+        .as_array()?
+        .iter()
+        .find(|n| n["backendDOMNodeId"].as_i64() == Some(b))?;
+    // An empty field has no value in the tree.
+    match &node["value"]["value"] {
+        Value::Null => Some(0),
+        Value::String(s) => Some(s.chars().count()),
+        // A number field's value.
+        v => Some(v.to_string().chars().count()),
+    }
+}
+
+/// Whether the field's value grew after the fill. The tree may be a frame
+/// behind the page: a few looks before saying no.
+fn grew(host: &dyn Host, b: i64, before: Option<usize>) -> bool {
+    let Some(before) = before else { return false };
+    for look in 0..GREW_LOOKS {
+        if look > 0 {
+            std::thread::sleep(GREW_EVERY);
+        }
+        match value_len(host, b) {
+            Some(now) if now > before => return true,
+            Some(_) => {}
+            None => return false,
+        }
+    }
+    false
+}
+
+const GREW_LOOKS: u32 = 4;
+const GREW_EVERY: Duration = Duration::from_millis(50);
 
 /// `fill_credential`: checks the entry, the field and the page's sites,
 /// asks the broker for the value (the person's approval), checks the page
@@ -583,7 +710,7 @@ pub fn fill(
         Reply::err(line).with_outcome(o)
     };
     let standard = |o: Outcome| refusal_line(o, &name, field);
-    if !entry.access.sign_in {
+    if !entry.allows(VaultUse::SignIn) {
         return refuse(&req, Outcome::NotAllowed, standard(Outcome::NotAllowed));
     }
     if !has_value(&entry, field) {
@@ -642,8 +769,12 @@ pub fn fill(
             ),
         );
     }
-    let (value, outcome) = match broker.value(&req) {
-        Ok(v) => v,
+    let Given {
+        value,
+        outcome,
+        valid,
+    } = match broker.value(&req) {
+        Ok(given) => given,
         // The broker decided and recorded it.
         Err(o) => return Reply::err(standard(o)).with_outcome(o),
     };
@@ -660,7 +791,13 @@ pub fn fill(
     }
     // Before the value reaches the page: whatever the page does with it
     // from now on is masked.
-    if field.secret() && !masks.remember(&format!("[{name}.{}]", field.name()), value.expose()) {
+    let label = format!("[{name}.{}]", field.name());
+    let masked = match (field.secret(), valid) {
+        (false, _) => true,
+        (true, Some(valid)) => masks.remember_code(&label, value.expose(), valid),
+        (true, None) => masks.remember(&label, value.expose()),
+    };
+    if !masked {
         return refuse(
             &req,
             Outcome::Failed,
@@ -697,7 +834,7 @@ pub fn fill(
         return refuse(&req, Outcome::PageChanged, standard(Outcome::PageChanged));
     }
     let len_before = value_len(host, b);
-    if let Err(e) = host.cdp("Input.insertText", json!({ "text": value.expose() })) {
+    if let Err(e) = host.insert_secret(&value) {
         drop(value);
         let r = failed("fill_credential", Some(rf), &e);
         return refuse(&req, Outcome::Failed, r.text);
@@ -706,10 +843,27 @@ pub fn fill(
     if field.secret() {
         masks.field(&before.top.document, b);
     }
+    // A code form often submits itself on the last digit, or passes the
+    // keyboard on to the next box: a new document, the field gone or the
+    // keyboard elsewhere is then the form at work. The field had the
+    // keyboard in the approved document when the code was typed.
+    if field == FillField::Totp && (!same_doc() || matches!(input(host, b), Err(_) | Ok(None))) {
+        return Reply::ok(format!(
+            "ok filled the totp of {name} into {rf}; the page moved on by itself, take a new snapshot"
+        ))
+        .with_outcome(outcome);
+    }
     // The field took it: it still has the keyboard, in the same document,
     // and its value grew. Else the text went somewhere else.
-    let grew = matches!((len_before, value_len(host, b)), (Some(x), Some(y)) if y > x);
-    if !(has_keys() && same_doc() && grew) {
+    let kept_keys = has_keys() || field == FillField::Totp;
+    if !(kept_keys && same_doc() && grew(host, b, len_before)) {
+        // The form may have submitted itself between the looks above.
+        if field == FillField::Totp && !same_doc() {
+            return Reply::ok(format!(
+                "ok filled the totp of {name} into {rf}; the page moved on by itself, take a new snapshot"
+            ))
+            .with_outcome(outcome);
+        }
         return refuse(&req, Outcome::Unconfirmed, standard(Outcome::Unconfirmed));
     }
     Reply::ok(format!(

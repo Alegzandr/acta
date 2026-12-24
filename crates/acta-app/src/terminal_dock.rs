@@ -1269,12 +1269,12 @@ impl TerminalDock {
             })
             .collect();
         cx.set_global(crate::sessions_view::TerminalTokens(tokens));
-        let pages: HashMap<String, Owner> = self
+        let pages: HashMap<String, (Owner, u8)> = self
             .panes
             .iter()
             .filter_map(|(key, pane)| match (key.holder, pane) {
                 (Holder::Page(owner), Pane::Running { token, .. }) if !token.is_empty() => {
-                    Some((token.clone(), owner))
+                    Some((token.clone(), (owner, key.n)))
                 }
                 _ => None,
             })

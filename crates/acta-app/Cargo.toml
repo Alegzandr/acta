@@ -28,6 +28,10 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 gpui.workspace = true
 gpui_platform.workspace = true
 acta-ui = { path = "../acta-ui" }
+# The agent browser (ADR 0010, Windows): its operations, policy and pipe (its key is
+# wiped from memory with `zeroize`, a dependency below); everywhere, what Claude
+# Code asks of the vault (ADR 0018: vault_broker.rs).
+acta-browser = { path = "../acta-browser" }
 # Markdown at rest (components-editor.md 5): the parser acta-ui uses, read
 # once per text for footnote numbers and link definitions (markdown_view.rs).
 markdown = "=1.0.0"
@@ -111,9 +115,6 @@ webview2-com = "=0.38.2"
 # the windows-core webview2-com is built on (0.61 for 0.38), not the `windows` crate the
 # rest of the workspace uses, or the types do not match. Bumped with webview2-com.
 windows-core = "0.61"
-# The agent browser (ADR 0010): its operations, policy and pipe (its key is
-# wiped from memory with `zeroize`, a dependency above).
-acta-browser = { path = "../acta-browser" }
 # Windows Hello for the vault (ADR 0018, amendment of 2026-12-15): the
 # `KeyCredentialManager` key `Acta vault` signs the vault's challenge. The
 # `windows` version acta-browser uses; WinRT, nothing to install or sign.
@@ -122,6 +123,12 @@ windows = { version = "0.62", features = [
     "Security_Credentials",
     "Security_Cryptography",
     "Storage_Streams",
+    # The taskbar badge while a vault request waits (vault_badge.rs).
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",

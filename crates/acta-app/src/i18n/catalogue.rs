@@ -5126,6 +5126,14 @@ catalogue! {
         en: t("WebView2 is not installed, so the browser cannot start. Everything else works."),
         fr: t("WebView2 n\u{2019}est pas installé\u{a0}: le navigateur ne peut pas démarrer. Tout le reste fonctionne."),
     }
+    BrowserRuntimeOldTitle "browser.runtime_old.title" {
+        en: t("The agent browser needs a newer WebView2"),
+        fr: t("Le navigateur de l\u{2019}agent a besoin d\u{2019}un WebView2 plus récent"),
+    }
+    BrowserRuntimeOldBody "browser.runtime_old.body" {
+        en: t("This version of WebView2 cannot be told not to save passwords, so the browser does not start. Update WebView2, then restart Acta. Everything else works."),
+        fr: t("Cette version de WebView2 ne permet pas d\u{2019}empêcher l\u{2019}enregistrement des mots de passe\u{a0}: le navigateur ne démarre pas. Mettez WebView2 à jour, puis redémarrez Acta. Tout le reste fonctionne."),
+    }
     BrowserFailedTitle "browser.failed.title" {
         en: t("The browser could not be started"),
         fr: t("Le navigateur n\u{2019}a pas pu être démarré"),
@@ -7649,5 +7657,389 @@ catalogue! {
     VaultTotpLeft "vault.totp_left" {
         en: t("{n} s"),
         fr: t("{n} s"),
+    }
+    VaultHelp "vault.help" {
+        en: t("Claude Code can use the entries you share with it. It never reads their values."),
+        fr: t("Claude Code peut utiliser les accès que vous partagez avec lui. Il n\u{2019}en lit jamais les valeurs."),
+    }
+    VaultHelpProject "vault.help_project" {
+        en: t("Claude Code, working on this project, can use the entries you share with it. It never reads their values."),
+        fr: t("Claude Code, quand il travaille sur ce projet, peut utiliser les accès que vous partagez avec lui. Il n\u{2019}en lit jamais les valeurs."),
+    }
+    VaultHelpDetails "vault.help_details" {
+        en: t("Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta\u{2019}s memory: lock the vault when you step away."),
+        fr: t("Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l\u{2019}autorisez à exécuter la reçoit, elle. Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d\u{2019}Acta\u{a0}: verrouillez les accès quand vous vous absentez."),
+    }
+    VaultColAccess "vault.col.access" {
+        en: t("Claude Code"),
+        fr: t("Claude Code"),
+    }
+    VaultAccessOff "vault.access.off" {
+        en: t("Off"),
+        fr: t("Désactivé"),
+    }
+    VaultAccessOn "vault.access.on" {
+        en: t("On"),
+        fr: t("Activé"),
+    }
+    VaultAccessTip "vault.access.tip" {
+        en: t("Allowed: {uses}"),
+        fr: t("Autorisé\u{a0}: {uses}"),
+    }
+    VaultAccessForeign "vault.access.foreign" {
+        en: t("From a backup"),
+        fr: t("D\u{2019}une sauvegarde"),
+    }
+    VaultNoneBody "vault.none.body" {
+        en: t("Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them."),
+        fr: t("Gardez ici vos mots de passe, clés et certificats, scellés jusqu\u{2019}à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire."),
+    }
+    VaultSiteNormalised "vault.site_normalised" {
+        en: t("Saved as {site}"),
+        fr: t("Enregistré comme {site}"),
+    }
+    VaultMetaUsed "vault.meta_used" {
+        en: t("{id} \u{b7} Added {date} \u{b7} Last used {when}"),
+        fr: t("{id} \u{b7} Ajouté le {date} \u{b7} Utilisé {when}"),
+    }
+    VaultMetaUsedClaude "vault.meta_used_claude" {
+        en: t("{id} \u{b7} Added {date} \u{b7} Last used {when} by Claude Code"),
+        fr: t("{id} \u{b7} Ajouté le {date} \u{b7} Utilisé {when} par Claude Code"),
+    }
+    VaultForeignNotice "vault.foreign_notice" {
+        en: t("This entry came from another vault\u{2019}s backup. Its secrets wait for that backup\u{2019}s passphrase, recovery key or master password."),
+        fr: t("Cet accès vient de la sauvegarde d\u{2019}un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde."),
+    }
+    VaultDecryptFailed "vault.decrypt_failed" {
+        en: t("Some values of this entry could not be decrypted. They may be damaged."),
+        fr: t("Certaines valeurs de cet accès n\u{2019}ont pas pu être déchiffrées. Elles sont peut-être endommagées."),
+    }
+    VaultNames "vault.names" {
+        en: t("Names for Claude Code: {refs}"),
+        fr: t("Noms pour Claude Code\u{a0}: {refs}"),
+    }
+    VaultEnvCount "vault.env.count" {
+        en: p("{n} variable", "{n} variables"),
+        fr: p("{n} variable", "{n} variables"),
+    }
+    VaultSectionAccess "vault.section.access" {
+        en: t("Claude Code access"),
+        fr: t("Autorisation de Claude Code"),
+    }
+    VaultAccessLabel "vault.access.label" {
+        en: t("Access"),
+        fr: t("Autorisation"),
+    }
+    VaultAccessOffHint "vault.access.off_hint" {
+        en: t("Claude Code does not know this entry exists."),
+        fr: t("Claude Code ne sait pas que cet accès existe."),
+    }
+    VaultAccessOnHint "vault.access.on_hint" {
+        en: t("Sessions working on {level} or below can ask to use it. Claude Code never receives the value."),
+        fr: t("Les sessions qui travaillent sur {level} ou en dessous peuvent demander à l\u{2019}utiliser. Claude Code ne reçoit jamais la valeur."),
+    }
+    VaultAccessOnHintAll "vault.access.on_hint_all" {
+        en: t("Every Claude Code session can ask to use it. Claude Code never receives the value."),
+        fr: t("Toute session Claude Code peut demander à l\u{2019}utiliser. Claude Code ne reçoit jamais la valeur."),
+    }
+    VaultUsesLabel "vault.uses.label" {
+        en: t("Allowed uses"),
+        fr: t("Utilisations autorisées"),
+    }
+    VaultUsesNoneHint "vault.uses.none_hint" {
+        en: t("Claude Code sees this entry but cannot use it yet."),
+        fr: t("Claude Code voit cet accès mais ne peut pas encore l\u{2019}utiliser."),
+    }
+    VaultUseSignin "vault.use.signin" {
+        en: t("Sign in on its sites in Acta\u{2019}s browser"),
+        fr: t("Se connecter à ses sites dans le navigateur d\u{2019}Acta"),
+    }
+    VaultUseSigninNeeds "vault.use.signin_needs" {
+        en: t("Add a site and a password first."),
+        fr: t("Ajoutez d\u{2019}abord un site et un mot de passe."),
+    }
+    VaultUseHttp "vault.use.http" {
+        en: t("Send HTTPS requests to its hosts"),
+        fr: t("Envoyer des requêtes HTTPS à ses hôtes"),
+    }
+    VaultUseHttpCert "vault.use.http_cert" {
+        en: t("Send HTTPS requests to its hosts with this certificate"),
+        fr: t("Envoyer des requêtes HTTPS à ses hôtes avec ce certificat"),
+    }
+    VaultUseHttpNeeds "vault.use.http_needs" {
+        en: t("Add a host and a secret first."),
+        fr: t("Ajoutez d\u{2019}abord un hôte et un secret."),
+    }
+    VaultUseHttpCertNeeds "vault.use.http_cert_needs" {
+        en: t("Add a host first. The file must hold the private key."),
+        fr: t("Ajoutez d\u{2019}abord un hôte. Le fichier doit contenir la clé privée."),
+    }
+    VaultKindHintServer "vault.kind_hint.server" {
+        en: t("Acta does not open SSH or remote desktop sessions for Claude Code yet: a command receives the values. Acta asks you every time, showing the exact command."),
+        fr: t("Acta n\u{2019}ouvre pas encore de session SSH ou de bureau à distance pour Claude Code\u{a0}: une commande reçoit les valeurs. Acta vous le demande à chaque fois, en montrant la commande exacte."),
+    }
+    VaultKindHintDatabase "vault.kind_hint.database" {
+        en: t("The command receives DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD, which Acta builds from these fields. Acta asks you every time, showing the exact command."),
+        fr: t("La commande reçoit DATABASE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER et DB_PASSWORD, construites par Acta à partir de ces champs. Acta vous le demande à chaque fois, en montrant la commande exacte."),
+    }
+    VaultKindHintEnv "vault.kind_hint.env" {
+        en: t("The command receives every variable of this entry. Acta asks you every time, showing the exact command."),
+        fr: t("La commande reçoit toutes les variables de cet accès. Acta vous le demande à chaque fois, en montrant la commande exacte."),
+    }
+    VaultKindHintNote "vault.kind_hint.note" {
+        en: t("Claude Code cannot use a secret note: it is for you to read."),
+        fr: t("Claude Code ne peut pas utiliser une note secrète\u{a0}: elle n\u{2019}est lisible que par vous."),
+    }
+    VaultUseRun "vault.use.run" {
+        en: t("Run a command with it"),
+        fr: t("L\u{2019}utiliser dans une commande"),
+    }
+    VaultUseRunHint "vault.use.run_hint" {
+        en: t("The command receives the value. Acta asks you every time, showing the exact command."),
+        fr: t("La commande reçoit la valeur. Acta vous le demande à chaque fois, en montrant la commande exacte."),
+    }
+    VaultUseShortSignin "vault.use.short.signin" {
+        en: t("sign in"),
+        fr: t("connexion"),
+    }
+    VaultUseShortHttp "vault.use.short.http" {
+        en: t("HTTPS requests"),
+        fr: t("requêtes HTTPS"),
+    }
+    VaultUseShortRun "vault.use.short.run" {
+        en: t("commands"),
+        fr: t("commandes"),
+    }
+    VaultHosts "vault.hosts" {
+        en: t("Hosts: {hosts}"),
+        fr: t("Hôtes\u{a0}: {hosts}"),
+    }
+    VaultHostsSame "vault.hosts_same" {
+        en: t("Same as its sites"),
+        fr: t("Les mêmes que ses sites"),
+    }
+    VaultHostsReset "vault.hosts_reset" {
+        en: t("Use its sites"),
+        fr: t("Utiliser ses sites"),
+    }
+    VaultHostHttpsOnly "vault.host_https_only" {
+        en: t("Requests go over HTTPS only. Type a host like api.github.com."),
+        fr: t("Les requêtes passent uniquement par HTTPS. Saisissez un hôte comme api.github.com."),
+    }
+    VaultAskLabel "vault.ask.label" {
+        en: t("Ask"),
+        fr: t("Demander"),
+    }
+    VaultAskEach "vault.ask.each" {
+        en: t("Each time"),
+        fr: t("À chaque fois"),
+    }
+    VaultAskSession "vault.ask.session" {
+        en: t("Once per session"),
+        fr: t("Une fois par session"),
+    }
+    VaultAskHint "vault.ask.hint" {
+        en: t("Once per session: Allow for this session covers the rest of that session, until the vault locks."),
+        fr: t("Une fois par session\u{a0}: «\u{202f}Autoriser pour cette session\u{202f}» vaut pour le reste de la session, jusqu\u{2019}au verrouillage des accès."),
+    }
+    VaultAskRunAlways "vault.ask.run_always" {
+        en: t("Running a command always asks."),
+        fr: t("Une commande demande toujours votre accord."),
+    }
+    VaultAllowedNow "vault.allowed_now" {
+        en: t("{session} on {record}: {use}, for this session"),
+        fr: t("{session} sur {record}\u{a0}: {use}, pour cette session"),
+    }
+    VaultRevoke "vault.revoke" {
+        en: t("Revoke"),
+        fr: t("Révoquer"),
+    }
+    VaultSectionActivity "vault.section.activity" {
+        en: t("Activity"),
+        fr: t("Activité"),
+    }
+    VaultActSignin "vault.act.signin" {
+        en: t("Sign in to {site}"),
+        fr: t("Connexion à {site}"),
+    }
+    VaultActLine "vault.act.line" {
+        en: t("{outcome} \u{b7} {session} on {record} \u{b7} {when}"),
+        fr: t("{outcome} \u{b7} {session} sur {record} \u{b7} {when}"),
+    }
+    VaultActAccessOn "vault.act.access_on" {
+        en: t("{author} turned Claude Code access on \u{b7} {when}"),
+        fr: t("{author} a activé l\u{2019}autorisation de Claude Code \u{b7} {when}"),
+    }
+    VaultActAccessOff "vault.act.access_off" {
+        en: t("{author} turned Claude Code access off \u{b7} {when}"),
+        fr: t("{author} a désactivé l\u{2019}autorisation de Claude Code \u{b7} {when}"),
+    }
+    VaultActUsesChanged "vault.act.uses_changed" {
+        en: t("{author} changed what Claude Code may do \u{b7} {when}"),
+        fr: t("{author} a modifié ce que Claude Code peut faire \u{b7} {when}"),
+    }
+    VaultActAskChanged "vault.act.ask_changed" {
+        en: t("{author} changed when Claude Code must ask \u{b7} {when}"),
+        fr: t("{author} a modifié quand Claude Code doit demander \u{b7} {when}"),
+    }
+    VaultActHostsChanged "vault.act.hosts_changed" {
+        en: t("{author} changed the hosts Claude Code may call \u{b7} {when}"),
+        fr: t("{author} a modifié les hôtes que Claude Code peut appeler \u{b7} {when}"),
+    }
+    VaultActEmpty "vault.act.empty" {
+        en: t("Claude Code has not asked to use this entry."),
+        fr: t("Claude Code n\u{2019}a pas demandé à utiliser cet accès."),
+    }
+    VaultOutAllowed "vault.out.allowed" {
+        en: t("Allowed"),
+        fr: t("Autorisé"),
+    }
+    VaultOutSession "vault.out.session" {
+        en: t("Allowed for the session"),
+        fr: t("Autorisé pour la session"),
+    }
+    VaultOutBySession "vault.out.by_session" {
+        en: t("Allowed by an earlier answer"),
+        fr: t("Autorisé par une réponse précédente"),
+    }
+    VaultOutDenied "vault.out.denied" {
+        en: t("Denied"),
+        fr: t("Refusé"),
+    }
+    VaultOutTimedOut "vault.out.timed_out" {
+        en: t("Timed out"),
+        fr: t("Délai dépassé"),
+    }
+    VaultOutCancelled "vault.out.cancelled" {
+        en: t("Cancelled: the session ended"),
+        fr: t("Annulé\u{a0}: la session s\u{2019}est terminée"),
+    }
+    VaultOutWrongSite "vault.out.wrong_site" {
+        en: t("Refused: the page is not one of its sites"),
+        fr: t("Refusé\u{a0}: la page n\u{2019}est pas l\u{2019}un de ses sites"),
+    }
+    VaultUnlockForRequest "vault.unlock.for_request" {
+        en: t("{session} on {record} is waiting to {use_phrase} with {title} ({id})."),
+        fr: t("{session} sur {record} attend de pouvoir {use_phrase} avec {title} ({id})."),
+    }
+    VaultUsePhraseSignin "vault.use_phrase.signin" {
+        en: t("sign in to {site}"),
+        fr: t("se connecter à {site}"),
+    }
+    VaultStatusAsking "vault.status.asking" {
+        en: t("Vault: Claude Code is asking"),
+        fr: t("Accès\u{a0}: Claude Code demande"),
+    }
+    VaultStatusRequests "vault.status.requests" {
+        en: p("Vault: {n} request", "Vault: {n} requests"),
+        fr: p("Accès\u{a0}: {n} demande", "Accès\u{a0}: {n} demandes"),
+    }
+    VaultReqSignin "vault.req.signin" {
+        en: t("{session} on {record} wants to sign in to {site} with {title} ({id})."),
+        fr: t("{session} sur {record} veut se connecter à {site} avec {title} ({id})."),
+    }
+    VaultReqSigninDetail "vault.req.signin_detail" {
+        en: t("In {browser} \u{b7} this sign-in: {fields}, for 2 minutes"),
+        fr: t("Dans {browser} \u{b7} cette connexion\u{a0}: {fields}, pendant 2 minutes"),
+    }
+    VaultReqFieldUsername "vault.req.field.username" {
+        en: t("username"),
+        fr: t("nom d\u{2019}utilisateur"),
+    }
+    VaultReqFieldPassword "vault.req.field.password" {
+        en: t("password"),
+        fr: t("mot de passe"),
+    }
+    VaultReqFieldTotp "vault.req.field.totp" {
+        en: t("one-time code"),
+        fr: t("code à usage unique"),
+    }
+    VaultReqLeft "vault.req.left" {
+        en: t("{m_ss}"),
+        fr: t("{m_ss}"),
+    }
+    VaultReqLeftTip "vault.req.left_tip" {
+        en: t("Claude Code waits up to 2 minutes, then is told no."),
+        fr: t("Claude Code attend jusqu\u{2019}à 2 minutes, puis reçoit un refus."),
+    }
+    VaultReqMore "vault.req.more" {
+        en: p("{n} more waiting", "{n} more waiting"),
+        fr: p("{n} autre en attente", "{n} autres en attente"),
+    }
+    VaultReqMoreTip "vault.req.more_tip" {
+        en: t("Requests are answered oldest first."),
+        fr: t("Les demandes sont traitées de la plus ancienne à la plus récente."),
+    }
+    VaultReqUnlockFirst "vault.req.unlock_first" {
+        en: t("Unlock the vault to answer."),
+        fr: t("Déverrouillez les accès pour répondre."),
+    }
+    VaultReqTimedOut "vault.req.timed_out" {
+        en: t("{session} on {record} stopped waiting to {use_phrase}. It was told no."),
+        fr: t("{session} sur {record} a cessé d\u{2019}attendre pour {use_phrase}. Il a reçu un refus."),
+    }
+    VaultAllow "vault.allow" {
+        en: t("Allow"),
+        fr: t("Autoriser"),
+    }
+    VaultAllowSession "vault.allow_session" {
+        en: t("Allow for this session"),
+        fr: t("Autoriser pour cette session"),
+    }
+    VaultDeny "vault.deny" {
+        en: t("Deny"),
+        fr: t("Refuser"),
+    }
+    VaultPresence "vault.presence" {
+        en: t("asks to use the vault"),
+        fr: t("demande à utiliser un accès"),
+    }
+    VaultBadge "vault.badge" {
+        en: t("Claude Code is waiting for the vault"),
+        fr: t("Claude Code attend un accès"),
+    }
+    VaultSaveFailed "vault.save_failed" {
+        en: t("Could not save the vault entry. {reason}"),
+        fr: t("Impossible d\u{2019}enregistrer l\u{2019}accès. {reason}"),
+    }
+    VaultSaveSecretFailed "vault.save_secret_failed" {
+        en: t("Could not save the password. Type it again."),
+        fr: t("Impossible d\u{2019}enregistrer le mot de passe. Saisissez-le à nouveau."),
+    }
+    CmdVaultAccessOn "cmd.vault_access_on" {
+        en: t("Claude Code access: On"),
+        fr: t("Autorisation de Claude Code\u{a0}: activée"),
+    }
+    CmdVaultAccessOff "cmd.vault_access_off" {
+        en: t("Claude Code access: Off"),
+        fr: t("Autorisation de Claude Code\u{a0}: désactivée"),
+    }
+    CmdVaultRequestShow "cmd.vault_request_show" {
+        en: t("Show vault request"),
+        fr: t("Afficher la demande d\u{2019}accès"),
+    }
+    CmdVaultRequestAllow "cmd.vault_request_allow" {
+        en: t("Allow vault request"),
+        fr: t("Autoriser la demande d\u{2019}accès"),
+    }
+    CmdVaultRequestAllowSession "cmd.vault_request_allow_session" {
+        en: t("Allow vault request for this session"),
+        fr: t("Autoriser la demande d\u{2019}accès pour cette session"),
+    }
+    CmdVaultRequestDeny "cmd.vault_request_deny" {
+        en: t("Deny vault request"),
+        fr: t("Refuser la demande d\u{2019}accès"),
+    }
+    VaultOutRefused "vault.out.refused" {
+        en: t("Refused: the request did not match the entry"),
+        fr: t("Refusé\u{a0}: la demande ne correspondait pas à l\u{2019}accès"),
+    }
+    VaultOutFailed "vault.out.failed" {
+        en: t("Failed"),
+        fr: t("Échec"),
+    }
+    VaultOutUnconfirmed "vault.out.unconfirmed" {
+        en: t("Allowed, not confirmed: the field may not hold the value"),
+        fr: t("Autorisé, non confirmé\u{a0}: le champ ne contient peut-être pas la valeur"),
     }
 }

@@ -22,6 +22,7 @@ pub(crate) mod crypto;
 mod env;
 pub mod file;
 mod generator;
+mod names;
 mod recovery;
 mod site;
 mod totp;
@@ -33,6 +34,7 @@ pub use generator::{
     CharSets, GenStrength, Generator, LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, Separator,
     WORDS_DEFAULT, WORDS_MAX, WORDS_MIN, gen_strength,
 };
+pub use names::{Named, secret_name};
 pub use recovery::{
     RECOVERY_WORDS, RecoveryError, RecoveryInput, RecoveryKey, RecoveryWords, check_recovery_input,
     file_holds_key, lines_form, parse_recovery_input,
@@ -384,6 +386,30 @@ impl SecretField {
     }
 }
 
+/// What Claude Code may do with an entry (ADR 0018, 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VaultUse {
+    /// `fill_credential`.
+    SignIn,
+    /// `vault_http`.
+    Http,
+    /// `vault_run`.
+    Run,
+}
+
+impl VaultKind {
+    /// The uses the kind offers (components-vault.md 5, Claude Code access
+    /// by kind). None for a secret note: it cannot be shared.
+    pub fn uses(self) -> &'static [VaultUse] {
+        match self {
+            VaultKind::Login => &[VaultUse::SignIn, VaultUse::Http, VaultUse::Run],
+            VaultKind::ApiToken | VaultKind::Certificate => &[VaultUse::Http, VaultUse::Run],
+            VaultKind::Server | VaultKind::Database | VaultKind::EnvVars => &[VaultUse::Run],
+            VaultKind::SecretNote => &[],
+        }
+    }
+}
+
 /// How Claude Code is asked before a use (ADR 0018, 5).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -407,6 +433,31 @@ pub struct VaultAccess {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub http_hosts: Option<Vec<String>>,
     pub ask: VaultAsk,
+}
+
+impl VaultAccess {
+    /// The policy for an entry that became a `kind`: the uses it does not
+    /// offer unchecked, and off for a kind that cannot be shared.
+    pub fn for_kind(&self, kind: VaultKind) -> VaultAccess {
+        let offers = |what| kind.uses().contains(&what);
+        VaultAccess {
+            on: self.on && !kind.uses().is_empty(),
+            sign_in: self.sign_in && offers(VaultUse::SignIn),
+            http: self.http && offers(VaultUse::Http),
+            run: self.run && offers(VaultUse::Run),
+            http_hosts: self.http_hosts.clone(),
+            ask: self.ask,
+        }
+    }
+
+    /// Whether the use is checked, access on or not.
+    pub fn allows(&self, what: VaultUse) -> bool {
+        match what {
+            VaultUse::SignIn => self.sign_in,
+            VaultUse::Http => self.http,
+            VaultUse::Run => self.run,
+        }
+    }
 }
 
 /// What an activity line records (ADR 0018, 5, Audit).
@@ -437,6 +488,13 @@ pub enum VaultOutcome {
     TimedOut,
     Cancelled,
     WrongSite,
+    /// Refused before anyone was asked, or after: the use is not allowed,
+    /// the value is missing, the field or the page is not right.
+    Refused,
+    /// Allowed, then failed on the way.
+    Failed,
+    /// Typed, but the field did not take it: it may have gone elsewhere.
+    Unconfirmed,
     /// Written by a newer build.
     #[serde(other)]
     Unknown,
@@ -593,10 +651,19 @@ impl VaultEntry {
     }
 
     /// Whether Claude Code may know the entry exists (ADR 0018, 5): access
-    /// On, and no secret waiting for a backup's master password. Every
-    /// other entry is "not found" to every tool.
+    /// On, and no secret waiting for a backup's master password. A secret
+    /// note is never shared. Every other entry is "not found" to every tool.
     pub fn shared_with_claude_code(&self) -> bool {
-        self.access.on && !self.from_backup()
+        self.access.on && !self.from_backup() && !self.kind.uses().is_empty()
+    }
+
+    /// Whether Claude Code may ask for this use of it: shared, the use
+    /// checked, and one its kind offers (a login turned into a database
+    /// keeps its settings, not its sign-in).
+    pub fn allows(&self, what: VaultUse) -> bool {
+        self.shared_with_claude_code()
+            && self.access.allows(what)
+            && self.kind.uses().contains(&what)
     }
 }
 

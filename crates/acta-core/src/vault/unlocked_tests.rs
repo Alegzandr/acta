@@ -8,7 +8,7 @@ use crate::store::test_support::{self, TestStore};
 use crate::store::{ExportFile, VaultImport};
 use crate::vault::{
     BackupKey, NewVaultActivity, VaultAccess, VaultAction, VaultAsk, VaultEntryPatch, VaultKind,
-    VaultOutcome,
+    VaultOutcome, VaultUse,
 };
 
 const H: Author = Author::Human;
@@ -101,6 +101,59 @@ fn create_unlock_and_read_a_password() {
     assert_eq!((info.recovery_made_at, info.hello), (None, false));
     // The stored bytes hold no plaintext.
     assert!(!contains(&sealed_bytes(&ts, id, "password"), b"hunter2"));
+}
+
+#[test]
+fn an_entry_names_what_it_holds_for_claude_code() {
+    use crate::vault::Named;
+    let (mut ts, vault, id) = with_vault();
+    let store = &mut ts.store;
+    let uuid = store.add_vault_field(id, "Region", "eu-west", H).unwrap();
+    store.add_vault_field(id, "Empty", "", H).unwrap();
+    let e = store.vault_entry(id).unwrap();
+    let names: Vec<String> = e.names().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["password", "username", "region"]);
+    let password = e.named("password").unwrap();
+    assert_eq!(password, Named::Secret(SecretField::Password));
+    assert_eq!(e.named("PASSWORD"), Some(password.clone()));
+    assert_eq!(e.named("totp"), None);
+    // A sealed name never gives its value here.
+    assert_eq!(e.public_value(&password), None);
+    assert_eq!(e.public_value(&Named::Username), Some("alexandre"));
+    let region = e.named("region").unwrap();
+    assert_eq!(region, Named::Public(uuid));
+    assert_eq!(e.public_value(&region), Some("eu-west"));
+
+    let token = store
+        .create_vault_entry("Deploy", VaultKind::ApiToken, ContactLevel::All, H)
+        .unwrap();
+    vault
+        .set_secret(store, token, &SecretField::Password, Some(&sv("tok-1")), H)
+        .unwrap();
+    let e = store.vault_entry(token).unwrap();
+    assert_eq!(
+        e.named("secret"),
+        Some(Named::Secret(SecretField::Password))
+    );
+}
+
+#[test]
+fn a_kind_keeps_only_the_uses_it_offers() {
+    let all = VaultAccess {
+        on: true,
+        sign_in: true,
+        http: true,
+        run: true,
+        ..Default::default()
+    };
+    for kind in VaultKind::ALL {
+        let a = all.for_kind(kind);
+        assert_eq!(a.on, !kind.uses().is_empty(), "{kind:?}");
+        for what in [VaultUse::SignIn, VaultUse::Http, VaultUse::Run] {
+            assert_eq!(a.allows(what), kind.uses().contains(&what), "{kind:?}");
+        }
+    }
+    assert!(!all.for_kind(VaultKind::SecretNote).on);
 }
 
 #[test]

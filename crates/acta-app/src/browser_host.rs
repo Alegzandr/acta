@@ -29,7 +29,8 @@ use webview2_com::{
     NavigationStartingEventHandler, PermissionRequestedEventHandler,
     ScriptDialogOpeningEventHandler, take_pwstr,
 };
-use windows_core::{HSTRING, Interface as _, PWSTR};
+use windows_core::{HSTRING, Interface as _, PCWSTR, PWSTR};
+use zeroize::Zeroizing;
 
 /// `<data dir>/agent-browser`: its own user data folder, hence its own
 /// browser process, never the chat's (ADR 0010, decision 2).
@@ -73,6 +74,43 @@ pub fn call(
         webview.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), &handler)
     } {
         reply(Err(format!("{method}: {}", e.code().0)));
+    }
+}
+
+/// `Input.insertText` with a value of the vault (ADR 0018, 6). The JSON and
+/// its UTF-16 form are the only copies Acta makes: both are wiped, and
+/// WebView2 is given a pointer to the second, not a string of its own that
+/// would outlive the call unwiped. What WebView2 and the page keep of it is
+/// theirs, as for any typed password. A failure says only its code.
+pub fn insert_secret(
+    webview: &ICoreWebView2,
+    value: &acta_core::vault::SecretValue,
+    reply: impl Fn(Result<(), String>) + 'static,
+) {
+    let reply = std::rc::Rc::new(reply);
+    let on_done = reply.clone();
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |res, _| {
+        on_done(res.map_err(|e| format!("Input.insertText: error {:#x}", e.code().0)));
+        Ok(())
+    }));
+    let params = acta_browser::fill::insert_text_params(value);
+    let wide: Zeroizing<Vec<u16>> = {
+        let mut wide = Zeroizing::new(Vec::with_capacity(params.len() + 1));
+        wide.extend(params.encode_utf16());
+        wide.push(0);
+        wide
+    };
+    // SAFETY: a COM call on the live web view, from its own thread; `wide`
+    // is a NUL-terminated UTF-16 string that outlives the call, which
+    // copies its parameters before it returns.
+    if let Err(e) = unsafe {
+        webview.CallDevToolsProtocolMethod(
+            &HSTRING::from("Input.insertText"),
+            PCWSTR(wide.as_ptr()),
+            &handler,
+        )
+    } {
+        reply(Err(format!("Input.insertText: error {:#x}", e.code().0)));
     }
 }
 
@@ -135,6 +173,15 @@ fn permission_kind(kind: COREWEBVIEW2_PERMISSION_KIND) -> &'static str {
         COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ => "clipboard",
         _ => "other",
     }
+}
+
+/// Whether [`install`] failed because the WebView2 runtime is older than
+/// what the agent browser needs (the interface that turns password saving
+/// off): updating the runtime fixes it, trying again does not.
+pub fn runtime_too_old(e: &windows_core::Error) -> bool {
+    /// `E_NOINTERFACE`.
+    const NO_INTERFACE: i32 = 0x8000_4002_u32 as i32;
+    e.code().0 == NO_INTERFACE
 }
 
 /// Subscribes to the DevTools events `acta-browser` reads and to the

@@ -256,6 +256,12 @@ pub enum Undo {
         survivor: KbId,
         other: KbId,
     },
+    /// What Claude Code may do with a vault entry changed (ADR 0018, 5).
+    VaultAccess {
+        id: acta_core::model::VaultEntryId,
+        back: acta_core::vault::VaultAccess,
+        expect: acta_core::vault::VaultAccess,
+    },
     /// A vault entry edited: its values before, the sealed ones as stored.
     VaultEntry {
         back: Box<acta_core::store::VaultSnapshot>,
@@ -521,6 +527,10 @@ impl Undo {
             Undo::VaultEntry { expect, .. } => {
                 is_live(store, Record::VaultEntry(expect.id))?
                     && store.vault_snapshot(expect.id)? == **expect
+            }
+            Undo::VaultAccess { id, expect, .. } => {
+                is_live(store, Record::VaultEntry(*id))?
+                    && store.vault_entry(*id)?.access == *expect
             }
             Undo::Many(all) => {
                 for undo in all {
@@ -941,6 +951,14 @@ impl Undo {
                     expect: back.clone(),
                 }
             }
+            Undo::VaultAccess { id, back, expect } => {
+                store.set_vault_access(*id, back)?;
+                Undo::VaultAccess {
+                    id: *id,
+                    back: expect.clone(),
+                    expect: back.clone(),
+                }
+            }
             Undo::Many(all) => {
                 let mut inverse = Vec::with_capacity(all.len());
                 for undo in all {
@@ -968,6 +986,18 @@ impl Undo {
             | Undo::FolderPath { .. } => true,
             Undo::Many(all) => all.iter().any(Undo::touches_folders),
             _ => false,
+        }
+    }
+
+    /// The vault entries whose access for Claude Code the step changes,
+    /// their deletion and return included: what sessions were allowed ends.
+    fn vault_access_of(&self, out: &mut Vec<acta_core::model::VaultEntryId>) {
+        match self {
+            Undo::VaultAccess { id, .. }
+            | Undo::Restore(Record::VaultEntry(id))
+            | Undo::Delete(Record::VaultEntry(id)) => out.push(*id),
+            Undo::Many(all) => all.iter().for_each(|u| u.vault_access_of(out)),
+            _ => {}
         }
     }
 
@@ -1166,6 +1196,12 @@ pub struct Workspace {
     /// The vault (ADR 0018): its info, the projects holding entries, the
     /// unlocked key, the revealed and copied values (vault_lock.rs).
     pub vault: crate::vault_lock::VaultSide,
+    /// Claude Code's requests to use the vault (vault_broker.rs), shared
+    /// with the pipe's threads.
+    pub vault_broker: Arc<crate::vault_broker::Broker>,
+    /// What the approval bars show (vault_bar.rs).
+    pub vault_bar: crate::vault_bar::Bars,
+    _vault_bell: Task<()>,
     /// What Claude Code changed since this installation last showed it
     /// (the unread dots; data.md request 1), reloaded with the tree.
     pub unread: Unread,
@@ -1264,12 +1300,26 @@ impl Workspace {
         });
         let thorough = Arc::new(AtomicBool::new(true));
         let folders = Self::monitor_folders(db.clone(), Arc::clone(&thorough), cx);
+        let (broker, bell) =
+            crate::vault_broker::Broker::new(db.clone(), crate::sessions_view::launch_pages(cx));
+        let mut vault = crate::vault_lock::VaultSide::default();
+        vault.lock.set_broker(broker.clone());
+        let vault_bell = cx.spawn(async move |this, cx| {
+            while bell.recv().await.is_ok() {
+                if this.update(cx, |ws, cx| ws.vault_rang(cx)).is_err() {
+                    return;
+                }
+            }
+        });
         let mut workspace = Self {
             db,
             bulk: None,
             projects: Vec::new(),
             contacts: 0,
-            vault: Default::default(),
+            vault,
+            vault_broker: broker,
+            vault_bar: Default::default(),
+            _vault_bell: vault_bell,
             unread: Unread::default(),
             revision: 0,
             git_epoch: 0,
@@ -1730,20 +1780,99 @@ impl Workspace {
         if self.vault.revealed.as_ref().is_some_and(|r| r.of(id)) {
             self.vault_hide(cx);
         }
-        self.write_undoable(cx, None, None, move |store| {
+        let task = self.write_undoable(cx, None, None, move |store| {
             let back = store.vault_snapshot(id)?;
+            let kind = store.vault_entry(id)?.kind;
             write(store)?;
             let expect = store.vault_snapshot(id)?;
+            if back == expect {
+                return Ok((Undo::Many(Vec::new()), false));
+            }
+            let mut steps = Vec::new();
+            // A use the new kind does not offer is unchecked.
+            let had = store.vault_entry(id)?;
+            let access = had.access.for_kind(had.kind);
+            let kind_changed = had.kind != kind;
+            if kind_changed && access != had.access {
+                store.set_vault_access(id, &access)?;
+                steps.push(Undo::VaultAccess {
+                    id,
+                    back: had.access,
+                    expect: access,
+                });
+            }
+            steps.push(Undo::VaultEntry {
+                back: Box::new(back),
+                expect: Box::new(expect),
+            });
+            Ok((Undo::Many(steps), kind_changed))
+        });
+        cx.spawn(async move |ws, cx| {
+            if task.await? {
+                let _ = ws.update(cx, |ws, _| ws.vault_broker.access_changed(id));
+            }
+            Ok(())
+        })
+    }
+
+    /// The person changes what Claude Code may do with a vault entry, one
+    /// undo step. What its sessions were allowed ends at once; an undo does
+    /// not bring that back.
+    pub fn write_vault_access(
+        &mut self,
+        id: acta_core::model::VaultEntryId,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut acta_core::vault::VaultAccess) + Send + 'static,
+    ) -> Task<Result<(), WriteError>> {
+        self.vault_broker.access_changed(id);
+        let task = self.write_undoable(cx, None, None, move |store| {
+            let back = store.vault_entry(id)?.access;
+            let mut access = back.clone();
+            change(&mut access);
+            store.set_vault_access(id, &access)?;
+            // As it is stored: the hosts are normalised.
+            let expect = store.vault_entry(id)?.access;
             let undo = if back == expect {
                 Undo::Many(Vec::new())
             } else {
-                Undo::VaultEntry {
-                    back: Box::new(back),
-                    expect: Box::new(expect),
-                }
+                Undo::VaultAccess { id, back, expect }
             };
             Ok((undo, ()))
+        });
+        cx.spawn(async move |ws, cx| {
+            let done = task.await;
+            // Again: a request may have been allowed while it was written.
+            let _ = ws.update(cx, |ws, _| ws.vault_broker.access_changed(id));
+            done
         })
+    }
+
+    /// The broker's bell: a request came or ended, or a line was written.
+    fn vault_rang(&mut self, cx: &mut Context<Self>) {
+        let news = self.vault_broker.take_news();
+        if news.used {
+            self.vault_used();
+        }
+        if news.activity {
+            // Written on this connection: the watcher does not see it.
+            self.reload(cx);
+        }
+        let asking = self
+            .vault_broker
+            .asks()
+            .into_iter()
+            .filter(|a| !a.timed_out)
+            .collect::<Vec<_>>();
+        crate::sessions::set_asking(
+            asking
+                .iter()
+                .filter_map(|a| a.caller.claude_session.clone())
+                .collect(),
+            news.asked,
+            cx,
+        );
+        crate::vault_badge::show(asking.len(), crate::settings::locale(cx));
+        cx.notify();
     }
 
     /// Set a topic's status; the undo holds the status read in the same
@@ -1974,6 +2103,9 @@ impl Workspace {
     ) -> Task<Result<(), WriteError>> {
         let locale = crate::settings::locale(cx);
         let message = deleted_key(record).map(|key| text(locale, key));
+        if let Record::VaultEntry(id) = record {
+            self.vault_broker.access_changed(id);
+        }
         self.write_folders(cx, project, message, move |store| {
             store.delete(record, Author::Human)?;
             Ok((Undo::Restore(record), ()))
@@ -2272,6 +2404,11 @@ impl Workspace {
             let result = task.await;
             ws.update(cx, |ws, cx| {
                 ws.undoing = false;
+                let mut entries = Vec::new();
+                step.vault_access_of(&mut entries);
+                for id in entries {
+                    ws.vault_broker.access_changed(id);
+                }
                 // A failed write keeps the step for another try.
                 let Ok((inverse, touched)) = result else {
                     return None;

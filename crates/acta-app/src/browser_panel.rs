@@ -85,6 +85,11 @@ enum Job {
         params: String,
         reply: mpsc::Sender<Result<String, String>>,
     },
+    /// `Input.insertText` with a value of the vault, wiped with the job.
+    InsertSecret(
+        acta_core::vault::SecretValue,
+        mpsc::Sender<Result<(), String>>,
+    ),
     Activity(Activity),
     Highlight(i64),
     Handoff(String, mpsc::Sender<Handoff>),
@@ -174,6 +179,21 @@ impl Host for AppHost {
         }
     }
 
+    fn insert_secret(&self, value: &acta_core::vault::SecretValue) -> Result<(), String> {
+        let (tx, rx) = mpsc::channel();
+        // A copy of its own, wiped once inserted: the job outlives a call
+        // that stops waiting.
+        let value = acta_core::vault::SecretValue::new(value.expose().to_string());
+        if !self.post(Job::InsertSecret(value, tx)) {
+            return Err(CLOSED.into());
+        }
+        match self.wait(&rx, CDP_WAIT, true) {
+            Some(done) => done,
+            None if self.stopped() => Err(STOPPED.into()),
+            None => Err("Input.insertText: no answer in 10 s".into()),
+        }
+    }
+
     fn events(&self) -> &Events {
         &self.shared.events
     }
@@ -235,6 +255,8 @@ enum Phase {
     Starting,
     Live,
     RuntimeMissing,
+    /// Installed, but older than what the browser needs.
+    RuntimeOld,
     Refused(DebugPort),
     Failed,
 }
@@ -482,6 +504,20 @@ impl BrowserPanel {
                     browser_host::call(&web.webview, &method, &params, move |r| {
                         let _ = reply.send(r);
                     });
+                }
+                None => {
+                    let _ = reply.send(Err("the agent browser is closed".into()));
+                }
+            },
+            Job::InsertSecret(value, reply) => match &self.web {
+                // Stop pressed while it was on its way: nothing is typed.
+                Some(web) if !self.host.stopped() => {
+                    browser_host::insert_secret(&web.webview, &value, move |r| {
+                        let _ = reply.send(r);
+                    });
+                }
+                Some(_) => {
+                    let _ = reply.send(Err(STOPPED.into()));
                 }
                 None => {
                     let _ = reply.send(Err("the agent browser is closed".into()));
@@ -753,8 +789,12 @@ impl BrowserPanel {
                         .map(|p| p.check(url).is_ok())
                         .unwrap_or(false)
                 });
+                let mut too_old = false;
                 let hooks = browser_host::install(&webview, self.shared.events.clone(), allowed)
-                    .map_err(|e| crate::log::line(&format!("browser: events not hooked: {e}")))
+                    .map_err(|e| {
+                        too_old = browser_host::runtime_too_old(&e);
+                        crate::log::line(&format!("browser: events not hooked: {e}"))
+                    })
                     .ok();
                 let keys = crate::chat_windows::install(view.raw(), self.signals.clone(), true)
                     .map_err(|e| crate::log::line(&format!("browser: keys not hooked: {e}")))
@@ -762,6 +802,10 @@ impl BrowserPanel {
                 if hooks.is_none() {
                     // Without them dialogs, permissions and HTTP sign-in
                     // prompts would reach the page: no browser then.
+                    if too_old {
+                        self.phase = Phase::RuntimeOld;
+                        return Err("the WebView2 runtime is too old for Acta's agent browser; ask the user to update it, then to restart Acta".into());
+                    }
                     self.phase = Phase::Failed;
                     return Err("the agent browser could not be set up".into());
                 }
@@ -1364,9 +1408,17 @@ impl BrowserPanel {
                     |this| this.child(small(Key::BrowserStarting)),
                 )
                 .into_any_element(),
-            Phase::RuntimeMissing => empty()
-                .child(heading(Key::BrowserRuntimeTitle))
-                .child(reading(Key::BrowserRuntimeBody))
+            phase @ (Phase::RuntimeMissing | Phase::RuntimeOld) => empty()
+                .child(heading(if phase == Phase::RuntimeOld {
+                    Key::BrowserRuntimeOldTitle
+                } else {
+                    Key::BrowserRuntimeTitle
+                }))
+                .child(reading(if phase == Phase::RuntimeOld {
+                    Key::BrowserRuntimeOldBody
+                } else {
+                    Key::BrowserRuntimeBody
+                }))
                 .child(
                     buttons()
                         .child(

@@ -17,6 +17,7 @@ use gpui::{Context, EntityId};
 
 use crate::i18n::{Key, text};
 use crate::settings;
+use crate::vault_broker::Broker;
 use crate::vault_clipboard::{self as clip, Mark};
 use crate::workspace::{ToastKind, Workspace};
 
@@ -114,6 +115,8 @@ const SLEEP_GAP: Duration = Duration::from_secs(20);
 /// The vault in the app: locked, or unlocked with its key.
 pub struct VaultLock {
     unlocked: Option<Arc<UnlockedVault>>,
+    /// Told of each lock and unlock, whatever caused it.
+    broker: Option<Arc<Broker>>,
     /// The last vault use: reveal, copy, change, generate, opening an
     /// entry or selecting it in the reader.
     last_use: Instant,
@@ -129,6 +132,7 @@ impl Default for VaultLock {
     fn default() -> Self {
         VaultLock {
             unlocked: None,
+            broker: None,
             last_use: Instant::now(),
             tick: (Instant::now(), SystemTime::now()),
             lock_after: LockAfter::default().duration(),
@@ -162,8 +166,18 @@ impl VaultLock {
         self.unlocked.as_ref().map(|v| v.vault_uuid())
     }
 
+    /// The broker of Claude Code's requests, which uses the vault only
+    /// while it is held here.
+    pub fn set_broker(&mut self, broker: Arc<Broker>) {
+        self.broker = Some(broker);
+    }
+
     pub fn unlock(&mut self, vault: UnlockedVault) {
-        self.unlocked = Some(Arc::new(vault));
+        let vault = Arc::new(vault);
+        if let Some(broker) = &self.broker {
+            broker.unlocked(&vault);
+        }
+        self.unlocked = Some(vault);
         self.epoch += 1;
         self.touch();
     }
@@ -172,6 +186,9 @@ impl VaultLock {
     /// Whether it was unlocked.
     pub fn lock(&mut self) -> bool {
         let was = self.unlocked.take().is_some();
+        if let Some(broker) = &self.broker {
+            broker.locked();
+        }
         if was {
             self.epoch += 1;
         }
@@ -301,6 +318,9 @@ pub struct VaultSide {
     pub unlock_over: u64,
     /// The last one opened the vault, for what waited.
     pub unlock_done: bool,
+    /// The request the unlock under way was opened for, as the unlock
+    /// dialog says it.
+    pub for_request: Option<String>,
     /// The command that asked for that unlock, run again after it.
     pub then: Option<crate::commands::Command>,
 }
@@ -652,7 +672,8 @@ impl Workspace {
             self.lock_vault(cx);
             return;
         }
-        let mut redraw = false;
+        // The approval bar's time left.
+        let mut redraw = self.vault_broker.waits();
         if let Some(r) = &mut self.vault.revealed {
             redraw = true;
             if r.since.elapsed() >= REVEAL_FOR {

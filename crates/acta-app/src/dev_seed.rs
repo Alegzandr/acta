@@ -1230,6 +1230,47 @@ pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
         me,
     )?;
     store.record_vault_use(github, me)?;
+    // Shared with Claude Code, with a few of its requests.
+    store.set_vault_access(
+        github,
+        &acta_core::vault::VaultAccess {
+            on: true,
+            sign_in: true,
+            ..Default::default()
+        },
+    )?;
+    let page = crate::workspace::load_trees(store)?
+        .into_iter()
+        .flat_map(|t| t.epics.into_iter().flat_map(|(_, topics)| topics))
+        .next()
+        .map(|t| store.topic(t.id).map(|t| t.stamp.uuid))
+        .transpose()?;
+    {
+        use acta_core::vault::{NewVaultActivity, VaultAction, VaultOutcome as O};
+        let asked = [
+            (180, O::WrongSite),
+            (120, O::Denied),
+            (60, O::TimedOut),
+            (30, O::AllowedSession),
+            (30, O::AllowedEarlier),
+            (2, O::Allowed),
+        ];
+        for (minutes, outcome) in asked {
+            store.add_vault_activity(
+                github,
+                &NewVaultActivity {
+                    at: acta_core::time::now_ms() - minutes * 60_000,
+                    actor: Author::Claude,
+                    action: VaultAction::SignIn,
+                    outcome: Some(outcome),
+                    session: Some("dev".into()),
+                    page: page.clone(),
+                    instance: Some(1),
+                    target: Some("github.com".into()),
+                },
+            )?;
+        }
+    }
 
     let staging = store.create_vault_entry("Staging server", VaultKind::Server, project, me)?;
     store.update_vault_entry(

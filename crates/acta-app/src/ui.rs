@@ -1102,6 +1102,10 @@ pub struct PageGroup {
     pub width: f32,
     pub height: f32,
     pub tab_act: u64,
+    /// The height a bar of the shell takes at the bottom of `height`: the
+    /// page is drawn that much shorter, and nothing above it moves
+    /// (layout.md 4.2.2, Bars docked at the bottom of a page group).
+    pub docked: f32,
 }
 
 impl NarrowPage {
@@ -1121,7 +1125,16 @@ impl NarrowPage {
             width,
             height,
             tab_act,
+            docked: 0.,
         });
+        self
+    }
+
+    /// The height of the shell's bar under the page.
+    pub fn docked(mut self, height: f32) -> Self {
+        if let Some(group) = &mut self.group {
+            group.docked = height;
+        }
         self
     }
 

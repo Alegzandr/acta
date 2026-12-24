@@ -56,7 +56,8 @@ pub enum GridPage {
     /// The Vault page: the table, then the reader (two columns at every
     /// fitted width).
     Vault,
-    /// A vault entry before stage 2: Properties, then Secrets.
+    /// A vault entry: Properties and Secrets, then what Claude Code may do
+    /// with it and its activity.
     VaultEntry,
     /// The capture editor and the open notes, then the filed ones (two
     /// columns at every fitted width).
@@ -174,10 +175,10 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
             let b = clamp_share(p, 0.40, 420., 560.);
             vec![p - b, b]
         }
-        // A clamp(40% of P, 400, 640), B the rest.
+        // A the rest, B clamp(40% of P, 400, 640).
         GridPage::VaultEntry => {
-            let a = clamp_share(p, 0.40, 400., 640.);
-            vec![a, p - a]
+            let b = clamp_share(p, 0.40, 400., 640.);
+            vec![p - b, b]
         }
         // A clamp(45% of P, 560, 720), B the rest.
         GridPage::Inbox => {
@@ -387,9 +388,9 @@ mod tests {
         // (P 1660) A 1100 and B 560.
         assert_eq!(widths(GridPage::Vault, 1180.), vec![708., 472.]);
         assert_eq!(widths(GridPage::Vault, 1660.), vec![1100., 560.]);
-        // An entry before stage 2: A clamp(40%, 400, 640), the rest B.
-        assert_eq!(widths(GridPage::VaultEntry, 1180.), vec![472., 708.]);
-        assert_eq!(widths(GridPage::VaultEntry, 1660.), vec![640., 1020.]);
+        // An entry: the rest A, B clamp(40%, 400, 640).
+        assert_eq!(widths(GridPage::VaultEntry, 1180.), vec![708., 472.]);
+        assert_eq!(widths(GridPage::VaultEntry, 1660.), vec![1020., 640.]);
         assert!(widths(GridPage::Vault, 900.).is_empty());
     }
 

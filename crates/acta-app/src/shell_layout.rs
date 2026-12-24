@@ -1385,6 +1385,13 @@ impl Shell {
         side_stops(Side::Bottom, &mut stops);
         side_stops(Side::Right, &mut stops);
         let here = self.focused_group(window, cx);
+        // A vault request's bar is a stop after its page.
+        if forward
+            && let Some((Place::Page, group)) = here
+            && self.step_to_request(group, window, cx)
+        {
+            return;
+        }
         let at = here.and_then(|h| stops.iter().position(|s| *s == h));
         let next = match at {
             Some(i) if forward => (i + 1) % stops.len(),
@@ -2841,6 +2848,14 @@ impl Shell {
             } else {
                 0.
             };
+        // The approval bar of the page's vault request, docked at the
+        // bottom of the group (components-vault.md 5, Approval bar).
+        let route = match g.active_tab() {
+            Some(Tab::Page(id)) => self.route_of(id),
+            _ => None,
+        };
+        let request = self.vault_bar(group, route, size, &t, window, cx);
+        let docked = request.as_ref().map_or(0., |r| r.height);
         let bulk = bulk.map(|bulk| {
             div()
                 .relative()
@@ -2874,15 +2889,17 @@ impl Shell {
             .children(strip)
             .children(bulk)
             .child(
-                div().flex_1().min_h_0().child(
+                div().flex_1().min_h_0().overflow_hidden().child(
                     ui::NarrowPage::new(content, narrow)
                         .column(ui::page_column_width(group_width, narrow))
                         .side((group_width - ui::page_column_width(group_width, narrow)) / 2.)
                         // The group's size under its bar, known before the
                         // page is drawn: what its grid reads (4.2.2).
-                        .group(size.0, size.1 - above, tab_act),
+                        .group(size.0, size.1 - above, tab_act)
+                        .docked(docked),
                 ),
             )
+            .children(request.map(|r| r.el))
             .into_any_element()
     }
 
@@ -2957,6 +2974,8 @@ impl Shell {
                     },
                     Tab::View(_) => false,
                 };
+            // A vault request waiting there comes first.
+            let asks = !is_active && self.tab_asks(*tab, cx);
             let (leading, title, view_kind, closable) = match *tab {
                 Tab::Page(id) => {
                     let route = self.route_of(id);
@@ -3071,7 +3090,12 @@ impl Shell {
                 .map(|this| {
                     if !closable {
                         this
-                    } else if unread {
+                    } else if unread || asks {
+                        let mark = if asks {
+                            div().child(icon(Icon::KeyRound, 14., t.warning))
+                        } else {
+                            busy_dot(t)
+                        };
                         this.child(
                             div()
                                 .relative()
@@ -3080,10 +3104,7 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(
-                                    busy_dot(t)
-                                        .group_hover(hover_group_dot.clone(), |s| s.invisible()),
-                                )
+                                .child(mark.group_hover(hover_group_dot.clone(), |s| s.invisible()))
                                 .child(div().absolute().top_0().left_0().child(close)),
                         )
                     } else {

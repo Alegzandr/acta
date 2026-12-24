@@ -17,7 +17,8 @@ use std::time::Duration;
 
 use crate::zoom::px;
 use acta_browser::server::{BrowserOf, Pages, Server};
-use acta_core::model::{EpicId, Owner, ProjectId, TopicId};
+use acta_browser::vault::Line;
+use acta_core::model::Owner;
 use async_channel::Sender;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -38,19 +39,12 @@ use crate::theme::Tokens;
 use crate::tools_model::{self as tm, Holder, InstanceKey, Instances, WebUse};
 use crate::type_scale;
 use crate::ui::{self, Variant};
+use crate::vault_broker::{Broker, parse_page};
 
 const CLEAR_ATTEMPTS: u32 = 40;
 const CLEAR_PAUSE: Duration = Duration::from_millis(250);
 /// A browser a session asked for that did not open by then: refused.
 const OPEN_WAIT: Duration = Duration::from_secs(10);
-
-/// A page as the pipe names it (`T-42`, `E-3`, `P-1`).
-pub fn parse_page(page: &str) -> Option<Owner> {
-    TopicId::parse(page)
-        .map(Owner::Topic)
-        .or_else(|| EpicId::parse(page).map(Owner::Epic))
-        .or_else(|| ProjectId::parse(page).map(Owner::Project))
-}
 
 /// What the pipe threads ask of the UI thread.
 enum DockJob {
@@ -121,7 +115,7 @@ impl Pages for Registry {
 
     fn page_of_launch(&self, launch: &str) -> Option<String> {
         let map = self.launches.0.lock().unwrap_or_else(|p| p.into_inner());
-        map.get(launch).map(|owner| owner.to_string())
+        map.get(launch).map(|(owner, _)| owner.to_string())
     }
 
     fn driver(&self, page: &str, n: u8, session: Option<&str>, connected: bool) {
@@ -175,7 +169,7 @@ impl Focusable for BrowserDock {
 }
 
 impl BrowserDock {
-    pub fn new(db: Db, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(db: Db, broker: Arc<Broker>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (jobs, jobs_rx) = async_channel::unbounded();
         let registry = Arc::new(Registry {
             browsers: Mutex::new(HashMap::new()),
@@ -192,7 +186,7 @@ impl BrowserDock {
                 }
             }
         });
-        let pipe = start_pipe(db.clone(), registry.clone(), cx);
+        let pipe = start_pipe(db.clone(), registry.clone(), broker, cx);
         Self {
             panels: Instances::new(tm::BROWSER_MAX),
             launches: HashMap::new(),
@@ -784,7 +778,12 @@ impl Render for BrowserDock {
 
 /// Derives the pipe key from the database key off the UI thread, then
 /// serves the pipe on its own threads for the life of the app.
-fn start_pipe(db: Db, registry: Arc<Registry>, cx: &mut Context<BrowserDock>) -> Task<()> {
+fn start_pipe(
+    db: Db,
+    registry: Arc<Registry>,
+    broker: Arc<Broker>,
+    cx: &mut Context<BrowserDock>,
+) -> Task<()> {
     cx.background_spawn(async move {
         let (key, data_dir) = {
             let store = db.lock();
@@ -806,7 +805,7 @@ fn start_pipe(db: Db, registry: Arc<Registry>, cx: &mut Context<BrowserDock>) ->
         let name = acta_browser::pipe::pipe_name(&sid, &key, &data_dir);
         let spawned = std::thread::Builder::new()
             .name("acta-browser-pipe".into())
-            .spawn(move || serve_pipe(&name, &sid, key, registry));
+            .spawn(move || serve_pipe(&name, &sid, key, registry, broker));
         if let Err(e) = spawned {
             crate::log::line(&format!("browser: pipe thread: {:?}", e.kind()));
         }
@@ -815,7 +814,13 @@ fn start_pipe(db: Db, registry: Arc<Registry>, cx: &mut Context<BrowserDock>) ->
 
 /// Serves the pipe until the app exits: one thread per connection, the
 /// leases and the operations in `acta_browser::server`.
-fn serve_pipe(name: &str, sid: &str, key: Zeroizing<[u8; 32]>, registry: Arc<Registry>) {
+fn serve_pipe(
+    name: &str,
+    sid: &str,
+    key: Zeroizing<[u8; 32]>,
+    registry: Arc<Registry>,
+    broker: Arc<Broker>,
+) {
     let failed = |f: PipeFailure| {
         let _ = registry.jobs.send_blocking(DockJob::PipeFailed(f));
     };
@@ -828,7 +833,7 @@ fn serve_pipe(name: &str, sid: &str, key: Zeroizing<[u8; 32]>, registry: Arc<Reg
         }
     };
     let key = Arc::new(key);
-    let server = Arc::new(Server::new(registry.clone()));
+    let server = Arc::new(Server::new(registry.clone()).with_vault(broker));
     let mut first = true;
     loop {
         let accepted = match pipe.accept() {
@@ -854,11 +859,14 @@ fn serve_pipe(name: &str, sid: &str, key: Zeroizing<[u8; 32]>, registry: Arc<Reg
         let spawned = std::thread::Builder::new()
             .name("acta-browser-conn".into())
             .spawn(move || {
-                let Ok(writer) = accepted.file.try_clone() else {
+                let (Ok(writer), Ok(watched)) =
+                    (accepted.file.try_clone(), accepted.file.try_clone())
+                else {
                     return;
                 };
+                let line = Line::new(move || acta_browser::pipe::client_there(&watched));
                 let conn = acta_browser::wire::Conn::new(accepted.file, writer);
-                if let Err(why) = server.serve(conn, &key) {
+                if let Err(why) = server.serve_line(conn, &key, line) {
                     crate::log::line(&format!("browser: a client was refused: {why}"));
                 }
             });

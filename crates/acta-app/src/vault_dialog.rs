@@ -2086,12 +2086,25 @@ impl VaultDialog {
             Step::MasterUnlock => {
                 let empty = self.value(0, cx).is_empty();
                 let wrong = self.error.is_some();
-                let mut body = vec![
+                // The request that waits for this unlock.
+                let request = self.ws.read(cx).vault.for_request.clone();
+                let mut body: Vec<AnyElement> = request
+                    .map(|sentence| {
+                        type_scale::UI
+                            .el()
+                            .mt(px(12.))
+                            .text_color(t.text_secondary)
+                            .child(sentence)
+                            .into_any_element()
+                    })
+                    .into_iter()
+                    .collect();
+                body.push(
                     div()
                         .mt(px(12.))
                         .child(self.field(0, wrong, t, cx))
                         .into_any_element(),
-                ];
+                );
                 body.extend(self.error_line(t));
                 if self.slow {
                     body.push(

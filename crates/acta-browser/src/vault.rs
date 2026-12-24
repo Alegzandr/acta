@@ -5,7 +5,9 @@
 //! unlocked vault, only a value the broker hands to one fill.
 
 use acta_core::model::VaultEntryId;
-use acta_core::vault::{SecretField, SecretValue, VaultEntry, VaultKind, site_label};
+use acta_core::vault::{SecretField, SecretValue, VaultEntry, VaultKind, VaultUse, site_label};
+use std::sync::Arc;
+use std::time::Duration;
 
 use crate::args::{FillField, Outcome, Reply, VaultListArgs};
 use crate::policy::clip;
@@ -14,6 +16,39 @@ use crate::render::one_line;
 /// How long the agent waits for the person's answer (ADR 0018, 5). The
 /// broker enforces it; the line below says it.
 pub const APPROVAL_WAIT_SECS: u64 = 120;
+
+/// Whether the client of a connection is still there, asked while a
+/// request of it waits for the person: a session that ended must not leave
+/// a question nobody reads the answer of.
+#[derive(Clone, Default)]
+pub struct Line(Option<Arc<dyn Fn() -> bool + Send + Sync>>);
+
+impl Line {
+    /// `there` answers without blocking.
+    pub fn new(there: impl Fn() -> bool + Send + Sync + 'static) -> Line {
+        Line(Some(Arc::new(there)))
+    }
+
+    /// The client went away. `false` when that cannot be told.
+    pub fn gone(&self) -> bool {
+        self.0.as_ref().is_some_and(|there| !there())
+    }
+}
+
+impl std::fmt::Debug for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Line(..)")
+    }
+}
+
+/// Which line a caller is on says nothing about who it is.
+impl PartialEq for Line {
+    fn eq(&self, _: &Line) -> bool {
+        true
+    }
+}
+
+impl Eq for Line {}
 
 /// The Claude Code session behind a request, as the pipe's handshake and
 /// the server know it.
@@ -32,6 +67,17 @@ pub struct Caller {
     pub claude_session: Option<String>,
     /// `ACTA_LAUNCH`: the Acta terminal that started it ("Claude 2").
     pub launch: Option<String>,
+    /// Its connection.
+    pub line: Line,
+}
+
+/// What an allowed fill gets.
+pub struct Given {
+    pub value: SecretValue,
+    pub outcome: Outcome,
+    /// How long a one-time code is still valid; `None` for a value that
+    /// does not expire.
+    pub valid: Option<Duration>,
 }
 
 /// One fill the broker is asked to allow, everything the approval bar and
@@ -73,7 +119,7 @@ pub trait VaultBroker: Send + Sync {
     /// decrypts the value for one fill: the username, the password, or
     /// the current one-time code. Records the request in the entry's
     /// activity (allowed or not). `Err` is how it ended without a value.
-    fn value(&self, req: &FillRequest) -> Result<(SecretValue, Outcome), Outcome>;
+    fn value(&self, req: &FillRequest) -> Result<Given, Outcome>;
 
     /// Records in the entry's activity how a request ended when
     /// [`VaultBroker::value`] did not decide it: every refusal once a
@@ -82,6 +128,14 @@ pub trait VaultBroker: Send + Sync {
     /// and a value typed that the field did not take
     /// ([`Outcome::Unconfirmed`]).
     fn audit(&self, req: &FillRequest, outcome: Outcome);
+
+    /// A connection of `caller` opened. A session has one per server it
+    /// uses (browser, vault).
+    fn opened(&self, _: &Caller) {}
+
+    /// It closed. "Allow for this session" ends with the session's last
+    /// connection.
+    fn closed(&self, _: &Caller) {}
 }
 
 /// The one line the agent reads when a vault request ends without a value.
@@ -170,17 +224,17 @@ fn kind_name(k: VaultKind) -> &'static str {
 }
 
 fn uses(e: &VaultEntry) -> String {
-    let a = &e.access;
-    let mut out = Vec::new();
-    if a.sign_in {
-        out.push("sign in");
-    }
-    if a.http {
-        out.push("http");
-    }
-    if a.run {
-        out.push("run");
-    }
+    let out: Vec<&str> = e
+        .kind
+        .uses()
+        .iter()
+        .filter(|u| e.allows(**u))
+        .map(|u| match u {
+            VaultUse::SignIn => "sign in",
+            VaultUse::Http => "http",
+            VaultUse::Run => "run",
+        })
+        .collect();
     if out.is_empty() {
         "no use allowed yet".into()
     } else {

@@ -31,7 +31,7 @@ use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_AC
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
     PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
-    PIPE_WAIT,
+    PIPE_WAIT, PeekNamedPipe,
 };
 use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, OpenMutexW, OpenProcess, OpenProcessToken,
@@ -469,6 +469,13 @@ pub fn connect(name: &str, wait: Duration) -> std::io::Result<File> {
     Ok(file)
 }
 
+/// Whether the client of a server's instance is still connected, without
+/// reading or blocking: asked while a request of it waits for the person.
+pub fn client_there(file: &File) -> bool {
+    // SAFETY: a query on a live pipe handle, with no buffer.
+    unsafe { PeekNamedPipe(HANDLE(file.as_raw_handle()), None, 0, None, None, None) }.is_ok()
+}
+
 /// The app's mutex, held while it lives.
 pub struct AppMutex(HANDLE);
 
@@ -725,6 +732,18 @@ mod tests {
         let accepted = t.join().unwrap();
         assert_eq!(accepted.unwrap_err().to_string(), "injected failure");
         drop(client);
+    }
+
+    #[test]
+    fn a_client_that_closes_is_seen_gone() {
+        let name = unique_name("gone");
+        let mut server = Server::new(&name, &user_sid().unwrap()).unwrap();
+        let t = std::thread::spawn(move || server.accept().map(|a| a.file));
+        let client = connect(&name, Duration::from_secs(2)).unwrap();
+        let file = t.join().unwrap().unwrap();
+        assert!(client_there(&file));
+        drop(client);
+        assert!(!client_there(&file));
     }
 
     #[test]

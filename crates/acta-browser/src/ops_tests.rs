@@ -153,6 +153,14 @@ impl Host for Fake {
         })
     }
 
+    fn insert_secret(&self, _: &acta_core::vault::SecretValue) -> Result<(), String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push("Input.insertText".to_string());
+        Ok(())
+    }
+
     fn events(&self) -> &Events {
         &self.events
     }

@@ -162,6 +162,9 @@ text_enum!(crate::vault::VaultOutcome {
     TimedOut => "timed_out",
     Cancelled => "cancelled",
     WrongSite => "wrong_site",
+    Refused => "refused",
+    Failed => "failed",
+    Unconfirmed => "unconfirmed",
 } else Unknown);
 
 /// A due day is stored as its ISO text (schema V4 checks the shape).

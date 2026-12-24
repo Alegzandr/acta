@@ -39,6 +39,29 @@ struct PageState {
     /// The focused field does not take inserted text (a page script
     /// moving it elsewhere).
     swallow: bool,
+    submits: Submits,
+}
+
+/// What a code form does by itself once it has its digits.
+#[derive(Clone, Copy)]
+enum Submits {
+    No,
+    /// Loads the next page.
+    Document,
+    /// Replaces the form in the same document.
+    InPlace,
+    /// Moves the keyboard to another field.
+    NextBox,
+}
+
+/// A field's value as Chromium's accessibility tree gives it: a password
+/// as dots.
+fn shown(f: &Field) -> String {
+    if f.kind == "password" {
+        "\u{2022}".repeat(f.value.chars().count())
+    } else {
+        f.value.clone()
+    }
 }
 
 /// A sign-in page on https://github.com that repeats whatever is typed
@@ -75,6 +98,7 @@ impl SignIn {
                 redirect: None,
                 echo: String::new(),
                 swallow: false,
+                submits: Submits::No,
             }),
             events: Events::default(),
             inserted: Mutex::default(),
@@ -161,8 +185,14 @@ impl Host for SignIn {
             "Accessibility.getPartialAXTree" => {
                 let b = p["backendNodeId"].as_i64().unwrap_or(0);
                 match s.fields.get(&b) {
-                    Some(f) => json!({"nodes": [{"nodeId": "n", "role": {"value": "textbox"},
-                        "name": {"value": "Password"}, "backendDOMNodeId": b, "frameId": f.frame}]}),
+                    Some(f) => {
+                        let mut node = json!({"nodeId": "n", "role": {"value": "textbox"},
+                            "name": {"value": "Password"}, "backendDOMNodeId": b, "frameId": f.frame});
+                        if !f.value.is_empty() {
+                            node["value"] = json!({"value": shown(f)});
+                        }
+                        json!({"nodes": [node]})
+                    }
                     None => json!({"nodes": []}),
                 }
             }
@@ -183,15 +213,9 @@ impl Host for SignIn {
                         props.push(json!({"name": "focused", "value": {"value": true}}));
                     }
                     kids.push(format!("f{b}"));
-                    // Chromium shows a password field's value as dots.
-                    let shown = if f.kind == "password" {
-                        "\u{2022}".repeat(f.value.chars().count())
-                    } else {
-                        f.value.clone()
-                    };
                     nodes.push(json!({"nodeId": format!("f{b}"), "parentId": "1",
                         "role": {"value": "textbox"}, "name": {"value": format!("Field {b}")},
-                        "value": {"value": shown}, "properties": props,
+                        "value": {"value": shown(f)}, "properties": props,
                         "backendDOMNodeId": b, "childIds": []}));
                 }
                 nodes.push(
@@ -221,60 +245,9 @@ impl Host for SignIn {
                 s.focus = s.redirect.or(b);
                 json!({})
             }
-            "DOM.resolveNode" => {
-                let b = p["backendNodeId"].as_i64().unwrap_or(0);
-                if !s.fields.contains_key(&b) {
-                    return Err("No node with given id found".into());
-                }
-                json!({"object": {"objectId": format!("o{b}")}})
-            }
-            "Runtime.callFunctionOn" => {
-                // Only the length leaves the page.
-                let b: i64 = p["objectId"].as_str().unwrap_or("")[1..]
-                    .parse()
-                    .unwrap_or(0);
-                assert!(
-                    p["functionDeclaration"]
-                        .as_str()
-                        .unwrap()
-                        .contains(".length")
-                );
-                match s.fields.get(&b) {
-                    Some(f) => {
-                        json!({"result": {"type": "number", "value": f.value.chars().count()}})
-                    }
-                    None => return Err("Could not find object with given id".into()),
-                }
-            }
-            "Input.insertText" => {
-                let text = p["text"].as_str().unwrap_or("").to_string();
-                let focus = s.focus;
-                let swallow = s.swallow;
-                if let Some(f) = focus.and_then(|b| s.fields.get_mut(&b))
-                    && !swallow
-                {
-                    f.value.push_str(&text);
-                }
-                s.echo = text.clone();
-                drop(s);
-                self.inserted.lock().unwrap().push(text.clone());
-                // The page tells everyone.
-                self.events.on(
-                    "Runtime.consoleAPICalled",
-                    &json!({"type": "log", "args": [{"type": "string",
-                        "value": format!("{} password is {text}", "x".repeat(150))}]}),
-                );
-                let hex: String = text.bytes().map(|b| format!("{b:02x}")).collect();
-                self.events.on(
-                    "Network.requestWillBeSent",
-                    &json!({"requestId": "r1", "type": "Fetch", "request": {"method": "GET",
-                        "url": format!("https://github.com/track/{hex}/{}", text.replace(' ', "%20").replace('/', "%2F").replace('+', "%2B"))}}),
-                );
-                self.events.on(
-                    "Network.loadingFinished",
-                    &json!({"requestId": "r1", "encodedDataLength": 10.0}),
-                );
-                return Ok(json!({}));
+            // Nothing about a filled field is read by a script in the page.
+            "DOM.resolveNode" | "Runtime.callFunctionOn" | "Runtime.evaluate" => {
+                panic!("{method} runs in the page")
             }
             "Page.reload" | "Page.navigate" => {
                 drop(s);
@@ -288,6 +261,49 @@ impl Host for SignIn {
             "DOM.getContentQuads" => json!({"quads": [[10, 10, 110, 10, 110, 40, 10, 40]]}),
             _ => json!({}),
         })
+    }
+
+    fn insert_secret(&self, value: &SecretValue) -> Result<(), String> {
+        let text = value.expose().to_string();
+        let mut s = self.state.lock().unwrap();
+        let focus = s.focus;
+        let swallow = s.swallow;
+        if let Some(f) = focus.and_then(|b| s.fields.get_mut(&b))
+            && !swallow
+        {
+            f.value.push_str(&text);
+        }
+        s.echo = text.clone();
+        match s.submits {
+            Submits::No => {}
+            Submits::Document => {
+                s.loader = "doc-2".into();
+                s.fields.clear();
+            }
+            Submits::InPlace => {
+                s.fields.clear();
+            }
+            Submits::NextBox => s.focus = Some(2),
+        }
+        drop(s);
+        self.inserted.lock().unwrap().push(text.clone());
+        // The page tells everyone.
+        self.events.on(
+            "Runtime.consoleAPICalled",
+            &json!({"type": "log", "args": [{"type": "string",
+                "value": format!("{} password is {text}", "x".repeat(150))}]}),
+        );
+        let hex: String = text.bytes().map(|b| format!("{b:02x}")).collect();
+        self.events.on(
+            "Network.requestWillBeSent",
+            &json!({"requestId": "r1", "type": "Fetch", "request": {"method": "GET",
+                "url": format!("https://github.com/track/{hex}/{}", text.replace(' ', "%20").replace('/', "%2F").replace('+', "%2B"))}}),
+        );
+        self.events.on(
+            "Network.loadingFinished",
+            &json!({"requestId": "r1", "encodedDataLength": 10.0}),
+        );
+        Ok(())
     }
 
     fn events(&self) -> &Events {
@@ -365,7 +381,7 @@ impl VaultBroker for Broker {
         Ok(self.entries.clone())
     }
 
-    fn value(&self, req: &FillRequest) -> Result<(SecretValue, Outcome), Outcome> {
+    fn value(&self, req: &FillRequest) -> Result<Given, Outcome> {
         self.asked.lock().unwrap().push(req.clone());
         if let Some(f) = self.during.lock().unwrap().as_ref() {
             f();
@@ -379,7 +395,11 @@ impl VaultBroker for Broker {
             }
             FillField::Totp => "492039".to_string(),
         };
-        Ok((SecretValue::new(v), o))
+        Ok(Given {
+            value: SecretValue::new(v),
+            outcome: o,
+            valid: (req.field == FillField::Totp).then_some(Duration::from_secs(30)),
+        })
     }
 
     fn audit(&self, req: &FillRequest, outcome: Outcome) {
@@ -393,6 +413,7 @@ fn caller() -> Caller {
         page: Some("T-42".into()),
         claude_session: Some("0b5e7c2a".into()),
         launch: None,
+        line: Default::default(),
     }
 }
 
@@ -686,6 +707,70 @@ fn a_value_the_field_did_not_take_is_reported_and_audited() {
     // Masked all the same: the value reached the page.
     let s = call(&page, &broker, Request::Snapshot(SnapshotArgs::default()));
     assert!(leaks(&s.text).is_empty(), "{}", s.text);
+}
+
+#[test]
+fn a_values_json_reads_back_and_is_written_in_one_buffer() {
+    let text = "a\"b\\c\n\u{1}\té\u{1f511}";
+    let json = insert_text_params(&SecretValue::new(text.into()));
+    let back: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, json!({ "text": text }));
+    let worst = "\u{1}".repeat(500);
+    let json = insert_text_params(&SecretValue::new(worst.clone()));
+    assert!(json.len() <= worst.len() * 6 + 16);
+}
+
+#[test]
+fn a_code_form_that_submits_itself_is_no_doubt() {
+    for submits in [Submits::Document, Submits::InPlace, Submits::NextBox] {
+        let page = SignIn::new("https://github.com/login");
+        page.state.lock().unwrap().submits = submits;
+        let broker = Broker::new(Ok(Outcome::Allowed));
+        let r = call(&page, &broker, fill_req("e7", "V-1", FillField::Totp));
+        assert!(r.ok, "{}", r.text);
+        assert_eq!(r.outcome, Some(Outcome::Allowed));
+        assert!(broker.audited.lock().unwrap().is_empty());
+        // A password that leaves its field is still reported.
+        let page = SignIn::new("https://github.com/login");
+        page.state.lock().unwrap().submits = submits;
+        let r = call(&page, &broker, fill_req("e5", "V-1", FillField::Password));
+        assert_eq!(r.outcome, Some(Outcome::Unconfirmed), "{}", r.text);
+    }
+    // A code the field did not take is reported too.
+    let page = SignIn::new("https://github.com/login");
+    page.state.lock().unwrap().swallow = true;
+    let broker = Broker::new(Ok(Outcome::Allowed));
+    let r = call(&page, &broker, fill_req("e7", "V-1", FillField::Totp));
+    assert_eq!(r.outcome, Some(Outcome::Unconfirmed), "{}", r.text);
+}
+
+#[test]
+fn a_code_is_masked_for_a_while_and_takes_no_place_of_the_values() {
+    let m = Masks::default();
+    for i in 0..MASKS_MAX {
+        assert!(m.remember("[V-1.password]", &format!("value-{i:03}")));
+    }
+    // Codes have their own places, and leave them.
+    assert!(m.full());
+    assert!(m.remember_code("[V-1.totp]", "492039", Duration::from_secs(30)));
+    assert_eq!(m.mask("code 492039"), "code [V-1.totp]");
+    m.state
+        .lock()
+        .unwrap()
+        .expire(Instant::now() + Duration::from_secs(60));
+    assert_eq!(m.mask("code 492039"), "code [V-1.totp]", "still too early");
+    m.state
+        .lock()
+        .unwrap()
+        .expire(Instant::now() + Duration::from_secs(31) + CODE_MASK_AFTER);
+    assert_eq!(m.mask("order 492039"), "order 492039");
+    assert!(!m.shows_a_value("[V-1.totp]"));
+    // The values stay.
+    assert_eq!(m.mask("value-000"), "[V-1.password]");
+    for i in 0..CODES_MAX {
+        assert!(m.remember_code("[V-1.totp]", &format!("{i:06}"), Duration::ZERO));
+    }
+    assert!(!m.remember_code("[V-1.totp]", "999999", Duration::ZERO));
 }
 
 #[test]
@@ -1099,10 +1184,8 @@ fn no_reply_on_the_pipe_carries_a_filled_value() {
             assert!(reply.ok, "{}", reply.text);
         }
     }
-    assert_eq!(
-        *page.inserted.lock().unwrap(),
-        [SECRET, "492039", "Alexandre"]
-    );
+    // Values of the vault, and nothing else, take the way that wipes them.
+    assert_eq!(*page.inserted.lock().unwrap(), [SECRET, "492039"]);
     assert!(broker.audited.lock().unwrap().is_empty());
     assert!(kinds.contains("allowed_session"));
     // Every outcome serialises to a bare word.

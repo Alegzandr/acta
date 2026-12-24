@@ -85,6 +85,8 @@ pub enum Command {
     VaultEntryGo,
     /// On the entry shown by the Vault page or its own page.
     VaultEntry(VaultCommand),
+    /// Claude Code's requests to use the vault.
+    VaultRequest(RequestCommand),
     /// "New vault entry": the Kind menu of the Vault page.
     VaultNew,
     VaultLock,
@@ -450,6 +452,26 @@ pub enum VaultCommand {
     Rename,
     Move,
     Delete,
+    /// Claude Code access: On, or Off.
+    Access(bool),
+}
+
+/// What the palette does with Claude Code's requests to use the vault
+/// (components-vault.md 5, Approval bar, Keyboard).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RequestCommand {
+    Show,
+    Allow,
+    AllowSession,
+    Deny,
+}
+
+/// A request waits: whether the current page's bar shows it and can allow
+/// it, and allow it for the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestState {
+    pub allow: bool,
+    pub session: bool,
 }
 
 /// The vault entry shown: what its commands can do.
@@ -463,6 +485,8 @@ pub struct ShownEntry {
     /// Its rows are on screen (its page, or the reader): a value can be
     /// revealed, typed or read from a file there.
     pub rows: bool,
+    /// Claude Code access, for a kind that can be shared.
+    pub access: Option<bool>,
 }
 
 impl ShownEntry {
@@ -493,6 +517,7 @@ impl ShownEntry {
             }
         }
         out.extend([V::ChangeKind, V::Rename, V::Move, V::Delete]);
+        out.extend(self.access.map(|on| V::Access(!on)));
         out
     }
 }
@@ -629,6 +654,8 @@ pub struct Context {
     pub vault: Option<VaultState>,
     /// The vault entry shown, on its page or the Vault page.
     pub vault_entry: Option<ShownEntry>,
+    /// A vault request waits.
+    pub vault_request: Option<RequestState>,
 }
 
 /// What the trash page's toolbar can do: restore or delete something of the
@@ -865,6 +892,17 @@ impl Command {
                     out.push(Command::VaultChangeMaster);
                 }
             }
+        }
+        if let Some(request) = ctx.vault_request {
+            use RequestCommand as R;
+            out.push(Command::VaultRequest(R::Show));
+            if request.allow {
+                out.push(Command::VaultRequest(R::Allow));
+            }
+            if request.session {
+                out.push(Command::VaultRequest(R::AllowSession));
+            }
+            out.push(Command::VaultRequest(R::Deny));
         }
         if let Some(entry) = ctx.vault_entry {
             out.extend(entry.commands().into_iter().map(Command::VaultEntry));
@@ -1314,6 +1352,7 @@ impl Command {
             | Command::Question(_)
             | Command::Contact(_)
             | Command::VaultEntry(_)
+            | Command::VaultRequest(_)
             | Command::Transcript(_)
             | Command::Folder(_)
             | Command::Md(_)
@@ -1616,6 +1655,14 @@ impl Command {
                 VaultCommand::Rename => Key::CmdVaultRename,
                 VaultCommand::Move => Key::CmdVaultMove,
                 VaultCommand::Delete => Key::CmdVaultDelete,
+                VaultCommand::Access(true) => Key::CmdVaultAccessOn,
+                VaultCommand::Access(false) => Key::CmdVaultAccessOff,
+            },
+            Command::VaultRequest(r) => match r {
+                RequestCommand::Show => Key::CmdVaultRequestShow,
+                RequestCommand::Allow => Key::CmdVaultRequestAllow,
+                RequestCommand::AllowSession => Key::CmdVaultRequestAllowSession,
+                RequestCommand::Deny => Key::CmdVaultRequestDeny,
             },
             Command::VaultLock => Key::CmdVaultLock,
             Command::VaultUnlock => Key::CmdVaultUnlock,
@@ -2032,10 +2079,12 @@ mod tests {
             username: false,
             totp: false,
             rows: true,
+            access: Some(false),
         };
         let login = on(Some(entry(VaultKind::Login, true)));
         assert!(has(&login, V::CopyMain(VaultKind::Login)) && has(&login, V::Generate));
         assert!(!has(&login, V::CopyUsername) && !has(&login, V::EnvImport));
+        assert!(has(&login, V::Access(true)) && !has(&login, V::Access(false)));
         let empty = on(Some(entry(VaultKind::Login, false)));
         assert!(!has(&empty, V::CopyMain(VaultKind::Login)));
         let env = on(Some(entry(VaultKind::EnvVars, false)));
