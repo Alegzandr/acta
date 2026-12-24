@@ -3917,12 +3917,43 @@ mod tests {
             assert!(!edit.input.read(cx).value().is_empty());
             assert!(!page.entries[0].has(&SecretField::Password));
         });
+        // An unlock whose dialog was replaced opens nothing, and neither
+        // does one asked for an entry the page left.
+        for replaced in [true, false] {
+            page.update(cx, |page, cx| {
+                page.pending = Some(Box::new(|page, _, _| page.gone = true));
+                if replaced {
+                    page.ws.update(cx, |ws, cx| {
+                        ws.vault.unlock_over += 1;
+                        ws.vault.unlock_done = false;
+                        cx.notify();
+                    });
+                } else {
+                    page.show(None, cx);
+                }
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| assert!(page.pending.is_none() && !page.gone));
+        }
+        page.update_in(cx, |page, window, cx| {
+            page.open_editor(id, Target::Secret(SecretField::Password), window, cx)
+        });
         // A lock takes the typed value with it.
         page.update(cx, |page, cx| {
             page.ws.update(cx, |ws, cx| ws.lock_vault(cx))
         });
         cx.run_until_parked();
         page.read_with(cx, |page, _| assert!(page.edit.is_none()));
+        // A public field needs no key: its editor outlives a lock.
+        let relock = |secret: bool, cx: &mut gpui::VisualTestContext| {
+            page.update_in(cx, |page, window, cx| {
+                page.open_field_editor(id, FieldEdit::Add { secret }, window, cx);
+                page.vault_turned(cx);
+                page.field_editor.is_some()
+            })
+        };
+        assert!(relock(false, cx));
+        assert!(!relock(true, cx));
     }
 
     /// On an Environment variables entry the `plus` adds a sealed variable;

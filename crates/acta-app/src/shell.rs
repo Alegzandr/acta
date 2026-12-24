@@ -4384,6 +4384,10 @@ impl Shell {
     /// `Mod+N`: quick capture on the active project. A kept draft linked
     /// to a question of another project keeps its text, not its link.
     fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Before the draft's link is looked at (see `open_capture_on`).
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         let Some(project) = bench.active_project else {
             return;

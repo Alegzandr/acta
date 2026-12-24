@@ -135,7 +135,8 @@ impl Shell {
         let ended = std::rc::Rc::new(std::cell::Cell::new(false));
         let gone = ended.clone();
         cx.observe_release_in(&dialog, window, move |shell, _, window, cx| {
-            if !gone.get() {
+            // Another step of the unlock may have taken its place.
+            if !gone.get() && !shell.vault_dialog_open() {
                 shell.vault_unlock_over(false, window, cx);
             }
         })
