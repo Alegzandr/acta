@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { Files, useFiles } from "../attach/strip.tsx";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -60,6 +61,8 @@ function useTimeline(topic: Topic) {
   const names = useQuery("people.names", { uuids: namedIn(entries) }).data ?? {};
   const seenAt = useSeen({ kind: "topic", id: topic.id }, topic.updatedAt);
 
+  const files = useFiles(entries.map(({ id }) => ({ kind: "entry", id })));
+
   const body = (entry: Entry) =>
     editing.has(entry.id) ? (
       <TextEdit
@@ -68,12 +71,16 @@ function useTimeline(topic: Topic) {
         projectId={projectId}
         stored={entry.text}
         required
+        filesTo={{ kind: "entry", id: entry.id }}
         quiet={editing.quiet(entry.id)}
         onSave={(text) => editEntry(app, projectId, entry, { kind: entry.kind as Written, text })}
         onClose={() => editing.set(entry.id, false)}
       />
     ) : (
-      <Markdown text={entry.text} />
+      <>
+        <Markdown text={entry.text} />
+        <Files files={files({ kind: "entry", id: entry.id })} />
+      </>
     );
 
   const entryMenu = (id: string, at: Parameters<MenuOpener>[0]) => {
@@ -150,6 +157,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   const questions = useEditing();
   const timeline = useTimeline(topic);
   const knowledge = useKnowledge(owner);
+  const files = useFiles([{ kind: "topic", id }])({ kind: "topic", id });
 
   useLeftDrafts(place, projectId, (fields) => {
     const texts = (["description", "state"] as const).filter((field) => fields.includes(field));
@@ -177,14 +185,21 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
           draftKey={`${place}.${field}`}
           projectId={projectId}
           stored={topic[field]}
-          role={field === "state" ? "lead" : undefined}
+          {...(field === "state" ? { role: "lead" as const } : { filesTo: { kind: "topic" as const, id } })}
           quiet={open[field] === "restored"}
           onSave={(next, base) => saveText(app, record, field, { text: next, base, stored: topic[field] })}
           onClose={() => setOpen((now) => ({ ...now, [field]: undefined }))}
         />
       );
     }
-    return topic[field] && <Markdown text={topic[field]} />;
+    if (field === "state") return topic.state && <Markdown text={topic.state} />;
+    if (!topic.description && files.length === 0) return null;
+    return (
+      <>
+        {topic.description && <Markdown text={topic.description} />}
+        <Files files={files} />
+      </>
+    );
   };
   const edit = (field: Field, label: string) =>
     !open[field] && (

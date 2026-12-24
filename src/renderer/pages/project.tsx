@@ -4,6 +4,7 @@ import type { Epic, Project } from "../../core/model.ts";
 import { shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { Files, useFiles } from "../attach/strip.tsx";
 import { openCapture } from "../capture/open.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -102,12 +103,18 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
   });
   useCommands(notice ? {} : { ...head.commands, "topic.new": { run: topics.add } });
 
+  // A project holds none itself: they are on its topics and epics.
+  const holder = level === "epic" ? ({ kind: "epic", id } as const) : null;
+  const held = useFiles(holder ? [holder] : []);
+  const files = holder ? held(holder) : [];
+
   const editing = describing && (
     <TextEdit
       label={t("section.description")}
       draftKey={`${place}.description`}
       projectId={projectId}
       stored={record.description}
+      {...(holder && { filesTo: holder })}
       quiet={describing === "restored"}
       onSave={(text, base) =>
         saveText(app, { owner, projectId }, "description", { text, base, stored: record.description })
@@ -173,7 +180,15 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         questions={[]}
         onQuestion={() => {}}
         onAnswered={() => {}}
-        description={editing || (record.description && <Markdown text={record.description} />)}
+        description={
+          editing ||
+          ((record.description || files.length > 0) && (
+            <>
+              {record.description && <Markdown text={record.description} />}
+              <Files files={files} />
+            </>
+          ))
+        }
         descriptionEnd={
           !describing && (
             <IconButton

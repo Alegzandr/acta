@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import type { AttachOwner } from "../../core/model.ts";
+import { AttachButton, TrayDrop, TrayFiles, useFiles, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { Button, Composer, Notice } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
@@ -15,6 +17,8 @@ interface Props {
   /** An entry or a note cannot be left empty. */
   required?: boolean;
   role?: "lead";
+  /** The record that files added here go to. Without it, none can be. */
+  filesTo?: AttachOwner;
   /** It came back by itself: the keyboard stays where it is. */
   quiet?: boolean;
   /** `base`: the version the text replaces. Whether it was written. */
@@ -24,9 +28,11 @@ interface Props {
 
 /** A text corrected in place. Nothing typed is lost: it is kept as a draft until saved or given up. */
 export function TextEdit(props: Props) {
-  const { label, draftKey, projectId, stored, required, role, quiet, onSave, onClose } = props;
+  const { label, draftKey, projectId, stored, required, role, filesTo, quiet, onSave, onClose } = props;
   const { t } = useApp();
   const draft = useDraft(draftKey, stored, projectId);
+  const tray = useTray(filesTo ?? null, draftKey);
+  const files = useFiles(filesTo ? [filesTo] : []);
   const editor = useRef<EditorHandle>(null);
   const [base, setBase] = useState(stored);
   const [theirs, setTheirs] = useState(false);
@@ -37,24 +43,31 @@ export function TextEdit(props: Props) {
     draft.done();
     onClose();
   };
+  const giveUp = () => {
+    tray.discard();
+    close();
+  };
+  const saved = () => {
+    if (filesTo) void tray.commit(filesTo);
+    close();
+  };
   const save = async () => {
     const text = editor.current?.value();
     if (text === undefined || saving.current) return;
     if (required && !text.trim()) return setEmpty(true);
-    if (text.trim() === stored.trim()) return close();
+    if (text.trim() === stored.trim()) return saved();
     saving.current = true;
     const written = await onSave(text, base);
     saving.current = false;
-    if (written) close();
+    if (written) saved();
   };
 
   if (draft.initial === undefined) return null;
   const changed = stored !== base;
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
-    <div className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
-      <Composer
-        editor={
+  const composer = (
+    <Composer
+      editor={
+        <>
           <Editor
             ref={editor}
             initial={draft.initial}
@@ -67,20 +80,28 @@ export function TextEdit(props: Props) {
               draft.typed(editor.current?.value() ?? "");
             }}
             onSave={() => void save()}
-            onCancel={close}
+            onCancel={giveUp}
           />
-        }
-        submit={
-          <>
-            <Button variant="ghost" compact onClick={close}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" compact disabled={empty} onClick={() => void save()}>
-              {t("common.save")}
-            </Button>
-          </>
-        }
-      />
+          {filesTo && <TrayFiles tray={tray} files={files(filesTo)} />}
+        </>
+      }
+      tools={filesTo && <AttachButton tray={tray} />}
+      submit={
+        <>
+          <Button variant="ghost" compact onClick={giveUp}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="primary" compact disabled={empty} onClick={() => void save()}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    />
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
+    <div className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
+      {filesTo ? <TrayDrop tray={tray}>{composer}</TrayDrop> : composer}
       {changed && (
         <Notice
           tone="warning"

@@ -19,6 +19,7 @@ import type { AppInfo, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import { FileDesk, handleFiles } from "./files.ts";
 import { errorKind, log } from "./log.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
@@ -38,6 +39,14 @@ export interface Context {
   preferences: PreferencesFile;
   store: Store | null;
   openError: WireError | null;
+  /** Where copies opened in another app are, in the data folder. */
+  openDir: string;
+}
+
+export interface Running {
+  sessions: SessionManager;
+  vault: VaultSession | null;
+  files: FileDesk;
 }
 
 const NO_SUCH_CALL: Result<never> = {
@@ -45,8 +54,8 @@ const NO_SUCH_CALL: Result<never> = {
 };
 
 /** What Acta ends as it quits: null without a database. */
-export function handleIpc(context: Context): { sessions: SessionManager; vault: VaultSession | null } | null {
-  const { window, preferences, store, openError } = context;
+export function handleIpc(context: Context): Running | null {
+  const { window, preferences, store, openError, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -159,7 +168,16 @@ export function handleIpc(context: Context): { sessions: SessionManager; vault: 
     },
   });
   handleSessions(sessions, handle, on);
-  return { sessions, vault: vault?.session ?? null };
+  const files = new FileDesk({
+    window,
+    store,
+    root: openDir,
+    copiesChanged: (copies) => send("files.copies", copies),
+    event: (event) => send("files.event", event),
+    dataChanged: () => send("changed"),
+  });
+  handleFiles(files, handle, asked);
+  return { sessions, vault: vault?.session ?? null, files };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

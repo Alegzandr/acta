@@ -13,6 +13,7 @@ import { type ReactNode, useState } from "react";
 import { type Note, type ProjectTree, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
+import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -115,6 +116,8 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     },
   });
   const note = notes.find(({ id }) => id === at);
+  const held = useFiles(note ? [{ kind: "note", id: note.id }] : []);
+  const files = note ? held({ kind: "note", id: note.id }) : [];
   const answers = useAnswer(projectId, note);
 
   const titleOf = (owner: Parameters<typeof places.get>[0]) => places.get(owner)?.title;
@@ -264,12 +267,13 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
                 projectId={projectId}
                 stored={note.text}
                 required
+                filesTo={{ kind: "note", id: note.id }}
                 quiet={editing.quiet(note.id)}
                 onSave={(text) => editNote(app, note, text)}
                 onClose={() => editing.set(note.id, false)}
               />
             ) : (
-              <Markdown text={note.text} />
+              <NoteText key={note.id} note={note} open={isOpen} />
             ),
             meta: (
               <span>
@@ -289,7 +293,14 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
                 <IconButton icon={Undo2} label={t("cmd.unfile")} onClick={() => unfile(app, note)} />
               </>
             ),
-            attachments: filed && <p className="a-quiet">{detail(note)}</p>,
+            attachments: filed ? (
+              <>
+                <p className="a-quiet">{detail(note)}</p>
+                <MovedFiles noteId={note.id} />
+              </>
+            ) : (
+              !corrected && <Files files={files} />
+            ),
             ...(isOpen && !corrected && { onEdit: () => edit(note) }),
             onDelete: () => removeNote(app, note),
           }
@@ -325,6 +336,20 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
         />
       )}
     </>
+  );
+}
+
+/** What is dropped on an open note is attached to it at once. */
+function NoteText({ note: { id, text }, open }: { note: Note; open: boolean }) {
+  const owner = { kind: "note", id } as const;
+  const tray = useTray(owner);
+  const body = <Markdown text={text} />;
+  return open ? (
+    <TrayDrop tray={tray} atRest={owner}>
+      {body}
+    </TrayDrop>
+  ) : (
+    body
   );
 }
 

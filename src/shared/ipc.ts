@@ -2,6 +2,7 @@
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
+import type { FilesBridge } from "./files.ts";
 import type { Preferences } from "./preferences.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
@@ -30,6 +31,7 @@ export interface Bridge {
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
   sessions: SessionsBridge;
+  files: FilesBridge;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;
   /** Puts a text on the clipboard. */

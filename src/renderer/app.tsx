@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translator } from "../shared/i18n/index.ts";
 import type { AppInfo } from "../shared/ipc.ts";
 import { isKept, type Route, sameRoute } from "../shared/route.ts";
+import { FilesLayer } from "./attach/layer.tsx";
 import { CaptureLayer } from "./capture/layer.tsx";
 import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
@@ -99,6 +100,7 @@ export function App({ info }: { info: AppInfo }) {
               <Page route={route} />
             </Shell>
             <CaptureLayer />
+            <FilesLayer />
           </VaultProvider>
         )}
         <Toasts

@@ -1,0 +1,176 @@
+/* Attached files: the strip under a text, what an editor adds, and the viewer. */
+.f-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.f-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.f-file {
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.f-file:hover {
+  border-color: var(--border-strong);
+}
+.f-tile {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.f-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.f-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  height: var(--height-control-compact);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  font: var(--type-ui);
+}
+.f-chip:hover {
+  background: var(--fill-hover);
+}
+.f-chip svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.f-chip[data-plain] {
+  color: var(--text-muted);
+}
+.f-size {
+  flex: none;
+  font: var(--type-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-subtle);
+}
+.f-chip:hover .f-size {
+  color: var(--text-muted);
+}
+.f-moved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  font: var(--type-small);
+  color: var(--text-subtle);
+}
+.f-moved button.f-to {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.f-moved button.f-to:hover {
+  text-decoration: underline;
+}
+.f-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  font: var(--type-small);
+  color: var(--text-subtle);
+}
+.f-line svg {
+  flex: none;
+  margin-top: 1px;
+}
+.f-line[data-tone="danger"] {
+  color: var(--text);
+}
+.f-line[data-tone="danger"] svg {
+  color: var(--danger);
+}
+
+/* --- Dropping --- */
+.f-drop {
+  position: relative;
+}
+.f-over {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font: var(--type-ui-medium);
+  pointer-events: none;
+}
+
+/* --- The viewer --- */
+.a-dialog:has(> .f-viewer) {
+  width: calc(100vw - 64px);
+  height: calc(100vh - 64px);
+  max-height: none;
+}
+.f-viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.f-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+  height: 48px;
+  padding: 0 var(--s3) 0 var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+.f-viewer-name {
+  font: var(--type-ui-strong);
+}
+.f-viewer-head > .f-size:first-of-type {
+  margin-right: auto;
+}
+.f-image {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-muted);
+}
+.f-image img {
+  margin: auto;
+}
+.f-image:not([data-actual]) img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.f-image[data-actual] {
+  cursor: grab;
+}
+.f-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--s4);
+  overflow: auto;
+  font: var(--type-code);
+  white-space: pre;
+}
+.f-viewer > .f-line {
+  flex: none;
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--border);
+}

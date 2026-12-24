@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import { act } from "../act.ts";
+import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
@@ -60,6 +61,7 @@ function Fields({
   const { t } = app;
   const places = usePlaces();
   const draft = useDraft(draftKey, "", projectId);
+  const tray = useTray(null, draftKey);
   const editor = useRef<EditorHandle>(null);
   const [empty, setEmpty] = useState<boolean | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
@@ -83,6 +85,7 @@ function Fields({
     });
     saving.current = false;
     if (!("ok" in result)) return;
+    void tray.commit({ kind: "note", id: result.ok });
     draft.done();
     onSaved?.();
   };
@@ -91,50 +94,58 @@ function Fields({
   const nothing = empty ?? !draft.initial.trim();
   return (
     <div data-keys="own">
-      <Composer
-        editor={
-          <Editor
-            ref={editor}
-            initial={draft.initial}
-            label={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
-            placeholder={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
-            minLines={minLines ?? 2}
-            autoFocus={autoFocus ?? false}
-            onChange={() => {
-              const text = editor.current?.value() ?? "";
-              setEmpty(!text.trim());
-              draft.typed(text);
-            }}
-            onSave={() => void save()}
-            {...(onLeave && { onCancel: onLeave })}
-          />
-        }
-        tools={
-          <>
-            {tools}
-            {answers !== null && (
-              <span className="a-chip-group">
-                <span className="a-chip" data-set="">
-                  {t("capture.answer_chip", { id: shortId("question", answers) })}
+      <TrayDrop tray={tray}>
+        <Composer
+          editor={
+            <>
+              <Editor
+                ref={editor}
+                initial={draft.initial}
+                label={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
+                placeholder={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
+                minLines={minLines ?? 2}
+                autoFocus={autoFocus ?? false}
+                onChange={() => {
+                  const text = editor.current?.value() ?? "";
+                  setEmpty(!text.trim());
+                  draft.typed(text);
+                }}
+                onSave={() => void save()}
+                {...(onLeave && { onCancel: onLeave })}
+              />
+              <TrayFiles tray={tray} />
+            </>
+          }
+          tools={
+            <>
+              {tools}
+              <AttachButton tray={tray} />
+              {answers !== null && (
+                <span className="a-chip-group">
+                  <span className="a-chip" data-set="">
+                    {t("capture.answer_chip", { id: shortId("question", answers) })}
+                  </span>
+                  {onAnswers && (
+                    <IconButton icon={X} compact label={t("common.clear")} onClick={() => onAnswers(null)} />
+                  )}
                 </span>
-                {onAnswers && <IconButton icon={X} compact label={t("common.clear")} onClick={() => onAnswers(null)} />}
-              </span>
-            )}
-            <Filter
-              label={t("prop.report_to")}
-              value={person?.name}
-              clearLabel={t("common.clear")}
-              onOpen={(at) => setPicking(at.getBoundingClientRect())}
-              onClear={() => setPerson(null)}
-            />
-          </>
-        }
-        submit={
-          <Button variant={onLeave ? "primary" : undefined} disabled={nothing} onClick={() => void save()}>
-            {t("inbox.add")}
-          </Button>
-        }
-      />
+              )}
+              <Filter
+                label={t("prop.report_to")}
+                value={person?.name}
+                clearLabel={t("common.clear")}
+                onOpen={(at) => setPicking(at.getBoundingClientRect())}
+                onClear={() => setPerson(null)}
+              />
+            </>
+          }
+          submit={
+            <Button variant={onLeave ? "primary" : undefined} disabled={nothing} onClick={() => void save()}>
+              {t("inbox.add")}
+            </Button>
+          }
+        />
+      </TrayDrop>
       {refused && <FieldNote>{refused}</FieldNote>}
       {picking && (
         <PersonPicker
