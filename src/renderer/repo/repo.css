@@ -1,0 +1,34 @@
+/* What the Files and Commits views and the viewer add around the design's components. */
+.r-folder {
+  max-width: 160px;
+}
+.r-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.r-list:focus-visible {
+  outline: 0;
+}
+
+/* Adds the keys around the view, not a box. */
+.r-view {
+  display: contents;
+}
+/* A list filtered by its text has no true lines to draw. */
+.r-view[data-flat] .a-graph {
+  display: none;
+}
+.r-view[data-flat] .a-commit {
+  padding-left: var(--s2);
+}
+.r-branch {
+  flex: 0 1 auto;
+  max-width: 240px;
+}
+.r-path {
+  flex: none;
+}
+.r-changed > .a-changed {
+  width: 100%;
+}
