@@ -99,12 +99,13 @@ export function Shell() {
           end={
             <>
               <ZoomStatus />
-              {info.updated && (
+              {info.updated ? (
                 <StatusItem onClick={() => runCommand("release_notes")}>
                   {t("update.done", { version: info.version })}
                 </StatusItem>
+              ) : (
+                <StatusItem>{t("statusbar.version", { version: info.version })}</StatusItem>
               )}
-              <StatusItem>{t("statusbar.version", { version: info.version })}</StatusItem>
             </>
           }
         >
