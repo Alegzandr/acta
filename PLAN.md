@@ -94,9 +94,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
 - [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
-- [ ] Stage 1b, left: the backup-passphrase wrap of the vault key (the core has none yet)
-- [ ] "Make a recovery key..." enrols Windows Hello in a separate step after the words, and a cancelled Hello prompt there closes silently; components-vault.md line 327 wants the enrolment with the creation flow and its failed form
-- [ ] `session_locked` treats a persistent `OpenInputDesktop` failure as a locked session: over RDP or in some VMs the vault may lock again every second; tell a locked desktop from a denied call
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
@@ -121,6 +118,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
+- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
 - [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing

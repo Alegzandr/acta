@@ -1106,6 +1106,10 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `export.passphrase.strong` | Strong | Solide |
 | `export.passphrase.mismatch` | The two passphrases differ. | Les deux phrases secrètes diffèrent. |
 | `export.passphrase.lost` | Acta cannot recover a lost passphrase. | Acta ne peut pas retrouver une phrase secrète perdue. |
+| `export.vault_included` | The vault is included, still sealed. This backup's passphrase opens it. | Les accès sont inclus, toujours scellés. La phrase secrète de cette sauvegarde les ouvre. |
+| `export.vault_opens_recovery` | The vault is included, still sealed: only your recovery key opens it. | Les accès sont inclus, toujours scellés : seule votre clé de récupération les ouvre. |
+| `export.vault_opens_master` | The vault is included, still sealed: only your master password opens it. | Les accès sont inclus, toujours scellés : seul votre mot de passe principal les ouvre. |
+| `export.vault_unlock_hint` | Unlock the vault so that this backup's passphrase opens it too. | Déverrouillez les accès pour que la phrase secrète de cette sauvegarde les ouvre aussi. |
 | `export.choose` | Save backup... | Enregistrer la sauvegarde... |
 | `export.done` | Backed up {n} project to {file}. · Backed up {n} projects to {file}. | {n} projet sauvegardé dans {file}. · {n} projets sauvegardés dans {file}. |
 | `export.show` | Show in folder | Afficher dans le dossier |
@@ -1134,8 +1138,18 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.kind.notes` | Notes | Notes |
 | `import.kind.documents` | Documents | Documents |
 | `import.kind.memories` | Memories | Mémoires |
+| `import.kind.vault` | Vault entries | Accès |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
 | `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
+| `import.vault_new` | The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous configurerez ensuite Windows Hello pour eux. |
+| `import.vault_new_master` | The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Leur mot de passe principal est celui en vigueur quand elle a été faite. |
+| `import.vault_new_choose` | The vault comes with this backup, opened by its passphrase. You choose a master password for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous choisissez ensuite leur mot de passe principal. |
+| `import.vault_new_recovery` | The vault comes with this backup, locked: its recovery key opens it. | Les accès viennent avec cette sauvegarde, verrouillés : leur clé de récupération les ouvre. |
+| `import.vault_new_locked_master` | The vault comes with this backup, locked: the master password in use when the backup was made opens it. | Les accès viennent avec cette sauvegarde, verrouillés : le mot de passe principal en vigueur quand elle a été faite les ouvre. |
+| `import.vault_same` | Vault entries merge with yours and open as the rest of your vault does. | Les accès de la sauvegarde se fusionnent avec les vôtres et s'ouvrent comme vos autres accès. |
+| `import.vault_other` | {n} vault entry comes from another vault. Acta re-seals it into yours with this backup's passphrase. · {n} vault entries come from another vault. Acta re-seals them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Acta le scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Acta les scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
+| `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `import.show_changes` | Show what changes | Afficher ce qui change |
 | `import.confirm` | Import | Importer |
 | `import.done` | Imported: {created}, {updated}. A snapshot from before the import is kept. (`import.count.*`) | Import terminé : {created}, {updated}. Un instantané d'avant l'import est conservé. |
@@ -1593,6 +1607,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.recovery.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
 | `vault.recovery.kept` | I have kept it | Je l'ai conservée |
 | `vault.create.hello_failed` | Windows Hello did not confirm, so the vault was not created. Try again. | Windows Hello n'a pas confirmé : les accès n'ont pas été activés. Réessayez. |
+| `vault.recovery.hello_failed` | Windows Hello did not confirm, so nothing was saved. Try again. | Windows Hello n'a pas confirmé : rien n'a été enregistré. Réessayez. |
 | `vault.create.failed` | The vault could not be created. Nothing was saved. Try again. | Les accès n'ont pas pu être activés. Rien n'a été enregistré. Réessayez. |
 | `vault.create.body` | Choose a master password. It seals every secret you keep here. | Choisissez un mot de passe principal. Il scelle chaque secret gardé ici. |
 | `vault.master` | Master password | Mot de passe principal |
@@ -1634,6 +1649,28 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.hello_setup.failed` | Windows Hello did not confirm. Try again, or choose Later. | Windows Hello n'a pas confirmé. Réessayez, ou choisissez Plus tard. |
 | `vault.hello_setup.pin_needed` | Windows Hello is not set up on this computer. Add a PIN in Windows' sign-in options, then set it up here. | Windows Hello n'est pas configuré sur cet ordinateur. Ajoutez un code PIN dans les options de connexion de Windows, puis configurez-le ici. |
 | `vault.setup.later` | Later | Plus tard |
+| `vault.changing` | Changing... | Modification... |
+| `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
+| `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
+| `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
+| `vault.foreign.title` | Entries from a backup | Accès d'une sauvegarde |
+| `vault.foreign.step` | Entries from a backup ({i} of {n}) | Accès d'une sauvegarde ({i} sur {n}) |
+| `vault.foreign.body` | {n} entry from a backup needs that backup's passphrase. · {n} entries from a backup need that backup's passphrase. | {n} accès d'une sauvegarde demande la phrase secrète de cette sauvegarde. · {n} accès d'une sauvegarde demandent la phrase secrète de cette sauvegarde. |
+| `vault.foreign.body_recovery` | {n} entry from a backup needs that vault's recovery key. · {n} entries from a backup need that vault's recovery key. | {n} accès d'une sauvegarde demande la clé de récupération de cet autre Acta. · {n} accès d'une sauvegarde demandent la clé de récupération de cet autre Acta. |
+| `vault.foreign.body_master` | {n} entry from a backup needs that vault's master password. · {n} entries from a backup need that vault's master password. | {n} accès d'une sauvegarde demande le mot de passe principal de cet autre Acta. · {n} accès d'une sauvegarde demandent le mot de passe principal de cet autre Acta. |
+| `vault.foreign.imported` | Imported {date} | Importés le {date} |
+| `vault.foreign.placeholder` | That backup's passphrase | Phrase secrète de cette sauvegarde |
+| `vault.foreign.placeholder_master` | That vault's master password | Mot de passe principal de cet autre Acta |
+| `vault.foreign.use_recovery` | Use that vault's recovery key instead | Utiliser plutôt la clé de récupération de cet autre Acta |
+| `vault.foreign.use_master` | Use that vault's master password instead | Utiliser plutôt le mot de passe principal de cet autre Acta |
+| `vault.foreign.skip` | Skip | Plus tard |
+| `vault.foreign.delete` | Delete them... | Les supprimer... |
+| `vault.foreign.wrong` | Wrong passphrase for this backup. | Phrase secrète incorrecte pour cette sauvegarde. |
+| `vault.foreign.wrong_recovery` | This is not the recovery key of that backup's vault. | Ce n'est pas la clé de récupération des accès de cette sauvegarde. |
+| `vault.foreign.wrong_master` | Wrong master password for that vault. | Mot de passe principal incorrect pour cet autre Acta. |
+| `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} accès d'une sauvegarde ? · Supprimer {n} accès d'une sauvegarde ? |
+| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
+| `vault.foreign.delete_confirm` | Delete entries | Supprimer les accès |
 | `vault.replace.title` | Replace the recovery key | Remplacer la clé de récupération |
 | `vault.replace.body` | Acta makes a new recovery key, and the current one stops opening the vault. Backups made before today still open with the current one, and with their own passphrase. | Acta crée une nouvelle clé de récupération, et l'actuelle cesse d'ouvrir les accès. Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec l'actuelle, et avec leur propre phrase secrète. |
 | `vault.copied_toast` | Copied. The clipboard clears in 30 s. | Copié. Le presse-papiers sera vidé dans 30 s. |
@@ -2153,9 +2190,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
 | `vault.use_phrase.run` | run a command | exécuter une commande |
-| `vault.master_setup.title` | Choose a master password | Choisissez un mot de passe principal |
-| `vault.master_setup.body` | It unlocks the vault on this computer. Your recovery key still opens it too. | Il déverrouille les accès sur cet ordinateur. Votre clé de récupération les ouvre toujours aussi. |
-| `vault.master_setup.confirm` | Set master password | Définir le mot de passe principal |
 | `vault.status.asking` | Vault: Claude Code is asking | Accès : Claude Code demande |
 | `vault.status.requests` | Vault: {n} request · Vault: {n} requests | Accès : {n} demande · Accès : {n} demandes |
 | `vault.req.signin` | {session} on {record} wants to sign in to {site} with {title} ({id}). | {session} sur {record} veut se connecter à {site} avec {title} ({id}). |
@@ -2193,27 +2227,8 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.change.repeat` | Repeat the new master password | Répétez le nouveau mot de passe principal |
 | `vault.change.backups_note` | Backups made before today still open with your previous master password. | Les sauvegardes faites avant aujourd'hui s'ouvrent toujours avec votre ancien mot de passe principal. |
 | `vault.change.confirm` | Change master password | Modifier le mot de passe principal |
-| `vault.changing` | Changing... | Modification... |
 | `vault.replace_recovery_ellipsis` | Replace recovery key... | Remplacer la clé de récupération... |
 | `vault.make_recovery_ellipsis` | Make a recovery key... | Créer une clé de récupération... |
-| `vault.foreign.title` | Entries from a backup | Accès d'une sauvegarde |
-| `vault.foreign.step` | Entries from a backup ({i} of {n}) | Accès d'une sauvegarde ({i} sur {n}) |
-| `vault.foreign.body` | {n} entry from a backup needs that backup's passphrase. · {n} entries from a backup need that backup's passphrase. | {n} accès d'une sauvegarde demande la phrase secrète de cette sauvegarde. · {n} accès d'une sauvegarde demandent la phrase secrète de cette sauvegarde. |
-| `vault.foreign.body_recovery` | {n} entry from a backup needs that vault's recovery key. · {n} entries from a backup need that vault's recovery key. | {n} accès d'une sauvegarde demande la clé de récupération de cet autre Acta. · {n} accès d'une sauvegarde demandent la clé de récupération de cet autre Acta. |
-| `vault.foreign.body_master` | {n} entry from a backup needs that vault's master password. · {n} entries from a backup need that vault's master password. | {n} accès d'une sauvegarde demande le mot de passe principal de cet autre Acta. · {n} accès d'une sauvegarde demandent le mot de passe principal de cet autre Acta. |
-| `vault.foreign.imported` | Imported {date} | Importés le {date} |
-| `vault.foreign.placeholder` | That backup's passphrase | Phrase secrète de cette sauvegarde |
-| `vault.foreign.placeholder_master` | That vault's master password | Mot de passe principal de cet autre Acta |
-| `vault.foreign.use_recovery` | Use that vault's recovery key instead | Utiliser plutôt la clé de récupération de cet autre Acta |
-| `vault.foreign.use_master` | Use that vault's master password instead | Utiliser plutôt le mot de passe principal de cet autre Acta |
-| `vault.foreign.skip` | Skip | Plus tard |
-| `vault.foreign.delete` | Delete them... | Les supprimer... |
-| `vault.foreign.wrong` | Wrong passphrase for this backup. | Phrase secrète incorrecte pour cette sauvegarde. |
-| `vault.foreign.wrong_recovery` | This is not the recovery key of that backup's vault. | Ce n'est pas la clé de récupération des accès de cette sauvegarde. |
-| `vault.foreign.wrong_master` | Wrong master password for that vault. | Mot de passe principal incorrect pour cet autre Acta. |
-| `vault.foreign.delete_title` | Delete {n} entry from a backup? · Delete {n} entries from a backup? | Supprimer {n} accès d'une sauvegarde ? · Supprimer {n} accès d'une sauvegarde ? |
-| `vault.foreign.delete_body` | Their secrets cannot be opened without that backup's passphrase, recovery key or master password. Titles, usernames and sites go too. The backup file still holds them. | Leurs secrets ne peuvent pas s'ouvrir sans la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. Les titres, noms d'utilisateur et sites partent aussi. Le fichier de sauvegarde les contient toujours. |
-| `vault.foreign.delete_confirm` | Delete entries | Supprimer les accès |
 | `vault.import.title` | Import passwords from “{file}” | Importer des mots de passe depuis « {file} » |
 | `vault.import.meta` | {format} export · {entries} (`vault.count`) | Export {format} · {entries} |
 | `vault.import.into` | Into | Dans |
@@ -2250,20 +2265,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `settings.vault.recovery_hint` | Made {date}. Opens the vault if Windows Hello is reset or on another computer. | Créée le {date}. Ouvre les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
-| `export.vault_included` | The vault is included, still sealed. This backup's passphrase opens it. | Les accès sont inclus, toujours scellés. La phrase secrète de cette sauvegarde les ouvre. |
-| `export.vault_opens_recovery` | The vault is included, still sealed: only your recovery key opens it. | Les accès sont inclus, toujours scellés : seule votre clé de récupération les ouvre. |
-| `export.vault_opens_master` | The vault is included, still sealed: only your master password opens it. | Les accès sont inclus, toujours scellés : seul votre mot de passe principal les ouvre. |
-| `export.vault_unlock_hint` | Unlock the vault so that this backup's passphrase opens it too. | Déverrouillez les accès pour que la phrase secrète de cette sauvegarde les ouvre aussi. |
-| `import.kind.vault` | Vault entries | Accès |
-| `import.vault_new` | The vault comes with this backup, opened by its passphrase. You set up Windows Hello for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous configurerez ensuite Windows Hello pour eux. |
-| `import.vault_new_master` | The vault comes with this backup, opened by its passphrase. Its master password is the one in use when the backup was made. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Leur mot de passe principal est celui en vigueur quand elle a été faite. |
-| `import.vault_new_choose` | The vault comes with this backup, opened by its passphrase. You choose a master password for it next. | Les accès viennent avec cette sauvegarde, ouverts par sa phrase secrète. Vous choisissez ensuite leur mot de passe principal. |
-| `import.vault_new_recovery` | The vault comes with this backup, locked: its recovery key opens it. | Les accès viennent avec cette sauvegarde, verrouillés : leur clé de récupération les ouvre. |
-| `import.vault_new_locked_master` | The vault comes with this backup, locked: the master password in use when the backup was made opens it. | Les accès viennent avec cette sauvegarde, verrouillés : le mot de passe principal en vigueur quand elle a été faite les ouvre. |
-| `import.vault_same` | Vault entries merge with yours and open as the rest of your vault does. | Les accès de la sauvegarde se fusionnent avec les vôtres et s'ouvrent comme vos autres accès. |
-| `import.vault_other` | {n} vault entry comes from another vault. Acta re-seals it into yours with this backup's passphrase. · {n} vault entries come from another vault. Acta re-seals them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Acta le scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Acta les scelle à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
-| `import.vault_other_unlock` | {n} vault entry comes from another vault. Unlock the vault after the import to re-seal it into yours with this backup's passphrase. · {n} vault entries come from another vault. Unlock the vault after the import to re-seal them into yours with this backup's passphrase. | {n} accès vient d'un autre Acta. Déverrouillez vos accès après l'import pour le sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. · {n} accès viennent d'un autre Acta. Déverrouillez vos accès après l'import pour les sceller à nouveau parmi les vôtres avec la phrase secrète de cette sauvegarde. |
-| `import.vault_other_locked` | {n} vault entry comes from another vault. It stays locked until you give that vault's recovery key or master password. · {n} vault entries come from another vault. They stay locked until you give that vault's recovery key or master password. | {n} accès vient d'un autre Acta. Il reste verrouillé jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. · {n} accès viennent d'un autre Acta. Ils restent verrouillés jusqu'à ce que vous donniez la clé de récupération ou le mot de passe principal de cet autre Acta. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_change_master` | Change master password... | Modifier le mot de passe principal... |

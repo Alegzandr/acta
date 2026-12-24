@@ -23,10 +23,12 @@ use super::{Store, new_uuid, stamp};
 use crate::error::{Error, Result};
 use crate::model::{Author, ContactLevel, EpicId, Page, PageReq, Place, ProjectId, VaultEntryId};
 use crate::time::now_ms;
+use crate::vault::crypto::{WrapKind, wrap_kind};
 use crate::vault::{
-    FIELD_NAME_MAX, FIELD_VALUE_MAX, FIELDS_MAX, ForeignKey, NewVaultActivity, SITES_MAX,
-    SecretField, SecretState, TITLE_MAX, USERNAME_MAX, VaultAccess, VaultAction, VaultActivity,
-    VaultEntry, VaultEntryPatch, VaultField, VaultInfo, VaultKind, normalise_site,
+    BUILTIN_NAMES, ENV_MAX, FIELD_NAME_MAX, FIELD_VALUE_MAX, FIELDS_MAX, ForeignKey,
+    NewVaultActivity, SITES_MAX, SecretField, SecretState, TITLE_MAX, USERNAME_MAX, VaultAccess,
+    VaultAction, VaultActivity, VaultEntry, VaultEntryPatch, VaultField, VaultInfo, VaultKind,
+    is_builtin_name, normalise_site,
 };
 
 const ENTRY_COLS: &str = "x.id, x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by,
@@ -233,15 +235,27 @@ pub(crate) fn insert_field(
     secret: bool,
     value: Option<&str>,
 ) -> Result<String> {
-    let n: i64 = conn.query_row(
-        "SELECT count(*) FROM vault_fields WHERE entry_id = ?1",
-        [entry.0],
-        |r| r.get(0),
-    )?;
-    if n as usize >= FIELDS_MAX {
-        return Err(Error::Invalid(format!(
-            "an entry holds at most {FIELDS_MAX} fields"
-        )));
+    // A template's own public rows (host, port...) do not count.
+    if !is_builtin_name(name) {
+        let kind: VaultKind = conn.query_row(
+            "SELECT kind FROM vault_entries WHERE id = ?1",
+            [entry.0],
+            |r| r.get(0),
+        )?;
+        let max = if kind == VaultKind::EnvVars {
+            ENV_MAX
+        } else {
+            FIELDS_MAX
+        };
+        let names = conn
+            .prepare("SELECT name FROM vault_fields WHERE entry_id = ?1")?
+            .query_map([entry.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        if names.iter().filter(|n| !is_builtin_name(n)).count() >= max {
+            return Err(Error::Invalid(format!(
+                "an entry holds at most {max} fields"
+            )));
+        }
     }
     let uuid = new_uuid();
     conn.execute(
@@ -368,7 +382,7 @@ impl Store {
     /// Other vaults' keys that came with backups, oldest import first,
     /// with the entries waiting for each.
     pub fn vault_foreign_keys(&self) -> Result<Vec<ForeignKey>> {
-        collect(
+        let mut keys = collect(
             &self.conn,
             "SELECT k.key_id, min(coalesce(k.imported_at, k.created_at)),
                     (SELECT count(DISTINCT s.entry_id) FROM vault_secrets s WHERE s.key_id = k.key_id)
@@ -378,9 +392,27 @@ impl Store {
                     key_id: r.get(0)?,
                     imported_at: r.get(1)?,
                     entries: r.get(2)?,
+                    passphrase: false,
+                    recovery: false,
+                    password: false,
                 })
             },
-        )
+        )?;
+        let wraps = collect(
+            &self.conn,
+            "SELECT key_id, wrap FROM vault_keys WHERE kind = 'foreign'",
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)),
+        )?;
+        for (key_id, wrap) in wraps {
+            if let Some(k) = keys.iter_mut().find(|k| k.key_id == key_id) {
+                match wrap_kind(&wrap) {
+                    WrapKind::Password => k.password = true,
+                    WrapKind::Recovery => k.recovery = true,
+                    WrapKind::Passphrase => k.passphrase = true,
+                }
+            }
+        }
+        Ok(keys)
     }
 
     /// A new entry at `level`, with its title. The vault must exist; it
@@ -761,14 +793,20 @@ pub struct XVault {
     pub entries: Vec<XVaultEntry>,
 }
 
+/// The kind of the wrap of the vault's own key under the backup's
+/// passphrase, in a file made while the vault was unlocked. Never stored
+/// as such. A build that does not know it leaves it out and imports the
+/// rest, so it did not raise the payload version.
+pub(crate) const BACKUP_WRAP: &str = "backup";
+
 /// A key record: an age scrypt wrap of the vault key `key_id`, base64.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct XVaultKey {
     pub uuid: String,
     pub key_id: String,
     /// `password`, `recovery` (the recovery key's wrap, ADR 0018,
-    /// amendment) or `foreign`; never `hello`, which is bound to the
-    /// device.
+    /// amendment), `foreign`, or [`BACKUP_WRAP`]; never `hello`, which is
+    /// bound to the device.
     pub kind: String,
     pub wrap: String,
     pub created_at: i64,
@@ -836,7 +874,7 @@ pub enum VaultImport {
     /// The same vault: entries merged; the file's key records not added.
     Same,
     /// Another vault: its key is added as foreign, and `waiting` entries
-    /// written by this import wait for that backup's master password.
+    /// written by this import wait for that backup's passphrase or that vault's own key.
     Other { waiting: i64 },
 }
 
@@ -1004,7 +1042,10 @@ pub(super) fn merge_vault(
     // file's own vault's password record first.
     let mut wraps: HashMap<&str, Vec<(&XVaultKey, Vec<u8>)>> = HashMap::new();
     for k in &x.keys {
-        if !matches!(k.kind.as_str(), "password" | "recovery" | "foreign") {
+        if !matches!(
+            k.kind.as_str(),
+            "password" | "recovery" | "foreign" | BACKUP_WRAP
+        ) {
             continue;
         }
         let wrap = b64()
@@ -1024,7 +1065,11 @@ pub(super) fn merge_vault(
             // or both (a vault that went from one system to another).
             let own: Vec<_> = wraps
                 .get(x.uuid.as_str())
-                .map(|all| all.iter().filter(|(k, _)| k.kind != "foreign").collect())
+                .map(|all| {
+                    all.iter()
+                        .filter(|(k, _)| matches!(k.kind.as_str(), "password" | "recovery"))
+                        .collect()
+                })
                 .unwrap_or_default();
             if own.is_empty() {
                 return Err(Error::Invalid(
@@ -1106,7 +1151,9 @@ pub(super) fn merge_vault(
             for table in ["vault_fields", "vault_secrets"] {
                 tx.execute(&format!("DELETE FROM {table} WHERE entry_id = ?1"), [id])?;
             }
-            if e.fields.len() > FIELDS_MAX {
+            // The most any entry holds: variables, kept through a change of
+            // kind beside a template's own rows.
+            if e.fields.len() > ENV_MAX + BUILTIN_NAMES.len() {
                 return Err(Error::Invalid(format!("{} has too many fields", s.uuid)));
             }
             for f in &e.fields {

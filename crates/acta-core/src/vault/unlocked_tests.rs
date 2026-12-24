@@ -7,7 +7,8 @@ use crate::model::{ContactLevel, PageReq, Record};
 use crate::store::test_support::{self, TestStore};
 use crate::store::{ExportFile, VaultImport};
 use crate::vault::{
-    NewVaultActivity, VaultAccess, VaultAction, VaultAsk, VaultEntryPatch, VaultKind, VaultOutcome,
+    BackupKey, NewVaultActivity, VaultAccess, VaultAction, VaultAsk, VaultEntryPatch, VaultKind,
+    VaultOutcome,
 };
 
 const H: Author = Author::Human;
@@ -1623,4 +1624,233 @@ fn the_projects_holding_entries_are_listed() {
     assert_eq!(ts.store.vault_projects().unwrap(), vec![p]);
     ts.store.delete(Record::VaultEntry(id), H).unwrap();
     assert!(ts.store.vault_projects().unwrap().is_empty());
+}
+
+fn pass(text: &str) -> crate::store::Passphrase {
+    crate::store::Passphrase::new(text.to_owned())
+}
+
+const BACKUP: &str = "correct horse battery";
+
+/// The payload of `ts` as Back up writes it while its vault is unlocked.
+fn unlocked_payload(ts: &TestStore, vault: &UnlockedVault) -> ExportFile {
+    let mut file = payload(ts);
+    file.add_vault_wrap(vault.backup_wrap(&pass(BACKUP)).unwrap());
+    file
+}
+
+fn value_of(ts: &TestStore, vault: &UnlockedVault, id: VaultEntryId) -> String {
+    vault
+        .secret(&ts.store, id, &SecretField::Password)
+        .unwrap()
+        .unwrap()
+        .expose()
+        .to_owned()
+}
+
+fn kinds(ts: &TestStore) -> Vec<String> {
+    let mut stmt = ts
+        .store
+        .conn
+        .prepare("SELECT kind FROM vault_keys ORDER BY kind")
+        .unwrap();
+    stmt.query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn a_backup_made_unlocked_opens_with_its_passphrase_alone() {
+    let (ts, vault, _) = with_vault();
+    let file = unlocked_payload(&ts, &vault);
+    assert_eq!(file.vault.as_ref().unwrap().keys.len(), 2);
+    // The vault itself keeps no trace of it.
+    assert_eq!(kinds(&ts), ["password"]);
+    assert_eq!(payload(&ts).vault.unwrap().keys.len(), 1);
+
+    let mut fresh = test_support::open();
+    assert!(BackupKey::open(&file, &pass("another passphrase")).is_none());
+    let key = BackupKey::open(&file, &pass(BACKUP)).unwrap();
+    assert_eq!(format!("{key:?}"), "BackupKey(..)");
+    let done = fresh.store.import_backup(&file, Some(key), None).unwrap();
+    assert_eq!(done.report.vault, VaultImport::Adopted);
+    assert!(done.waiting.is_none());
+    let mine = done.unlocked.unwrap();
+    let id = fresh.store.vault_entries(None).unwrap()[0].id;
+    assert_eq!(value_of(&fresh, &mine, id), "hunter2-Alexandre");
+    // Adopted without the backup's own wrap; the master password opens it.
+    assert_eq!(kinds(&fresh), ["password"]);
+    UnlockedVault::unlock(&fresh.store, &mp(MASTER)).unwrap();
+    // The same vault again never unlocks one: that is its own keys' part.
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let again = fresh.store.import_backup(&file, key, None).unwrap();
+    assert_eq!(again.report.vault, VaultImport::Same);
+    assert!(again.unlocked.is_none() && again.waiting.is_none());
+}
+
+#[test]
+fn a_backup_made_locked_has_no_passphrase_wrap() {
+    let (ts, vault, _) = with_vault();
+    let file = payload(&ts);
+    assert!(BackupKey::open(&file, &pass(BACKUP)).is_none());
+    // Nor does one take the wrap of another vault's key.
+    let (other, _, _) = with_vault();
+    let mut file = payload(&other);
+    file.add_vault_wrap(vault.backup_wrap(&pass(BACKUP)).unwrap());
+    assert_eq!(file.vault.as_ref().unwrap().keys.len(), 1);
+    let mut fresh = test_support::open();
+    let done = fresh.store.import_backup(&file, None, None).unwrap();
+    assert_eq!(done.report.vault, VaultImport::Adopted);
+    assert!(done.unlocked.is_none());
+}
+
+#[test]
+fn a_backup_key_that_opens_none_of_the_values_is_refused() {
+    let (ts, vault, _) = with_vault();
+    let mut file = unlocked_payload(&ts, &vault);
+    let stranger = UnlockedVault {
+        uuid: vault.uuid.clone(),
+        key: VaultKey::generate().unwrap(),
+    };
+    file.vault.as_mut().unwrap().keys.pop();
+    file.add_vault_wrap(stranger.backup_wrap(&pass(BACKUP)).unwrap());
+    assert!(BackupKey::open(&file, &pass(BACKUP)).is_none());
+}
+
+#[test]
+fn another_vaults_backup_is_resealed_by_the_import() {
+    let (theirs, their_vault, _) = with_vault();
+    let file = unlocked_payload(&theirs, &their_vault);
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let done = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    assert_eq!(done.report.vault, VaultImport::Other { waiting: 0 });
+    assert!(done.unlocked.is_none() && done.waiting.is_none());
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+    let e = ts.store.vault_entries(None).unwrap().remove(0);
+    assert!(!e.from_backup());
+    assert_eq!(value_of(&ts, &mine, e.id), "hunter2-Alexandre");
+}
+
+#[test]
+fn another_vaults_backup_waits_for_the_unlock_after_the_import() {
+    let (theirs, their_vault, _) = with_vault();
+    let file = unlocked_payload(&theirs, &their_vault);
+    let mut ts = test_support::open();
+    drop(UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap());
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let done = ts.store.import_backup(&file, key, None).unwrap();
+    assert_eq!(done.report.vault, VaultImport::Other { waiting: 1 });
+    let key = done.waiting.unwrap();
+    // What the step asks for if that unlock is cancelled.
+    let wait = ts.store.vault_foreign_keys().unwrap().remove(0);
+    assert_eq!(
+        (wait.passphrase, wait.recovery, wait.password),
+        (true, false, true)
+    );
+    let mine = UnlockedVault::unlock(&ts.store, &mp("my own master password")).unwrap();
+    assert!(matches!(
+        mine.reseal_foreign_passphrase(&mut ts.store, &wait.key_id, &pass("not that one")),
+        Err(Error::WrongPassphrase)
+    ));
+    assert_eq!(
+        mine.reseal_backup(&mut ts.store, &key).unwrap(),
+        (1, vec![])
+    );
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+    let e = ts.store.vault_entries(None).unwrap().remove(0);
+    assert_eq!(value_of(&ts, &mine, e.id), "hunter2-Alexandre");
+}
+
+#[test]
+fn waiting_entries_open_with_their_backups_passphrase_later() {
+    let (theirs, their_vault, _, _) = windows_vault();
+    let file = unlocked_payload(&theirs, &their_vault);
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    // As the CLI imports it: no key at all.
+    ts.store.import(&file, false).unwrap();
+    let wait = ts.store.vault_foreign_keys().unwrap().remove(0);
+    assert_eq!(
+        (wait.passphrase, wait.recovery, wait.password),
+        (true, true, false)
+    );
+    mine.reseal_foreign_passphrase(&mut ts.store, &wait.key_id, &pass(BACKUP))
+        .unwrap();
+    let e = ts.store.vault_entries(None).unwrap().remove(0);
+    assert_eq!(value_of(&ts, &mine, e.id), "sk_test_Alexandre_fake");
+}
+
+#[test]
+fn a_recovery_key_and_hello_are_made_together() {
+    let (mut ts, vault, id) = with_vault();
+    let key = RecoveryKey::generate().unwrap();
+    let sig = hello_sig("pc-1", vault.vault_uuid());
+    vault
+        .make_recovery_key(&mut ts.store, &key, Some(&sig))
+        .unwrap();
+    assert_eq!(kinds(&ts), ["hello", "password", "recovery"]);
+    for open in [
+        UnlockedVault::unlock_hello(&ts.store, &sig).unwrap(),
+        UnlockedVault::unlock_recovery(&ts.store, &key).unwrap(),
+    ] {
+        assert_eq!(value_of(&ts, &open, id), "hunter2-Alexandre");
+    }
+    // Without Windows Hello, the recovery key alone; one of each at most.
+    let next = RecoveryKey::generate().unwrap();
+    vault.make_recovery_key(&mut ts.store, &next, None).unwrap();
+    assert_eq!(kinds(&ts), ["hello", "password", "recovery"]);
+    assert!(UnlockedVault::unlock_recovery(&ts.store, &key).is_err());
+}
+
+#[test]
+fn wraps_are_told_apart_by_their_work_factor() {
+    use crate::vault::crypto::{LOG_N, LOG_N_BACKUP, LOG_N_RECOVERY, WrapKind, wrap_kind};
+    let key = VaultKey::generate().unwrap();
+    let secret = age::secrecy::SecretString::from("x".to_owned());
+    for (factor, kind) in [
+        (LOG_N, WrapKind::Password),
+        (LOG_N_RECOVERY, WrapKind::Recovery),
+        (LOG_N_BACKUP, WrapKind::Passphrase),
+    ] {
+        assert_eq!(wrap_kind(&key.wrap(&secret, factor).unwrap()), kind);
+    }
+    assert_eq!(wrap_kind(b"\x00"), WrapKind::Password);
+}
+
+#[test]
+fn an_env_entry_holds_two_hundred_variables_and_a_backup_keeps_them() {
+    let mut ts = test_support::open();
+    let vault = UnlockedVault::create(&mut ts.store, &mp(MASTER)).unwrap();
+    let s = &mut ts.store;
+    let env = s
+        .create_vault_entry("web .env", VaultKind::EnvVars, ContactLevel::All, H)
+        .unwrap();
+    for i in 0..crate::vault::ENV_MAX {
+        s.add_vault_field(env, &format!("VAR_{i}"), "1", H).unwrap();
+    }
+    assert!(s.add_vault_field(env, "ONE_MORE", "1", H).is_err());
+    let login = s
+        .create_vault_entry("GitHub", VaultKind::Login, ContactLevel::All, H)
+        .unwrap();
+    for i in 0..crate::vault::FIELDS_MAX {
+        s.add_vault_field(login, &format!("f{i}"), "1", H).unwrap();
+    }
+    assert!(s.add_vault_field(login, "one more", "1", H).is_err());
+    let file = unlocked_payload(&ts, &vault);
+    let mut fresh = test_support::open();
+    fresh.store.import(&file, false).unwrap();
+    let env = fresh
+        .store
+        .vault_entries(None)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.kind == VaultKind::EnvVars)
+        .unwrap();
+    assert_eq!(
+        fresh.store.vault_entry(env.id).unwrap().fields.len(),
+        crate::vault::ENV_MAX
+    );
 }

@@ -1082,6 +1082,8 @@ pub enum WorkspaceEvent {
     RetryGone(u64),
     /// The record shown may be gone; pages check.
     Reloaded,
+    /// An import left something to do with the vault (`vault.imported`).
+    VaultImported,
 }
 
 /// Why a write did not happen.
@@ -2590,7 +2592,7 @@ mod tests {
                 let kept = match event {
                     WorkspaceEvent::Toast(t) => WorkspaceEvent::Toast(t.clone()),
                     WorkspaceEvent::RetryGone(id) => WorkspaceEvent::RetryGone(*id),
-                    WorkspaceEvent::Reloaded => return,
+                    WorkspaceEvent::Reloaded | WorkspaceEvent::VaultImported => return,
                 };
                 seen.borrow_mut().push(kept);
             })

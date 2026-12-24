@@ -13,9 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use acta_core::Error;
-use acta_core::store::Strength;
+use acta_core::store::{Passphrase, Strength};
 use acta_core::vault::{
-    self as v, MasterPassword, RecoveryInput, RecoveryKey, UnlockedVault, VaultInfo,
+    self as v, BackupKey, ForeignKey, MasterPassword, RecoveryInput, RecoveryKey, UnlockedVault,
+    VaultInfo,
 };
 use acta_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui::prelude::FluentBuilder as _;
@@ -93,8 +94,128 @@ pub enum Step {
     HelloSetup {
         new: bool,
     },
+    /// (M/L) "Choose a master password", for a vault from Windows.
+    MasterSetup,
+    /// "Entries from a backup": what another vault's entries wait for.
+    Foreign(ForeignWith),
+    /// "Delete them...", confirmed; Cancel goes back to the step.
+    ForeignDelete(ForeignWith),
     /// The key record cannot be read.
     Damaged,
+}
+
+/// What opens the entries of a backup of another vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForeignWith {
+    /// That backup's passphrase: it was made with its vault unlocked.
+    Passphrase,
+    Recovery,
+    Master,
+}
+
+/// What the step asks for first, from the keys the backup carries.
+fn foreign_with(key: &ForeignKey) -> ForeignWith {
+    if key.passphrase {
+        ForeignWith::Passphrase
+    } else if key.recovery {
+        ForeignWith::Recovery
+    } else {
+        ForeignWith::Master
+    }
+}
+
+/// The other key the step offers: that vault's own, whichever it has.
+fn foreign_other(key: &ForeignKey, now: ForeignWith) -> Option<ForeignWith> {
+    match now {
+        ForeignWith::Passphrase if key.recovery => Some(ForeignWith::Recovery),
+        ForeignWith::Passphrase | ForeignWith::Recovery if key.password => {
+            Some(ForeignWith::Master)
+        }
+        _ => None,
+    }
+}
+
+/// What follows an unlock, read from the store.
+#[derive(Default)]
+pub struct AfterUnlock {
+    info: Option<VaultInfo>,
+    foreign: Vec<ForeignKey>,
+    /// Windows Hello no longer opens the vault: it was opened by its
+    /// recovery key because of that, or it came with an import.
+    pub reset: bool,
+    pub imported: bool,
+}
+
+/// This computer's own way to unlock the vault, when it is missing (the
+/// set-up step).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SetUp {
+    /// (W) The recovery key first, with Windows Hello.
+    Recovery,
+    /// (W) Windows Hello.
+    Hello,
+    /// (M/L) A master password.
+    Master,
+}
+
+fn set_up(info: &VaultInfo, reset: bool, windows: bool) -> Option<SetUp> {
+    if windows {
+        if info.recovery_made_at.is_none() {
+            Some(SetUp::Recovery)
+        } else if !info.hello || reset {
+            Some(SetUp::Hello)
+        } else {
+            None
+        }
+    } else {
+        info.password_changed_at.is_none().then_some(SetUp::Master)
+    }
+}
+
+impl AfterUnlock {
+    /// Whether the dialog has a step to show.
+    pub fn asks(&self) -> bool {
+        !self.foreign.is_empty()
+            || self
+                .info
+                .as_ref()
+                .is_some_and(|i| set_up(i, self.reset, windows()).is_some())
+    }
+}
+
+/// Reads what follows an unlock, off the UI thread; first re-seals the
+/// entries of the backup just imported, when its key was kept for this
+/// unlock (it is wiped here).
+pub fn after_unlock(
+    ws: &Entity<Workspace>,
+    backup: Option<BackupKey>,
+    reset: bool,
+    imported: bool,
+    cx: &mut App,
+) -> Task<AfterUnlock> {
+    let vault = ws.read(cx).vault.lock.key();
+    let resealing = backup.is_some();
+    let task = ws.read(cx).db.run(cx, move |store| {
+        if let (Some(backup), Some(vault)) = (backup, vault) {
+            // What does not open keeps waiting: the step asks for it.
+            let _ = vault.reseal_backup(store, &backup);
+        }
+        Ok((store.vault_info()?, store.vault_foreign_keys()?))
+    });
+    let ws = ws.clone();
+    cx.spawn(async move |cx| {
+        let read = task.await;
+        if resealing {
+            ws.update(cx, |ws, cx| ws.reload(cx));
+        }
+        let (info, foreign) = read.unwrap_or_default();
+        AfterUnlock {
+            info,
+            foreign,
+            reset,
+            imported,
+        }
+    })
 }
 
 pub enum VaultDialogEvent {
@@ -173,6 +294,15 @@ pub fn create_step(cx: &mut App) -> Task<Step> {
     })
 }
 
+/// What "I have kept it" did.
+enum Kept {
+    Created(UnlockedVault),
+    Done,
+    /// The recovery key is written; Windows Hello is not on this computer
+    /// yet: the set-up step's PIN case follows.
+    HelloNext,
+}
+
 /// The line under the master password inputs.
 fn strength_line(first: &str, second: &str) -> Option<(Key, bool)> {
     if first.is_empty() {
@@ -188,6 +318,10 @@ fn strength_line(first: &str, second: &str) -> Option<(Key, bool)> {
         Strength::Strong => (Key::VaultMasterStrong, false),
     })
 }
+
+/// A step drawn: the title, the body, the buttons at the left and at the
+/// right.
+type StepView = (String, Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>);
 
 pub struct VaultDialog {
     ws: Entity<Workspace>,
@@ -211,6 +345,13 @@ pub struct VaultDialog {
     /// thread when a step needs it; unknown reads as set up.
     hello_ready: Option<bool>,
     inputs: Vec<Entity<InputState>>,
+    /// What the open unlock leads to: the set-up step, then the backups'
+    /// steps. `None` outside that chain (a command's own step).
+    after: Option<AfterUnlock>,
+    /// Which backup of `after` the step is on.
+    foreign_at: usize,
+    /// The key of the backup just imported, for this unlock only.
+    backup: Option<BackupKey>,
     /// The recovery-key form's multi-line input.
     words_input: Option<Entity<TextareaState>>,
     _subs: Vec<Subscription>,
@@ -258,6 +399,9 @@ impl VaultDialog {
             recovery: RecoveryInput::Typing(0),
             hello_ready: None,
             inputs: Vec::new(),
+            after: None,
+            foreign_at: 0,
+            backup: None,
             words_input: None,
             _subs: vec![activation],
             _task: Task::ready(()),
@@ -270,6 +414,86 @@ impl VaultDialog {
     /// captures).
     pub fn show_words(&mut self, words: Words, window: &mut Window, cx: &mut Context<Self>) {
         self.create_continue(words, window, cx);
+    }
+
+    /// Keeps the key of the backup just imported until this unlock ends.
+    pub fn hold_backup(&mut self, key: BackupKey) {
+        self.backup = Some(key);
+    }
+
+    /// Goes on after an unlock made outside the dialog (Windows Hello, an
+    /// import).
+    pub fn go_on(&mut self, after: AfterUnlock, window: &mut Window, cx: &mut Context<Self>) {
+        let step = after
+            .info
+            .as_ref()
+            .and_then(|i| set_up(i, after.reset, windows()));
+        let new = after.imported;
+        self.after = Some(after);
+        match step {
+            Some(SetUp::Recovery) => self.create_continue(Words::Make, window, cx),
+            Some(SetUp::Hello) => self.enter(Step::HelloSetup { new }, window, cx),
+            Some(SetUp::Master) => self.enter(Step::MasterSetup, window, cx),
+            None => self.next_foreign(0, window, cx),
+        }
+    }
+
+    /// The vault opened in this dialog: what follows, or it closes.
+    fn unlocked(
+        &mut self,
+        vault: UnlockedVault,
+        reset: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+        self.busy = true;
+        let task = after_unlock(&self.ws, self.backup.take(), reset, false, cx);
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let after = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                d.go_on(after, window, cx)
+            });
+        });
+    }
+
+    /// The set-up step is done or left for later: the backups' steps when
+    /// this is an unlock, else the dialog closes.
+    fn set_up_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.key = None;
+        self.next_foreign(0, window, cx);
+    }
+
+    /// The step of the backup at `at`, or the dialog closes after the last.
+    fn next_foreign(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.foreign_at = at;
+        match self.foreign().map(foreign_with) {
+            Some(with) => self.enter(Step::Foreign(with), window, cx),
+            None => self.close(cx),
+        }
+    }
+
+    fn foreign(&self) -> Option<&ForeignKey> {
+        self.after.as_ref()?.foreign.get(self.foreign_at)
+    }
+
+    /// Debug builds: the backup step with a sample, for captures.
+    #[cfg(debug_assertions)]
+    pub fn dev_foreign(&mut self, with: ForeignWith, window: &mut Window, cx: &mut Context<Self>) {
+        let key = ForeignKey {
+            key_id: String::new(),
+            imported_at: acta_core::time::now_ms(),
+            entries: 12,
+            passphrase: with == ForeignWith::Passphrase,
+            recovery: with != ForeignWith::Master,
+            password: with == ForeignWith::Master,
+        };
+        self.after = Some(AfterUnlock {
+            foreign: vec![key.clone(), key],
+            ..Default::default()
+        });
+        self.next_foreign(0, window, cx);
     }
 
     /// Debug builds: the master password's step 2 with a sample typed.
@@ -302,13 +526,16 @@ impl VaultDialog {
             self._subs.truncate(1);
         }
         let placeholders: Vec<(Key, bool)> = match step {
-            Step::MasterCreate if !keep_master => {
+            Step::MasterCreate if keep_master => Vec::new(),
+            Step::MasterCreate | Step::MasterSetup => {
                 vec![(Key::VaultMaster, true), (Key::VaultMasterRepeat, true)]
             }
             Step::MasterUnlock => vec![(Key::VaultMaster, true)],
+            Step::Foreign(ForeignWith::Passphrase) => vec![(Key::VaultForeignPlaceholder, true)],
+            Step::Foreign(ForeignWith::Master) => vec![(Key::VaultForeignPlaceholderMaster, true)],
             _ => Vec::new(),
         };
-        if let Step::RecoveryUnlock(_) = step {
+        if let Step::RecoveryUnlock(_) | Step::Foreign(ForeignWith::Recovery) = step {
             let placeholder = text(locale, Key::VaultRecoveryPlaceholder);
             let input = cx.new(|cx| {
                 TextareaState::new(window, cx)
@@ -358,9 +585,7 @@ impl VaultDialog {
         } else if self.words_input.is_none() {
             window.focus(&self.focus, cx);
         }
-        if matches!(step, Step::RecoveryUnlock(_)) {
-            self.recovery = RecoveryInput::Typing(0);
-        }
+        self.recovery = RecoveryInput::Typing(0);
         if matches!(step, Step::HelloSetup { .. }) {
             self.recheck_hello(window, cx);
         }
@@ -369,12 +594,14 @@ impl VaultDialog {
 
     fn enter_pressed(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         match self.step {
-            Step::MasterCreate if i == 0 => {
+            Step::MasterCreate | Step::MasterSetup if i == 0 => {
                 let next = self.inputs[1].clone();
                 next.update(cx, |s, cx| s.focus(window, cx));
             }
             Step::MasterCreate => self.master_continue(window, cx),
+            Step::MasterSetup => self.master_setup(window, cx),
             Step::MasterUnlock => self.master_unlock(window, cx),
+            Step::Foreign(with) => self.foreign_unlock(with, window, cx),
             _ => {}
         }
     }
@@ -452,7 +679,7 @@ impl VaultDialog {
     }
 
     /// "I have kept it".
-    fn kept(&mut self, words: Words, cx: &mut Context<Self>) {
+    fn kept(&mut self, words: Words, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.key.clone() else { return };
         if self.busy {
             return;
@@ -470,43 +697,62 @@ impl VaultDialog {
                     };
                     let mut store = db.lock();
                     UnlockedVault::create_with_recovery(&mut store, &uuid, &key, Some(&sig))
-                        .map(Some)
+                        .map(Kept::Created)
                         .map_err(|_| Key::VaultCreateFailed)
                 }
-                Words::Replace | Words::Make => {
-                    let Some(vault) = vault else {
-                        return Err(Key::VaultCreateFailed);
-                    };
-                    let mut store = db.lock();
+                Words::Replace => {
+                    let vault = vault.ok_or(Key::VaultCreateFailed)?;
                     vault
-                        .set_recovery_key(&mut store, &key)
+                        .set_recovery_key(&mut db.lock(), &key)
+                        .map(|()| Kept::Done)
+                        .map_err(|_| Key::VaultCreateFailed)
+                }
+                // A vault from macOS or Linux: Windows Hello confirms
+                // before anything is written, then both wraps are written
+                // together.
+                Words::Make => {
+                    let vault = vault.ok_or(Key::VaultCreateFailed)?;
+                    let missing = matches!(db.lock().vault_info(), Ok(Some(i)) if !i.hello);
+                    let ready = missing && hello::supported();
+                    let sig = if ready {
+                        match hello::enrol(vault.vault_uuid()) {
+                            Hello::Signed(sig) => Some(sig),
+                            _ => return Err(Key::VaultRecoveryHelloFailed),
+                        }
+                    } else {
+                        None
+                    };
+                    vault
+                        .make_recovery_key(&mut db.lock(), &key, sig.as_ref())
                         .map_err(|_| Key::VaultCreateFailed)?;
-                    drop(store);
-                    // A vault from macOS or Linux gets Windows Hello too.
-                    if words == Words::Make
-                        && hello::supported()
-                        && let Hello::Signed(sig) = hello::enrol(vault.vault_uuid())
-                    {
-                        let _ = vault.enrol_hello(&mut db.lock(), &sig);
-                    }
-                    Ok(None)
+                    Ok(if missing && !ready {
+                        Kept::HelloNext
+                    } else {
+                        Kept::Done
+                    })
                 }
             }
         });
-        self._task = cx.spawn(async move |d, cx| {
+        self._task = cx.spawn_in(window, async move |d, cx| {
             let done = task.await;
-            let _ = d.update(cx, |d, cx| {
+            let _ = d.update_in(cx, |d, window, cx| {
                 d.busy = false;
                 match done {
-                    Ok(made) => {
+                    Ok(kept) => {
                         d.key = None;
+                        let hello_next = matches!(kept, Kept::HelloNext);
                         d.ws.update(cx, |ws, cx| {
-                            if let Some(vault) = made {
+                            if let Kept::Created(vault) = kept {
                                 ws.vault_unlocked(vault, cx);
                             }
                             ws.reload(cx);
                         });
-                        d.close(cx);
+                        if hello_next {
+                            let new = d.after.as_ref().is_some_and(|a| a.imported);
+                            d.enter(Step::HelloSetup { new }, window, cx);
+                        } else {
+                            d.set_up_over(window, cx);
+                        }
                     }
                     Err(key) => {
                         d.error = Some(text(settings::locale(cx), key));
@@ -627,22 +873,7 @@ impl VaultDialog {
             let _ = d.update_in(cx, |d, window, cx| {
                 d.busy = false;
                 match done {
-                    Ok(vault) => {
-                        let no_recovery =
-                            d.ws.read(cx)
-                                .vault
-                                .info
-                                .as_ref()
-                                .is_some_and(|i| i.recovery_made_at.is_none());
-                        d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
-                        // (W) A vault from macOS or Linux: its recovery key
-                        // now (the set-up step).
-                        if windows() && no_recovery {
-                            d.create_continue(Words::Make, window, cx);
-                        } else {
-                            d.close(cx);
-                        }
-                    }
+                    Ok(vault) => d.unlocked(vault, false, window, cx),
                     Err(Error::VaultKeyDamaged) => d.enter(Step::Damaged, window, cx),
                     // A vault made on Windows: its recovery key opens it.
                     Err(Error::NoMasterPassword) => {
@@ -684,14 +915,7 @@ impl VaultDialog {
             let _ = d.update_in(cx, |d, window, cx| {
                 d.busy = false;
                 match done {
-                    Ok(vault) => {
-                        d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
-                        if windows() && reset {
-                            d.enter(Step::HelloSetup { new: false }, window, cx);
-                        } else {
-                            d.close(cx);
-                        }
-                    }
+                    Ok(vault) => d.unlocked(vault, reset, window, cx),
                     Err(Error::WrongRecoveryKey) => {
                         d.error = Some(text(settings::locale(cx), Key::VaultRecoveryWrong));
                         cx.notify();
@@ -755,10 +979,7 @@ impl VaultDialog {
         self._task = cx.spawn_in(window, async move |d, cx| {
             let done = task.await;
             let _ = d.update_in(cx, |d, window, cx| match done {
-                HelloUnlock::Unlocked(vault) => {
-                    d.ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
-                    d.close(cx);
-                }
+                HelloUnlock::Unlocked(vault) => d.unlocked(vault, false, window, cx),
                 HelloUnlock::Cancelled => d.close(cx),
                 HelloUnlock::Ask(step) => d.enter(step, window, cx),
             });
@@ -766,7 +987,7 @@ impl VaultDialog {
     }
 
     /// "Set up Windows Hello": a new key, its wrap replaces the old one.
-    fn hello_setup(&mut self, cx: &mut Context<Self>) {
+    fn hello_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(vault) = self.ws.read(cx).vault.lock.key() else {
             self.close(cx);
             return;
@@ -782,15 +1003,157 @@ impl VaultDialog {
                 _ => false,
             }
         });
-        self._task = cx.spawn(async move |d, cx| {
+        self._task = cx.spawn_in(window, async move |d, cx| {
             let ok = task.await;
-            let _ = d.update(cx, |d, cx| {
+            let _ = d.update_in(cx, |d, window, cx| {
                 d.busy = false;
                 if ok {
                     d.ws.update(cx, |ws, cx| ws.reload(cx));
-                    d.close(cx);
+                    d.set_up_over(window, cx);
                 } else {
                     d.error = Some(text(settings::locale(cx), Key::VaultHelloSetupFailed));
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    /// "Set master password", on a vault that came from Windows.
+    fn master_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.master_ready(cx) || self.busy {
+            return;
+        }
+        let Some(vault) = self.ws.read(cx).vault.lock.key() else {
+            self.close(cx);
+            return;
+        };
+        let password = self.password(0, cx);
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { vault.set_master_password(&mut db.lock(), &password) });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                if done.is_ok() {
+                    d.ws.update(cx, |ws, cx| ws.reload(cx));
+                    d.set_up_over(window, cx);
+                } else {
+                    d.error = Some(text(settings::locale(cx), Key::ErrorSave));
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    // ---- entries from another vault's backup ----
+
+    /// "Unlock" of the backup step: re-seals its entries under this vault,
+    /// then the next backup.
+    fn foreign_unlock(&mut self, with: ForeignWith, window: &mut Window, cx: &mut Context<Self>) {
+        enum Secret {
+            Passphrase(Passphrase),
+            Recovery(RecoveryKey),
+            Master(MasterPassword),
+        }
+        let Some(key_id) = self.foreign().map(|k| k.key_id.clone()) else {
+            return;
+        };
+        if self.busy {
+            return;
+        }
+        let secret = match with {
+            ForeignWith::Recovery => {
+                let Some(input) = &self.words_input else {
+                    return;
+                };
+                let typed = zeroize::Zeroizing::new(input.read(cx).value().to_string());
+                match v::parse_recovery_input(&typed) {
+                    Ok(key) => Secret::Recovery(key),
+                    Err(_) => return,
+                }
+            }
+            _ if self.value(0, cx).is_empty() => return,
+            ForeignWith::Passphrase => {
+                let mut typed = self.value(0, cx);
+                Secret::Passphrase(Passphrase::new(std::mem::take(&mut *typed)))
+            }
+            ForeignWith::Master => Secret::Master(self.password(0, cx)),
+        };
+        // Locked meanwhile (the session, a sleep): the step comes back at
+        // the next unlock.
+        let Some(vault) = self.ws.read(cx).vault.lock.key() else {
+            self.close(cx);
+            return;
+        };
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx.background_executor().spawn(async move {
+            let store = &mut db.lock();
+            match secret {
+                Secret::Passphrase(p) => vault.reseal_foreign_passphrase(store, &key_id, &p),
+                Secret::Recovery(k) => vault.reseal_foreign_recovery(store, &key_id, &k),
+                Secret::Master(p) => vault.reseal_foreign(store, &key_id, &p),
+            }
+        });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                let key = match done {
+                    Ok(_) => {
+                        d.ws.update(cx, |ws, cx| ws.reload(cx));
+                        d.next_foreign(d.foreign_at + 1, window, cx);
+                        return;
+                    }
+                    Err(
+                        Error::WrongPassphrase
+                        | Error::WrongRecoveryKey
+                        | Error::WrongMasterPassword
+                        | Error::VaultKeyDamaged,
+                    ) => match with {
+                        ForeignWith::Passphrase => Key::VaultForeignWrong,
+                        ForeignWith::Recovery => Key::VaultForeignWrongRecovery,
+                        ForeignWith::Master => Key::VaultForeignWrongMaster,
+                    },
+                    Err(_) => Key::ErrorSave,
+                };
+                d.error = Some(text(settings::locale(cx), key));
+                if let Some(input) = d.inputs.first().cloned() {
+                    input.update(cx, |s, cx| s.select_all(window, cx));
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// "Delete entries": destroyed with their key record.
+    fn foreign_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key_id) = self.foreign().map(|k| k.key_id.clone()) else {
+            return;
+        };
+        let Some(vault) = self.ws.read(cx).vault.lock.key() else {
+            self.close(cx);
+            return;
+        };
+        if self.busy {
+            return;
+        }
+        self.start_busy(cx);
+        let task = self.ws.update(cx, |ws, cx| {
+            ws.write(cx, Key::ErrorSave, move |store| {
+                vault.delete_foreign(store, &key_id)
+            })
+        });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                if done.is_ok() {
+                    d.next_foreign(d.foreign_at + 1, window, cx);
+                } else {
                     cx.notify();
                 }
             });
@@ -921,14 +1284,253 @@ impl VaultDialog {
             .into_any_element()
     }
 
+    /// The master password twice, with the strength line under them.
+    fn master_fields(&self, locale: Locale, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
+        let (a, b) = (self.value(0, cx), self.value(1, cx));
+        let line = strength_line(&a, &b);
+        let mismatch = matches!(line, Some((Key::VaultMasterMismatch, _)));
+        let line = line.map(|(key, alarm)| {
+            let color = match key {
+                Key::VaultMasterMismatch => t.danger,
+                _ if alarm => t.warning,
+                _ => t.text_secondary,
+            };
+            type_scale::SMALL
+                .el()
+                .text_color(color)
+                .child(tr(
+                    locale,
+                    key,
+                    &[("n", Arg::Count(v::MIN_MASTER_PASSWORD_CHARS as u64))],
+                ))
+                .into_any_element()
+        });
+        div()
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(self.field(0, false, window, t, cx))
+            .child(self.field(1, mismatch, window, t, cx))
+            .children(line)
+            .into_any_element()
+    }
+
+    /// The recovery-key input, its state line and "Open the saved file...".
+    fn words_entry(
+        &self,
+        locale: Locale,
+        window: &Window,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (line, danger) = match (&self.error, &self.recovery) {
+            (Some(e), _) => (e.clone(), true),
+            (None, RecoveryInput::Typing(n)) => (
+                tr(
+                    locale,
+                    Key::VaultRecoveryCount,
+                    &[("n", Arg::Count(*n as u64))],
+                ),
+                false,
+            ),
+            (None, RecoveryInput::UnknownWord(w)) => (
+                tr(
+                    locale,
+                    Key::VaultRecoveryUnknownWord,
+                    &[("word", Arg::Text(w))],
+                ),
+                true,
+            ),
+            (None, RecoveryInput::Invalid) => (text(locale, Key::VaultRecoveryInvalid), true),
+            (None, RecoveryInput::Valid) => (
+                tr(locale, Key::VaultRecoveryCount, &[("n", Arg::Count(24))]),
+                false,
+            ),
+        };
+        let line = div()
+            .mt(px(4.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .gap(px(4.))
+                    .text_color(if danger { t.danger } else { t.text_tertiary })
+                    .when(danger, |d| {
+                        d.child(icon(Icon::TriangleAlert, 14., t.danger))
+                    })
+                    .when(!danger, |d| d.font_features(type_scale::tabular()))
+                    .child(line),
+            )
+            .child(
+                ui::button(
+                    "vault-open-file",
+                    text(locale, Key::VaultRecoveryOpenFile),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|d, _, window, cx| d.open_saved(window, cx))),
+            )
+            .into_any_element();
+        div()
+            .mt(px(12.))
+            .child(self.words_field(danger && self.error.is_some(), window, t, cx))
+            .child(line)
+            .into_any_element()
+    }
+
+    /// "Unlocking..." and its like, after 400 ms of work.
+    fn slow_line(&self, key: Key, locale: Locale, t: &Tokens) -> Option<AnyElement> {
+        self.slow.then(|| {
+            type_scale::SMALL
+                .el()
+                .mt(px(8.))
+                .text_color(t.text_tertiary)
+                .child(text(locale, key))
+                .into_any_element()
+        })
+    }
+
+    /// "Entries from a backup" (Backups and the vault).
+    fn foreign_step(
+        &self,
+        with: ForeignWith,
+        locale: Locale,
+        window: &Window,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> StepView {
+        let Some(key) = self.foreign() else {
+            return (String::new(), vec![], vec![], vec![]);
+        };
+        let of = self.after.as_ref().map_or(1, |a| a.foreign.len());
+        let title = if of > 1 {
+            tr(
+                locale,
+                Key::VaultForeignStep,
+                &[
+                    ("i", Arg::Text(&(self.foreign_at + 1).to_string())),
+                    ("n", Arg::Text(&of.to_string())),
+                ],
+            )
+        } else {
+            text(locale, Key::VaultForeignTitle)
+        };
+        let body_key = match with {
+            ForeignWith::Passphrase => Key::VaultForeignBody,
+            ForeignWith::Recovery => Key::VaultForeignBodyRecovery,
+            ForeignWith::Master => Key::VaultForeignBodyMaster,
+        };
+        let n = key.entries.max(0) as u64;
+        let date = crate::when::date(locale, key.imported_at);
+        let mut body = vec![
+            type_scale::SMALL
+                .el()
+                .mt(px(4.))
+                .text_color(t.text_tertiary)
+                .child(tr(
+                    locale,
+                    Key::VaultForeignImported,
+                    &[("date", Arg::Text(&date))],
+                ))
+                .into_any_element(),
+            self.body_text(tr(locale, body_key, &[("n", Arg::Count(n))]), t),
+        ];
+        let ready = if with == ForeignWith::Recovery {
+            body.push(self.words_entry(locale, window, t, cx));
+            self.recovery == RecoveryInput::Valid
+        } else {
+            body.push(
+                div()
+                    .mt(px(12.))
+                    .child(self.field(0, self.error.is_some(), window, t, cx))
+                    .into_any_element(),
+            );
+            body.extend(self.error_line(t));
+            !self.value(0, cx).is_empty()
+        };
+        if with != ForeignWith::Recovery {
+            body.extend(self.slow_line(Key::VaultUnlocking, locale, t));
+        }
+        let button = |id: &'static str, key: Key, variant, disabled: bool| {
+            ui::button(id, text(locale, key), variant, disabled, t)
+        };
+        if let Some(other) = foreign_other(key, with) {
+            let label = if other == ForeignWith::Recovery {
+                Key::VaultForeignUseRecovery
+            } else {
+                Key::VaultForeignUseMaster
+            };
+            body.push(
+                div()
+                    .mt(px(8.))
+                    .flex()
+                    .child(
+                        button("vault-foreign-other", label, Variant::Ghost, self.busy).on_click(
+                            cx.listener(move |d, _, window, cx| {
+                                d.enter(Step::Foreign(other), window, cx)
+                            }),
+                        ),
+                    )
+                    .into_any_element(),
+            );
+        }
+        let ready = ready && !self.busy;
+        (
+            title,
+            body,
+            vec![
+                button(
+                    "vault-foreign-delete-ask",
+                    Key::VaultForeignDelete,
+                    Variant::Ghost,
+                    self.busy,
+                )
+                .on_click(cx.listener(move |d, _, window, cx| {
+                    d.enter(Step::ForeignDelete(with), window, cx)
+                }))
+                .into_any_element(),
+            ],
+            vec![
+                button(
+                    "vault-foreign-skip",
+                    Key::VaultForeignSkip,
+                    Variant::Secondary,
+                    self.busy,
+                )
+                .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                .into_any_element(),
+                button(
+                    "vault-unlock",
+                    Key::VaultUnlockConfirm,
+                    Variant::Primary,
+                    !ready,
+                )
+                .when(ready, |b| {
+                    b.on_click(
+                        cx.listener(move |d, _, window, cx| d.foreign_unlock(with, window, cx)),
+                    )
+                })
+                .into_any_element(),
+            ],
+        )
+    }
+
     fn render_step(
         &mut self,
         locale: Locale,
         window: &Window,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> (String, Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>) {
-        // (title, body, buttons at the left, buttons at the right)
+    ) -> StepView {
         let btn = |id: &'static str, key: Key, variant, disabled: bool| {
             ui::button(id, text(locale, key), variant, disabled, t)
         };
@@ -1038,43 +1640,21 @@ impl VaultDialog {
                         .into_any_element(),
                     ],
                     vec![
-                        cancel,
+                        // In an unlock, what follows still comes.
+                        btn("vault-cancel", Key::CommonCancel, Variant::Secondary, false)
+                            .on_click(cx.listener(|d, _, window, cx| d.set_up_over(window, cx)))
+                            .into_any_element(),
                         btn("vault-kept", Key::VaultRecoveryKept, Variant::Primary, busy)
-                            .on_click(cx.listener(move |d, _, _, cx| d.kept(words, cx)))
+                            .on_click(
+                                cx.listener(move |d, _, window, cx| d.kept(words, window, cx)),
+                            )
                             .into_any_element(),
                     ],
                 )
             }
             Step::MasterCreate => {
-                let (a, b) = (self.value(0, cx), self.value(1, cx));
-                let line = strength_line(&a, &b);
-                let mismatch = matches!(line, Some((Key::VaultMasterMismatch, _)));
                 let ready = self.master_ready(cx);
-                let line = line.map(|(key, alarm)| {
-                    let color = match key {
-                        Key::VaultMasterMismatch => t.danger,
-                        _ if alarm => t.warning,
-                        _ => t.text_secondary,
-                    };
-                    type_scale::SMALL
-                        .el()
-                        .text_color(color)
-                        .child(tr(
-                            locale,
-                            key,
-                            &[("n", Arg::Count(v::MIN_MASTER_PASSWORD_CHARS as u64))],
-                        ))
-                        .into_any_element()
-                });
-                let fields = div()
-                    .mt(px(12.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(self.field(0, false, window, t, cx))
-                    .child(self.field(1, mismatch, window, t, cx))
-                    .children(line)
-                    .into_any_element();
+                let fields = self.master_fields(locale, window, t, cx);
                 (
                     text(locale, Key::VaultCreateTitle),
                     vec![
@@ -1095,6 +1675,66 @@ impl VaultDialog {
                                 cx.listener(|d, _, window, cx| d.master_continue(window, cx)),
                             )
                         })
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::MasterSetup => {
+                let ready = self.master_ready(cx) && !busy;
+                let mut body = vec![
+                    self.body_text(text(locale, Key::VaultMasterSetupBody), t),
+                    self.master_fields(locale, window, t, cx),
+                ];
+                body.extend(self.slow_line(Key::VaultChanging, locale, t));
+                (
+                    text(locale, Key::VaultMasterSetupTitle),
+                    body,
+                    vec![],
+                    vec![
+                        btn(
+                            "vault-later",
+                            Key::VaultSetupLater,
+                            Variant::Secondary,
+                            busy,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.set_up_over(window, cx)))
+                        .into_any_element(),
+                        btn(
+                            "vault-master-setup",
+                            Key::VaultMasterSetupConfirm,
+                            Variant::Primary,
+                            !ready,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.master_setup(window, cx)))
+                        .into_any_element(),
+                    ],
+                )
+            }
+            Step::Foreign(with) => self.foreign_step(with, locale, window, t, cx),
+            Step::ForeignDelete(with) => {
+                let n = self.foreign().map_or(0, |k| k.entries.max(0) as u64);
+                (
+                    tr(
+                        locale,
+                        Key::VaultForeignDeleteTitle,
+                        &[("n", Arg::Count(n))],
+                    ),
+                    vec![self.body_text(text(locale, Key::VaultForeignDeleteBody), t)],
+                    vec![],
+                    vec![
+                        btn("vault-cancel", Key::CommonCancel, Variant::Secondary, busy)
+                            .on_click(cx.listener(move |d, _, window, cx| {
+                                d.enter(Step::Foreign(with), window, cx)
+                            }))
+                            .into_any_element(),
+                        btn(
+                            "vault-foreign-delete",
+                            Key::VaultForeignDeleteConfirm,
+                            Variant::Primary,
+                            busy,
+                        )
+                        .when(!busy, |b| b.bg(t.danger))
+                        .on_click(cx.listener(|d, _, window, cx| d.foreign_delete(window, cx)))
                         .into_any_element(),
                     ],
                 )
@@ -1189,74 +1829,12 @@ impl VaultDialog {
                     RecoveryWhy::NotSet => Key::VaultRecoveryBodyNotSet,
                     RecoveryWhy::Plain => Key::VaultRecoveryBodyPlain,
                 };
-                let (line, danger) = match (&self.error, &self.recovery) {
-                    (Some(e), _) => (e.clone(), true),
-                    (None, RecoveryInput::Typing(n)) => (
-                        tr(
-                            locale,
-                            Key::VaultRecoveryCount,
-                            &[("n", Arg::Count(*n as u64))],
-                        ),
-                        false,
-                    ),
-                    (None, RecoveryInput::UnknownWord(w)) => (
-                        tr(
-                            locale,
-                            Key::VaultRecoveryUnknownWord,
-                            &[("word", Arg::Text(w))],
-                        ),
-                        true,
-                    ),
-                    (None, RecoveryInput::Invalid) => {
-                        (text(locale, Key::VaultRecoveryInvalid), true)
-                    }
-                    (None, RecoveryInput::Valid) => (
-                        tr(locale, Key::VaultRecoveryCount, &[("n", Arg::Count(24))]),
-                        false,
-                    ),
-                };
-                let line_el = div()
-                    .mt(px(4.))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        type_scale::SMALL
-                            .el()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_row()
-                            .gap(px(4.))
-                            .text_color(if danger { t.danger } else { t.text_tertiary })
-                            .when(danger, |d| {
-                                d.child(icon(Icon::TriangleAlert, 14., t.danger))
-                            })
-                            .when(!danger, |d| d.font_features(type_scale::tabular()))
-                            .child(line),
-                    )
-                    .child(
-                        ui::button(
-                            "vault-open-file",
-                            text(locale, Key::VaultRecoveryOpenFile),
-                            Variant::Ghost,
-                            false,
-                            t,
-                        )
-                        .on_click(cx.listener(|d, _, window, cx| d.open_saved(window, cx))),
-                    )
-                    .into_any_element();
                 let ready = self.recovery == RecoveryInput::Valid && !busy;
                 (
                     text(locale, Key::VaultRecoveryUnlockTitle),
                     vec![
                         self.body_text(text(locale, body_key), t),
-                        div()
-                            .mt(px(12.))
-                            .child(self.words_field(danger && self.error.is_some(), window, t, cx))
-                            .into_any_element(),
-                        line_el,
+                        self.words_entry(locale, window, t, cx),
                     ],
                     vec![],
                     vec![
@@ -1357,7 +1935,7 @@ impl VaultDialog {
                         Variant::Primary,
                         busy,
                     )
-                    .on_click(cx.listener(|d, _, _, cx| d.hello_setup(cx)))
+                    .on_click(cx.listener(|d, _, window, cx| d.hello_setup(window, cx)))
                     .into_any_element()
                 } else {
                     btn(
@@ -1380,7 +1958,7 @@ impl VaultDialog {
                             Variant::Secondary,
                             busy,
                         )
-                        .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                        .on_click(cx.listener(|d, _, window, cx| d.set_up_over(window, cx)))
                         .into_any_element(),
                         primary,
                     ],
@@ -1419,7 +1997,10 @@ impl Render for VaultDialog {
         let (title, mut body, left, mut right) = self.render_step(locale, window, &t, cx);
         if !matches!(
             self.step,
-            Step::MasterUnlock | Step::HelloSetup { .. } | Step::RecoveryUnlock(_)
+            Step::MasterUnlock
+                | Step::HelloSetup { .. }
+                | Step::RecoveryUnlock(_)
+                | Step::Foreign(_)
         ) {
             body.extend(self.error_line(&t));
         }
@@ -1524,6 +2105,56 @@ mod tests {
             );
         }
         assert_eq!(unlock_step(&info(false, false, false)), Some(Step::Damaged));
+    }
+
+    #[test]
+    fn an_unlock_goes_on_to_what_this_computer_misses() {
+        // Windows: the recovery key first, then Windows Hello.
+        assert_eq!(
+            set_up(&info(true, false, false), false, true),
+            Some(SetUp::Recovery)
+        );
+        assert_eq!(
+            set_up(&info(false, true, false), false, true),
+            Some(SetUp::Hello)
+        );
+        assert_eq!(
+            set_up(&info(false, true, true), true, true),
+            Some(SetUp::Hello)
+        );
+        assert_eq!(set_up(&info(false, true, true), false, true), None);
+        // macOS and Linux: the master password.
+        assert_eq!(
+            set_up(&info(false, true, true), false, false),
+            Some(SetUp::Master)
+        );
+        assert_eq!(set_up(&info(true, false, false), false, false), None);
+    }
+
+    #[test]
+    fn a_backup_s_entries_ask_for_the_key_it_carries() {
+        let key = |passphrase, recovery, password| ForeignKey {
+            key_id: "k".into(),
+            imported_at: 0,
+            entries: 1,
+            passphrase,
+            recovery,
+            password,
+        };
+        use ForeignWith::{Master, Passphrase, Recovery};
+        let k = key(true, true, false);
+        assert_eq!(foreign_with(&k), Passphrase);
+        assert_eq!(foreign_other(&k, Passphrase), Some(Recovery));
+        assert_eq!(foreign_other(&k, Recovery), None);
+        let k = key(true, false, true);
+        assert_eq!(foreign_other(&k, Passphrase), Some(Master));
+        assert_eq!(foreign_with(&key(false, true, true)), Recovery);
+        assert_eq!(
+            foreign_other(&key(false, true, true), Recovery),
+            Some(Master)
+        );
+        assert_eq!(foreign_with(&key(false, false, true)), Master);
+        assert_eq!(foreign_other(&key(false, false, true), Master), None);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! and unlocking it through its dialog or Windows Hello, locking it, and
 //! the status bar item with its menu.
 
+use acta_core::vault::BackupKey;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
@@ -17,6 +18,7 @@ use crate::theme::Tokens;
 use crate::type_scale;
 use crate::ui;
 use crate::vault_dialog::{self, HelloUnlock, Step, VaultDialog, VaultDialogEvent, Words};
+use crate::vault_lock::Imported;
 use crate::zoom::px;
 
 /// The status item's menu (above the item): Lock vault, Go to vault.
@@ -169,6 +171,17 @@ impl Shell {
     /// dialog of Acta's; the dialog only when it fails or cannot open the
     /// vault, and for the master password.
     pub(super) fn vault_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.vault_unlock_with(None, window, cx);
+    }
+
+    /// `backup`: the key of the backup just imported, whose entries this
+    /// unlock re-seals; wiped if the unlock is cancelled.
+    fn vault_unlock_with(
+        &mut self,
+        backup: Option<BackupKey>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(bench) = self.bench() else { return };
         let ws = bench.ws.clone();
         let Some(info) = ws.read(cx).vault.info.clone() else {
@@ -178,7 +191,7 @@ impl Shell {
             return;
         }
         if let Some(step) = vault_dialog::unlock_step(&info) {
-            self.open_vault_dialog(step, window, cx);
+            self.open_unlock(step, backup, window, cx);
             return;
         }
         let task = vault_dialog::hello_unlock(&ws, cx);
@@ -187,15 +200,78 @@ impl Shell {
             let _ = shell.update_in(cx, |shell, window, cx| match done {
                 HelloUnlock::Unlocked(vault) => {
                     ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+                    shell.vault_go_on(backup, false, window, cx);
                 }
                 // The person said no: nothing.
                 HelloUnlock::Cancelled => {}
-                HelloUnlock::Ask(step) => {
-                    shell.open_vault_dialog(step, window, cx);
+                HelloUnlock::Ask(step) => shell.open_unlock(step, backup, window, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn open_unlock(
+        &mut self,
+        step: Step,
+        backup: Option<BackupKey>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let (Some(d), Some(key)) = (self.open_vault_dialog(step, window, cx), backup) {
+            d.update(cx, |d, _| d.hold_backup(key));
+        }
+    }
+
+    /// The vault is unlocked with no dialog open: what this computer
+    /// misses and the entries that wait for a backup's key have their
+    /// steps now, unless something else opened meanwhile (they come back
+    /// at the next unlock).
+    fn vault_go_on(
+        &mut self,
+        backup: Option<BackupKey>,
+        imported: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        let task = vault_dialog::after_unlock(&ws, backup, false, imported, cx);
+        cx.spawn_in(window, async move |shell, cx| {
+            let after = task.await;
+            if !after.asks() {
+                return;
+            }
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                if shell.bench().is_none_or(|b| b.overlay.is_some())
+                    || !ws.read(cx).vault.lock.is_unlocked()
+                {
+                    return;
+                }
+                if let Some(d) = shell.open_vault_dialog(Step::ReplaceIntro, window, cx) {
+                    d.update(cx, |d, cx| d.go_on(after, window, cx));
                 }
             });
         })
         .detach();
+    }
+
+    /// An import left something to do: the set-up step of the vault it
+    /// brought, or the unlock that re-seals another vault's entries.
+    pub(super) fn vault_after_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        match ws.update(cx, |ws, _| ws.vault.imported.take()) {
+            Some(Imported::Adopted) => self.vault_go_on(None, true, window, cx),
+            Some(Imported::Waiting(key)) => {
+                // Unlocked while the import ran: no unlock to wait for.
+                if ws.read(cx).vault.lock.is_unlocked() {
+                    self.vault_go_on(Some(key), false, window, cx);
+                } else {
+                    self.vault_unlock_with(Some(key), window, cx);
+                }
+            }
+            None => {}
+        }
     }
 
     pub(super) fn vault_lock(&mut self, cx: &mut Context<Self>) {
@@ -327,7 +403,8 @@ impl Shell {
     /// Debug builds, `ACTA_DEV_OVERLAY=vault-*`: a step of the dialog, for
     /// captures (`vault-create`, `vault-pin`, `vault-words`, `vault-master`,
     /// `vault-write`, `vault-unlock`, `vault-recovery`, `vault-hello-failed`,
-    /// `vault-hello-setup`, `vault-damaged`, `vault-menu`), and
+    /// `vault-hello-setup`, `vault-master-setup`, `vault-foreign`,
+    /// `vault-foreign-recovery`, `vault-damaged`, `vault-menu`), and
     /// `vault-unlocked`, the vault unlocked with the dev Windows Hello.
     #[cfg(debug_assertions)]
     pub(super) fn dev_vault(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -341,6 +418,18 @@ impl Shell {
             "vault-hello-failed" => Step::HelloFailed,
             "vault-hello-setup" => Step::HelloSetup { new: false },
             "vault-damaged" => Step::Damaged,
+            "vault-master-setup" => Step::MasterSetup,
+            "vault-foreign" | "vault-foreign-recovery" => {
+                let with = if which == "vault-foreign" {
+                    vault_dialog::ForeignWith::Passphrase
+                } else {
+                    vault_dialog::ForeignWith::Recovery
+                };
+                if let Some(d) = self.open_vault_dialog(Step::ReplaceIntro, window, cx) {
+                    d.update(cx, |d, cx| d.dev_foreign(with, window, cx));
+                }
+                return;
+            }
             "vault-words" => {
                 if let Some(d) = self.open_vault_dialog(Step::CreateIntro, window, cx) {
                     d.update(cx, |d, cx| d.show_words(Words::Create, window, cx));

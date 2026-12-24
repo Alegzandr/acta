@@ -1101,6 +1101,7 @@ impl Shell {
                 self.after_reload(window, cx);
                 self.sync_followed(true, cx);
             }
+            WorkspaceEvent::VaultImported => self.vault_after_import(window, cx),
         }
     }
 
@@ -4462,7 +4463,7 @@ impl Shell {
         let sub = cx.subscribe_in(
             &dialog,
             window,
-            |shell, _, event: &DialogEvent, window, cx| match event {
+            |shell, dialog, event: &DialogEvent, window, cx| match event {
                 DialogEvent::Close => {
                     if let Some(bench) = shell.bench() {
                         bench.pending_triage = None;
@@ -4532,8 +4533,9 @@ impl Shell {
                 }
                 DialogEvent::Recover(file) => {
                     let file = std::sync::Arc::clone(file);
+                    let key = dialog.update(cx, |d, _| d.take_backup_key());
                     shell.close_overlay(window, cx);
-                    shell.start_empty(Some(file), window, cx);
+                    shell.start_empty(Some((file, key)), window, cx);
                 }
             },
         );
@@ -4567,6 +4569,7 @@ impl Shell {
             DialogKind::Export {
                 project,
                 this_project: false,
+                hello_failed: false,
                 include_files: true,
                 files: None,
             },
@@ -6890,7 +6893,10 @@ impl Shell {
     /// next to it, and `file` (if any) is imported into it.
     fn start_empty(
         &mut self,
-        file: Option<std::sync::Arc<ExportFile>>,
+        file: Option<(
+            std::sync::Arc<ExportFile>,
+            Option<acta_core::vault::BackupKey>,
+        )>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -6915,8 +6921,8 @@ impl Shell {
             }
             let mut opened = db::open(Some(config));
             let mut imported = None;
-            if let (Opened::Ready(store), Some(file)) = (&mut opened, file) {
-                let report = store.import(&file, false);
+            if let (Opened::Ready(store), Some((file, key))) = (&mut opened, file) {
+                let done = store.import_backup(&file, key, None);
                 let paths = crate::dialogs::probe_safe_paths(&file);
                 // Commit modes never come from a file: a recovered folder
                 // that committed automatically is Manual now.
@@ -6924,7 +6930,7 @@ impl Shell {
                     .folders
                     .iter()
                     .any(|f| f.commit_mode != acta_core::model::CommitMode::Manual);
-                imported = Some((report.ok(), paths, had_auto));
+                imported = Some((done.ok(), paths, had_auto));
             }
             (opened, imported)
         });
@@ -6944,11 +6950,14 @@ impl Shell {
                     Opened::Ready(store) => {
                         shell.start_workbench(Db::new(store), window, cx);
                         let locale = settings::locale(cx);
-                        if let Some((report, _, had_auto)) = imported {
-                            let toast = match report {
-                                Some(report) => Toast {
+                        if let Some((done, _, had_auto)) = imported {
+                            let toast = match &done {
+                                Some(done) => Toast {
                                     message: crate::dialogs::recovery_done(
-                                        locale, &report, missing, had_auto,
+                                        locale,
+                                        &done.report,
+                                        missing,
+                                        had_auto,
                                     ),
                                     kind: ToastKind::Done,
                                     action: None,
@@ -6960,6 +6969,12 @@ impl Shell {
                                 },
                             };
                             shell.show_toast(toast, cx);
+                            if let (Some(done), Some(bench)) = (done, shell.bench()) {
+                                let ws = bench.ws.clone();
+                                ws.update(cx, |ws, cx| {
+                                    ws.vault_imported(done.unlocked, done.waiting, cx)
+                                });
+                            }
                         }
                     }
                     Opened::KeyLoss { db, unreadable } => shell.content = key_loss(db, unreadable),
