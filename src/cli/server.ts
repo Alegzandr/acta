@@ -31,6 +31,7 @@ export class AgentServer implements McpServer {
   #tracked: boolean | null = null;
   /** The calls run one after the other: they share the session. */
   #last: Promise<unknown> = Promise.resolve();
+  #beating = false;
   readonly #stop = new AbortController();
 
   constructor(cli: Cli, launch = launchFromEnv()) {
@@ -46,7 +47,10 @@ export class AgentServer implements McpServer {
     return this.#queued(() => this.#run(tool, args)).catch(refused);
   }
 
+  /** Not before: on Linux, a locked key store stops this whole process until the user answers. */
   started(): void {
+    if (this.#beating) return;
+    this.#beating = true;
     void this.#beat();
   }
 

@@ -168,7 +168,12 @@ export function restrictDetachedSessions(store: Store): void {
   for (const [token, text] of store.localValues(LAUNCH_PREFIX)) {
     const record = recordOf(text);
     if (!record || record.strict || isAttached(store, record)) continue;
-    if (record.file) writeAtomic(fileOf(store, record.file), settingsText(denyCopies(strictSettings(), store.dir)));
+    try {
+      if (record.file) writeAtomic(fileOf(store, record.file), settingsText(denyCopies(strictSettings(), store.dir)));
+    } catch {
+      // On Windows, while Claude Code reads it: at the next change. The guard asks meanwhile.
+      continue;
+    }
     save(store, token, { ...record, strict: true });
   }
 }

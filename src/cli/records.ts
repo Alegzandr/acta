@@ -18,9 +18,9 @@ import {
   JSON_OUT,
   jsonAllowed,
   jsonObject,
-  readFile,
   readStdin,
   readText,
+  readTextFile,
 } from "./cli.ts";
 import { fileReaders } from "./readers.ts";
 
@@ -76,7 +76,7 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       ...FILE,
     },
     async run(cli, [type = ""], { topic, status, "state-file": stateFile, json, file }) {
-      const state = stateFile === undefined ? undefined : readFile(stateFile, "the state file").toString("utf8");
+      const state = stateFile === undefined ? undefined : readTextFile(stateFile, "the state file");
       const args = { type, topic, status, state, text: await readText(file) };
       const agent = await agentHere(cli);
       cli.print(json ? logJson(agent, args) : logEntry(agent, args).ack);
@@ -157,7 +157,12 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       due: { type: "text", value: "DATE", about: "Due date, or a question's answer date: YYYY-MM-DD" },
       owner: { type: "text", value: "ID", about: "A question's: T-n, E-n or P-n (default: the focus)" },
       level: { type: "text", value: "LEVEL", about: "A contact's: all, P-n or E-n (default: the project)" },
-      "from-notes": { type: "text", value: "N-1,N-2", about: "Notes to file into the new item, or to dismiss" },
+      "from-notes": {
+        type: "text",
+        list: true,
+        value: "N-1,N-2",
+        about: "Notes to file into the new item, or to dismiss",
+      },
       json: { type: "flag", about: "Stdin is one JSON object with the item's fields instead of text" },
       "json-output": { type: "flag", about: "Structured output: the ids created" },
       ...FILE,

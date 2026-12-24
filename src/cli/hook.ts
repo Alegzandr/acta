@@ -10,7 +10,7 @@ import { type Launch, launchFromEnv, resolveSession, worthOpening } from "../cor
 import { placeForGuard, sessionPage } from "../core/claude/session-rules.ts";
 import { alias } from "../core/git/actions.ts";
 import { FAIL_CLOSED, judge, needsCheck, verdictJson } from "../core/git/guard.ts";
-import { type Cli, readStdin } from "./cli.ts";
+import { type Cli, readInput } from "./cli.ts";
 
 /** Hooks are given little, and must not wait on an input that does not end. */
 const INPUT_BYTES = 1 << 20;
@@ -33,7 +33,7 @@ function parse(text: string): Input {
 
 export async function runHook(cli: Cli, [event]: readonly string[]): Promise<void> {
   try {
-    const answer = await answerTo(cli, event ?? "", parse(await readStdin(INPUT_BYTES)));
+    const answer = await answerTo(cli, event ?? "", parse(await readInput(INPUT_BYTES)));
     if (answer) cli.print(answer);
   } catch {
     // Said above.

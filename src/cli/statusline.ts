@@ -9,7 +9,7 @@ import { originalStatusLine } from "../core/claude/status-line.ts";
 import { limitsIn, readUsage, recordUsage, type Usage, usageText } from "../core/claude/usage.ts";
 import { currentOs } from "../core/paths.ts";
 import { runWithin } from "../core/process.ts";
-import { type Cli, readStdin } from "./cli.ts";
+import { type Cli, readInput } from "./cli.ts";
 
 const INPUT_BYTES = 1 << 20;
 const ORIGINAL_MS = 5_000;
@@ -17,14 +17,15 @@ const ORIGINAL_MS = 5_000;
 const NESTED = "ACTA_STATUSLINE_NESTED";
 
 export async function statusLine({ dataDir, print }: Cli): Promise<void> {
-  const input = await readStdin(INPUT_BYTES);
+  const input = await readInput(INPUT_BYTES);
   print(await lineFor(input, dataDir()));
 }
 
 export async function lineFor(input: string, dataDir: string, env = process.env, now = Date.now()): Promise<string> {
+  // First: Claude Code stops a status line that a newer one overtakes.
+  const usage = usageSeen(input, dataDir, now);
   const command = env[NESTED] === "1" ? null : originalStatusLine(dataDir);
   const original = command && (await runOriginal(command, input, env));
-  const usage = usageSeen(input, dataDir, now);
   const focus = [env.ACTA_TOPIC, env.ACTA_EPIC].find((id) => id && /^[TE]-\d{1,10}$/.test(id));
   const ours = [focus, usage && usageText(usage, now)].filter(Boolean).join(" · ");
   return joined(original?.trimEnd() ?? "", ours);

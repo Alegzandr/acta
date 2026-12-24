@@ -15,7 +15,7 @@ import {
 import { invalid } from "../core/error.ts";
 import { exportedCli } from "../core/paths.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
-import { type Cli, type Command, command, Failed } from "./cli.ts";
+import { type Cli, type Command, command, Failed, Usage } from "./cli.ts";
 import { restoreFolders } from "./folders.ts";
 
 const isDevelopment = () => process.env.ACTA_DEV_KEY_FILE === "1";
@@ -63,13 +63,22 @@ export const SETUP: Command = command({
   options: {
     check: { type: "flag", about: "Report each step without changing anything" },
     remove: { type: "flag", about: "Undo what setup did" },
+    undo: { type: "flag", about: "The same as --remove" },
     "no-allow": { type: "flag", about: "Do not add the allow and deny rules to Claude Code's settings.json" },
     "no-statusline": { type: "flag", about: "Do not set Acta's status line (plan usage) in Claude Code" },
     "files-only": { type: "flag", about: "Only write the plugin's files; nothing in Claude Code is changed" },
+    "no-prereqs": {
+      type: "flag",
+      about: "With --check: leave out the tools that Claude Code needs (none is checked yet)",
+    },
     json: { type: "flag", about: "Structured output" },
   },
-  async run(cli, _, { json, ...options }) {
-    if (options.check && (options.remove || options["files-only"])) throw invalid("--check goes alone");
+  async run(cli, _, { json, undo, "no-prereqs": noPrereqs, ...given }) {
+    const options = { ...given, remove: given.remove || undo };
+    const modes = ["check", "remove", "files-only"] as const;
+    if (modes.filter((mode) => options[mode]).length > 1)
+      throw new Usage("--check, --remove and --files-only exclude each other");
+    if (noPrereqs && !options.check) throw new Usage("--no-prereqs goes with --check");
     const steps = await run(cli, options);
     cli.print(json ? stepsJson(steps) : stepsText(steps));
     if (steps.some(({ ok }) => !ok)) throw new Failed();

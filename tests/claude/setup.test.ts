@@ -182,6 +182,9 @@ describe("the status line", () => {
       // One of Acta's, by any path: it would call itself.
       wrap("/old/acta statusline");
       expect(await lineFor("{}", dir, env, now)).toBe("");
+      // Claude Code may stop it before the user's own command ends: the usage is there already.
+      wrap(`cat "${path.join(pluginRoot(dir), "..", "usage.json")}"`);
+      expect(await lineFor(status(42), dir, {}, now)).toMatch(/^\{/);
     },
   );
 

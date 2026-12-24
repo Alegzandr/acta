@@ -6,9 +6,18 @@
  */
 
 import { ifThere } from "../agent/agent.ts";
-import { invalid } from "../error.ts";
+import { invalid, oneOf } from "../error.ts";
 import { contains, same } from "../folder-path.ts";
-import { type CommitMode, type Folder, folderName, type Level, type Owner, ownerId, shortId } from "../model.ts";
+import {
+  COMMIT_MODES,
+  type CommitMode,
+  type Folder,
+  folderName,
+  type Level,
+  type Owner,
+  ownerId,
+  shortId,
+} from "../model.ts";
 import { currentOs } from "../paths.ts";
 import { allFolders, folder, pageLevels, visibleFolders } from "../store/folders.ts";
 import { sameOwner } from "../store/owners.ts";
@@ -111,6 +120,11 @@ export function setPageRules(
   store: Store,
   { owner, folderId, rules }: { owner: Owner; folderId: number; rules: PageRules | null },
 ): void {
+  if (rules) {
+    oneOf("mode", rules.mode, COMMIT_MODES);
+    if (![true, false, null].includes(rules.as_user) || typeof rules.on_default !== "boolean")
+      throw invalid("bad rules");
+  }
   const seen = visibleFolders(store, owner).find((f) => f.folder.id === folderId);
   if (!seen) throw invalid(`${ownerId(owner)} does not see ${shortId("folder", folderId)}`);
   if (sameOwner(seen.origin, owner)) {

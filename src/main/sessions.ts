@@ -331,8 +331,9 @@ export class SessionManager {
       own: origin.level === owner.level,
       active,
     }));
-    const unsaved = this.#unsaved.get(projectId);
-    if (seen.length === 0 && unsaved) seen.push({ path: unsaved, own: true, active: true });
+    // Once the page has folders, the one used without saving it no longer counts.
+    const unsaved = seen.length === 0 ? this.#unsaved.get(projectId) : undefined;
+    if (unsaved) seen.push({ path: unsaved, own: true, active: true });
     const active = seen.find((folder) => folder.active);
     if (!active) return { phase: "ask" };
     const plan = await planFolders(seen);
@@ -350,7 +351,7 @@ export class SessionManager {
     entry.conversation = conversation.id;
     const token = randomUUID();
     // A folder used without saving it has no rules: commits are asked, as anywhere.
-    const settings = active.path === unsaved ? null : this.#beginRules(entry, owner, active.path, token);
+    const settings = unsaved ? null : this.#beginRules(entry, owner, active.path, token);
     const plugin = pluginDir(store.dir);
     const launch: ClaudeLaunch | null = claudeLaunch(program, plan.cwd, {
       focus,
@@ -364,7 +365,7 @@ export class SessionManager {
     });
     if (!launch) return { phase: "not_found" };
     const leftOut = [...plan.notFound, ...launch.leftOut];
-    if (active.path === unsaved) return { spec: launch.spec, leftOut, rules: null, token };
+    if (unsaved) return { spec: launch.spec, leftOut, rules: null, token };
     if (launch.settingsLeftOut) this.#endRules(entry);
     if (!entry.ruled) log("sessions: the page's commit rules were not passed");
     return { spec: launch.spec, leftOut, rules: entry.ruled ? "applied" : "off", token };

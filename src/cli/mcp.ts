@@ -3,7 +3,7 @@
  * no `structuredContent`. Written by hand: a session keeps one of these
  * running, so it must stay small.
  */
-import { createInterface } from "node:readline";
+import { lines } from "./cli.ts";
 
 /** The newest first: a client that asks for another gets that one. */
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -32,7 +32,7 @@ export interface McpServer {
   tools: readonly ToolInfo[];
   /** Null for a name it does not know. */
   call(name: string, args: Record<string, unknown>): Promise<ToolResult> | null;
-  /** The client was answered, and may call. */
+  /** The client has its list of tools. */
   started?(): void;
   /** The client went away. */
   ended?(): Promise<void>;
@@ -92,11 +92,11 @@ export async function serve(server: McpServer): Promise<void> {
   const handle = async (request: Request) => {
     const response = await answer(server, request);
     if (response) send(response);
-    if (request.method === "initialize") server.started?.();
+    if (request.method === "tools/list") server.started?.();
   };
   // Claude Code may be gone before the last answer.
   process.stdout.on("error", () => {});
-  for await (const line of createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY })) {
+  for await (const line of lines(process.stdin)) {
     if (!line.trim()) continue;
     let request: unknown;
     try {

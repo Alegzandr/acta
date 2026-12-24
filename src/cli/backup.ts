@@ -1,7 +1,7 @@
 /** `acta export` and `acta import` (ADR 0007), and the automatic snapshots. The user's only: a backup holds everything. */
 import fs from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
+import { syncAllFolders } from "../core/claude/settings.ts";
 import { invalid } from "../core/error.ts";
 import { BACKUP_EXTENSION, checkBackupFile, readBackup, recordExport, writeBackup } from "../core/exchange/backup.ts";
 import { exportFile } from "../core/exchange/export.ts";
@@ -10,12 +10,12 @@ import type { ImportCounts, ImportReport } from "../core/exchange/place.ts";
 import { parseShortId } from "../core/model.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
 import { PASSPHRASE_MIN, strength } from "../core/strength.ts";
-import { type Command, command, FILE_EXISTS, onlyTheUser, writeError } from "./cli.ts";
+import { type Command, command, FILE_EXISTS, lines, onlyTheUser, writeError } from "./cli.ts";
 
 // ---- the passphrase: from the terminal or stdin, never an argument or a variable ----
 
 async function firstLine(): Promise<string> {
-  for await (const line of createInterface({ input: process.stdin })) return line;
+  for await (const line of lines(process.stdin)) return line.replace(/\r$/, "");
   return "";
 }
 
@@ -167,6 +167,8 @@ export const BACKUP_COMMANDS: Record<string, Command> = {
       const backup = await readBackup(file, Buffer.from(await passphrase({ fromStdin, isNew: false })));
       const store = cli.store();
       const report = dryRun ? previewImport(store, backup).report : importFile(store, backup);
+      // It may bring other commit modes for folders that are here.
+      if (!dryRun) await syncAllFolders(store);
       cli.print(importText(report, { dryRun }));
     },
   }),

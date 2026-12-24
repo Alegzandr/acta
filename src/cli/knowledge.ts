@@ -19,9 +19,9 @@ import {
   JSON_OUT,
   jsonAllowed,
   jsonObject,
-  readFile,
   readStdin,
   readText,
+  readTextFile,
   writeNewFile,
 } from "./cli.ts";
 
@@ -128,7 +128,7 @@ const KINDS: Record<string, KbKind> = { document: "document", doc: "document", m
 
 /** A file of the user's is not limited as a memory of the agent is: an old MEMORY.md comes in whole. */
 function importKb(agent: Agent, file: string, given: { kind?: string; level?: string; owner?: string }): string {
-  const body = readFile(file).toString("utf8");
+  const body = readTextFile(file);
   const kind = KINDS[given.kind ?? "document"];
   if (!kind) throw invalid("--kind must be document or memory");
   const lines = body.split("\n").map((line) => line.trim());

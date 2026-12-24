@@ -114,11 +114,11 @@ export const writtenRules = (store: Store, folder: string) => readLedger(store, 
 /** Versions before 0.6 kept a marker for auto memory alone. */
 function takeOldMarkers(store: Store): void {
   for (const [folder, how] of store.localValues(AUTO_MEMORY_PREFIX)) {
-    const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
-    ledger.auto_memory_off = true;
-    ledger.created ||= how === "created";
-    if (!ledger.keys.includes(AUTO_MEMORY)) ledger.keys.push(AUTO_MEMORY);
     store.write(() => {
+      const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
+      ledger.auto_memory_off = true;
+      ledger.created ||= how === "created";
+      if (!ledger.keys.includes(AUTO_MEMORY)) ledger.keys.push(AUTO_MEMORY);
       saveLedger(store, folder, ledger);
       store.setLocalValue(AUTO_MEMORY_PREFIX + folder, null);
     });
@@ -337,13 +337,26 @@ export interface Wanted {
 /** Everything of Acta's out. */
 const NOTHING: Wanted = { autoMemoryOff: false, commit: MANUAL };
 
-/** Refused with a short reason, nothing is written and the ledger is as it was. */
-export async function applySettings(store: Store, folder: string, wanted: Wanted): Promise<Outcome> {
+/**
+ * Refused with a short reason, nothing is written and the ledger is as it was.
+ * The file and its ledger change under the database's write lock: the app, a
+ * command and a session may write the same folder at once. For the same reason
+ * `wanted` may be a function, asked under the lock.
+ */
+export async function applySettings(store: Store, folder: string, wanted: Wanted | (() => Wanted)): Promise<Outcome> {
   takeOldMarkers(store);
-  const outcome = nothingDone();
   const git = await inspect(folder);
   const tracked = isDirectory(folder) && (await gitTracks(folder, git));
-  // From here on nothing waits, so that two calls never mix.
+  return store.write(() => write(store, folder, typeof wanted === "function" ? wanted() : wanted, { git, tracked }));
+}
+
+function write(
+  store: Store,
+  folder: string,
+  wanted: Wanted,
+  { git, tracked }: { git: GitInfo | null; tracked: boolean },
+): Outcome {
+  const outcome = nothingDone();
   const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
   if (wanted.autoMemoryOff !== undefined) ledger.auto_memory_off = wanted.autoMemoryOff;
   if (wanted.commit) ledger.commit = isAutomatic(wanted.commit) ? wanted.commit : null;
@@ -406,9 +419,9 @@ function removeCreated(file: string, ledger: Ledger): void {
 
 /** One folder. One that is not on this computer waits until it is found. */
 export async function syncFolder(store: Store, folder: string): Promise<Outcome> {
-  const rules = rulesOf(store, foldersAt(store, folder));
-  if (!isDirectory(folder) || isDeepStrictEqual(writtenRules(store, folder) ?? MANUAL, rules)) return nothingDone();
-  return applySettings(store, folder, { commit: rules });
+  const rules = () => rulesOf(store, foldersAt(store, folder));
+  if (!isDirectory(folder) || isDeepStrictEqual(writtenRules(store, folder) ?? MANUAL, rules())) return nothingDone();
+  return applySettings(store, folder, () => ({ commit: rules() }));
 }
 
 export interface Synced {

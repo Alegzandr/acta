@@ -205,6 +205,20 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.dispose();
 });
 
+test("a folder used without saving it has its rules once it is saved", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  a.chosen.dir = fs.realpathSync.native(tempDir());
+  const key = a.sessions.start("P-1", null) as string;
+  await until(() => a.phase(key) === "ask");
+  await a.sessions.chooseFolder(key, false);
+  expect((await a.running(key)).settings).toBeUndefined();
+  addFolder(a.store, { owner: onProject, path: a.chosen.dir }, "human");
+  a.sessions.restart(key, null);
+  expect((await a.running(key)).settings).toBeDefined();
+  a.sessions.dispose();
+});
+
 test("four a page, each in its own conversation, and none of Acta's without a project", {
   timeout: 30_000,
 }, async () => {

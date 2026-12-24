@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pluginRoot } from "./plugin.ts";
+import { writeAtomic } from "./settings.ts";
 
 type Json = Record<string, unknown>;
 
@@ -41,7 +42,8 @@ export function readRecord(dataDir: string): SetupRecord {
 
 export function saveRecord(dataDir: string, record: SetupRecord): void {
   fs.mkdirSync(pluginRoot(dataDir), { recursive: true });
-  fs.writeFileSync(recordFile(dataDir), `${JSON.stringify(record, null, 2)}\n`);
+  // It holds the user's own status line: never half written.
+  writeAtomic(recordFile(dataDir), `${JSON.stringify(record, null, 2)}\n`);
 }
 
 /**

@@ -15,7 +15,7 @@ import {
 } from "../../src/core/claude/settings.ts";
 import { storedForm } from "../../src/core/folder-path.ts";
 import type { CommitMode } from "../../src/core/model.ts";
-import { addFolder, setCommitSettings, setFolderPath } from "../../src/core/store/folders.ts";
+import { addFolder, CLAUDE_SETTINGS_PREFIX, setCommitSettings, setFolderPath } from "../../src/core/store/folders.ts";
 import { TestRepo } from "../git/repo.ts";
 import { levels, openStore, refusal, refused, tempDir } from "../helpers.ts";
 
@@ -27,15 +27,12 @@ function write(dir: string, content: string | object): void {
   fs.mkdirSync(path.dirname(file(dir)), { recursive: true });
   fs.writeFileSync(file(dir), typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`);
 }
-const ledgers = (store: ReturnType<typeof openStore>) => store.localValues("claude_settings.").size;
+const ledgers = (store: ReturnType<typeof openStore>) => store.localValues(CLAUDE_SETTINGS_PREFIX).size;
 
 const COMMIT = {
   permissions: {
     allow: ["Bash(git add *)", "Bash(git commit *)"],
-    deny: [
-      ...["Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)"],
-      "Bash(git push --delete*)",
-    ],
+    deny: ["Bash(git * --no-verify*)", "Bash(git push *--force*)", "Bash(git push -f*)", "Bash(git push * -f*)"],
   },
 };
 
@@ -46,8 +43,7 @@ describe("the entries of a commit mode", () => {
     const { dir } = repo;
     await applySettings(store, dir, rules("commit"));
     const commit = read(dir);
-    expect(commit.permissions.allow).toEqual(COMMIT.permissions.allow);
-    expect(Object.keys(commit)).toEqual(["permissions"]);
+    expect(commit).toEqual(COMMIT);
 
     await applySettings(store, dir, rules("push", true));
     const push = read(dir);
@@ -90,6 +86,17 @@ describe("the entries of a commit mode", () => {
     await applySettings(store, dir, rules("manual"));
     expect(text(dir)).toBe(original);
     expect(ledgers(store)).toBe(0);
+  });
+
+  test("the file and what Acta wrote in it change under the database's lock", async () => {
+    const store = openStore();
+    const { dir } = new TestRepo();
+    await applySettings(store, dir, () => {
+      // Refused outside a write.
+      store.run("UPDATE meta SET value = value WHERE key = ''");
+      return rules("commit");
+    });
+    expect(writtenRules(store, dir)?.mode).toBe("commit");
   });
 
   test("what the user changes or takes out is theirs", async () => {

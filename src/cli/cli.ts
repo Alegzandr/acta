@@ -1,5 +1,6 @@
 /** What the commands of `acta` share: their shape, the session they run in, and where their text comes from. */
 import fs from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import { parseArgs } from "node:util";
 import type { Agent } from "../core/agent/agent.ts";
 import { launchFromEnv, resolveSession } from "../core/agent/session.ts";
@@ -32,6 +33,8 @@ export interface Option {
   about: string;
   /** What the help shows for the value: `T-n`. */
   value?: string;
+  /** Takes a list, separated by commas: given twice, the lists are joined. */
+  list?: true;
 }
 type Options = Record<string, Option>;
 type OptionValues<O extends Options> = {
@@ -70,7 +73,7 @@ export async function runCommand(cli: Cli, { args, options, run }: Command, give
   try {
     const known = Object.entries(options).map(([name, { type }]) => [
       name,
-      { type: type === "flag" ? "boolean" : "string" } as const,
+      { type: type === "flag" ? "boolean" : "string", multiple: true } as const,
     ]);
     parsed = parseArgs({ args: given, options: Object.fromEntries(known), allowPositionals: true });
   } catch (error) {
@@ -82,8 +85,11 @@ export async function runCommand(cli: Cli, { args, options, run }: Command, give
   if (missing) throw new Usage(`${missing} is missing`);
   const extra = parsed.positionals[names.length];
   if (extra !== undefined) throw new Usage(`unexpected argument '${extra}'`);
-  const values = Object.entries(options).map(([name, { type }]) => {
-    const value = parsed.values[name];
+  const values = Object.entries(options).map(([name, { type, list }]) => {
+    const all = (parsed.values[name] ?? []) as (string | boolean)[];
+    if (list && all.length > 0) return [name, all.join(",")];
+    if (all.length > 1) throw new Usage(`--${name} is given more than once`);
+    const [value] = all;
     if (type === "flag") return [name, value === true];
     if (type !== "int" || value === undefined) return [name, value];
     if (!/^\d{1,15}$/.test(String(value))) throw new Usage(`--${name} takes a whole number`);
@@ -132,8 +138,16 @@ export function readFile(file: string, what = "the file"): Buffer {
   }
 }
 
-/** Until its end, or `limit` bytes. */
-export async function readStdin(limit = Number.POSITIVE_INFINITY): Promise<string> {
+/** Refused rather than stored with its accents lost: an old text file, or a pipe of PowerShell's. */
+function utf8(bytes: Buffer, what: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw invalid(`cannot read ${what}: it is not UTF-8 text`);
+  }
+}
+
+async function stdinBytes(limit = Number.POSITIVE_INFINITY): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of process.stdin as AsyncIterable<Buffer>) {
@@ -141,11 +155,33 @@ export async function readStdin(limit = Number.POSITIVE_INFINITY): Promise<strin
     size += chunk.length;
     if (size >= limit) break;
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 
+/** What Claude Code sends a hook or the status line, up to `limit` bytes: never refused. */
+export const readInput = async (limit: number): Promise<string> => (await stdinBytes(limit)).toString("utf8");
+
+export const readStdin = async (): Promise<string> => utf8(await stdinBytes(), "stdin");
+export const readTextFile = (file: string, what = "the file"): string => utf8(readFile(file, what), what);
 export const readText = async (file?: string): Promise<string> =>
-  file === undefined ? readStdin() : readFile(file).toString("utf8");
+  file === undefined ? readStdin() : readTextFile(file);
+
+/**
+ * The lines of a stream, as they come. Not `readline`: since Node 24 it also
+ * ends a line at U+2028 and U+2029, which JSON allows inside a string.
+ */
+export async function* lines(stream: NodeJS.ReadableStream): AsyncGenerator<string> {
+  const decoder = new StringDecoder("utf8");
+  let rest = "";
+  for await (const chunk of stream) {
+    const parts = decoder.write(chunk as Buffer).split("\n");
+    parts[0] = rest + parts[0];
+    rest = parts.pop() ?? "";
+    yield* parts;
+  }
+  rest += decoder.end();
+  if (rest) yield rest;
+}
 
 /** One JSON object from a text; `what` starts the refusal. */
 export function jsonObject(text: string, what: string): Record<string, unknown> {

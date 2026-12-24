@@ -1,9 +1,12 @@
 /** `acta` as a command line: usage, who may do what, its server's protocol, and backups. */
 import fs from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { describe, expect, test } from "vitest";
+import { lines } from "../src/cli/cli.ts";
+import { addNote } from "../src/core/store/notes.ts";
 import { projects } from "../src/core/store/records.ts";
-import { Desk, quietDesk } from "./agent/desk.ts";
+import { aside, Desk, quietDesk } from "./agent/desk.ts";
 import { tempDir } from "./helpers.ts";
 
 quietDesk();
@@ -78,4 +81,36 @@ test("a backup goes out with a passphrase and comes back", { timeout: 60_000 }, 
   expect(projects(other.store)).toEqual([]);
   await other.run(back, { input: "correct horse battery\n" });
   expect(projects(other.store).map(({ title }) => title)).toEqual(["work"]);
+});
+
+test("a message is one line, whatever its text holds", async () => {
+  const message = JSON.stringify({ text: "a\u2028b\u2029c é" });
+  const bytes = Buffer.from(`${message}\r\n\n${message}`);
+  // Cut anywhere, inside a character too.
+  const chunks = Array.from({ length: Math.ceil(bytes.length / 7) }, (_, i) => bytes.subarray(i * 7, i * 7 + 7));
+  const seen: string[] = [];
+  for await (const line of lines(Readable.from(chunks))) seen.push(line);
+  expect(seen).toEqual([`${message}\r`, "", message]);
+});
+
+test("a text that is not UTF-8 is refused, not stored damaged", async () => {
+  const desk = new Desk();
+  await desk.run(["link", "--keep-auto-memory"]);
+  const file = aside("latin1.md", Buffer.from("Résumé", "latin1"));
+  for (const argv of [
+    ["create", "topic", "--file", file],
+    ["kb", "import", file],
+  ]) {
+    expect(await desk.run(argv), argv[0]).toMatch(/^exit 1\n.*not UTF-8 text/);
+  }
+});
+
+test("an option is given once, except a list", async () => {
+  const desk = new Desk();
+  await desk.run(["link", "--keep-auto-memory"]);
+  for (const text of ["One", "Two"]) addNote(desk.store, { projectId: 1, text }, "human");
+  expect(await desk.run(["create", "dismiss", "--from-notes", "N-1", "--from-notes", "N-2"])).toMatch(/N-1.*N-2/);
+  expect(await desk.run(["export", "x", "--project", "P-1", "--project", "P-2"])).toMatch(/^exit 2\n.*more than once/);
+  expect(await desk.run(["setup", "--check", "--undo"])).toMatch(/^exit 2/);
+  expect(await desk.run(["setup", "--no-prereqs"])).toMatch(/^exit 2/);
 });
