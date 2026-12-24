@@ -37,7 +37,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Housekeeping: close every Acta (or other) window you start as soon as you are done (WM_CLOSE, verify the process exited). Delete your worktree when your branch is merged.
 - `preferences.json` (theme, language, pane sizes, open tabs and tree expansion) may live outside the encrypted database: it holds settings and opaque record ids or fixed page keys only, never titles, paths, drafts or any content.
 - `<data dir>/open` holds decrypted working copies of attachments opened in another app (ADR 0012, amendment 2026-11-25): synced back encrypted and deleted when the app lets go, when Acta quits and at the next start. It is the third accepted exception to the plaintext rule.
-- The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by the system web view, in Acta's data directory.
+- The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by Chromium, in Acta's data directory.
 
 ## Cloud sessions
 Since 2026-12-24 the queue is worked from Claude Code on the web (Linux), to leave the user's machine free. There:

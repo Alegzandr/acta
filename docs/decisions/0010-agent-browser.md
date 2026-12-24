@@ -2,6 +2,7 @@
 
 Status: accepted (2026-11-21); built in M8 on Windows (see Implementation below).
 Date: 2026-11-21
+The Electron app keeps the tools and the rules and hosts the page otherwise: Amendment 2026-12-24, at the end.
 
 ## Context
 Claude Code often needs a browser: open a local dev server, read the page, click, fill a form, look at a
@@ -375,3 +376,16 @@ process-model, security} · learn.microsoft.com/microsoft-edge/web-platform/devt
 learn.microsoft.com/windows/win32/ipc/{named-pipe-security-and-access-rights, named-pipes} ·
 learn.microsoft.com/windows/win32/api/namedpipeapi/nf-namedpipeapi-createnamedpipew ·
 learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/security-considerations.
+
+## Amendment 2026-12-24: the Electron app (ADR 0021)
+The nine tools, their replies, the blocked sites, Stop, Resume, Done, hand-over, the limits (3 browsers per page, 6 open, 10 minutes idle) and one browser per session hold. The tools that fill from the vault, never on `main`, come later. What changes:
+
+- **Hosting**: a `WebContentsView` with the same distrust of the page as the chat's (ADR 0009, Amendment 2026-12-24), on the three systems. Profile in `<data dir>/agent-browser`, the sign-ins of 0.7 not carried over.
+- **The DevTools protocol is called in the process**, through `webContents.debugger`. No port is opened. Acta refuses the browser if it finds one, or a switch that opens one. `ACTA_DEV_DEBUGGING=1` lifts this in a development build only.
+- **Screenshots use Electron's capture**: the protocol's own never answers for a view that is not on screen. So a browser that is not shown is hidden instead of parked outside the window, and never takes the focus.
+- **The pipe**: Node cannot set the access list of a Windows named pipe, so another account may connect to it. It gets nothing: its name is derived from the store's key, and both sides prove that they hold that key (HMAC with a nonce each way) before a tool's name is read. On macOS and Linux the socket is in a folder of the user's only.
+- **`acta mcp browser` starts Acta when it is closed**, from the path that the installed app notes in the encrypted store, with `--no-focus`.
+- A hand-over that waits in a browser that is not on screen shows in the status bar, and a click goes there.
+- 0.7 did not read a "blocked sites" setting, though the design describes one: still open.
+
+Tried on Linux through `acta mcp browser` on the real app: the nine tools, a password field refused, a redirect to a blocked site, hand-over and Done, Stop and Resume. 10 to 330 ms a call. Private memory of the whole app with small test pages, without the GPU: 165 MB at start, 182 MB with a chat and a browser open. Not verified: a signed-in Claude Code, Windows and macOS on a screen.

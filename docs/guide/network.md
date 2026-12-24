@@ -25,7 +25,7 @@ Most of the time there is nothing to do. Each part finds the proxy its own way:
 |---|---|
 | Updates and dictation models | Settings › Network. By default, the system's proxy. |
 | Claude Code in Acta's terminal | The same proxy, which Acta gives it |
-| Chat and agent browser (Windows) | The system's proxy settings |
+| Chat and agent browser | The system's proxy settings |
 | Pull, fetch and push | Git's own settings |
 
 Settings › Network has three choices:

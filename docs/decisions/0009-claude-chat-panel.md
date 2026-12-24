@@ -2,6 +2,7 @@
 
 Status: accepted with conditions (M5 opens with the keyboard handoff check, a sign-in by the user and a macOS build; a failed keyboard check stops the milestone)
 Date: 2026-11-20
+The Electron app hosts the page otherwise, on the three systems: Amendment 2026-12-24, at the end.
 
 ## Context
 M5 wants claude.ai as a side panel next to the work, signed in once and staying signed in, at zero cost and
@@ -198,3 +199,16 @@ https://developers.googleblog.com/upcoming-security-changes-to-googles-oauth-20-
 https://support.claude.com/en/articles/13189465-logging-in-to-your-claude-account ·
 https://www.anthropic.com/legal/consumer-terms · https://www.anthropic.com/legal/aup ·
 https://v2.tauri.app/distribute/appimage/
+
+## Amendment 2026-12-24: the Electron app (ADR 0021)
+What the panel is and what Acta may do with it hold: claude.ai as it is, never read, written to or styled. How it is hosted changes:
+
+- **A `WebContentsView` of Electron's own Chromium**, on Windows, macOS and Linux alike. There is no runtime to install, so its missing and too old states are gone. macOS and Linux no longer get a link only: Chromium tells the page's own navigations from its frames', which the system web views did not.
+- **The page is not trusted**: sandboxed, no Node, no preload, a session of its own, nothing of Acta to call. Acta's bridge answers the top frame of `acta://app` only. Navigations, redirects and frames pass the allow-list twice: when they start and on the request itself. New windows are refused, and their address opens in the panel or in the user's browser. Permissions are refused except writing text to the clipboard, which copy buttons need. Downloads, HTTP sign-in and client certificates are refused.
+- **The profile is still `<data dir>/webview`**, now a Chromium profile beside WebView2's folder. The sign-in of 0.7 is not carried over: WebView2 encrypts its cookies with a key of its own, and Acta neither reads nor converts them. One new sign-in per site.
+- On macOS Chromium does not encrypt these cookies: that needs the Keychain, which asks an unsigned app for a password after each update. The folder is readable by the user only, and stays the accepted exception to the plaintext rule.
+- **"Clear chat data"** empties the session at once, then deletes the folder at the next start, before anything opens it: Chromium holds the files until Acta quits.
+- **The user agent is Electron's, unchanged**. Changing it to pass a site's check would be deceiving it. Google may refuse to sign in there: the panel says to use e-mail.
+- An overlay of Acta hides the view when they overlap, as before.
+
+Tried on Linux with a stand-in for claude.ai: keys, focus, overlays, blocked links and redirects, clear, restart. Not verified: the real claude.ai (not reachable from a cloud session), its sign-in, its memory, Windows and macOS on a screen.
