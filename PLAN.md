@@ -41,6 +41,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Performance pass (budgets of interaction.md 6.3), empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
 - [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
+- [ ] `DocPage::start_edit` and the record page editors open without reading a draft another page left since the load, so the first key typed replaces it unseen
 
 ## Attachments: Open with (ADR 0012)
 - [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta
