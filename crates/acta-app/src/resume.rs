@@ -227,15 +227,18 @@ pub enum DraftField {
     Address,
     /// A document or memory: `[title, summary, body]`.
     Doc,
+    /// The fields of the "Add a transcript" dialog.
+    Transcript,
 }
 
-const FIELDS: [(DraftField, &str); 6] = [
+const FIELDS: [(DraftField, &str); 7] = [
     (DraftField::State, "state"),
     (DraftField::Description, "description"),
     (DraftField::Entry, "entry"),
     (DraftField::Question, "question"),
     (DraftField::Address, "address"),
     (DraftField::Doc, "doc"),
+    (DraftField::Transcript, "transcript"),
 ];
 
 impl DraftField {

@@ -442,6 +442,8 @@ pub enum TranscriptCommand {
     AddPerson,
     CopyCommand,
     MarkNotProcessed,
+    /// Find in the text (`Mod+F`).
+    Find,
     Delete,
 }
 
@@ -825,6 +827,7 @@ impl Command {
             } else {
                 out.push(Command::Transcript(R::CopyCommand));
             }
+            out.push(Command::Transcript(R::Find));
             out.push(Command::Transcript(R::Delete));
         }
         out.extend([Command::ProfileName, Command::ProfileJobTitle]);
@@ -1565,6 +1568,7 @@ impl Command {
                 TranscriptCommand::AddPerson => Key::CmdTranscriptPerson,
                 TranscriptCommand::CopyCommand => Key::ReadyCopyCommand,
                 TranscriptCommand::MarkNotProcessed => Key::TranscriptMarkNotProcessed,
+                TranscriptCommand::Find => Key::CmdTranscriptFind,
                 TranscriptCommand::Delete => Key::TranscriptDelete,
             },
             Command::ProfileName => Key::CmdProfileName,
@@ -1925,13 +1929,27 @@ mod tests {
             })
         };
         let open = on(false);
-        for r in [R::Rename, R::Date, R::AddPerson, R::CopyCommand, R::Delete] {
+        for r in [
+            R::Rename,
+            R::Date,
+            R::AddPerson,
+            R::CopyCommand,
+            R::Find,
+            R::Delete,
+        ] {
             assert!(open.contains(&Command::Transcript(r)), "{r:?}");
         }
         assert!(!open.contains(&Command::Transcript(R::MarkNotProcessed)));
         assert!(on(true).contains(&Command::Transcript(R::MarkNotProcessed)));
         assert!(!Command::available(Context::default()).contains(&Command::Transcript(R::Rename)));
-        for r in [R::Rename, R::Date, R::AddPerson, R::CopyCommand, R::Delete] {
+        for r in [
+            R::Rename,
+            R::Date,
+            R::AddPerson,
+            R::CopyCommand,
+            R::Find,
+            R::Delete,
+        ] {
             assert!(
                 !crate::command_keys::first_keys(Command::Transcript(r), Locale::En, false)
                     .is_empty(),

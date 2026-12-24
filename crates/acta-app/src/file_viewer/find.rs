@@ -30,7 +30,7 @@ const SLICE: Duration = Duration::from_millis(100);
 
 /// One match: its line, and its bytes in the line as shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Match {
+pub(crate) struct Match {
     pub line: u32,
     start: u32,
     end: u32,
@@ -44,7 +44,7 @@ impl Match {
 
 /// What is looked for, folded once.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Needle(Vec<char>);
+pub(crate) struct Needle(Vec<char>);
 
 /// One character for one, so a match keeps its place in the text.
 fn fold(c: char) -> char {
@@ -91,7 +91,8 @@ impl Needle {
         out
     }
 
-    fn on_line(&self, line: usize, text: &str, out: &mut Vec<Match>) {
+    /// Its matches in line `line`, which reads `text`, added to `out`.
+    pub fn on_line(&self, line: usize, text: &str, out: &mut Vec<Match>) {
         let left = MATCHES_MAX.saturating_sub(out.len()).max(1);
         out.extend(self.find_in(text, left).into_iter().map(|r| Match {
             line: line as u32,
@@ -101,7 +102,7 @@ impl Needle {
     }
 }
 
-pub(super) struct Find {
+pub(crate) struct Find {
     pub input: Entity<InputState>,
     pub open: bool,
     needle: Option<Needle>,
@@ -179,7 +180,7 @@ impl Find {
 
 /// Among `matches`, the one a search stops on: at `keep`'s place or after
 /// it, else from line `from` on. Past the end when there is none.
-fn first_match(matches: &[Match], from: usize, keep: Option<Match>) -> usize {
+pub(crate) fn first_match(matches: &[Match], from: usize, keep: Option<Match>) -> usize {
     let (line, start) = keep.map_or((from as u32, 0), |m| (m.line, m.start));
     matches.partition_point(|m| (m.line, m.start) < (line, start))
 }

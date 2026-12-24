@@ -165,6 +165,7 @@ fn handler_keys(command: Command, locale: Locale, macos: bool) -> Vec<String> {
         Command::Transcript(R::Date) => vec!["D"],
         Command::Transcript(R::AddPerson) => vec!["P"],
         Command::Transcript(R::CopyCommand) => vec!["C"],
+        Command::Transcript(R::Find) => vec![m, "F"],
         Command::Transcript(R::Delete) => vec![delete],
         _ => Vec::new(),
     };

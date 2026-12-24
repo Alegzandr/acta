@@ -994,6 +994,18 @@ catalogue! {
         en: t("Could not open {name}. {reason}"),
         fr: t("Impossible d\u{2019}ouvrir {name}. {reason}"),
     }
+    AttachVersions "attach.versions" {
+        en: t("Open an earlier version"),
+        fr: t("Ouvrir une version antérieure"),
+    }
+    AttachVersionsAll "attach.versions_all" {
+        en: t("All versions\u{2026}"),
+        fr: t("Toutes les versions\u{2026}"),
+    }
+    AttachVersionName "attach.version_name" {
+        en: t("{stem} (version {date} {time}){ext}"),
+        fr: t("{stem} (version du {date} {time}){ext}"),
+    }
     AttachSavedBack "attach.saved_back" {
         en: t("Saved back to “{note}”."),
         fr: t("Modifications enregistrées dans «\u{202f}{note}\u{202f}»."),
@@ -3581,6 +3593,10 @@ catalogue! {
     CmdAttachmentOpen "cmd.attachment_open" {
         en: t("Open file in another app"),
         fr: t("Ouvrir le fichier dans une autre application"),
+    }
+    CmdAttachmentVersions "cmd.attachment_versions" {
+        en: t("Open an earlier version\u{2026}"),
+        fr: t("Ouvrir une version antérieure\u{2026}"),
     }
     CmdExport "cmd.export" {
         en: t("Back up\u{2026}"),
@@ -6254,6 +6270,10 @@ catalogue! {
         en: t("Transcripts"),
         fr: t("Transcriptions"),
     }
+    TranscriptSearching "transcript.searching" {
+        en: t("Searching\u{2026}"),
+        fr: t("Recherche\u{2026}"),
+    }
     CountTranscripts "count.transcripts" {
         en: p("{n} transcript", "{n} transcripts"),
         fr: p("{n} transcription", "{n} transcriptions"),
@@ -6425,6 +6445,10 @@ catalogue! {
     CmdTranscriptPerson "cmd.transcript_person" {
         en: t("Add a person\u{2026}"),
         fr: t("Ajouter un participant\u{2026}"),
+    }
+    CmdTranscriptFind "cmd.transcript_find" {
+        en: t("Find in transcript"),
+        fr: t("Rechercher dans la transcription"),
     }
     MenuFile "menu.file" {
         en: t("File"),

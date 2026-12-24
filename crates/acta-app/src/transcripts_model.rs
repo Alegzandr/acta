@@ -4,12 +4,16 @@
 //! rows with the speaker shown only when it changes; and the order of a
 //! topic's or an epic's Transcripts section. Pure: the views draw from it.
 
+use std::ops::Range;
+use std::sync::Arc;
+
 use acta_core::date::Date;
 use acta_core::model::{ContactId, Owner, TopicId, Transcript};
 use acta_core::store::ContactSummary;
 use acta_core::transcript::{self, ParseError, Parsed};
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
+use crate::viewer_text::Pos;
 
 /// Lines the dialog's preview shows.
 pub const PREVIEW_LINES: usize = 8;
@@ -126,29 +130,119 @@ pub struct Row {
     /// The line's time, when it has one, in the shortest form that holds
     /// the transcript's last one: `4:05`, `14:05` or `1:04:05`.
     pub time: Option<String>,
-    /// The speaker, only when it changes from the row above.
-    pub speaker: Option<String>,
+    /// Who says the line, when it is known.
+    pub speaker: Option<Arc<str>>,
+    /// The speaker is shown: it changes from the row above.
+    pub changes: bool,
     pub words: String,
+}
+
+/// What parts a speaker from the words in [`Row::text`]: no name holds it,
+/// so nothing found or selected as a word goes over it.
+const PART: char = '\t';
+
+impl Row {
+    /// The speaker as the row shows it.
+    pub fn shown_speaker(&self) -> Option<&str> {
+        self.speaker.as_deref().filter(|_| self.changes)
+    }
+
+    /// The row as one text, in reading order, for find and for the
+    /// selection: the speaker shown, [`PART`], the words. Never the time.
+    pub fn text(&self) -> String {
+        match self.shown_speaker() {
+            Some(name) => format!("{name}{PART}{}", self.words),
+            None => self.words.clone(),
+        }
+    }
+
+    /// Where the words start in [`Row::text`].
+    pub fn words_at(&self) -> usize {
+        self.shown_speaker()
+            .map_or(0, |name| name.len() + PART.len_utf8())
+    }
+
+    /// The length of [`Row::text`].
+    pub fn len(&self) -> usize {
+        self.words_at() + self.words.len()
+    }
+
+    /// The part of [`Row::text`] that `col` is in, the speaker or the
+    /// words, and where it starts.
+    pub fn part_at(&self, col: usize) -> (usize, &str) {
+        let words = self.words_at();
+        match self.shown_speaker() {
+            Some(name) if col < words => (0, name),
+            _ => (words, &self.words),
+        }
+    }
+
+    /// What of `range` (bytes of [`Row::text`]) is in the speaker and in
+    /// the words, each in its own bytes.
+    pub fn parts(&self, range: &Range<usize>) -> [Option<Range<usize>>; 2] {
+        let words = self.words_at();
+        let name = self.shown_speaker().map_or(0, str::len);
+        let within = |from: usize, len: usize| {
+            let (a, b) = (range.start.max(from), range.end.min(from + len));
+            (a < b).then(|| a - from..b - from)
+        };
+        [within(0, name), within(words, self.words.len())]
+    }
+}
+
+/// What `Mod+C` copies of `rows` from `from` to `to` (places in
+/// [`Row::text`]): one line per row, "14:05 Alexandre: words", the speaker
+/// on every one. A row at an end with none of its words selected gives no
+/// line; part of a name alone is copied as it is.
+pub fn copied(rows: &[Row], from: Pos, to: Pos) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for (at, row) in rows.iter().enumerate().take(to.line + 1).skip(from.line) {
+        let start = if at == from.line { from.col } else { 0 };
+        let end = if at == to.line { to.col } else { usize::MAX };
+        let [name, words] = row.parts(&(start..end));
+        let words = words.and_then(|r| row.words.get(r));
+        if words.is_none() {
+            if from.line == to.line {
+                return name
+                    .and_then(|r| row.shown_speaker()?.get(r))
+                    .unwrap_or_default()
+                    .to_owned();
+            }
+            if (at == from.line || at == to.line) && !row.words.is_empty() {
+                continue;
+            }
+        }
+        let mut line = String::new();
+        if let Some(time) = &row.time {
+            line.push_str(time);
+            line.push(' ');
+        }
+        if let Some(speaker) = &row.speaker {
+            line.push_str(speaker);
+            line.push_str(": ");
+        }
+        line.push_str(words.unwrap_or_default());
+        out.push(line.trim_end().to_owned());
+    }
+    out.join("\n")
 }
 
 /// The page's rows, and whether any line has a time (else the time
 /// column is not drawn).
 pub fn rows(text: &str) -> (Vec<Row>, bool) {
     let mut out = Vec::new();
-    let mut last: Option<&str> = None;
+    let mut last: Option<Arc<str>> = None;
     let mut timed = false;
     for (time, speaker, words) in acta_core::transcript::split_lines(text) {
         timed |= time.is_some();
-        let shown = match speaker {
-            Some(s) if last != Some(s) => Some(s.to_owned()),
-            _ => None,
-        };
-        if speaker.is_some() {
-            last = speaker;
+        let changes = speaker.is_some() && speaker != last.as_deref();
+        if changes {
+            last = speaker.map(Arc::from);
         }
         out.push(Row {
             time: time.map(str::to_owned),
-            speaker: shown,
+            speaker: last.clone().filter(|_| speaker.is_some()),
+            changes,
             words: words.to_owned(),
         });
     }
@@ -367,7 +461,7 @@ mod tests {
                     [00:00:20] Alexandre Martin: Done.";
         let (rows, timed) = rows(text);
         assert!(timed);
-        let speakers: Vec<Option<&str>> = rows.iter().map(|r| r.speaker.as_deref()).collect();
+        let speakers: Vec<Option<&str>> = rows.iter().map(Row::shown_speaker).collect();
         assert_eq!(
             speakers,
             [

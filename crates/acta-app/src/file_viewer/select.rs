@@ -9,7 +9,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, ClipboardItem, Context, Hsla, IntoElement as _, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollStrategy, SharedString,
-    Styled as _, Task, TextRun, Window, canvas, point,
+    Styled as _, Task, TextRun, WeakEntity, Window, canvas, point,
 };
 
 use super::{COPY_MAX, FileViewer, LINE, ViewerEvent};
@@ -21,11 +21,11 @@ use crate::viewer_text::{Copied, Pos};
 use crate::zoom::px;
 
 /// While a drag is past an edge, the text scrolls this often.
-const AUTOSCROLL: Duration = Duration::from_millis(16);
+pub(crate) const AUTOSCROLL: Duration = Duration::from_millis(16);
 
 /// What a drag extends by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Unit {
+pub(crate) enum Unit {
     Char,
     Word,
     Line,
@@ -34,12 +34,12 @@ pub(super) enum Unit {
 /// The selection: from `anchor` to `head` (where the caret is), in either
 /// order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Selection {
+pub(crate) struct Selection {
     pub anchor: Pos,
     pub head: Pos,
     /// What the press selected, which a drag never lets go of.
     origin: (Pos, Pos),
-    unit: Unit,
+    pub unit: Unit,
     /// The column `Up` and `Down` aim for, in characters.
     goal: Option<usize>,
 }
@@ -49,7 +49,7 @@ impl Selection {
         Self::of((pos, pos), Unit::Char)
     }
 
-    fn of(range: (Pos, Pos), unit: Unit) -> Self {
+    pub fn of(range: (Pos, Pos), unit: Unit) -> Self {
         Self {
             anchor: range.0,
             head: range.1,
@@ -68,7 +68,7 @@ impl Selection {
     }
 
     /// The drag reached `over`, what is under the pointer in its unit.
-    fn drag_to(&mut self, over: (Pos, Pos)) {
+    pub fn drag_to(&mut self, over: (Pos, Pos)) {
         if over.0 < self.origin.0 {
             self.anchor = self.origin.1;
             self.head = over.0;
@@ -81,7 +81,7 @@ impl Selection {
 
     /// The caret moves to `head`, the anchor stays (`Shift` with a key or
     /// a click).
-    fn extend_to(&mut self, head: Pos) {
+    pub fn extend_to(&mut self, head: Pos) {
         self.head = head;
         self.origin = (self.anchor, self.anchor);
         self.unit = Unit::Char;
@@ -113,7 +113,7 @@ impl Selection {
 
 /// The word at `col` of `text` (letters, digits and `_`), else the one
 /// character there. At the end of the line, what is before it.
-pub(super) fn word_at(text: &str, col: usize) -> Range<usize> {
+pub(crate) fn word_at(text: &str, col: usize) -> Range<usize> {
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
     let col = floor(text, col);
     let Some(here) = text[col..].chars().next().or(text.chars().next_back()) else {
@@ -141,7 +141,7 @@ pub(super) fn word_at(text: &str, col: usize) -> Range<usize> {
 }
 
 /// The nearest character boundary at or before `col`.
-fn floor(text: &str, col: usize) -> usize {
+pub(crate) fn floor(text: &str, col: usize) -> usize {
     let mut col = col.min(text.len());
     while !text.is_char_boundary(col) {
         col -= 1;
@@ -155,14 +155,14 @@ fn byte_of(text: &str, n: usize) -> usize {
 }
 
 /// How far a drag `out` px past an edge scrolls in one step.
-fn speed(out: f32) -> f32 {
+pub(crate) fn speed(out: f32) -> f32 {
     (out * 0.25).clamp(1., 80.)
 }
 
 /// The backgrounds of a line's text, one layer over the other: find's
 /// matches, the current one, the selection. `runs` are the text's colours;
 /// under a background the text is `primary` (2.2).
-pub(super) struct Painted<'a> {
+pub(crate) struct Painted<'a> {
     pub matches: &'a [Range<usize>],
     pub current: Option<Range<usize>>,
     pub selected: Option<Range<usize>>,
@@ -228,6 +228,42 @@ impl Painted<'_> {
         }
         out
     }
+}
+
+/// The pointer followed over the whole window, for as long as this element
+/// is drawn: where a drag of `view` is now, and its end.
+pub(crate) fn follow_pointer<V: 'static>(
+    view: WeakEntity<V>,
+    dragged: impl Fn(&mut V, Point<Pixels>, &mut Window, &mut Context<V>) + Copy + 'static,
+    released: impl Fn(&mut V, &mut Context<V>) + Copy + 'static,
+) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let moved = view.clone();
+            window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    let _ = moved.update(cx, |v, cx| {
+                        if e.pressed_button == Some(MouseButton::Left) {
+                            dragged(v, e.position, window, cx)
+                        } else {
+                            // Released where the window did not see it.
+                            released(v, cx)
+                        }
+                    });
+                }
+            });
+            let up = view.clone();
+            window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                if phase == gpui::DispatchPhase::Capture && e.button == MouseButton::Left {
+                    let _ = up.update(cx, |v, cx| released(v, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
 }
 
 /// A press being dragged.
@@ -445,36 +481,11 @@ impl FileViewer {
     /// The pointer followed over the whole window while a press is held.
     pub(super) fn drag_listener(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.drag.as_ref()?;
-        let weak = cx.entity().downgrade();
-        Some(
-            canvas(
-                |_, _, _| (),
-                move |_, _, window, _| {
-                    let moved = weak.clone();
-                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
-                        if phase == gpui::DispatchPhase::Capture {
-                            let _ = moved.update(cx, |v, cx| {
-                                if e.pressed_button == Some(MouseButton::Left) {
-                                    v.dragged(e.position, window, cx)
-                                } else {
-                                    // Released where the window did not see it.
-                                    v.release(cx)
-                                }
-                            });
-                        }
-                    });
-                    let released = weak.clone();
-                    window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
-                        if phase == gpui::DispatchPhase::Capture && e.button == MouseButton::Left {
-                            let _ = released.update(cx, |v, cx| v.release(cx));
-                        }
-                    });
-                },
-            )
-            .absolute()
-            .size_0()
-            .into_any_element(),
-        )
+        Some(follow_pointer(
+            cx.entity().downgrade(),
+            |v, at, window, cx| v.dragged(at, window, cx),
+            |v, cx| v.release(cx),
+        ))
     }
 
     /// `Shift` with a movement key: the caret moves and the selection

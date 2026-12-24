@@ -4,6 +4,8 @@
 //! title, the meeting's day and its people (the speakers found offered
 //! first, matched to contacts by name). The human's only: Add writes it
 //! to the topic or epic, one undo step, and the transcript page opens.
+//! Its fields are kept as a draft of the topic or epic until Add or
+//! Cancel; the text never is.
 
 use std::path::PathBuf;
 
@@ -25,6 +27,7 @@ use crate::due_picker::{DuePicker, DuePickerEvent};
 use crate::i18n::{Arg, Key, text, tr};
 use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
+use crate::resume::{DraftField, draft_key};
 use crate::settings;
 use crate::theme::{RADIUS_MD, RADIUS_SM, RADIUS_XL, Tokens};
 use crate::transcripts_model::{self as model, Refusal};
@@ -46,6 +49,17 @@ struct Read {
     file: Option<String>,
 }
 
+/// The dialog's fields as kept (interaction.md, Drafts): what the human
+/// typed or chose, and the title a file gave.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Draft {
+    title: String,
+    /// The day chosen: `None` while it is today's by default, empty when
+    /// the human chose none.
+    date: Option<String>,
+    people: Vec<(Option<ContactId>, String)>,
+}
+
 pub struct TranscriptDialog {
     ws: Entity<Workspace>,
     owner: Owner,
@@ -57,7 +71,11 @@ pub struct TranscriptDialog {
     /// The human typed a title: a new text does not replace it.
     title_typed: bool,
     setting_title: bool,
+    /// The title is a file's name, which a draft keeps as if typed.
+    title_from_file: bool,
     date: Option<Date>,
+    /// The human chose the day, or that there is none.
+    date_chosen: bool,
     date_picker: Option<Entity<DuePicker>>,
     date_anchor: AnchorBounds,
     date_focus: FocusHandle,
@@ -110,6 +128,7 @@ impl TranscriptDialog {
                             let cut: String = v.chars().take(max).collect();
                             input.update(cx, |s, cx| s.set_value(cut, window, cx));
                         }
+                        d.keep_draft(cx);
                         cx.notify();
                     }
                     InputEvent::PressEnter {
@@ -124,6 +143,7 @@ impl TranscriptDialog {
                 |d: &mut Self, picker, event: &PickerEvent, window, cx| match event {
                     PickerEvent::Taken(Value::Contact(id, name), _) => {
                         d.take_person(Some(*id), name.clone());
+                        d.keep_draft(cx);
                         picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
                         cx.notify();
                     }
@@ -131,6 +151,7 @@ impl TranscriptDialog {
                         // Chosen by the human: created when Add writes, in
                         // the same undo step; a speaker never is.
                         d.take_person(None, name.clone());
+                        d.keep_draft(cx);
                         picker.update(cx, |p, cx| p.set_value(Value::None, window, cx));
                         cx.notify();
                     }
@@ -140,17 +161,25 @@ impl TranscriptDialog {
                 },
             ),
         ];
-        let task = ws
-            .read(cx)
-            .db
-            .run(cx, move |store| store.contacts_visible(place));
-        let load = cx.spawn(async move |d, cx| {
-            if let Ok(visible) = task.await {
-                let _ = d.update(cx, |d, cx| {
+        let writer = cx.entity_id().as_u64();
+        let key = draft_key(owner, DraftField::Transcript);
+        crate::drafts::claim(&key, writer);
+        cx.on_release(move |d, _| {
+            crate::drafts::release(&draft_key(d.owner, DraftField::Transcript), writer)
+        })
+        .detach();
+        let task = ws.read(cx).db.run(cx, move |store| {
+            Ok((store.contacts_visible(place)?, store.local_value(&key)?))
+        });
+        let load = cx.spawn_in(window, async move |d, cx| {
+            if let Ok((visible, kept)) = task.await {
+                let _ = d.update_in(cx, |d, window, cx| {
                     d.visible = visible;
+                    if let Some(draft) = kept.and_then(|raw| serde_json::from_str(&raw).ok()) {
+                        d.restore(draft, window, cx);
+                    }
                     // The text was read before the contacts: offer now.
-                    if d.people.is_empty()
-                        && let Some(read) = d.read.as_ref()
+                    if let Some(read) = d.read.as_ref()
                     {
                         let parsed = read.parsed.clone();
                         d.offer_speakers(&parsed);
@@ -171,7 +200,9 @@ impl TranscriptDialog {
             title,
             title_typed: false,
             setting_title: false,
+            title_from_file: false,
             date: Some(crate::due::today(cx)),
+            date_chosen: false,
             date_picker: None,
             date_anchor: AnchorBounds::default(),
             date_focus: cx.focus_handle(),
@@ -187,7 +218,74 @@ impl TranscriptDialog {
         }
     }
 
+    /// What the human typed or chose, for the draft; `None` when that is
+    /// nothing.
+    fn draft(&self, cx: &App) -> Option<Draft> {
+        let title = if self.title_typed || self.title_from_file {
+            self.title.read(cx).value().to_string()
+        } else {
+            String::new()
+        };
+        let draft = Draft {
+            title,
+            date: self
+                .date_chosen
+                .then(|| self.date.map(|d| d.to_string()).unwrap_or_default()),
+            people: self
+                .people
+                .iter()
+                .filter(|(id, _)| !id.is_some_and(|id| self.offered.contains(&id)))
+                .cloned()
+                .collect(),
+        };
+        (draft != Draft::default()).then_some(draft)
+    }
+
+    /// The fields changed: kept as the owner's draft.
+    fn keep_draft(&self, cx: &mut Context<Self>) {
+        let value = self
+            .draft(cx)
+            .and_then(|draft| serde_json::to_string(&draft).ok());
+        let db = self.ws.read(cx).db.clone();
+        let key = draft_key(self.owner, DraftField::Transcript);
+        crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
+    }
+
+    fn drop_draft(&self, cx: &mut Context<Self>) {
+        let db = self.ws.read(cx).db.clone();
+        let key = draft_key(self.owner, DraftField::Transcript);
+        crate::drafts::discard(&db, key, cx.entity_id().as_u64(), cx);
+    }
+
+    /// The fields as they were left; what was typed since the dialog
+    /// opened stays.
+    fn restore(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
+        crate::drafts::reopened(
+            &draft_key(self.owner, DraftField::Transcript),
+            cx.entity_id().as_u64(),
+        );
+        if !self.title_typed && !draft.title.is_empty() {
+            self.title_typed = true;
+            self.title
+                .update(cx, |s, cx| s.set_value(draft.title, window, cx));
+        }
+        if !self.date_chosen
+            && let Some(day) = draft.date
+        {
+            self.date_chosen = true;
+            self.date = Date::parse_iso(&day);
+        }
+        for (id, name) in draft.people {
+            // Deleted, or out of sight from here since.
+            if id.is_none_or(|id| self.visible.iter().any(|c| c.contact.id == id)) {
+                self.take_person(id, name);
+            }
+        }
+    }
+
+    /// Cancel, `Esc`: the draft goes too.
     fn close(&mut self, cx: &mut Context<Self>) {
+        self.drop_draft(cx);
         cx.emit(TranscriptDialogEvent::Close);
     }
 
@@ -248,6 +346,8 @@ impl TranscriptDialog {
                             d.setting_title = true;
                             d.title.update(cx, |s, cx| s.set_value(title, window, cx));
                             d.setting_title = false;
+                            d.title_from_file = file.is_some();
+                            d.keep_draft(cx);
                         }
                         d.read = Some(Read { parsed, file });
                     }
@@ -360,7 +460,10 @@ impl TranscriptDialog {
         cx.spawn(async move |d, cx| {
             let result = task.await;
             let _ = d.update(cx, |d, cx| match result {
-                Ok(id) => cx.emit(TranscriptDialogEvent::Added(id)),
+                Ok(id) => {
+                    d.drop_draft(cx);
+                    cx.emit(TranscriptDialogEvent::Added(id))
+                }
                 Err(_) => {
                     d.adding = false;
                     cx.notify();
@@ -381,6 +484,8 @@ impl TranscriptDialog {
                 d.date_picker = None;
                 if let Outcome::Set(day) = outcome {
                     d.date = day;
+                    d.date_chosen = true;
+                    d.keep_draft(cx);
                 }
                 window.focus(&d.date_focus, cx);
                 cx.notify();
@@ -622,6 +727,7 @@ impl TranscriptDialog {
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |d, _, _, cx| {
                                     d.take_person(Some(id), name2.clone());
+                                    d.keep_draft(cx);
                                     cx.notify();
                                 }))
                                 .child(format!("{name}{comma}")),
@@ -664,6 +770,7 @@ impl TranscriptDialog {
                 Some(cx.listener(move |d, _, _, cx| {
                     d.people
                         .retain(|(p, n)| !(*p == id && (id.is_some() || *n == name2)));
+                    d.keep_draft(cx);
                     cx.notify();
                 })),
             ));

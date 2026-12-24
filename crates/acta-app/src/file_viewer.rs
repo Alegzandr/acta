@@ -5,10 +5,10 @@
 //! size is drawn a screen at a time ([`crate::viewer_text`]), images are
 //! decoded at the size they are drawn ([`crate::viewer_image`]).
 
-mod find;
+pub(crate) mod find;
 mod history;
 mod images;
-mod select;
+pub(crate) mod select;
 mod strip;
 
 use std::cell::{Cell, RefCell};
@@ -1988,7 +1988,7 @@ fn read_diff(r: &DiffRef) -> DiffRead {
 }
 
 /// The platform's `Mod`.
-fn primary(m: &gpui::Modifiers) -> bool {
+pub(crate) fn primary(m: &gpui::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
         m.platform
     } else {

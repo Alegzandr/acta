@@ -5,8 +5,9 @@
 //! read-only and drawn lazily (a list of up to 20,000 rows). Keyed by the
 //! transcript's id, so it comes back after a restart.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use acta_core::model::{
     Author, ContactId, Owner, Place, ProjectId, Record, Transcript, TranscriptId,
@@ -17,13 +18,14 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, list,
+    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window, div, list,
 };
 
 use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
 use crate::due::Outcome;
 use crate::due_picker::{DuePicker, DuePickerEvent};
+use crate::file_viewer::select::{Painted, Selection};
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
@@ -40,6 +42,10 @@ use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{ToastKind, Workspace};
 use crate::zoom::px;
+use select::{Drag, Drawn, DrawnRow};
+
+mod find;
+mod select;
 
 /// Where an output opens.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +86,8 @@ const TIME_W: f32 = 64.;
 const SPEAKER_W: f32 = 160.;
 /// The space between the columns of a line.
 const ROW_GAP: f32 = 8.;
+/// The space under the stacked page's header, above the text.
+const HEADER_BOTTOM: f32 = 16.;
 
 /// The page's menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,7 +215,7 @@ pub struct TranscriptPage {
     ws: Entity<Workspace>,
     pub id: TranscriptId,
     data: Option<Loaded>,
-    rows: Rc<Vec<Row>>,
+    rows: Arc<Vec<Row>>,
     timed: bool,
     gone: bool,
     load: PageLoad,
@@ -216,6 +224,14 @@ pub struct TranscriptPage {
     /// then holds the text alone.
     fit: Rc<RefCell<FitState>>,
     fitted: bool,
+    /// The stacked page's header, as last drawn.
+    header_h: Rc<Cell<Pixels>>,
+    find: Option<find::Find>,
+    selection: Option<Selection>,
+    drag: Option<Drag>,
+    drawn: Drawn,
+    /// The text's context menu, where it was asked for.
+    text_menu: Option<Point<Pixels>>,
     focus: FocusHandle,
     /// The outputs' rows, in order.
     output_focus: Vec<FocusHandle>,
@@ -260,13 +276,19 @@ impl TranscriptPage {
             ws,
             id,
             data: None,
-            rows: Rc::new(Vec::new()),
+            rows: Arc::default(),
             timed: false,
             gone: false,
             load: PageLoad::new(),
             list,
             fit: Default::default(),
             fitted: false,
+            header_h: Rc::default(),
+            find: None,
+            selection: None,
+            drag: None,
+            drawn: Drawn::default(),
+            text_menu: None,
             focus: cx.focus_handle(),
             output_focus: Vec::new(),
             title_edit: None,
@@ -383,8 +405,9 @@ impl TranscriptPage {
             };
             let _ = page.update(cx, |page, cx| {
                 page.list.reset(rows.len() + 1);
-                page.rows = Rc::new(rows);
+                page.rows = Arc::new(rows);
                 page.timed = timed;
+                page.search(cx);
                 if let Some(kept) = page.keep.as_mut().and_then(crate::page_keep::Keep::take)
                     && kept.scroll > 0
                 {
@@ -662,6 +685,7 @@ impl TranscriptPage {
             R::AddPerson => self.open_people(window, cx),
             R::CopyCommand => self.copy_command(cx),
             R::MarkNotProcessed => self.choose(MenuItem::MarkNotProcessed, cx),
+            R::Find => self.open_find(window, cx),
             R::Delete => self.delete(cx),
         }
     }
@@ -699,7 +723,7 @@ impl TranscriptPage {
         if self.fitted {
             // What the header holds has its own region; the region pads.
             return match ix.checked_sub(1).and_then(|at| self.rows.get(at)) {
-                Some(row) => render_row(ix, row, self.timed, &t),
+                Some(row) => self.render_row(ix, row, &t, cx),
                 None => div().into_any_element(),
             };
         }
@@ -707,22 +731,11 @@ impl TranscriptPage {
             self.render_header(window, &t, cx)
         } else {
             match self.rows.get(ix - 1) {
-                Some(row) => render_row(ix, row, self.timed, &t),
+                Some(row) => self.render_row(ix, row, &t, cx),
                 None => div().into_any_element(),
             }
         };
-        div()
-            .w_full()
-            .flex()
-            .justify_center()
-            .px(px(ui::page_padding()))
-            .child(
-                div()
-                    .w_full()
-                    .max_w(px(ui::prose_measure() + TIME_W + SPEAKER_W + 2. * ROW_GAP))
-                    .child(inner),
-            )
-            .into_any_element()
+        stacked_column(inner).into_any_element()
     }
 
     fn render_header(
@@ -732,7 +745,15 @@ impl TranscriptPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let locale = settings::locale(cx);
-        let mut column = div().w_full().pt(px(32.)).pb(px(16.)).flex().flex_col();
+        let height = self.header_h.clone();
+        let mut column = div()
+            .relative()
+            .w_full()
+            .pt(px(32.))
+            .pb(px(HEADER_BOTTOM))
+            .flex()
+            .flex_col()
+            .child(ui::measure(move |bounds, _| height.set(bounds.size.height)));
         if let Some(state) = self.stand_in(locale, t, cx) {
             column = column.child(state);
             if self.load.failed() {
@@ -753,7 +774,8 @@ impl TranscriptPage {
             )
             .child(meta_line(tr_, locale, t))
             .child(self.render_processed(&data, locale, t, cx))
-            .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle));
+            .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
+            .children(self.find_in_header(t, cx));
         column.into_any_element()
     }
 
@@ -832,20 +854,28 @@ impl TranscriptPage {
                 .child(meta_line(&data.transcript, locale, t))
                 .child(self.render_processed(&data, locale, t, cx))
         };
-        let column = |width, key, body, shape| Column {
+        let find = self.find_bar(t, cx).map(IntoElement::into_any_element);
+        let column = |width, key, header, body, shape| Column {
             width,
             items: vec![Item::Region(Region {
                 key,
-                header: None,
+                header,
                 body: Some(body),
                 shape,
             })],
         };
         let columns = vec![
-            column(widths[0], "transcript.text", text, Shape::FLEX.lazy()),
+            column(
+                widths[0],
+                "transcript.text",
+                find,
+                text,
+                Shape::FLEX.lazy(),
+            ),
             column(
                 widths[1],
                 "transcript.properties",
+                None,
                 about.into_any_element(),
                 Shape::FLEX,
             ),
@@ -1341,52 +1371,123 @@ fn meta_line(tr_: &Transcript, locale: Locale, t: &Tokens) -> gpui::Div {
         .child(meta.join(" \u{b7} "))
 }
 
-/// One line of the text: time, speaker when it changes, the words.
-fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
-    let speaker = row.speaker.clone();
+/// The stacked page's column, centred: the measure and the columns before
+/// the words.
+fn stacked_column(inner: impl IntoElement) -> gpui::Div {
     div()
+        .w_full()
         .flex()
-        .flex_row()
-        .items_start()
-        .gap(px(ROW_GAP))
-        .when(speaker.is_some() && ix > 1, |d| d.pt(px(8.)))
-        .when(timed, |d| {
-            d.child(
-                type_scale::CODE_SMALL
-                    .el()
-                    .w(px(TIME_W))
-                    .flex_shrink_0()
-                    .pt(px(5.))
-                    .text_right()
-                    .text_color(t.text_tertiary)
-                    .font_features(type_scale::tabular())
-                    .child(row.time.clone().unwrap_or_default()),
-            )
-        })
+        .justify_center()
+        .px(px(ui::page_padding()))
         .child(
-            type_scale::UI
-                .el()
-                .id(("transcript-speaker", ix))
-                .w(px(SPEAKER_W))
-                .flex_shrink_0()
-                .pt(px(2.))
-                .truncate()
-                .text_color(t.text_secondary)
-                .when_some(speaker, |d, name| {
-                    d.tooltip(ui::tip(name.clone())).child(name)
+            div()
+                .w_full()
+                .max_w(px(ui::prose_measure() + TIME_W + SPEAKER_W + 2. * ROW_GAP))
+                .child(inner),
+        )
+}
+
+impl TranscriptPage {
+    /// One line of the text, item `ix` of the list: time, speaker when it
+    /// changes, the words, with what is found and selected in them.
+    fn render_row(&self, ix: usize, row: &Row, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let line = ix - 1;
+        let find = self.find.as_ref().filter(|f| f.open);
+        let found = find.map_or(&[][..], |f| {
+            crate::file_viewer::find::Find::on_line(&f.matches, line)
+        });
+        let current = find
+            .and_then(find::Find::current_match)
+            .filter(|m| m.line as usize == line);
+        let selected = self.selection.and_then(|s| s.on_line(line, &row.text()));
+        let marked = |part: usize, words: &str, colour: gpui::Hsla| {
+            let matches: Vec<_> = found
+                .iter()
+                .filter_map(|m| row.parts(&m.range())[part].clone())
+                .collect();
+            let runs = Painted {
+                matches: &matches,
+                current: current.and_then(|m| row.parts(&m.range())[part].clone()),
+                selected: selected
+                    .as_ref()
+                    .and_then(|(range, _)| row.parts(range)[part].clone()),
+                selection: t.selection,
+                accent: t.accent_subtle,
+                primary: t.text_primary,
+            }
+            .over(words.len(), Vec::new());
+            let text = StyledText::new(words.to_owned()).with_highlights(runs);
+            let layout = text.layout().clone();
+            (div().text_color(colour).child(text), layout)
+        };
+        let speaker = row
+            .shown_speaker()
+            .map(|name| (name, marked(0, name, t.text_secondary)));
+        let (words, words_layout) = marked(1, &row.words, t.text_primary);
+        let speaker_layout = speaker.as_ref().map(|(_, (_, layout))| layout.clone());
+        let drawn = self.drawn.clone();
+        div()
+            .relative()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(px(ROW_GAP))
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|page, e: &MouseDownEvent, window, cx| {
+                    page.open_text_menu(e.position, window, cx)
                 }),
-        )
-        .child(
-            type_scale::READING
-                .el()
-                .flex_1()
-                .min_w_0()
-                .max_w(px(ui::prose_measure()))
-                .whitespace_normal()
-                .text_color(t.text_primary)
-                .child(row.words.clone()),
-        )
-        .into_any_element()
+            )
+            .when(speaker.is_some() && ix > 1, |d| d.pt(px(8.)))
+            .when(self.timed, |d| {
+                d.child(
+                    type_scale::CODE_SMALL
+                        .el()
+                        .w(px(TIME_W))
+                        .flex_shrink_0()
+                        .pt(px(5.))
+                        .text_right()
+                        .text_color(t.text_tertiary)
+                        .font_features(type_scale::tabular())
+                        .child(row.time.clone().unwrap_or_default()),
+                )
+            })
+            .child(
+                type_scale::UI
+                    .el()
+                    .id(("transcript-speaker", ix))
+                    .w(px(SPEAKER_W))
+                    .flex_shrink_0()
+                    .pt(px(2.))
+                    .truncate()
+                    .when_some(speaker, |d, (name, (el, _))| {
+                        d.tooltip(ui::tip(name.to_owned())).child(el.truncate())
+                    }),
+            )
+            .child(
+                type_scale::READING
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(px(ui::prose_measure()))
+                    .whitespace_normal()
+                    .child(words),
+            )
+            // Last: the texts have their place by then.
+            .child(ui::measure(move |bounds, _| {
+                drawn.borrow_mut().insert(
+                    line,
+                    DrawnRow {
+                        bounds,
+                        speaker: speaker_layout.clone(),
+                        words: words_layout.clone(),
+                    },
+                );
+            }))
+            .into_any_element()
+    }
 }
 
 impl Render for TranscriptPage {
@@ -1394,9 +1495,21 @@ impl Render for TranscriptPage {
         // The header's height follows its editors and data.
         self.list.remeasure_items(0..1);
         self.fitted = false;
+        self.drawn.borrow_mut().clear();
         let fitted = self.render_fitted(window, cx);
+        let t = cx.global::<Tokens>().clone();
+        let reveal = self.revealing().then(|| {
+            let page = cx.entity().downgrade();
+            ui::measure(move |_, window| {
+                let page = page.clone();
+                window.on_next_frame(move |_, cx| {
+                    let _ = page.update(cx, |page, cx| page.reveal_step(cx));
+                });
+            })
+        });
         div()
             .id("transcript-page")
+            .relative()
             .size_full()
             .track_focus(&self.focus)
             .key_context("TranscriptPage")
@@ -1428,6 +1541,20 @@ impl Render for TranscriptPage {
                     cx.notify();
                     return;
                 }
+                if page.text_menu.is_some() {
+                    page.text_menu_key(&k.key, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+                let mod_only = crate::file_viewer::primary(&k.modifiers)
+                    && !k.modifiers.shift
+                    && !k.modifiers.alt;
+                if mod_only && k.key == "f" {
+                    page.open_find(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 if !page.focus.is_focused(window) {
                     return;
                 }
@@ -1444,6 +1571,10 @@ impl Render for TranscriptPage {
                     {
                         page.scroll_key(key)
                     }
+                    "a" if mod_only => page.select_all(cx),
+                    "c" if mod_only && page.copy_selection(cx) => {}
+                    "escape" if page.has_selection() => page.selection = None,
+                    "escape" if page.find_open() => page.close_find(window, cx),
                     "f10" if k.modifiers.shift => page.menu = Some(0),
                     "menu" => page.menu = Some(0),
                     _ => return,
@@ -1460,6 +1591,10 @@ impl Render for TranscriptPage {
                 .size_full()
                 .into_any_element(),
             })
+            .children(self.pinned_find(&t, cx))
+            .children(self.drag_listener(cx))
+            .children(self.render_text_menu(&t, cx))
+            .children(reveal)
     }
 }
 
