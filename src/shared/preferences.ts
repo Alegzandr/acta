@@ -1,0 +1,74 @@
+/**
+ * `preferences.json`: settings and opaque record ids, never a title, a path or
+ * any content, because it lives outside the encrypted database (layout.md 4.7).
+ */
+import type { Route } from "./route.ts";
+
+export const THEMES = ["system", "light", "dark"] as const;
+export const LANGUAGES = ["en", "fr"] as const;
+export type Theme = (typeof THEMES)[number];
+export type Language = (typeof LANGUAGES)[number];
+
+export interface Preferences {
+  version: 1;
+  theme: Theme;
+  language: Language;
+  /** "auto" turns the GPU process off on machines with 8 GB or less. */
+  hardwareAcceleration: "auto" | "on" | "off";
+  window: { width: number; height: number; x?: number; y?: number; maximized: boolean };
+  sidebarWidth: number;
+  sidebarHidden: boolean;
+  /** Folded rows of the tree: `P-1`, `E-2`. */
+  folded: string[];
+  route: Route | null;
+}
+
+export const DEFAULTS: Preferences = {
+  version: 1,
+  theme: "system",
+  language: "en",
+  hardwareAcceleration: "auto",
+  window: { width: 1440, height: 900, maximized: false },
+  sidebarWidth: 256,
+  sidebarHidden: false,
+  folded: [],
+  route: null,
+};
+
+const pick = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
+  allowed.includes(value as T) ? (value as T) : fallback;
+const number = (value: unknown, min: number, max: number, fallback: number): number =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function route(value: unknown): Route | null {
+  if (!isObject(value)) return null;
+  const { page, id } = value;
+  if (page === "settings") return { page };
+  const known = page === "project" || page === "epic" || page === "topic" || page === "inbox";
+  return known && Number.isSafeInteger(id) ? { page, id: id as number } : null;
+}
+
+/** Whatever the file holds, a usable value: each wrong field takes its default. */
+export function parsePreferences(value: unknown): Preferences {
+  const v = isObject(value) ? value : {};
+  const w = isObject(v.window) ? v.window : {};
+  const position = Number.isSafeInteger(w.x) && Number.isSafeInteger(w.y) ? { x: w.x as number, y: w.y as number } : {};
+  return {
+    version: 1,
+    theme: pick(THEMES, v.theme, DEFAULTS.theme),
+    language: pick(LANGUAGES, v.language, DEFAULTS.language),
+    hardwareAcceleration: pick(["auto", "on", "off"], v.hardwareAcceleration, "auto"),
+    window: {
+      width: number(w.width, 880, 16_384, DEFAULTS.window.width),
+      height: number(w.height, 560, 16_384, DEFAULTS.window.height),
+      maximized: w.maximized === true,
+      ...position,
+    },
+    sidebarWidth: number(v.sidebarWidth, 200, 1200, DEFAULTS.sidebarWidth),
+    sidebarHidden: v.sidebarHidden === true,
+    folded: Array.isArray(v.folded) ? v.folded.filter((k) => typeof k === "string" && /^[PE]-\d+$/.test(k)) : [],
+    route: route(v.route),
+  };
+}

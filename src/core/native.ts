@@ -10,7 +10,7 @@ const cache = new Map<string, unknown>();
 let requireFrom: NodeJS.Require | null = null;
 
 /** Called once by the packaged CLI, with the directory of its executable. */
-export function useNativeDir(dir: string): void {
+export function setNativeDir(dir: string): void {
   requireFrom = createRequire(path.join(dir, "native", "index.cjs"));
 }
 

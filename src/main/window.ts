@@ -1,0 +1,78 @@
+import path from "node:path";
+import { BrowserWindow, nativeTheme, screen, session } from "electron";
+import type { PreferencesFile } from "./preferences.ts";
+import { APP_ORIGIN } from "./protocol.ts";
+
+/** `--bg-canvas` and `--text-secondary` of design/tokens.css: the first frame and the system's caption buttons. */
+const CHROME = {
+  dark: { color: "#151716", symbolColor: "#b5bab5" },
+  light: { color: "#eff1ee", symbolColor: "#4e554f" },
+};
+const TITLEBAR_HEIGHT = 40;
+const chrome = () => (nativeTheme.shouldUseDarkColors ? CHROME.dark : CHROME.light);
+
+/** On some screen by at least 100 px, or the system places the window. */
+function visible(p: { x?: number; y?: number; width: number }): { x: number; y: number } | null {
+  if (p.x === undefined || p.y === undefined) return null;
+  const { x, y, width } = { x: p.x, y: p.y, width: p.width };
+  const shown = screen.getAllDisplays().some(({ workArea: a }) => {
+    const across = Math.min(x + width, a.x + a.width) - Math.max(x, a.x);
+    return across >= 100 && y >= a.y && y < a.y + a.height - 40;
+  });
+  return shown ? { x, y } : null;
+}
+
+export function createWindow(preferences: PreferencesFile): BrowserWindow {
+  const { window: saved, theme } = preferences.value;
+  nativeTheme.themeSource = theme;
+  const window = new BrowserWindow({
+    width: saved.width,
+    height: saved.height,
+    ...visible(saved),
+    minWidth: 880,
+    minHeight: 560,
+    show: false,
+    title: "Acta",
+    backgroundColor: chrome().color,
+    titleBarStyle: "hidden",
+    // macOS keeps its traffic lights, the others their own three buttons.
+    ...(process.platform === "darwin"
+      ? { trafficLightPosition: { x: 12, y: 13 } }
+      : { titleBarOverlay: { ...chrome(), height: TITLEBAR_HEIGHT } }),
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/preload.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: true,
+    },
+  });
+  nativeTheme.on("updated", () => {
+    if (window.isDestroyed()) return;
+    window.setBackgroundColor(chrome().color);
+    if (process.platform !== "darwin") window.setTitleBarOverlay({ ...chrome(), height: TITLEBAR_HEIGHT });
+  });
+  if (saved.maximized) window.maximize();
+  window.once("ready-to-show", () => window.show());
+
+  // The page is ours and stays ours: no navigation, no window, no permission.
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+
+  const save = () => {
+    const maximized = window.isMaximized();
+    const bounds = window.getNormalBounds();
+    preferences.update({ window: { ...bounds, maximized } });
+  };
+  for (const event of ["resized", "moved", "maximize", "unmaximize", "close"] as const) {
+    window.on(event as "close", save);
+  }
+  void window.loadURL(`${APP_ORIGIN}/index.html`);
+  return window;
+}
+
+export function denyPermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+}

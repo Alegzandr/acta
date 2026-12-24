@@ -8,10 +8,11 @@
       "*.ts",
       "*.json",
       "!package-lock.json",
-      "!tests/fixtures"
+      "!tests/fixtures",
+      "!dist"
     ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "rules": {
@@ -20,6 +21,9 @@
     }
   },
   "overrides": [
-    { "includes": ["scripts/**"], "linter": { "rules": { "suspicious": { "noConsole": "off" } } } }
+    {
+      "includes": ["scripts/**", "src/renderer/design/gallery/**", "src/renderer/design/check-contrast.ts"],
+      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    }
   ]
 }

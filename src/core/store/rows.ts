@@ -24,9 +24,7 @@ export const reportCols = (table: string) =>
 type ContactColumns = Pick<ReportRow, "reportId" | "reportName" | "reportTrashed">;
 
 export const contactRef = (row: ContactColumns): ContactRef | null =>
-  row.reportId === null
-    ? null
-    : { id: row.reportId, name: row.reportName ?? "", inTrash: row.reportTrashed === 1 };
+  row.reportId === null ? null : { id: row.reportId, name: row.reportName ?? "", inTrash: row.reportTrashed === 1 };
 
 /** Replaces the report columns of a row by its `report`. */
 export function withReport<T extends ReportRow>(row: T): Omit<T, keyof ReportRow> & { report: Report } {

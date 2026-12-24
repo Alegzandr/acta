@@ -2277,5 +2277,9 @@
   "vault.show_typing": "Afficher pendant la saisie",
   "vault.totp_placeholder": "Lien otpauth:// ou clé de configuration",
   "vault.totp_invalid": "Collez le lien otpauth:// ou la clé de configuration que le site affiche.",
-  "vault.totp_left": "{n} s"
+  "vault.totp_left": "{n} s",
+  "titlebar.search": "Rechercher ou lancer une commande",
+  "page.start_claude": "Lancer Claude Code",
+  "knowledge.pick": "Choisissez une entrée pour la lire ici.",
+  "outline.title": "Sommaire"
 }

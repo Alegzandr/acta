@@ -92,21 +92,13 @@ export function log(store: Store, input: NewEntry, author: Author): Entry {
     );
     // The topic's Updated follows its timeline, also with nothing to change.
     const { state, status } = input;
-    updateTopic(
-      store,
-      input.topicId,
-      { ...(state !== undefined && { state }), ...(status && { status }) },
-      author,
-    );
+    updateTopic(store, input.topicId, { ...(state !== undefined && { state }), ...(status && { status }) }, author);
     return entry(store, id);
   });
 }
 
 export function entry(store: Store, id: number): Entry {
-  const row = store.get<EntryRow>(
-    `SELECT ${ENTRY_COLS} FROM entries WHERE id = ? AND deleted_at IS NULL`,
-    id,
-  );
+  const row = store.get<EntryRow>(`SELECT ${ENTRY_COLS} FROM entries WHERE id = ? AND deleted_at IS NULL`, id);
   if (!row) throw notFound(shortId("entry", id));
   return entryOf(row);
 }
@@ -118,12 +110,7 @@ export interface EntryFilter {
 }
 
 /** A page of a topic's timeline, newest first. */
-export function entries(
-  store: Store,
-  topicId: number,
-  filter: EntryFilter = {},
-  page?: PageRequest,
-): Page<Entry> {
+export function entries(store: Store, topicId: number, filter: EntryFilter = {}, page?: PageRequest): Page<Entry> {
   const { offset, limit } = clampPage(page);
   const kinds = filter.kinds ?? [];
   const where =

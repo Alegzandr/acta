@@ -20,11 +20,7 @@ import { systemEvent } from "./timeline.ts";
 
 // ---- projects ----
 
-export function createProject(
-  store: Store,
-  input: { title: string; description?: string },
-  author: Author,
-): number {
+export function createProject(store: Store, input: { title: string; description?: string }, author: Author): number {
   const title = required("title", input.title);
   return store.write(() => {
     const now = Date.now();
@@ -107,10 +103,7 @@ export function epic(store: Store, id: number): Epic {
   return withReport(row);
 }
 
-type SummaryRow = ReportRow & { done: number; total: number } & Omit<
-    EpicSummary,
-    "progress" | "reportTo" | "reported"
-  >;
+type SummaryRow = ReportRow & { done: number; total: number } & Omit<EpicSummary, "progress" | "reportTo" | "reported">;
 
 function epics(store: Store): (EpicSummary & { projectId: number })[] {
   return store

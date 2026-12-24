@@ -2221,5 +2221,9 @@
   "vault.show_typing": "Show while typing",
   "vault.totp_placeholder": "otpauth:// link or setup key",
   "vault.totp_invalid": "Paste the otpauth:// link or the setup key the site shows.",
-  "vault.totp_left": "{n} s"
+  "vault.totp_left": "{n} s",
+  "titlebar.search": "Search or run a command",
+  "page.start_claude": "Start Claude Code",
+  "knowledge.pick": "Choose an entry to read it here.",
+  "outline.title": "Contents"
 }

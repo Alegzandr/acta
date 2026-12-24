@@ -136,9 +136,7 @@ describe("the data of Acta 0.7", () => {
 
   it("has the schema this app creates", () => {
     const shape = (store: ReturnType<typeof openStore>) =>
-      store.all(
-        "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
-      );
+      store.all("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name");
     expect(shape(openStore(tempDir(), new MemoryKeyStore(), legacyFixture()))).toEqual(shape(openStore()));
   });
 });
@@ -161,12 +159,7 @@ describe("records and timeline", () => {
       updatedBy: "claude",
     });
     const all = timeline.entries(store, topicId, { includeSystem: true });
-    expect(all.items.map((e) => e.event?.kind ?? e.kind).sort()).toEqual([
-      "created",
-      "progress",
-      "state",
-      "status",
-    ]);
+    expect(all.items.map((e) => e.event?.kind ?? e.kind).sort()).toEqual(["created", "progress", "state", "status"]);
     expect(timeline.entries(store, topicId).total).toBe(1);
   });
 

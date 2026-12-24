@@ -15,16 +15,7 @@ export type EntryKind = "progress" | "decision" | "discussion" | "system";
 
 /** What a system entry records; a newer build's event reads as "unknown". */
 export type EventKind =
-  | "created"
-  | "status"
-  | "moved"
-  | "state"
-  | "restored"
-  | "edited"
-  | "due"
-  | "report"
-  | "reported"
-  | "unknown";
+  "created" | "status" | "moved" | "state" | "restored" | "edited" | "due" | "report" | "reported" | "unknown";
 
 export const ID_PREFIX = {
   project: "P",
