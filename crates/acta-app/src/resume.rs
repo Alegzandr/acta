@@ -280,13 +280,32 @@ pub fn decode_item(raw: &str) -> Option<(i64, String)> {
     serde_json::from_str(raw).ok()
 }
 
-/// A document's or memory's draft: title, summary and body.
-pub fn encode_doc(title: &str, summary: &str, body: &str) -> String {
-    serde_json::to_string(&(title, summary, body)).unwrap_or_default()
+/// A document's or memory's draft: title, summary, body, and the revision
+/// it was typed over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DocDraft {
+    pub title: String,
+    pub summary: String,
+    pub body: String,
+    /// `None` in a draft kept before 0.8, which did not say.
+    pub base: Option<i64>,
 }
 
-pub fn decode_doc(raw: &str) -> Option<(String, String, String)> {
-    serde_json::from_str(raw).ok()
+pub fn encode_doc(d: &DocDraft) -> String {
+    serde_json::to_string(&(&d.title, &d.summary, &d.body, d.base)).unwrap_or_default()
+}
+
+pub fn decode_doc(raw: &str) -> Option<DocDraft> {
+    let (title, summary, body, base) = serde_json::from_str(raw).ok().or_else(|| {
+        let (title, summary, body) = serde_json::from_str(raw).ok()?;
+        Some((title, summary, body, None))
+    })?;
+    Some(DocDraft {
+        title,
+        summary,
+        body,
+        base,
+    })
 }
 
 /// What to keep for an editor holding `typed` over the stored `stored`:
@@ -516,10 +535,17 @@ mod tests {
             decode_item(&item),
             Some((12, "Alexandre's correction".into()))
         );
-        let doc = encode_doc("Title", "Summary", "Body");
+        let doc = DocDraft {
+            title: "Title".into(),
+            summary: "Summary".into(),
+            body: "Body".into(),
+            base: Some(4),
+        };
+        assert_eq!(decode_doc(&encode_doc(&doc)), Some(doc.clone()));
+        // Kept before drafts said what they were typed over.
         assert_eq!(
-            decode_doc(&doc),
-            Some(("Title".into(), "Summary".into(), "Body".into()))
+            decode_doc(r#"["Title","Summary","Body"]"#),
+            Some(DocDraft { base: None, ..doc })
         );
         assert_eq!(decode_item("not json"), None);
         assert_eq!(draft_value("Same\n", "Same"), None);

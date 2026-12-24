@@ -595,6 +595,26 @@ pub fn questions(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     store.delete(Record::Contact(supplier), me)?;
     let note = store.add_note(acta, "Ask about the review room for Thursday", me)?;
     store.set_report_to(Record::Note(note), Some(marie), me)?;
+    // Filed notes, for the inbox's Filed region.
+    for (text, title) in [
+        (
+            "Check the ConPTY minimum before the release",
+            "Embed the terminal bound to the project",
+        ),
+        (
+            "Scrollback should survive a restart, and a long line should wrap \
+             to the new width instead of being cut",
+            "Terminal scrollback",
+        ),
+        ("Colour review for the terminal palette", "Command palette"),
+    ] {
+        if let Some(t) = find(title) {
+            let n = store.add_note(acta, text, me)?;
+            store.note_to_entry(n, t, Author::Claude)?;
+        }
+    }
+    let n = store.add_note(acta, "Rename the Notes epic?", me)?;
+    store.dismiss_notes(&[n], me)?;
     // `ACTA_DEV_SEED=people`: nine more notes, each for someone else, so
     // the inbox's Report to filter has its search (over 8 contacts).
     if std::env::var("ACTA_DEV_SEED").as_deref() == Ok("people") {

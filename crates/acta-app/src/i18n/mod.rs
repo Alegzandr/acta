@@ -268,6 +268,36 @@ mod tests {
 
     use super::*;
 
+    /// The person consents to setup on these texts: they name every kind of
+    /// permission rule it writes, and how many it allows.
+    #[test]
+    fn the_consent_to_setup_says_the_rules_setup_writes() {
+        use acta_core::claude_settings::{ALLOW_RULES, page};
+        let count = |locale| match (ALLOW_RULES.len(), locale) {
+            (3, Locale::En) => "three",
+            (3, Locale::Fr) => "trois",
+            (n, _) => panic!("{n} allow rules: say so in the setup texts and here"),
+        };
+        let data = std::path::Path::new("/home/alexandre/.local/share/acta");
+        assert!(page::data_dir_denied(data).is_some_and(|rules| {
+            rules
+                .iter()
+                .all(|r| r.starts_with("Read(") || r.starts_with("Edit("))
+        }));
+        for key in [Key::SettingsSetupBody, Key::SettingsSetupDetails] {
+            let en = text(Locale::En, key);
+            let fr = text(Locale::Fr, key);
+            assert!(en.contains(count(Locale::En)), "{en}");
+            assert!(fr.contains(count(Locale::Fr)), "{fr}");
+            for word in ["its browser", "its vault", "reading or editing"] {
+                assert!(en.contains(word), "{word}: {en}");
+            }
+            for word in ["son navigateur", "ses accès", "lire ou de modifier"] {
+                assert!(fr.contains(word), "{word}: {fr}");
+            }
+        }
+    }
+
     fn placeholders(text: &str) -> BTreeSet<&str> {
         text.split('{')
             .skip(1)

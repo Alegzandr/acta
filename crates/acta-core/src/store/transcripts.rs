@@ -395,6 +395,17 @@ impl Store {
         self.transcripts_where(&under(owner))
     }
 
+    /// The live transcripts that name `contact` among their people, newest
+    /// meeting first, undated last (components-contacts.md 5, In
+    /// transcripts).
+    pub fn transcripts_with(&self, contact: ContactId) -> Result<Vec<Transcript>> {
+        self.transcripts_where(&format!(
+            "EXISTS (SELECT 1 FROM transcript_people p
+                     WHERE p.transcript_id = x.id AND p.contact_id = {})",
+            contact.0
+        ))
+    }
+
     /// The agent's list: at most `limit` of the transcripts under `owner`
     /// (not processed first, then the newest meeting), with how many there
     /// are and how many are not processed. Reads no text.

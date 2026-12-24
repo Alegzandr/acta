@@ -260,7 +260,9 @@ fn remember(key: u64, prep: Arc<Prepared>) {
 /// The highlighting worker refreshes the windows when a block's colours
 /// land, instead of the view polling for them.
 pub(crate) fn listen_for_highlights(cx: &mut App) {
-    if LISTENING.with(|l| l.replace(true)) {
+    // The worker is one thread for the process: GPUI's test scheduler
+    // refuses a wake from it, so a page drawn in a test does not listen.
+    if cfg!(test) || LISTENING.with(|l| l.replace(true)) {
         return;
     }
     let (landed, landings) = async_channel::unbounded::<()>();

@@ -451,7 +451,7 @@ Annotations: icons are the folders' own: `[g]` `git-branch` (automatic, a worktr
 |                      |    8   (v) Claude Code found                               Done         |
 |                      |        (v) Plugin files written                            Done         |
 |                      |        (v) Plugin installed                                Done         |
-|                      |        (o) Permission rule added                        Missing         |
+|                      |        (o) Permission rules added                       Missing         |
 |                      |        [Set up Claude Code]  Remove from Claude Code                    |
 |                      |    32                                                                   |
 |                      |        Data                                                             |

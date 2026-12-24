@@ -22,11 +22,7 @@ pub const SERVER: &str = "acta";
 pub const BROWSER_SERVER: &str = "browser";
 /// The vault's server (ADR 0018, 7).
 pub const VAULT_SERVER: &str = "vault";
-pub const ALLOW_RULE: &str = "mcp__plugin_acta_acta__*";
-pub const BROWSER_ALLOW_RULE: &str = "mcp__plugin_acta_browser__*";
-pub const VAULT_ALLOW_RULE: &str = "mcp__plugin_acta_vault__*";
-/// Every rule setup adds, in order.
-pub const ALLOW_RULES: [&str; 3] = [ALLOW_RULE, BROWSER_ALLOW_RULE, VAULT_ALLOW_RULE];
+pub use acta_core::claude_settings::{ALLOW_RULE, ALLOW_RULES};
 /// How a failure to start the `claude` CLI begins (the `claude` row of
 /// Ready for Claude Code then says why and how to install it).
 const NOT_RUN: &str = "cannot run claude";
@@ -1127,6 +1123,7 @@ pub use acta_core::claude_settings::write_atomic;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acta_core::claude_settings::{BROWSER_ALLOW_RULE, VAULT_ALLOW_RULE};
     use std::cell::RefCell;
 
     /// A fake `claude` that keeps the marketplace and plugin state in memory
