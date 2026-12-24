@@ -4025,7 +4025,15 @@ impl Shell {
             }
             Command::VaultUnlockRecovery
             | Command::VaultReplaceRecovery
-            | Command::VaultMakeRecovery => self.vault_recovery(command, window, cx),
+            | Command::VaultMakeRecovery
+            | Command::VaultHelloSetup
+            | Command::VaultChangeMaster => self.vault_recovery(command, window, cx),
+            Command::VaultSettings => {
+                self.open_settings(window, cx);
+                if let Some(bench) = self.bench() {
+                    bench.settings.update(cx, |page, cx| page.reveal_vault(cx));
+                }
+            }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
                 if let Some(bench) = self.bench()

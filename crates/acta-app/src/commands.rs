@@ -89,6 +89,12 @@ pub enum Command {
     VaultUnlockRecovery,
     VaultReplaceRecovery,
     VaultMakeRecovery,
+    /// "Set up Windows Hello" (Settings > Vault only).
+    VaultHelloSetup,
+    /// (M/L) "Change master password...", for a vault that has one.
+    VaultChangeMaster,
+    /// "Vault settings".
+    VaultSettings,
     /// The open transcript (components-transcripts.md 5).
     Transcript(TranscriptCommand),
     ProfileName,
@@ -564,6 +570,8 @@ pub struct VaultState {
     pub recovery: bool,
     /// The Windows commands of the recovery key apply.
     pub windows: bool,
+    /// It has a master password.
+    pub master: bool,
 }
 
 /// The knowledge entry under the keyboard (a focused row), else the open
@@ -775,6 +783,8 @@ impl Command {
                     } else {
                         Command::VaultMakeRecovery
                     });
+                } else if v.master {
+                    out.push(Command::VaultChangeMaster);
                 }
             }
         }
@@ -1030,6 +1040,7 @@ impl Command {
             Command::Settings,
             Command::SetUpClaude,
             Command::VoiceSettings,
+            Command::VaultSettings,
             Command::Shortcuts,
             Command::ReleaseNotes,
             Command::About,
@@ -1208,7 +1219,10 @@ impl Command {
             // Palette only (components-vault.md 5).
             Command::VaultUnlockRecovery
             | Command::VaultReplaceRecovery
-            | Command::VaultMakeRecovery => return Home::Settings,
+            | Command::VaultMakeRecovery
+            | Command::VaultHelloSetup
+            | Command::VaultChangeMaster
+            | Command::VaultSettings => return Home::Settings,
             // The rows' own commands, and the views' own menus.
             Command::TreeCollapseAll
             | Command::KbMoveTo
@@ -1503,6 +1517,9 @@ impl Command {
             Command::VaultUnlockRecovery => Key::CmdVaultUnlockRecovery,
             Command::VaultReplaceRecovery => Key::CmdVaultReplaceRecovery,
             Command::VaultMakeRecovery => Key::CmdVaultMakeRecovery,
+            Command::VaultHelloSetup => Key::VaultHelloSetupConfirm,
+            Command::VaultChangeMaster => Key::CmdVaultChangeMaster,
+            Command::VaultSettings => Key::CmdVaultSettings,
             Command::ContactGo => Key::CmdContactGo,
             Command::ContactNew => Key::CmdContactNew,
             Command::Contact(c) => match c {

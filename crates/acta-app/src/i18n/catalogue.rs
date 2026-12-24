@@ -6330,6 +6330,14 @@ catalogue! {
         en: t("Make a recovery key\u{2026}"),
         fr: t("Créer une clé de récupération\u{2026}"),
     }
+    CmdVaultChangeMaster "cmd.vault_change_master" {
+        en: t("Change master password\u{2026}"),
+        fr: t("Modifier le mot de passe principal\u{2026}"),
+    }
+    CmdVaultSettings "cmd.vault_settings" {
+        en: t("Vault settings"),
+        fr: t("Paramètres des accès"),
+    }
     VaultCreateTitle "vault.create.title" {
         en: t("Create the vault"),
         fr: t("Activer les accès"),
@@ -6565,6 +6573,122 @@ catalogue! {
     VaultChanging "vault.changing" {
         en: t("Changing\u{2026}"),
         fr: t("Modification\u{2026}"),
+    }
+    VaultChangeMasterEllipsis "vault.change_master_ellipsis" {
+        en: t("Change master password\u{2026}"),
+        fr: t("Modifier le mot de passe principal\u{2026}"),
+    }
+    VaultChangeTitle "vault.change.title" {
+        en: t("Change master password"),
+        fr: t("Modifier le mot de passe principal"),
+    }
+    VaultChangeCurrent "vault.change.current" {
+        en: t("Current master password"),
+        fr: t("Mot de passe principal actuel"),
+    }
+    VaultChangeNew "vault.change.new" {
+        en: t("New master password"),
+        fr: t("Nouveau mot de passe principal"),
+    }
+    VaultChangeRepeat "vault.change.repeat" {
+        en: t("Repeat the new master password"),
+        fr: t("Répétez le nouveau mot de passe principal"),
+    }
+    VaultChangeBackupsNote "vault.change.backups_note" {
+        en: t("Backups made before today still open with your previous master password."),
+        fr: t("Les sauvegardes faites avant aujourd\u{2019}hui s\u{2019}ouvrent toujours avec votre ancien mot de passe principal."),
+    }
+    VaultChangeConfirm "vault.change.confirm" {
+        en: t("Change master password"),
+        fr: t("Modifier le mot de passe principal"),
+    }
+    VaultReplaceRecoveryEllipsis "vault.replace_recovery_ellipsis" {
+        en: t("Replace recovery key\u{2026}"),
+        fr: t("Remplacer la clé de récupération\u{2026}"),
+    }
+    VaultMakeRecoveryEllipsis "vault.make_recovery_ellipsis" {
+        en: t("Make a recovery key\u{2026}"),
+        fr: t("Créer une clé de récupération\u{2026}"),
+    }
+    SettingsVault "settings.vault" {
+        en: t("Vault"),
+        fr: t("Accès"),
+    }
+    SettingsVaultNoneHint "settings.vault.none_hint" {
+        en: t("Passwords, keys and certificates, sealed until you unlock the vault."),
+        fr: t("Mots de passe, clés et certificats, scellés jusqu\u{2019}à ce que vous déverrouilliez les accès."),
+    }
+    SettingsVaultLockAfter "settings.vault.lock_after" {
+        en: t("Lock after"),
+        fr: t("Verrouiller après"),
+    }
+    SettingsVaultLock5m "settings.vault.lock.5m" {
+        en: t("5 minutes"),
+        fr: t("5 minutes"),
+    }
+    SettingsVaultLock15m "settings.vault.lock.15m" {
+        en: t("15 minutes"),
+        fr: t("15 minutes"),
+    }
+    SettingsVaultLock30m "settings.vault.lock.30m" {
+        en: t("30 minutes"),
+        fr: t("30 minutes"),
+    }
+    SettingsVaultLock1h "settings.vault.lock.1h" {
+        en: t("1 hour"),
+        fr: t("1 heure"),
+    }
+    SettingsVaultLock2h "settings.vault.lock.2h" {
+        en: t("2 hours"),
+        fr: t("2 heures"),
+    }
+    SettingsVaultLock4h "settings.vault.lock.4h" {
+        en: t("4 hours"),
+        fr: t("4 heures"),
+    }
+    SettingsVaultLock8h "settings.vault.lock.8h" {
+        en: t("8 hours"),
+        fr: t("8 heures"),
+    }
+    SettingsVaultLockQuit "settings.vault.lock.quit" {
+        en: t("When Acta quits"),
+        fr: t("À la fermeture d\u{2019}Acta"),
+    }
+    SettingsVaultLockHint "settings.vault.lock_hint" {
+        en: t("Without use. It also locks when you lock your computer or it sleeps."),
+        fr: t("Sans utilisation. Ils se verrouillent aussi quand vous verrouillez votre ordinateur ou qu\u{2019}il se met en veille."),
+    }
+    SettingsVaultMaster "settings.vault.master" {
+        en: t("Master password"),
+        fr: t("Mot de passe principal"),
+    }
+    SettingsVaultMasterChanged "settings.vault.master_changed" {
+        en: t("Changed {when}"),
+        fr: t("Modifié {when}"),
+    }
+    SettingsVaultHello "settings.vault.hello" {
+        en: t("Windows Hello"),
+        fr: t("Windows Hello"),
+    }
+    SettingsVaultHelloOn "settings.vault.hello_on" {
+        en: t("Your PIN, face or fingerprint unlocks the vault."),
+        fr: t("Votre code PIN, votre visage ou votre empreinte déverrouille les accès."),
+    }
+    SettingsVaultHelloOff "settings.vault.hello_off" {
+        en: t("Not set up: the vault asks for your recovery key."),
+        fr: t("Non configuré\u{a0}: les accès demandent votre clé de récupération."),
+    }
+    SettingsVaultRecovery "settings.vault.recovery" {
+        en: t("Recovery key"),
+        fr: t("Clé de récupération"),
+    }
+    SettingsVaultRecoveryNone "settings.vault.recovery_none" {
+        en: t("No recovery key yet"),
+        fr: t("Pas encore de clé de récupération"),
+    }
+    SettingsVaultRecoveryHint "settings.vault.recovery_hint" {
+        en: t("Made {date}. Opens the vault if Windows Hello is reset or on another computer."),
+        fr: t("Créée le {date}. Ouvre les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur."),
     }
     VaultMasterSetupTitle "vault.master_setup.title" {
         en: t("Choose a master password"),
@@ -6918,6 +7042,38 @@ catalogue! {
         en: t("Level"),
         fr: t("Niveau"),
     }
+    VaultPropSshPublic "vault.prop.public_key" {
+        en: t("SSH public key"),
+        fr: t("Clé publique SSH"),
+    }
+    VaultAddUsername "vault.add.username" {
+        en: t("Username"),
+        fr: t("Nom d\u{2019}utilisateur"),
+    }
+    VaultAddSites "vault.add.sites" {
+        en: t("Sites"),
+        fr: t("Sites"),
+    }
+    VaultAddField "vault.add.field" {
+        en: t("Field"),
+        fr: t("Champ"),
+    }
+    VaultAddHosts "vault.add.hosts" {
+        en: t("Hosts"),
+        fr: t("Hôtes"),
+    }
+    VaultAddKeyId "vault.add.key_id" {
+        en: t("Key or client id"),
+        fr: t("ID de clé ou de client"),
+    }
+    VaultAddTenant "vault.add.tenant" {
+        en: t("Tenant or region"),
+        fr: t("Locataire ou région"),
+    }
+    VaultAddSshPublic "vault.add.public_key" {
+        en: t("SSH public key"),
+        fr: t("Clé publique SSH"),
+    }
     VaultProtocolOther "vault.protocol.other" {
         en: t("Other"),
         fr: t("Autre"),
@@ -7041,6 +7197,142 @@ catalogue! {
     VaultClearValue "vault.clear_value" {
         en: t("Clear value"),
         fr: t("Effacer la valeur"),
+    }
+    VaultRenameField "vault.rename_field" {
+        en: t("Rename field\u{2026}"),
+        fr: t("Renommer le champ\u{2026}"),
+    }
+    VaultMakeReadable "vault.make_readable" {
+        en: t("Make readable\u{2026}"),
+        fr: t("Rendre lisible\u{2026}"),
+    }
+    VaultMakeSecret "vault.make_secret" {
+        en: t("Make secret"),
+        fr: t("Rendre secret"),
+    }
+    VaultDeleteField "vault.delete_field" {
+        en: t("Delete field"),
+        fr: t("Supprimer le champ"),
+    }
+    VaultAddSecretField "vault.add_secret_field" {
+        en: t("Add a secret field"),
+        fr: t("Ajouter un champ secret"),
+    }
+    VaultAddCustomField "vault.add_custom_field" {
+        en: t("Custom field\u{2026}"),
+        fr: t("Champ personnalisé\u{2026}"),
+    }
+    VaultFieldRefTip "vault.field_ref_tip" {
+        en: t("Name for Claude Code: {ref}"),
+        fr: t("Nom pour Claude Code\u{a0}: {ref}"),
+    }
+    VaultFieldNameTaken "vault.field_name_taken" {
+        en: t("This entry already has a field named {ref}."),
+        fr: t("Cet accès a déjà un champ nommé {ref}."),
+    }
+    VaultFieldNameBuiltin "vault.field_name_builtin" {
+        en: t("{ref} is a name Acta keeps for its own fields. Choose another."),
+        fr: t("{ref} est un nom qu\u{2019}Acta réserve à ses propres champs. Choisissez-en un autre."),
+    }
+    VaultEnvAdd "vault.env.add" {
+        en: t("Add variable"),
+        fr: t("Ajouter une variable"),
+    }
+    VaultRenameVariable "vault.rename_variable" {
+        en: t("Rename variable\u{2026}"),
+        fr: t("Renommer la variable\u{2026}"),
+    }
+    VaultDeleteVariable "vault.delete_variable" {
+        en: t("Delete variable"),
+        fr: t("Supprimer la variable"),
+    }
+    VaultGenChars "vault.gen.chars" {
+        en: t("Characters"),
+        fr: t("Caractères"),
+    }
+    VaultGenWords "vault.gen.words" {
+        en: t("Words"),
+        fr: t("Mots"),
+    }
+    VaultGenLength "vault.gen.length" {
+        en: t("Length"),
+        fr: t("Longueur"),
+    }
+    VaultGenSymbols "vault.gen.symbols" {
+        en: t("Symbols"),
+        fr: t("Symboles"),
+    }
+    VaultGenSeparator "vault.gen.separator" {
+        en: t("Separator"),
+        fr: t("Séparateur"),
+    }
+    VaultGenSpace "vault.gen.space" {
+        en: t("Space"),
+        fr: t("Espace"),
+    }
+    VaultGenStrength "vault.gen.strength" {
+        en: t("{strength} · about {bits} bits"),
+        fr: t("{strength} · environ {bits} bits"),
+    }
+    VaultGenWeak "vault.gen.weak" {
+        en: t("Weak"),
+        fr: t("Faible"),
+    }
+    VaultGenFair "vault.gen.fair" {
+        en: t("Fair"),
+        fr: t("Moyen"),
+    }
+    VaultGenStrong "vault.gen.strong" {
+        en: t("Strong"),
+        fr: t("Solide"),
+    }
+    VaultGenAnother "vault.gen.another" {
+        en: t("Another"),
+        fr: t("Autre"),
+    }
+    VaultGenUse "vault.gen.use" {
+        en: t("Use"),
+        fr: t("Utiliser"),
+    }
+    VaultFieldName "vault.field_name" {
+        en: t("Name"),
+        fr: t("Nom"),
+    }
+    VaultFieldNamePlaceholder "vault.field_name_placeholder" {
+        en: t("Security answer"),
+        fr: t("Réponse de sécurité"),
+    }
+    VaultFieldValue "vault.field_value" {
+        en: t("Value"),
+        fr: t("Valeur"),
+    }
+    VaultFieldSecretBox "vault.field_secret" {
+        en: t("Secret"),
+        fr: t("Secret"),
+    }
+    VaultFieldAdd "vault.field_add" {
+        en: t("Add field"),
+        fr: t("Ajouter le champ"),
+    }
+    VaultFieldAddUnlock "vault.field_add_unlock" {
+        en: t("Unlock and add"),
+        fr: t("Déverrouiller et ajouter"),
+    }
+    VaultFieldLimit "vault.field_limit" {
+        en: t("20 fields at most."),
+        fr: t("20 champs au maximum."),
+    }
+    VaultUnsealTitle "vault.unseal.title" {
+        en: t("Make “{field}” readable?"),
+        fr: t("Rendre «\u{202f}{field}\u{202f}» lisible\u{202f}?"),
+    }
+    VaultUnsealBody "vault.unseal.body" {
+        en: t("It will be stored like a title: Claude Code and any program running as you could read it."),
+        fr: t("Il sera enregistré comme un titre\u{a0}: Claude Code et tout programme lancé sous votre compte pourraient le lire."),
+    }
+    VaultUnsealConfirm "vault.unseal.confirm" {
+        en: t("Make readable"),
+        fr: t("Rendre lisible"),
     }
     VaultSectionVariables "vault.section.variables" {
         en: t("Variables"),

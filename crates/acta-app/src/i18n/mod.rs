@@ -393,6 +393,7 @@ mod tests {
                 | "diff.tab_uncommitted"
                 | "vault.scope_project"
                 | "vault.meta"
+                | "vault.gen.strength"
                 | "vault.scope_all"
         );
         if parts.len() == 2 && !one_string {
