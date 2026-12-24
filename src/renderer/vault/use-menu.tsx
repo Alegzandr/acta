@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { Menu, type MenuEntry } from "../design/index.ts";
 
 type Entry = Exclude<MenuEntry, "line">;
@@ -19,7 +20,8 @@ export function useMenu(): [ReactNode, (anchor: HTMLElement, label: string, acti
       })}
       onPick={(id) => {
         const action = open.actions[Number(id)];
-        setOpen(null);
+        // The menu gives the focus back as it goes; only then may the action take it.
+        flushSync(() => setOpen(null));
         if (action && action !== "line") action.run();
       }}
       onClose={() => setOpen(null)}

@@ -334,7 +334,8 @@ type StatusItemProps = {
   icon?: LucideIcon;
   tone?: "warning" | "accent";
   tooltip?: string;
-  onClick?: () => void;
+  /** With the item itself, for a menu to hang from. */
+  onClick?: (at: HTMLElement) => void;
   children: ReactNode;
 };
 
@@ -348,7 +349,7 @@ export function StatusItem({ icon, tone, tooltip, onClick, children }: StatusIte
   const shared = { className: "a-status-item", "data-tone": tone, ...(tooltip ? tip(tooltip) : {}) };
   if (!onClick) return <span {...shared}>{inside}</span>;
   return (
-    <button type="button" {...shared} onClick={onClick}>
+    <button type="button" {...shared} onClick={(e) => onClick(e.currentTarget)}>
       {inside}
     </button>
   );

@@ -119,3 +119,21 @@
   width: 100%;
   accent-color: var(--accent);
 }
+
+/* --- An entry: what is typed or shown whole stands level with its label --- */
+.a-reader .a-region {
+  margin-top: var(--s4);
+}
+.a-field-row:has(> [data-open]) {
+  align-items: start;
+}
+.a-field-row:has(> [data-open]) > :first-child {
+  padding-top: var(--s2);
+}
+.a-field-value[data-open] > .a-quiet,
+.a-field-open > .a-field-text {
+  padding: var(--s1) 0;
+}
+.a-field-value[data-mono] > .a-quiet {
+  font: var(--type-body);
+}

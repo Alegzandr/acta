@@ -64,8 +64,8 @@ export const openWithTitle = (id: number): void => {
 };
 
 /** Mount it with the entry's id as key: nothing typed or shown goes from one entry to the next. */
-export function EntryReader({ entry }: { entry: VaultEntry }) {
-  const { t, preferences, toast } = useApp();
+export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted?: () => void }) {
+  const { t, preferences, toast, go } = useApp();
   const trees = useQuery("records.trees", null).data ?? [];
   const copySecret = useCopySecret(entry.id);
   const [menu, openMenu] = useMenu();
@@ -92,6 +92,7 @@ export function EntryReader({ entry }: { entry: VaultEntry }) {
         void call("trash.delete", { kind: "vaultEntry", id }).then((result) => {
           const wrong = problem(t, result);
           toast(wrong ?? t("vault.deleted"), wrong ? "error" : undefined);
+          if (!wrong) onDeleted?.();
         }),
     },
   );
@@ -132,7 +133,9 @@ export function EntryReader({ entry }: { entry: VaultEntry }) {
           >
             {t(KIND_KEYS[kind])}
           </Fact>
-          <Fact label={t("vault.prop.level")}>{levelName(entry.level, trees) ?? t("contact.level.all")}</Fact>
+          <Fact label={t("vault.prop.level")} onEdit={() => go({ page: "vault", id: entry.level.projectId })}>
+            {levelName(entry.level, trees) ?? t("contact.level.all")}
+          </Fact>
           <Fact>
             {t("vault.meta", {
               id: shortId("vaultEntry", id),
@@ -192,7 +195,10 @@ function PublicFields({ entry }: { entry: VaultEntry }) {
   const template = TEMPLATES[kind];
   const customs = customFields(entry);
   const full = customs.length >= fieldsMax(kind);
-  const props = PROPS.filter((name) => template.props.includes(name) || prop(entry, name) || editing === name);
+  const props = [
+    ...template.props,
+    ...PROPS.filter((name) => !template.props.includes(name) && (prop(entry, name) || editing === name)),
+  ];
   const protocol = prop(entry, "protocol")?.value ?? "ssh";
   const engine = prop(entry, "engine")?.value ?? "postgresql";
 

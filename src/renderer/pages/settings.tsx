@@ -1,31 +1,44 @@
+import { useState } from "react";
 import { LANGUAGES, THEMES } from "../../shared/preferences.ts";
 import { useApp } from "../context.ts";
-import { Column, Page, PageHead, Region, Segmented } from "../design/index.ts";
+import { PageHead, Segmented, Setting, SettingsPage as SettingsScreen, SettingsSection } from "../design/index.ts";
+import { VaultSettings } from "../vault/settings.tsx";
 
 const LANGUAGE_NAMES = { en: "English", fr: "Français" };
+const SECTIONS = ["appearance", "vault"] as const;
 
 export function SettingsPage() {
   const { t, preferences, setPreferences } = useApp();
+  const [current, setCurrent] = useState<string>(SECTIONS[0]);
   return (
-    <Page head={<PageHead title={t("tree.settings")} />}>
-      <Column scroll>
-        <Region title={t("settings.theme")}>
+    <SettingsScreen
+      head={<PageHead title={t("tree.settings")} />}
+      sections={SECTIONS.map((id) => ({ id, title: t(`settings.${id}`) }))}
+      current={current}
+      onSection={(id) => {
+        setCurrent(id);
+        document.getElementById(`settings-${id}`)?.scrollIntoView({ block: "start" });
+      }}
+    >
+      <SettingsSection id="appearance" title={t("settings.appearance")}>
+        <Setting label={t("settings.theme")}>
           <Segmented
             label={t("settings.theme")}
             value={preferences.theme}
             options={THEMES.map((value) => ({ value, label: t(`settings.theme.${value}`) }))}
             onChange={(theme) => setPreferences({ theme })}
           />
-        </Region>
-        <Region title={t("settings.language")}>
+        </Setting>
+        <Setting label={t("settings.language")} hint={t("settings.language.hint")}>
           <Segmented
             label={t("settings.language")}
             value={preferences.language}
             options={LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))}
             onChange={(language) => setPreferences({ language })}
           />
-        </Region>
-      </Column>
-    </Page>
+        </Setting>
+      </SettingsSection>
+      <VaultSettings />
+    </SettingsScreen>
   );
 }
