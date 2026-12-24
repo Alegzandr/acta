@@ -5,7 +5,7 @@
  */
 import { invalid, notFound, oneOf } from "../error.ts";
 import { encodeIdentity, type KnownFolder, type Pass, readIdentitySync } from "../folder-identity.ts";
-import { canonical, contains, normalize, same } from "../folder-path.ts";
+import { canonical, contains, normalize, same, storedForm } from "../folder-path.ts";
 import { writeLinkIndex } from "../link-index.ts";
 import {
   type Author,
@@ -389,12 +389,7 @@ const NEAREST: Owner["level"][] = ["topic", "epic", "project"];
 
 /** What a session started in `dir`, outside Acta, is about. Null when nothing says so for certain. */
 export function resolveFolder(store: Store, dir: string): FolderResolution | null {
-  let at: string;
-  try {
-    at = canonical(dir);
-  } catch {
-    at = normalize(currentOs, dir);
-  }
+  const at = storedForm(dir);
   const around = reachableFolders(store).flatMap((f) => {
     const depth = contains(currentOs, f.path, at);
     return depth === null ? [] : [{ ...f, depth }];
