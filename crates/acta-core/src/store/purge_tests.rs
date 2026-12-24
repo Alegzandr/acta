@@ -185,7 +185,7 @@ fn a_contact_still_named_is_skipped_and_one_under_a_purged_project_is_lifted() {
     // Marie is trashed while the live topic still names her.
     s.delete(Record::Contact(marie), H).unwrap();
     let report = s.trash_purge(&[Record::Contact(marie)]).unwrap();
-    assert_eq!(report.skipped, [Record::Contact(marie)]);
+    assert_eq!(report.skipped, [(Record::Contact(marie), Skipped::Named)]);
     assert_eq!(report.total(), 0);
     assert!(s.contact_any(marie).is_ok());
 
@@ -230,7 +230,10 @@ fn an_id_restored_meanwhile_is_skipped() {
         .unwrap();
     assert_eq!(
         report.skipped,
-        [Record::Topic(t), Record::Note(NoteId(999))]
+        [
+            (Record::Topic(t), Skipped::NotInTrash),
+            (Record::Note(NoteId(999)), Skipped::NotInTrash)
+        ]
     );
     assert_eq!(kind(&report, "note"), 1);
     assert!(s.topic(t).is_ok());
