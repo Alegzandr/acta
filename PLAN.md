@@ -72,7 +72,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Fitted page layout
 - [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
 - [ ] Fitted regions for the remaining pages, one build each in the order of layout.md 4.2.2 (Build order, where the build stands): inbox, knowledge base, document, contacts, transcript, questions and trash, settings and shortcuts
-- [ ] Lazy region bodies: the 24 bottom padding sits outside the list's scroll (`ui/fitted.rs` `Body::Lazy`), against layout.md 4.2.2; move it inside before the vault list uses `Shape::lazy`; test the timeline empty predicate itself (`record_page.rs`)
 - [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
 - [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 

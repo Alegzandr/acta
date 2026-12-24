@@ -9,6 +9,8 @@ GitHub release.
   description, the timeline, the questions, transcripts and knowledge each have their
   own place and scroll on their own, in two columns or in three on a wide window. They
   stayed one narrow column before.
+- A long vault list stays fast to scroll, and the vault says when it could not be read
+  instead of looking empty.
 - The text shown before Claude Code is set up says exactly which permission rules setup
   writes: three that allow Acta, its browser and its vault, and the ones that keep
   Claude Code out of Acta's data files.

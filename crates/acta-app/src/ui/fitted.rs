@@ -98,8 +98,9 @@ pub struct Shape {
     /// `list`, which scroll themselves): it is never measured, since at
     /// its content height a lazy list would draw every row. It fills its
     /// place, given a definite height (the region's less its header), so
-    /// it should be its column's flexible region or capped, and its root
-    /// should fill its box (`size_full` or `flex_1`).
+    /// it should be its column's flexible region or capped. The list
+    /// carries the region's bottom padding itself, inside its scroll:
+    /// build the body with [`lazy_list`].
     pub lazy: bool,
 }
 
@@ -132,9 +133,7 @@ impl Shape {
         }
     }
 
-    /// See [`Shape::lazy`]. No page has a lazy region yet; the vault's
-    /// list is the first.
-    #[allow(dead_code)]
+    /// See [`Shape::lazy`].
     pub fn lazy(self) -> Shape {
         Shape { lazy: true, ..self }
     }
@@ -273,6 +272,11 @@ impl FitState {
     /// The scroll handle of a region, the same across frames.
     pub fn scroll(&mut self, key: RegionKey) -> gpui::ScrollHandle {
         self.scrolls.entry(key).or_default().clone()
+    }
+
+    /// Back to the top of a region: a reader showing another item.
+    pub fn scroll_to_top(&mut self, key: RegionKey) {
+        self.scroll(key).set_offset(point(px(0.), px(0.)));
     }
 
     /// Start a frame at the act `act` with the regions `now`: a new act
@@ -498,6 +502,65 @@ pub fn columns(page: page_grid::GridPage) -> Option<Vec<f32>> {
     }
 }
 
+/// The body of a lazy region ([`Shape::lazy`]): the rows `row` draws from
+/// `state`, only those in view, with their scrollbar. The list hangs to the
+/// region's edges, so a row's own hang is not cut and the bar sits where
+/// every region's does, and the region's bottom padding is part of the last
+/// row, inside the scroll (GPUI's scrollbar does not count a list's own
+/// padding).
+pub fn lazy_list(
+    state: &gpui::ListState,
+    mut row: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+) -> AnyElement {
+    let count = state.item_count();
+    // GPUI forgets the height of the rows out of view when the list's
+    // width changes (its first frame included), and the scrollbar would
+    // read their total as what is in view: they count as list rows until
+    // they are drawn.
+    let forgot = Rc::new(std::cell::Cell::new(false));
+    let before = {
+        let (state, forgot) = (state.clone(), Rc::clone(&forgot));
+        move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            forgot.set(state.viewport_bounds().size.width != bounds.size.width)
+        }
+    };
+    let after = {
+        let state = state.clone();
+        move |_: Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            if forgot.get() {
+                let _ = state.with_uniform_item_height(px(LIST_ROW));
+            }
+        }
+    };
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .mx(px(-REGION_SIDE))
+        .child(gpui::canvas(before, |_, (), _, _| ()).absolute().inset_0())
+        .child(
+            gpui::list(state.clone(), move |at, window, cx| {
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .when(at + 1 == count, |last| last.pb(px(REGION_BOTTOM)))
+                    .child(row(at, window, cx))
+                    .into_any_element()
+            })
+            .size_full()
+            .px(px(REGION_SIDE)),
+        )
+        .child(gpui::canvas(after, |_, (), _, _| ()).absolute().inset_0())
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .child(acta_ui::base::Scrollbar::vertical(state)),
+        )
+        .into_any_element()
+}
+
 /// The head of a fitted page: `title` on one line of `type.title`, `line`
 /// under it (a list page's scope line), and the line across the group.
 pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyElement {
@@ -510,6 +573,26 @@ pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyEleme
         .border_color(t.border_subtle)
         .child(div().h(px(type_scale::TITLE.line)).child(title))
         .children(line)
+        .into_any_element()
+}
+
+/// A page with no regions to show (its load's state, or an empty state
+/// alone): `head`, then `body` at the top-left of the whole width.
+pub fn whole(head: AnyElement, body: impl IntoElement) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(head)
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .pt(px(REGION_TOP))
+                .pb(px(REGION_BOTTOM))
+                .px(px(REGION_SIDE))
+                .child(body),
+        )
         .into_any_element()
 }
 
@@ -1030,7 +1113,6 @@ impl FitArea {
                     .flex()
                     .flex_col()
                     .pt(px(gap))
-                    .pb(px(REGION_BOTTOM))
                     .child(div().flex_1().min_h_0().flex().flex_col().child(el))
                     .into_any_element();
                 let body = window.with_element_namespace(key, |window| {
@@ -1713,20 +1795,21 @@ mod tests {
     struct LazyPage {
         state: Rc<RefCell<FitState>>,
         drawn: Rc<std::cell::Cell<usize>>,
-        scroll: gpui::UniformListScrollHandle,
+        list: gpui::ListState,
     }
 
     impl gpui::Render for LazyPage {
-        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-            let rows = Rc::clone(&self.drawn);
-            let list = gpui::uniform_list("rows", 10_000, move |range, _, _| {
-                rows.set(rows.get() + range.len());
-                range.map(|_| div().h(gpui::px(20.))).collect::<Vec<_>>()
-            })
-            .track_scroll(&self.scroll)
-            .size_full()
-            .into_any_element();
-            let area = FitArea {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            let drawn = Rc::clone(&self.drawn);
+            let body = lazy_list(&self.list, move |_, _, _| {
+                drawn.set(drawn.get() + 1);
+                div().h(px(32.)).into_any_element()
+            });
+            div().w(px(800.)).h(px(600.)).relative().child(FitArea {
                 state: Rc::clone(&self.state),
                 page: cx.entity_id(),
                 act: "act".into(),
@@ -1736,44 +1819,60 @@ mod tests {
                     items: vec![Item::Region(Region {
                         key: "vault.list",
                         header: None,
-                        body: Some(list),
+                        body: Some(body),
                         shape: Shape::FLEX.lazy(),
                     })],
                 }],
                 bar: None,
-                border: gpui::black(),
-            };
-            div()
-                .w(gpui::px(800.))
-                .h(gpui::px(600.))
-                .relative()
-                .child(area)
+                border: Hsla::default(),
+            })
         }
     }
 
-    /// A lazy list in a region gets the region's place as its viewport
-    /// and draws the rows in it; measured at its content height it would
-    /// get no definite height at all.
+    /// A lazy list in a region gets the region's place as its viewport and
+    /// draws only the rows in view of its 10,000; the 24 of the region's
+    /// bottom padding are inside its scroll, after the last row.
     #[gpui::test]
-    fn a_lazy_body_draws_only_the_rows_in_view(cx: &mut gpui::TestAppContext) {
+    fn a_lazy_body_draws_only_the_rows_in_view_and_ends_with_the_padding(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(acta_ui::init);
         let drawn = Rc::new(std::cell::Cell::new(0usize));
         let state = Rc::new(RefCell::new(FitState::default()));
-        let scroll = gpui::UniformListScrollHandle::new();
+        let list = gpui::ListState::new(10_000, gpui::ListAlignment::Top, gpui::px(0.))
+            .with_uniform_item_height(gpui::px(32.));
         let (_, cx) = cx.add_window_view(|_, _| LazyPage {
             state: Rc::clone(&state),
             drawn: Rc::clone(&drawn),
-            scroll: scroll.clone(),
+            list: list.clone(),
         });
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-        // 560 high: 600 less the region's top (16) and bottom (24) padding.
-        let viewport = f32::from(scroll.0.borrow().base_handle.bounds().size.height);
-        assert!((viewport - 560.).abs() < 1., "{viewport}");
-        // About 30 rows a frame, never the 10,000.
+        // 584 high: the region's 600 less its top padding (16) alone, and
+        // its whole width, so a row's hang is not cut.
+        let viewport = list.viewport_bounds().size;
+        assert!(
+            (f32::from(viewport.height) - 584.).abs() < 1.,
+            "{viewport:?}"
+        );
+        assert!(
+            (f32::from(viewport.width) - 800.).abs() < 1.,
+            "{viewport:?}"
+        );
+        // About 20 rows a frame, never the 10,000.
         let n = drawn.get();
-        assert!((29..200).contains(&n), "{n} rows drawn");
+        assert!((19..200).contains(&n), "{n} rows drawn");
         let height = state.borrow().heights["vault.list"];
         assert!((height - 600.).abs() < 1., "{height}");
+        // The rows out of view count as list rows, for the scrollbar.
+        let end = f32::from(list.max_offset_for_scrollbar().y);
+        assert!((end - (10_000. * 32. - 584.)).abs() < 1., "{end}");
+        list.scroll_to_end();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let last = list.bounds_for_item(9_999).expect("the last row is drawn");
+        assert!((f32::from(last.size.height) - 56.).abs() < 1., "{last:?}");
+        assert!((f32::from(last.bottom()) - 600.).abs() < 1., "{last:?}");
     }
 
     struct R {

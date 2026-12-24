@@ -201,6 +201,31 @@ pub fn load_failed(
         )
 }
 
+/// What stands in for a page's content until its load has answered: the
+/// load error, "Opening...", or nothing under 400 ms. `None` once it has
+/// (its content, or its own empty state, shows). `retry` starts the load
+/// again.
+pub fn stand_in<V: 'static>(
+    load: &PageLoad,
+    id: &'static str,
+    locale: Locale,
+    t: &Tokens,
+    cx: &Context<V>,
+    retry: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Option<Div> {
+    match load.body(false) {
+        Body::Failed => {
+            let page = cx.entity().downgrade();
+            Some(load_failed(id, locale, t, move |_, cx| {
+                let _ = page.update(cx, |page, cx| retry(page, cx));
+            }))
+        }
+        Body::Opening => Some(opening(locale, t)),
+        Body::Blank => Some(div()),
+        Body::Empty | Body::Content => None,
+    }
+}
+
 /// The shared check of each page's failure path: its own load, made to
 /// fail through [`crate::db::Db::fail_loads`], shows the load error and
 /// never "empty"; the same load, once it works again, answers.

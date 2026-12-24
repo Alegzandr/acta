@@ -3304,6 +3304,7 @@ impl RecordPage {
             list = list.child(
                 type_scale::UI
                     .el()
+                    .debug_selector(|| "timeline-empty".into())
                     .text_color(t.text_tertiary)
                     .child(text(locale, Key::TimelineEmpty)),
             );
@@ -5520,6 +5521,57 @@ mod tests {
                 ],
             ]
         );
+    }
+
+    /// "No entries yet." shows exactly when the timeline has no line under
+    /// its filter (components-records.md 5): a system line counts with All,
+    /// and a creation, which has no line, never does.
+    #[gpui::test]
+    fn the_timeline_says_empty_only_when_it_draws_no_line(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let topic = {
+            use acta_core::store::NewTopic;
+            let mut store = db.lock();
+            let me = Author::Human;
+            let project = store.create_project("Acta", "", me).unwrap();
+            store
+                .create_topic(
+                    NewTopic {
+                        project,
+                        epic: None,
+                        title: "Sidebar tree".into(),
+                        description: String::new(),
+                        status: Status::Planned,
+                    },
+                    me,
+                )
+                .unwrap()
+        };
+        let mut drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, Owner::Topic(topic), window, cx)
+        });
+        assert!(drawn.cx.debug_bounds("timeline-empty").is_some());
+        let day = acta_core::date::Date::parse_iso("2026-12-15");
+        db.lock()
+            .set_due(Owner::Topic(topic), day, Author::Human)
+            .unwrap();
+        for (filter, empty) in [
+            (EntryFilterKind::All, false),
+            (EntryFilterKind::Progress, true),
+        ] {
+            drawn.page.update(drawn.cx, |page, cx| {
+                page.filter = filter;
+                page.reload(cx);
+            });
+            drawn.cx.run_until_parked();
+            drawn.resize(1180., 840.);
+            assert_eq!(
+                drawn.cx.debug_bounds("timeline-empty").is_some(),
+                empty,
+                "{filter:?}"
+            );
+        }
     }
 
     #[gpui::test]

@@ -19,14 +19,15 @@ use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
 use crate::commands::Command;
 use crate::contacts_model::level_name;
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
+use crate::page_state::{self, PageLoad};
 use crate::record_page::PageEvent;
 use crate::route::Route;
 use crate::settings;
@@ -73,6 +74,49 @@ struct Edit {
     _sub: Subscription,
 }
 
+/// A row of the Vault page's table, top to bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TableRow {
+    /// The help line above the table.
+    Help,
+    /// Nothing matches the search.
+    NoMatch,
+    /// The column labels.
+    Columns,
+    /// A level's header, with how many entries it lists.
+    Group(ContactLevel, usize),
+    Entry(VaultEntryId),
+}
+
+/// The columns the table draws at its width.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct TableCols {
+    /// From 760 Username and Hosts are columns; under it they fold into
+    /// the title cell.
+    wide: bool,
+    /// A column empty in every row is not drawn.
+    user: bool,
+    host: bool,
+}
+
+/// The rows of `groups` (the entries matching the search, by level); one
+/// level alone has no header.
+fn table_rows(groups: &[(ContactLevel, Vec<&VaultEntry>)]) -> Vec<TableRow> {
+    let mut rows = vec![TableRow::Help];
+    if groups.is_empty() {
+        rows.push(TableRow::NoMatch);
+        return rows;
+    }
+    rows.push(TableRow::Columns);
+    for (level, entries) in groups {
+        if groups.len() > 1 {
+            rows.push(TableRow::Group(*level, entries.len()));
+        }
+        rows.extend(entries.iter().map(|e| TableRow::Entry(e.id)));
+    }
+    rows
+}
+
 /// The open menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Menu {
@@ -96,7 +140,14 @@ pub struct VaultPage {
     ws: Entity<Workspace>,
     pub scope: Scope,
     entries: Vec<VaultEntry>,
-    loaded: bool,
+    load: PageLoad,
+    /// The table's rows and columns as last drawn, and its list (fitted):
+    /// only the rows in view are drawn.
+    rows: Vec<TableRow>,
+    cols: TableCols,
+    list: ListState,
+    /// The zoom, Text size and language the list's rows were measured at.
+    list_key: String,
     /// The entry page's entry went to the trash.
     gone: bool,
     /// The reader's entry (the Vault page).
@@ -181,7 +232,11 @@ impl VaultPage {
             ws: ws.clone(),
             scope,
             entries: Vec::new(),
-            loaded: false,
+            load: PageLoad::new(),
+            rows: Vec::new(),
+            cols: TableCols::default(),
+            list: ListState::new(0, ListAlignment::Top, gpui::px(400.)),
+            list_key: String::new(),
             gone: false,
             selected: None,
             search,
@@ -210,23 +265,24 @@ impl VaultPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
+        self.load.begin(cx);
         let scope = self.scope;
-        let task = self.ws.read(cx).db.run(cx, move |store| match scope {
-            Scope::List(project) => store.vault_entries(project),
-            Scope::Entry(id) => store.vault_entry(id).map(|e| vec![e]),
-        });
+        let task = query(&self.ws.read(cx).db, scope, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 match loaded {
-                    Ok(entries) => {
-                        page.entries = entries;
-                        page.gone = false;
+                    Err(acta_core::Error::NotFound(_)) => {
+                        page.load.answer("vault", Ok(()));
+                        page.gone = true;
                     }
-                    Err(acta_core::Error::NotFound(_)) => page.gone = true,
-                    Err(_) => {}
+                    loaded => {
+                        if let Some(entries) = page.load.answer("vault", loaded) {
+                            page.entries = entries;
+                            page.gone = false;
+                        }
+                    }
                 }
-                page.loaded = true;
                 if matches!(page.scope, Scope::List(_))
                     && page
                         .selected
@@ -270,6 +326,7 @@ impl VaultPage {
             return;
         }
         self.selected = Some(id);
+        self.fit.borrow_mut().scroll_to_top("vault.reader");
         self.close_editor();
         self.menu = None;
         self.ws.update(cx, |ws, cx| {
@@ -1512,7 +1569,7 @@ impl VaultPage {
         } else {
             Key::VaultSectionSecrets
         };
-        let mut slot = div().flex().flex_row().items_center().gap(px(8.));
+        let mut slot = div().min_w_0().flex().flex_row().items_center().gap(px(8.));
         if !unlocked {
             slot = slot
                 .child(locked_line(text(locale, Key::VaultLocked), t))
@@ -1535,6 +1592,12 @@ impl VaultPage {
                         false,
                         t,
                     )
+                    // The longest label gives way first (French, in a
+                    // reader at its least width).
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .tooltip(ui::tip(text(locale, Key::VaultUnlockRecoveryEllipsis)))
                     .on_click(
                         cx.listener(|page, _, _, cx| page.run(Command::VaultUnlockRecovery, cx)),
                     ),
@@ -1558,7 +1621,12 @@ impl VaultPage {
             .flex_row()
             .items_center()
             .justify_between()
-            .child(ui::section_header(text(locale, title), t))
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex_none()
+                    .child(ui::section_header(text(locale, title), t)),
+            )
             .child(slot)
             .into_any_element()
     }
@@ -2071,57 +2139,86 @@ impl VaultPage {
             .into_any_element()
     }
 
-    fn table(
-        &self,
-        query: &str,
-        width: f32,
-        locale: Locale,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// The table's rows and columns for the search, at `width`.
+    fn set_table(&mut self, query: &str, width: f32, locale: Locale, cx: &App) {
         let Scope::List(project) = self.scope else {
-            return div().into_any_element();
+            return;
         };
-        let projects = self.ws.read(cx).projects.clone();
         let matching: Vec<VaultEntry> = self
             .entries
             .iter()
             .filter(|e| vm::matches(e, query))
             .cloned()
             .collect();
-        let groups = vm::groups(&matching, project, &projects);
-        // From 760 Username and Hosts are columns; under it they fold into
-        // the title cell. A column empty in every row is not drawn.
-        let columns = width >= 760.;
-        let any_user = matching
-            .iter()
-            .any(|e| e.username.as_deref().is_some_and(|u| !u.is_empty()));
-        let any_host = matching.iter().any(|e| !vm::hosts(e).is_empty());
-        let mut col = div().flex().flex_col();
-        col = col.child(
-            type_scale::SMALL
-                .el()
-                .mb(px(12.))
-                .text_color(t.text_tertiary)
-                .child(text(locale, Key::VaultHelpStage1)),
+        let rows = table_rows(&vm::groups(&matching, project, &self.ws.read(cx).projects));
+        self.cols = TableCols {
+            wide: width >= 760.,
+            user: matching
+                .iter()
+                .any(|e| e.username.as_deref().is_some_and(|u| !u.is_empty())),
+            host: matching.iter().any(|e| !vm::hosts(e).is_empty()),
+        };
+        let key = format!(
+            "{}|{:?}|{locale:?}",
+            crate::zoom::factor(),
+            type_scale::text_size()
         );
-        if groups.is_empty() {
-            return col
-                .child(
-                    type_scale::READING
-                        .el()
-                        .text_color(t.text_secondary)
-                        .child(tr(
-                            locale,
-                            Key::VaultNoMatch,
-                            &[("query", Arg::Text(query))],
-                        )),
-                )
-                .into_any_element();
+        if rows != self.rows || key != self.list_key {
+            // The rows are measured again where the list stands: a write
+            // never scrolls it.
+            let top = self.list.logical_scroll_top();
+            self.list.reset_with_uniform_height(rows.len(), px(32.));
+            self.list.scroll_to(top);
+            self.rows = rows;
+            self.list_key = key;
         }
-        // Header row.
-        col = col.child(
-            div()
+    }
+
+    /// Scroll the table so that the entry `id` shows.
+    fn show_row(&self, id: VaultEntryId) {
+        if let Some(at) = self.rows.iter().position(|r| *r == TableRow::Entry(id)) {
+            self.list.scroll_to_reveal_item(at);
+        }
+    }
+
+    /// Every row of the table, for the stacked page.
+    fn table(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let mut col = div().flex().flex_col();
+        for at in 0..self.rows.len() {
+            col = col.child(self.table_row(at, locale, t, cx));
+        }
+        col.into_any_element()
+    }
+
+    fn table_row(
+        &self,
+        at: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let cols = self.cols;
+        match self.rows.get(at) {
+            None => div().into_any_element(),
+            Some(TableRow::Help) => type_scale::SMALL
+                .el()
+                .pb(px(12.))
+                .text_color(t.text_tertiary)
+                .child(text(locale, Key::VaultHelpStage1))
+                .into_any_element(),
+            Some(TableRow::NoMatch) => {
+                let query = self.search.read(cx).value().to_string();
+                type_scale::READING
+                    .el()
+                    .text_color(t.text_secondary)
+                    .child(tr(
+                        locale,
+                        Key::VaultNoMatch,
+                        &[("query", Arg::Text(&query))],
+                    ))
+                    .into_any_element()
+            }
+            Some(TableRow::Columns) => div()
                 .h(px(28.))
                 .flex()
                 .flex_row()
@@ -2139,7 +2236,7 @@ impl VaultPage {
                         .flex_1()
                         .child(text(locale, Key::VaultColTitle)),
                 )
-                .when(columns && any_user, |d| {
+                .when(cols.wide && cols.user, |d| {
                     d.child(
                         type_scale::SMALL
                             .el()
@@ -2147,7 +2244,7 @@ impl VaultPage {
                             .child(text(locale, Key::VaultColUsername)),
                     )
                 })
-                .when(columns && any_host, |d| {
+                .when(cols.wide && cols.host, |d| {
                     d.child(
                         type_scale::SMALL
                             .el()
@@ -2162,157 +2259,165 @@ impl VaultPage {
                         .flex()
                         .justify_end()
                         .child(text(locale, Key::VaultColUsed)),
-                ),
-        );
-        let single = groups.len() == 1;
-        let copied_entry: Option<(VaultEntryId, u64)> = self
+                )
+                .into_any_element(),
+            Some(TableRow::Group(level, count)) => div()
+                .h(px(36.))
+                .pt(px(8.))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(ui::section_header(
+                    level_name(locale, *level, &self.ws.read(cx).projects),
+                    t,
+                ))
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .font_features(type_scale::tabular())
+                        .child(count.to_string()),
+                )
+                .into_any_element(),
+            Some(TableRow::Entry(id)) => match self.entry(*id) {
+                Some(e) => self.entry_row(e, locale, t, cx),
+                None => div().into_any_element(),
+            },
+        }
+    }
+
+    fn entry_row(
+        &self,
+        e: &VaultEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let cols = self.cols;
+        let copied = self
             .ws
             .read(cx)
             .vault
             .copied
             .as_ref()
-            .map(|c| (c.entry, c.seconds_left()));
-        for (level, rows) in groups {
-            if !single {
-                col = col.child(
-                    div()
-                        .h(px(28.))
-                        .mt(px(8.))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(ui::section_header(level_name(locale, level, &projects), t))
-                        .child(
-                            type_scale::SMALL
-                                .el()
-                                .text_color(t.text_tertiary)
-                                .font_features(type_scale::tabular())
-                                .child(rows.len().to_string()),
-                        ),
-                );
+            .filter(|c| c.entry == e.id)
+            .map(|c| c.seconds_left());
+        let id = e.id;
+        let selected = self.selected == Some(id);
+        let meta = if selected {
+            t.text_secondary
+        } else {
+            t.text_tertiary
+        };
+        let hosts = vm::hosts(e);
+        let first_host = hosts.first().cloned().map(|h| {
+            if hosts.len() > 1 {
+                format!(
+                    "{h} {}",
+                    tr(
+                        locale,
+                        Key::VaultSitesMore,
+                        &[("n", Arg::Count(hosts.len() as u64 - 1))]
+                    )
+                )
+            } else {
+                h
             }
-            for e in rows {
-                let id = e.id;
-                let selected = self.selected == Some(id);
-                let meta = if selected {
-                    t.text_secondary
+        });
+        let folded = (!cols.wide)
+            .then(|| {
+                [e.username.clone(), hosts.first().cloned()]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" \u{b7} ")
+            })
+            .filter(|s| !s.is_empty());
+        let right = match copied {
+            Some(n) => tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))]),
+            None => e
+                .last_used_at
+                .map(|at| crate::when::compact(locale, at))
+                .unwrap_or_default(),
+        };
+        let hover = t.fill_hover;
+        div()
+            .id(SharedString::from(format!("vault-row-{}", id.0)))
+            .h(px(32.))
+            .px(px(8.))
+            .mx(px(-8.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(RADIUS_SM))
+            .when(selected, |d| d.bg(t.fill_selected))
+            .when(!selected, |d| d.hover(move |s| s.bg(hover)))
+            .child(icon(vm::kind_icon(e.kind), 14., t.text_secondary))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .child(
+                        type_scale::UI
+                            .el()
+                            .truncate()
+                            .text_color(t.text_primary)
+                            .child(e.title.clone()),
+                    )
+                    .children(folded.map(|f| {
+                        type_scale::SMALL
+                            .el()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(meta)
+                            .child(f)
+                    })),
+            )
+            .when(cols.wide && cols.user, |d| {
+                d.child(
+                    type_scale::SMALL
+                        .el()
+                        .w(px(160.))
+                        .truncate()
+                        .text_color(t.text_secondary)
+                        .child(e.username.clone().unwrap_or_default()),
+                )
+            })
+            .when(cols.wide && cols.host, |d| {
+                d.child(
+                    type_scale::SMALL
+                        .el()
+                        .w(px(160.))
+                        .truncate()
+                        .text_color(t.text_secondary)
+                        .child(first_host.clone().unwrap_or_default()),
+                )
+            })
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .w(px(168.))
+                    .flex()
+                    .when(copied.is_none(), |d| d.justify_end())
+                    .text_color(meta)
+                    .font_features(type_scale::tabular())
+                    .child(right),
+            )
+            .on_click(cx.listener(move |page, event: &gpui::ClickEvent, _, cx| {
+                if event.click_count() >= 2 {
+                    cx.emit(PageEvent::Open(Route::VaultEntry(id)));
                 } else {
-                    t.text_tertiary
-                };
-                let hosts = vm::hosts(e);
-                let first_host = hosts.first().cloned().map(|h| {
-                    if hosts.len() > 1 {
-                        format!(
-                            "{h} {}",
-                            tr(
-                                locale,
-                                Key::VaultSitesMore,
-                                &[("n", Arg::Count(hosts.len() as u64 - 1))]
-                            )
-                        )
-                    } else {
-                        h
-                    }
-                });
-                let folded = (!columns)
-                    .then(|| {
-                        [e.username.clone(), hosts.first().cloned()]
-                            .into_iter()
-                            .flatten()
-                            .filter(|s| !s.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" \u{b7} ")
-                    })
-                    .filter(|s| !s.is_empty());
-                let copied = copied_entry.filter(|(e, _)| *e == id).map(|(_, n)| n);
-                let right = match copied {
-                    Some(n) => tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))]),
-                    None => e
-                        .last_used_at
-                        .map(|at| crate::when::compact(locale, at))
-                        .unwrap_or_default(),
-                };
-                let hover = t.fill_hover;
-                col = col.child(
-                    div()
-                        .id(SharedString::from(format!("vault-row-{}", id.0)))
-                        .h(px(32.))
-                        .px(px(8.))
-                        .mx(px(-8.))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.))
-                        .rounded(px(RADIUS_SM))
-                        .when(selected, |d| d.bg(t.fill_selected))
-                        .when(!selected, |d| d.hover(move |s| s.bg(hover)))
-                        .child(icon(vm::kind_icon(e.kind), 14., t.text_secondary))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_row()
-                                .items_baseline()
-                                .gap(px(8.))
-                                .child(
-                                    type_scale::UI
-                                        .el()
-                                        .truncate()
-                                        .text_color(t.text_primary)
-                                        .child(e.title.clone()),
-                                )
-                                .children(folded.map(|f| {
-                                    type_scale::SMALL
-                                        .el()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_color(meta)
-                                        .child(f)
-                                })),
-                        )
-                        .when(columns && any_user, |d| {
-                            d.child(
-                                type_scale::SMALL
-                                    .el()
-                                    .w(px(160.))
-                                    .truncate()
-                                    .text_color(t.text_secondary)
-                                    .child(e.username.clone().unwrap_or_default()),
-                            )
-                        })
-                        .when(columns && any_host, |d| {
-                            d.child(
-                                type_scale::SMALL
-                                    .el()
-                                    .w(px(160.))
-                                    .truncate()
-                                    .text_color(t.text_secondary)
-                                    .child(first_host.clone().unwrap_or_default()),
-                            )
-                        })
-                        .child(
-                            type_scale::SMALL
-                                .el()
-                                .w(px(168.))
-                                .flex()
-                                .when(copied.is_none(), |d| d.justify_end())
-                                .text_color(meta)
-                                .font_features(type_scale::tabular())
-                                .child(right),
-                        )
-                        .on_click(cx.listener(move |page, event: &gpui::ClickEvent, _, cx| {
-                            if event.click_count() >= 2 {
-                                cx.emit(PageEvent::Open(Route::VaultEntry(id)));
-                            } else {
-                                page.select(id, cx);
-                            }
-                        })),
-                );
-            }
-        }
-        col.into_any_element()
+                    page.select(id, cx);
+                }
+            }))
+            .into_any_element()
     }
 
     fn reader_top(
@@ -2355,6 +2460,56 @@ impl VaultPage {
             .into_any_element()
     }
 
+    /// The page before its first load has answered, or when it failed.
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &Context<Self>) -> Option<gpui::Div> {
+        page_state::stand_in(&self.load, "vault", locale, t, cx, |page, cx| {
+            page.load.retry(cx);
+            page.reload(cx);
+        })
+    }
+
+    /// The entry's title, or its editor.
+    fn entry_title(
+        &self,
+        e: &VaultEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = e.id;
+        if let Some(edit) = self.editor_for(id, &Target::Title) {
+            div()
+                .w_full()
+                .child(self.render_editor(edit, false, locale, t, cx))
+                .into_any_element()
+        } else {
+            type_scale::TITLE
+                .el()
+                .id("vault-entry-title")
+                .truncate()
+                .text_color(t.text_primary)
+                .cursor_text()
+                .child(e.title.clone())
+                .tooltip(ui::tip(e.title.clone()))
+                .on_click(cx.listener(move |page, _, window, cx| {
+                    page.open_editor(id, Target::Title, window, cx)
+                }))
+                .into_any_element()
+        }
+    }
+
+    /// The entry went to the trash while its page was open.
+    fn gone_notice(&self, locale: Locale, t: &Tokens) -> Option<AnyElement> {
+        self.gone.then(|| {
+            ui::notice(
+                Some((Icon::Info, t.text_secondary)),
+                text(locale, Key::DeletedNotice),
+                t,
+            )
+            .into_any_element()
+        })
+    }
+
     /// The entry page's title line: the title, then the entry menu.
     fn entry_head(
         &self,
@@ -2388,9 +2543,7 @@ impl VaultPage {
             .flex_col()
             .items_start()
             .gap(px(8.))
-            .pt(px(ui::fitted::REGION_TOP))
-            .px(px(ui::fitted::REGION_SIDE))
-            .max_w(px(ui::prose_measure() + 2. * ui::fitted::REGION_SIDE))
+            .max_w(px(ui::prose_measure()))
             .child(
                 type_scale::HEADING
                     .el()
@@ -2452,15 +2605,12 @@ impl VaultPage {
                 locale,
                 cx,
             );
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(head)
-                .child(body)
-                .into_any_element();
+            return ui::fitted::whole(head, body);
         }
-        if self.loaded && self.entries.is_empty() {
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            return ui::fitted::whole(ui::fitted::head(title, None, t), state);
+        }
+        if self.entries.is_empty() {
             let line = self.scope_line(locale, t, cx);
             let head = ui::fitted::head(title, Some(line), t);
             let body = match self.scope {
@@ -2475,13 +2625,7 @@ impl VaultPage {
                 locale,
                 cx,
             );
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(head)
-                .child(body)
-                .into_any_element();
+            return ui::fitted::whole(head, body);
         }
         let query = self.search.read(cx).value().to_string();
         let columns = ui::fitted::columns(ui::page_grid::GridPage::Vault);
@@ -2491,11 +2635,18 @@ impl VaultPage {
             let a = widths[0];
             let b = widths[1];
             let table_w = a - 2. * ui::fitted::REGION_SIDE;
+            self.set_table(&query, table_w, locale, cx);
             let table = Region {
                 key: "vault.list",
                 header: Some(self.toolbar(locale, t, cx)),
-                body: Some(self.table(&query, table_w, locale, t, cx)),
-                shape: Shape::FLEX,
+                body: Some(ui::fitted::lazy_list(
+                    &self.list,
+                    cx.processor(|page, at: usize, _, cx| {
+                        let t = cx.global::<Tokens>().clone();
+                        page.table_row(at, settings::locale(cx), &t, cx)
+                    }),
+                )),
+                shape: Shape::FLEX.lazy(),
             };
             let reader_body = selected.as_ref().map(|e| {
                 div()
@@ -2548,21 +2699,15 @@ impl VaultPage {
         // Stacked: the head, then the table alone; Enter opens the entry.
         let _ = window;
         let width = ui::page_group().map_or(600., |g| g.width) - 64.;
+        self.set_table(&query, width, locale, cx);
         ui::page_scroll("vault-page")
             .track_focus(&self.focus)
             .child(
                 ui::column()
-                    .child(ui::fitted::head(
-                        title,
-                        Some(self.scope_line(locale, t, cx)),
-                        t,
-                    ))
+                    .child(title)
+                    .child(self.scope_line(locale, t, cx))
                     .child(div().mt(px(16.)).child(self.toolbar(locale, t, cx)))
-                    .child(
-                        div()
-                            .mt(px(12.))
-                            .child(self.table(&query, width, locale, t, cx)),
-                    ),
+                    .child(div().mt(px(12.)).child(self.table(locale, t, cx))),
             )
             .into_any_element()
     }
@@ -2572,36 +2717,14 @@ impl VaultPage {
     fn render_entry(&mut self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         use ui::fitted::{Column, Item, Region, Shape};
         let Some(e) = self.entries.first().cloned() else {
-            return div().into_any_element();
+            let head = ui::fitted::head(page_title(locale, t), None, t);
+            // In the trash before the page opened: the deleted notice.
+            return match self.stand_in(locale, t, cx) {
+                Some(state) => ui::fitted::whole(head, state),
+                None => ui::fitted::whole(head, div().children(self.gone_notice(locale, t))),
+            };
         };
         let id = e.id;
-        let title: AnyElement = if let Some(edit) = self.editor_for(id, &Target::Title) {
-            div()
-                .w_full()
-                .child(self.render_editor(edit, false, locale, t, cx))
-                .into_any_element()
-        } else {
-            type_scale::TITLE
-                .el()
-                .id("vault-entry-title")
-                .truncate()
-                .text_color(t.text_primary)
-                .cursor_text()
-                .child(e.title.clone())
-                .tooltip(ui::tip(e.title.clone()))
-                .on_click(cx.listener(move |page, _, window, cx| {
-                    page.open_editor(id, Target::Title, window, cx)
-                }))
-                .into_any_element()
-        };
-        let notice = self.gone.then(|| {
-            ui::notice(
-                Some((Icon::Info, t.text_secondary)),
-                text(locale, Key::DeletedNotice),
-                t,
-            )
-            .into_any_element()
-        });
         let columns = ui::fitted::columns(ui::page_grid::GridPage::VaultEntry);
         if let Some(widths) = columns {
             let (a, b) = (widths[0], widths[1]);
@@ -2617,7 +2740,10 @@ impl VaultPage {
                 body: Some(self.secrets(&e, b - 2. * ui::fitted::REGION_SIDE, locale, t, cx)),
                 shape: Shape::FLEX,
             };
-            let head = ui::fitted::head(self.entry_head(title, id, t, cx), None, t);
+            let head = {
+                let title = self.entry_title(&e, locale, t, cx);
+                ui::fitted::head(self.entry_head(title, id, t, cx), None, t)
+            };
             if let Some(page) = ui::fitted::page(
                 &self.fit,
                 cx.entity_id(),
@@ -2633,19 +2759,19 @@ impl VaultPage {
                         items: vec![Item::Region(secrets)],
                     },
                 ],
-                notice,
+                self.gone_notice(locale, t),
                 t,
             ) {
                 return page;
             }
-            return div().into_any_element();
         }
         let width = ui::page_group().map_or(600., |g| g.width) - 64.;
+        let title = self.entry_title(&e, locale, t, cx);
         ui::page_scroll("vault-entry-page")
             .track_focus(&self.focus)
             .child(
                 ui::column()
-                    .children(notice)
+                    .children(self.gone_notice(locale, t))
                     .child(
                         div()
                             .h(px(type_scale::TITLE.line))
@@ -2676,6 +2802,14 @@ const ENGINES: [(&str, &str); 5] = [
     ("mongodb", "MongoDB"),
 ];
 
+/// The page's load: the entries listed, or the page's entry alone.
+fn query(db: &crate::db::Db, scope: Scope, cx: &App) -> Task<acta_core::Result<Vec<VaultEntry>>> {
+    db.load(cx, move |store| match scope {
+        Scope::List(project) => store.vault_entries(project),
+        Scope::Entry(id) => store.vault_entry(id).map(|e| vec![e]),
+    })
+}
+
 fn locked_line(words: String, t: &Tokens) -> AnyElement {
     type_scale::SMALL
         .el()
@@ -2703,7 +2837,7 @@ impl Render for VaultPage {
         let locale = settings::locale(cx);
         // A new entry opens with its title to type.
         if let Scope::Entry(id) = self.scope
-            && self.loaded
+            && self.load.answered()
             && NEW_ENTRY.with(|n| n.get()) == Some(id)
         {
             NEW_ENTRY.with(|n| n.set(None));
@@ -2713,7 +2847,7 @@ impl Render for VaultPage {
             Scope::List(_) => self.render_list(window, locale, &t, cx),
             Scope::Entry(_) => self.render_entry(locale, &t, cx),
         };
-        let keys = cx.listener(|page, event: &KeyDownEvent, window, cx| {
+        let keys = cx.listener(|page, event: &KeyDownEvent, _, cx| {
             let k = &event.keystroke;
             if !matches!(page.scope, Scope::List(_)) || page.edit.is_some() {
                 return;
@@ -2737,7 +2871,7 @@ impl Render for VaultPage {
             };
             if let Some(id) = ids.get(next) {
                 page.select(*id, cx);
-                let _ = window;
+                page.show_row(*id);
                 cx.stop_propagation();
             }
         });
@@ -2754,7 +2888,97 @@ impl Render for VaultPage {
 
 #[cfg(test)]
 mod tests {
-    use super::valid_host;
+    use super::*;
+
+    /// A vault of `n` logins at All, and one in the project.
+    fn vault(n: usize) -> (crate::db::Db, tempfile::TempDir) {
+        use acta_core::vault::{MasterPassword, UnlockedVault};
+        let (db, dir) = crate::page_state::test_support::temp_db();
+        let mut store = db.lock();
+        UnlockedVault::create(
+            &mut store,
+            &MasterPassword::new("alexandre-test-password".into()),
+        )
+        .unwrap();
+        let project = store.create_project("Acta", "", Author::Human).unwrap();
+        for i in 0..n {
+            store
+                .create_vault_entry(
+                    &format!("Login {i:03} of Alexandre"),
+                    VaultKind::Login,
+                    ContactLevel::All,
+                    Author::Human,
+                )
+                .unwrap();
+        }
+        store
+            .create_vault_entry(
+                "Staging",
+                VaultKind::Login,
+                ContactLevel::Project(project),
+                Author::Human,
+            )
+            .unwrap();
+        drop(store);
+        (db, dir)
+    }
+
+    fn draw(
+        cx: &mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        size: (f32, f32),
+        check: impl FnOnce(&VaultPage),
+    ) {
+        let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            VaultPage::new(ws, Scope::List(None), window, cx)
+        });
+        drawn.page.read_with(drawn.cx, |page, _| check(page));
+    }
+
+    #[test]
+    fn a_table_with_no_match_keeps_its_help_line() {
+        assert_eq!(table_rows(&[]), [TableRow::Help, TableRow::NoMatch]);
+    }
+
+    /// The table and the reader, side by side at every fitted width; the
+    /// table is a list that knows all its rows.
+    #[gpui::test]
+    fn the_vault_is_a_table_beside_its_reader(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(200);
+        draw(cx, &db, (1180., 840.), |page| {
+            assert_eq!(
+                page.fit.borrow().shown(),
+                [vec!["vault.list"], vec!["vault.reader"]]
+            );
+            // Help, column labels, two level headers and 201 entries.
+            assert_eq!(page.rows.len(), 205);
+            assert_eq!(page.list.item_count(), 205);
+            assert_eq!(page.rows[2], TableRow::Group(ContactLevel::All, 200));
+        });
+    }
+
+    #[gpui::test]
+    fn the_vault_is_stacked_in_a_narrow_group(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(1);
+        draw(cx, &db, (900., 840.), |page| {
+            assert!(page.fit.borrow().shown().is_empty());
+            assert_eq!(page.rows.len(), 6);
+        });
+    }
+
+    /// A failed load is the load error, never "No entries yet"
+    /// (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(1);
+        let entries = crate::page_state::test_support::check_failing_load(cx, &db, |cx| {
+            query(&db, Scope::List(None), cx)
+        })
+        .await;
+        assert_eq!(entries.len(), 2);
+    }
 
     #[test]
     fn a_host_is_a_name_or_an_address_without_scheme_or_path() {
