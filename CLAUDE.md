@@ -1,23 +1,32 @@
 # Acta
 
-Local-first desktop app that complements Claude Code: a project tracker for the human and a structured, scoped memory for the agent. Rust + GPUI, Windows / macOS / Linux.
+Local-first desktop app that complements Claude Code: a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
 
 ## Where things are
+- `src/core/` - everything about the data, no Electron and no DOM: the encrypted store, migrations, keys, import of 0.7 data. `store/store.ts` holds the SQL helpers, each domain is a module of functions that take the `Store` first. `api.ts` lists what the page may call, and is the only door.
+- `src/main/` - the app's process: window, IPC, updates, preferences. `src/preload/` - the bridge, nothing else. `src/cli/` - `acta`, the MCP server and the hooks, on the same core.
+- `src/renderer/` - the page. `design/` is the design system (plain CSS, components that take data and callbacks, no IPC): the only place with colours and sizes. `pages/` and `shell.tsx` connect it to the data.
+- `src/shared/` - what the processes share: routes, preferences, and the strings (`i18n/en.json`, `fr.json`).
+- `tests/` - Vitest. `fixtures/acta-0.7.0` is a made-up database of the Rust app.
+- `scripts/` - `build.mjs` (app), `cli.mjs` (`acta` as one executable), `package.mjs` (packages), `memory.mjs` (memory of the running app).
 - `PLAN.md` - milestone status and open work only, one line per item (what is left, never how it was built). Update it when a milestone moves; build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
-- `DESIGN.md` - design system index (direction, principles, never-list, map of parts); the specs, including the review checklist (`checklist.md`), are in `docs/design/`, load only the part a task needs. UI code must conform to them.
-- `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long (5-42 KB): read the `Status:` line and the `## Decision` section first, then only the other sections you need (later `Amendment`/`Addendum` sections at the end can change the decision). Read the relevant ones before changing architecture.
-- `.claude/agents/` - the team: product-designer, gpui-engineer, integration-engineer, release-engineer, reviewer.
-- `spikes/` - throwaway experiments backing the ADRs. Not part of the workspace, never depended upon.
-- Building the encrypted storage on Windows needs a native Perl for vendored OpenSSL (ADR 0003). Git's Perl does not work. On the lead's machine a portable Strawberry Perl lives at `F:/dev/acta-tools/strawberry-perl`; set `OPENSSL_SRC_PERL` to its `perl/bin/perl.exe` in the shell that runs cargo. CI on Windows runs `scripts/ci/windows-perl.ps1` before cargo: it checks the image's Strawberry Perl (`C:\Strawberry\perl\bin\perl.exe`) and sets `OPENSSL_SRC_PERL` for the job; Linux and macOS runners use their system Perl. Locally, keep `CARGO_TARGET_DIR` on a short path (8.3 form if needed): OpenSSL's Configure fails on long paths.
-- Dictation's Whisper builds need libclang (`LIBCLANG_PATH`, e.g. `C:\Program Files\LLVM\bin`; CI on Windows sets it with `scripts/ci/windows-libclang.ps1`) and, for the Vulkan backend, `VULKAN_SDK`: a folder with `Include/` (Vulkan-Headers incl. `vulkan.hpp`), `Lib/vulkan-1.lib` and `Bin/glslc.exe`. The LunarG SDK provides all three; CI installs a pinned one with `scripts/ci/vulkan-sdk.ps1`/`.sh`. On the lead's machine a portable minimal SDK lives at `F:/dev/acta-tools/vulkan-sdk` (see its README.txt); set `VULKAN_SDK` to it in the shell that runs cargo. ggml-vulkan's nested CMake fails beyond 260 characters: keep the target dir very short (the `subst` drive over the shared `C:\acta-target`, see Conventions).
+- `DESIGN.md` - design system index; the specs are in `docs/design/`, load only the part a task needs. `docs/design/electron.md` wins over the other parts.
+- `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long: read the `Status:` line and the `## Decision` section first. Those before 0021 name Rust crates: what they decide still holds unless 0021 says otherwise, how it was built does not.
+- `.claude/agents/` - the team.
+- The Rust sources, for reference: `git worktree add --detach ../acta-rust 026e1aa`. Read them for behaviour and test cases; do not translate line by line.
 
 ## Conventions
 - Everything in English: code, docs, commits.
 - Commits: imperative subject, no co-author trailers, no generated-by lines.
 - Sample and test data uses the name "Alexandre".
-- Before any commit: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-- Branch workflow: each agent works on its own branch (`<role>/<slug>`) in its own git worktree under `../acta-wt/` and commits there. Agents never push, merge or touch `main`.
-- Several sub-agents may work in parallel when it helps (user, 2026-12-15), as long as quality does not drop: independent work only, every branch still reviewed by someone who did not write it. Builds stay gentle: below-normal priority, `CARGO_BUILD_JOBS=4`, and one cargo build at a time on the machine (before building, an agent checks for running `cargo`/`rustc` processes and waits until they finish; never kills another's). The machine ran out of memory with three concurrent builds on 2026-12-15. CI on GitHub may run in parallel.
+- Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm start` runs the app, `npm run dev` rebuilds on change.
+- Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
+- Native modules are loaded through `src/core/native.ts` only, and laid out for packaging by `scripts/native.mjs`. A new dependency needs a reason: what it saves, what it adds in memory and in package size.
+- Memory is a feature: 250 MB private for the whole app on an 8 GB machine (`npm run memory`). Long lists are virtualised, heavy parts load with `import()` when first shown, nothing polls or animates at rest.
+- `better-sqlite3-multiple-ciphers` stays at its pinned version: later ones damage encrypted databases (see `src/core/copy.ts`). A key never goes to the Linux kernel keyring, which forgets it (see `src/core/keys.ts`).
+- The page is sandboxed under a strict CSP: no inline script, no remote code, no Node. IPC arguments are checked where they arrive.
+- Branch workflow: each agent works on its own branch and commits there. Agents never touch `main`.
+- Several sub-agents may work in parallel when it helps (user, 2026-12-15), as long as quality does not drop: independent work only, every branch still reviewed by someone who did not write it.
 - The lead orchestrates: assigns work, has every branch reviewed by the `reviewer` agent (who did not write it), merges into `main`, pushes, and verifies the result (local checks, then CI).
 - Agent-facing output (MCP, CLI, hooks) is compact by design: summaries first, pagination, no dumps.
 - No plaintext user data or key material on disk, in logs or in process arguments.
@@ -26,16 +35,13 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Nothing that cannot be undone without asking the user.
 - The lead's machine is in use while agents work. Never send synthetic keyboard or mouse input, never bring a test window to the foreground or take focus. Test windows are driven by window messages or the app's own test hooks, and captured with PrintWindow. What needs real input is left unverified and reported.
 - Housekeeping: close every Acta (or other) window you start as soon as you are done (WM_CLOSE, verify the process exited). Delete your worktree when your branch is merged.
-- One shared Rust target dir for every agent and the lead: `C:\acta-target`, never inside a worktree on F: and never one per agent (a fresh one costs about 15 minutes of build). Builds run one at a time, so sharing is safe; cargo also locks it. Reach it through a short drive when a path is too long (`subst B: C:\acta-target`, then `CARGO_TARGET_DIR=B:\`; always that letter, as built tests keep absolute paths such as `CARGO_BIN_EXE_*`; drop the subst when done, keep the dir). For the same reason, when you test a different checkout than the one that built last (another worktree, or `main` after a worktree), first run `cargo clean -p <crate>` for each workspace member (`cargo metadata --no-deps`): cargo reuses their tests, which keep the old `CARGO_MANIFEST_DIR`, while dependencies stay cached. Run that clean with `CARGO_TARGET_DIR=C:\acta-target`, never through the `B:` drive: on 2026-12-16 `cargo clean -p` with `CARGO_TARGET_DIR=B:\` (a drive root) deleted the whole shared target. Never run a bare `cargo clean` there except the lead's planned cleanup. The lead runs `cargo clean` on it when it grows past about 40 GB or C: runs short, and at the end of a release.
 - `preferences.json` (theme, language, pane sizes, open tabs and tree expansion) may live outside the encrypted database: it holds settings and opaque record ids or fixed page keys only, never titles, paths, drafts or any content.
 - `<data dir>/open` holds decrypted working copies of attachments opened in another app (ADR 0012, amendment 2026-11-25): synced back encrypted and deleted when the app lets go, when Acta quits and at the next start. It is the third accepted exception to the plaintext rule.
 - The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by the system web view, in Acta's data directory.
 
 ## Cloud sessions
 Since 2026-12-24 the queue is worked from Claude Code on the web (Linux), to leave the user's machine free. There:
-- Everything about the lead's machine does not apply: `F:` and `C:` paths, `subst`, the shared target dir, `PrintWindow`, the worktree location. Use the default target dir and worktrees beside the clone; still one cargo build at a time.
-- Set up as CI does on Linux (`.github/workflows/ci.yml`, job `test`): `scripts/ci/linux-deps.sh --headless`, `scripts/ci/setup-rust.sh`, `scripts/ci/vulkan-sdk.sh <dir>` with `VULKAN_SDK`, and `AWS_LC_SYS_USE_SYSTEM=0`.
-- Look at screens with a debug build under Xvfb and Mesa's software Vulkan, with the dev hooks (`ACTA_DEV_SEED`, `ACTA_DEV_ROUTE`, `ACTA_DEV_OVERLAY`, `ACTA_DEV_KEY_FILE=1`).
+- Set up with `npm ci`; `npm run build` then `xvfb-run -a npx electron --no-sandbox .` shows the app.
 - Windows and macOS code is compiled and tested by CI only: push the branch (CI runs on every branch) and merge once it is green. What needs a real Windows or macOS screen, Windows Hello or a web view goes to PLAN.md, "By hand, with the user".
 - The lead merges and pushes as usual; if pushing `main` or a tag is refused there, use a pull request, and ask the user for the tag. Delete merged branches: only `main` stays on the remote.
 - Reply to the user in French. Decide without asking, except for what cannot be undone, costs money, or only they can do.

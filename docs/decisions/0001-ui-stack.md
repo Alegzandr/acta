@@ -1,6 +1,6 @@
 # 0001 - UI stack
 
-Status: accepted (macOS and Linux still to be proven in CI during M1; binary layout for the CLI is settled in ADR 0004); points 1, 3 and 7 superseded by ADR 0017
+Status: superseded by 0021. Was: accepted (macOS and Linux still to be proven in CI during M1; binary layout for the CLI is settled in ADR 0004); points 1, 3 and 7 superseded by ADR 0017
 Date: 2026-11-20
 
 ## Context
