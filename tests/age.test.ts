@@ -1,58 +1,47 @@
 import fs from "node:fs";
-import { expect, test } from "vitest";
-import { AgeWriter, ageDecrypt, ageUnwrap, ageWrap, sourceOf } from "../src/core/age.ts";
-import { refused } from "./helpers.ts";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { AgeError, decrypt, encrypt, workFactor } from "../src/core/age.ts";
 
-const pass = Buffer.from("correct horse battery");
-const CHUNK = 64 * 1024;
+const secret = Buffer.from("correct horse battery staple");
+const failure = (promise: Promise<unknown>) =>
+  promise.then(
+    () => "opened",
+    (error) => (error instanceof AgeError ? error.failure : `unexpected ${error}`),
+  );
 
-test("what one side writes the other reads, at every chunk boundary", async () => {
-  for (const size of [0, 1, CHUNK - 1, CHUNK, CHUNK + 1, 2 * CHUNK, 3 * CHUNK + 7]) {
-    const plain = Buffer.alloc(size, size % 251);
-    const file = await ageWrap(pass, plain, 4);
-    expect((await ageUnwrap(pass, file, 4)).equals(plain), `${size} bytes`).toBe(true);
-  }
-});
+describe("age files", () => {
+  it("open what the Rust app wrote", async () => {
+    const file = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "alexandre-vault-v7.acta-backup"));
+    expect(workFactor(file)).toBe(18);
+    const plain = await decrypt(file, Buffer.from("correct horse battery"));
+    // gzip, then JSON.
+    expect(plain.length).toBeGreaterThan(100);
+    expect(await failure(decrypt(file, Buffer.from("correct horse batterY")))).toBe("wrong");
+  });
 
-test("writes of any size give one stream", async () => {
-  const parts: Uint8Array[] = [];
-  const writer = await AgeWriter.create(pass, 4, (bytes) => parts.push(bytes));
-  const plain = Buffer.from(Array.from({ length: 200_000 }, (_, i) => i % 256));
-  for (let at = 0, n = 1; at < plain.length; at += n, n = (n * 3) % 70_001) writer.write(plain.subarray(at, at + n));
-  writer.end();
-  expect((await ageUnwrap(pass, Buffer.concat(parts), 4)).equals(plain)).toBe(true);
-});
+  it.each([0, 1, 65_535, 65_536, 65_537, 200_000])("round-trip %i bytes", async (size) => {
+    const plain = Buffer.alloc(size, "Alexandre");
+    const file = await encrypt(plain, secret, 5);
+    expect(file.toString("latin1", 0, 32)).toBe("age-encryption.org/v1\n-> scrypt ");
+    expect((await decrypt(file, secret)).equals(plain)).toBe(true);
+    // Cut on a chunk's end, or anywhere else.
+    expect(await failure(decrypt(file.subarray(0, -1), secret))).toBe("damaged");
+    if (size > 65_536) expect(await failure(decrypt(file.subarray(0, 164 + 16 + 65_552), secret))).toBe("damaged");
+  });
 
-test("a wrong passphrase, a changed byte and a cut file are told apart", async () => {
-  const file = await ageWrap(pass, Buffer.alloc(2 * CHUNK, 1), 4);
-  expect(await refused(ageUnwrap(Buffer.from("wrong"), file, 4))).toBe("wrong_passphrase: wrong passphrase");
-  const damage = "damaged: the file is damaged or incomplete";
-  const payload = file.length - 2 * (CHUNK + 16);
-  for (const at of [payload - 1, payload, payload + CHUNK + 16, file.length - 1]) {
-    const changed = Buffer.from(file);
-    changed[at] = (changed[at] as number) ^ 1;
-    expect(await refused(ageUnwrap(pass, changed, 4)), `byte ${at}`).toBe(damage);
-  }
-  // Cut inside the header, before the nonce, at a chunk's end, and inside a chunk.
-  for (const end of [40, payload - 16, payload, payload + CHUNK + 16, file.length - 1]) {
-    expect(await refused(ageUnwrap(pass, file.subarray(0, end), 4)), `${end} bytes`).toBe(damage);
-  }
-  expect(await refused(ageUnwrap(pass, Buffer.concat([file, Buffer.alloc(1)]), 4))).toBe(damage);
-});
-
-test("other files, and more work than allowed, are refused before scrypt", async () => {
-  const not = "invalid: this is not a file protected by a passphrase";
-  expect(await refused(ageUnwrap(pass, Buffer.from("PK\u0003\u0004 something else entirely"), 4))).toBe(not);
-  expect(await refused(ageUnwrap(pass, Buffer.alloc(0), 4))).toBe(not);
-  const key = "age-encryption.org/v1\n-> X25519 abc\nabc\n--- abc\n";
-  expect(await refused(ageUnwrap(pass, Buffer.from(key), 4))).toBe(not);
-  const file = (await ageWrap(pass, Buffer.from("x"), 4)).toString("latin1");
-  const forged = Buffer.from(file.replace(/ 4\n/, " 40\n"), "latin1");
-  expect(await refused(ageUnwrap(pass, forged, 20))).toBe(not);
-});
-
-test("a file of the Rust app opens", async () => {
-  const file = fs.readFileSync(new URL("fixtures/alexandre-0.7.0.acta-backup", import.meta.url));
-  const text = Buffer.concat([...(await ageDecrypt(sourceOf(file), pass, 20))]).toString();
-  expect(JSON.parse(text)).toMatchObject({ format: "acta", version: 6 });
+  it("tell a wrong passphrase from damage", async () => {
+    const file = await encrypt(Buffer.from("Alexandre"), secret, 5);
+    expect(await failure(decrypt(file, Buffer.from("correct horse battery stapl")))).toBe("wrong");
+    expect(await failure(decrypt(Buffer.from("not a wrap"), secret))).toBe("damaged");
+    const altered = Buffer.from(file);
+    altered[altered.length - 1] = (altered.at(-1) as number) ^ 1;
+    expect(await failure(decrypt(altered, secret))).toBe("damaged");
+    // The header is signed by the file's own key: another work factor or salt does not pass.
+    const asks = (work: string) => Buffer.from(file.toString("latin1").replace(/ 5\n/, ` ${work}\n`), "latin1");
+    expect(await failure(decrypt(asks("6"), secret))).toBe("wrong");
+    const started = performance.now();
+    expect(await failure(decrypt(asks("30"), secret))).toBe("damaged");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

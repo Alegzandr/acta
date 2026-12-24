@@ -11,7 +11,7 @@ import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitL
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
-import { dailyDue, listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
 
 export type SqlValue = string | number | bigint | Buffer | null;
 
@@ -84,6 +84,11 @@ export class Store {
         return action();
       })
       .immediate();
+  }
+
+  /** Until the commit: rows that name each other may go in any order. Only inside `write`. */
+  deferForeignKeys(): void {
+    this.#db.pragma("defer_foreign_keys = ON");
   }
 
   // ---- compatibility and changes (ADR 0003, 0004) ----
@@ -166,9 +171,11 @@ export class Store {
     return listSnapshots(this.dir);
   }
 
-  /** The day's snapshot, unless there is one. */
-  snapshotIfDue(): Snapshot | null {
-    return dailyDue(this.snapshots()) ? this.snapshot("daily") : null;
+  /** After a purge: merges the search index of files and gives the free pages back to the disk. */
+  reclaim(): void {
+    if (this.#db.inTransaction) return;
+    this.#db.exec("INSERT INTO attachments_fts (attachments_fts) VALUES ('optimize')");
+    this.#db.pragma("incremental_vacuum");
   }
 
   /** Replaces the content with a snapshot's; the current one is kept first. */
