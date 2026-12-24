@@ -1516,13 +1516,49 @@ struct Filing {
     epic: Option<i64>,
     at: Option<i64>,
     by: Option<Author>,
+    /// Through "Into", already filed here: the file's filing is not taken.
+    kept: bool,
+}
+
+/// The project question `uuid` is in, or will be once the file's questions
+/// are in; `None` when neither side has it.
+fn question_project(
+    tx: &rusqlite::Connection,
+    f: &ExportFile,
+    place: &Placing,
+    uuid: &Option<String>,
+) -> Result<Option<i64>> {
+    let Some(uuid) = uuid else { return Ok(None) };
+    let here = tx
+        .query_row(
+            "SELECT project_id FROM questions WHERE uuid = ?1",
+            [uuid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if here.is_some() {
+        return Ok(here);
+    }
+    let Some(q) = f.questions.iter().find(|q| q.stamp.uuid == *uuid) else {
+        return Ok(None);
+    };
+    let (project, ..) = place.owner(
+        tx,
+        "questions",
+        &Action::Insert,
+        &q.project,
+        &q.epic,
+        &q.topic,
+    )?;
+    Ok(Some(project))
 }
 
 /// The filing the merge gives note `x`: the file's; through "Into", a note
 /// already filed here stays where it is, and one filed by the file is in
-/// the project of its topic or epic.
+/// the project of its topic or epic, or of the question it became.
 fn filing(
     tx: &rusqlite::Connection,
+    f: &ExportFile,
     place: &Placing,
     action: &Action,
     x: &XNote,
@@ -1533,6 +1569,7 @@ fn filing(
         epic: opt_id(tx, "epics", &x.filed_epic)?,
         at: x.filed_at,
         by: x.filed_by,
+        kept: false,
     };
     let here = match action {
         Action::Update(l) => Some(tx.query_row(
@@ -1545,6 +1582,7 @@ fn filing(
                     epic: r.get(2)?,
                     at: r.get(3)?,
                     by: r.get(4)?,
+                    kept: false,
                 })
             },
         )?),
@@ -1556,10 +1594,15 @@ fn filing(
         filed.project = here.map_or(filed_in, |h| h.project);
         return Ok(filed);
     }
-    let above = place.project_above(tx, filed.epic, filed.topic)?;
+    let above = match place.project_above(tx, filed.epic, filed.topic)? {
+        Some(p) => Some(p),
+        None => question_project(tx, f, place, &x.filed_question)?,
+    };
     match here {
         // Dismissed, or filed as a question, counts too: no topic or epic.
-        Some(here) if here.at.is_some() || here.topic.is_some() || here.epic.is_some() => Ok(here),
+        Some(here) if here.at.is_some() || here.topic.is_some() || here.epic.is_some() => {
+            Ok(Filing { kept: true, ..here })
+        }
         Some(here) => {
             filed.project = above.unwrap_or(here.project);
             Ok(filed)
@@ -1839,7 +1882,7 @@ fn merge(
     }
 
     // The notes this import wrote, for their questions once those are in.
-    let mut notes_written: Vec<(&XNote, i64)> = Vec::new();
+    let mut notes_written: Vec<(&XNote, i64, bool)> = Vec::new();
     for x in &f.notes {
         let s = &x.stamp;
         let action = decide(tx, "notes", s)?;
@@ -1850,7 +1893,8 @@ fn merge(
             epic: filed_epic,
             at: filed_at,
             by: filed_by,
-        } = filing(tx, place, &action, x)?;
+            kept,
+        } = filing(tx, f, place, &action, x)?;
         match action {
             Action::Insert => {
                 tx.execute(
@@ -1875,7 +1919,7 @@ fn merge(
                     ],
                 )?;
                 let id = tx.last_insert_rowid();
-                notes_written.push((x, id));
+                notes_written.push((x, id, kept));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -1898,7 +1942,20 @@ fn merge(
                     "UPDATE attachments SET project_id = ?2 WHERE note_id = ?1 AND project_id <> ?2",
                     params![l.id, project],
                 )?;
-                notes_written.push((x, l.id));
+                // A question is always of the note's project.
+                if place.in_place() {
+                    for col in ["answers", "filed_question_id"] {
+                        tx.execute(
+                            &format!(
+                                "UPDATE notes SET {col} = NULL WHERE id = ?1 AND EXISTS (
+                                     SELECT 1 FROM questions q
+                                     WHERE q.id = notes.{col} AND q.project_id <> notes.project_id)"
+                            ),
+                            [l.id],
+                        )?;
+                    }
+                }
+                notes_written.push((x, l.id, kept));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
                     "UPDATE notes SET report_contact_id = ?2 WHERE id = ?1",
@@ -2136,26 +2193,24 @@ fn merge(
 
     // A note's questions (request 26), only on the notes written here and
     // only a question of the note's own project.
-    for (x, id) in notes_written {
+    for (x, id, kept) in notes_written {
         for (col, uuid) in [
             ("answers", &x.answers),
             ("filed_question_id", &x.filed_question),
         ] {
             // A file without the link (an older one) leaves it as it is.
             let Some(uuid) = uuid else { continue };
-            // Through "Into", a question that is not where the note is here
-            // leaves the note's own link alone.
-            let here = match (place.in_place(), col) {
-                (false, _) => "",
-                (true, "answers") => {
-                    " AND EXISTS (SELECT 1 FROM questions q
-                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id)"
-                }
-                (true, _) => {
-                    " AND EXISTS (SELECT 1 FROM questions q
-                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id
-                          AND q.topic_id IS notes.filed_topic_id AND q.epic_id IS notes.filed_epic_id)"
-                }
+            // What the note became goes with its filing.
+            if kept && col == "filed_question_id" {
+                continue;
+            }
+            // Through "Into", a question of another project here leaves the
+            // note's own link alone.
+            let here = if place.in_place() {
+                " AND EXISTS (SELECT 1 FROM questions q
+                      WHERE q.uuid = ?2 AND q.project_id = notes.project_id)"
+            } else {
+                ""
             };
             tx.execute(
                 &format!(

@@ -611,6 +611,16 @@ fn assert_consistent(s: &Store) {
         )
         .unwrap();
     assert_eq!(astray, 0, "attachments of notes and entries");
+    let astray: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM notes n JOIN questions q ON q.id IN (n.answers, n.filed_question_id)
+             WHERE q.project_id <> n.project_id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(astray, 0, "questions of notes");
 }
 
 #[test]
@@ -1164,4 +1174,76 @@ fn a_note_dismissed_or_filed_elsewhere_here_stays_so() {
         (third.0.as_str(), third.2, third.3),
         ("Third!", Some(sink.0), None)
     );
+}
+
+#[test]
+fn a_note_that_became_a_question_goes_with_it_unless_it_was_settled_here() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let dismissed = note_here(&c.store, "First");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_at = 5, filed_by = 'human' WHERE id = ?1",
+            [dismissed.0],
+        )
+        .unwrap();
+    // Second is open here and answers a question of the project.
+    let open = note_here(&c.store, "Second");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET answers = (SELECT id FROM questions WHERE text = 'Overall budget?')
+             WHERE id = ?1",
+            [open.0],
+        )
+        .unwrap();
+    // The project here has its own place in the sidebar.
+    c.store
+        .conn
+        .execute("UPDATE projects SET position = 7 WHERE id = ?1", [own.0])
+        .unwrap();
+    let other = c.store.create_project("Other", "", H).unwrap();
+    for id in &ids[..2] {
+        s.ts.store
+            .note_to_question(*id, Owner::Project(s.project), H)
+            .unwrap();
+    }
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE projects SET updated_at = ?1",
+            [crate::time::now_ms()],
+        )
+        .unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store
+        .import_into(&file, ImportInto::Project(other))
+        .unwrap();
+    c.store.import_into(&file, ImportInto::OwnProject).unwrap();
+    assert_consistent(&c.store);
+    let read = |id: crate::model::NoteId| -> (i64, Option<i64>, Option<i64>) {
+        c.store
+            .conn
+            .query_row(
+                "SELECT project_id, filed_question_id, answers FROM notes WHERE id = ?1",
+                [id.0],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(read(dismissed), (own.0, None, None), "still dismissed");
+    let (project, became, answers) = read(open);
+    assert_eq!(project, other.0);
+    assert!(became.is_some(), "it says which question it became");
+    assert_eq!(answers, None);
+    let position: i64 = c
+        .store
+        .conn
+        .query_row(
+            "SELECT position FROM projects WHERE id = ?1",
+            [own.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(position, 7);
 }
