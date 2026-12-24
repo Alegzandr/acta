@@ -75,6 +75,12 @@ GitHub release.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.
+- Texts are easier to read: lines are shorter, inline code stands on a chip you can see,
+  a quote has a rule beside it, every alert has its icon, and headings, lists and
+  timeline entries keep even distances. In a document, a wide code block or table uses
+  the width the page has.
+- A transcript shows its times in their short form, and what Claude Code made of it as
+  rows you can walk with the arrow keys.
 
 ## 0.7.0 (2026-12-16)
 

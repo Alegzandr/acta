@@ -18,7 +18,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Release
 - [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
-- [ ] Order: reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
+- [ ] Order: polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
@@ -73,7 +73,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Fitted page layout
 - [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
-- [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
 - [ ] Component geometry by region width (layout.md 4.2.2, Build order 9)
 - [ ] Designer: confirm how Settings' sections share a column that overflows (layout.md 4.2.2, Settings; at 1440 x 900 Appearance and Voice show 3 rows and scroll)
 
@@ -88,6 +87,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Four-states, left from the error fixes: the updater window's `update.failed` before it opens the app; the terminal dock's loading line after 400 ms; a preferences save failure (`preferences.rs`) toasts instead of a log line; the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
 - [ ] The Trash page's toolbar in French is wider than a page group under about 700: "Vider la corbeille..." is cut
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
+- [ ] Inline code, left from the reading pass: in a heading it takes the heading size minus 3; a path chip wider than its line breaks instead of running past it (components-editor.md 5)
 
 ## Vault (ADR 0018)
 - [ ] Stage 1 views, left: the generator popover (options, length) instead of the default value; custom fields (add, rename, remove, public or sealed); Settings > Vault (auto-lock time, Replace recovery key, Change master password); a command that needs the unlock completing after it; `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2)
