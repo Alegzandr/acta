@@ -78,6 +78,7 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields in it
     <div
+      className="r-form"
       data-keys="own"
       onKeyDown={(e) => {
         if (e.defaultPrevented || e.nativeEvent.isComposing) return;
