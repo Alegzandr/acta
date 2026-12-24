@@ -47,6 +47,7 @@ mod fonts;
 mod handover;
 mod i18n;
 mod icons;
+mod import_preview;
 mod inbox_page;
 mod kb_model;
 mod kb_page;

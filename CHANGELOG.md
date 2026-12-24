@@ -11,6 +11,14 @@ GitHub release.
   epic or topic waits for what it holds, and each row shows the days it really has left.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
+- Importing a colleague's handover, or a backup of one project: "Into" puts it in its own
+  project or in another one you have, and "Show what changes" lists each topic and epic
+  with what it gains. What you already have is updated where you put it, never moved.
+- An import no longer empties what belongs to your computer when the file does not have
+  it: the active folder, a memory's folder and successor, a contact's epic.
+- Hand over topics: the list shows each topic's status and fits small windows, a line
+  says what a whole epic brings, and a topic created while the dialog is open is not
+  taken along.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files

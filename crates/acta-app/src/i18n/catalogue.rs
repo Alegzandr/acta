@@ -4419,12 +4419,16 @@ catalogue! {
         fr: p("{n} epic sélectionné", "{n} epics sélectionnés"),
     }
     HandoverWholeOne "handover.whole.one" {
-        en: t("{count}, with {epic} as a whole: its own notes, questions, knowledge and files too"),
-        fr: t("{count}, avec {epic} en entier\u{a0}: ses propres notes, questions, connaissances et fichiers aussi"),
+        en: t("{count}, with {epic} as a whole"),
+        fr: t("{count}, avec {epic} en entier"),
     }
     HandoverWholeMany "handover.whole.many" {
-        en: t("{count}, with {n} epics as a whole: their own notes, questions, knowledge and files too"),
-        fr: t("{count}, avec {n} epics en entier\u{a0}: leurs propres notes, questions, connaissances et fichiers aussi"),
+        en: t("{count}, with {n} epics as a whole"),
+        fr: t("{count}, avec {n} epics en entier"),
+    }
+    HandoverWholeNote "handover.whole.note" {
+        en: t("A whole epic also brings its notes, questions, knowledge and files."),
+        fr: t("Un epic entier inclut ses notes, questions, connaissances et fichiers."),
     }
     HandoverEmpty "handover.empty" {
         en: t("This project has no topic to hand over."),
@@ -4457,6 +4461,18 @@ catalogue! {
     ImportMeta "import.meta" {
         en: t("Backed up {date} · format {n} · {projects}"),
         fr: t("Sauvegardé le {date} · format {n} · {projects}"),
+    }
+    ImportInto "import.into" {
+        en: t("Into"),
+        fr: t("Dans"),
+    }
+    ImportIntoOwn "import.into.own" {
+        en: t("Its own project, {project}"),
+        fr: t("Son propre projet, {project}"),
+    }
+    ImportIntoOwnHere "import.into.own_here" {
+        en: t("{project}, already here"),
+        fr: t("{project}, déjà présent"),
     }
     ImportCreated "import.created" {
         en: t("Created"),
@@ -4509,6 +4525,74 @@ catalogue! {
     ImportShowChanges "import.show_changes" {
         en: t("Show what changes"),
         fr: t("Afficher ce qui change"),
+    }
+    ImportChangeNew "import.change.new" {
+        en: t("new"),
+        fr: t("nouveau"),
+    }
+    ImportChangeRenamed "import.change.renamed" {
+        en: t("renamed from {old}"),
+        fr: t("renommé, avant\u{a0}: {old}"),
+    }
+    ImportChangeStatus "import.change.status" {
+        en: t("now {status}"),
+        fr: t("désormais {status}"),
+    }
+    ImportChangeState "import.change.state" {
+        en: t("current state updated"),
+        fr: t("état actuel mis à jour"),
+    }
+    ImportChangeDescription "import.change.description" {
+        en: t("description updated"),
+        fr: t("description mise à jour"),
+    }
+    ImportChangeDue "import.change.due" {
+        en: t("due date changed"),
+        fr: t("échéance modifiée"),
+    }
+    ImportChangeReport "import.change.report" {
+        en: t("Report to changed"),
+        fr: t("«\u{202f}À rapporter à\u{202f}» modifié"),
+    }
+    ImportChangeEntries "import.change.entries" {
+        en: p("{n} new entry", "{n} new entries"),
+        fr: p("{n} nouvelle entrée", "{n} nouvelles entrées"),
+    }
+    ImportChangeQuestions "import.change.questions" {
+        en: p("{n} new question", "{n} new questions"),
+        fr: p("{n} nouvelle question", "{n} nouvelles questions"),
+    }
+    ImportChangeNotes "import.change.notes" {
+        en: p("{n} new note", "{n} new notes"),
+        fr: p("{n} nouvelle note", "{n} nouvelles notes"),
+    }
+    ImportChangeKnowledge "import.change.knowledge" {
+        en: p("{n} new document or memory", "{n} new documents or memories"),
+        fr: p("{n} nouveau document ou mémoire", "{n} nouveaux documents ou mémoires"),
+    }
+    ImportChangeFiles "import.change.files" {
+        en: p("{n} new file", "{n} new files"),
+        fr: p("{n} nouveau fichier", "{n} nouveaux fichiers"),
+    }
+    ImportChangeContacts "import.change.contacts" {
+        en: p("{n} new contact", "{n} new contacts"),
+        fr: p("{n} nouveau contact", "{n} nouveaux contacts"),
+    }
+    ImportChangeEntriesChanged "import.change.entries_changed" {
+        en: p("{n} entry changed", "{n} entries changed"),
+        fr: p("{n} entrée modifiée", "{n} entrées modifiées"),
+    }
+    ImportChangeQuestionsChanged "import.change.questions_changed" {
+        en: p("{n} question changed", "{n} questions changed"),
+        fr: p("{n} question modifiée", "{n} questions modifiées"),
+    }
+    ImportChangeKnowledgeChanged "import.change.knowledge_changed" {
+        en: p("{n} document or memory changed", "{n} documents or memories changed"),
+        fr: p("{n} document ou mémoire modifié", "{n} documents ou mémoires modifiés"),
+    }
+    ImportChangeElsewhere "import.change.elsewhere" {
+        en: t("Elsewhere in the project: {changes}"),
+        fr: t("Ailleurs dans le projet\u{a0}: {changes}"),
     }
     ImportConfirm "import.confirm" {
         en: t("Import"),

@@ -82,6 +82,7 @@ pub(crate) mod menu_bar_ui;
 mod repo_ui;
 #[path = "shell_tree.rs"]
 mod tree_ui;
+pub(crate) use tree_ui::tree_status_color;
 #[path = "shell_vault.rs"]
 mod vault_ui;
 
@@ -1889,6 +1890,19 @@ impl Shell {
                 .detach();
             }
             Ok("export") => self.open_export(window, cx),
+            // A colleague's handover of the open project, before its import.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("import-changes" | "import-into")) => {
+                let menu = which == "import-into";
+                cx.spawn_in(window, async move |shell, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ =
+                        shell.update_in(cx, |shell, window, cx| shell.dev_import(menu, window, cx));
+                })
+                .detach();
+            }
             // The open project's handover, once the tree has loaded.
             Ok("handover") => {
                 cx.spawn_in(window, async move |shell, cx| {
@@ -4626,6 +4640,80 @@ impl Shell {
                         pick.preselect(Some(e), Some(t));
                     }
                 }
+                cx.notify();
+            });
+        }
+    }
+
+    /// Debug builds, `ACTA_DEV_OVERLAY=import-changes|import-into`: the
+    /// preview of a handover of the open project that a colleague worked
+    /// on: a topic renamed and blocked, a new one, new entries.
+    #[cfg(debug_assertions)]
+    fn dev_import(&mut self, menu: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let Some(project) = bench.active_project else {
+            return;
+        };
+        let db = bench.ws.read(cx).db.clone();
+        let mut store = db.lock();
+        let Ok(tree) = store.tree(project) else {
+            return;
+        };
+        let every = acta_core::store::Handover {
+            project,
+            epics: tree.epics.iter().map(|(e, _)| e.id).collect(),
+            topics: (tree.loose_topics.iter())
+                .chain(tree.epics.iter().flat_map(|(_, topics)| topics))
+                .map(|t| t.id)
+                .collect(),
+        };
+        let Ok(mut file) = store.export_handover(&every, false) else {
+            return;
+        };
+        let fresh = |uuid: &str| format!("dev-{uuid}");
+        let now = acta_core::time::now_ms();
+        if let Some(t) = file.topics.first_mut() {
+            t.stamp.updated_at = now;
+            t.title = format!("{} with a much longer title from Alexandre", t.title);
+            t.status = acta_core::model::Status::Blocked;
+            t.state = "Waiting for Alexandre's answer".into();
+            t.due_on = Some("2027-01-15".into());
+        }
+        if let Some(mut t) = file.topics.last().cloned() {
+            t.stamp.uuid = fresh(&t.stamp.uuid);
+            t.title = "Prepare the visit".into();
+            file.topics.push(t);
+        }
+        let mut entries = file.entries.clone();
+        entries.retain(|e| e.seq.is_some());
+        for e in &mut entries {
+            e.stamp.uuid = fresh(&e.stamp.uuid);
+        }
+        file.entries.append(&mut entries);
+        for k in &mut file.knowledge {
+            k.stamp.updated_at = now;
+            k.summary.push_str(" (checked)");
+        }
+        let Ok(Some(places)) = store.import_places(&file) else {
+            return;
+        };
+        let into = places.default;
+        let Ok(preview) = store.preview_import(&file, Some(into)) else {
+            return;
+        };
+        drop(store);
+        let kind = DialogKind::Import {
+            file_name: "acta-handover-acta-2026-12-16.acta-backup".into(),
+            file: std::sync::Arc::new(file),
+            report: preview.report,
+            changes: std::sync::Arc::new(preview.changes),
+            into: Some((places, into)),
+            recovery: false,
+        };
+        self.open_dialog(kind, window, cx);
+        if let Some(Overlay::Dialog(d)) = self.bench().and_then(|b| b.overlay.as_ref()) {
+            d.clone().update(cx, |d, cx| {
+                d.dev_import(menu);
                 cx.notify();
             });
         }

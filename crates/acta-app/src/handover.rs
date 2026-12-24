@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use acta_core::model::{EpicId, ProjectId, ProjectTree, TopicId};
+use acta_core::model::{EpicId, ProjectId, ProjectTree, Status, TopicId, TopicSummary};
 use acta_core::store::Handover;
 
 use crate::i18n::{Arg, Key, Locale, tr};
@@ -22,6 +22,7 @@ pub enum PickRow {
     Topic {
         id: TopicId,
         title: String,
+        status: Status,
         /// Under an epic: drawn one step in.
         nested: bool,
     },
@@ -45,8 +46,22 @@ pub struct Pick {
 }
 
 impl Pick {
-    /// The project's epics and topics in the tree's order, nothing ticked.
+    /// The project's epics and topics in the tree's order (closed topics
+    /// after the open ones of their group), nothing ticked.
     pub fn new(tree: &ProjectTree) -> Pick {
+        let topic = |t: &TopicSummary, nested| PickRow::Topic {
+            id: t.id,
+            title: t.title.clone(),
+            status: t.status,
+            nested,
+        };
+        let ordered = |topics: &[TopicSummary], nested| -> Vec<PickRow> {
+            let (open, closed): (Vec<_>, Vec<_>) = topics.iter().partition(|t| t.status.is_open());
+            open.into_iter()
+                .chain(closed)
+                .map(|t| topic(t, nested))
+                .collect()
+        };
         let mut rows = Vec::new();
         for (epic, topics) in &tree.epics {
             rows.push(PickRow::Epic {
@@ -54,17 +69,9 @@ impl Pick {
                 title: epic.title.clone(),
                 topics: topics.iter().map(|t| t.id).collect(),
             });
-            rows.extend(topics.iter().map(|t| PickRow::Topic {
-                id: t.id,
-                title: t.title.clone(),
-                nested: true,
-            }));
+            rows.extend(ordered(topics, true));
         }
-        rows.extend(tree.loose_topics.iter().map(|t| PickRow::Topic {
-            id: t.id,
-            title: t.title.clone(),
-            nested: false,
-        }));
+        rows.extend(ordered(&tree.loose_topics, false));
         Pick {
             rows,
             ..Pick::default()
@@ -184,16 +191,29 @@ impl Pick {
     }
 }
 
-/// The line under the tree: the topics ticked, and the epics that go
-/// whole with their own records; only epics when no topic is ticked.
-pub fn count_line(locale: Locale, pick: &Pick) -> String {
+/// The line under the tree, around the title of the one epic that goes
+/// whole: the dialog cuts a long title and keeps the rest of the line.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CountLine {
+    pub before: String,
+    pub epic: Option<String>,
+    pub after: String,
+}
+
+/// The topics ticked, and the epics that go whole with their own records;
+/// only epics when no topic is ticked.
+pub fn count_line(locale: Locale, pick: &Pick) -> CountLine {
+    let plain = |before| CountLine {
+        before,
+        ..CountLine::default()
+    };
     let whole = pick.whole_epics();
     if pick.count() == 0 && !whole.is_empty() {
-        return tr(
+        return plain(tr(
             locale,
             Key::HandoverCountEpics,
             &[("n", Arg::Count(whole.len() as u64))],
-        );
+        ));
     }
     let count = tr(
         locale,
@@ -201,20 +221,29 @@ pub fn count_line(locale: Locale, pick: &Pick) -> String {
         &[("n", Arg::Count(pick.count() as u64))],
     );
     match whole.as_slice() {
-        [] => count,
-        [epic] => tr(
-            locale,
-            Key::HandoverWholeOne,
-            &[("count", Arg::Text(&count)), ("epic", Arg::Text(epic))],
-        ),
-        many => tr(
+        [] => plain(count),
+        [epic] => {
+            const AT: &str = "\u{1}";
+            let line = tr(
+                locale,
+                Key::HandoverWholeOne,
+                &[("count", Arg::Text(&count)), ("epic", Arg::Text(AT))],
+            );
+            let (before, after) = line.split_once(AT).unwrap_or((&line, ""));
+            CountLine {
+                before: before.to_owned(),
+                epic: Some((*epic).to_owned()),
+                after: after.to_owned(),
+            }
+        }
+        many => plain(tr(
             locale,
             Key::HandoverWholeMany,
             &[
                 ("count", Arg::Text(&count)),
                 ("n", Arg::Text(&many.len().to_string())),
             ],
-        ),
+        )),
     }
 }
 
@@ -276,11 +305,13 @@ mod tests {
                 PickRow::Topic {
                     id: TopicId(10),
                     title: "Tiles".into(),
+                    status: Status::Active,
                     nested: true,
                 },
                 PickRow::Topic {
                     id: TopicId(11),
                     title: "Sink".into(),
+                    status: Status::Active,
                     nested: true,
                 },
                 PickRow::Epic {
@@ -291,6 +322,7 @@ mod tests {
                 PickRow::Topic {
                     id: TopicId(12),
                     title: "Budget".into(),
+                    status: Status::Done,
                     nested: false,
                 },
             ],
@@ -351,27 +383,27 @@ mod tests {
     #[test]
     fn the_count_line_says_when_an_epic_goes_whole() {
         let en = Locale::En;
+        let line = |locale, p: &Pick| {
+            let l = count_line(locale, p);
+            format!("{}{}{}", l.before, l.epic.unwrap_or_default(), l.after)
+        };
         let mut p = pick();
         p.toggle(1);
-        assert_eq!(count_line(en, &p), "1 topic selected");
+        assert_eq!(line(en, &p), "1 topic selected");
         p.toggle(2);
+        assert_eq!(line(en, &p), "2 topics selected, with Kitchen as a whole");
+        assert_eq!(count_line(en, &p).epic.as_deref(), Some("Kitchen"));
         assert_eq!(
-            count_line(en, &p),
-            "2 topics selected, with Kitchen as a whole: its own notes, questions, knowledge and files too"
+            line(Locale::Fr, &p),
+            "2 sujets sélectionnés, avec Kitchen en entier"
         );
         p.toggle(3);
         p.toggle(4);
-        assert_eq!(
-            count_line(en, &p),
-            "3 topics selected, with 2 epics as a whole: their own notes, questions, knowledge and files too"
-        );
-        assert!(
-            count_line(Locale::Fr, &p).starts_with("3 sujets sélectionnés, avec 2 epics en entier")
-        );
+        assert_eq!(line(en, &p), "3 topics selected, with 2 epics as a whole");
         // Only an empty epic: never "0 topics".
         let mut p = pick();
         p.toggle(3);
-        assert_eq!(count_line(en, &p), "1 epic selected");
+        assert_eq!(line(en, &p), "1 epic selected");
         assert_eq!(
             done_line(en, 0, 1, "a.acta-backup"),
             "Saved the handover of 1 epic to a.acta-backup."
