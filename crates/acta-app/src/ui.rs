@@ -1003,6 +1003,8 @@ impl gpui::Element for NarrowPage {
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) {
+        // A lazy list builds its rows here, at the column's width too.
+        let _scope = column_scope(self.column, self.side);
         self.child.prepaint(window, cx);
     }
 

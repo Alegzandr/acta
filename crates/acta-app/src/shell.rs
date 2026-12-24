@@ -1957,6 +1957,7 @@ impl Shell {
                         if doc {
                             let page = shell.bench().and_then(|b| match &b.page {
                                 PageView::Doc(p) => Some(p.clone()),
+                                PageView::Knowledge(p) => p.read(cx).reader().cloned(),
                                 _ => None,
                             });
                             if let Some(p) = page {
@@ -3145,6 +3146,13 @@ impl Shell {
             PageView::Doc(page) if page.read(cx).editing() => return,
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
+            // Fitted, its row takes the keyboard from the group once the
+            // list is there (components-knowledge.md 5).
+            PageView::Knowledge(page) => {
+                let group = bench.group_focus[group].clone();
+                page.update(cx, |page, cx| page.focus_list(group.clone(), cx));
+                group
+            }
             PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             PageView::Transcript(page) => page.read(cx).focus_handle(cx),
             _ => bench.group_focus[group].clone(),
@@ -3516,7 +3524,7 @@ impl Shell {
             return None;
         };
         match &bench.page {
-            PageView::Knowledge(page) => page.read(cx).kb_context(window),
+            PageView::Knowledge(page) => page.read(cx).kb_context(window, cx),
             PageView::Record(page) => page.read(cx).kb_context(window),
             PageView::Doc(page) => page.read(cx).kb_context(),
             _ => None,
@@ -3819,9 +3827,12 @@ impl Shell {
                 }
             }
             Command::GoHeading | Command::SaveFile | Command::KbMoveTo => {
-                if let Some(bench) = self.bench()
-                    && let PageView::Doc(page) = &bench.page
-                {
+                let page = self.bench().and_then(|bench| match &bench.page {
+                    PageView::Doc(page) => Some(page.clone()),
+                    PageView::Knowledge(page) => page.read(cx).reader().cloned(),
+                    _ => None,
+                });
+                if let Some(page) = page {
                     page.update(cx, |page, cx| match command {
                         Command::GoHeading => page.go_to_heading(cx),
                         Command::SaveFile => page.save_as_file(cx),

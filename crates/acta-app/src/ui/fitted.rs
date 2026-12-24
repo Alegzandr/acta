@@ -561,6 +561,23 @@ pub fn lazy_list(
         .into_any_element()
 }
 
+/// Scroll a lazy list so that its row `at` shows: the first entry with the
+/// headers above it (`first`), and before the list was ever drawn, which
+/// leaves nothing to measure against, the row at its top.
+pub fn reveal_row(state: &gpui::ListState, at: usize, first: bool) {
+    let top = |item_ix| gpui::ListOffset {
+        item_ix,
+        offset_in_item: px(0.),
+    };
+    if first {
+        state.scroll_to(top(0));
+    } else if state.viewport_bounds().size.height == px(0.) {
+        state.scroll_to(top(at));
+    } else {
+        state.scroll_to_reveal_item(at);
+    }
+}
+
 /// The head of a fitted page: `title` on one line of `type.title`, `line`
 /// under it (a list page's scope line), and the line across the group.
 pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyElement {
@@ -572,8 +589,28 @@ pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyEleme
         .border_b(px(1.))
         .border_color(t.border_subtle)
         .child(div().h(px(type_scale::TITLE.line)).child(title))
-        .children(line)
+        .children(line.map(|line| div().pt(px(4.)).child(line)))
         .into_any_element()
+}
+
+/// The head of a list page: its title and its scope line.
+pub fn list_head(title: String, scope: Option<String>, t: &Tokens) -> AnyElement {
+    head(
+        type_scale::TITLE
+            .el()
+            .text_color(t.text_primary)
+            .child(title)
+            .into_any_element(),
+        scope.map(|scope| {
+            type_scale::SMALL
+                .el()
+                .text_color(t.text_tertiary)
+                .truncate()
+                .child(scope)
+                .into_any_element()
+        }),
+        t,
+    )
 }
 
 /// A page with no regions to show (its load's state, or an empty state

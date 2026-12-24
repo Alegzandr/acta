@@ -2,6 +2,9 @@
 //! with its editor and history (docs/design/components-knowledge.md 5;
 //! screens.md 8.7, 8.10).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::zoom::px;
 use acta_core::model::{
     Author, ChangeKind, KbEntry, KbId, KbKind, KbSummary, Level, Owner, PageReq, ProjectId, Record,
@@ -15,8 +18,8 @@ use crate::md_editor::MdEditor;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div,
+    InteractiveElement, IntoElement, ListAlignment, ListState, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
 use crate::diff::{self, Change};
@@ -26,12 +29,13 @@ use crate::kb_model::{self, Chip, Filters};
 use crate::kbq_model::by_kind;
 use crate::markdown_view;
 use crate::menu;
-use crate::page_state::{self, Body, PageLoad};
+use crate::page_state::{self, PageLoad};
 use crate::record_page::PageEvent;
 use crate::route::Route;
 use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
 use crate::type_scale;
+use crate::ui::fitted::FitState;
 use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{Undo, Workspace, WriteError};
@@ -375,6 +379,23 @@ pub struct KnowledgePage {
     row_focus: Vec<FocusHandle>,
     /// The entry of each row drawn, in order (the palette's target).
     row_ids: Vec<KbId>,
+    /// Fitted (layout.md 4.2.2): the list beside its reader.
+    fit: Rc<RefCell<FitState>>,
+    fitted: bool,
+    /// The list's rows as last drawn, and its lazy list (fitted).
+    rows: Vec<ListRow>,
+    list: ListState,
+    /// What the rows were measured at (zoom, Text size, language), and
+    /// what they answer (search, chip, filters).
+    rows_key: (String, String),
+    /// The entry the reader shows, and where its row was.
+    selected: Option<KbId>,
+    selected_at: usize,
+    reader: Option<Entity<DocPage>>,
+    _reader: Vec<Subscription>,
+    /// The page was given the keyboard through this handle: its row takes
+    /// it once the list is there.
+    take_focus: Option<FocusHandle>,
     /// Scroll and focus across launches, as a page (interaction.md 6.6).
     keep: Option<crate::page_keep::Keep>,
     focus_first_row: bool,
@@ -415,6 +436,13 @@ impl KnowledgePage {
                 keep.apply_scroll(&kept);
             }
             let row = kept.focus.as_deref().and_then(crate::resume::row_of);
+            let on_a_row = page.row_focus.iter().any(|h| h.is_focused(window));
+            if page.fitted && on_a_row {
+                if let Some(id) = row.and_then(|i| page.row_ids.get(i)).copied() {
+                    page.focus_entry(id, window, cx);
+                }
+                return;
+            }
             if let Some(i) = row
                 && page
                     .search
@@ -521,6 +549,16 @@ impl KnowledgePage {
             flags: Default::default(),
             row_focus: Vec::new(),
             row_ids: Vec::new(),
+            fit: Default::default(),
+            fitted: false,
+            rows: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(600.)),
+            rows_key: Default::default(),
+            selected: None,
+            selected_at: 0,
+            reader: None,
+            _reader: Vec::new(),
+            take_focus: None,
             keep: (!as_view).then(|| {
                 crate::page_keep::Keep::new(crate::route::Route::Knowledge(project).key(), cx)
             }),
@@ -634,7 +672,12 @@ impl KnowledgePage {
     }
 
     /// The focused row's entry, for the palette (interaction.md 6.1).
-    pub fn kb_context(&self, window: &Window) -> Option<crate::commands::FocusedKb> {
+    pub fn kb_context(&self, window: &Window, cx: &App) -> Option<crate::commands::FocusedKb> {
+        if let Some(reader) = self.reader()
+            && reader.read(cx).focus.contains_focused(window, cx)
+        {
+            return reader.read(cx).kb_context();
+        }
         let i = self.row_focus.iter().position(|h| h.is_focused(window))?;
         let id = *self.row_ids.get(i)?;
         let entry = self.summary_of(id)?;
@@ -649,6 +692,10 @@ impl KnowledgePage {
                 .is_some_and(|e| e.kind == KbKind::Memory)
         });
         if let Some(id) = first {
+            if self.fitted {
+                self.select(id, true, cx);
+                return;
+            }
             self.open_memory = Some(id);
             self.load_open(id, cx);
             cx.notify();
@@ -751,8 +798,8 @@ impl KnowledgePage {
             }
             _ => return,
         };
-        if let Some(handle) = to.and_then(|i| self.row_focus.get(i)) {
-            window.focus(handle, cx);
+        if let Some(id) = to.and_then(|i| self.row_ids.get(i)).copied() {
+            self.focus_entry(id, window, cx);
         }
         cx.stop_propagation();
     }
@@ -935,12 +982,132 @@ impl KnowledgePage {
     }
 }
 
-impl Render for KnowledgePage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.global::<Tokens>().clone();
-        let locale = settings::locale(cx);
-        let ws = self.ws.read(cx);
-        let project_title = owner_name(ws, Owner::Project(self.project));
+/// A row of the knowledge base's list, top to bottom.
+#[derive(Clone)]
+enum ListRow {
+    /// The search's count, or a filter that found nothing.
+    Line { text: String, small: bool },
+    /// The space above an ungrouped list.
+    Gap,
+    /// A level's header: its name and how many entries it lists.
+    Group(Owner, String, usize),
+    /// An entry, its place among the entries, its excerpt when searching.
+    Entry {
+        at: usize,
+        entry: Box<KbSummary>,
+        excerpt: Option<String>,
+    },
+    /// "4 superseded or retired".
+    Inactive(usize),
+}
+
+impl ListRow {
+    /// Whether `other` is the same row, its content aside: the list keeps
+    /// what it measured.
+    fn same_place(&self, other: &ListRow) -> bool {
+        match (self, other) {
+            (ListRow::Line { .. }, ListRow::Line { .. })
+            | (ListRow::Gap, ListRow::Gap)
+            | (ListRow::Inactive(_), ListRow::Inactive(_)) => true,
+            (ListRow::Group(a, ..), ListRow::Group(b, ..)) => a == b,
+            (ListRow::Entry { entry: a, .. }, ListRow::Entry { entry: b, .. }) => a.id == b.id,
+            _ => false,
+        }
+    }
+}
+
+/// The entry the reader shows (components-knowledge.md 5, List and
+/// reader): the focused row's; else the one it shows while it is still
+/// listed, or `held` (its editor is open, or nothing is listed); else the
+/// first row, or when its entry is gone (`known` false), the row that took
+/// its place at `was`.
+fn reader_entry(
+    listed: &[KbId],
+    focused: Option<KbId>,
+    selected: Option<KbId>,
+    known: bool,
+    held: bool,
+    was: usize,
+) -> Option<KbId> {
+    if focused.is_some() {
+        return focused;
+    }
+    let Some(id) = selected else {
+        return listed.first().copied();
+    };
+    if known && (held || listed.is_empty() || listed.contains(&id)) {
+        return Some(id);
+    }
+    let at = if known { 0 } else { was };
+    listed.get(at).or(listed.last()).copied()
+}
+
+impl KnowledgePage {
+    /// The reader, while the page is fitted: what the entry's commands act
+    /// on (Move).
+    pub fn reader(&self) -> Option<&Entity<DocPage>> {
+        self.reader.as_ref().filter(|_| self.fitted)
+    }
+
+    /// The page has the keyboard, on `group`: its row takes it once the
+    /// list is there (the page opens with the first row focused).
+    pub fn focus_list(&mut self, group: FocusHandle, cx: &mut Context<Self>) {
+        self.take_focus = Some(group);
+        cx.notify();
+    }
+
+    /// The row of `id` takes the keyboard, scrolled into view.
+    fn focus_entry(&self, id: KbId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.row_ids.iter().position(|x| *x == id) else {
+            return;
+        };
+        if let Some(handle) = self.row_focus.get(at) {
+            window.focus(handle, cx);
+        }
+        let row = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, ListRow::Entry { entry, .. } if entry.id == id));
+        if let Some(row) = row.filter(|_| self.fitted) {
+            ui::fitted::reveal_row(&self.list, row, at == 0);
+        }
+    }
+
+    /// Show `id` in the reader, at its top: a new reader, so nothing of
+    /// the previous entry stays. `focused`: its row took the keyboard, so
+    /// its unread dot goes.
+    fn select(&mut self, id: KbId, focused: bool, cx: &mut Context<Self>) {
+        let Some(entry) = self.summary_of(id).cloned() else {
+            return;
+        };
+        self.selected = Some(id);
+        let scroll = {
+            let mut fit = self.fit.borrow_mut();
+            fit.scroll_to_top("knowledge.reader");
+            fit.scroll("knowledge.reader")
+        };
+        let ws = self.ws.clone();
+        let reader = cx.new(|cx| DocPage::reader(ws, entry, scroll, cx));
+        self._reader = vec![
+            cx.observe(&reader, |_, _, cx| cx.notify()),
+            cx.subscribe(&reader, |_, _, event: &PageEvent, cx| {
+                // The page's project is this one already.
+                if !matches!(event, PageEvent::Located(_)) {
+                    cx.emit(event.clone());
+                }
+            }),
+        ];
+        self.reader = Some(reader);
+        if focused {
+            self.ws
+                .update(cx, |ws, cx| ws.mark_seen(Record::Kb(id), cx));
+        }
+        cx.notify();
+    }
+
+    /// The entries listed under the search, the chip and the filters, with
+    /// their excerpt when searching.
+    fn listing(&self, cx: &App) -> Vec<(KbSummary, Option<String>)> {
         let query = self.search.read(cx).value().to_string();
         let searching = self.hits.is_some();
         let excerpt_of = |id: KbId| -> Option<String> {
@@ -993,6 +1160,17 @@ impl Render for KnowledgePage {
                     .collect(),
             },
         };
+        shown
+    }
+
+    /// The line under the title: the project and what the page holds.
+    fn scope_line(
+        &self,
+        shown: &[(KbSummary, Option<String>)],
+        locale: Locale,
+        cx: &App,
+    ) -> String {
+        let project_title = owner_name(self.ws.read(cx), Owner::Project(self.project));
         // The scope line counts what the page holds, or under a chip, what
         // it lists.
         let counted: Vec<&KbSummary> = match self.chip {
@@ -1006,7 +1184,7 @@ impl Render for KnowledgePage {
         let memories = counted.len() - documents;
         // The counts once the load has answered (components.md 5, Page
         // states): the project's name alone before.
-        let scope = if !self.load.answered() {
+        if !self.load.answered() {
             project_title.clone()
         } else {
             tr(
@@ -1032,16 +1210,540 @@ impl Render for KnowledgePage {
                     ),
                 ],
             )
+        }
+    }
+
+    /// The rows of the list (components-knowledge.md 5, Knowledge base
+    /// page): grouped by level, or under a chip in its order.
+    fn list_rows(
+        &self,
+        shown: Vec<(KbSummary, Option<String>)>,
+        locale: Locale,
+        cx: &App,
+    ) -> Vec<ListRow> {
+        let mut rows = Vec::new();
+        let searching = self.hits.is_some();
+        let unfiltered = !searching && self.chip.is_none() && self.filters.is_default();
+        if unfiltered && self.entries.is_empty() {
+            rows.push(ListRow::Line {
+                text: text(locale, Key::KbEmpty),
+                small: false,
+            });
+        } else if searching {
+            let query = self.search.read(cx).value().to_string();
+            let query = ("query", Arg::Text(query.trim()));
+            let text = if shown.is_empty() {
+                tr(locale, Key::KbNoResults, &[query])
+            } else {
+                tr(
+                    locale,
+                    Key::KbResults,
+                    &[("n", Arg::Count(shown.len() as u64)), query],
+                )
+            };
+            rows.push(ListRow::Line { text, small: true });
+        } else if let Some(chip) = self.chip
+            && self.listed_ready
+            && shown.is_empty()
+        {
+            let empty = match chip {
+                Chip::ToCheck => Key::KbToCheckEmpty,
+                Chip::Inactive => Key::KbInactiveEmpty,
+            };
+            rows.push(ListRow::Line {
+                text: text(locale, empty),
+                small: false,
+            });
+        }
+        type Group = (Option<Owner>, Vec<(KbSummary, Option<String>)>);
+        let mut groups: Vec<Group> = Vec::new();
+        if self.chip.is_some() {
+            // Ungrouped, in the chip's order.
+            groups.push((None, shown));
+        } else {
+            for item in shown {
+                match groups.iter_mut().find(|(o, _)| *o == Some(item.0.owner)) {
+                    Some((_, g)) => g.push(item),
+                    None => groups.push((Some(item.0.owner), vec![item])),
+                }
+            }
+            groups.sort_by_key(|(o, _)| match o.map(|o| o.level()) {
+                Some(Level::Project) => 0,
+                Some(Level::Epic) => 1,
+                _ => 2,
+            });
+        }
+        let mut at = 0;
+        for (owner, entries) in groups {
+            rows.push(match owner {
+                Some(owner) => {
+                    let name = owner_name(self.ws.read(cx), owner);
+                    ListRow::Group(owner, level_label(locale, owner, &name), entries.len())
+                }
+                None => ListRow::Gap,
+            });
+            for (entry, excerpt) in entries {
+                rows.push(ListRow::Entry {
+                    at,
+                    entry: Box::new(entry),
+                    excerpt,
+                });
+                at += 1;
+            }
+        }
+        // The list ends with the superseded and retired, one ghost row
+        // that sets their chip (the pattern of the tree's "N closed").
+        if self.chip.is_none() && !searching && !self.inactive.is_empty() {
+            rows.push(ListRow::Inactive(self.inactive.len()));
+        }
+        rows
+    }
+
+    /// The rows drawn from now on. The keyboard stays on its entry when
+    /// its row moved, and goes to the last row when its row is gone.
+    fn set_rows(
+        &mut self,
+        rows: Vec<ListRow>,
+        locale: Locale,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ids: Vec<KbId> = rows
+            .iter()
+            .filter_map(|r| match r {
+                ListRow::Entry { entry, .. } => Some(entry.id),
+                _ => None,
+            })
+            .collect();
+        while self.row_focus.len() < ids.len() {
+            self.row_focus.push(cx.focus_handle());
+        }
+        let focused = self.row_focus.iter().position(|h| h.is_focused(window));
+        if let Some(i) = focused
+            && let Some(was) = self.row_ids.get(i)
+            && ids.get(i) != Some(was)
+        {
+            let to = ids.iter().position(|id| id == was);
+            let last = ids.len().checked_sub(1).filter(|last| i > *last);
+            let to = to.or(last);
+            if let Some(handle) = to.and_then(|i| self.row_focus.get(i)) {
+                window.focus(handle, cx);
+            }
+        }
+        self.row_ids = ids;
+        let measured = format!(
+            "{}|{:?}|{locale:?}",
+            crate::zoom::factor(),
+            type_scale::text_size()
+        );
+        let answers = format!(
+            "{:?}|{:?}|{:?}",
+            self.hits.as_ref().map(|_| self.search.read(cx).value()),
+            self.chip,
+            self.filters
+        );
+        let same = rows.len() == self.rows.len()
+            && rows.iter().zip(&self.rows).all(|(a, b)| a.same_place(b));
+        if !same || self.rows_key.0 != measured {
+            // The rows are measured again where the list stands: a write
+            // never scrolls it. A row holding the keyboard is drawn out of
+            // view too, so its keys go on.
+            let top = self.list.logical_scroll_top();
+            self.list.reset(0);
+            self.list.splice_focusable(
+                0..0,
+                rows.iter().map(|r| match r {
+                    ListRow::Entry { at, .. } => self.row_focus.get(*at).cloned(),
+                    _ => None,
+                }),
+            );
+            let _ = self.list.clone().with_uniform_item_height(px(32.));
+            self.list.scroll_to(top);
+        }
+        if self.rows_key.1 != answers {
+            self.list.scroll_to(gpui::ListOffset::default());
+        }
+        self.rows_key = (measured, answers);
+        self.rows = rows;
+    }
+
+    fn list_row(
+        &self,
+        row: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // Fitted, the first row starts 16 under the filters: the region's
+        // 8 and 8 more.
+        let top = |stacked: f32| px(if self.fitted && row == 0 { 8. } else { stacked });
+        match self.rows.get(row).cloned() {
+            None => div().into_any_element(),
+            Some(ListRow::Line { text, small }) => if small {
+                type_scale::SMALL
+            } else {
+                type_scale::UI
+            }
+            .el()
+            .pt(top(24.))
+            .text_color(t.text_tertiary)
+            .child(text)
+            .into_any_element(),
+            Some(ListRow::Gap) => div()
+                .h(px(if self.fitted { 8. } else { 16. }))
+                .into_any_element(),
+            Some(ListRow::Group(owner, label, count)) => {
+                let route = owner_route(owner);
+                div()
+                    .pt(top(16.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .h(px(28.))
+                            .child(
+                                type_scale::SMALL
+                                    .el()
+                                    .id(("kb-group-link", row))
+                                    .text_color(t.text_tertiary)
+                                    .cursor_pointer()
+                                    .hover(|s| s.underline())
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(PageEvent::Open(route))
+                                    }))
+                                    .child(label),
+                            )
+                            .child(
+                                type_scale::SMALL
+                                    .el()
+                                    .font_features(type_scale::tabular())
+                                    .text_color(t.text_tertiary)
+                                    .child(number(locale, count as u64)),
+                            ),
+                    )
+                    .into_any_element()
+            }
+            Some(ListRow::Entry { at, entry, excerpt }) => {
+                self.entry_row(at, &entry, excerpt.as_deref(), locale, t, cx)
+            }
+            Some(ListRow::Inactive(n)) => div()
+                .pt(px(8.))
+                .child(
+                    ui::focusable(div().id("kb-inactive-row"), t, false)
+                        .flex()
+                        .items_center()
+                        .h(px(28.))
+                        .px(px(8.))
+                        .mx(px(-8.))
+                        .rounded(px(RADIUS_SM))
+                        .cursor_pointer()
+                        .hover({
+                            let hover = t.fill_hover;
+                            move |s| s.bg(hover)
+                        })
+                        .on_click(
+                            cx.listener(|page, _, _, cx| page.set_chip(Some(Chip::Inactive), cx)),
+                        )
+                        .child(type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
+                            locale,
+                            Key::KbInactiveRow,
+                            &[("n", Arg::Count(n as u64))],
+                        ))),
+                )
+                .into_any_element(),
+        }
+    }
+
+    /// An entry's row. Fitted, focus shows it in the reader and `Enter`
+    /// opens it as a page; stacked, a document opens and a memory unfolds
+    /// under its row.
+    fn entry_row(
+        &self,
+        index: usize,
+        entry: &KbSummary,
+        excerpt: Option<&str>,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = entry.id;
+        let kind = entry.kind;
+        let live = entry.state == acta_core::model::KbState::Live;
+        let unread = self.ws.read(cx).is_unread(Record::Kb(id));
+        let reasons = if live {
+            self.flags.reasons(id)
+        } else {
+            Vec::new()
         };
-        let names: Vec<(Owner, String)> = {
-            let ws = self.ws.read(cx);
-            shown
-                .iter()
-                .map(|(e, _)| (e.owner, owner_name(ws, e.owner)))
-                .collect()
+        let signal = Signal::of(unread, &reasons, locale);
+        let rows = self.row_ids.len();
+        let fitted = self.fitted;
+        let row = kb_row(entry, excerpt, signal, !live, index, locale, t)
+            .when(fitted && self.selected == Some(id), |r| {
+                r.bg(t.fill_selected)
+            })
+            .when_some(self.row_focus.get(index), |r, handle| r.track_focus(handle))
+            .on_key_down(
+                cx.listener(move |page, event: &gpui::KeyDownEvent, window, cx| {
+                    page.row_key(index, rows, event, window, cx)
+                }),
+            )
+            .on_click(
+                cx.listener(move |page, event: &gpui::ClickEvent, window, cx| {
+                    if fitted {
+                        if event.is_keyboard() {
+                            cx.emit(PageEvent::Open(Route::Kb(id)));
+                        } else {
+                            page.focus_entry(id, window, cx);
+                        }
+                        return;
+                    }
+                    match kind {
+                        KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
+                        KbKind::Memory => {
+                            page.open_memory = if page.open_memory == Some(id) {
+                                page.open_q = None;
+                                None
+                            } else {
+                                // Unfolded is shown: the dot goes.
+                                page.ws
+                                    .update(cx, |ws, cx| ws.mark_seen(Record::Kb(id), cx));
+                                page.load_open(id, cx);
+                                Some(id)
+                            };
+                            cx.notify();
+                        }
+                    }
+                }),
+            );
+        let open = !fitted && self.open_memory == Some(id);
+        if !open {
+            return row.into_any_element();
+        }
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .child(unfolded(
+                id,
+                index,
+                self.open_q.as_ref(),
+                &reasons,
+                &self.ws,
+                locale,
+                t,
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    /// The search, and under it the filters.
+    fn toolbar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(28.))
+                    .px(px(8.))
+                    .rounded(px(RADIUS_SM))
+                    .bg(t.bg_raised)
+                    .border(px(1.))
+                    .border_color(t.border_strong)
+                    .child(icon(Icon::Search, 16., t.text_tertiary))
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.search)
+                                .appearance(false)
+                                .px(px(0.))
+                                .text_size(px(type_scale::UI.size)),
+                        ),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(12.))
+                    .flex()
+                    .flex_row()
+                    // The chip wraps under the dropdowns in a narrow column.
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(self.filter_button(FilterMenu::Level, locale, t, cx))
+                    .child(self.filter_button(FilterMenu::Kind, locale, t, cx))
+                    .child(self.filter_button(FilterMenu::Author, locale, t, cx))
+                    .children(self.chip.map(|chip| self.render_chip(chip, locale, t, cx)))
+                    .when(!self.filters.is_default() || self.chip.is_some(), |this| {
+                        this.child(
+                            ui::button(
+                                "kb-clear",
+                                text(locale, Key::CommonClear),
+                                Variant::Ghost,
+                                false,
+                                t,
+                            )
+                            .on_click(cx.listener(|page, _, _, cx| {
+                                page.filters = Filters::default();
+                                page.set_chip(None, cx);
+                            })),
+                        )
+                    }),
+            )
+    }
+
+    /// The load's state while it has not answered.
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        page_state::stand_in(&self.load, "kb", locale, t, cx, |page: &mut Self, cx| {
+            page.load.retry(cx);
+            page.reload(cx);
+        })
+    }
+
+    /// The list beside its reader (layout.md 4.2.2, 8.37); `None` when the
+    /// page is stacked.
+    fn render_fitted(
+        &mut self,
+        scope: String,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use ui::fitted::{Column, Item, REGION_SIDE, Region, Shape};
+        if self.as_view {
+            return None;
+        }
+        let widths = ui::fitted::columns(ui::page_grid::GridPage::Knowledge)?;
+        self.fitted = true;
+        let head = ui::fitted::list_head(text(locale, Key::TreeKnowledge), Some(scope), t);
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            return Some(ui::fitted::whole(head, state));
+        }
+        let unfiltered = self.hits.is_none() && self.chip.is_none() && self.filters.is_default();
+        if unfiltered && self.entries.is_empty() {
+            // Nothing to search or read: the empty state stands alone.
+            self.selected = None;
+            self.reader = None;
+            let rows = (0..self.rows.len()).map(|row| self.list_row(row, locale, t, cx));
+            let body = div().flex().flex_col().children(rows.collect::<Vec<_>>());
+            return Some(ui::fitted::whole(head, body));
+        }
+
+        // The Overview's figure was opened, or the page was given the
+        // keyboard: a row takes it once the list is there.
+        let taken = self
+            .take_focus
+            .take_if(|_| !self.row_ids.is_empty())
+            .is_some_and(|h| h.is_focused(window));
+        if taken {
+            let shown = self.selected.filter(|id| self.row_ids.contains(id));
+            if let Some(id) = shown.or(self.row_ids.first().copied()) {
+                self.focus_entry(id, window, cx);
+            }
+        }
+        let focused = self
+            .row_focus
+            .iter()
+            .position(|h| h.is_focused(window))
+            .and_then(|i| self.row_ids.get(i).copied());
+        let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
+        let next = reader_entry(
+            &self.row_ids,
+            focused,
+            self.selected,
+            self.selected
+                .is_some_and(|id| self.summary_of(id).is_some()),
+            editing,
+            self.selected_at,
+        );
+        match next {
+            Some(id) if self.selected != Some(id) => self.select(id, focused.is_some(), cx),
+            Some(_) => {}
+            None => {
+                self.selected = None;
+                self.reader = None;
+            }
+        }
+        if let Some(at) = self
+            .selected
+            .and_then(|id| self.row_ids.iter().position(|x| *x == id))
+        {
+            self.selected_at = at;
+        }
+
+        let p: f32 = widths.iter().sum();
+        let a = if self.reader.is_some() { widths[0] } else { p };
+        let toolbar = {
+            let _scope = ui::column_scope(a - 2. * REGION_SIDE, REGION_SIDE);
+            self.toolbar(locale, t, cx).into_any_element()
         };
-        let as_view = self.as_view;
-        let mut column = if as_view {
+        let list = ui::fitted::lazy_list(
+            &self.list,
+            cx.processor(|page, row: usize, _, cx| {
+                let t = cx.global::<Tokens>().clone();
+                page.list_row(row, settings::locale(cx), &t, cx)
+            }),
+        );
+        let mut columns = vec![Column {
+            width: a,
+            items: vec![Item::Region(Region {
+                key: "knowledge.list",
+                header: Some(toolbar),
+                body: Some(list),
+                shape: Shape::FLEX.lazy(),
+            })],
+        }];
+        let mut bar = None;
+        if let Some(reader) = self.reader.clone() {
+            columns.push(Column {
+                width: widths[1],
+                items: vec![Item::Region(Region {
+                    key: "knowledge.reader",
+                    header: None,
+                    body: Some(reader.clone().into_any_element()),
+                    shape: Shape::FLEX,
+                })],
+            });
+            bar = reader.update(cx, |reader, cx| reader.render_save_bar(locale, t, cx));
+        }
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, bar, t);
+        self.fitted = page.is_some();
+        page
+    }
+}
+
+impl Render for KnowledgePage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let shown = self.listing(cx);
+        let scope = self.scope_line(&shown, locale, cx);
+        if self.load.answered() {
+            let rows = self.list_rows(shown, locale, cx);
+            self.set_rows(rows, locale, window, cx);
+        }
+        // The Overview's figure was opened: the first row takes the focus
+        // once the chip's list has arrived.
+        if self.focus_first_row
+            && self.listed_ready
+            && let Some(first) = self.row_focus.first().filter(|_| !self.row_ids.is_empty())
+        {
+            self.focus_first_row = false;
+            window.focus(first, cx);
+        }
+        self.fitted = false;
+        if let Some(page) = self.render_fitted(scope.clone(), locale, &t, window, cx) {
+            self.restore_kept(window, cx);
+            return page;
+        }
+
+        let mut column = if self.as_view {
             ui::view_column()
         } else {
             ui::column()
@@ -1061,307 +1763,37 @@ impl Render for KnowledgePage {
         }
         .child(
             div()
-                .mt(px(if as_view { 0. } else { 24. }))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .h(px(28.))
-                .px(px(8.))
-                .rounded(px(RADIUS_SM))
-                .bg(t.bg_raised)
-                .border(px(1.))
-                .border_color(t.border_strong)
-                .child(icon(Icon::Search, 16., t.text_tertiary))
-                .child(
-                    div().flex_1().child(
-                        Input::new(&self.search)
-                            .appearance(false)
-                            .px(px(0.))
-                            .text_size(px(type_scale::UI.size)),
-                    ),
-                ),
-        )
-        .child(
-            div()
-                .mt(px(12.))
-                .flex()
-                .flex_row()
-                // The chip wraps under the dropdowns in a narrow column.
-                .flex_wrap()
-                .items_center()
-                .gap(px(8.))
-                .child(self.filter_button(FilterMenu::Level, locale, &t, cx))
-                .child(self.filter_button(FilterMenu::Kind, locale, &t, cx))
-                .child(self.filter_button(FilterMenu::Author, locale, &t, cx))
-                .children(self.chip.map(|chip| self.render_chip(chip, locale, &t, cx)))
-                .when(!self.filters.is_default() || self.chip.is_some(), |this| {
-                    this.child(
-                        ui::button(
-                            "kb-clear",
-                            text(locale, Key::CommonClear),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(|page, _, _, cx| {
-                            page.filters = Filters::default();
-                            page.set_chip(None, cx);
-                        })),
-                    )
-                }),
+                .mt(px(if self.as_view { 0. } else { 24. }))
+                .child(self.toolbar(locale, &t, cx)),
         );
-        let unfiltered = !searching && self.chip.is_none() && self.filters.is_default();
-        let body = self.load.body(unfiltered && self.entries.is_empty());
-        if body == Body::Failed {
-            let me = cx.entity().downgrade();
-            column = column.child(
-                page_state::load_failed("kb", locale, &t, move |_, cx| {
-                    let _ = me.update(cx, |page, cx| {
-                        page.load.retry(cx);
-                        page.reload(cx);
-                    });
-                })
-                .mt(px(24.)),
-            );
-        } else if body == Body::Opening {
-            column = column.child(page_state::opening(locale, &t).mt(px(24.)));
-        } else if body == Body::Empty {
-            // Unfiltered and empty: the list's one line (components.md 5,
-            // Page states).
-            column = column.child(
-                type_scale::UI
-                    .el()
-                    .mt(px(24.))
-                    .text_color(t.text_tertiary)
-                    .child(text(locale, Key::KbEmpty)),
-            );
-        } else if searching {
-            let line = if shown.is_empty() {
-                tr(
-                    locale,
-                    Key::KbNoResults,
-                    &[("query", Arg::Text(query.trim()))],
-                )
-            } else {
-                tr(
-                    locale,
-                    Key::KbResults,
-                    &[
-                        ("n", Arg::Count(shown.len() as u64)),
-                        ("query", Arg::Text(query.trim())),
-                    ],
-                )
-            };
-            column = column.child(
-                type_scale::SMALL
-                    .el()
-                    .mt(px(24.))
-                    .text_color(t.text_tertiary)
-                    .child(line),
-            );
-        } else if let Some(chip) = self.chip
-            && self.listed_ready
-            && self.load.answered()
-            && shown.is_empty()
-        {
-            let empty = match chip {
-                Chip::ToCheck => Key::KbToCheckEmpty,
-                Chip::Inactive => Key::KbInactiveEmpty,
-            };
-            column = column.child(
-                type_scale::UI
-                    .el()
-                    .mt(px(24.))
-                    .text_color(t.text_tertiary)
-                    .child(text(locale, empty)),
-            );
-        }
-        let shown = if body == Body::Failed {
-            Vec::new()
-        } else {
-            shown
-        };
-        type Group = (Option<Owner>, Vec<(KbSummary, Option<String>)>);
-        let mut groups: Vec<Group> = Vec::new();
-        if self.chip.is_some() {
-            // Ungrouped, in the chip's order.
-            groups.push((None, shown));
-        } else {
-            for item in shown {
-                match groups.iter_mut().find(|(o, _)| *o == Some(item.0.owner)) {
-                    Some((_, g)) => g.push(item),
-                    None => groups.push((Some(item.0.owner), vec![item])),
+        match self.stand_in(locale, &t, cx) {
+            Some(state) => column = column.child(state.mt(px(24.))),
+            None => {
+                for row in 0..self.rows.len() {
+                    column = column.child(self.list_row(row, locale, &t, cx));
                 }
             }
-            groups.sort_by_key(|(o, _)| match o.map(|o| o.level()) {
-                Some(Level::Project) => 0,
-                Some(Level::Epic) => 1,
-                _ => 2,
-            });
         }
-        let rows = groups.iter().map(|(_, e)| e.len()).sum::<usize>();
-        while self.row_focus.len() < rows {
-            self.row_focus.push(cx.focus_handle());
+        if self.as_view {
+            return ui::view_scroll("knowledge-view")
+                .child(column)
+                .into_any_element();
         }
-        self.row_ids = groups
-            .iter()
-            .flat_map(|(_, e)| e.iter().map(|(x, _)| x.id))
-            .collect();
-        // The Overview's figure was opened: the first row takes the focus
-        // once the chip's list has arrived.
-        if self.focus_first_row && self.listed_ready && rows > 0 {
-            self.focus_first_row = false;
-            window.focus(&self.row_focus[0], cx);
-        }
-        let ws_entity = self.ws.clone();
-        let mut index = 0;
-        for (owner, entries) in groups {
-            if let Some(owner) = owner {
-                let name = names
-                    .iter()
-                    .find(|(o, _)| *o == owner)
-                    .map(|(_, n)| n.clone())
-                    .unwrap_or_default();
-                let route = owner_route(owner);
-                column = column.child(
-                    div()
-                        .id(("kb-group", index))
-                        .mt(px(16.))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .h(px(28.))
-                        .px(px(8.))
-                        .mx(px(-8.))
-                        .child(
-                            type_scale::SMALL
-                                .el()
-                                .id(("kb-group-link", index))
-                                .text_color(t.text_tertiary)
-                                .cursor_pointer()
-                                .hover(|s| s.underline())
-                                .on_click(
-                                    cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
-                                )
-                                .child(level_label(locale, owner, &name)),
-                        )
-                        .child(
-                            type_scale::SMALL
-                                .el()
-                                .font_features(type_scale::tabular())
-                                .text_color(t.text_tertiary)
-                                .child(number(locale, entries.len() as u64)),
-                        ),
-                );
-            } else {
-                column = column.child(div().h(px(16.)));
-            }
-            for (entry, excerpt) in entries {
-                let id = entry.id;
-                let kind = entry.kind;
-                let open = self.open_memory == Some(id);
-                let live = entry.state == acta_core::model::KbState::Live;
-                let unread = self.ws.read(cx).is_unread(acta_core::model::Record::Kb(id));
-                let reasons = if live {
-                    self.flags.reasons(id)
-                } else {
-                    Vec::new()
-                };
-                let signal = Signal::of(unread, &reasons, locale);
-                let handle = self.row_focus[index].clone();
-                column = column.child(
-                    kb_row(&entry, excerpt.as_deref(), signal, !live, index, locale, &t)
-                        .track_focus(&handle)
-                        .on_key_down(cx.listener(
-                            move |page, event: &gpui::KeyDownEvent, window, cx| {
-                                page.row_key(index, rows, event, window, cx)
-                            },
-                        ))
-                        .on_click(cx.listener(move |page, _, _, cx| match kind {
-                            KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
-                            KbKind::Memory => {
-                                page.open_memory = if page.open_memory == Some(id) {
-                                    page.open_q = None;
-                                    None
-                                } else {
-                                    // Unfolded is shown: the dot goes.
-                                    page.ws.update(cx, |ws, cx| {
-                                        ws.mark_seen(acta_core::model::Record::Kb(id), cx)
-                                    });
-                                    page.load_open(id, cx);
-                                    Some(id)
-                                };
-                                cx.notify();
+        self.restore_kept(window, cx);
+        ui::page_scroll("knowledge-page")
+            .when_some(
+                self.keep.as_ref().map(|k| k.scroll().clone()),
+                |el, scroll| {
+                    el.track_scroll(&scroll)
+                        .on_scroll(cx.listener(|page, _, _, cx| {
+                            if let Some(keep) = page.keep.as_mut() {
+                                keep.scrolled(cx);
                             }
-                        })),
-                );
-                if open {
-                    column = column.child(unfolded(
-                        id,
-                        index,
-                        self.open_q.as_ref(),
-                        &reasons,
-                        &ws_entity,
-                        locale,
-                        &t,
-                        cx,
-                    ));
-                }
-                index += 1;
-            }
-        }
-        // The list ends with the superseded and retired, one ghost row
-        // that sets their chip (the pattern of the tree's "N closed").
-        if self.chip.is_none() && !searching && !self.inactive.is_empty() {
-            let n = self.inactive.len() as u64;
-            column = column.child(
-                div().mt(px(8.)).child(
-                    ui::focusable(div().id("kb-inactive-row"), &t, false)
-                        .flex()
-                        .items_center()
-                        .h(px(28.))
-                        .px(px(8.))
-                        .mx(px(-8.))
-                        .rounded(px(RADIUS_SM))
-                        .cursor_pointer()
-                        .hover({
-                            let hover = t.fill_hover;
-                            move |s| s.bg(hover)
-                        })
-                        .on_click(
-                            cx.listener(|page, _, _, cx| page.set_chip(Some(Chip::Inactive), cx)),
-                        )
-                        .child(type_scale::SMALL.el().text_color(t.text_tertiary).child(tr(
-                            locale,
-                            Key::KbInactiveRow,
-                            &[("n", Arg::Count(n))],
-                        ))),
-                ),
-            );
-        }
-        if as_view {
-            ui::view_scroll("knowledge-view")
-                .child(column)
-                .into_any_element()
-        } else {
-            self.restore_kept(window, cx);
-            ui::page_scroll("knowledge-page")
-                .when_some(
-                    self.keep.as_ref().map(|k| k.scroll().clone()),
-                    |el, scroll| {
-                        el.track_scroll(&scroll)
-                            .on_scroll(cx.listener(|page, _, _, cx| {
-                                if let Some(keep) = page.keep.as_mut() {
-                                    keep.scrolled(cx);
-                                }
-                            }))
-                    },
-                )
-                .child(column)
-                .into_any_element()
-        }
+                        }))
+                },
+            )
+            .child(column)
+            .into_any_element()
     }
 }
 
@@ -1394,6 +1826,10 @@ pub struct DocPage {
     /// shown beside the editor.
     conflict: Option<KbEntry>,
     show_theirs: bool,
+    /// The page is the reader of the knowledge base's list: what the list
+    /// knows of the entry, shown until it has loaded. No scroll, tab or
+    /// place kept of its own.
+    reader: Option<KbSummary>,
     /// The `ellipsis` menu of the reading view is open.
     doc_menu: bool,
     doc_menu_anchor: menu::AnchorBounds,
@@ -1466,6 +1902,23 @@ impl DocPage {
         page
     }
 
+    /// The reader of the knowledge base's list (components-knowledge.md 5,
+    /// List and reader): `entry` read and edited in the region `scroll`
+    /// scrolls.
+    fn reader(
+        ws: Entity<Workspace>,
+        entry: KbSummary,
+        scroll: gpui::ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut page = Self::blank(ws, Some(entry.id), cx);
+        page.scroll = scroll;
+        page.keep = None;
+        page.reader = Some(entry);
+        page.reload(cx);
+        page
+    }
+
     fn blank(ws: Entity<Workspace>, id: Option<KbId>, cx: &mut Context<Self>) -> Self {
         let scroll = gpui::ScrollHandle::new();
         let sub = cx.observe(&ws, |page, ws, cx| {
@@ -1492,6 +1945,7 @@ impl DocPage {
             project: None,
             saving: false,
             conflict: None,
+            reader: None,
             doc_menu: false,
             doc_menu_anchor: Default::default(),
             scroll: scroll.clone(),
@@ -2298,7 +2752,10 @@ impl DocPage {
         let project = self.project;
         self.ws
             .update(cx, |ws, cx| ws.delete(Record::Kb(id), project, cx));
-        cx.emit(PageEvent::Open(owner_route(owner)));
+        // The reader stays where it is: the list shows its next entry.
+        if self.reader.is_none() {
+            cx.emit(PageEvent::Open(owner_route(owner)));
+        }
     }
 
     fn change_label(
@@ -2630,522 +3087,530 @@ impl DocPage {
     }
 }
 
-impl Render for DocPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.restore_kept(window, cx);
-        // A merge's survivor: its editor opens once the merged text is in.
-        if self.pending_edit && !self.loading && self.entry.is_some() && self.mode != Mode::Edit {
-            self.pending_edit = false;
-            self.start_edit(window, cx);
-        }
-        let t = cx.global::<Tokens>().clone();
-        let locale = settings::locale(cx);
-        let entry = self.entry.clone();
-        let mut column = ui::column();
-        let editing = self.mode == Mode::Edit;
-        if editing {
-            let count = self
-                .summary
-                .as_ref()
-                .map(|s| s.read(cx).value().trim().chars().count())
-                .unwrap_or(0);
-            if let Some(theirs) = &self.conflict {
-                let theirs_body = theirs.body.clone();
-                column = column.child(
-                    div().mb(px(16.)).child(
-                        ui::notice(
-                            Some((Icon::TriangleAlert, t.warning)),
-                            text(locale, Key::ConflictNotice),
-                            &t,
+impl DocPage {
+    /// The edit-conflict notice of the open editor, and the other text
+    /// under it once shown.
+    fn render_conflict(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        self.conflict.as_ref()?;
+        let mut column = div().flex().flex_col();
+        if let Some(theirs) = &self.conflict {
+            let theirs_body = theirs.body.clone();
+            column = column.child(
+                div().mb(px(16.)).child(
+                    ui::notice(
+                        Some((Icon::TriangleAlert, t.warning)),
+                        text(locale, Key::ConflictNotice),
+                        t,
+                    )
+                    .child(
+                        ui::button(
+                            "conflict-theirs",
+                            text(locale, Key::ConflictTheirs),
+                            Variant::Ghost,
+                            false,
+                            t,
                         )
-                        .child(
-                            ui::button(
-                                "conflict-theirs",
-                                text(locale, Key::ConflictTheirs),
-                                Variant::Ghost,
-                                false,
-                                &t,
-                            )
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.show_theirs = !page.show_theirs;
-                                cx.notify();
-                            })),
+                        .on_click(cx.listener(|page, _, _, cx| {
+                            page.show_theirs = !page.show_theirs;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        ui::button(
+                            "conflict-mine",
+                            text(locale, Key::ConflictMine),
+                            Variant::Ghost,
+                            false,
+                            t,
                         )
-                        .child(
-                            ui::button(
-                                "conflict-mine",
-                                text(locale, Key::ConflictMine),
-                                Variant::Ghost,
-                                false,
-                                &t,
-                            )
-                            .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
-                        ),
+                        .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
                     ),
-                );
-                if self.show_theirs {
-                    column = column.child(
-                        div()
-                            .mb(px(16.))
-                            .p(px(12.))
-                            .rounded(px(crate::theme::RADIUS_LG))
-                            .border(px(1.))
-                            .border_color(t.border_subtle)
-                            .child(ui::document_prose().child(markdown_view::document(
-                                "conflict-theirs-body",
-                                theirs_body,
-                                &t,
-                            ))),
-                    );
-                }
-            }
-            if let (Some(title), Some(summary), Some(body)) =
-                (&self.title, &self.summary, &self.body)
-            {
-                column =
-                    column
-                        .child(
-                            type_scale::TITLE
-                                .el()
-                                .border_b(px(1.))
-                                .border_color(t.border_strong)
-                                .child(ui::role_input(Input::new(title), type_scale::TITLE)),
-                        )
-                        .child(
-                            div()
-                                .mt(px(8.))
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(type_scale::READING.el().flex_1().child(ui::role_input(
-                                    Input::new(summary),
-                                    type_scale::READING,
-                                )))
-                                .child(
-                                    type_scale::SMALL
-                                        .el()
-                                        .font_features(type_scale::tabular())
-                                        .text_color(if count > SUMMARY_MAX {
-                                            t.warning
-                                        } else {
-                                            t.text_tertiary
-                                        })
-                                        .child(format!(
-                                            "{} / {}",
-                                            number(locale, count as u64),
-                                            number(locale, SUMMARY_MAX as u64)
-                                        )),
-                                ),
-                        )
-                        .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
-                        .child(
-                            // The page is the editor: the text sits where the
-                            // reading view puts it.
-                            type_scale::DOCUMENT
-                                .el()
-                                .mt(px(16.))
-                                .max_w(px(ui::document_measure()))
-                                .child(body.clone()),
-                        );
-            }
-        } else if self.load.failed() {
-            let me = cx.entity().downgrade();
-            column = column.child(page_state::load_failed(
-                "kb-doc",
-                locale,
-                &t,
-                move |_, cx| {
-                    let _ = me.update(cx, |page, cx| {
-                        page.load.retry(cx);
-                        page.reload(cx);
-                    });
-                },
-            ));
-        } else if entry.is_none() && self.load.body(true) == Body::Opening {
-            column = column.child(page_state::opening(locale, &t));
-        } else if let Some(entry) = &entry {
-            let owner_name = owner_name(self.ws.read(cx), entry.owner);
-            let level = level_label(locale, entry.owner, &owner_name);
-            let route = owner_route(entry.owner);
-            let kind = text(
-                locale,
-                match entry.kind {
-                    KbKind::Document => Key::KindDocument,
-                    KbKind::Memory => Key::KindMemory,
-                },
+                ),
             );
-            // The meta line (components-records.md 5): the id, then who
-            // changed it last and when, the full date as its tooltip.
-            let (before, after) = crate::record_page::meta_parts(
-                locale,
-                true,
-                entry.stamp.updated_at,
-                entry.stamp.updated_by,
-            );
-            let full = when::datetime(locale, entry.stamp.updated_at);
-            let id = entry.id.to_string();
-            let copy = id.clone();
-            let hover = t.fill_hover;
-            let meta = type_scale::SMALL
-                .el()
-                .flex()
-                .flex_row()
-                .items_center()
-                .min_h(px(20.))
-                .mt(px(4.))
-                .text_color(t.text_tertiary)
-                .font_features(type_scale::tabular())
-                .when(!before.is_empty(), |this| this.child(before))
-                .child(
-                    ui::focusable(type_scale::CODE_SMALL.el().id("doc-meta-id"), &t, false)
-                        .px(px(4.))
-                        .mx(px(-4.))
-                        .rounded(px(crate::theme::RADIUS_XS))
-                        .hover(move |s| s.bg(hover))
-                        .tooltip(ui::tip(text(locale, Key::MetaCopyId)))
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
-                        })
-                        .child(id),
-                )
-                .child(
+            if self.show_theirs {
+                column = column.child(
                     div()
-                        .id("doc-meta-updated")
-                        .min_w_0()
-                        .truncate()
-                        .tooltip(ui::tip(full))
-                        .child(after),
+                        .mb(px(16.))
+                        .p(px(12.))
+                        .rounded(px(crate::theme::RADIUS_LG))
+                        .border(px(1.))
+                        .border_color(t.border_subtle)
+                        .child(ui::document_prose().child(markdown_view::document(
+                            "conflict-theirs-body",
+                            theirs_body,
+                            t,
+                        ))),
                 );
-            // Memory quality (components-knowledge.md 5): the Branch and
-            // Sources rows, the provenance and presence lines under the
-            // meta line, then the one notice.
-            let reasons = self.reasons();
-            let q = self.quality.clone().filter(|q| q.entry.id == entry.id);
-            let branch = q
-                .as_ref()
-                .and_then(|q| crate::kbq_ui::branch_value(q, &reasons, locale, &t));
-            let file_states = self.file_states();
-            let page = cx.entity().downgrade();
-            let on_copied: crate::kbq_ui::OnCopied = std::rc::Rc::new(move |i, cx| {
-                let _ = page.update(cx, |page, cx| page.show_copied(i, cx));
-            });
-            let sources = q.as_ref().and_then(|q| {
-                crate::kbq_ui::sources_el(q, &file_states, self.copied, on_copied, locale, &t, cx)
-            });
-            let provenance = q
-                .as_ref()
-                .and_then(|q| crate::kbq_ui::provenance_el(q, &self.defaults, locale, &t, cx));
-            let also_open = q
-                .as_ref()
-                .and_then(|q| crate::kbq_ui::also_open_el(q, locale, &t));
-            let notice = q
-                .as_ref()
-                .and_then(|q| crate::kbq_ui::NoticeFacts::of(q, &reasons))
-                .map(|f| {
-                    let weak = cx.entity().downgrade();
-                    let on_merged: crate::kbq_ui::OnMerged =
-                        std::rc::Rc::new(move |survivor, _, cx| {
-                            let _ = weak.update(cx, |_, cx| cx.emit(PageEvent::EditKb(survivor)));
-                        });
-                    crate::kbq_ui::notice_el(&f, &self.ws, on_merged, locale, &t, cx)
-                });
-            let mut labels = vec![text(locale, Key::PropKind), text(locale, Key::PropLevel)];
-            if branch.is_some() {
-                labels.push(text(locale, Key::KbPropBranch));
             }
-            if sources.is_some() {
-                labels.push(text(locale, Key::KbPropSources));
-            }
-            let width = ui::label_width(&labels.iter().map(String::as_str).collect::<Vec<_>>(), cx);
-            column = column
-                .child(
-                    type_scale::TITLE
-                        .el()
-                        .text_color(t.text_primary)
-                        .child(entry.title.clone()),
-                )
-                .child(
-                    type_scale::READING
-                        .el()
-                        .mt(px(8.))
-                        .text_color(t.text_secondary)
-                        .child(entry.summary.clone()),
-                )
-                .child(
-                    div()
-                        .mt(px(12.))
-                        .flex()
-                        .flex_col()
-                        .child(ui::property(
-                            labels[0].clone(),
-                            width,
-                            div().child(kind),
-                            &t,
-                        ))
-                        .child(ui::property(
-                            labels[1].clone(),
-                            width,
-                            div()
-                                .id("doc-level")
-                                .cursor_pointer()
-                                .text_color(t.accent)
-                                .hover(|s| s.underline())
-                                .on_click(
-                                    cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
-                                )
-                                .child(level),
-                            &t,
-                        ))
-                        .children(
-                            branch.map(|b| {
-                                ui::property(text(locale, Key::KbPropBranch), width, b, &t)
-                            }),
-                        )
-                        .children(
-                            sources.map(|s| {
-                                ui::property(text(locale, Key::KbPropSources), width, s, &t)
-                            }),
-                        )
-                        .child(meta)
-                        .children(provenance)
-                        .children(also_open),
-                )
-                .children(notice.map(|n| div().mt(px(16.)).child(n)))
-                .child(
-                    div()
-                        .mt(px(12.))
-                        .ml(px(-12.))
-                        .flex()
-                        .flex_row()
-                        .gap(px(4.))
-                        .child(
-                            ui::button(
-                                "doc-edit",
-                                text(locale, Key::CommonEdit),
-                                Variant::Ghost,
-                                false,
-                                &t,
-                            )
-                            .on_click(
-                                cx.listener(|page, _, window, cx| page.start_edit(window, cx)),
-                            ),
-                        )
-                        .child(
-                            ui::button(
-                                "doc-history",
-                                text(locale, Key::CommonHistory),
-                                Variant::Ghost,
-                                self.history.is_empty(),
-                                &t,
-                            )
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.mode = if page.mode == Mode::History {
-                                    Mode::Read
-                                } else {
-                                    Mode::History
-                                };
-                                if page.selected.is_none()
-                                    && let Some(rev) = page.history.first().map(|h| h.rev)
-                                {
-                                    page.select_revision(rev, cx);
-                                }
-                                cx.notify();
-                            })),
-                        )
-                        .child(
-                            // components-knowledge.md 5: Go to heading, Save
-                            // as file, Move, then Delete, last and in danger.
-                            div()
-                                .relative()
-                                .child(
-                                    ui::ghost_icon_button(
-                                        "doc-more",
-                                        Icon::Ellipsis,
-                                        28.,
-                                        self.doc_menu,
-                                        false,
-                                        true,
-                                        &t,
-                                    )
-                                    .when(!self.doc_menu, |b| b.tooltip(ui::more_tip(cx)))
-                                    .on_click(cx.listener(
-                                        |page, _, _, cx| {
-                                            page.doc_menu = !page.doc_menu;
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                                .child(self.doc_menu_anchor.measure())
-                                .when(self.doc_menu, |this| {
-                                    this.children(
-                                        self.doc_menu_anchor.below(
-                                            menu::panel("doc-menu", &t)
-                                                .on_mouse_down_out(cx.listener(|page, _, _, cx| {
-                                                    page.doc_menu = false;
-                                                    cx.notify();
-                                                }))
-                                                .child(
-                                                    menu::item(
-                                                        "doc-heading",
-                                                        None,
-                                                        text(locale, Key::DocGoHeading),
-                                                        Some(
-                                                            ui::kbd_menu(
-                                                                &[
-                                                                    KeyName::Mod.label(
-                                                                        locale,
-                                                                        cfg!(target_os = "macos"),
-                                                                    ),
-                                                                    KeyName::Shift.label(
-                                                                        locale,
-                                                                        cfg!(target_os = "macos"),
-                                                                    ),
-                                                                    "O",
-                                                                ],
-                                                                &t,
-                                                            )
-                                                            .into_any_element(),
-                                                        ),
-                                                        false,
-                                                        &t,
-                                                    )
-                                                    .on_click(cx.listener(|page, _, _, cx| {
-                                                        page.doc_menu = false;
-                                                        page.go_to_heading(cx)
-                                                    })),
-                                                )
-                                                .child(
-                                                    menu::item(
-                                                        "doc-save-file",
-                                                        None,
-                                                        text(locale, Key::KbSaveFile),
-                                                        None,
-                                                        false,
-                                                        &t,
-                                                    )
-                                                    .on_click(cx.listener(|page, _, _, cx| {
-                                                        page.doc_menu = false;
-                                                        page.save_as_file(cx)
-                                                    })),
-                                                )
-                                                .child(
-                                                    menu::item(
-                                                        "doc-move",
-                                                        None,
-                                                        text(locale, Key::KbMoveTo),
-                                                        None,
-                                                        false,
-                                                        &t,
-                                                    )
-                                                    .on_click(cx.listener(|page, _, _, cx| {
-                                                        page.doc_menu = false;
-                                                        page.move_to(cx)
-                                                    })),
-                                                )
-                                                .child(menu::separator(&t))
-                                                .child(
-                                                    menu::item(
-                                                        "doc-delete",
-                                                        None,
-                                                        text(locale, Key::CommonDelete),
-                                                        None,
-                                                        false,
-                                                        &t,
-                                                    )
-                                                    .text_color(t.danger)
-                                                    .on_click(cx.listener(|page, _, _, cx| {
-                                                        page.doc_menu = false;
-                                                        page.delete(cx)
-                                                    })),
-                                                ),
-                                            menu::Align::End,
-                                        ),
-                                    )
-                                }),
-                        ),
-                )
-                .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
-                .child(div().mt(px(24.)).child(if self.mode == Mode::History {
-                    self.render_history(entry, locale, &t, cx)
-                } else {
-                    self.render_body(&entry.body, &t)
-                }));
         }
-        let save_bar = editing.then(|| {
-            let can_save = self.can_save(cx);
-            let macos = cfg!(target_os = "macos");
-            let keys = format!(
-                "{}+{}",
-                KeyName::Mod.label(locale, macos),
-                KeyName::Enter.label(locale, macos)
-            );
+        Some(column)
+    }
+
+    /// The open editor's title.
+    fn title_input(&self, t: &Tokens) -> Option<gpui::Div> {
+        let title = self.title.as_ref()?;
+        Some(
+            type_scale::TITLE
+                .el()
+                .border_b(px(1.))
+                .border_color(t.border_strong)
+                .child(ui::role_input(Input::new(title), type_scale::TITLE)),
+        )
+    }
+
+    /// The open editor's summary and its counter.
+    fn summary_input(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let summary = self.summary.as_ref()?;
+        let count = summary.read(cx).value().trim().chars().count();
+        Some(
             div()
                 .flex()
                 .flex_row()
-                .flex_shrink_0()
                 .items_center()
                 .gap(px(8.))
-                .h(px(44.))
-                .px(px(16.))
-                .bg(t.bg_base)
-                .border_t(px(1.))
-                .border_color(t.border_subtle)
+                .child(
+                    type_scale::READING
+                        .el()
+                        .flex_1()
+                        .child(ui::role_input(Input::new(summary), type_scale::READING)),
+                )
                 .child(
                     type_scale::SMALL
                         .el()
-                        .text_color(t.text_tertiary)
-                        .child(text(locale, Key::DocEditing)),
-                )
-                // Dictation (components-voice.md 5): after "Editing", with
-                // its line in the bar.
-                .children(
-                    self.body
-                        .as_ref()
-                        .and_then(|b| crate::voice::ui::mic_for(b, cx)),
-                )
-                .children(
-                    self.body
-                        .as_ref()
-                        .and_then(|b| crate::voice::ui::line_in_bar_for(b, cx)),
-                )
-                .child(div().flex_1())
-                .children(self.save_blocked(cx).map(|why| {
-                    type_scale::SMALL
-                        .el()
-                        .text_color(t.text_tertiary)
-                        .child(text(locale, why))
-                }))
-                .child(
-                    ui::button(
-                        "doc-cancel",
-                        text(locale, Key::CommonCancel),
-                        Variant::Ghost,
-                        false,
-                        &t,
-                    )
-                    .on_click(cx.listener(|page, _, window, cx| page.cancel(window, cx))),
-                )
-                .child(
-                    ui::button(
-                        "doc-save",
-                        text(locale, Key::CommonSave),
-                        Variant::Primary,
-                        !can_save,
-                        &t,
-                    )
-                    .child(type_scale::SMALL.el().child(keys))
-                    .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
-                )
+                        .font_features(type_scale::tabular())
+                        .text_color(if count > SUMMARY_MAX {
+                            t.warning
+                        } else {
+                            t.text_tertiary
+                        })
+                        .child(format!(
+                            "{} / {}",
+                            number(locale, count as u64),
+                            number(locale, SUMMARY_MAX as u64)
+                        )),
+                ),
+        )
+    }
+
+    /// The open editor's text, where the reading view puts it.
+    fn body_input(&self) -> Option<gpui::Div> {
+        let body = self.body.as_ref()?;
+        Some(
+            type_scale::DOCUMENT
+                .el()
+                .max_w(px(ui::document_measure()))
+                .child(body.clone()),
+        )
+    }
+
+    /// The properties block of `entry` with its meta line, provenance and
+    /// presence, and the one notice of its memory quality.
+    fn render_facts(
+        &self,
+        entry: &KbEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> (gpui::Div, Option<AnyElement>) {
+        let owner_name = owner_name(self.ws.read(cx), entry.owner);
+        let level = level_label(locale, entry.owner, &owner_name);
+        let route = owner_route(entry.owner);
+        let kind = text(
+            locale,
+            match entry.kind {
+                KbKind::Document => Key::KindDocument,
+                KbKind::Memory => Key::KindMemory,
+            },
+        );
+        // The meta line (components-records.md 5): the id, then who
+        // changed it last and when, the full date as its tooltip.
+        let (before, after) = crate::record_page::meta_parts(
+            locale,
+            true,
+            entry.stamp.updated_at,
+            entry.stamp.updated_by,
+        );
+        let full = when::datetime(locale, entry.stamp.updated_at);
+        let id = entry.id.to_string();
+        let copy = id.clone();
+        let hover = t.fill_hover;
+        let meta = type_scale::SMALL
+            .el()
+            .flex()
+            .flex_row()
+            .items_center()
+            .min_h(px(20.))
+            .mt(px(4.))
+            .text_color(t.text_tertiary)
+            .font_features(type_scale::tabular())
+            .when(!before.is_empty(), |this| this.child(before))
+            .child(
+                ui::focusable(type_scale::CODE_SMALL.el().id("doc-meta-id"), t, false)
+                    .px(px(4.))
+                    .mx(px(-4.))
+                    .rounded(px(crate::theme::RADIUS_XS))
+                    .hover(move |s| s.bg(hover))
+                    .tooltip(ui::tip(text(locale, Key::MetaCopyId)))
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                    })
+                    .child(id),
+            )
+            .child(
+                div()
+                    .id("doc-meta-updated")
+                    .min_w_0()
+                    .truncate()
+                    .tooltip(ui::tip(full))
+                    .child(after),
+            );
+        // Memory quality (components-knowledge.md 5): the Branch and
+        // Sources rows, the provenance and presence lines under the
+        // meta line, then the one notice.
+        let reasons = self.reasons();
+        let q = self.quality.clone().filter(|q| q.entry.id == entry.id);
+        let branch = q
+            .as_ref()
+            .and_then(|q| crate::kbq_ui::branch_value(q, &reasons, locale, t));
+        let file_states = self.file_states();
+        let page = cx.entity().downgrade();
+        let on_copied: crate::kbq_ui::OnCopied = std::rc::Rc::new(move |i, cx| {
+            let _ = page.update(cx, |page, cx| page.show_copied(i, cx));
         });
-        div()
-            .size_full()
+        let sources = q.as_ref().and_then(|q| {
+            crate::kbq_ui::sources_el(q, &file_states, self.copied, on_copied, locale, t, cx)
+        });
+        let provenance = q
+            .as_ref()
+            .and_then(|q| crate::kbq_ui::provenance_el(q, &self.defaults, locale, t, cx));
+        let also_open = q
+            .as_ref()
+            .and_then(|q| crate::kbq_ui::also_open_el(q, locale, t));
+        let notice = q
+            .as_ref()
+            .and_then(|q| crate::kbq_ui::NoticeFacts::of(q, &reasons))
+            .map(|f| {
+                let weak = cx.entity().downgrade();
+                let on_merged: crate::kbq_ui::OnMerged =
+                    std::rc::Rc::new(move |survivor, _, cx| {
+                        let _ = weak.update(cx, |_, cx| cx.emit(PageEvent::EditKb(survivor)));
+                    });
+                crate::kbq_ui::notice_el(&f, &self.ws, on_merged, locale, t, cx)
+            });
+        let mut labels = vec![text(locale, Key::PropKind), text(locale, Key::PropLevel)];
+        if branch.is_some() {
+            labels.push(text(locale, Key::KbPropBranch));
+        }
+        if sources.is_some() {
+            labels.push(text(locale, Key::KbPropSources));
+        }
+        let width = ui::label_width(&labels.iter().map(String::as_str).collect::<Vec<_>>(), cx);
+        let facts = div()
+            .mt(px(12.))
             .flex()
             .flex_col()
-            .track_focus(&self.focus)
+            .child(ui::property(labels[0].clone(), width, div().child(kind), t))
+            .child(ui::property(
+                labels[1].clone(),
+                width,
+                div()
+                    .id("doc-level")
+                    .cursor_pointer()
+                    .text_color(t.accent)
+                    .hover(|s| s.underline())
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))))
+                    .child(level),
+                t,
+            ))
+            .children(branch.map(|b| ui::property(text(locale, Key::KbPropBranch), width, b, t)))
+            .children(sources.map(|s| ui::property(text(locale, Key::KbPropSources), width, s, t)))
+            .child(meta)
+            .children(provenance)
+            .children(also_open);
+        (facts, notice)
+    }
+
+    /// The row of ghost buttons.
+    fn render_actions(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .mt(px(12.))
+            .ml(px(-12.))
+            .flex()
+            .flex_row()
+            .gap(px(4.))
+            .child(
+                ui::button(
+                    "doc-edit",
+                    text(locale, Key::CommonEdit),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, window, cx| page.start_edit(window, cx))),
+            )
+            .child(
+                ui::button(
+                    "doc-history",
+                    text(locale, Key::CommonHistory),
+                    Variant::Ghost,
+                    self.history.is_empty(),
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| {
+                    page.mode = if page.mode == Mode::History {
+                        Mode::Read
+                    } else {
+                        Mode::History
+                    };
+                    if page.selected.is_none()
+                        && let Some(rev) = page.history.first().map(|h| h.rev)
+                    {
+                        page.select_revision(rev, cx);
+                    }
+                    cx.notify();
+                })),
+            )
+            .children(self.reader.is_some().then(|| {
+                ui::button(
+                    "doc-move",
+                    text(locale, Key::CommonMove),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.move_to(cx)))
+            }))
+            .child(if self.reader.is_some() {
+                ui::button(
+                    "doc-delete",
+                    text(locale, Key::CommonDelete),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.delete(cx)))
+                .into_any_element()
+            } else {
+                self.render_more(locale, t, cx)
+            })
+    }
+
+    /// The `ellipsis` of the actions row and its menu (components-
+    /// knowledge.md 5): Go to heading, Save as file, Move, then Delete,
+    /// last and in danger.
+    fn render_more(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .child(
+                ui::ghost_icon_button(
+                    "doc-more",
+                    Icon::Ellipsis,
+                    28.,
+                    self.doc_menu,
+                    false,
+                    true,
+                    t,
+                )
+                .when(!self.doc_menu, |b| b.tooltip(ui::more_tip(cx)))
+                .on_click(cx.listener(|page, _, _, cx| {
+                    page.doc_menu = !page.doc_menu;
+                    cx.notify();
+                })),
+            )
+            .child(self.doc_menu_anchor.measure())
+            .when(self.doc_menu, |this| {
+                this.children(
+                    self.doc_menu_anchor.below(
+                        menu::panel("doc-menu", t)
+                            .on_mouse_down_out(cx.listener(|page, _, _, cx| {
+                                page.doc_menu = false;
+                                cx.notify();
+                            }))
+                            .child(
+                                menu::item(
+                                    "doc-heading",
+                                    None,
+                                    text(locale, Key::DocGoHeading),
+                                    Some(
+                                        ui::kbd_menu(
+                                            &[
+                                                KeyName::Mod
+                                                    .label(locale, cfg!(target_os = "macos")),
+                                                KeyName::Shift
+                                                    .label(locale, cfg!(target_os = "macos")),
+                                                "O",
+                                            ],
+                                            t,
+                                        )
+                                        .into_any_element(),
+                                    ),
+                                    false,
+                                    t,
+                                )
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.doc_menu = false;
+                                        page.go_to_heading(cx)
+                                    },
+                                )),
+                            )
+                            .child(
+                                menu::item(
+                                    "doc-save-file",
+                                    None,
+                                    text(locale, Key::KbSaveFile),
+                                    None,
+                                    false,
+                                    t,
+                                )
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.doc_menu = false;
+                                        page.save_as_file(cx)
+                                    },
+                                )),
+                            )
+                            .child(
+                                menu::item(
+                                    "doc-move",
+                                    None,
+                                    text(locale, Key::KbMoveTo),
+                                    None,
+                                    false,
+                                    t,
+                                )
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.doc_menu = false;
+                                        page.move_to(cx)
+                                    },
+                                )),
+                            )
+                            .child(menu::separator(t))
+                            .child(
+                                menu::item(
+                                    "doc-delete",
+                                    None,
+                                    text(locale, Key::CommonDelete),
+                                    None,
+                                    false,
+                                    t,
+                                )
+                                .text_color(t.danger)
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.doc_menu = false;
+                                        page.delete(cx)
+                                    },
+                                )),
+                            ),
+                        menu::Align::End,
+                    ),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// The entry as the knowledge base's reader shows it
+    /// (components-knowledge.md 5, List and reader): title and summary at
+    /// once, from the list, then a memory's text and what is known of it,
+    /// or a document's properties and its body.
+    fn render_reader(&self, listed: &KbSummary, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
+        let locale = settings::locale(cx);
+        let column = div().flex().flex_col();
+        if self.mode == Mode::Edit {
+            return self.render_editor(column, locale, t, cx);
+        }
+        if self.load.failed() {
+            return column.children(self.stand_in(locale, t, cx));
+        }
+        let (title, summary) = match &self.entry {
+            Some(e) => (e.title.clone(), e.summary.clone()),
+            None => (listed.title.clone(), listed.summary.clone()),
+        };
+        let column = column.child(self.render_heading(title, summary, t));
+        let Some(entry) = &self.entry else {
+            return column.children(self.stand_in(locale, t, cx).map(|s| s.mt(px(16.))));
+        };
+        let (facts, notice) = self.render_facts(entry, locale, t, cx);
+        let actions = self.render_actions(locale, t, cx).mt(px(12.));
+        let notice = notice.map(|n| div().mt(px(16.)).child(n));
+        if self.mode == Mode::Read && entry.kind == KbKind::Memory {
+            return column
+                .children(notice)
+                .child(ui::prose().mt(px(16.)).child(markdown_view::short(
+                    "memory-body",
+                    entry.body.clone(),
+                    t,
+                )))
+                .child(facts.mt(px(16.)))
+                .child(actions);
+        }
+        column
+            .child(facts.mt(px(12.)))
+            .children(notice)
+            .child(actions)
+            .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
+            .child(div().mt(px(24.)).child(if self.mode == Mode::History {
+                self.render_history(entry, locale, t, cx)
+            } else {
+                self.render_body(&entry.body, t)
+            }))
+    }
+
+    /// The title and the summary, as read.
+    fn render_heading(&self, title: String, summary: String, t: &Tokens) -> gpui::Div {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                type_scale::TITLE
+                    .el()
+                    .text_color(t.text_primary)
+                    .child(title),
+            )
+            .child(
+                ui::prose().mt(px(8.)).child(
+                    type_scale::READING
+                        .el()
+                        .text_color(t.text_secondary)
+                        .child(summary),
+                ),
+            )
+    }
+
+    /// The open editor in `column`, where the reading view stands.
+    fn render_editor(
+        &self,
+        column: gpui::Div,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        column
+            .children(self.render_conflict(locale, t, cx))
+            .children(self.title_input(t))
+            .children(self.summary_input(locale, t, cx).map(|s| s.mt(px(8.))))
+            .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
+            .children(self.body_input().map(|b| b.mt(px(16.))))
+    }
+
+    /// The page's focus and its keys around `el`: `V` marks as still true
+    /// in the reading view (in the editor it types), `Esc` leaves the
+    /// history or the editor.
+    fn with_keys(&self, el: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        el.track_focus(&self.focus)
             .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, _, cx| {
-                // `V`: Mark as still true, in the reading view only (in the
-                // editor it types).
                 if page.mode == Mode::Read
                     && !event.keystroke.modifiers.modified()
                     && event.keystroke.key == "v"
@@ -3162,6 +3627,142 @@ impl Render for DocPage {
                     page.cancel(window, cx);
                 }
             }))
+    }
+
+    /// The bar docked under the open editor.
+    fn render_save_bar(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.mode != Mode::Edit {
+            return None;
+        }
+        Some(
+            {
+                let can_save = self.can_save(cx);
+                let macos = cfg!(target_os = "macos");
+                let keys = format!(
+                    "{}+{}",
+                    KeyName::Mod.label(locale, macos),
+                    KeyName::Enter.label(locale, macos)
+                );
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(44.))
+                    .px(px(16.))
+                    .bg(t.bg_base)
+                    .child(
+                        type_scale::SMALL
+                            .el()
+                            .text_color(t.text_tertiary)
+                            .child(text(locale, Key::DocEditing)),
+                    )
+                    // Dictation (components-voice.md 5): after "Editing", with
+                    // its line in the bar.
+                    .children(
+                        self.body
+                            .as_ref()
+                            .and_then(|b| crate::voice::ui::mic_for(b, cx)),
+                    )
+                    .children(
+                        self.body
+                            .as_ref()
+                            .and_then(|b| crate::voice::ui::line_in_bar_for(b, cx)),
+                    )
+                    .child(div().flex_1())
+                    .children(self.save_blocked(cx).map(|why| {
+                        type_scale::SMALL
+                            .el()
+                            .text_color(t.text_tertiary)
+                            .child(text(locale, why))
+                    }))
+                    .child(
+                        ui::button(
+                            "doc-cancel",
+                            text(locale, Key::CommonCancel),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(|page, _, window, cx| page.cancel(window, cx))),
+                    )
+                    .child(
+                        ui::button(
+                            "doc-save",
+                            text(locale, Key::CommonSave),
+                            Variant::Primary,
+                            !can_save,
+                            t,
+                        )
+                        .child(type_scale::SMALL.el().child(keys))
+                        .on_click(cx.listener(|page, _, window, cx| page.save(window, cx))),
+                    )
+            }
+            .into_any_element(),
+        )
+    }
+
+    /// What stands in for the entry: its failed load, or "Opening...".
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if !self.load.failed() && self.entry.is_some() {
+            return None;
+        }
+        page_state::stand_in(
+            &self.load,
+            "kb-doc",
+            locale,
+            t,
+            cx,
+            |page: &mut Self, cx| {
+                page.load.retry(cx);
+                page.reload(cx);
+            },
+        )
+    }
+}
+
+impl Render for DocPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.restore_kept(window, cx);
+        // A merge's survivor: its editor opens once the merged text is in.
+        if self.pending_edit && !self.loading && self.entry.is_some() && self.mode != Mode::Edit {
+            self.pending_edit = false;
+            self.start_edit(window, cx);
+        }
+        let t = cx.global::<Tokens>().clone();
+        if let Some(listed) = self.reader.clone() {
+            let body = self.render_reader(&listed, &t, cx);
+            return self.with_keys(body, cx).into_any_element();
+        }
+        let locale = settings::locale(cx);
+        let entry = self.entry.clone();
+        let mut column = ui::column();
+        if self.mode == Mode::Edit {
+            column = self.render_editor(column, locale, &t, cx);
+        } else if let Some(state) = self.stand_in(locale, &t, cx) {
+            column = column.child(state);
+        } else if let Some(entry) = &entry {
+            let (facts, notice) = self.render_facts(entry, locale, &t, cx);
+            column = column
+                .child(self.render_heading(entry.title.clone(), entry.summary.clone(), &t))
+                .child(facts.mt(px(12.)))
+                .children(notice.map(|n| div().mt(px(16.)).child(n)))
+                .child(self.render_actions(locale, &t, cx).mt(px(12.)))
+                .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle))
+                .child(div().mt(px(24.)).child(if self.mode == Mode::History {
+                    self.render_history(entry, locale, &t, cx)
+                } else {
+                    self.render_body(&entry.body, &t)
+                }));
+        }
+        let save_bar = self.render_save_bar(locale, &t, cx);
+        self.with_keys(div().size_full().flex().flex_col(), cx)
             .child(
                 div().flex_1().min_h_0().child(
                     ui::page_scroll("doc-page")
@@ -3174,7 +3775,13 @@ impl Render for DocPage {
                         .child(column),
                 ),
             )
-            .children(save_bar)
+            .children(save_bar.map(|bar| {
+                div()
+                    .border_t(px(1.))
+                    .border_color(t.border_subtle)
+                    .child(bar)
+            }))
+            .into_any_element()
     }
 }
 
@@ -3286,6 +3893,138 @@ mod tests {
         })
         .await;
         assert_eq!(q.entry.title, "Alexandre's notes");
+    }
+
+    fn memory(db: &crate::db::Db, owner: Owner, title: &str) -> KbId {
+        db.lock()
+            .kb_create(
+                acta_core::store::NewKb {
+                    owner,
+                    kind: KbKind::Memory,
+                    title: title.into(),
+                    summary: "One fact.".into(),
+                    body: "Alexandre is the sample name.".into(),
+                    from_file: false,
+                },
+                acta_core::model::Author::Claude,
+            )
+            .unwrap()
+    }
+
+    fn draw<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        project: ProjectId,
+        size: (f32, f32),
+    ) -> ui::fitted::test_support::Drawn<'a, KnowledgePage> {
+        ui::fitted::test_support::draw(cx, size, |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            KnowledgePage::new(ws, project, Filters::default(), window, cx)
+        })
+    }
+
+    #[gpui::test]
+    fn the_reader_follows_the_focused_row(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, first) = temp_kb();
+        let second = memory(&db, Owner::Project(p), "Sample data");
+        for size in [(1180., 840.), (1660., 1020.)] {
+            let drawn = draw(cx, &db, p, size);
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            let (ids, shown) = page.read_with(cx, |page, _| {
+                assert_eq!(
+                    page.fit.borrow().shown(),
+                    [vec!["knowledge.list"], vec!["knowledge.reader"]]
+                );
+                (page.row_ids.clone(), page.selected)
+            });
+            assert_eq!(ids.len(), 2);
+            assert!(ids.contains(&first) && ids.contains(&second));
+            // The first row shows without a click, then the focused one, in
+            // a reader of its own.
+            assert_eq!(shown, Some(ids[0]));
+            page.update_in(cx, |page, window, cx| page.focus_entry(ids[1], window, cx));
+            cx.run_until_parked();
+            page.read_with(cx, |page, cx| {
+                assert_eq!(page.selected, Some(ids[1]));
+                let reader = page.reader().unwrap().read(cx);
+                assert_eq!(reader.entry.as_ref().map(|e| e.id), Some(ids[1]));
+                assert_eq!(page.open_memory, None);
+            });
+        }
+    }
+
+    #[gpui::test]
+    fn a_deleted_entry_gives_its_place_in_the_reader_to_the_next(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        memory(&db, Owner::Project(p), "Sample data");
+        let drawn = draw(cx, &db, p, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        for left in [1, 0] {
+            let reader = page.read_with(cx, |page, _| page.reader().cloned().unwrap());
+            reader.update(cx, |reader, cx| reader.delete(cx));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.row_ids.len(), left);
+                // The empty state stands alone, without a reader.
+                assert_eq!(page.selected, page.row_ids.first().copied());
+            });
+        }
+    }
+
+    /// Under 520 of list, a row is two lines and 52 high (its region's
+    /// width, not the page's).
+    #[gpui::test]
+    fn a_narrow_list_region_takes_two_line_rows(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        memory(&db, Owner::Project(p), "Sample data");
+        for (size, height) in [((980., 840.), 52.), ((1180., 840.), 32.)] {
+            let drawn = draw(cx, &db, p, size);
+            drawn.page.read_with(drawn.cx, |page, _| {
+                let row = page.list.bounds_for_item(1).unwrap();
+                assert_eq!(crate::zoom::eff(row.size.height), height, "{size:?}");
+                assert_eq!(page.list.logical_scroll_top().item_ix, 0);
+            });
+        }
+    }
+
+    #[gpui::test]
+    fn a_narrow_knowledge_base_is_the_list_alone(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        draw(cx, &db, p, (700., 840.))
+            .page
+            .read_with(cx, |page, _| assert!(page.reader().is_none()));
+    }
+
+    #[test]
+    fn the_reader_keeps_its_entry_until_a_row_or_its_loss_says_otherwise() {
+        let ids: Vec<KbId> = [1, 2, 3].map(KbId).to_vec();
+        let gone = Some(KbId(9));
+        // Nothing yet: the first row; a focused row wins.
+        assert_eq!(
+            reader_entry(&ids, None, None, false, false, 0),
+            Some(ids[0])
+        );
+        assert_eq!(
+            reader_entry(&ids, Some(ids[2]), Some(ids[1]), true, true, 0),
+            Some(ids[2])
+        );
+        // Still listed, or its editor open, or nothing listed: it stays.
+        assert_eq!(
+            reader_entry(&ids, None, Some(ids[1]), true, false, 0),
+            Some(ids[1])
+        );
+        assert_eq!(reader_entry(&ids, None, gone, true, true, 2), gone);
+        assert_eq!(reader_entry(&[], None, gone, true, false, 2), gone);
+        // Filtered out: the first row. Deleted: the row in its place.
+        assert_eq!(reader_entry(&ids, None, gone, true, false, 2), Some(ids[0]));
+        assert_eq!(
+            reader_entry(&ids, None, gone, false, false, 2),
+            Some(ids[2])
+        );
+        assert_eq!(reader_entry(&ids, None, gone, false, true, 7), Some(ids[2]));
+        assert_eq!(reader_entry(&[], None, gone, false, false, 0), None);
     }
 
     #[test]

@@ -51,6 +51,9 @@ pub enum GridPage {
     /// The capture editor and the open notes, then the filed ones (two
     /// columns at every fitted width).
     Inbox,
+    /// The knowledge base: the list, then its reader (two columns at every
+    /// fitted width).
+    Knowledge,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -141,6 +144,11 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
         GridPage::Inbox => {
             let a = clamp_share(p, 0.45, 560., 720.);
             vec![a, p - a]
+        }
+        // A the rest, B clamp(45% of P, 480, 720).
+        GridPage::Knowledge => {
+            let b = clamp_share(p, 0.45, 480., 720.);
+            vec![p - b, b]
         }
     }
 }
@@ -304,6 +312,14 @@ mod tests {
         assert_eq!(widths(GridPage::Inbox, 1180.), vec![560., 620.]);
         assert_eq!(widths(GridPage::Inbox, 1660.), vec![720., 940.]);
         assert_eq!(widths(GridPage::Inbox, 960.), vec![560., 400.]);
+    }
+
+    #[test]
+    fn the_knowledge_base_keeps_its_list_beside_its_reader() {
+        // screens.md 8.37: 649 and 531 at 1440; 940 and 720 at 1920.
+        assert_eq!(widths(GridPage::Knowledge, 1180.), vec![649., 531.]);
+        assert_eq!(widths(GridPage::Knowledge, 1660.), vec![940., 720.]);
+        assert_eq!(widths(GridPage::Knowledge, 960.), vec![480., 480.]);
     }
 
     #[test]
