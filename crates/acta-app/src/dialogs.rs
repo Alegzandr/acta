@@ -946,13 +946,10 @@ impl Dialog {
                         // That project is gone: back to the file's own.
                         Err(_) if *chosen != ImportInto::OwnProject => d.choose_into(0, cx),
                         // Nothing to show that the import would do.
-                        Err(err) => {
-                            let message = import_refusal(settings::locale(cx), err);
-                            if let Kind::Import { file_name, .. } = &d.kind {
-                                d.kind = Kind::ImportRefused {
-                                    file_name: file_name.clone(),
-                                    message,
-                                };
+                        Err(_) => {
+                            cx.emit(DialogEvent::Close);
+                            if let Some(ws) = &d.ws {
+                                ws.update(cx, |ws, cx| ws.toast_error(Key::ErrorSave, cx));
                             }
                         }
                     }
