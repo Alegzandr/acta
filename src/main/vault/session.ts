@@ -19,6 +19,9 @@ import type { Hello } from "./hello.ts";
 /** How long a copied secret stays on the clipboard, and how long a refused clear is tried again. */
 const CLEAR_AFTER_MS = 30_000;
 const CLEAR_RETRY_MS = 10_000;
+/** As Acta quits, another program is waited for this often, 3 s in all. */
+const QUIT_TRIES = 15;
+const QUIT_RETRY_MS = 200;
 const TICK_MS = 1_000;
 
 export interface VaultParts {
@@ -38,6 +41,8 @@ interface Copied {
   id: number;
   field: SecretField;
   until: number;
+  /** When emptying the clipboard first failed. */
+  failingSince: number | null;
   mark: Mark;
 }
 
@@ -132,7 +137,10 @@ export class VaultSession {
     this.#copied = null;
     this.#forgetWaiting();
     this.lock();
-    await mark?.clear();
+    if (!mark) return;
+    for (let tries = 1; !(await mark.clear()) && tries < QUIT_TRIES; tries++) {
+      await new Promise((done) => setTimeout(done, QUIT_RETRY_MS));
+    }
   }
 
   /** Whether there is something of the vault's left on the clipboard. */
@@ -353,15 +361,15 @@ export class VaultSession {
     const turn = this.#turn;
     const mark = await this.#parts.clipboard.put(read.value).finally(() => read.value.fill(0));
     if (!mark) return false;
-    if (turn !== this.#turn) {
-      // Locked meanwhile.
-      await mark.clear();
-      return false;
-    }
     if (this.#clearing) clearInterval(this.#clearing);
-    this.#copied = { id, field, until: Date.now() + CLEAR_AFTER_MS, mark };
+    this.#copied = { id, field, until: Date.now() + CLEAR_AFTER_MS, failingSince: null, mark };
     this.#clearFailed = false;
     this.#clearing = setInterval(() => void this.#watchCopied(), TICK_MS);
+    if (turn !== this.#turn) {
+      // Locked meanwhile.
+      this.#dropCopied();
+      return false;
+    }
     this.#used(id);
     return true;
   }
@@ -369,11 +377,12 @@ export class VaultSession {
   async #watchCopied(): Promise<void> {
     const copied = this.#copied;
     if (!copied) return;
-    const late = Date.now() - copied.until;
     if (await copied.mark.holds()) {
-      if (late < 0) return;
+      if (Date.now() < copied.until) return;
       if (!(await copied.mark.clear())) {
-        if (late < CLEAR_RETRY_MS) return;
+        // From the first try: a computer that slept has not been trying.
+        copied.failingSince ??= Date.now();
+        if (Date.now() - copied.failingSince < CLEAR_RETRY_MS) return;
         this.#clearFailed = true;
       }
     }
@@ -436,7 +445,7 @@ export class VaultSession {
       await mark.clear();
     }
     const taken = this.#variables(id);
-    const fresh = [...read.variables.keys()].filter((name) => !taken.has(name.toLowerCase())).length;
+    const names = new Set([...taken.keys(), ...[...read.variables.keys()].map((name) => name.toLowerCase())]);
     return {
       variables: [...read.variables].map(([name, value]) => ({
         name,
@@ -445,7 +454,7 @@ export class VaultSession {
       })),
       skipped: read.skipped,
       reserved: read.reserved,
-      tooMany: taken.size + fresh > VARIABLES_MAX,
+      tooMany: names.size > VARIABLES_MAX,
     };
   }
 

@@ -1,6 +1,6 @@
 /** A vault entry, read and edited in place: beside the list, or as a page of its own. */
 import { Copy, Ellipsis, Plus, Trash2, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import {
   customFields,
@@ -452,6 +452,8 @@ export function AddField(props: {
   const door = useVaultDoor();
   const alive = useAlive();
   const { id } = entry;
+  /** A second press while the first is written. */
+  const adding = useRef(false);
   return (
     <FieldDialog
       entry={entry}
@@ -462,8 +464,11 @@ export function AddField(props: {
       onSave={async (field) => {
         if (field.secret && !renamed) {
           door.unlock(async () => {
-            if (!alive.current) return;
-            const wrong = problem(t, await vaultCall("addSecretField", { id, name: field.name, value: field.value }));
+            if (!alive.current || adding.current) return;
+            adding.current = true;
+            const added = await vaultCall("addSecretField", { id, name: field.name, value: field.value });
+            adding.current = false;
+            const wrong = problem(t, added);
             if (wrong) toast(wrong, "error");
             else onClose();
           });

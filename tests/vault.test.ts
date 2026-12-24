@@ -503,6 +503,24 @@ describe("in a backup", () => {
     expect(key.some((byte) => byte !== 0)).toBe(true);
   });
 
+  it("is not opened by a key that was wiped", async () => {
+    const { store, vault } = await windowsVault();
+    const passphrase = Buffer.from("correct horse battery");
+    const real = await backupWrap(vault, passphrase);
+    const wrapped = (await wrap(Buffer.alloc(32), passphrase, "passphrase")).toString("base64");
+    const file = { ...payload(store), entries: [] };
+    expect(await openBackupKey({ ...file, keys: [...file.keys, real] }, passphrase)).not.toBeNull();
+    expect(await openBackupKey({ ...file, keys: [...file.keys, { ...real, wrap: wrapped }] }, passphrase)).toBeNull();
+  });
+
+  it("refuses a second field of the same name for Claude Code", async () => {
+    const { store, vault } = await windowsVault();
+    const id = login(store, "Shop");
+    vault.addSecretField(store, id, { name: "Security answer", value: Buffer.from("x") }, "human");
+    const again = { name: "security_answer", value: Buffer.from("y") };
+    expect(() => vault.addSecretField(store, id, again, "human")).toThrow("already a field");
+  });
+
   it("opens with the backup's passphrase when its vault was unlocked", async () => {
     const theirs = await windowsVault();
     const passphrase = Buffer.from("correct horse battery");

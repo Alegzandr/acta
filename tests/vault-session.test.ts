@@ -216,6 +216,24 @@ describe("a lock while another program holds the clipboard", () => {
   });
 });
 
+describe("quitting while another program holds the clipboard", () => {
+  it("waits for it a moment", async () => {
+    const { vault, board, id } = await withLogin();
+    await vault.copy(id, "password");
+    board.busy = true;
+    const closed = vault.close();
+    await vi.advanceTimersByTimeAsync(1_000);
+    board.busy = false;
+    await vi.advanceTimersByTimeAsync(200);
+    await closed;
+    expect(board.text).toBe("");
+    board.busy = true;
+    const given = vault.close();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await given;
+  });
+});
+
 describe("pasting a .env", () => {
   it("tells names and lengths, empties the clipboard, and writes nothing before it is confirmed", async () => {
     const { vault, board, store } = await withLogin();

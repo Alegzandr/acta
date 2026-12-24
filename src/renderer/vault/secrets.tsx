@@ -72,11 +72,11 @@ function useReveal(id: number, onDamaged: (field: SecretField) => void) {
     };
     // Whoever looks at the screen then may not be the person who asked.
     window.addEventListener("blur", hide);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       turn.current++;
       window.removeEventListener("blur", hide);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [hide]);
 
