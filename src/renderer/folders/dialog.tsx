@@ -1,5 +1,5 @@
 /** The working folders of a page (docs/design/components-folders.md 5). */
-import { ChevronDown, Download, Ellipsis, Plus } from "lucide-react";
+import { Download, Ellipsis, GitBranch, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
@@ -286,7 +286,7 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
                   <Button
                     variant="ghost"
                     compact
-                    icon={ChevronDown}
+                    icon={GitBranch}
                     disabled={running === id}
                     aria-haspopup="menu"
                     onClick={(e) => void branchMenu(e.currentTarget, folder, state as FolderDisk)}

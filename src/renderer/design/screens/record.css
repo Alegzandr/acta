@@ -9,7 +9,10 @@
   gap: var(--s4);
   flex: none;
 }
-.a-topic-asks,
+.a-topic-asks:empty {
+  display: none;
+}
+.a-topic-asks:not(:empty),
 .a-topic-shelf {
   display: flex;
   flex-direction: column;

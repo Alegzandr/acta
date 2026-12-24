@@ -179,14 +179,14 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
   };
 }
 
-/** What there is of the parts, with a comma between. */
+/** What there is of the parts, with a dot between. */
 export function Joined({ parts }: { parts: ReactNode[] }) {
   const some = parts.filter(Boolean);
   if (some.length === 0) return null;
   return some.map((part, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a fixed order, and nothing kept between draws
     <span key={i}>
-      {i > 0 && ", "}
+      {i > 0 && " · "}
       {part}
     </span>
   ));

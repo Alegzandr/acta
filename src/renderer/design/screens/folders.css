@@ -78,3 +78,6 @@
   flex-wrap: wrap;
   gap: var(--s1);
 }
+.a-folder-state > .a-button {
+  margin-left: calc(-1 * var(--s2));
+}
