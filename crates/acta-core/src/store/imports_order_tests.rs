@@ -470,7 +470,7 @@ fn blocked(s: &Store, row: TrashRow) -> Option<RestoreBlocked> {
 
 /// Restores a row by doing what it says, until nothing holds it back. The
 /// path ends with `back`, or where it goes round in circles.
-fn come_back(s: &mut Store, row: TrashRow, path: &mut Vec<String>) {
+pub(super) fn come_back(s: &mut Store, row: TrashRow, path: &mut Vec<String>) {
     while path.len() < 60 {
         if !is_trashed(&s.conn, row).unwrap() {
             // Restored, maybe with another.

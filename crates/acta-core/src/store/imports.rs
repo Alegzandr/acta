@@ -1828,6 +1828,7 @@ impl Store {
              DO UPDATE SET action = ?5, fields = ?10,
                            key = CASE WHEN key IS NULL OR ?11 IS NOT NULL THEN ?6 ELSE key END,
                            derived = CASE WHEN key IS NULL OR ?11 IS NOT NULL THEN ?7 ELSE derived END,
+                           previous_import = CASE WHEN key IS NULL THEN ?9 ELSE previous_import END,
                            bound = max(bound, ?8), base = coalesce(base, ?11)",
             params![
                 w.import.0,

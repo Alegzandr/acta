@@ -11,6 +11,8 @@ use crate::{claude_settings, folder_path};
 /// The same in random order.
 #[path = "imports_order_tests.rs"]
 mod order;
+#[path = "imports_order_people_tests.rs"]
+mod order_people;
 #[path = "imports_people_tests.rs"]
 mod people;
 
@@ -294,6 +296,23 @@ fn a_key_that_replaced_a_derived_one_is_back_in_its_place() {
         w.dry("epic \"Docks\"\n  topic \"C\"")
             .contains("nothing to write")
     );
+}
+
+/// Superseded by one part and updated by the next: its key is still the
+/// first import's.
+#[test]
+fn a_key_met_by_a_later_part_goes_back_to_its_import() {
+    let (mut w, _) = mine();
+    let one = w.fill(RULE);
+    let keys = w.keys();
+    let two = w.fill(NEWER);
+    w.s().kb_make_live(KbId(1), H).unwrap();
+    w.part(&RULE.replace("any clippy", "every clippy"), Some(two));
+    w.undo(two);
+    assert_eq!(w.keys(), keys);
+    w.undo(one);
+    w.restore(one);
+    w.restore(two);
 }
 
 #[test]
