@@ -535,7 +535,9 @@ fn place(outline: &Outline, span: usize) -> Place {
 fn loosen(nodes: &mut [BlockNode]) {
     for node in nodes {
         match node {
-            BlockNode::Root { children, .. } => loosen(children),
+            BlockNode::Root { children, .. } | BlockNode::Blockquote { children, .. } => {
+                loosen(children)
+            }
             BlockNode::List { children, .. } => {
                 for item in children {
                     if let BlockNode::ListItem { spread, .. } = item {
@@ -920,7 +922,12 @@ mod tests {
     #[test]
     fn an_item_of_a_loose_list_is_drawn_loose_and_kept_apart_from_a_tight_one() {
         let item = "1. Step\n   ```\n   cmd\n   ```\n";
-        for (text, loose) in [(format!("{item}\n{item}"), true), (item.repeat(2), false)] {
+        let quoted = "> 1. Step\n>    ```\n>    cmd\n>    ```\n>\n> 2. Next\n";
+        for (text, loose) in [
+            (format!("{item}\n{item}"), true),
+            (item.repeat(2), false),
+            (quoted.to_owned(), true),
+        ] {
             let mut view = View::default();
             view.sync(&text, &Chunks::build(&text), 0);
             let b = view.list[0].clone();
@@ -932,7 +939,11 @@ mod tests {
             };
             let r = view.rendered(&text, &b, 1, parse);
             let (nodes, _) = r.nodes.as_ref().unwrap();
-            let BlockNode::List { children, .. } = &nodes[0] else {
+            let list = match &nodes[0] {
+                BlockNode::Blockquote { children, .. } => &children[0],
+                list => list,
+            };
+            let BlockNode::List { children, .. } = list else {
                 panic!("a list");
             };
             assert!(
