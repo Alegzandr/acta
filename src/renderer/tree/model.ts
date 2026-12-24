@@ -3,6 +3,7 @@
  * Everything here is a function of the records and of what is folded: only the
  * rows in view are drawn, so their places are counted, not measured.
  */
+
 import type { IsoDate } from "../../core/date.ts";
 import {
   type EpicSummary,
@@ -14,6 +15,7 @@ import {
   type TopicSummary,
 } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
+import type { CommandHandlers } from "../commands/use-commands.ts";
 
 export type TreeRow = { key: string; depth: 0 | 1 | 2 } & (
   | { kind: "project"; projectId: number; open: boolean; record: ProjectSummary }
@@ -282,6 +284,20 @@ export function anchored(before: { rows: TreeRow[]; laid: Laid }, rows: TreeRow[
 
 // ---- keys ----
 
+const nothing = { run() {}, disabled: true };
+/** For a row that is no record: without these, its keys would act on the page in front. */
+export const NO_RECORD: CommandHandlers = {
+  "record.open_new_tab": nothing,
+  "record.rename": nothing,
+  "record.due": nothing,
+  "record.report": nothing,
+  "record.status": nothing,
+  "record.move": nothing,
+  "record.reorder_up": nothing,
+  "record.reorder_down": nothing,
+  "record.delete": nothing,
+};
+
 export const parentIndex = (rows: TreeRow[], at: number): number =>
   rows.findLastIndex((row, i) => i < at && row.depth < (rows[at]?.depth ?? 0));
 
@@ -318,9 +334,10 @@ export function siblings(trees: ProjectTree[], { level, id }: Owner): number[] {
 /** Its new place when it passes its neighbour among the rows shown. Null at either end. */
 export function neighbourPlace(trees: ProjectTree[], rows: TreeRow[], owner: Owner, by: -1 | 1): number | null {
   const stored = siblings(trees, owner);
+  const own = new Set(stored);
   const shown = rows.flatMap((row) => {
     const one = ownerOf(row);
-    return one?.level === owner.level && stored.includes(one.id) ? [one.id] : [];
+    return one?.level === owner.level && own.has(one.id) ? [one.id] : [];
   });
   const next = shown[shown.indexOf(owner.id) + by];
   return next === undefined ? null : stored.indexOf(next);

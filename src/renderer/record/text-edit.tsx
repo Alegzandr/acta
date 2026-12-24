@@ -139,7 +139,8 @@ interface TitleProps {
   max?: number;
   placeholder?: string;
   onSave(title: string): void;
-  onClose(): void;
+  /** `leaving`: the focus went elsewhere by itself. */
+  onClose(leaving: boolean): void;
 }
 
 /** A name typed in its place. Enter and leaving the field keep it, Esc does not. */
@@ -157,7 +158,7 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
     const text = title.trim();
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
-    onClose();
+    onClose(leaving);
     if (keep && text && text !== value) onSave(text);
   };
   return (

@@ -15,6 +15,13 @@ import { autoScroll, type Drop, dropAt, type Laid, ownerOf, type TreeRow, titleO
 const THRESHOLD = 4;
 const CHIP_OFFSET = 12;
 
+/** The click that ends a drag opens no page. */
+function swallowClick(): void {
+  const swallow = (event: MouseEvent) => event.stopPropagation();
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, true));
+}
+
 interface Drag {
   row: TreeRow;
   drop: Drop | null;
@@ -111,10 +118,7 @@ export function useRowDrag(tree: Tree): {
       const dropped = now;
       end();
       if (!dropped) return;
-      // The click that ends a drag opens no page.
-      const swallow = (event: MouseEvent) => event.stopPropagation();
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, true));
+      swallowClick();
       if (dropped.drop) land(dropped.row, dropped.drop);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -122,6 +126,8 @@ export function useRowDrag(tree: Tree): {
       event.preventDefault();
       event.stopPropagation();
       end();
+      // The button is still down.
+      window.addEventListener("pointerup", swallowClick, { once: true });
     };
     stop.current?.();
     stop.current = end;

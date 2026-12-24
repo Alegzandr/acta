@@ -8,6 +8,7 @@ import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { IconButton, Sidebar, TreeRow, type TreeRowProps } from "../design/index.ts";
+import { NO_RECORD } from "../tree/model.ts";
 import { onPinnedKeyDown, Tree } from "../tree/tree.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
 import { GroupStrip, useViewFocus, useViewMenu } from "./frame.tsx";
@@ -21,7 +22,9 @@ export function ProjectsView() {
   const foldAll = useFoldAll();
   const group = use(GroupContext)?.group;
   const box = useRef<HTMLDivElement>(null);
+  const pinnedBox = useRef<HTMLDivElement>(null);
   useViewFocus("projects");
+  useCommands(NO_RECORD, pinnedBox);
   useCommands({ "tree.collapse_all": { run: foldAll } });
   // The row is there once a contact is.
   const contacts = useQuery("people.count", null).data ?? 0;
@@ -65,7 +68,7 @@ export function ProjectsView() {
         }
         pinned={
           // biome-ignore lint/a11y/noStaticElementInteractions: the rows in it are what is operated
-          <div onKeyDown={onPinnedKeyDown} onContextMenu={onPinnedMenu}>
+          <div ref={pinnedBox} onKeyDown={onPinnedKeyDown} onContextMenu={onPinnedMenu}>
             {contacts > 0 && pinned({ page: "contacts" }, Users, t("contacts.title"), route?.page === "contact")}
             {pinned({ page: "vault", id: null }, KeyRound, t("vault.title"), route?.page === "vaultEntry")}
             {pinned({ page: "trash" }, Trash2, t("tree.trash"))}

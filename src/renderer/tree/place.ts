@@ -62,8 +62,13 @@ export function useCursor(rows: TreeRow[], laid: Laid, box: Box): Cursor {
   const found = rows.findIndex((row) => row.key === key);
   // The row that took the place of one that is gone.
   const at = found >= 0 ? found : Math.min(last.current, rows.length - 1);
+  const hadFocus = box.current?.contains(document.activeElement);
   useLayoutEffect(() => {
     last.current = Math.max(0, at);
+    // The row, or the field in it, went away with the keyboard.
+    if (hadFocus && document.activeElement === document.body) {
+      box.current?.querySelector<HTMLElement>(`[data-row="${rows[at]?.key}"] > *`)?.focus({ preventScroll: true });
+    }
     if (!wanted.current) return;
     const { key: asked, until } = wanted.current;
     const index = rows.findIndex((row) => row.key === asked);

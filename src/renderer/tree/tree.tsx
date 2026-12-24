@@ -30,6 +30,7 @@ import {
   type Folds,
   isUnread,
   layRows,
+  NO_RECORD,
   neighbourPlace,
   ownerOf,
   parentIndex,
@@ -72,16 +73,9 @@ export function onPinnedKeyDown(e: KeyboardEvent<HTMLElement>): void {
   else if (e.key === "ArrowDown" || e.key === "j") rows[at + 1]?.focus();
   else if ((e.key === "ArrowUp" || e.key === "k") && at > 0) rows[at - 1]?.focus();
   else if (e.key === "ArrowUp" || e.key === "k") {
-    const tree = e.currentTarget.closest(".a-sidebar")?.querySelector<HTMLElement>(".a-tree");
-    // Its last row may not be drawn yet.
-    if (tree) tree.scrollTop = tree.scrollHeight;
-    requestAnimationFrame(() => {
-      const drawn = [...(tree?.querySelectorAll<HTMLElement>(ROWS) ?? [])];
-      drawn
-        .toSorted((a, b) => b.offsetTop - a.offsetTop)[0]
-        ?.querySelector<HTMLElement>(".a-tree-row")
-        ?.focus();
-    });
+    // Its last row may not be drawn yet: the tree goes there by itself.
+    const entry = e.currentTarget.closest(".a-sidebar")?.querySelector(`${ROWS} > [tabindex="0"]`);
+    entry?.dispatchEvent(new window.KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
   } else return;
   e.preventDefault();
   e.stopPropagation();
@@ -184,13 +178,15 @@ export function Tree() {
       "record.delete": {
         run() {
           // The keyboard goes on from the row that takes its place.
-          const next = rows[at + 1] ?? rows[at - 1];
+          const index = rows.indexOf(row);
+          // What is under it goes with it.
+          const next = rows.find((one, i) => i > index && one.depth <= row.depth) ?? rows[index - 1];
           remove(app, own, () => next && focusRow(next.key));
         },
       },
     };
   }
-  useCommands(handlersOf(rows[at]), box);
+  useCommands({ ...NO_RECORD, ...handlersOf(rows[at]) }, box);
 
   function menuOf(row: TreeRow): MenuAction[] {
     const act = handlersOf(row);
@@ -311,6 +307,16 @@ export function Tree() {
     }
   }
 
+  function onContextMenu(e: MouseEvent): void {
+    const key = (e.target as Element).closest<HTMLElement>("[data-row]")?.dataset.row;
+    const row = rows.find((one) => one.key === key);
+    if (!row || e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    focusRow(row.key);
+    const actions = menuOf(row);
+    if (actions.length > 0) openMenu({ x: e.clientX, y: e.clientY }, titleOf(row) || t("common.more"), actions);
+  }
+
   // ---- drawing ----
 
   const now = today();
@@ -343,7 +349,11 @@ export function Tree() {
       onPath: open.path.includes(row.key),
       dragging: stuck ? undefined : drag.stateOf(row),
       onOpen: (how: { newTab: boolean }) => (stuck ? focusRow(row.key) : openRow(row, how)),
-      onToggle: () => toggle(row),
+      onToggle() {
+        toggle(row);
+        // The rows under the one that sticks go: it takes the keyboard, and its place at the top.
+        if (stuck) focusRow(row.key);
+      },
     };
     switch (row.kind) {
       case "inbox":
@@ -365,9 +375,9 @@ export function Tree() {
           const owner = ownerOf(row);
           if (owner) rename(app, { owner, projectId: row.projectId }, title, to);
         }}
-        onClose={() => {
+        onClose={(leaving) => {
           setNaming(null);
-          focusRow(row.key);
+          if (!leaving) focusRow(row.key);
         }}
       />
     );
@@ -397,7 +407,13 @@ export function Tree() {
   return (
     <>
       {stuckRow && (
-        <div className="w-tree-stuck" aria-hidden style={{ translate: `0 ${stuck.y}px` }}>
+        <div
+          className="w-tree-stuck"
+          aria-hidden
+          data-row={stuckRow.key}
+          style={{ translate: `0 ${stuck.y}px` }}
+          onContextMenu={onContextMenu}
+        >
           {draw(stuckRow, true)}
         </div>
       )}
@@ -413,15 +429,7 @@ export function Tree() {
         }}
         onPointerDown={drag.onPointerDown}
         onPointerOver={tipOfCutTitle}
-        onContextMenu={(e: MouseEvent) => {
-          const key = (e.target as Element).closest<HTMLElement>("[data-row]")?.dataset.row;
-          const row = rows.find((one) => one.key === key);
-          if (!row || e.target instanceof HTMLInputElement) return;
-          e.preventDefault();
-          focusRow(row.key);
-          const actions = menuOf(row);
-          if (actions.length > 0) openMenu({ x: e.clientX, y: e.clientY }, titleOf(row) || t("common.more"), actions);
-        }}
+        onContextMenu={onContextMenu}
       >
         {shown.map(({ row, top }) => (
           <div key={row.key} data-row={row.key} role="none" style={{ top }}>

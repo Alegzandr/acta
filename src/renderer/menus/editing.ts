@@ -6,8 +6,9 @@ import { type CommandHandlers, isTyping } from "../commands/use-commands.ts";
 
 /** Told as a key: the editor and the terminal keep their own text and history. */
 function press(target: Element, key: string, held: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }): void {
-  const code = `Key${key.toUpperCase()}`;
-  target.dispatchEvent(new KeyboardEvent("keydown", { key, code, ...held, bubbles: true, cancelable: true }));
+  const upper = key.toUpperCase();
+  const own = { key: held.shiftKey ? upper : key, code: `Key${upper}`, keyCode: upper.charCodeAt(0) };
+  target.dispatchEvent(new KeyboardEvent("keydown", { ...own, ...held, bubbles: true, cancelable: true }));
 }
 
 function hasSelection(target: Element | null): boolean {

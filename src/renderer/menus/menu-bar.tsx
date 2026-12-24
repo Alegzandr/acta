@@ -7,7 +7,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import { flushSync } from "react-dom";
 import { shownKeys } from "../commands/keys.ts";
 import { commandOf, keysOf, type MenuId } from "../commands/registry.ts";
-import { type CommandHandler, commandsAt } from "../commands/use-commands.ts";
+import { type CommandHandler, commandsAt, isTyping } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { Icon, Menu, type MenuEntry, StatusGlyph } from "../design/index.ts";
 import { type RouteTitle, useRouteTitles } from "../workbench/route-titles.ts";
@@ -291,6 +291,12 @@ export function useNativeMenus(): void {
     const events = ["focusin", "focusout", "keyup", "pointerup"] as const;
     for (const name of events) document.addEventListener(name, tell.current);
     const stop = window.acta.onMenu((id) => {
+      // The system has changed the check mark by itself: it is told again.
+      last = "";
+      tell.current();
+      // Over the page, only what is typed there is changed, as with the keys.
+      const inField = id.startsWith("edit.") || ((id === "undo" || id === "redo") && isTyping(focused()));
+      if (document.querySelector("dialog[open], .a-menu") && !inField) return;
       // Read again: the item was drawn a moment ago.
       const { app, title } = latest.current;
       const current = makeMenus(app, title, focused()).handlerOf(id) ?? made?.handlerOf(id);
