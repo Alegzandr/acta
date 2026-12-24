@@ -11,6 +11,7 @@ import { StringsProvider, TooltipLayer, type Translate } from "./design/index.ts
 import { OpenError } from "./pages/open-error.tsx";
 import { Page } from "./pages/page.tsx";
 import { Shell } from "./shell.tsx";
+import { ToastLayer } from "./toasts.tsx";
 
 const HISTORY_MAX = 50;
 
@@ -80,6 +81,7 @@ export function App({ info }: { info: AppInfo }) {
             <Page route={route} />
           </Shell>
         )}
+        <ToastLayer />
         <TooltipLayer />
       </StringsProvider>
     </Context>

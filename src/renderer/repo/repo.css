@@ -32,3 +32,55 @@
 .r-changed > .a-changed {
   width: 100%;
 }
+
+/* --- The viewer --- */
+.r-goto {
+  width: 128px;
+}
+.r-goto .a-field {
+  height: var(--height-control-compact);
+}
+.r-actions {
+  display: flex;
+  gap: var(--s2);
+}
+.r-view[data-all] .a-code-text {
+  background: var(--selection);
+}
+.r-cut {
+  margin-left: var(--s2);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+  font: var(--type-small);
+  user-select: none;
+}
+.r-document {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s5);
+  overflow: auto;
+}
+.r-picture {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: var(--s4);
+  overflow: auto;
+  background: var(--surface-muted);
+}
+.r-picture img {
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: scale-down;
+}
+.r-picture[data-actual] img {
+  max-width: none;
+  max-height: none;
+}
+.r-document:focus-visible,
+.r-picture:focus-visible {
+  outline: 0;
+}

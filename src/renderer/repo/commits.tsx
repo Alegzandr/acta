@@ -289,10 +289,12 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
           />
         }
       >
+        {/* biome-ignore lint/a11y/useSemanticElements: a group of options is not a fieldset */}
         <div
           ref={list}
           className="r-list"
-          role="presentation"
+          role="group"
+          aria-label={t("view.commits")}
           tabIndex={at === -1 ? 0 : -1}
           onKeyDown={onKeyDown}
           onFocus={focus.onFocus}

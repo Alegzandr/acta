@@ -102,10 +102,20 @@ async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Pr
   return { ...page, commits: [found, ...others] };
 }
 
+export interface FileDiff extends git.Diff {
+  /** The file as the folder names it; null when it is not in it. */
+  inFolder: string | null;
+}
+
 /** `commit`: null for the working tree. */
-async function diff(store: Store, a: In & { commit: string | null; file: git.ChangedFile }): Promise<git.Diff> {
+async function diff(store: Store, a: In & { commit: string | null; file: git.ChangedFile }): Promise<FileDiff> {
   const repo = await repoOf(store, a);
-  const { commit, file } = a;
+  const start = repo.prefix ? `${repo.prefix}/` : "";
+  const inFolder = a.file.path.startsWith(start) ? a.file.path.slice(start.length) : null;
+  return { ...(await diffOf(repo, a.commit, a.file)), inFolder };
+}
+
+async function diffOf(repo: git.Repo, commit: string | null, file: git.ChangedFile): Promise<git.Diff> {
   if (commit !== null) return git.commitDiff(repo, commit, file);
   // Git has no diff for a file it does not know, nor before the first commit.
   const isNew = file.kind === "A" && (!(await git.hasCommits(repo)) || (await git.isUntracked(repo, file.path)));
