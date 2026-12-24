@@ -18,7 +18,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Release
 - [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
-- [ ] Order: polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
+- [ ] Order: polish; menus and commands; first fill in bulk; vault; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI

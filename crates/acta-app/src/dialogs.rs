@@ -214,7 +214,6 @@ pub struct Dialog {
     body_scroll: gpui::ScrollHandle,
     changes_list: gpui::ListState,
     counting: Option<gpui::Task<()>>,
-    /// Which field has focus, read at render for its ring.
     /// What the fields hold, read once per change, never per frame: the
     /// passphrase hint and readiness, or whether the reset word is typed.
     typed: Typed,

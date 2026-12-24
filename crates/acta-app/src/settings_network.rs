@@ -506,6 +506,13 @@ impl NetworkSettings {
                 .border(px(1.))
                 .border_color(if invalid { t.danger } else { t.border_default })
                 .when(code, |this| this.font_family(type_scale::CODE.family()))
+                .relative()
+                .child(ui::typing_ring(
+                    self.input(field).read(cx).focus_handle(cx),
+                    RADIUS_SM,
+                    invalid,
+                    t,
+                ))
                 .child(
                     Input::new(self.input(field))
                         .appearance(false)

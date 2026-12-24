@@ -537,7 +537,7 @@ impl SettingsPage {
     }
 }
 
-/// One section of the page: a region of its own on a fitted page.
+/// One section of the page, in its column's region on a fitted page.
 struct Section {
     key: RegionKey,
     /// `None`: the load error, in the profile's place.
@@ -676,13 +676,13 @@ impl SettingsPage {
                 voice.into_iter().collect(),
             ),
             section("settings.folders", Key::SettingsFolders, folders),
-            section("settings.data", Key::SettingsData, data),
-            section("settings.chat", Key::SettingsChat, chat_section(locale, t)),
             section(
                 "settings.network",
                 Key::SettingsNetwork,
                 network.into_iter().collect(),
             ),
+            section("settings.data", Key::SettingsData, data),
+            section("settings.chat", Key::SettingsChat, chat_section(locale, t)),
             section(
                 "settings.about",
                 Key::SettingsAbout,
