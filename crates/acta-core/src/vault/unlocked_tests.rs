@@ -1742,16 +1742,18 @@ fn another_vaults_backup_is_resealed_by_the_import() {
 
 #[test]
 fn an_import_into_a_chosen_project_places_and_opens_its_entries() {
-    let (mut theirs, their_vault, id) = with_vault();
+    let (mut theirs, their_vault, _) = with_vault();
     let kitchen = theirs.store.create_project("Kitchen", "", H).unwrap();
-    theirs
+    let id = theirs
         .store
-        .update_vault_entry(
+        .create_vault_entry("Oven", VaultKind::Login, ContactLevel::Project(kitchen), H)
+        .unwrap();
+    their_vault
+        .set_secret(
+            &mut theirs.store,
             id,
-            VaultEntryPatch {
-                level: Some(ContactLevel::Project(kitchen)),
-                ..Default::default()
-            },
+            &SecretField::Password,
+            Some(&sv("hunter3-Alexandre")),
             H,
         )
         .unwrap();
@@ -1767,9 +1769,10 @@ fn an_import_into_a_chosen_project_places_and_opens_its_entries() {
         .unwrap();
     assert_eq!(done.report.vault, VaultImport::Other { waiting: 0 });
     assert_eq!(ts.store.projects().unwrap().len(), 1);
-    let e = ts.store.vault_entries(None).unwrap().remove(0);
+    let entries = ts.store.vault_entries(None).unwrap();
+    let e = entries.iter().find(|e| e.title == "Oven").unwrap();
     assert_eq!(e.level, ContactLevel::Project(house));
-    assert_eq!(value_of(&ts, &mine, e.id), "hunter2-Alexandre");
+    assert_eq!(value_of(&ts, &mine, e.id), "hunter3-Alexandre");
 }
 
 #[test]
