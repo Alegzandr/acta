@@ -38,8 +38,9 @@ import { AgentHost, within } from "./agent-host.ts";
 import type { View, ViewEvents } from "./view.ts";
 
 const START_MS = 10_000;
-/** A page that closes itself again this soon is not opened again: it could go on for ever. */
-const CLOSES_AGAIN_MS = 10_000;
+/** After this many pages that closed themselves in a minute, no other opens by itself: it could go on for ever. */
+const CLOSES_MAX = 3;
+const CLOSES_MS = 60_000;
 /** A chat whose user said no to this many sites asks no more. */
 const REFUSED_MAX = 5;
 
@@ -75,8 +76,8 @@ interface Entry {
   /** Where a page that closes itself leaves the user: what opened it, else what came before it. */
   before: string;
   popup: boolean;
-  /** When its page last closed itself. */
-  closedAt: number;
+  /** When its pages last closed themselves. */
+  closes: number[];
   /** The sites that the user did not want in their browser. */
   unwanted: Set<string>;
   /** The session that opened it, as the server names it. */
@@ -366,7 +367,8 @@ export class WebManager implements Pages {
       if (byUser) this.#host.outside(url);
       const { unwanted } = entry;
       const asks = !byUser && url.length <= URL_MAX && unwanted.size < REFUSED_MAX && !unwanted.has(new URL(url).host);
-      const leaving = asks ? url : byUser ? null : entry.shown.leaving;
+      // The first one stays until it is answered: never another one under the user's click.
+      const leaving = byUser ? null : (entry.shown.leaving ?? (asks ? url : null));
       if (leaving !== entry.shown.leaving) this.#set(entry, { leaving });
     };
     return {
@@ -414,17 +416,19 @@ export class WebManager implements Pages {
       },
       closedItself: () => {
         if (!live()) return;
-        const again = Date.now() - entry.closedAt < CLOSES_AGAIN_MS;
-        const before = again ? "" : entry.before;
+        const now = Date.now();
+        entry.closes = [...entry.closes.filter((at) => now - at < CLOSES_MS), now].slice(-CLOSES_MAX - 1);
+        const { length: closes } = entry.closes;
+        // Beyond, the address itself is the trouble: Claude Code could not leave it.
+        const before = closes > CLOSES_MAX ? "" : entry.before;
         const { place } = entry;
-        entry.closedAt = Date.now();
         this.#closeView(entry, "the page closed itself; call again to go on");
         ({ before: entry.at, popup: entry.popup } = { before, popup: false });
         entry.before = "";
         this.#set(entry, { phase: "closed", address: before, error: null, canBack: false, canForward: false });
         this.#save(kind, entry.shown.page);
         // A browser without an address stays closed. A chat would open claude.ai again.
-        if (chat && !before) this.#set(entry, { phase: "failed" });
+        if (closes === CLOSES_MAX || (chat && !before)) this.#set(entry, { phase: "failed" });
         else this.place(key, place);
       },
       focused: () => this.#host.focused(key),
@@ -512,7 +516,7 @@ export class WebManager implements Pages {
         at: "",
         before: "",
         popup: false,
-        closedAt: Number.NEGATIVE_INFINITY,
+        closes: [],
         unwanted: new Set(),
         usedAt: Date.now(),
         opener: null,

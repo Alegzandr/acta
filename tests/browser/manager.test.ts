@@ -133,8 +133,10 @@ test("a chat opens when it is shown, and stays on claude.ai", async () => {
   events.popup("https://example.com/2", false);
   expect(shown(key).leaving).toBe("https://example.com/2");
   expect(outside).toHaveLength(2);
-  // Another address came between what the user read and their answer.
-  manager.answer(key ?? "", "https://example.com/1", true);
+  // Never another one than the user read.
+  events.popup("https://example.com/3", false);
+  expect(shown(key).leaving).toBe("https://example.com/2");
+  manager.answer(key ?? "", "https://example.com/3", true);
   expect(outside).toHaveLength(2);
   manager.answer(key ?? "", "https://example.com/2", true);
   manager.answer(key ?? "", "https://example.com/2", true);
@@ -344,7 +346,6 @@ test("a page that closes itself gives way to the one before it, whatever opens i
   view.events.closedItself();
   await settle();
   expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
-  await vi.advanceTimersByTimeAsync(20_000);
   manager.go(key, "http://localhost/closes");
   await settle();
   expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
@@ -376,8 +377,14 @@ test.each(["browser", "chat"] as const)(
     };
     const { key } = await opened(kind);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(views).toHaveLength(2);
-    expect(shown(key).phase).toBe(kind === "chat" ? "failed" : "closed");
+    expect(views).toHaveLength(3);
+    // The user can still ask for it, and Claude Code go elsewhere.
+    expect(shown(key).phase).toBe("failed");
+    expect(shown(key).address).not.toBe("");
+    manager.reload(key);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(views).toHaveLength(4);
+    expect(shown(key)).toMatchObject({ phase: kind === "chat" ? "failed" : "closed", address: "" });
   },
 );
 
