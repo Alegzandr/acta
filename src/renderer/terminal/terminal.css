@@ -1,0 +1,53 @@
+/* The terminal in its tool window. Colours of the text itself: screen.ts. */
+.t-context {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--height-tabbar);
+  padding: 0 var(--s1) 0 var(--s3);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.t-context > .a-truncate {
+  flex: 0 1 auto;
+  min-width: 48px;
+}
+.t-context > .t-fixed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+}
+.t-context > :last-child:not(:first-child) {
+  margin-right: auto;
+}
+
+.t-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--s2) 0 var(--s2) var(--s3);
+  background: var(--terminal-bg);
+}
+.t-screen {
+  height: 100%;
+  overflow: hidden;
+}
+.t-ended {
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.t-check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.t-list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s2);
+  overflow-y: auto;
+}
