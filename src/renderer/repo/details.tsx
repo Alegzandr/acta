@@ -96,7 +96,7 @@ export function DetailsPane({ folder, page, pick, changed, refs, onParent }: Pan
               mark={mark}
               name={nameOf(file.path)}
               folder={parentOf(file.path)}
-              size={sizeOf(file, t("diff.binary_short"))}
+              size={sizeOf(file, commit !== undefined, t("diff.binary_short"))}
               onOpen={() => {
                 if (file.isDir) return;
                 go({ page: "diff", folder: folder.id, commit: commit?.id ?? null, file, from: page });
@@ -147,8 +147,8 @@ export function DetailsPane({ folder, page, pick, changed, refs, onParent }: Pan
   );
 }
 
-function sizeOf({ stats, kind }: Change, binary: string) {
+function sizeOf({ stats, kind }: Change, committed: boolean, binary: string) {
   if (stats) return <Delta {...stats} />;
   // Git does not count a file it does not know yet.
-  return kind === "A" ? null : <span className="a-delta">{binary}</span>;
+  return kind === "A" && !committed ? null : <span className="a-delta">{binary}</span>;
 }

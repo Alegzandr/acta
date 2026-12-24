@@ -51,16 +51,30 @@ export function listSnapshots(dir: string): Snapshot[] {
 }
 
 const PARTIAL = ".tmp-";
-/** Longer than any snapshot takes, so that one another process is taking now is left alone. */
+/** Longer than any snapshot takes: past it, the process that has the number is another one. */
 const UNFINISHED_MS = 60 * 60 * 1000;
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 /** Copies that a quit or a crash cut short: each is as large as the database. */
 function dropUnfinished(folder: string): void {
   for (const name of fs.readdirSync(folder)) {
     if (!name.startsWith(PARTIAL)) continue;
     const file = path.join(folder, name);
-    const stat = fs.statSync(file, { throwIfNoEntry: false });
-    if (stat && Date.now() - stat.mtimeMs > UNFINISHED_MS) fs.rmSync(file, { force: true });
+    try {
+      const pid = Number(/^\.tmp-(\d+)-/.exec(name)?.[1]);
+      const old = Date.now() - fs.statSync(file).mtimeMs > UNFINISHED_MS;
+      if (old || (pid && !isRunning(pid))) fs.rmSync(file, { force: true });
+    } catch {
+      // Gone meanwhile, or held by another program: the next snapshot tries again.
+    }
   }
 }
 
@@ -72,7 +86,7 @@ export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, prot
   let takenAt = Date.now();
   while (fs.existsSync(path.join(folder, fileName(kind, takenAt)))) takenAt++;
   const file = path.join(folder, fileName(kind, takenAt));
-  const partial = path.join(folder, `${PARTIAL}${fileName(kind, takenAt)}`);
+  const partial = path.join(folder, `${PARTIAL}${process.pid}-${fileName(kind, takenAt)}`);
   try {
     // Consistent while others write, compact, and encrypted with the same key.
     db.prepare("VACUUM INTO ?").run(partial);
