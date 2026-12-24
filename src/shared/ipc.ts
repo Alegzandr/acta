@@ -22,10 +22,10 @@ export interface Bridge {
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
   sessions: SessionsBridge;
-  /** Pastes into what has the focus: the page never reads the clipboard itself. */
+  /** Pastes into what has the focus, just after a key or a click of the user. */
   paste(): void;
   copyText(text: string): void;
-  /** Opens a web address in the browser; anything else is refused. */
+  /** Opens a web address in the browser, just after a key or a click; anything else is refused. */
   openLink(url: string): void;
 }
 

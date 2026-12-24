@@ -55,6 +55,7 @@ test("the other folders, the plugin, the rules, the conversation, then the first
   });
   expect(launch(exe, { conversation: { id, resume: true } })?.spec.args).toEqual(["--resume", id]);
   expect(launch(exe, { conversation: { id: "--help", resume: true } })?.spec.args).toEqual([]);
+  expect(launch(exe, { prompt: "--dangerously-skip-permissions" })?.spec.args).toEqual([]);
   expect(launch(exe, { focus: { project: "P-1" } })?.spec.env).toEqual({ ACTA_TERMINAL: "1", ACTA_PROJECT: "P-1" });
 });
 
@@ -110,7 +111,7 @@ test("the PATH keeps its order, its spelling and each directory once", () => {
   expect(expandEnv("%A%;%B%", (name) => (name === "A" ? "1" : undefined))).toBe("1;%B%");
   const printed =
     "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %HOME%\\bin;C:\\\u00e9;D:\\x\r\n\r\n";
-  expect(parseRegistryPath(printed, { home: "C:\\u" })).toBe("C:\\u\\bin;D:\\x");
+  expect(parseRegistryPath(printed, { home: "C:\\Zoé" })).toBe("C:\\Zoé\\bin;D:\\x");
 });
 
 test("the session Acta was started from is not passed on", () => {

@@ -122,6 +122,7 @@ Point 3 (how Claude Code is found and started) and the ownership of sessions by 
 - **ConPTY is bundled** (`useConptyDll`, point 4 reversed): it comes with the package, about 1.2 MB, and gives every Windows the same console. It also avoids the helper process that node-pty forks to list a console's processes, which Acta's fuses forbid (`RunAsNode` is off).
 - **xterm.js 6.1.0-beta.340**, pinned, with its DOM renderer: a machine short of memory runs without the GPU process. The beta is needed for the kitty keyboard protocol, without which `Shift+Enter` is a plain `Enter` for Claude Code.
 - The main process starts the program and the page draws it. Output goes in batches of 5 ms, and the program waits while more than 400,000 characters are not drawn yet.
+- **Kept sessions start when they are first shown** after a restart, not all at launch (a change from interaction.md 6.6): each Claude Code takes more memory than Acta. Until then the tree and the status bar do not show them.
 - The page asks for a session by the page that owns it, never by a command line: the program, its arguments and its folder are resolved in the main process.
 - xterm.js answers no clipboard query. An OSC 52 copy is taken only with the focus, within 5 s of a key, up to 64 KiB. Links open with `Ctrl` or `Cmd` and a click, `http` and `https` only.
 

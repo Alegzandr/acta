@@ -66,13 +66,9 @@ const REGISTRY_KEYS = ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manage
  */
 export function parseRegistryPath(output: string, env: Env): string {
   const value = /^\s+Path\s+REG_(?:EXPAND_)?SZ\s+(.*?)\s*$/im.exec(output)?.[1] ?? "";
-  return (
-    expandEnv(value, (name) => env[envName("windows", env, name)])
-      .split(";")
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: the ASCII range
-      .filter((dir) => /^[\x00-\x7f]*$/.test(dir))
-      .join(";")
-  );
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the ASCII range
+  const dirs = value.split(";").filter((dir) => /^[\x00-\x7f]*$/.test(dir));
+  return expandEnv(dirs.join(";"), (name) => env[envName("windows", env, name)]);
 }
 
 async function registryPaths(env: Env): Promise<string[]> {

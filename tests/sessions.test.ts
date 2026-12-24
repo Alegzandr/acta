@@ -33,7 +33,7 @@ test("a program reads what is typed, knows its size and says how it ended", { ti
   expect(ended).toBe(3);
 });
 
-test("a flood waits for the page, and nothing of it is lost", { timeout: 20_000 }, async () => {
+test("a flood waits for the page, and is whole once drawn", { timeout: 20_000 }, async () => {
   let received = 0;
   let tail = "";
   let ended = false;
@@ -120,6 +120,7 @@ function app(dir = tempDir()) {
     chosen,
     at,
     phase,
+    output: () => [...output.values()].join(""),
     get sessions() {
       return sessions;
     },
@@ -174,6 +175,7 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.restart(key, null);
   expect((await a.running(key)).args).toEqual(["--session-id", expect.any(String)]);
   expect(a.at(key).run).toBe(3);
+  a.sessions.resize(key, { cols: 100, rows: 20 });
   a.sessions.close(key);
   expect(a.sessions.state.instances).toEqual([]);
   a.sessions.dispose();
@@ -199,6 +201,26 @@ test("four a page, each in its own conversation, and none of Acta's without a pr
   a.sessions.dispose();
 });
 
+test.skipIf(currentOs === "windows")(
+  "what a closed session still says stays out of the next one",
+  { timeout: 30_000 },
+  async () => {
+    const slow = `${FAKE}; process.on("SIGHUP", () => setTimeout(() => { console.log("LATE"); process.exit() }, 300));`;
+    fs.writeFileSync(path.join(process.env.HOME ?? "", ".local/bin/claude.cjs"), slow);
+    const a = app();
+    const { onProject } = levels(a.store);
+    addFolder(a.store, { owner: onProject, path: fs.realpathSync.native(tempDir()) }, "human");
+    const key = a.sessions.start("P-1", null) as string;
+    await a.running(key);
+    a.sessions.close(key);
+    expect(a.sessions.start("P-1", null)).toBe(key);
+    await a.running(key);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(a.output()).not.toContain("LATE");
+    a.sessions.dispose();
+  },
+);
+
 test("a folder that is gone is said, and what ran starts again once seen", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
@@ -208,9 +230,13 @@ test("a folder that is gone is said, and what ran starts again once seen", { tim
   await a.running(a.sessions.start("P-1", null) as string);
   a.restartApp();
   expect(a.phase("P-1#1")).toBe("kept");
+  expect(a.preferences.value.resuming).toBe(false);
   // The process that held it is gone before the folder is moved.
   await vi.waitFor(() => fs.renameSync(dir, `${dir}-moved`), { timeout: 10_000 });
   a.sessions.restart("P-1#1", null);
+  // On disk before anything starts: a crash now is seen by the next launch.
+  const onDisk = JSON.parse(fs.readFileSync(path.join(a.store.dir, "preferences.json"), "utf8"));
+  expect(onDisk).toMatchObject({ resuming: true, sessions: ["P-1"] });
   await until(() => a.phase("P-1#1") === "missing");
   a.chosen.dir = `${dir}-moved`;
   await a.sessions.locate("P-1#1");

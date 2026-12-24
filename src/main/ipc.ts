@@ -25,6 +25,8 @@ import { SessionManager } from "./sessions.ts";
 /** How often another process's commits are looked for, window visible. */
 const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
+/** What needs the user asks for it within this time of a key or a click. */
+const ASKED_MS = 1_000;
 
 export interface Context {
   window: BrowserWindow;
@@ -88,12 +90,21 @@ export function handleIpc(context: Context): SessionManager | null {
     return next;
   });
 
-  on("paste", () => window.webContents.paste());
+  // Only on the user's own key or click, never on the page's.
+  let usedAt = 0;
+  window.webContents.on("input-event", (_event, { type }) => {
+    if (type === "rawKeyDown" || type === "keyDown" || type === "mouseDown" || type === "mouseUp") usedAt = Date.now();
+  });
+  const asked = () => Date.now() - usedAt < ASKED_MS;
+
+  on("paste", () => {
+    if (asked()) window.webContents.paste();
+  });
   on("copyText", (text) => {
     if (typeof text === "string") clipboard.writeText(text);
   });
   on("openLink", (url) => {
-    if (typeof url === "string" && isWebLink(url)) void shell.openExternal(url);
+    if (asked() && typeof url === "string" && isWebLink(url)) void shell.openExternal(url);
   });
 
   if (!store) return null;
@@ -131,8 +142,8 @@ function handleSessions(sessions: SessionManager, handle: Register, on: Register
     const { cols, rows } = (value ?? {}) as Partial<Size>;
     return count(cols) && count(rows) && cols >= 2 && rows >= 1 && cols <= 1_000 && rows <= 1_000;
   };
-  /** One line, as Claude Code takes it for its first message. */
-  const prompt = (value: unknown) => (text(value) && !/\p{Cc}/u.test(value) ? value : null);
+  /** A first message is one of Acta's own commands, on one line. */
+  const prompt = (value: unknown) => (text(value) && /^\/acta:\P{Cc}*$/u.test(value) ? value : null);
 
   handle("sessions.state", () => sessions.state);
   handle("sessions.start", (at, first) => (page(at) ? sessions.start(at, prompt(first)) : null));

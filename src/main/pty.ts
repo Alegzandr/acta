@@ -31,6 +31,9 @@ export class Pty {
   #behind = 0;
   #paused = false;
   #ended = false;
+  #killed = false;
+  #shown = false;
+  #size: Size | null = null;
 
   /** Throws when the program cannot be started. */
   constructor(spec: LaunchSpec, searchPath: string, { cols, rows }: Size, events: PtyEvents) {
@@ -60,7 +63,7 @@ export class Pty {
   #receive(text: string): void {
     this.#batch += text;
     this.#behind += text.length;
-    if (!this.#paused && this.#behind > BEHIND_MAX) {
+    if (!this.#paused && !this.#killed && this.#behind > BEHIND_MAX) {
       this.#paused = true;
       this.#pty.pause();
     }
@@ -73,6 +76,8 @@ export class Pty {
     const text = this.#batch;
     this.#batch = "";
     if (text) this.#events.data(text);
+    this.#shown = true;
+    this.#applySize();
   }
 
   #exit(code: number | null): void {
@@ -95,12 +100,29 @@ export class Pty {
     if (!this.#ended) this.#pty.write(text);
   }
 
-  resize({ cols, rows }: Size): void {
-    if (!this.#ended) this.#pty.resize(cols, rows);
+  resize(size: Size): void {
+    this.#size = size;
+    this.#applySize();
+  }
+
+  /** Not before the first output: until then node-pty puts it off on Windows, out of reach of this `catch`. */
+  #applySize(): void {
+    if (!this.#size || !this.#shown || this.#ended) return;
+    const { cols, rows } = this.#size;
+    this.#size = null;
+    try {
+      this.#pty.resize(cols, rows);
+    } catch {
+      // The program is gone, and its end is on its way.
+    }
   }
 
   kill(): void {
     if (this.#ended) return;
+    // Its last output is read to the end, or node-pty would keep the pipe open.
+    this.#killed = true;
+    if (this.#paused) this.#pty.resume();
+    this.#paused = false;
     this.#pty.kill();
     if (currentOs === "windows") return;
     // One that ignores the hang-up is not left behind.

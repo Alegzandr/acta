@@ -85,6 +85,9 @@ export class SessionManager {
   #presence: Presence | null = null;
   #timer: NodeJS.Timeout | null = null;
   #quitting = false;
+  /** Of every start, so what a closed session still says never reaches the next one. */
+  #runs = 0;
+  #settled: NodeJS.Timeout | undefined;
 
   constructor(host: SessionsHost) {
     this.#host = host;
@@ -107,6 +110,7 @@ export class SessionManager {
   dispose(): void {
     this.#quitting = true;
     if (this.#timer) clearTimeout(this.#timer);
+    clearTimeout(this.#settled);
     for (const { pty } of this.#entries.values()) pty?.kill();
     this.#host.preferences.update({ resuming: false });
     this.#presence?.close();
@@ -135,10 +139,13 @@ export class SessionManager {
     const entry = this.#entries.get(key);
     if (!entry?.spec || entry.shown.run !== run || entry.shown.state.phase !== "ready") return;
     try {
+      const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
       entry.pty = new Pty(entry.spec, entry.searchPath, size, {
-        data: (text) => this.#host.data(key, run, text),
+        data: (text) => {
+          if (current()) this.#host.data(key, run, text);
+        },
         exit: (code) => {
-          if (entry.shown.run === run) this.#set(entry, { state: { phase: "ended", code } });
+          if (current()) this.#set(entry, { state: { phase: "ended", code } });
         },
       });
       this.#set(entry, { state: { phase: "running" } });
@@ -234,11 +241,11 @@ export class SessionManager {
   async #launch(entry: Entry, prompt: string | null): Promise<void> {
     const { key, page } = entry.shown;
     const kept = entry.shown.state.phase === "kept";
-    const run = entry.shown.run + 1;
+    const run = ++this.#runs;
+    if (kept) this.#guardRestart();
     entry.pty?.kill();
     Object.assign(entry, { pty: null, spec: null, prompt: null });
     this.#set(entry, { run, cwd: null, leftOut: [], token: null, state: { phase: "starting" } });
-    if (kept) this.#guardRestart();
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
       const searchPath = await freshPath();
@@ -326,13 +333,16 @@ export class SessionManager {
     return { focus: { ...project(projectId), ...above, topic: shortId("topic", id) }, projectId };
   }
 
-  /** On disk before the first session starts again: a crash in between is seen next time. */
+  /** On disk, with the list, before a session starts again: a crash in between is seen next time. */
   #guardRestart(): void {
     const { preferences } = this.#host;
-    if (preferences.value.resuming) return;
-    preferences.update({ resuming: true });
-    preferences.flush();
-    setTimeout(() => preferences.update({ resuming: false }), SETTLED_MS).unref();
+    if (!preferences.value.resuming) {
+      preferences.update({ resuming: true });
+      preferences.flush();
+    }
+    clearTimeout(this.#settled);
+    this.#settled = setTimeout(() => preferences.update({ resuming: false }), SETTLED_MS);
+    this.#settled.unref();
   }
 
   // ---- state ----
@@ -357,8 +367,11 @@ export class SessionManager {
     let readAt = 0;
     const tick = () => {
       try {
-        this.#presence ??= this.#host.store.openBeside((dir, key) => new Presence(dir, key));
         const now = Date.now();
+        if (!this.#presence) {
+          this.#presence = this.#host.store.openBeside((dir, key) => new Presence(dir, key));
+          this.#presence.prune(now);
+        }
         const next = this.#presence.dataVersion();
         if (next !== version || now - readAt >= EXPIRE_MS) {
           version = next;

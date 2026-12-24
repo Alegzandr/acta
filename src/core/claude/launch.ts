@@ -88,7 +88,8 @@ export function claudeLaunch(program: ClaudeProgram, cwd: string, options: Claud
   if (conversation && isUuid(conversation.id)) {
     args.push(conversation.resume ? "--resume" : "--session-id", conversation.id);
   }
-  if (prompt && usable(prompt)) args.push(prompt);
+  // A word that starts with a dash would be an option.
+  if (prompt && usable(prompt) && !prompt.startsWith("-")) args.push(prompt);
 
   const started = command(program, args);
   if (!started) return null;

@@ -11,7 +11,7 @@
 import path from "node:path";
 import type { Database } from "better-sqlite3";
 import type { LiveSession, SessionState } from "../shared/sessions.ts";
-import { connect, removeDatabase } from "./db.ts";
+import { connect, removeDatabase, withInitLock } from "./db.ts";
 import { ActaError } from "./error.ts";
 import type { Key } from "./keys.ts";
 
@@ -20,7 +20,6 @@ export const HEARTBEAT_MS = 30_000;
 /** Three missed beats: crashed, killed, or a machine asleep. */
 export const STALE_MS = 3 * HEARTBEAT_MS;
 const PRUNE_MS = 24 * 3_600_000;
-const OPEN_RETRY_MS = 5_000;
 export const ACTIVITY_CHARS = 100;
 /** Knowledge entries a session remembers in its row. */
 export const KB_RECENT = 3;
@@ -42,7 +41,8 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS sessions (
 const ADDED = { kb_recent: "TEXT", instance: "INTEGER", works_on: "TEXT" };
 
 const SELECT = `SELECT id, project_id AS projectId, focus, launch, instance, started_at AS startedAt,
-  activity_at AS activityAt, alive_at AS aliveAt, state, tool, activity,
+  activity_at AS activityAt, alive_at AS aliveAt,
+  iif(state IN ('working', 'waiting'), state, 'idle') AS state, tool, activity,
   CASE works_on WHEN '-' THEN NULL ELSE coalesce(works_on, focus) END AS worksOn FROM sessions`;
 
 export interface NewSession {
@@ -67,7 +67,7 @@ export class Presence {
   readonly #db: Database;
 
   constructor(dir: string, key: Key) {
-    this.#db = open(path.join(dir, PRESENCE_FILE), key);
+    this.#db = open(dir, key);
   }
 
   close(): void {
@@ -164,7 +164,7 @@ export class Presence {
 
   /** Newest activity first. */
   live(now: number): LiveSession[] {
-    const sql = `${SELECT} WHERE state <> 'ended' AND alive_at > ? ORDER BY activity_at DESC, id`;
+    const sql = `${SELECT} WHERE sessions.state <> 'ended' AND alive_at > ? ORDER BY activity_at DESC, id`;
     return this.#db.prepare(sql).all(now - STALE_MS) as LiveSession[];
   }
 
@@ -178,28 +178,28 @@ const worksOn = ({ focus, worksOn }: Pick<NewSession, "focus" | "worksOn">) =>
   worksOn === focus ? null : (worksOn ?? "-");
 
 /**
- * Several processes make the first open at the same moment. SQLite then
- * refuses the switch to WAL at once instead of waiting, so a busy open starts
- * over; what is missing is looked up again under the write lock.
+ * One process at a time: a file that another one is still creating reads as
+ * one of another key, which would then be removed.
  */
-function open(file: string, key: Key): Database {
-  const until = Date.now() + OPEN_RETRY_MS;
-  for (;;) {
-    let db: Database | null = null;
+function open(dir: string, key: Key): Database {
+  const file = path.join(dir, PRESENCE_FILE);
+  return withInitLock(dir, () => {
+    let db: Database;
     try {
       db = connect(file, key, { create: true });
+    } catch (error) {
+      if (!(error instanceof ActaError && error.code === "key_wrong")) throw error;
+      removeDatabase(file);
+      db = connect(file, key, { create: true });
+    }
+    try {
       prepare(db);
       return db;
     } catch (error) {
-      db?.close();
-      const code = error instanceof Error && "code" in error ? String(error.code) : "";
-      const busy = code.startsWith("SQLITE_BUSY");
-      if (error instanceof ActaError && error.code === "key_wrong") removeDatabase(file);
-      else if (!busy) throw error;
-      if (Date.now() >= until) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      db.close();
+      throw error;
     }
-  }
+  });
 }
 
 function prepare(db: Database): void {
