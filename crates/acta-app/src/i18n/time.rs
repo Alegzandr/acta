@@ -218,6 +218,15 @@ pub fn date(locale: Locale, at: LocalTime) -> String {
     )
 }
 
+/// "18 Nov" / "18 nov.": a day whose year goes without saying.
+pub fn day_month(locale: Locale, at: LocalTime) -> String {
+    format!(
+        "{} {}",
+        day_of_month(locale, at.day),
+        month_short(locale, at.month)
+    )
+}
+
 /// `{datetime}`: "18 Nov 2026, 09:12" / "18 nov. 2026 à 09:12".
 pub fn datetime(locale: Locale, at: LocalTime) -> String {
     let date = date(locale, at);

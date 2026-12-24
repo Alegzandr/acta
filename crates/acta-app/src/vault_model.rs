@@ -5,10 +5,12 @@
 use acta_core::model::{ContactLevel, ProjectId, ProjectTree};
 use acta_core::vault::{
     PROP_DATABASE, PROP_ENGINE, PROP_HOST, PROP_KEY_ID, PROP_PORT, PROP_PROTOCOL,
-    PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind, ref_name, site_label,
+    PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind,
+    file::{CERT_ISSUER, CERT_SUBJECT, FILE_FIELDS, FILE_NAME},
+    ref_name, site_label,
 };
 
-use crate::i18n::Key;
+use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::Icon;
 
 pub fn kind_icon(kind: VaultKind) -> Icon {
@@ -207,6 +209,16 @@ pub fn hosts(e: &VaultEntry) -> Vec<String> {
         .collect()
 }
 
+/// "alexandre \u{b7} github.com": the username and the first host.
+pub fn details(e: &VaultEntry) -> String {
+    [e.username.clone(), hosts(e).into_iter().next()]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
 /// Whether the search `query` finds the entry: its title, username,
 /// sites and public fields (names and values), never a sealed value.
 pub fn matches(e: &VaultEntry, query: &str) -> bool {
@@ -220,7 +232,29 @@ pub fn matches(e: &VaultEntry, query: &str) -> bool {
         || e.sites.iter().any(|s| has(s))
         || e.fields
             .iter()
+            .filter(|f| !FILE_FIELDS.contains(&f.name.as_str()))
             .any(|f| has(&f.name) || (!f.secret && f.value.as_deref().is_some_and(has)))
+        || [FILE_NAME, CERT_SUBJECT, CERT_ISSUER]
+            .iter()
+            .any(|name| e.file_field(name).is_some_and(has))
+}
+
+/// The local days before the entry's certificate ends, once they are few
+/// enough to say (Certificate expiry); negative after it ended.
+pub fn cert_days(e: &VaultEntry) -> Option<i64> {
+    let ends = crate::when::local(e.cert_ends()?).day_number();
+    let days = ends - crate::when::now().day_number();
+    (days <= acta_core::store::CERT_DAYS).then_some(days)
+}
+
+/// "in 12 days", "today", "expired 3 days ago".
+pub fn cert_words(locale: Locale, days: i64) -> String {
+    let n = [("n", Arg::Count(days.unsigned_abs()))];
+    match days {
+        0 => text(locale, Key::VaultCertToday),
+        1.. => tr(locale, Key::VaultCertInDays, &n),
+        _ => tr(locale, Key::VaultCertExpiredAgo, &n),
+    }
 }
 
 /// The Vault page's groups (Groups): on a project's page the project,

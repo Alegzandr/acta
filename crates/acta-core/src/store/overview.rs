@@ -17,7 +17,9 @@
 use super::Store;
 use crate::date::{Date, DueState, Zone, due_state};
 use crate::error::Result;
-use crate::model::{EpicId, KbId, NoteId, Progress, ProjectId, Record, Status, TopicId};
+use crate::model::{
+    ContactLevel, EpicId, KbId, NoteId, Progress, ProjectId, Record, Status, TopicId, VaultEntryId,
+};
 use rusqlite::{OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
 
@@ -130,6 +132,28 @@ pub struct Overview {
     /// passed (the fifth attention line, data.md request 18); the list is
     /// [`Store::late_answers`].
     pub answers_late: usize,
+    /// The certificates seen from the project that end within
+    /// [`CERT_DAYS`] or have ended (components-vault.md 5, Certificate
+    /// expiry). Project scope only.
+    pub certs: Option<CertsEnding>,
+}
+
+/// The attention lines on screen at most: when all six apply, the inbox
+/// line, the last, is left out.
+pub const ATTENTION_MAX: usize = 5;
+
+/// A certificate is watched from this many local days before it ends.
+pub const CERT_DAYS: i64 = 30;
+
+/// What the Overview's certificate line says and opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CertsEnding {
+    pub count: usize,
+    /// At least one has already ended.
+    pub expired: bool,
+    pub soonest: VaultEntryId,
+    /// Every one is at All projects.
+    pub all_projects: bool,
 }
 
 impl Overview {
@@ -137,19 +161,21 @@ impl Overview {
         self.inbox_oldest_days.is_some_and(|d| d >= INBOX_DAYS)
     }
 
-    /// How many attention lines apply (blocked, overdue, late answers,
-    /// idle, old inbox).
+    /// How many attention lines show (blocked, overdue, late answers,
+    /// certificates, idle, old inbox).
     pub fn attention_lines(&self) -> usize {
         [
             self.blocked > 0,
             self.overdue > 0,
             self.answers_late > 0,
+            self.certs.is_some(),
             self.idle > 0,
             self.inbox_needs_attention(),
         ]
         .iter()
         .filter(|on| **on)
         .count()
+        .min(ATTENTION_MAX)
     }
 }
 
@@ -254,8 +280,35 @@ impl Store {
         }
         if facts.epic.is_none() {
             (o.epics, o.complete_epics) = self.epic_rows(&facts)?;
+            o.certs = self.certs_ending(facts.project, today, zone)?;
         }
         Ok(o)
+    }
+
+    fn certs_ending(
+        &self,
+        project: ProjectId,
+        today: Date,
+        zone: Zone,
+    ) -> Result<Option<CertsEnding>> {
+        let mut found: Option<CertsEnding> = None;
+        // The soonest first.
+        for (id, level, ends) in self.vault_certificates(project)? {
+            let days = today.days_until(zone.date_of(ends));
+            if days > CERT_DAYS {
+                break;
+            }
+            let c = found.get_or_insert(CertsEnding {
+                count: 0,
+                expired: false,
+                soonest: id,
+                all_projects: true,
+            });
+            c.count += 1;
+            c.expired |= days < 0;
+            c.all_projects &= level == ContactLevel::All;
+        }
+        Ok(found)
     }
 
     /// The records behind one figure of [`Store::overview`].

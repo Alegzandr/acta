@@ -21,6 +21,10 @@ use rusqlite::{OptionalExtension, params};
 use zeroize::Zeroizing;
 
 use super::crypto::{KEY_BYTES, LOG_N, LOG_N_RECOVERY, UnwrapError, VaultKey};
+use super::file::{
+    CERT_FINGERPRINT, CERT_ISSUER, CERT_SERIAL, CERT_SUBJECT, CERT_VALID_FROM, CERT_VALID_UNTIL,
+    FILE_CHAIN, FILE_NAME, FILE_PASSWORD, FILE_SIZE, FILE_TEXT, FILE_TYPE, VaultFile, joined,
+};
 use super::{
     MIN_MASTER_PASSWORD_CHARS, MasterPassword, RecoveryKey, SECRET_MAX_BYTES, SecretField,
     SecretValue, TotpCode, parse_totp,
@@ -30,8 +34,8 @@ use crate::model::{Author, VaultEntryId};
 use crate::store::Store;
 use crate::store::new_uuid;
 use crate::store::vault::{
-    erase_entries, field_name_arg, has_foreign, insert_field, live_uuid, read_field, sealed, touch,
-    vault_uuid,
+    erase_entries, field_name_arg, field_value_arg, has_foreign, insert_field, live_uuid,
+    read_field, remove_file, sealed, touch, vault_uuid,
 };
 use crate::time::now_ms;
 
@@ -352,6 +356,21 @@ impl UnlockedVault {
         entry: VaultEntryId,
         field: &SecretField,
     ) -> Result<Option<SecretValue>> {
+        let Some(plain) = self.open_sealed(store, entry, field)? else {
+            return Ok(None);
+        };
+        let text =
+            std::str::from_utf8(&plain).map_err(|_| Error::SecretDamaged(entry.to_string()))?;
+        Ok(Some(SecretValue::new(text.to_owned())))
+    }
+
+    /// The bytes of a sealed field, text or not.
+    fn open_sealed(
+        &self,
+        store: &Store,
+        entry: VaultEntryId,
+        field: &SecretField,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>> {
         let uuid = live_uuid(&store.conn, entry)?;
         let Some((key_id, bytes)) = sealed(&store.conn, entry, field)? else {
             return Ok(None);
@@ -359,13 +378,10 @@ impl UnlockedVault {
         if key_id != self.uuid {
             return Err(Error::FromBackup(entry.to_string()));
         }
-        let plain = self
-            .key
+        self.key
             .open(&uuid, &field.stored(), &bytes)
-            .ok_or_else(|| Error::SecretDamaged(entry.to_string()))?;
-        let text =
-            std::str::from_utf8(&plain).map_err(|_| Error::SecretDamaged(entry.to_string()))?;
-        Ok(Some(SecretValue::new(text.to_owned())))
+            .map(Some)
+            .ok_or_else(|| Error::SecretDamaged(entry.to_string()))
     }
 
     /// Seals a new value (`Some`) or clears it (`None`, or an empty value).
@@ -410,6 +426,14 @@ impl UnlockedVault {
             return Err(Error::FromBackup(entry.to_string()));
         }
         let name = field.stored();
+        if *field == SecretField::Password {
+            // It is the person's from now on: it no longer goes with the
+            // file it came with.
+            tx.execute(
+                "DELETE FROM vault_fields WHERE entry_id = ?1 AND name = ?2",
+                params![entry.0, FILE_PASSWORD],
+            )?;
+        }
         match plain {
             Some(p) => {
                 let bytes = self.key.seal(&uuid, &name, p)?;
@@ -453,6 +477,102 @@ impl UnlockedVault {
             return Ok(None);
         };
         Ok(Some(parse_totp(uri.expose())?.code_at(unix_secs)))
+    }
+
+    /// Keeps `file` as the entry's one: it replaces the file before it and
+    /// every field read from that one.
+    pub fn set_file(
+        &self,
+        store: &mut Store,
+        entry: VaultEntryId,
+        file: &VaultFile,
+        author: Author,
+    ) -> Result<()> {
+        let tx = store.write()?;
+        let uuid = live_uuid(&tx, entry)?;
+        if has_foreign(&tx, entry, &self.uuid)? {
+            return Err(Error::FromBackup(entry.to_string()));
+        }
+        // A password the person typed stays unless the file has its own.
+        remove_file(&tx, entry)?;
+        let text = file
+            .sealed
+            .as_ref()
+            .is_some_and(|b| std::str::from_utf8(b).is_ok());
+        let mut fields = vec![
+            (FILE_NAME, file.name.clone()),
+            (FILE_TYPE, file.kind.stored().to_owned()),
+            (FILE_SIZE, file.size.to_string()),
+        ];
+        if text {
+            fields.push((FILE_TEXT, "1".to_owned()));
+        }
+        if file.password.is_some() {
+            fields.push((FILE_PASSWORD, "1".to_owned()));
+        }
+        if let Some(chain) = &file.chain {
+            fields.push((FILE_CHAIN, chain.clone()));
+        }
+        if let Some(c) = &file.cert {
+            fields.extend([
+                (CERT_SUBJECT, c.subject.clone()),
+                (CERT_ISSUER, c.issuer.clone()),
+                (CERT_SERIAL, c.serial.clone()),
+                (CERT_FINGERPRINT, c.fingerprint.clone()),
+                (CERT_VALID_FROM, c.valid_from.to_string()),
+                (CERT_VALID_UNTIL, c.valid_until.to_string()),
+            ]);
+        }
+        for (name, value) in fields {
+            insert_field(
+                &tx,
+                entry,
+                name,
+                false,
+                Some(&field_value_arg(name, &value)?),
+            )?;
+        }
+        let sealed = [
+            (
+                SecretField::File,
+                file.sealed.as_ref().map(|b| b.as_slice()),
+            ),
+            (
+                SecretField::PrivateKey,
+                file.private_key.as_ref().map(|k| k.expose().as_bytes()),
+            ),
+            (
+                SecretField::Password,
+                file.password.as_ref().map(|p| p.expose().as_bytes()),
+            ),
+        ];
+        for (field, plain) in sealed {
+            let Some(plain) = plain else { continue };
+            let name = field.stored();
+            let bytes = self.key.seal(&uuid, &name, plain)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO vault_secrets (entry_id, field, key_id, sealed)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![entry.0, name, self.uuid, bytes],
+            )?;
+        }
+        touch(&tx, entry.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The entry's file as "Save as..." writes it: the sealed bytes, or the
+    /// certificates and their key put back together.
+    pub fn file(&self, store: &Store, entry: VaultEntryId) -> Result<Option<Zeroizing<Vec<u8>>>> {
+        let e = store.vault_entry(entry)?;
+        let Some(kind) = e.file_type() else {
+            return Ok(None);
+        };
+        if let Some(chain) = e.file_field(FILE_CHAIN) {
+            let key = self.secret(store, entry, &SecretField::PrivateKey)?;
+            return Ok(Some(joined(kind, chain, key.as_ref())));
+        }
+        self.open_sealed(store, entry, &SecretField::File)
     }
 
     /// Adds a secret custom field with its value; its uuid.

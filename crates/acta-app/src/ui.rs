@@ -75,6 +75,20 @@ pub fn typing_ring(
     .inset(px(-1.))
 }
 
+/// The box of a text input (components.md 5, Text input), with the ring and
+/// the halo of [`typing_ring`]; its height and what it holds are the
+/// caller's.
+pub fn typing_box(focus: FocusHandle, invalid: bool, t: &Tokens) -> Div {
+    div()
+        .relative()
+        .px(px(8.))
+        .rounded(px(RADIUS_SM))
+        .bg(t.bg_raised)
+        .border(px(1.))
+        .border_color(if invalid { t.danger } else { t.border_strong })
+        .child(typing_ring(focus, RADIUS_SM, invalid, t))
+}
+
 /// An input in its own box, with the ring and the halo of [`typing_ring`].
 pub fn boxed_input(state: &gpui::Entity<InputState>, t: &Tokens, cx: &gpui::App) -> Div {
     // The ring stands on the box's edge: 1px in for `typing_ring`'s border.

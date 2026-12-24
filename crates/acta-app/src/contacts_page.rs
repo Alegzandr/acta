@@ -65,11 +65,7 @@ pub fn pick_level<P: EventEmitter<PageEvent>>(
                     Choice {
                         title: c.title.clone(),
                         detail: String::new(),
-                        lead: Lead::Icon(match c.level {
-                            ContactLevel::All => Icon::Users,
-                            ContactLevel::Project(_) => Icon::Folder,
-                            ContactLevel::Epic(..) => Icon::Layers,
-                        }),
+                        lead: Lead::Icon(cm::level_icon(c.level)),
                         trailing: if c.current {
                             text(locale, Key::ContactLevelCurrent)
                         } else if !c.outside.is_empty() {

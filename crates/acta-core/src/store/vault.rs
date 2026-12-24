@@ -28,21 +28,45 @@ use crate::vault::{
     BUILTIN_NAMES, ENV_MAX, FIELD_NAME_MAX, FIELD_VALUE_MAX, FIELDS_MAX, ForeignKey,
     NewVaultActivity, PROP_SSH_PUBLIC_KEY, PUBLIC_KEY_MAX, SITES_MAX, SecretField, SecretState,
     TITLE_MAX, USERNAME_MAX, VaultAccess, VaultAction, VaultActivity, VaultEntry, VaultEntryPatch,
-    VaultField, VaultInfo, VaultKind, is_builtin_name, normalise_site,
+    VaultField, VaultInfo, VaultKind, file, is_builtin_name, normalise_site,
 };
+
+/// An entry's own values at one moment, for the undo of an edit: a sealed
+/// value is here as it is stored, never opened.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VaultSnapshot {
+    pub id: VaultEntryId,
+    level: ContactLevel,
+    title: String,
+    kind: VaultKind,
+    username: Option<String>,
+    sites: Vec<String>,
+    /// uuid, name, secret, public value, position.
+    fields: Vec<(String, String, bool, Option<String>, i64)>,
+    /// Field, the key that sealed it, the sealed bytes.
+    secrets: Vec<(String, String, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for VaultSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "VaultSnapshot({})", self.id)
+    }
+}
 
 const ENTRY_COLS: &str = "x.id, x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by,
     x.project_id, x.epic_id, x.title, x.kind, x.username, x.sites, x.access, x.use_sign_in, x.use_http,
     x.use_run, x.http_hosts, x.ask, x.last_used_at, x.last_used_by, x.created_by";
 
-fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultEntry> {
-    let project: Option<i64> = r.get(7)?;
-    let epic: Option<i64> = r.get(8)?;
-    let level = match (project, epic) {
+fn level_of(project: Option<i64>, epic: Option<i64>) -> ContactLevel {
+    match (project, epic) {
         (Some(p), Some(e)) => ContactLevel::Epic(ProjectId(p), EpicId(e)),
         (Some(p), None) => ContactLevel::Project(ProjectId(p)),
         _ => ContactLevel::All,
-    };
+    }
+}
+
+fn entry_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultEntry> {
+    let level = level_of(r.get(7)?, r.get(8)?);
     let sites: String = r.get(12)?;
     let hosts: Option<String> = r.get(17)?;
     Ok(VaultEntry {
@@ -204,10 +228,12 @@ pub(crate) fn field_name_arg(name: &str) -> Result<String> {
 
 pub(crate) fn field_value_arg(name: &str, value: &str) -> Result<String> {
     // An RSA public key alone is longer than a custom field may be.
-    let max = if name == PROP_SSH_PUBLIC_KEY {
-        PUBLIC_KEY_MAX
-    } else {
-        FIELD_VALUE_MAX
+    let max = match name {
+        PROP_SSH_PUBLIC_KEY => PUBLIC_KEY_MAX,
+        // A DER certificate grows by a third in PEM.
+        file::FILE_CHAIN => file::FILE_MAX_BYTES * 3 / 2,
+        n if file::FILE_FIELDS.contains(&n) => file::FILE_FIELD_MAX,
+        _ => FIELD_VALUE_MAX,
     };
     limit("a field value", value, max)?;
     Ok(value.to_owned())
@@ -271,6 +297,39 @@ pub(crate) fn insert_field(
         params![uuid, entry.0, name, secret, value],
     )?;
     Ok(uuid)
+}
+
+/// Removes an entry's file, inside the caller's transaction: its sealed
+/// parts, the password that opened it and the fields read from it. A
+/// password the person typed for something else stays.
+pub(crate) fn remove_file(conn: &Connection, entry: VaultEntryId) -> Result<()> {
+    let marked = |name: &str| -> Result<bool> {
+        Ok(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM vault_fields WHERE entry_id = ?1 AND name = ?2)",
+            params![entry.0, name],
+            |r| r.get(0),
+        )?)
+    };
+    let mut parts = vec![SecretField::File];
+    if marked(file::FILE_CHAIN)? {
+        parts.push(SecretField::PrivateKey);
+    }
+    if marked(file::FILE_PASSWORD)? {
+        parts.push(SecretField::Password);
+    }
+    for field in parts {
+        conn.execute(
+            "DELETE FROM vault_secrets WHERE entry_id = ?1 AND field = ?2",
+            params![entry.0, field.stored()],
+        )?;
+    }
+    for name in file::FILE_FIELDS {
+        conn.execute(
+            "DELETE FROM vault_fields WHERE entry_id = ?1 AND name = ?2 AND secret = 0",
+            params![entry.0, name],
+        )?;
+    }
+    Ok(())
 }
 
 /// A custom field of a live entry: whether it is secret, and its public
@@ -699,6 +758,144 @@ impl Store {
         touch(&tx, id.0, author, now_ms())?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Removes an entry its maker gave up on before anything was typed in
+    /// it, without a trace; anything else is left alone. Whether it went.
+    pub fn discard_vault_entry(&mut self, id: VaultEntryId) -> Result<bool> {
+        let tx = self.write()?;
+        let e = read_entry(&tx, id, false)?;
+        let untouched = e.username.is_none()
+            && e.sites.is_empty()
+            && e.fields.is_empty()
+            && e.secrets.is_empty()
+            && e.last_used_at.is_none()
+            && e.stamp.created_at == e.stamp.updated_at;
+        if untouched {
+            erase_entries(&tx, &id.0.to_string())?;
+        }
+        tx.commit()?;
+        Ok(untouched)
+    }
+
+    /// The entry as an undo step keeps it. Its sealed values stay sealed.
+    pub fn vault_snapshot(&self, id: VaultEntryId) -> Result<VaultSnapshot> {
+        let e = read_entry(&self.conn, id, false)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT uuid, name, secret, value, position FROM vault_fields
+              WHERE entry_id = ?1 ORDER BY id",
+        )?;
+        let fields = stmt
+            .query_map([id.0], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT field, key_id, sealed FROM vault_secrets WHERE entry_id = ?1 ORDER BY field",
+        )?;
+        let secrets = stmt
+            .query_map([id.0], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(VaultSnapshot {
+            id,
+            level: e.level,
+            title: e.title,
+            kind: e.kind,
+            username: e.username,
+            sites: e.sites,
+            fields,
+            secrets,
+        })
+    }
+
+    /// Puts a live entry back as `snapshot` has it.
+    pub fn restore_vault_snapshot(
+        &mut self,
+        snapshot: &VaultSnapshot,
+        author: Author,
+    ) -> Result<()> {
+        let id = snapshot.id;
+        let tx = self.write()?;
+        read_entry(&tx, id, false)?;
+        check_level(&tx, snapshot.level)?;
+        tx.execute(
+            "UPDATE vault_entries SET project_id = ?2, epic_id = ?3, title = ?4, kind = ?5,
+                    username = ?6, sites = ?7 WHERE id = ?1",
+            params![
+                id.0,
+                snapshot.level.project().map(|p| p.0),
+                snapshot.level.epic().map(|e| e.0),
+                snapshot.title,
+                snapshot.kind,
+                snapshot.username,
+                json(&snapshot.sites),
+            ],
+        )?;
+        tx.execute("DELETE FROM vault_fields WHERE entry_id = ?1", [id.0])?;
+        for (uuid, name, secret, value, position) in &snapshot.fields {
+            tx.execute(
+                "INSERT INTO vault_fields (uuid, entry_id, name, secret, value, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![uuid, id.0, name, secret, value, position],
+            )?;
+        }
+        tx.execute("DELETE FROM vault_secrets WHERE entry_id = ?1", [id.0])?;
+        for (field, key_id, sealed) in &snapshot.secrets {
+            tx.execute(
+                "INSERT INTO vault_secrets (entry_id, field, key_id, sealed)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![id.0, field, key_id, sealed],
+            )?;
+        }
+        touch(&tx, id.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Removes the entry's file with every field read from it. It needs no
+    /// unlock: it destroys, it reads nothing.
+    pub fn clear_vault_file(&mut self, id: VaultEntryId, author: Author) -> Result<()> {
+        let tx = self.write()?;
+        live_uuid(&tx, id)?;
+        remove_file(&tx, id)?;
+        touch(&tx, id.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The certificates seen from a project (its own entries, its epics'
+    /// and those at All projects): the entry, its level and when its
+    /// certificate ends, the soonest first.
+    pub fn vault_certificates(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<(VaultEntryId, ContactLevel, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT x.id, x.project_id, x.epic_id, f.value FROM vault_entries x
+               JOIN vault_fields f ON f.entry_id = x.id AND f.name = ?1 AND f.secret = 0
+              WHERE x.deleted_at IS NULL AND x.kind = ?2
+                AND (x.project_id IS NULL OR x.project_id = ?3)",
+        )?;
+        let rows = stmt.query_map(
+            params![file::CERT_VALID_UNTIL, VaultKind::Certificate, project.0],
+            |r| {
+                let level = level_of(r.get(1)?, r.get(2)?);
+                Ok((
+                    VaultEntryId(r.get(0)?),
+                    level,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            },
+        )?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, level, ends) = row?;
+            if let Some(ends) = ends.and_then(|e| e.parse().ok()) {
+                out.push((id, level, ends));
+            }
+        }
+        out.sort_by_key(|(id, _, ends)| (*ends, id.0));
+        Ok(out)
     }
 
     /// Deletes a custom field, and its sealed value if it is secret (that
@@ -1180,7 +1377,7 @@ pub(super) fn merge_vault(
             }
             // The most any entry holds: variables, kept through a change of
             // kind beside a template's own rows.
-            if e.fields.len() > ENV_MAX + BUILTIN_NAMES.len() {
+            if e.fields.len() > ENV_MAX + BUILTIN_NAMES.len() + file::FILE_FIELDS.len() {
                 return Err(Error::Invalid(format!("{} has too many fields", s.uuid)));
             }
             for f in &e.fields {

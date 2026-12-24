@@ -405,13 +405,18 @@ fn write_file(store: &Store, id: AttachmentId, path: &Path) -> std::io::Result<(
     let mut reader = store
         .read_attachment(id)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-    write_replacing(&mut reader, path)
+    write_replacing(&mut reader, path, false)
 }
 
 /// Writes `reader` to a temporary file beside `path`, flushes it to disk,
 /// then renames it over `path`: a failure leaves the file that was there
-/// untouched and removes only the temporary one.
-fn write_replacing(reader: &mut dyn Read, path: &Path) -> std::io::Result<()> {
+/// untouched and removes only the temporary one. A `private` file is for
+/// the person's own account only (Unix; elsewhere the folder decides).
+pub(crate) fn write_replacing(
+    reader: &mut dyn Read,
+    path: &Path,
+    private: bool,
+) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path
         .file_name()
@@ -423,10 +428,16 @@ fn write_replacing(reader: &mut dyn Read, path: &Path) -> std::io::Result<()> {
         acta_core::time::now_ms()
     ));
     let result = (|| {
-        let mut out = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let mut out = options.open(&temp)?;
         std::io::copy(reader, &mut out)?;
         out.flush()?;
         out.sync_all()?;
@@ -2285,12 +2296,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("quote.pdf");
         std::fs::write(&target, b"Alexandre's signed copy").unwrap();
-        assert!(write_replacing(&mut Failing(100_000), &target).is_err());
+        assert!(write_replacing(&mut Failing(100_000), &target, false).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"Alexandre's signed copy");
         let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
         assert_eq!(left.len(), 1, "only the target");
         // A good save replaces it.
-        write_replacing(&mut &b"new"[..], &target).unwrap();
+        write_replacing(&mut &b"new"[..], &target, false).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }

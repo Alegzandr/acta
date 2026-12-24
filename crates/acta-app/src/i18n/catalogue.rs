@@ -486,6 +486,14 @@ catalogue! {
         en: p("{n} note in the inbox for {days} days", "{n} notes in the inbox, oldest {days} days"),
         fr: p("{n} note dans la boîte de réception depuis {days} jours", "{n} notes dans la boîte de réception, la plus ancienne depuis {days} jours"),
     }
+    OverviewCerts "overview.certs" {
+        en: p("{n} certificate expires within 30 days", "{n} certificates expire within 30 days"),
+        fr: p("{n} certificat expire dans les 30 jours", "{n} certificats expirent dans les 30 jours"),
+    }
+    OverviewCertsExpired "overview.certs_expired" {
+        en: p("{n} certificate expired or expiring", "{n} certificates expired or expiring"),
+        fr: p("{n} certificat expiré ou bientôt expiré", "{n} certificats expirés ou bientôt expirés"),
+    }
     OverviewWeek "overview.week" {
         en: t("Last 7 days"),
         fr: t("7 derniers jours"),
@@ -6650,6 +6658,14 @@ catalogue! {
         en: t("Keep it off this computer: anything running as you, Claude Code included, can read files here."),
         fr: t("Gardez-la hors de cet ordinateur\u{a0}: tout ce qui s\u{2019}exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s\u{2019}y trouvent."),
     }
+    VaultRecoveryPrint "vault.recovery.print" {
+        en: t("Print\u{2026}"),
+        fr: t("Imprimer\u{2026}"),
+    }
+    VaultRecoveryPrintFailed "vault.recovery.print_failed" {
+        en: t("Could not print. Check the printer and its paper size, then try again."),
+        fr: t("Impression impossible. Vérifiez l\u{2019}imprimante et la taille du papier, puis réessayez."),
+    }
     VaultRecoverySave "vault.recovery.save" {
         en: t("Save as file\u{2026}"),
         fr: t("Enregistrer dans un fichier\u{2026}"),
@@ -7074,9 +7090,37 @@ catalogue! {
         en: t("New vault entry"),
         fr: t("Nouvel accès"),
     }
+    CmdVaultEntryGo "cmd.vault_entry_go" {
+        en: t("Go to vault entry\u{2026}"),
+        fr: t("Aller à un accès\u{2026}"),
+    }
     CmdVaultRename "cmd.vault_rename" {
         en: t("Rename vault entry"),
         fr: t("Renommer l\u{2019}accès"),
+    }
+    CmdVaultReveal "cmd.vault_reveal" {
+        en: t("Reveal password"),
+        fr: t("Afficher le mot de passe"),
+    }
+    CmdVaultRevealSecret "cmd.vault_reveal.secret" {
+        en: t("Reveal secret"),
+        fr: t("Afficher le secret"),
+    }
+    CmdVaultRevealNote "cmd.vault_reveal.note" {
+        en: t("Reveal note"),
+        fr: t("Afficher la note"),
+    }
+    CmdVaultGenerate "cmd.vault_generate" {
+        en: t("Generate password\u{2026}"),
+        fr: t("Générer un mot de passe\u{2026}"),
+    }
+    CmdVaultMove "cmd.vault_move" {
+        en: t("Move vault entry to\u{2026}"),
+        fr: t("Déplacer l\u{2019}accès vers\u{2026}"),
+    }
+    CmdVaultChangeKind "cmd.vault_change_kind" {
+        en: t("Change kind\u{2026}"),
+        fr: t("Changer de catégorie\u{2026}"),
     }
     CmdVaultDelete "cmd.vault_delete" {
         en: t("Delete vault entry"),
@@ -7085,6 +7129,14 @@ catalogue! {
     CmdVaultEnvPaste "cmd.vault_env_paste" {
         en: t("Paste .env"),
         fr: t("Coller un .env"),
+    }
+    CmdVaultEnvImport "cmd.vault_env_import" {
+        en: t("Import .env file\u{2026}"),
+        fr: t("Importer un fichier .env\u{2026}"),
+    }
+    CmdVaultFileChoose "cmd.vault_file_choose" {
+        en: t("Choose file\u{2026}"),
+        fr: t("Choisir un fichier\u{2026}"),
     }
     TrashKindVault "trash.kind_vault" {
         en: t("Vault entry"),
@@ -7130,6 +7182,10 @@ catalogue! {
         en: t("New entry"),
         fr: t("Nouvel accès"),
     }
+    VaultNewHere "vault.new_here" {
+        en: t("New entry here"),
+        fr: t("Nouvel accès ici"),
+    }
     VaultOpen "vault.open" {
         en: t("Open"),
         fr: t("Ouvrir"),
@@ -7169,6 +7225,14 @@ catalogue! {
     VaultCopyUsername "vault.copy_username" {
         en: t("Copy username"),
         fr: t("Copier le nom d\u{2019}utilisateur"),
+    }
+    VaultUnlockAndCopy "vault.unlock_and_copy" {
+        en: t("Unlock and copy password"),
+        fr: t("Déverrouiller et copier le mot de passe"),
+    }
+    VaultCopyTotp "vault.copy_totp" {
+        en: t("Copy one-time code"),
+        fr: t("Copier le code à usage unique"),
     }
     VaultDelete "vault.delete" {
         en: t("Delete entry"),
@@ -7281,6 +7345,34 @@ catalogue! {
     VaultPropHosts "vault.prop.hosts" {
         en: t("Hosts"),
         fr: t("Hôtes"),
+    }
+    VaultPropFileType "vault.prop.file_type" {
+        en: t("Type"),
+        fr: t("Format"),
+    }
+    VaultPropSubject "vault.prop.subject" {
+        en: t("Subject"),
+        fr: t("Sujet"),
+    }
+    VaultPropIssuer "vault.prop.issuer" {
+        en: t("Issuer"),
+        fr: t("Émetteur"),
+    }
+    VaultPropSerial "vault.prop.serial" {
+        en: t("Serial"),
+        fr: t("Numéro de série"),
+    }
+    VaultPropFingerprint "vault.prop.fingerprint" {
+        en: t("Fingerprint"),
+        fr: t("Empreinte SHA-256"),
+    }
+    VaultPropValidFrom "vault.prop.valid_from" {
+        en: t("Valid from"),
+        fr: t("Valide à partir du"),
+    }
+    VaultPropValidUntil "vault.prop.valid_until" {
+        en: t("Valid until"),
+        fr: t("Valide jusqu\u{2019}au"),
     }
     VaultPropKeyId "vault.prop.key_id" {
         en: t("Key or client id"),
@@ -7425,6 +7517,138 @@ catalogue! {
     VaultNoteLines "vault.note_lines" {
         en: p("{n} line", "{n} lines"),
         fr: p("{n} ligne", "{n} lignes"),
+    }
+    VaultFileChoose "vault.file.choose" {
+        en: t("Choose file\u{2026}"),
+        fr: t("Choisir un fichier\u{2026}"),
+    }
+    VaultFileSummary "vault.file.summary" {
+        en: t("{name} · {size}"),
+        fr: t("{name} · {size}"),
+    }
+    VaultFileReplace "vault.file.replace" {
+        en: t("Replace file\u{2026}"),
+        fr: t("Remplacer le fichier\u{2026}"),
+    }
+    VaultFileSaveAs "vault.file.save_as" {
+        en: t("Save as\u{2026}"),
+        fr: t("Enregistrer sous\u{2026}"),
+    }
+    VaultFileSavedSealed "vault.file.saved_key" {
+        en: t("Saved as {file}. Keep it off this computer: anything running as you, Claude Code included, can read files here."),
+        fr: t("Enregistré sous {file}. Gardez-le hors de cet ordinateur\u{a0}: tout ce qui s\u{2019}exécute sous votre compte, Claude Code compris, peut lire les fichiers ici."),
+    }
+    VaultFileSaveFailed "vault.file.save_failed" {
+        en: t("Could not save the file. {reason}"),
+        fr: t("Impossible d\u{2019}enregistrer le fichier. {reason}"),
+    }
+    VaultKeyPaste "vault.key.paste" {
+        en: t("Paste key"),
+        fr: t("Coller la clé"),
+    }
+    VaultKeyPasteNone "vault.key.paste_none" {
+        en: t("The clipboard holds no private key."),
+        fr: t("Le presse-papiers ne contient aucune clé privée."),
+    }
+    VaultFileTooLarge "vault.file.too_large" {
+        en: t("This file is larger than 256 KB, the most the vault keeps."),
+        fr: t("Ce fichier dépasse 256 Ko, le maximum qu\u{2019}un accès peut garder."),
+    }
+    VaultFileTypePemPair "vault.file.type.pem_pair" {
+        en: t("Certificate and private key (PEM)"),
+        fr: t("Certificat et clé privée (PEM)"),
+    }
+    VaultFileTypePemCert "vault.file.type.pem_cert" {
+        en: t("Certificate (PEM)"),
+        fr: t("Certificat (PEM)"),
+    }
+    VaultFileTypeDer "vault.file.type.der" {
+        en: t("Certificate (DER)"),
+        fr: t("Certificat (DER)"),
+    }
+    VaultFileTypePemPrivate "vault.file.type.pem_key" {
+        en: t("Private key (PEM)"),
+        fr: t("Clé privée (PEM)"),
+    }
+    VaultFileTypeDerPrivate "vault.file.type.der_key" {
+        en: t("Private key (DER)"),
+        fr: t("Clé privée (DER)"),
+    }
+    VaultFileTypeP12 "vault.file.type.p12" {
+        en: t("PKCS#12 bundle"),
+        fr: t("Conteneur PKCS#12"),
+    }
+    VaultFileTypeOvpn "vault.file.type.ovpn" {
+        en: t("OpenVPN profile"),
+        fr: t("Profil OpenVPN"),
+    }
+    VaultFileTypeWireguard "vault.file.type.wireguard" {
+        en: t("WireGuard configuration"),
+        fr: t("Configuration WireGuard"),
+    }
+    VaultFileTypeKubeconfig "vault.file.type.kubeconfig" {
+        en: t("Kubernetes config"),
+        fr: t("Configuration Kubernetes"),
+    }
+    VaultFileTypeOther "vault.file.type.other" {
+        en: t("File"),
+        fr: t("Fichier"),
+    }
+    VaultFilePasswordTitle "vault.file.password_title" {
+        en: t("Password of {file}"),
+        fr: t("Mot de passe de {file}"),
+    }
+    VaultFilePasswordBody "vault.file.password_body" {
+        en: t("Acta needs it to read the certificate. It is kept sealed with the file."),
+        fr: t("Acta en a besoin pour lire le certificat. Il est gardé scellé avec le fichier."),
+    }
+    VaultFileOpen "vault.file.open" {
+        en: t("Open"),
+        fr: t("Ouvrir"),
+    }
+    VaultFilePasswordWrong "vault.file.password_wrong" {
+        en: t("Wrong password for this file."),
+        fr: t("Mot de passe incorrect pour ce fichier."),
+    }
+    VaultFileSourceNotice "vault.file.source_notice" {
+        en: t("{file} is still on this computer, readable by anything running as you."),
+        fr: t("{file} est toujours sur cet ordinateur, lisible par tout ce qui s\u{2019}exécute sous votre compte."),
+    }
+    VaultFileKeep "vault.file.keep" {
+        en: t("Keep it"),
+        fr: t("Le garder"),
+    }
+    VaultImportKeep "vault.import.keep" {
+        en: t("Keep the file"),
+        fr: t("Garder le fichier"),
+    }
+    VaultImportTrash "vault.import.trash" {
+        en: t("Move it to the trash"),
+        fr: t("Le mettre à la corbeille"),
+    }
+    VaultImportTrashFailed "vault.import.trash_failed" {
+        en: t("The file could not be moved to the trash. Delete it yourself: {path}"),
+        fr: t("Le fichier n\u{2019}a pas pu être mis à la corbeille. Supprimez-le vous-même\u{a0}: {path}"),
+    }
+    VaultCertInDays "vault.cert.in_days" {
+        en: p("in {n} day", "in {n} days"),
+        fr: p("dans {n} jour", "dans {n} jours"),
+    }
+    VaultCertToday "vault.cert.today" {
+        en: t("today"),
+        fr: t("aujourd\u{2019}hui"),
+    }
+    VaultCertExpiredAgo "vault.cert.expired_ago" {
+        en: p("expired {n} day ago", "expired {n} days ago"),
+        fr: p("expiré depuis {n} jour", "expiré depuis {n} jours"),
+    }
+    VaultCertExpiresShort "vault.cert.expires_short" {
+        en: t("Expires {date}"),
+        fr: t("Expire le {date}"),
+    }
+    VaultCertExpired "vault.cert.expired" {
+        en: t("Expired"),
+        fr: t("Expiré"),
     }
     VaultLocked "vault.locked" {
         en: t("Locked"),
@@ -7617,6 +7841,18 @@ catalogue! {
     VaultEnvPaste "vault.env.paste" {
         en: t("Paste .env"),
         fr: t("Coller un .env"),
+    }
+    VaultEnvImport "vault.env.import" {
+        en: t("Import .env file\u{2026}"),
+        fr: t("Importer un fichier .env\u{2026}"),
+    }
+    VaultEnvDone "vault.env.done" {
+        en: p("Added {n} variable.", "Added {n} variables."),
+        fr: p("{n} variable ajoutée.", "{n} variables ajoutées."),
+    }
+    VaultEnvPlainWarning "vault.env.plain_warning" {
+        en: t("The file still holds every value in plain text."),
+        fr: t("Le fichier contient toujours chaque valeur en clair."),
     }
     VaultEnvPreviewTitle "vault.env.preview_title" {
         en: p("{n} variable read", "{n} variables read"),

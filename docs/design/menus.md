@@ -254,6 +254,7 @@ Language, text size and the Claude Code options stay in Settings and the palette
 | Go to questions | | Same | |
 | Go to contacts | | | |
 | Go to vault | | Hidden until the vault exists | |
+| Go to vault entry… | | Hidden until the vault exists | Beside Go to contact…; the palette lists the entries |
 | Go to imports | | Hidden until Claude Code has made an import | components-app.md 5, Imports by Claude Code; with its build |
 | Go to trash | | | Renamed from "Open trash" |
 | — | | | |

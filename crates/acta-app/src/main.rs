@@ -71,6 +71,8 @@ mod palette;
 mod palette_model;
 mod paths_view;
 mod preferences;
+#[cfg(any(windows, test))]
+mod print;
 mod question_view;
 mod questions_model;
 mod questions_page;

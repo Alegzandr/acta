@@ -58,8 +58,8 @@ pub use kb_quality::{
     UNMERGE_WINDOW_MS,
 };
 pub use overview::{
-    IDLE_DAYS, INBOX_DAYS, Overview, OverviewEpic, OverviewFilter, OverviewItem, STALE_MEMORY_DAYS,
-    Scope, WEEK_DAYS,
+    ATTENTION_MAX, CERT_DAYS, CertsEnding, IDLE_DAYS, INBOX_DAYS, Overview, OverviewEpic,
+    OverviewFilter, OverviewItem, STALE_MEMORY_DAYS, Scope, WEEK_DAYS,
 };
 pub use people::{
     ADDRESS_MAX, ContactPatch, ContactSummary, DETAIL_MAX, MergeTrace, ReportTargets, level_name,
@@ -76,7 +76,9 @@ pub use transcripts::{
 };
 pub use trash::{Refused, RestoredMany, TRASH_RETENTION_MS, TrashItem};
 pub use trash_dates::{Leaves, TRASH_NOTICE_MS, TrashMaintenance};
-pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
+pub use vault::{
+    VaultImport, VaultSnapshot, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret,
+};
 
 use crate::db::{self, ChangeWatcher, Mode, Opened};
 use crate::error::{Error, OpenError, Result};

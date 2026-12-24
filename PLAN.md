@@ -81,15 +81,13 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Design system audit (2026-12-16)
 - [ ] Four-states, left from the error fixes: the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
-- [ ] Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash), with the vault work
 - [ ] Context menus, dropdowns and tooltips close at once: their 60 ms fade out (interaction.md 6.3) needs each to outlive the state it is drawn from, as `fade::Leaving` does for the palette, dialogs and toasts
 - [ ] Inline code, left from the reading pass: in a heading it takes the heading size minus 3; a path chip wider than its line breaks instead of running past it (components-editor.md 5)
 
 ## Vault (ADR 0018)
-- [ ] Stage 1 views, left: `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2)
+- [ ] Stage 1 views, left: the access region and activity (with stage 2); on a new entry, `Tab` from field to field; `Mod+Enter` and `Shift+F10` on a row; the kind's glyph in the trash (all show a key)
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
-- [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Maintenance
@@ -107,7 +105,8 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
-- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
+- [ ] Vault files: Choose file... and Save as... in the system dialogs, a certificate dropped on its entry, "Move it to the trash" on Windows (Recycle Bin) and macOS; Import .env file... in the system dialog
+- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; Print... of its words on paper, cancelled, and with no printer; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
 - [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing

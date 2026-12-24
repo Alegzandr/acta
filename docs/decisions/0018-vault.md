@@ -161,3 +161,11 @@ Revised the same day (user: "what an IT services company (ESN) meets, and not to
 - Sealed values are capped at 64 KiB, 256 KiB for a file.
 - Stage placement: the kinds and their editors ship with stage 1b (the vault views); their agent uses follow stages 3 (HTTP) and 4 (run).
 - Settled with the kinds spec (2026-12-15): stage 1a stored an API key as kind `api_token` with its value under the field name `password`; since a field's name is in its associated data, 1b does not re-seal but reads through a fixed alias map (`api_token` is API key, its `password` is addressed and shown as `secret`). Expiry watch means within 30 days or already expired; the Overview keeps at most five attention lines (the inbox line gives way when all six apply). The human may "Save as..." a stored file (a VPN profile, a kubeconfig) through the system dialog, an explicit act like Save as for attachments (ADR 0012, 7), under the same "keep it off this computer" line when it holds a key; Claude Code never can.
+
+## Addendum (2026-12-24): how a file is read and kept
+
+- Certificates are parsed with `x509-parser`, PKCS#12 bundles with `p12-keystore` and locked PKCS#8 keys with `pkcs8`: pure Rust, no OpenSSL call on a file that comes from outside, permissive licences.
+- The fields read from a file are public fields of the entry under reserved names (`@file_name`, `@file_type`, `@file_size`, `@file_text`, `@file_password`, `@chain`, `@subject`, `@issuer`, `@serial`, `@fingerprint`, `@valid_from`, `@valid_until`). No custom field can take one, and the schema does not change.
+- A PEM file is split when it holds certificates and at most one key, and nothing else: the certificates are written again from their bytes and kept in clear (`@chain`), the key is sealed. "Save as..." puts them back together, the entry's own certificate first; comments outside the blocks are not kept. A PEM with anything more (a second key, DH parameters, a block that does not read) and every other file is sealed whole and comes back byte for byte.
+- A locked key that asks for more than 1,000,000 PBKDF2 rounds or 1 GiB of scrypt memory is not opened: it is kept with the password as typed.
+- A key in an older locked form (`Proc-Type: 4,ENCRYPTED`) is kept with the password as typed: only PKCS#8 says whether it is the right one.

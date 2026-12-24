@@ -7,6 +7,7 @@
 
 use acta_core::model::{KbId, Owner, Status};
 use acta_core::store::OverviewFilter;
+use acta_core::vault::VaultKind;
 
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::layout::{Place, Side, ViewAction, ViewId};
@@ -80,6 +81,10 @@ pub enum Command {
     Contact(ContactCommand),
     /// The vault (components-vault.md 5, Keys and commands).
     VaultGo,
+    /// "Go to vault entry..." (the palette lists them).
+    VaultEntryGo,
+    /// On the entry shown by the Vault page or its own page.
+    VaultEntry(VaultCommand),
     /// "New vault entry": the Kind menu of the Vault page.
     VaultNew,
     VaultLock,
@@ -434,6 +439,69 @@ pub enum ContactCommand {
     Delete,
 }
 
+/// What the palette does to the vault entry shown. Copy and Reveal are
+/// named after the main secret of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VaultCommand {
+    CopyMain(VaultKind),
+    CopyUsername,
+    CopyTotp,
+    Reveal(VaultKind),
+    Generate,
+    ChangeKind,
+    EnvPaste,
+    EnvImport,
+    FileChoose,
+    Rename,
+    Move,
+    Delete,
+}
+
+/// The vault entry shown: what its commands can do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownEntry {
+    pub kind: VaultKind,
+    /// Its main secret is set, and this vault's key opens it.
+    pub main: bool,
+    pub username: bool,
+    pub totp: bool,
+    /// Its rows are on screen (its page, or the reader): a value can be
+    /// revealed, typed or read from a file there.
+    pub rows: bool,
+}
+
+impl ShownEntry {
+    /// The commands that apply, in the palette's order.
+    fn commands(self) -> Vec<VaultCommand> {
+        use VaultCommand as V;
+        let mut out = Vec::new();
+        if self.main {
+            out.push(V::CopyMain(self.kind));
+        }
+        if self.username {
+            out.push(V::CopyUsername);
+        }
+        if self.totp {
+            out.push(V::CopyTotp);
+        }
+        if self.rows {
+            if self.main {
+                out.push(V::Reveal(self.kind));
+            }
+            if self.kind.generated() {
+                out.push(V::Generate);
+            }
+            match self.kind {
+                VaultKind::EnvVars => out.extend([V::EnvPaste, V::EnvImport]),
+                VaultKind::Certificate => out.push(V::FileChoose),
+                _ => {}
+            }
+        }
+        out.extend([V::ChangeKind, V::Rename, V::Move, V::Delete]);
+        out
+    }
+}
+
 /// What the palette does to the open transcript.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TranscriptCommand {
@@ -565,6 +633,8 @@ pub struct Context {
     pub status: Option<Status>,
     /// The vault, once it exists.
     pub vault: Option<VaultState>,
+    /// The vault entry shown, on its page or the Vault page.
+    pub vault_entry: Option<ShownEntry>,
 }
 
 /// What the trash page's toolbar can do: restore or delete something of the
@@ -782,7 +852,7 @@ impl Command {
         match ctx.vault {
             None => out.push(Command::VaultCreate),
             Some(v) => {
-                out.extend([Command::VaultGo, Command::VaultNew]);
+                out.extend([Command::VaultGo, Command::VaultEntryGo, Command::VaultNew]);
                 out.push(if v.unlocked {
                     Command::VaultLock
                 } else {
@@ -801,6 +871,9 @@ impl Command {
                     out.push(Command::VaultChangeMaster);
                 }
             }
+        }
+        if let Some(entry) = ctx.vault_entry {
+            out.extend(entry.commands().into_iter().map(Command::VaultEntry));
         }
         if ctx.on_contact {
             use ContactCommand as C;
@@ -1167,6 +1240,7 @@ impl Command {
             | Command::QuestionsOpen
             | Command::ContactsOpen
             | Command::VaultGo
+            | Command::VaultEntryGo
             | Command::Trash
             | Command::Back
             | Command::Forward
@@ -1254,6 +1328,7 @@ impl Command {
             | Command::KbMoveTo
             | Command::Question(_)
             | Command::Contact(_)
+            | Command::VaultEntry(_)
             | Command::Transcript(_)
             | Command::Folder(_)
             | Command::Md(_)
@@ -1310,6 +1385,7 @@ impl Command {
                 | Command::TrashEmpty
                 | Command::Question(QuestionCommand::Delete)
                 | Command::Contact(ContactCommand::Delete)
+                | Command::VaultEntry(VaultCommand::Delete)
                 | Command::Transcript(TranscriptCommand::Delete)
         )
     }
@@ -1539,6 +1615,25 @@ impl Command {
             Command::ContactsOpen => Key::CmdContactsOpen,
             Command::VaultGo => Key::CmdVaultGo,
             Command::VaultNew => Key::CmdVaultNew,
+            Command::VaultEntryGo => Key::CmdVaultEntryGo,
+            Command::VaultEntry(v) => match v {
+                VaultCommand::CopyMain(kind) => {
+                    crate::vault_model::copy_main_key(kind).unwrap_or(Key::VaultCopy)
+                }
+                VaultCommand::CopyUsername => Key::VaultCopyUsername,
+                VaultCommand::CopyTotp => Key::VaultCopyTotp,
+                VaultCommand::Reveal(VaultKind::ApiToken) => Key::CmdVaultRevealSecret,
+                VaultCommand::Reveal(VaultKind::SecretNote) => Key::CmdVaultRevealNote,
+                VaultCommand::Reveal(_) => Key::CmdVaultReveal,
+                VaultCommand::Generate => Key::CmdVaultGenerate,
+                VaultCommand::ChangeKind => Key::CmdVaultChangeKind,
+                VaultCommand::EnvPaste => Key::CmdVaultEnvPaste,
+                VaultCommand::EnvImport => Key::CmdVaultEnvImport,
+                VaultCommand::FileChoose => Key::CmdVaultFileChoose,
+                VaultCommand::Rename => Key::CmdVaultRename,
+                VaultCommand::Move => Key::CmdVaultMove,
+                VaultCommand::Delete => Key::CmdVaultDelete,
+            },
             Command::VaultLock => Key::CmdVaultLock,
             Command::VaultUnlock => Key::CmdVaultUnlock,
             Command::VaultCreate => Key::CmdVaultCreate,
@@ -1938,6 +2033,50 @@ mod tests {
                 "{r:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_vault_entrys_commands_follow_its_kind_and_what_it_holds() {
+        use VaultCommand as V;
+        let on = |entry| {
+            Command::available(Context {
+                vault: Some(VaultState::default()),
+                vault_entry: entry,
+                ..Context::default()
+            })
+        };
+        let has = |list: &[Command], v| list.contains(&Command::VaultEntry(v));
+        assert!(on(None).contains(&Command::VaultEntryGo));
+        assert!(!has(&on(None), V::Rename));
+        let entry = |kind, main| ShownEntry {
+            kind,
+            main,
+            username: false,
+            totp: false,
+            rows: true,
+        };
+        let login = on(Some(entry(VaultKind::Login, true)));
+        assert!(has(&login, V::CopyMain(VaultKind::Login)) && has(&login, V::Generate));
+        assert!(!has(&login, V::CopyUsername) && !has(&login, V::EnvImport));
+        let empty = on(Some(entry(VaultKind::Login, false)));
+        assert!(!has(&empty, V::CopyMain(VaultKind::Login)));
+        let env = on(Some(entry(VaultKind::EnvVars, false)));
+        assert!(has(&env, V::EnvPaste) && has(&env, V::EnvImport) && !has(&env, V::Generate));
+        assert!(has(
+            &on(Some(entry(VaultKind::Certificate, false))),
+            V::FileChoose
+        ));
+        // Stacked, the table alone: nothing that needs the entry's rows.
+        let table = on(Some(ShownEntry {
+            rows: false,
+            ..entry(VaultKind::Login, true)
+        }));
+        assert!(has(&table, V::CopyMain(VaultKind::Login)) && has(&table, V::Move));
+        assert!(!has(&table, V::Reveal(VaultKind::Login)) && !has(&table, V::Generate));
+        let label = |v| Command::VaultEntry(v).label(Locale::En);
+        assert_eq!(label(V::CopyMain(VaultKind::ApiToken)), "Copy secret");
+        assert_eq!(label(V::Reveal(VaultKind::SecretNote)), "Reveal note");
+        assert_eq!(label(V::Reveal(VaultKind::Server)), "Reveal password");
     }
 
     #[test]

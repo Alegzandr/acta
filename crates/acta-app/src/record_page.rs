@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use crate::zoom::{self, px};
 use acta_core::date::{Date, DueState, due_state};
 use acta_core::model::{
-    AttachOwner, Author, Entry, EntryId, EntryKind, KbId, KbKind, KbSummary, Owner, Record, Status,
-    TopicId, TopicSummary,
+    AttachOwner, Author, Entry, EntryId, EntryKind, KbId, KbKind, KbSummary, Owner, ProjectId,
+    Record, Status, TopicId, TopicSummary, VaultEntryId,
 };
 use acta_core::store::{EpicPatch, OverviewFilter, ProjectPatch, TopicPatch};
 use acta_ui::component::input::{Escape, Input, InputEvent, InputState};
@@ -59,6 +59,16 @@ pub mod questions;
 /// A knowledge row drawn: its entry, revision, owner, kind and state (the
 /// palette's target).
 type KbRowId = (KbId, i64, Owner, KbKind, acta_core::model::KbState);
+
+/// What an attention line of the Overview opens.
+#[derive(Clone, Copy)]
+enum LineOpens {
+    List(OverviewFilter),
+    /// The Questions page.
+    LateAnswers,
+    /// The Vault page (all projects or one), on an entry.
+    Vault(Option<ProjectId>, VaultEntryId),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
@@ -4149,15 +4159,14 @@ impl RecordPage {
         let o = data.overview.as_ref()?;
         let open = self.overview_open(cx);
         let count = |n: usize| [("n", Arg::Count(n as u64))];
-        // `None`: the late answers, which open the Questions page.
-        let mut lines: Vec<(Icon, gpui::Hsla, String, Option<OverviewFilter>)> = Vec::new();
+        let mut lines: Vec<(Icon, gpui::Hsla, String, LineOpens)> = Vec::new();
         if o.blocked > 0 {
             let words = tr(locale, Key::OverviewBlocked, &count(o.blocked));
             lines.push((
                 Icon::CirclePause,
                 t.warning,
                 words,
-                Some(OverviewFilter::Blocked),
+                LineOpens::List(OverviewFilter::Blocked),
             ));
         }
         if o.overdue > 0 {
@@ -4166,13 +4175,31 @@ impl RecordPage {
                 Icon::ClockAlert,
                 t.warning,
                 words,
-                Some(OverviewFilter::Overdue),
+                LineOpens::List(OverviewFilter::Overdue),
             ));
         }
         // The fifth line, late answers (components-records.md 5).
         if o.answers_late > 0 {
             let words = tr(locale, Key::OverviewQuestionsLate, &count(o.answers_late));
-            lines.push((Icon::CircleQuestionMark, t.warning, words, None));
+            lines.push((
+                Icon::CircleQuestionMark,
+                t.warning,
+                words,
+                LineOpens::LateAnswers,
+            ));
+        }
+        if let (Owner::Project(project), Some(certs)) = (self.owner, o.certs) {
+            let words = if certs.expired {
+                Key::OverviewCertsExpired
+            } else {
+                Key::OverviewCerts
+            };
+            lines.push((
+                Icon::FileBadge,
+                t.warning,
+                tr(locale, words, &count(certs.count)),
+                LineOpens::Vault((!certs.all_projects).then_some(project), certs.soonest),
+            ));
         }
         if o.idle > 0 {
             let words = tr(locale, Key::OverviewIdle, &count(o.idle));
@@ -4180,7 +4207,7 @@ impl RecordPage {
                 Icon::CircleDot,
                 t.text_secondary,
                 words,
-                Some(OverviewFilter::Idle),
+                LineOpens::List(OverviewFilter::Idle),
             ));
         }
         // The inbox is project-wide: never on an epic page.
@@ -4198,17 +4225,22 @@ impl RecordPage {
                 Icon::Inbox,
                 t.text_secondary,
                 words,
-                Some(OverviewFilter::Inbox),
+                LineOpens::List(OverviewFilter::Inbox),
             ));
         }
+        lines.truncate(acta_core::store::ATTENTION_MAX);
         let line_els = lines
             .into_iter()
             .enumerate()
-            .map(|(i, (glyph, color, words, filter))| {
+            .map(|(i, (glyph, color, words, opens))| {
                 overview_control(("ov-line", i), 32., t)
-                    .on_click(cx.listener(move |page, _, _, cx| match filter {
-                        Some(filter) => page.show_filter(filter, cx),
-                        None => page.show_late_answers(cx),
+                    .on_click(cx.listener(move |page, _, _, cx| match opens {
+                        LineOpens::List(filter) => page.show_filter(filter, cx),
+                        LineOpens::LateAnswers => page.show_late_answers(cx),
+                        LineOpens::Vault(project, entry) => {
+                            crate::vault_page::SHOW_ENTRY.with(|n| n.set(Some(entry)));
+                            cx.emit(PageEvent::Open(Route::Vault(project)));
+                        }
                     }))
                     .child(
                         div()

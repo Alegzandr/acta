@@ -1180,7 +1180,9 @@ pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     use acta_core::model::ContactLevel;
     use acta_core::vault::{
         HelloSignature, MasterPassword, RecoveryKey, SecretField, SecretValue, UnlockedVault,
-        VaultEntryPatch, VaultKind, hello_challenge, new_vault_uuid,
+        VaultEntryPatch, VaultKind,
+        file::{CertInfo, FileType, VaultFile},
+        hello_challenge, new_vault_uuid,
     };
     if !store.projects()?.is_empty() {
         return Ok(());
@@ -1295,6 +1297,31 @@ pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
         key.add_secret_field(store, env, name, &secret(value), me)?;
     }
 
+    let cert = store.create_vault_entry("Client VPN", VaultKind::Certificate, project, me)?;
+    let day = acta_core::time::MS_PER_DAY;
+    let now = acta_core::time::now_ms();
+    key.set_file(
+        store,
+        cert,
+        &VaultFile {
+            name: "client-acme.p12".into(),
+            kind: FileType::Pkcs12,
+            size: 4300,
+            cert: Some(CertInfo {
+                subject: "CN=vpn.client-acme.test, O=Client Acme SA, C=FR".into(),
+                issuer: "CN=Acme Internal CA, O=Client Acme SA, C=FR".into(),
+                serial: "0a:1b:2c:3d:4e:5f".into(),
+                fingerprint: ["7f", "3a", "c0", "91"].repeat(8).join(":"),
+                valid_from: now - 353 * day,
+                valid_until: now + 12 * day,
+            }),
+            chain: None,
+            sealed: Some(vec![0xff; 4300].into()),
+            private_key: None,
+            password: Some(secret("fake-bundle-password")),
+        },
+        me,
+    )?;
     store.create_vault_entry("Signing certificate", VaultKind::Certificate, project, me)?;
     let note = store.create_vault_entry(
         "Wi-Fi at the office",

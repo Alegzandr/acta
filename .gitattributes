@@ -1,3 +1,6 @@
 * text=auto eol=lf
 # Backups are encrypted bytes: never converted.
 *.acta-backup binary
+# Certificates and bundles of the vault's tests: bytes.
+*.p12 binary
+*.der binary

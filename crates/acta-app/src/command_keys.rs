@@ -135,7 +135,9 @@ pub fn actions(command: Command) -> Vec<Box<dyn Action>> {
 /// editors' attach and dictation keys): written once here until those
 /// handlers become key bindings.
 fn handler_keys(command: Command, locale: Locale, macos: bool) -> Vec<String> {
-    use crate::commands::{FolderCommand as F, QuestionCommand as Q, TranscriptCommand as R};
+    use crate::commands::{
+        FolderCommand as F, QuestionCommand as Q, TranscriptCommand as R, VaultCommand as V,
+    };
     let m = KeyName::Mod.label(locale, macos);
     let shift = KeyName::Shift.label(locale, macos);
     let alt = KeyName::Alt.label(locale, macos);
@@ -161,6 +163,11 @@ fn handler_keys(command: Command, locale: Locale, macos: bool) -> Vec<String> {
         Command::Folder(F::Remove(_)) => vec![delete],
         Command::Contact(crate::commands::ContactCommand::Rename) => vec!["F2"],
         Command::Contact(crate::commands::ContactCommand::Move) => vec!["M"],
+        Command::VaultEntry(V::CopyMain(_)) => vec![m, "C"],
+        Command::VaultEntry(V::CopyUsername) => vec![m, shift, "C"],
+        Command::VaultEntry(V::Rename) => vec!["F2"],
+        Command::VaultEntry(V::Move) => vec!["M"],
+        Command::VaultEntry(V::Delete) => vec![delete],
         Command::Transcript(R::Rename) => vec!["F2"],
         Command::Transcript(R::Date) => vec!["D"],
         Command::Transcript(R::AddPerson) => vec!["P"],
