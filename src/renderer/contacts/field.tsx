@@ -5,6 +5,7 @@ import { ADDRESS_MAX, DETAIL_MAX, NAME_MAX } from "../../shared/limits.ts";
 import { useApp } from "../context.ts";
 import { FieldNote, TextArea, TextField } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
+import { returnFocus } from "../list-keys.ts";
 import { type ContactField, saveField } from "./actions.ts";
 
 const MAX: Record<ContactField, number> = {
@@ -61,6 +62,7 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
   const close = () => {
     over.current = true;
     draft.done();
+    returnFocus(box.current);
     onClose();
   };
   const save = async () => {

@@ -175,9 +175,9 @@ describe("undo and redo", () => {
 
     people.setReportTo(store, { record: { kind: "topic", id: topic }, contactId: a }, H);
     const into = people.contactAny(store, b);
-    const uses = people.contactUses(store, a);
+    const ties = { from: people.contactTies(store, a), into: people.contactTies(store, b) };
     const trace = people.mergeContacts(store, { from: a, into: b }, H);
-    const change = steps.merged({ from: a, before: into, after: people.contactAny(store, b), uses, trace });
+    const change = steps.merged({ from: a, before: into, after: people.contactAny(store, b), ties, trace });
     expect(both(change, () => records.topic(store, topic).report.to?.id)).toEqual(twice(a, b));
   });
 
@@ -283,9 +283,10 @@ describe("what someone else did since", () => {
     const [a, b] = people3(store, project);
     people.setReportTo(store, { record: { kind: "topic", id: topic }, contactId: a }, H);
     const merge = () => {
-      const [before, uses] = [people.contact(store, b), people.contactUses(store, a)];
+      const before = people.contact(store, b);
+      const ties = { from: people.contactTies(store, a), into: people.contactTies(store, b) };
       const trace = people.mergeContacts(store, { from: a, into: b }, H);
-      return steps.merged({ from: a, before, after: people.contact(store, b), uses, trace });
+      return steps.merged({ from: a, before, after: people.contact(store, b), ties, trace });
     };
     const first = merge();
     people.updateContact(store, b, { jobTitle: "Legal" }, H);
@@ -294,8 +295,17 @@ describe("what someone else did since", () => {
     people.updateContact(store, b, { jobTitle: null }, H);
     expect(go(first.undo)).toBe(true);
     // Named somewhere more: merging again would forget it at the next undo.
-    questions.ask(store, { owner: { level: "topic", id: topic }, text: "When?", askedTo: a }, H);
+    const owner = { level: "topic", id: topic } as const;
+    const q = questions.ask(store, { owner, text: "When?", askedTo: a }, H);
     expect(go(first.redo)).toBe(false);
+    // The other as much as the first.
+    questions.editQuestion(store, { id: q, askedTo: b }, H);
+    expect(go(first.redo)).toBe(false);
+    questions.editQuestion(store, { id: q, askedTo: null }, H);
+    people.markDistinct(store, { a, b });
+    expect(go(first.redo)).toBe(false);
+    people.clearDistinct(store, { a, b });
+    expect([go(first.redo), go(first.undo)]).toEqual([true, true]);
   });
 
   it("is not undone with a report", () => {

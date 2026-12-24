@@ -39,14 +39,17 @@ export async function setExpected(app: AppContext, question: Question, expectedO
 }
 
 export async function drop(app: AppContext, question: Question): Promise<void> {
+  passRowOn();
   if ("ok" in (await act(app, "questions.drop", { id: question.id }))) await kept(question);
 }
 
 export async function reopen(app: AppContext, question: Question): Promise<void> {
+  passRowOn();
   if ("ok" in (await act(app, "questions.reopen", { id: question.id }))) await kept(question);
 }
 
 export async function move(app: AppContext, question: Question, to: Owner): Promise<void> {
+  passRowOn();
   const result = await act(app, "questions.move", { id: question.id, to });
   if (!("ok" in result)) return;
   const change = await kept(question);

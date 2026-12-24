@@ -34,7 +34,9 @@ export function saveText(store: Store, { owner, field, text, base }: TextSave, a
     if (current === next) return;
     // Whoever wrote it: Claude Code, or the human in another tab.
     if (current !== base.trim() && current) {
-      const by = record.updatedBy;
+      // Only a topic's state has an author of its own.
+      const stateBy = level === "topic" && field === "state" ? topic(store, id).stateUpdatedBy : null;
+      const by = stateBy ?? record.updatedBy;
       if (level === "topic") log(store, { topicId: id, kind: "discussion", text: current }, by);
       else addNote(store, { projectId: ownerIds(store, owner).projectId, text: current }, by);
     }

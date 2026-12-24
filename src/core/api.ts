@@ -85,6 +85,7 @@ export const queries = {
   "people.contacts": (s: Store, _: null) => people.contactsAll(s),
   "people.visible": (s: Store, a: Place) => people.contactsVisible(s, a),
   "people.count": (s: Store, _: null) => people.contactCount(s),
+  "people.ties": (s: Store, a: Id) => people.contactTies(s, a.id),
   "people.uses": (s: Store, a: Id) => people.contactUses(s, a.id),
   "people.names": (s: Store, a: { uuids: string[] }) => people.contactNames(s, a.uuids),
   "people.work": (s: Store, a: Id) => contactWork(s, a.id),

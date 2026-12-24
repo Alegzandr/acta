@@ -34,6 +34,8 @@ interface Kept {
   /** It could not be read: there may be one, which nothing may write over. */
   unread: boolean;
   timer: ReturnType<typeof setTimeout> | null;
+  /** Writes under way: until they are known to be done, an editor opened again starts from here. */
+  writing: number;
   editors: Set<Editor>;
 }
 
@@ -59,7 +61,13 @@ export class DraftBook {
   }
 
   open(key: string): DraftEditor {
-    const kept = this.#kept.get(key) ?? { draft: undefined, unread: false, timer: null, editors: new Set() };
+    const kept = this.#kept.get(key) ?? {
+      draft: undefined,
+      unread: false,
+      timer: null,
+      writing: 0,
+      editors: new Set(),
+    };
     this.#kept.set(key, kept);
     /** The draft it shows, or wrote last. */
     let shown: Draft | null = null;
@@ -127,7 +135,9 @@ export class DraftBook {
 
   async #write(key: string, kept: Kept): Promise<void> {
     const draft = kept.draft ?? null;
+    kept.writing++;
     const written = await this.#store.write(key, draft);
+    kept.writing--;
     // Tried again, unless something newer is on its way.
     if (!written && kept.draft === draft && !kept.timer) {
       kept.timer = setTimeout(() => this.#flush(key, kept), RETRY_MS);
@@ -136,7 +146,8 @@ export class DraftBook {
   }
 
   #forget(key: string, kept: Kept): void {
-    if (kept.editors.size === 0 && !kept.timer && this.#kept.get(key) === kept) this.#kept.delete(key);
+    if (kept.editors.size === 0 && !kept.timer && kept.writing === 0 && this.#kept.get(key) === kept)
+      this.#kept.delete(key);
   }
 
   /** The window closes. */

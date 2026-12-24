@@ -5,7 +5,6 @@ import type { IsoDate } from "../core/date.ts";
 import type {
   Author,
   Contact,
-  ContactUse,
   Entry,
   Folder,
   Note,
@@ -16,7 +15,7 @@ import type {
   Status,
   Transcript,
 } from "../core/model.ts";
-import type { ContactPatch, MergeTrace } from "../core/store/people.ts";
+import type { ContactPatch, ContactTies, MergeTrace } from "../core/store/people.ts";
 import type { TranscriptPatch } from "../core/store/transcripts.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { Change } from "./undo.ts";
@@ -292,27 +291,24 @@ interface Merge {
   /** The other contact as it was, and as it is with both. */
   before: Contact;
   after: Contact;
-  /** What named `from`. */
-  uses: ContactUse[];
+  /** What named each before. */
+  ties: { from: ContactTies; into: ContactTies };
   trace: MergeTrace;
 }
 
-/** Done again only over the same: a record that names either since would not come back with the next undo. */
-export const merged = ({ from, before, after, uses, trace }: Merge): DataChange => ({
+/** Done again only over the same: what names either since would not come back with the next undo. */
+export const merged = ({ from, before, after, ties, trace }: Merge): DataChange => ({
   projectId: null,
   undo: {
     expect: [so("people.contact", { id: from }, { mergedInto: before.id }), contactIs(after)],
-    calls: [run("people.unmerge", { from, before, uses: uses.map(({ record }) => record), trace })],
+    calls: [run("people.unmerge", { from, before, uses: ties.from.uses.map(({ record }) => record), trace })],
   },
   redo: {
     expect: [
       so("people.contact", { id: from }, { deletedAt: null }),
       contactIs(before),
-      so(
-        "people.uses",
-        { id: from },
-        uses.map(({ record }) => ({ record })),
-      ),
+      so("people.ties", { id: from }, ties.from),
+      so("people.ties", { id: before.id }, ties.into),
     ],
     calls: [run("people.merge", { from, into: before.id })],
   },

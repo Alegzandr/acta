@@ -4,15 +4,21 @@ import type { Transcript } from "../../core/model.ts";
 import type { TranscriptPatch } from "../../core/store/transcripts.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
+import { call } from "../data.ts";
 import { type Person, pickedOf } from "../people.ts";
 import { deleted, processedCleared, transcriptChange } from "../steps.ts";
+import { pushUndo } from "../undo.ts";
 import { processCommand } from "./model.ts";
 
 const idsOf = ({ participants }: Transcript) => participants.map(({ id }) => id);
 
 async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch): Promise<boolean> {
-  const change = () => transcriptChange(before, patch);
-  return "ok" in (await act(app, "transcripts.edit", { id: before.id, patch }, { change }));
+  const result = await act(app, "transcripts.edit", { id: before.id, patch });
+  if (!("ok" in result)) return false;
+  // As it was stored: a title loses its double spaces.
+  const after = await call("transcripts.transcript", { id: before.id });
+  if ("ok" in after) pushUndo(transcriptChange(before, { ...patch, ...(patch.title && { title: after.ok.title }) }));
+  return true;
 }
 
 export const rename = (app: AppContext, before: Transcript, title: string) => edit(app, before, { title });

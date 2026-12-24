@@ -133,6 +133,28 @@ describe("the drafts of open editors", () => {
     expect(saved()).toBe("not lost");
   });
 
+  it("that failed to be written are found by an editor opened again, and never written over it", async () => {
+    const { open, fail, saved } = setup();
+    const first = await open();
+    fail(true);
+    first.type("old");
+    first.close();
+    // While the write is under way.
+    const again = await open();
+    again.type("newer");
+    fail(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(saved()).toBe("newer");
+    fail(true);
+    again.done();
+    again.close();
+    const third = await open();
+    fail(false);
+    third.type("typed after");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(saved()).toBe("typed after");
+  });
+
   it("that could not be read are not written over", async () => {
     const { open, fail, saved, rescued } = setup({ "T-1.state": "there" });
     fail(true);

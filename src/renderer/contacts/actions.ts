@@ -35,8 +35,8 @@ export function moveTo(app: AppContext, contact: Contact, level: ContactLevel): 
 }
 
 export async function mergeInto(app: AppContext, { id: from }: Contact, into: Contact): Promise<boolean> {
-  const uses = await call("people.uses", { id: from });
-  if (!("ok" in uses)) {
+  const [mine, theirs] = await Promise.all([call("people.ties", { id: from }), call("people.ties", { id: into.id })]);
+  if (!("ok" in mine && "ok" in theirs)) {
     app.toast(app.t("error.save"), "error");
     return false;
   }
@@ -48,7 +48,13 @@ export async function mergeInto(app: AppContext, { id: from }: Contact, into: Co
     app.toast(text);
     return true;
   }
-  const change = merged({ from, before: into, after: after.ok, uses: uses.ok, trace: result.ok });
+  const change = merged({
+    from,
+    before: into,
+    after: after.ok,
+    ties: { from: mine.ok, into: theirs.ok },
+    trace: result.ok,
+  });
   pushUndo(change);
   app.toast(text, { label: app.t("common.undo"), run: () => undoThis(change) });
   return true;
