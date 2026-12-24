@@ -59,7 +59,7 @@
 .a-author[data-author="human"] {
   border-radius: 10px;
   background: var(--fill-selected);
-  color: var(--text);
+  color: var(--text-muted);
 }
 .a-author[data-author="claude"] {
   border-radius: var(--radius-sm);
