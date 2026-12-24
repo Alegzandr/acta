@@ -278,7 +278,12 @@ impl VaultPage {
                 match loaded {
                     Err(acta_core::Error::NotFound(_)) => {
                         page.load.answer("vault", Ok(()));
-                        page.gone = true;
+                        // What was typed or revealed goes with its entry.
+                        if !std::mem::replace(&mut page.gone, true) {
+                            page.close_editor(cx);
+                            page.preview = None;
+                            page.ws.update(cx, |ws, cx| ws.vault_hide(cx));
+                        }
                     }
                     loaded => {
                         if let Some(entries) = page.load.answer("vault", loaded) {
@@ -3017,6 +3022,61 @@ mod tests {
         cx.simulate_keystrokes("down");
         page.read_with(cx, |page, _| {
             assert!(page.selected.is_some_and(|id| id != next));
+        });
+    }
+
+    /// On the entry's own page too: the input, a revealed value and a `.env`
+    /// preview go with the entry.
+    #[gpui::test]
+    fn an_entry_page_forgets_what_it_showed_of_an_entry_gone(cx: &mut gpui::TestAppContext) {
+        use acta_core::vault::{MasterPassword, SecretValue, UnlockedVault};
+        let (db, _dir) = vault(1);
+        let (key, id) = {
+            let mut store = db.lock();
+            let password = MasterPassword::new("alexandre-test-password".into());
+            let key = UnlockedVault::unlock(&store, &password).unwrap();
+            let id = store.vault_entries(None).unwrap()[0].id;
+            let secret = SecretValue::new("hunter2-Alexandre".into());
+            key.set_secret(
+                &mut store,
+                id,
+                &SecretField::Password,
+                Some(&secret),
+                Author::Human,
+            )
+            .unwrap();
+            (key, id)
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| {
+                ws.reload(cx);
+                ws.vault_unlocked(key, cx);
+            });
+            VaultPage::new(ws, Scope::Entry(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| {
+            window.activate_window();
+            page.reveal(id, SecretField::Password, cx);
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.ws.read(cx).vault.revealed.is_some());
+            page.open_editor(id, Target::Secret(SecretField::Password), window, cx);
+            let read = v::parse_env("TOKEN=hunter2");
+            page.preview = Some(EnvPreview { entry: id, read });
+        });
+        db.lock()
+            .delete(Record::VaultEntry(id), Author::Human)
+            .unwrap();
+        page.update(cx, |page, cx| page.reload(cx));
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.gone && page.edit.is_none() && page.preview.is_none());
+            assert!(page.ws.read(cx).vault.revealed.is_none());
+            assert!(page.focus.is_focused(window));
         });
     }
 
