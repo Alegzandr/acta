@@ -7,7 +7,9 @@
  *
  * Days are local, and `today` is an argument so that the edges are testable.
  */
+
 import { addDays, dayOf, daysBetween, dueState, type IsoDate, midnight } from "../date.ts";
+import { STALE_MEMORY_DAYS } from "../kb-quality.ts";
 import { isOpen, type Progress, type RecordRef, type Status } from "../model.ts";
 import { lateAnswers, type Scope, scopeIds } from "./questions.ts";
 import { topic } from "./records.ts";
@@ -19,8 +21,6 @@ export const IDLE_DAYS = 7;
 export const INBOX_DAYS = 7;
 /** "Last 7 days", today included. */
 export const WEEK_DAYS = 7;
-/** Days since its last verification before a memory is stale. */
-export const STALE_MEMORY_DAYS = 90;
 
 export const OVERVIEW_FILTERS = [
   "blocked",
