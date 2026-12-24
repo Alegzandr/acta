@@ -5,7 +5,7 @@ import { TEXT_SIZES } from "../../shared/preferences.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { checks, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
+import { checks, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault } from "../vault/state.ts";
 import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
@@ -44,7 +44,7 @@ export function useSettingsCommands(): void {
         openSettings(app, "network");
         testNetwork();
       },
-      disabled: Object.values(checks.use()).includes("running"),
+      disabled: isTesting(checks.use()),
     },
     about: { run: () => openSettings(app, "about") },
   });

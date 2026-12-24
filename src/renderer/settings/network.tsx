@@ -3,41 +3,21 @@ import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   NETWORK_PLACES,
-  type NetworkFailure,
   type NetworkRoute,
   PROXY_MODES,
   type ProxyPatch,
   type ProxySettings,
 } from "../../shared/network.ts";
 import { act } from "../act.ts";
-import { type AppContext, useApp } from "../context.ts";
+import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, IconButton, Segmented, Setting, SettingsSection } from "../design/index.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { openWithPassword } from "../vault/secrets.tsx";
 import { useVault } from "../vault/state.ts";
 import { KeptField } from "./kept-field.tsx";
-import { checks, testNetwork } from "./state.ts";
-
-type T = AppContext["t"];
-
-/** `inSettings`: the proxy is set just above. Elsewhere, the sentence names where. */
-export function failureText(t: T, failure: NetworkFailure, inSettings: boolean): string {
-  const { why, ...args } = failure;
-  if (why === "ntlm" && !inSettings) return t("net.err.ntlm_elsewhere", { settings: t("settings.network.link") });
-  return t(`net.err.${why}`, args);
-}
-
-/** One sentence: where Acta's requests go now. */
-export function routeText(t: T, { mode, address }: ProxySettings, { proxy, source }: NetworkRoute): string {
-  if (mode === "manual" && !address) return t("settings.proxy.no_address");
-  if (!proxy) return t("settings.proxy.direct");
-  const from =
-    source.from === "env"
-      ? t("settings.proxy.from_env", { variable: source.variable })
-      : t(`settings.proxy.from_${source.from}`);
-  return t("settings.proxy.through", { proxy, source: from });
-}
+import { failureText, routeText } from "./network-text.ts";
+import { checks, isTesting, testNetwork } from "./state.ts";
 
 /** What applies is asked again after each change of the settings; a test of before says nothing any more. */
 function useRoute(settings: ProxySettings): NetworkRoute | null {
@@ -47,7 +27,12 @@ function useRoute(settings: ProxySettings): NetworkRoute | null {
   const last = useRef(key);
   useEffect(() => {
     let stale = false;
-    if (last.current !== key) checks.set({});
+    if (last.current !== key) {
+      const again = isTesting();
+      checks.set({});
+      // The press on the button also kept what was being typed.
+      if (again) testNetwork();
+    }
     last.current = key;
     setRoute(null);
     void window.acta.network.route().then((now) => !stale && setRoute(now));
@@ -63,7 +48,6 @@ export function NetworkSettings({ settings }: { settings: ProxySettings }) {
   const { t, toast } = app;
   const route = useRoute(settings);
   const found = checks.use();
-  const testing = Object.values(found).includes("running");
   return (
     <SettingsSection id="network" title={t("settings.network")}>
       <Setting label={t("settings.proxy")} hint={route && routeText(t, settings, route)}>
@@ -76,7 +60,7 @@ export function NetworkSettings({ settings }: { settings: ProxySettings }) {
       </Setting>
       {settings.mode === "manual" && <ManualProxy settings={settings} />}
       <Setting label={t("settings.network.test_label")} hint={t("settings.network.test_hint")}>
-        <Button disabled={testing} onClick={testNetwork}>
+        <Button disabled={isTesting(found)} onClick={testNetwork}>
           {t("settings.network.test")}
         </Button>
       </Setting>

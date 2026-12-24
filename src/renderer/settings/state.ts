@@ -29,9 +29,11 @@ window.acta.network.onAnswer((place, answer) => {
   if (checks.get()[place] === "running") checks.set({ ...checks.get(), [place]: answer });
 });
 
+export const isTesting = (found = checks.get()): boolean => Object.values(found).includes("running");
+
 let testing: Promise<void> | null = null;
 export function testNetwork(): void {
-  if (Object.values(checks.get()).includes("running")) return;
+  if (isTesting()) return;
   const start = () => {
     checks.set(Object.fromEntries(NETWORK_PLACES.map(({ id }) => [id, "running"])));
     testing = window.acta.network.test().finally(() => {

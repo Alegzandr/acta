@@ -48,7 +48,7 @@ export function KeptField({ id, label, value, placeholder, max, save }: Props) {
   }, []);
 
   return (
-    <div>
+    <div className="a-setting-field">
       <TextField
         id={id}
         aria-label={label}

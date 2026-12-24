@@ -14,9 +14,9 @@ import { VaultSettings } from "../vault/settings.tsx";
 
 const elementOf = (section: Section) => document.getElementById(`settings-${section}`);
 
-/** The last one whose top has reached the top of the list; the very last at the end of it. */
+/** The last one that starts in the first quarter of the list or above; the very last at the end of it. */
 function sectionInView(list: HTMLElement): Section {
-  const top = list.getBoundingClientRect().top + 24;
+  const top = list.getBoundingClientRect().top + list.clientHeight / 4;
   if (list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1) return "about";
   const reached = SECTIONS.filter((section) => (elementOf(section)?.getBoundingClientRect().top ?? top + 1) <= top);
   return reached.at(-1) ?? "appearance";

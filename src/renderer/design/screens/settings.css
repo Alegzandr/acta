@@ -80,6 +80,9 @@
 .a-setting-control .a-field {
   width: 240px;
 }
+.a-setting-field {
+  width: 240px;
+}
 .a-setting-lead {
   display: flex;
   gap: var(--s3);
