@@ -8,6 +8,10 @@ use crate::store::trash_dates::leaves;
 use crate::time::{MS_PER_DAY as DAY, now_ms};
 use crate::{claude_settings, folder_path};
 
+/// The same in random order.
+#[path = "imports_order_tests.rs"]
+mod order;
+
 impl World {
     fn trash(&mut self) -> Vec<TrashItem> {
         self.s()
