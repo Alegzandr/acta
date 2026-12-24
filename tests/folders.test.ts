@@ -233,7 +233,68 @@ describe("editing", () => {
   });
 });
 
+describe("a path with values of its own", () => {
+  it("keeps them, and so does the one left", () => {
+    const { store, add, make, onProject, onLoose } = setup();
+    const [id, other] = [add(onProject, "a"), add(onProject, "b")];
+    add(onLoose, "c");
+    const [a, b, c] = [make("a"), make("b"), make("c")];
+    const ledger = (at: string) => store.localValue(folders.CLAUDE_SETTINGS_PREFIX + at);
+    for (const at of [a, b, c]) store.setLocalValue(folders.CLAUDE_SETTINGS_PREFIX + at, at);
+    const all = () => [a, b, c].map(ledger);
+    folders.setFolderPaths(
+      store,
+      [
+        { id, path: b },
+        { id: other, path: a },
+      ],
+      "human",
+    );
+    expect(all()).toEqual([a, b, c]);
+    folders.setFolderPath(store, { id, path: c }, "human");
+    expect(all()).toEqual([a, b, c]);
+  });
+
+  it("forgets the identity of the folder it leaves", () => {
+    const { store, add, onProject } = setup();
+    const id = add(onProject, "a");
+    folders.setFolderPaths(store, [{ id, path: elsewhere }], "human");
+    expect(folders.monitoredFolders(store)[0]?.identity).toBeNull();
+    expect(refusal(() => folders.restoreFolderPath(store, { id, path: 5 as unknown as string }, "human"))).toMatch(
+      /^invalid/,
+    );
+  });
+
+  it("is no way to a record whose epic or project is in the trash", () => {
+    const { store, add, make, project, epic, onProject, onEpic } = setup();
+    add(onProject, "acta");
+    add(onEpic, "acta", "wt");
+    const at = make("acta", "wt");
+    trash(store, "epics", epic);
+    expect(folders.resolveFolder(store, at)).toMatchObject({ epicId: null, folder: make("acta") });
+    trash(store, "projects", project);
+    expect(folders.resolveFolder(store, at)).toBeNull();
+  });
+});
+
 describe("a folder that moved", () => {
+  it("found where another is attached already, stays, and is not searched on every pass", async () => {
+    const { store, dir, make, add, onProject } = setup();
+    const id = add(onProject, "a");
+    const old = make("a");
+    const renamed = path.join(dir, "b");
+    fs.renameSync(old, renamed);
+    folders.addFolder(store, { owner: onProject, path: renamed }, "human");
+    const monitor = new FolderMonitor();
+    for (let i = 0; i < 3; i++) {
+      const pass = await monitor.pass(folders.monitoredFolders(store), false);
+      expect(pass.followed).toHaveLength(i === 0 ? 1 : 0);
+      expect(folders.applyFolderPass(store, pass)).toEqual([]);
+    }
+    expect(monitor.searches).toBe(1);
+    expect(folders.folder(store, id).path).toBe(old);
+  });
+
   it("is followed with what is linked to it", async () => {
     const { store, make, dir, add, project, onProject } = setup();
     const id = add(onProject, "repos", "acta");

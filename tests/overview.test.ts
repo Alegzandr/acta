@@ -158,6 +158,20 @@ describe("the figures", () => {
     expect(overview.topicIdleDays(store, t.blocked, today)).toBeNull();
   });
 
+  it("list the most overdue first", () => {
+    const store = openStore();
+    const { project: p, topic: a, loose: b } = levels(store);
+    const due = (id: number, days: number) =>
+      set(store, "UPDATE topics SET due_on = ? WHERE id = ?", addDays(today, -days), id);
+    const days = () => overview.overviewLists(store, project(p), ["overdue"], today)[0]?.map((item) => item.days);
+    due(a, 9);
+    due(b, 2);
+    expect(days()).toEqual([9, 2]);
+    due(a, 2);
+    due(b, 9);
+    expect(days()).toEqual([9, 2]);
+  });
+
   it("equal the length of their lists", () => {
     const { store, p, terminal } = seeded();
     for (const scope of [project(p), { level: "epic", id: terminal } as const]) {
@@ -226,5 +240,7 @@ describe("unread marks", () => {
     const gone = createTopic(store, { projectId: p, title: "Gone" }, "claude");
     trash(store, "topics", gone);
     expect(unread(store).topics).toEqual([]);
+    insertKb(store, { project_id: p, updated_by: "claude", state: "retired" });
+    expect(unread(store).kb).toEqual([]);
   });
 });

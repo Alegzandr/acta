@@ -6,7 +6,7 @@ import { answer, ask } from "../src/core/store/questions.ts";
 import * as records from "../src/core/store/records.ts";
 import { ftsQuery, type SearchQuery, SNIPPET_CLOSE, SNIPPET_OPEN, search } from "../src/core/store/search.ts";
 import type { Store } from "../src/core/store/store.ts";
-import { log } from "../src/core/store/timeline.ts";
+import { entries, log } from "../src/core/store/timeline.ts";
 import { insertAttachment, insertKb, insertTranscript, levels, openStore, refusal, trash } from "./helpers.ts";
 
 const find = (store: Store, text: string, query: Omit<SearchQuery, "text"> = {}) =>
@@ -19,7 +19,8 @@ it("nothing typed is syntax", () => {
   expect([ftsQuery("  - * "), ftsQuery("")]).toEqual([null, null]);
   const store = openStore();
   levels(store);
-  for (const text of ["title : x", "NEAR(a b)", "it's", "a AND", "(", "^x", "x -y", "{title}"]) find(store, text);
+  for (const text of ["title : x", "NEAR(a b)", "it's", "a AND", "(", "^x", "x -y", "{title}", "a\0b"])
+    find(store, text);
   expect(search(store, { text: '"' })).toEqual({ items: [], total: 0, offset: 0, capped: false });
 });
 
@@ -119,6 +120,10 @@ it("says when there may be more than it counted", () => {
   add(3);
   expect(search(store, { text: "keych" })).toMatchObject({ total: 3, capped: false });
   store.write(() => add(198));
+  // Of each kind, the newest are kept.
+  const all = [0, 200].flatMap((offset) => search(store, { text: "keychain" }, { offset, limit: 200 }).items);
+  const newest = Math.max(...entries(store, loose, {}, { limit: 1 }).items.map((e) => e.id));
+  expect(Math.max(...all.map((hit) => hit.record.id))).toBe(newest);
   const page = search(store, { text: "keychain" }, { offset: 195, limit: 50 });
   expect([page.total, page.capped, page.items.length]).toEqual([200, true, 5]);
 });

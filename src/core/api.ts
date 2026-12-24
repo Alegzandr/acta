@@ -49,6 +49,7 @@ export const queries = {
   "records.topics": (s: Store, a: records.TopicFilter & Offset) => records.topics(s, a, page(a)),
   "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
   "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
+  "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
     timeline.entries(s, a.id, a.filter, page(a)),
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),

@@ -165,7 +165,7 @@ it("log numbers entries and refreshes the state", () => {
   expect([page.total, page.items[0]?.seq]).toEqual([2, 2]);
   expect(timeline.entries(store, topicId, { beforeSeq: 2 }).items.map((e) => e.seq)).toEqual([1]);
   expect(timeline.entries(store, topicId, { kinds: ["decision"] }).total).toBe(1);
-  expect(records.tree(store, project).looseTopics[0]?.entries).toBe(2);
+  expect(records.entryCounts(store, [topicId, project + 99])).toEqual({ [topicId]: 2 });
   expect(refusal(() => timeline.log(store, { topicId, kind: "progress", text: "  " }, "human"))).toMatch(/empty/);
 });
 
@@ -274,6 +274,16 @@ it("a note's files follow where it is filed, and come back", () => {
   notes.restoreNoteFate(store, filed, "human");
   expect(at()).toEqual({ ...nowhere, entry_id: entry.id });
   expect(notes.note(store, id)).toMatchObject({ filedAt: filed.filedAt, filedBy: "human", filedTopicId: topic });
+  // Filed again, whole and twice over: the topic takes the files, not the entry of the first time.
+  notes.unfileNote(store, id, "human");
+  notes.fileNotes(store, { notes: [id, id], to: { level: "topic", id: topic } }, "human");
+  const again = notes.note(store, id);
+  notes.unfileNote(store, id, "human");
+  notes.restoreNoteFate(store, again, "human");
+  expect(at()).toEqual({ ...nowhere, topic_id: topic });
+  notes.unfileNote(store, id, "human");
+  store.write(() => store.run("UPDATE notes SET filed_entry_id = ? WHERE id = ?", entry.id, id));
+  notes.restoreNoteFate(store, filed, "human");
   // The entry deleted since: the topic takes the files.
   notes.unfileNote(store, id, "human");
   trash(store, "entries", entry.id);
@@ -286,4 +296,44 @@ it("a note's files follow where it is filed, and come back", () => {
   notes.unfileNote(store, id, "human");
   notes.dismissNotes(store, [id], "human");
   expect(at()).toEqual(inNote);
+});
+
+it("a topic whose epic alone is in the trash can still be written", () => {
+  const store = openStore();
+  const { epic, topic } = levels(store);
+  const { uuid } = records.epic(store, epic);
+  trash(store, "epics", epic);
+  timeline.log(store, { topicId: topic, kind: "progress", text: "Still here" }, "claude");
+  records.updateTopic(store, topic, { title: "Renamed" }, "human");
+  expect(refusal(() => records.updateTopic(store, topic, { epicId: epic }, "human"))).toMatch(/not_found/);
+  records.updateTopic(store, topic, { epicId: null }, "human");
+  expect(records.topic(store, topic)).toMatchObject({ title: "Renamed", epicId: null });
+  expect(events(store, topic, "moved")).toEqual([{ kind: "moved", old: uuid, new: null }]);
+});
+
+it("the state keeps who wrote it, and positions start over in each project", () => {
+  const store = openStore();
+  const { loose } = levels(store);
+  records.updateTopic(store, loose, { state: "Waiting" }, "claude");
+  const { stateUpdatedAt } = records.topic(store, loose);
+  records.updateTopic(store, loose, { title: "Other", state: " Waiting " }, "human");
+  expect(records.topic(store, loose)).toMatchObject({ stateUpdatedBy: "claude", stateUpdatedAt, updatedBy: "human" });
+  expect(records.epic(store, levels(store).epic).position).toBe(0);
+});
+
+it("the topic Claude Code wrote to last is by entry or by edit", () => {
+  const store = openStore();
+  const { project, topic, loose } = levels(store);
+  const real = ticking();
+  const last = () => records.lastClaudeWrite(store, project)?.id;
+  expect(records.lastClaudeWrite(store, project)).toBeNull();
+  timeline.log(store, { topicId: topic, kind: "progress", text: "One" }, "claude");
+  // The human's edit after it does not hide the entry.
+  records.updateTopic(store, topic, { title: "Terminal" }, "human");
+  expect(last()).toBe(topic);
+  records.updateTopic(store, loose, { title: "Loose end" }, "claude");
+  expect(last()).toBe(loose);
+  trash(store, "topics", loose);
+  expect(last()).toBe(topic);
+  real();
 });

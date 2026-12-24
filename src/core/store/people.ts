@@ -117,67 +117,60 @@ function livePlace(store: Store, ref: RecordRef): Place | null {
   }
 }
 
-/** Open items naming the contact; `scope` limits each kind to a project. */
-const openItems = (scope: string) => `
-  (SELECT count(*) FROM questions x WHERE x.asked_contact_id = contacts.id AND x.deleted_at IS NULL ${scope}
-      AND x.status = 'open')
-  + (SELECT count(*) FROM topics x WHERE x.report_contact_id = contacts.id AND x.deleted_at IS NULL ${scope}
-      AND x.reported_at IS NULL AND x.status <> 'dropped')
-  + (SELECT count(*) FROM epics x WHERE x.report_contact_id = contacts.id AND x.deleted_at IS NULL ${scope}
-      AND x.reported_at IS NULL)
-  + (SELECT count(*) FROM notes x WHERE x.report_contact_id = contacts.id AND x.deleted_at IS NULL ${scope}
-      AND x.filed_at IS NULL)`;
-
 const REPORT_TABLES = ["topics", "epics", "notes"] as const;
 
-const LAST_NAMED = `max(
-  coalesce((SELECT max(updated_at) FROM questions x WHERE x.asked_contact_id = contacts.id), 0),
-  ${REPORT_TABLES.map(
-    (table) => `coalesce((SELECT max(updated_at) FROM ${table} x WHERE x.report_contact_id = contacts.id), 0)`,
-  ).join(",\n  ")})`;
+/** What names a contact in each table, and when that is an open item. */
+const NAMINGS = [
+  ["questions", "asked_contact_id", "status = 'open'"],
+  ["topics", "report_contact_id", "reported_at IS NULL AND status <> 'dropped'"],
+  ["epics", "report_contact_id", "reported_at IS NULL"],
+  ["notes", "report_contact_id", "filed_at IS NULL"],
+] as const;
 
-type SummaryRow = ContactRow & { open: number; lastNamed: number };
-const summaryOf = ({ open, lastNamed, ...row }: SummaryRow): ContactSummary => ({
-  contact: contactOf(row),
-  open,
-  lastNamed,
-});
+/** The contacts of `rows` with their open items, in one project or everywhere, and when they were last named. */
+function summaries(store: Store, rows: ContactRow[], projectId: number | null): ContactSummary[] {
+  const found = new Map(rows.map((row) => [row.id, { contact: contactOf(row), open: 0, lastNamed: 0 }]));
+  for (const [table, column, isOpen] of NAMINGS) {
+    // One read of the table for all: its index starts with the project, so one contact alone costs as much.
+    const named = store.all<{ id: number; open: number; last: number }>(
+      `SELECT ${column} AS id, max(updated_at) AS last,
+         count(CASE WHEN deleted_at IS NULL AND ${isOpen} AND project_id = coalesce(?, project_id) THEN 1 END) AS open
+       FROM ${table} WHERE ${column} IS NOT NULL GROUP BY ${column}`,
+      projectId,
+    );
+    for (const { id, open, last } of named) {
+      const summary = found.get(id);
+      if (!summary) continue;
+      summary.open += open;
+      summary.lastNamed = Math.max(summary.lastNamed, last);
+    }
+  }
+  return [...found.values()];
+}
 
 /** The nearer the level, the wider the number. */
 const width = ({ projectId, epicId }: ContactLevel) => (epicId !== null ? 0 : projectId !== null ? 1 : 2);
 
 /** The live contacts seen from `place`: nearest level first, then most open items in its project, then last named. */
 export function contactsVisible(store: Store, { projectId, epicId }: Place): ContactSummary[] {
-  const inProject = "AND x.project_id = ?";
-  return store
-    .all<SummaryRow>(
-      `SELECT ${COLS}, ${openItems(inProject)} AS open, ${LAST_NAMED} AS lastNamed FROM contacts
-       WHERE deleted_at IS NULL AND (project_id IS NULL OR (project_id = ? AND (epic_id IS NULL OR epic_id IS ?)))`,
-      projectId,
-      projectId,
-      projectId,
-      projectId,
-      projectId,
-      epicId,
-    )
-    .map(summaryOf)
-    .sort(
-      (a, b) =>
-        width(a.contact.level) - width(b.contact.level) ||
-        b.open - a.open ||
-        b.lastNamed - a.lastNamed ||
-        (a.contact.name < b.contact.name ? -1 : Number(a.contact.name > b.contact.name)),
-    );
+  const rows = store.all<ContactRow>(
+    `SELECT ${COLS} FROM contacts
+     WHERE deleted_at IS NULL AND (project_id IS NULL OR (project_id = ? AND (epic_id IS NULL OR epic_id IS ?)))`,
+    projectId,
+    epicId,
+  );
+  return summaries(store, rows, projectId).sort(
+    (a, b) =>
+      width(a.contact.level) - width(b.contact.level) ||
+      b.open - a.open ||
+      b.lastNamed - a.lastNamed ||
+      (a.contact.name < b.contact.name ? -1 : Number(a.contact.name > b.contact.name)),
+  );
 }
 
 /** Every live contact, with its open items wherever they are. */
 export const contactsAll = (store: Store): ContactSummary[] =>
-  store
-    .all<SummaryRow>(
-      `SELECT ${COLS}, ${openItems("")} AS open, ${LAST_NAMED} AS lastNamed
-       FROM contacts WHERE deleted_at IS NULL ORDER BY id`,
-    )
-    .map(summaryOf);
+  summaries(store, store.all<ContactRow>(`SELECT ${COLS} FROM contacts WHERE deleted_at IS NULL ORDER BY id`), null);
 
 export const contactCount = (store: Store) =>
   store.value<number>("SELECT count(*) FROM contacts WHERE deleted_at IS NULL") ?? 0;

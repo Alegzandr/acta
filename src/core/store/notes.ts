@@ -99,7 +99,7 @@ export const filedNotes = (store: Store, projectId: number, page?: PageRequest) 
  */
 function setFate(store: Store, ids: readonly number[], projectId: number, target: Owner | null, author: Author): void {
   const now = Date.now();
-  for (const id of ids) {
+  for (const id of new Set(ids)) {
     const found = note(store, id);
     if (found.projectId !== projectId) {
       const other = target ? ownerId(target) : shortId("project", projectId);

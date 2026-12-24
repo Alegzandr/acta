@@ -116,8 +116,6 @@ export interface TopicSummary {
   title: string;
   status: Status;
   position: number;
-  /** Timeline entries, system events excluded. */
-  entries: number;
   dueOn: IsoDate | null;
   updatedAt: number;
   updatedBy: Author;
