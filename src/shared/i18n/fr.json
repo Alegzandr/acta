@@ -69,6 +69,10 @@
     "one": "{n} fichier",
     "other": "{n} fichiers"
   },
+  "count.vault_entries": {
+    "one": "{n} accès",
+    "other": "{n} accès"
+  },
   "count.contacts": {
     "one": "{n} contact",
     "other": "{n} contacts"
@@ -1520,6 +1524,8 @@
     "one": "{n} dossier est injoignable ; il garde les réglages d’Acta pour Claude Code.",
     "other": "{n} dossiers sont injoignables ; ils gardent les réglages d’Acta pour Claude Code."
   },
+  "restart.installing": "Attendez la fin de l’installation de {name}, puis réessayez : Acta doit redémarrer.",
+  "recovery.failed": "La sauvegarde n’a pas pu être importée et Acta a démarré vide. La base qui ne s’ouvre pas est conservée sous le nom {file}.",
   "reset.failed": "Acta n’a pas pu se réinitialiser : une session Claude Code utilise encore ses données. Fermez Claude Code, puis recommencez.",
   "trash.hint": "Les éléments supprimés restent ici 30 jours.",
   "trash.by": "par {author}",

@@ -14,6 +14,6 @@ export function noticeText(t: Translate, language: Language, notice: Notice): { 
     case "recovered":
       return { text: importedText(t, notice.imported), failed: false };
     case "recovery_failed":
-      return { text: t("error.save"), failed: true };
+      return { text: t("recovery.failed", { file: notice.keptAs }), failed: true };
   }
 }

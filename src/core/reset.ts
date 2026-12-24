@@ -53,12 +53,15 @@ interface Request extends ResetOptions {
 
 /** What is erased, the trash included. */
 export const resetCounts = (store: Store) =>
-  store.get<Record<"projects" | "topics" | "notes" | "documents" | "memories" | "files" | "contacts", number>>(
+  store.get<
+    Record<"projects" | "topics" | "notes" | "documents" | "memories" | "files" | "contacts" | "vault_entries", number>
+  >(
     `SELECT (SELECT count(*) FROM projects) AS projects, (SELECT count(*) FROM topics) AS topics,
        (SELECT count(*) FROM notes) AS notes,
        (SELECT count(*) FROM kb_entries WHERE kind = 'document') AS documents,
        (SELECT count(*) FROM kb_entries WHERE kind = 'memory') AS memories,
-       (SELECT count(*) FROM attachments) AS files, (SELECT count(*) FROM contacts) AS contacts`,
+       (SELECT count(*) FROM attachments) AS files, (SELECT count(*) FROM contacts) AS contacts,
+       (SELECT count(*) FROM vault_entries) AS vault_entries`,
   );
 
 /**
@@ -116,6 +119,9 @@ export function eraseIfRequested(dir: string, stores: KeyStore[]): Erased | null
   if (erased.done || erased.why === "refused") fs.rmSync(file, { force: true });
   return erased.done && request ? { ...erased, vault: request.vault } : erased;
 }
+
+/** Given up: the user was told that nothing was erased, so nothing may be erased later. */
+export const dropRequest = (dir: string) => fs.rmSync(path.join(dir, REQUEST_FILE), { force: true });
 
 /** Nobody can open this database any more, or only this process could: no token. */
 export const eraseHere = (dir: string, stores: KeyStore[], options: ResetOptions): Erased =>

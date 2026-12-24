@@ -147,7 +147,7 @@ describe("the import", () => {
 });
 
 it("a reset names each kind once, and wants the word of the language", () => {
-  const none = { projects: 0, topics: 0, notes: 0, documents: 0, memories: 0, files: 0, contacts: 0 };
+  const none = { vault_entries: 0, projects: 0, topics: 0, notes: 0, documents: 0, memories: 0, files: 0, contacts: 0 };
   expect(model.resetCountsText(en, { ...none, projects: 4, topics: 1, files: 2 })).toBe(
     "4 projects \u00b7 1 topic \u00b7 2 files",
   );

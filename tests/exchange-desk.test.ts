@@ -29,12 +29,18 @@ const secret = () => Buffer.from("four words of Alexandre");
 let dir: string;
 let keys: MemoryKeyStore;
 let calls: string[];
-let reopened: { store?: Store; notice?: Notice }[];
+let reopened: { store?: Store | "empty"; notice?: Notice }[];
+let installing: string | null;
+const opened = (store: Store | "empty" | undefined) => {
+  if (!(store instanceof Store)) throw new Error("no store");
+  return store;
+};
 
 function desk(store: Store | null, lost: Lost | null = null) {
   return new ExchangeDesk({
     window: {} as never,
     dataChanged: (what) => calls.push(what?.folders ? "folders changed" : "changed"),
+    installing: () => installing,
     restart: () => calls.push("restart"),
     keepSettings: (on) => calls.push(on ? "settings on" : "settings off"),
     vault: null,
@@ -52,6 +58,7 @@ beforeEach(() => {
   keys = new MemoryKeyStore();
   calls = [];
   reopened = [];
+  installing = null;
   Object.assign(chosen, { save: "", open: "", shown: [] });
 });
 
@@ -162,9 +169,10 @@ describe("without the key", () => {
     expect(await there.open(secret())).toMatchObject({ places: null, report: { topics: { created: 1 } } });
     expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(false);
     expect(await there.import(null)).toBeNull();
-    const { store, notice } = first(reopened);
-    expect(store && projects(store).map(({ title }) => title)).toEqual(["Garden"]);
-    store?.close();
+    const { store: given, notice } = first(reopened);
+    const store = opened(given);
+    expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
+    store.close();
     expect(notice).toMatchObject({ kind: "recovered", imported: { missing: 1 } });
     expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(true);
   });
@@ -172,16 +180,38 @@ describe("without the key", () => {
   it("a reset erases on the spot and goes on empty", async () => {
     lose();
     expect(await desk(null, { file: "", keptAs: "" }).reset({ signOut: false, voiceModels: false }, false)).toBe(0);
-    const { store } = first(reopened);
-    expect(store && projects(store)).toEqual([]);
-    store?.close();
+    // The data of an earlier Acta is not brought over again.
+    expect(reopened).toEqual([{ store: "empty", notice: undefined }]);
+    expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  it("a reset leaves alone a database that may still be opened", async () => {
+    openStore(dir, keys).close();
+    const reset = desk(null).reset({ signOut: false, voiceModels: false }, true);
+    await expect(reset).rejects.toMatchObject({ code: "invalid" });
+    expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(true);
   });
 });
 
 it("a reset restarts Acta, and leaves the folders' settings alone meanwhile", async () => {
   expect(await desk(openStore(dir, keys)).reset({ signOut: false, voiceModels: false }, false)).toBe(0);
   expect(calls).toEqual(["settings off", "restart"]);
+});
+
+it("nothing that restarts Acta is written while an install runs", async () => {
+  const store = openStore(dir, keys);
+  createProject(store, { title: "Garden" }, "human");
+  store.snapshot("daily");
+  installing = "Git";
+  const refused = { code: "disk", data: { problem: "installing", name: "Git" } };
+  const there = desk(store);
+  await expect(there.reset({ signOut: false, voiceModels: false }, false)).rejects.toMatchObject(refused);
+  const [snapshot] = store.snapshots();
+  expect(() => there.restore(path.basename(snapshot?.path ?? ""))).toThrow(expect.objectContaining(refused));
+  expect(calls).toEqual([]);
+  expect(fs.existsSync(path.join(dir, "reset-requested"))).toBe(false);
+  store.close();
 });
 
 it("the page's arguments are checked, and windows need the user's own action", async () => {

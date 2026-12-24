@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Checkbox, Dialog, DialogForm, FieldNote, Labelled, TextField } from "../design/index.ts";
-import { isResetWord, resetCountsText } from "./model.ts";
+import { isResetWord, resetCountsText, restartRefusal } from "./model.ts";
 
 type Scope = Awaited<ReturnType<typeof window.acta.exchange.resetScope>>;
 
@@ -38,13 +38,15 @@ export function Reset({ onClose, onBackup }: { onClose: () => void; onBackup: ()
     if ("ok" in result && result.ok === 0) return;
     setBusy(false);
     if ("ok" in result) setKept(result.ok);
-    else setError(t(result.error.data.problem === "busy" ? "reset.failed" : "error.save"));
+    else
+      setError(restartRefusal(t, result.error, result.error.data.problem === "busy" ? "reset.failed" : "error.save"));
   };
-  const cancel = () => {
+  const leave = (to: () => void) => {
     if (busy) return;
     if (kept > 0) void window.acta.exchange.cancelReset();
-    onClose();
+    to();
   };
+  const cancel = () => leave(onClose);
   const word = t("reset.type", { word: t("reset.word") });
   return (
     <Dialog label={t("reset.title")} onClose={cancel}>
@@ -52,7 +54,13 @@ export function Reset({ onClose, onBackup }: { onClose: () => void; onBackup: ()
         title={t("reset.title")}
         text={t("reset.body")}
         onSubmit={() => void run()}
-        aside={withData && <Button onClick={onBackup}>{t("reset.backup")}</Button>}
+        aside={
+          withData && (
+            <Button onClick={() => leave(onBackup)} disabled={busy}>
+              {t("reset.backup")}
+            </Button>
+          )
+        }
         actions={
           <>
             <Button onClick={cancel} disabled={busy} data-autofocus>

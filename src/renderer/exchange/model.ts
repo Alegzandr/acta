@@ -242,15 +242,21 @@ export function snapshotLabel(t: Translate, kind: SnapshotKind, version: string)
 /** "4 projects · 120 topics · 2 files": what a reset erases. */
 export const resetCountsText = (
   t: Translate,
-  counts: Record<"projects" | "topics" | "notes" | "documents" | "memories" | "files" | "contacts", number>,
+  counts: Record<
+    "projects" | "topics" | "notes" | "documents" | "memories" | "files" | "contacts" | "vault_entries",
+    number
+  >,
 ) =>
   counted(
     t,
-    (["projects", "topics", "notes", "documents", "memories", "files", "contacts"] as const).map((kind) => [
-      `count.${kind}`,
-      counts[kind],
-    ]),
+    (["projects", "topics", "notes", "documents", "memories", "files", "contacts", "vault_entries"] as const).map(
+      (kind) => [`count.${kind}`, counts[kind]],
+    ),
   ).join(" \u00b7 ");
+
+/** Why Acta did not start again. */
+export const restartRefusal = (t: Translate, { data }: WireError, otherwise: Key): string =>
+  data.problem === "installing" ? t("restart.installing", { name: String(data.name) }) : t(otherwise);
 
 /** In either case, and with spaces around it. */
 export const isResetWord = (t: Translate, typed: string) => typed.trim().toLowerCase() === t("reset.word");

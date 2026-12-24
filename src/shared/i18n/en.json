@@ -69,6 +69,10 @@
     "one": "{n} file",
     "other": "{n} files"
   },
+  "count.vault_entries": {
+    "one": "{n} vault entry",
+    "other": "{n} vault entries"
+  },
   "count.contacts": {
     "one": "{n} contact",
     "other": "{n} contacts"
@@ -1471,6 +1475,8 @@
     "one": "{n} folder could not be reached; it keeps Acta’s settings for Claude Code.",
     "other": "{n} folders could not be reached; they keep Acta’s settings for Claude Code."
   },
+  "restart.installing": "Wait for {name} to be installed, then try again: Acta has to start again.",
+  "recovery.failed": "The backup could not be imported, and Acta started empty. The database that does not open is kept as {file}.",
   "reset.failed": "Acta could not reset: a Claude Code session still uses its data. Close Claude Code, then reset again.",
   "trash.hint": "Deleted things stay here for 30 days.",
   "trash.by": "by {author}",

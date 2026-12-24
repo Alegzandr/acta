@@ -1,4 +1,5 @@
 /** The installs of Ready for Claude Code, with a made-up package manager. */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -110,6 +111,10 @@ test("the sign-in waits in its session until it ends", { timeout: 60_000 }, asyn
   expect(sessions).toHaveLength(1);
   sessions[0]?.ended();
   expect(desk.state.waits).toEqual({});
+  // Its tab, closed once another one waits, takes nothing from that one.
+  const next = await desk.signIn();
+  sessions[0]?.ended();
+  expect(desk.state.waits).toEqual({ signin: { in: "terminal", session: next } });
   await desk.check();
 });
 
@@ -118,6 +123,24 @@ test("a program that cannot start says so", async () => {
   const ended = await runInstall([none], { env: process.env, line: () => {} });
   // A shell starts it: it answers for the program that is not there.
   expect(ended === "no_start" || (ended.code !== 0 && ended.code !== null)).toBe(true);
+});
+
+test.skipIf(windows)("an installer goes on when Acta is gone, even one that stops at its first error", async () => {
+  const done = path.join(dir, "done");
+  const file = path.join(dir, "install.sh");
+  fs.writeFileSync(file, `#!/bin/bash\nset -e\necho one\nsleep 1\necho two\necho three >&2\necho x > "${done}"\n`, {
+    mode: 0o755,
+  });
+  const acta = path.join(dir, "acta.mts");
+  const installer = path.resolve("src/core/prereqs/installer.ts");
+  fs.writeFileSync(
+    acta,
+    `import { runInstall } from ${JSON.stringify(installer)};
+     void runInstall([${JSON.stringify(file)}], { env: process.env, line: () => process.exit(0) });`,
+  );
+  execFileSync(process.execPath, [acta]);
+  expect(fs.existsSync(done)).toBe(false);
+  await vi.waitFor(() => expect(fs.existsSync(done)).toBe(true), { timeout: 10_000 });
 });
 
 test("the log keeps the last 400 lines", { timeout: 60_000 }, async () => {

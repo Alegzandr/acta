@@ -175,7 +175,6 @@ export class SessionManager {
           if (!current()) return;
           this.#endRules(entry);
           this.#set(entry, { rules: null, state: { phase: "ended", code } });
-          entry.once?.ended();
         },
       });
       this.#set(entry, { state: { phase: "running" } });
@@ -451,6 +450,8 @@ export class SessionManager {
   #set(entry: Entry, patch: Partial<Instance>): void {
     entry.shown = { ...entry.shown, ...patch };
     this.#publish();
+    const { phase } = patch.state ?? {};
+    if (phase === "ended" || phase === "failed" || phase === "not_found") entry.once?.ended();
   }
 
   #publish(): void {

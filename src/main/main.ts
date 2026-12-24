@@ -22,7 +22,7 @@ import {
   NO_FOCUS,
 } from "../core/paths.ts";
 import { unreadableName } from "../core/recover.ts";
-import { eraseIfRequested } from "../core/reset.ts";
+import { dropRequest, eraseIfRequested } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
@@ -110,11 +110,14 @@ async function resetIfAsked(): Promise<"erased" | "failed" | null> {
       erased = eraseIfRequested(dir, keys);
     }
     if (!erased) return null;
+    if (!erased.done) dropRequest(dir);
     log(erased.done ? `reset: data erased (${erased.left} left)` : `reset: not done (${erased.why})`);
     if (erased.done && erased.vault) void forgetHello(erased.vault);
     return erased.done ? "erased" : erased.why === "busy" ? "failed" : null;
   } catch (error) {
     log(`reset: failed (${errorKind(error)})`);
+    // Without the database, part of it is done: the next start ends it.
+    if (fs.existsSync(path.join(dir, DB_FILE))) dropRequest(dir);
     return "failed";
   }
 }
@@ -180,7 +183,8 @@ async function start(): Promise<void> {
   else Menu.setApplicationMenu(null);
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
-  const first = openStore({ empty: reset === "erased" });
+  let empty = reset === "erased";
+  const first = openStore({ empty });
   const { window, zoom } = createWindow(preferences, !process.argv.includes(NO_FOCUS));
   let running: Running | null = null;
   let store: Store | null = null;
@@ -192,7 +196,9 @@ async function start(): Promise<void> {
       ...{ claudeSetup, openDir: path.join(dir, "open"), restart },
       showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
       reopen(next, said) {
-        const again = next ? { store: next, openError: null, lost: null } : openStore();
+        if (next === "empty") empty = true;
+        const given = next instanceof Store ? next : null;
+        const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
         const begun = begin(again, said ?? null, next !== undefined);
         window.webContents.reload();
         if (begun) void begun.claude.check();

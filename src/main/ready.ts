@@ -168,8 +168,9 @@ export class ReadyDesk {
     const session = this.#host.session({
       ...{ title, launch },
       ended: () => {
-        const { [row]: _, ...waits } = this.#state.waits;
-        this.#set({ waits });
+        const { [row]: wait, ...waits } = this.#state.waits;
+        // An older session, closed only now, is not the one waited for.
+        if (wait?.in === "terminal" && wait.session === session) this.#set({ waits });
         void this.check();
       },
     });

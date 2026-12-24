@@ -42,7 +42,8 @@ export type Notice =
   | { kind: "restored"; at: number }
   | { kind: "reset_failed" }
   | { kind: "recovered"; imported: Imported }
-  | { kind: "recovery_failed" };
+  /** Empty, and the unreadable database is kept under this name. */
+  | { kind: "recovery_failed"; keptAs: string };
 
 /** The database does not open. Nothing was changed. */
 export interface Lost {

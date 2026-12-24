@@ -12,6 +12,14 @@ import { currentOs } from "../paths.ts";
 
 export const LOG_LINES = 400;
 
+/** Ends with the installer's own code. The relay alone may write to a pipe that nobody reads. */
+const RELAYED = `exec 4>&1
+code=$( { { "$@" 2>&1 3>&- 4>&-; echo $? >&3; } | {
+  trap "" PIPE
+  while IFS= read -r line || [ -n "$line" ]; do printf "%s\\n" "$line" 2>/dev/null >&4 || :; done
+} 3>&-; } 3>&1 )
+exit "$code"`;
+
 /** Null: it was stopped by the system. */
 export type Ended = { code: number | null } | "no_start";
 
@@ -21,11 +29,12 @@ export function runInstall(
   { env, line }: { env: NodeJS.ProcessEnv; line(text: string): void },
 ): Promise<Ended> {
   // Through a shell, for the install to outlive Acta. On Windows only the program that Acta itself starts
-  // ends with it. Elsewhere the installer would end at its first line written to nobody.
+  // ends with it. Elsewhere a relay reads the installer to its end: one that stops at its first error
+  // would stop at its first line written to nobody.
   const started =
     currentOs === "windows"
       ? command({ kind: "shim", path: program, comspec: env[envName(currentOs, env, "ComSpec")] ?? "cmd.exe" }, args)
-      : { program: "/bin/sh", args: ["-c", 'trap "" PIPE; exec "$@"', "sh", program, ...args] };
+      : { program: "/bin/sh", args: ["-c", RELAYED, "sh", program, ...args] };
   if (!started) return Promise.resolve("no_start");
   const { args: words } = started;
   const verbatim = typeof words === "string";

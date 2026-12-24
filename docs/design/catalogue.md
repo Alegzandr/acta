@@ -2335,6 +2335,8 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
+| `restart.installing` | Wait for {name} to be installed, then try again: Acta has to start again. | Attendez la fin de l’installation de {name}, puis réessayez : Acta doit redémarrer. |
+| `recovery.failed` | The backup could not be imported, and Acta started empty. The database that does not open is kept as {file}. | La sauvegarde n’a pas pu être importée et Acta a démarré vide. La base qui ne s’ouvre pas est conservée sous le nom {file}. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |

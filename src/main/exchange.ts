@@ -18,7 +18,7 @@ import { type ImportInto, importPlaces } from "../core/exchange/place.ts";
 import { startEmpty } from "../core/recover.ts";
 import { eraseHere, MODELS_DIR, type ResetOptions, requestReset } from "../core/reset.ts";
 import { project } from "../core/store/records.ts";
-import { Store } from "../core/store/store.ts";
+import type { Store } from "../core/store/store.ts";
 import { type BackupKey, openBackupKey } from "../core/vault/backup.ts";
 import { backupName, handoverName } from "../shared/backup-name.ts";
 import type { ExchangeBridge, Imported, Lost, Notice, OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
@@ -41,8 +41,10 @@ interface Desk {
   vault: VaultSession | null;
   config: OpenConfig;
   lost: Lost | null;
-  /** The app and its page go on with this new store, or look for the database again. */
-  reopen(store?: Store, notice?: Notice): VaultSession | null;
+  /** What an install that runs puts here: quitting would ask, and may be refused. */
+  installing(): string | null;
+  /** The app and its page go on with this store or an empty one, or look for the database again. */
+  reopen(store?: Store | "empty", notice?: Notice): VaultSession | null;
 }
 
 interface Chosen {
@@ -227,7 +229,14 @@ export class ExchangeDesk {
 
   // ---- back, or away ----
 
+  /** Before anything is written: what comes after it is a restart. */
+  #canRestart(): void {
+    const name = this.#desk.installing();
+    if (name) throw new ActaError("disk", "an install is running", { problem: "installing", name });
+  }
+
   restore(name: string): void {
+    this.#canRestart();
     const store = this.#store;
     const snapshot = store.snapshots().find((one) => path.basename(one.path) === name);
     if (!snapshot) throw new ActaError("file_gone", "the snapshot is gone");
@@ -237,15 +246,18 @@ export class ExchangeDesk {
   }
 
   async reset(options: ResetOptions, anyway: boolean): Promise<number> {
-    const { store, config, keepSettings, restart, reopen } = this.#desk;
+    const { store, config, lost, keepSettings, restart, reopen } = this.#desk;
     if (!store) {
+      // A database that is only busy, or that a newer Acta wrote, is in good health.
+      if (!lost) throw invalid("the database may still be opened");
       const erased = eraseHere(config.dir, config.keys, options);
       if (!erased.done) throw new ActaError("disk", "the data is in use", { problem: erased.why });
       log(`reset: data erased, the database did not open (${erased.left} left)`);
       // Empty is empty: the data of an earlier Acta is not brought over again.
-      reopen(Store.open({ dir: config.dir, keys: config.keys }));
+      reopen("empty");
       return 0;
     }
+    this.#canRestart();
     keepSettings(false);
     try {
       const kept = await requestReset(store, options, anyway);
@@ -294,7 +306,7 @@ export class ExchangeDesk {
     } catch (error) {
       key?.key.fill(0);
       log(`recovery: not imported (${errorKind(error)})`);
-      reopen(store, { kind: "recovery_failed" });
+      reopen(store, { kind: "recovery_failed", keptAs: lost.keptAs });
     }
     return null;
   }
@@ -359,10 +371,13 @@ export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Re
   handle("exchange.chooseImport", () => (asked() ? desk.choose() : null));
   answer("exchange.openImport", (passphrase) => withPassphrase(passphrase, (secret) => desk.open(secret)));
   answer("exchange.previewInto", (where) => desk.previewInto(into(where) ?? "own"));
-  answer("exchange.import", (where) => desk.import(into(where)));
+  answer("exchange.import", (where) => {
+    if (!asked()) throw wrong();
+    return desk.import(into(where));
+  });
   handle("exchange.closeImport", () => desk.close());
   answer("exchange.restore", (name) => {
-    if (typeof name !== "string") throw wrong();
+    if (!asked() || typeof name !== "string") throw wrong();
     desk.restore(name);
     return null;
   });

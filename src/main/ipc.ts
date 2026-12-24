@@ -65,7 +65,7 @@ export interface Context {
   /** Quits, then starts Acta again. */
   restart(): void;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
-  reopen(store?: Store, notice?: Notice): Running | null;
+  reopen(store?: Store | "empty", notice?: Notice): Running | null;
   showLog(): void;
   /** Acta's setup in Claude Code; null where this Acta may not do it. */
   claudeSetup(): Setup | null;
@@ -100,6 +100,7 @@ export function handleIpc(context: Context): Running | null {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
   let settings: SettingsKeeper | null = null;
+  let ready: ReadyDesk | null = null;
   const dataChanged: Running["changed"] = (what) => {
     followNetwork();
     send("changed");
@@ -226,10 +227,11 @@ export function handleIpc(context: Context): Running | null {
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
     dataChanged,
     restart: context.restart,
+    installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),
     reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
   });
-  handleExchange(exchange, () => context.reopen(), handle, asked);
+  handleExchange(exchange, () => void (store ?? context.reopen()), handle, asked);
 
   if (!store) return null;
   handle("network.route", () => network.route());
@@ -289,7 +291,7 @@ export function handleIpc(context: Context): Running | null {
     (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
   );
   handle("claude.remove", () => asked() && claude.remove());
-  const ready = new ReadyDesk(
+  ready = new ReadyDesk(
     {
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),

@@ -363,6 +363,10 @@ test("one command in a session of no project: its name, its launch, its end", { 
   const closed = b.sessions.start(null, null, { ...once, title: "Claude Code" }) as string;
   b.sessions.close(closed);
   expect(ended).toBe(2);
+  const none = b.sessions.start(null, null, { ...once, launch: async () => null }) as string;
+  await until(() => b.phase(none) === "not_found");
+  expect(ended).toBe(3);
+  b.sessions.close(none);
   expect(b.sessions.state.instances).toEqual([]);
   b.sessions.dispose();
 });
