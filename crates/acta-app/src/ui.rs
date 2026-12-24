@@ -1173,25 +1173,41 @@ pub fn property(
     value: impl IntoElement,
     tokens: &Tokens,
 ) -> Div {
+    let label: SharedString = label.into();
+    property_tipped(label.clone(), label, None, label_width, value, tokens)
+}
+
+/// As [`property`], the label `id` with a tooltip.
+pub fn property_tipped(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    tooltip: Option<String>,
+    label_width: f32,
+    value: impl IntoElement,
+    tokens: &Tokens,
+) -> Div {
+    let mut label = type_scale::UI
+        .el()
+        .id(id)
+        .flex_shrink_0()
+        .w(px(label_width))
+        .max_w(gpui::relative(0.4))
+        .h(px(28.))
+        .flex()
+        .items_center()
+        .text_color(tokens.text_tertiary)
+        .truncate()
+        .child(label.into());
+    if let Some(tooltip) = tooltip {
+        label = label.tooltip(tip(tooltip));
+    }
     div()
         .flex()
         .flex_row()
         .items_start()
         .gap(px(16.))
         .min_h(px(28.))
-        .child(
-            type_scale::UI
-                .el()
-                .flex_shrink_0()
-                .w(px(label_width))
-                .max_w(gpui::relative(0.4))
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .text_color(tokens.text_tertiary)
-                .truncate()
-                .child(label.into()),
-        )
+        .child(label)
         .child(
             div()
                 .flex_1()

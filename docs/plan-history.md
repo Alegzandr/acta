@@ -374,3 +374,6 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] "Make a recovery key..." (2026-12-24): Windows Hello confirms first, then both wraps are written in one transaction (`make_recovery_key`); a refusal writes nothing.
 - [x] `session_locked` (2026-12-24) reads `WTSSessionInfoEx` instead of a failing `OpenInputDesktop`, which a denied call and a UAC prompt also cause.
 - [x] An Environment variables entry holds 200 variables in the core too: the limit of 20 fields counted them, and a template's own rows.
+- [x] Generator popover and custom fields (2026-12-24): `vault_popover.rs`, two views of their own that the page anchors with its one `menu_anchor`; what they hold goes with them on a lock. Names for Claude Code are checked in the core (`VaultEntry::check_field_name`, `ref_name`).
+- [x] A page action that needs the unlock waits for it (2026-12-24): `VaultPage::when_unlocked` keeps it, the workbench bumps `VaultSide::unlock_over` whenever an unlock ends, done or cancelled; a workbench command waits in `VaultSide::then`.
+- [x] Settings > Vault (2026-12-24): `vault_settings.rs`; "Lock after" and the generator's options are in `preferences.json` (`vault_lock`, `vault_generator`), never a value. Its buttons dispatch `RunCommand`.

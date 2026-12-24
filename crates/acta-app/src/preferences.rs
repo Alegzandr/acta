@@ -107,6 +107,10 @@ pub struct Preferences {
     /// the model, the language and the graphics checkbox. Settings only;
     /// the microphone is in the database's local values.
     pub voice: crate::voice::VoicePrefs,
+    /// The vault's "Lock after" (components-vault.md 5, Settings > Vault).
+    pub vault_lock: crate::vault_lock::LockAfter,
+    /// The password generator's options, never a value.
+    pub vault_generator: acta_core::vault::Generator,
 }
 
 /// Reset Acta: the record ids go with the records (the tree's folds and
@@ -217,6 +221,11 @@ struct Stored {
     voice_language: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     voice_no_gpu: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vault_lock: Option<String>,
+    /// Read forgivingly on its own, as the layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vault_generator: Option<serde_json::Value>,
 }
 
 /// A stored version ("0.4.1", "1.0.0-rc.1"): ASCII letters, digits, dots
@@ -403,6 +412,12 @@ pub fn parse(text: &str) -> Result<Preferences, LoadError> {
             stored.voice_language.as_deref(),
             stored.voice_no_gpu,
         ),
+        vault_lock: crate::vault_lock::LockAfter::of_key(stored.vault_lock.as_deref()),
+        vault_generator: stored
+            .vault_generator
+            .and_then(|v| serde_json::from_value::<acta_core::vault::Generator>(v).ok())
+            .unwrap_or_default()
+            .clamped(),
     })
 }
 
@@ -500,6 +515,10 @@ pub fn serialize(prefs: &Preferences) -> String {
         voice_model: prefs.voice.model.map(|m| m.key().to_owned()),
         voice_language: prefs.voice.language_key().map(str::to_owned),
         voice_no_gpu: !prefs.voice.gpu,
+        vault_lock: (prefs.vault_lock != Default::default())
+            .then(|| prefs.vault_lock.key().to_owned()),
+        vault_generator: (prefs.vault_generator != Default::default())
+            .then(|| serde_json::to_value(prefs.vault_generator).unwrap_or_default()),
     };
     // A struct of plain enums and numbers always serializes.
     let mut text = serde_json::to_string_pretty(&stored).unwrap_or_default();
@@ -775,6 +794,11 @@ mod tests {
                 model: Some(acta_core::voice::models::ModelId::Small),
                 language: acta_core::voice::engine::Lang::French,
                 gpu: false,
+            },
+            vault_lock: crate::vault_lock::LockAfter::Hours2,
+            vault_generator: acta_core::vault::Generator::Words {
+                words: 5,
+                separator: acta_core::vault::Separator::Dot,
             },
         };
         save_to(&path, &prefs).unwrap();
