@@ -1,6 +1,6 @@
 # 0014 - Dictation: local Whisper, on-device only
 
-Status: accepted (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending)
+Status: accepted (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending); how it is built: see the last amendment (2026-12-24, Electron)
 Date: 2026-11-22
 
 ## Context
@@ -186,3 +186,15 @@ The text was identical in every mode ("Alex Sandroin, the release note ready by 
 
 ## Amendment (2026-11-23): Vulkan for everyone, measured size
 The user chose on 2026-11-22 to ship Whisper's Vulkan backend to everyone (Windows and Linux; macOS keeps Metal), loaded at run time with a CPU fallback. Measured on the release dry run 45148149455 against v0.5.0's packages: Windows full package 26.8 MB → 49.2 MB (+22.5 MB), Setup 34.3 → 56.8 MB; Linux full package 36.3 → 53.3 MB (+17.0 MB), AppImage 36.9 → 54.1 MB. Updates download the full package (ADR 0004 LatestRelease source), so each update costs that size. This replaces the 10 MB budget of the earlier note; ggml's embedded shaders are almost all of it (trimming them needs our own `-sys` crate, left open).
+
+## Amendment (2026-12-24): in Electron
+What is decided above holds: on this computer only, the same models and pins, the same choice for the machine, the same take. How it is built changed (`src/core/voice/`, `src/main/voice/`, `src/renderer/voice/`).
+
+- **whisper.cpp's own released libraries**, 1.9.2, pinned by SHA-256 (`scripts/whisper.mjs`), called through koffi, which the vault already needs. No compiler in the build. Rejected: `whisper-cli` (the audio would be a file), `whisper-server` (a port), `@fugood/whisper.node` (a binding and builds of a third party).
+- **Any x86-64 processor.** The released libraries bring one build of ggml per processor family and load the right one, so AVX2 is no longer needed: "Dictation needs a processor from 2013 or later" is gone. New floors: macOS 13.3, and glibc 2.35 on Linux. Under them the engine does not load, and the editor says so.
+- **The process of the engine** is an Electron utility process (`dist/main/voice.cjs`), started by the first take, ended after 5 minutes without one, and with Acta. One phrase at a time. A phrase without an answer in time ends the process. When the graphics card fails, the phrase is done again by the processor.
+- **The graphics card** (Vulkan, Windows and Linux) is a file of its own, `whisper/gpu`, loaded only when the setting allows it: a processor-only take loads no graphics driver, without the shim of the 2026-11-23 amendment. whisper.cpp does not release that part, so `scripts/whisper-vulkan.mjs` builds it in the release workflow, from the commit of the same version. macOS uses Metal, which its library has.
+- **The microphone** is opened by the page (`getUserMedia`, without the browser's sound processing), turned to 16 kHz and cut into phrases in an audio worklet. Phrases go to the main process, then to the engine, as memory messages, and are zeroed after use. Chromium's own buffers cannot be zeroed. The page may ask for the microphone and nothing else, only from Acta's own frame, only while dictation is on (`src/main/window.ts`).
+- **Speech or silence**: Silero runs before each phrase, since whisper.cpp ignores its own option for it when the state is separate from the model.
+- **Not carried over: the macOS recogniser** (section 3, second choice). It had never run on a Mac, and Whisper works on every Mac that Electron does from 13.3 on. A stored choice of it counts as no choice. To decide again if someone asks for it.
+- **Tests**: `tests/voice/whisper.test.ts` runs the library with a made-up tiny model that whisper.cpp gives for its own tests, on the three systems. With `ACTA_VOICE_MODEL=<file>` it also checks the words of a real one. Packaging starts the library as it is packed (`checkDictation`).

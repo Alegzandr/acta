@@ -343,6 +343,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.model.busy` | Stop dictating before deleting the model in use. | Arrêtez la dictée avant de supprimer le modèle utilisé. |
 | `voice.models.where` | Models are kept in {path}. Free on this disk: {free}. | Les modèles sont conservés dans {path}. Libre sur ce disque : {free}. |
 | `voice.models.used` | Downloaded models: {size}. | Modèles téléchargés : {size}. |
+| `voice.models.none` | No model downloaded yet. | Aucun modèle téléchargé pour l’instant. |
 | `kb.written.document` | Written by {author} {when} | Écrit par {author} {when} |
 | `kb.written.memory` | Written by {author} {when} | Écrite par {author} {when} |
 | `kb.edited.document` | edited by {author} {when} | modifié par {author} {when} |

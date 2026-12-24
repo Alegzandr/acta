@@ -18,7 +18,7 @@ test.skipIf(!has)("a file that is not a model is refused, and there is no card w
   const file = path.join(tempDir(), "model.bin");
   fs.writeFileSync(file, "not a model");
   expect(() => new Whisper({ dir, model: file, threads: 1, gpu: false })).toThrow("model");
-  expect(cardMemory(dir)).toBe(0);
+  expect(cardMemory(tempDir())).toBe(0);
 });
 
 const speech = () => {

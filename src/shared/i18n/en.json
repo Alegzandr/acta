@@ -389,7 +389,6 @@
   "voice.error.model": "The dictation model is missing or damaged.",
   "voice.error.download_again": "Download again",
   "voice.error.engine": "Dictation stopped unexpectedly. Your text is safe.",
-  "voice.error.speech_blocked": "Acta is not allowed to use the macOS recogniser.",
   "voice.setup.title": "Dictate with your voice",
   "voice.setup.body": "Acta turns what you say into text on this computer. Your voice never leaves it and is never saved.",
   "voice.setup.cpu": "{size} download · works on this computer’s processor",
