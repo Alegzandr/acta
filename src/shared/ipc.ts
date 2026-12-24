@@ -22,11 +22,12 @@ export interface Bridge {
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
   sessions: SessionsBridge;
-  /** Pastes into what has the focus, just after a key or a click of the user. */
-  paste(): void;
-  copyText(text: string): void;
-  /** Opens a web address in the browser, just after a key or a click; anything else is refused. */
-  openLink(url: string): void;
+  /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
+  openLink(url: string): Promise<void>;
+  /** Puts a text on the clipboard. */
+  copyText(text: string): Promise<void>;
+  /** Pastes where the focus is, just after a key or a click: a page may not read the clipboard by itself. */
+  paste(plain: boolean): Promise<void>;
   // A file of a linked folder, by the folder's record and its path in it. Just after a key or a click too.
   /** In the system's app for it: false when it would run as a program, or could not be opened. */
   openFile(folder: number, path: string): Promise<boolean>;

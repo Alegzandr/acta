@@ -42,6 +42,8 @@ export interface Preferences {
   newConversations: boolean;
   /** Flash the taskbar when a session waits (Windows). */
   flashWaiting: boolean;
+  /** Editors show the Markdown source of everything. */
+  editorSource: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -67,6 +69,7 @@ export const DEFAULTS: Preferences = {
   resuming: false,
   newConversations: false,
   flashWaiting: false,
+  editorSource: false,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -123,5 +126,6 @@ export function parsePreferences(value: unknown): Preferences {
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
+    editorSource: v.editorSource === true,
   };
 }

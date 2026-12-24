@@ -11,6 +11,17 @@ Three rules hold everything below:
 2. **What is shown is what was written.** An element Acta does not render is shown as typed, never dropped, never half-rendered, never fetched.
 3. **Nothing in Claude Code's text reaches outside Acta by itself.** No image or link loads from the network, no HTML runs, no scheme other than the web and e-mail opens.
 
+### In the Electron app (2026-12-24)
+
+The contract below holds, with the look of [electron.md](electron.md) and DESIGN.md. What is different, or not there yet:
+- The parser is micromark. A text is cut at safe boundaries into parts parsed one by one (`src/renderer/markdown/split.ts`), so an edit costs its own part. Text that shows as Markdown source, and nothing else, is what a part too deep or too large falls back to.
+- Code is coloured by highlight.js, about 50 languages, each loaded when a text first uses it.
+- The editor is CodeMirror 6 (state, view, commands), loaded when the first one opens. Drawn blocks are made by the renderer of reading.
+- A quote shows its source as a whole, not one of its paragraphs. A source line of a code block wraps while it is edited.
+- A path is a link only where the page can open files of the folder; `#slug` links are text with a tooltip until headings can be scrolled to.
+- Turn into is a submenu of the context menu. The notice of images left out of a paste stands under the editor.
+- Not there, as in 0.7.0: slash menu, attached images in the text, footnote links, ticking a task in reading, copying as Markdown.
+
 ### Audit of the code (2026-11-22, read, not run)
 
 (Since ADR 0017 the gpui-base and gpui-kit code named in this audit is vendored in `crates/acta-ui`: `gpui-base <file>` below is `crates/acta-ui/src/base/<file>`; line numbers are those of gpui-base 0.10.0.)

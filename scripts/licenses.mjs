@@ -27,10 +27,14 @@ export function writeLicenses(dir) {
   fs.copyFileSync(path.join(root, "LICENSE"), path.join(dir, "Acta-LICENSE.txt"));
   const parts = shipped().map((name) => {
     const from = path.join(root, "node_modules", name);
-    const { version, license, repository } = JSON.parse(fs.readFileSync(path.join(from, "package.json"), "utf8"));
+    const about = JSON.parse(fs.readFileSync(path.join(from, "package.json"), "utf8"));
+    const { version, repository, author } = about;
+    // Old packages list theirs.
+    const license = about.license ?? about.licenses?.map(({ type }) => type).join(" or ");
     const texts = fs.readdirSync(from).filter((file) => NOTICE.test(file));
     if (!license) throw new Error(`${name} states no licence`);
-    const head = `${name} ${version}\n${license}\n${repository?.url ?? repository ?? ""}`;
+    const by = texts.length === 0 && author ? `\nCopyright ${author.name ?? author}` : "";
+    const head = `${name} ${version}\n${license}${by}\n${repository?.url ?? repository ?? ""}`;
     return [head, ...texts.map((file) => fs.readFileSync(path.join(from, file), "utf8").trim())].join("\n\n");
   });
   fs.writeFileSync(path.join(dir, "THIRD-PARTY-NPM.txt"), parts.join(`\n\n${"=".repeat(80)}\n\n`));

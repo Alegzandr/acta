@@ -245,6 +245,8 @@ export class SessionManager {
     const kept = entry.shown.state.phase === "kept";
     const run = ++this.#runs;
     if (kept) this.#guardRestart();
+    // The page's first session holds its last conversation; the others start their own.
+    entry.first = ![...this.#entries.values()].some((e) => e !== entry && e.first && e.shown.page === page);
     entry.pty?.kill();
     Object.assign(entry, { pty: null, spec: null, prompt: null });
     this.#set(entry, { run, cwd: null, leftOut: [], token: null, state: { phase: "starting" } });
@@ -297,9 +299,6 @@ export class SessionManager {
     const program = await resolveClaude(searchPath);
     if (!program) return { phase: "not_found" };
 
-    // The page's first session holds its last conversation; the others start their own.
-    const holder = [...this.#entries.values()].some((e) => e !== entry && e.first && e.shown.page === page);
-    entry.first = !holder;
     const conversation = entry.first
       ? await pageConversation(store, page, plan.cwd, {
           alwaysNew: preferences.value.newConversations && !kept,

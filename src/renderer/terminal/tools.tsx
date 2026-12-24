@@ -22,6 +22,7 @@ import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
   Button,
+  Checkbox,
   Confirm,
   IconButton,
   Menu,
@@ -314,9 +315,7 @@ function NoSession({ page }: { page: PageId }) {
   }, []);
   const start = (label: string) => (
     <span ref={(element) => button(element?.querySelector("button") ?? null)}>
-      <Button variant="primary" onClick={() => void startSession(page)}>
-        {label}
-      </Button>
+      <Button onClick={() => void startSession(page)}>{label}</Button>
     </span>
   );
   if (page === null) {
@@ -417,10 +416,9 @@ function AskFolder({ instance: { key, page } }: { instance: Instance }) {
       text={t(`terminal.ask.${level}`, { name: title(page) })}
       action={
         <>
-          <label className="t-check">
-            <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+          <Checkbox checked={save} onChange={setSave}>
             {t("terminal.ask.save", { name: title(project) })}
-          </label>
+          </Checkbox>
           {!save && <p>{t("terminal.ask.unsaved")}</p>}
           <Button variant="primary" onClick={() => void window.acta.sessions.chooseFolder(key, save)}>
             {t("terminal.ask.choose")}

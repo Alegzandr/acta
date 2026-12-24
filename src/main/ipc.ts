@@ -16,7 +16,7 @@ import type { Store } from "../core/store/store.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
-import { isWebLink } from "../shared/links.ts";
+import { classifyLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { errorKind, log } from "./log.ts";
@@ -101,14 +101,17 @@ export function handleIpc(context: Context): SessionManager | null {
   });
   const asked = () => Date.now() - usedAt < ASKED_MS;
 
-  on("paste", () => {
-    if (asked()) window.webContents.paste();
+  handle("openLink", async (url) => {
+    const target = classifyLink(typeof url === "string" ? url : "");
+    if (asked() && (target.kind === "web" || target.kind === "mail")) await shell.openExternal(target.url);
   });
-  on("copyText", (text) => {
-    if (typeof text === "string") clipboard.writeText(text);
+  handle("copyText", async (text) => {
+    if (typeof text === "string") await clipboard.writeText(text);
   });
-  on("openLink", (url) => {
-    if (asked() && typeof url === "string" && isWebLink(url)) void shell.openExternal(url);
+  handle("paste", (plain) => {
+    if (!asked()) return;
+    if (plain === true) window.webContents.pasteAndMatchStyle();
+    else window.webContents.paste();
   });
 
   if (!store) return null;

@@ -58,6 +58,11 @@
     display: none;
   }
 }
+@container table (width < 440px) {
+  .a-table-cell[data-column="updated"] {
+    display: none;
+  }
+}
 .a-table-row[role="button"]:hover {
   background: var(--surface-muted);
 }
