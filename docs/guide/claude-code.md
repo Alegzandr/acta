@@ -51,6 +51,7 @@ Type these in Claude Code:
 
 | Command | What it does |
 |---|---|
+| `/acta:init` | Fills Acta from this folder and your notes, after your yes. An unlinked folder gets its project |
 | `/acta:triage` | Files the notes of the inbox, after your yes |
 | `/acta:transcript` | Turns a [meeting transcript](transcripts-and-voice.md) into decisions, questions and topics |
 | `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |

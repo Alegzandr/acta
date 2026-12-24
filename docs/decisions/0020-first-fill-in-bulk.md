@@ -1,6 +1,6 @@
 # 0020 - First fill in bulk
 
-Status: proposed (2026-12-16, integration-engineer; the user's three open points decided on 2026-12-16, see Decision 8; revised after review)
+Status: accepted (proposed 2026-12-16, the user's three open points decided the same day, see Decision 8; accepted 2026-12-24). Built: everything but section 5, the trash row and `acta imports`; see "As built" at the end
 Date: 2026-12-16
 
 ## Context
@@ -53,13 +53,13 @@ epic "Storage" · due 2027-01-15 [notes:storage]
     question "May backups leave the EU?" · asked Marie Dubois · due 2027-01-10
     entry decision 2026-10-02: Raw 32-byte key, no KDF (from notes.md, Alexandre)
   topic "Snapshots" · planned [gh#14]
+  doc "Storage requirements" · file docs/storage.md
+    summary: What storage must guarantee; read before changing the storage layer.
 topic "Release checklist" · draft [todo:RELEASING.md:40]
 note "Ask Alexandre about the logo" [notes.md:3]
 memory project "Clippy runs with -D warnings" [file:CONTRIBUTING.md]
   summary: CI fails on any clippy warning; run it before proposing a commit.
   > The CI job runs cargo clippy --workspace --all-targets -- -D warnings.
-doc epic "Storage requirements" · file docs/storage.md
-  summary: What storage must guarantee; read before changing the storage layer.
 ```
 
 - **Lines.** One record per line: `kind "title"`, then `·`-separated properties, then an optional `[key]`. Two spaces of indent put a record under the record above: topics under epics, questions and entries under topics or epics, memories and documents under the record that owns them. A top-level topic has no epic. `> text` lines are the description (a memory's or a document's body); `state:` and `summary:` are those fields. Lengths are the existing limits (title 120, description 2,000, state 600, question 300, memory body 800, summary 120, note 1,500, entry 1,500, document 16,000).
@@ -169,3 +169,18 @@ The product-designer owns these specs (docs/design); this list is what the data 
 4. **Provenance on records.** A created record's system event says "Created by import I-3 (notes.md)", an updated one "Updated by import I-4", with the source key visible somewhere quiet (`gh#123` as a link to the issue when the key names GitHub).
 5. **The first-fill notice.** When a project is created and linked by an import while the app is open, the tree gains it and a notice says Claude Code created it from this folder, with "Show import" and "Undo import". An empty linked project can offer "Fill from this folder with Claude Code", which starts `/acta:init` in Acta's terminal (the user still agrees in the conversation).
 6. **Unread.** Imported records should not each light the unread dot of request 1; the import as a whole is the one new thing to read.
+
+## As built (2026-12-24)
+The first half: tables, outline, dry run, write, parts, re-run, the tool, the skill and `acta fill`. Where the text above left room, the choice that protects the user's data:
+
+- **Tables.** Four, not three: `import_parts` holds what differs per part (session, source label, times, counts). A record's items keep, per field, the value before, what the batch wrote and, on an update, what the key's hash was, so the undo of section 5 needs no migration. All local, none in the export payload.
+- **Source label.** The tool has no parameter for it: it is read from the prefixes of the part's keys (`gh` gives `GitHub issues (gh)`; `todo`, `file` and `repo` give `repository`; any other prefix is shown as it is).
+- **No code while a problem is open.** A line that must be settled gives `no code: settle line N, then dry-run again`, and so does an outline with nothing to write.
+- **Levels.** `memory epic` or `doc epic` needs that epic above it; at the top level only `project` exists. Entries go under topics only (epics have no timeline). An entry keeps the date of its line, at noon UTC.
+- **Records settled in Acta.** A keyed record in the trash stays there, with the lines under it. Answered questions, filed notes and memories no longer live keep their values. A record whose parent differs is noted, not moved.
+- **Parts.** The 24 hours count from the batch's first write, and a batch with a newer one after it takes no more parts, so undo can stay newest first.
+- **Creating a project** is also refused when the repository root is the home folder, holds it, or is the root of a file system.
+- **Deny rules** are read from the managed settings too. A pattern with `{}`, `$`, `%`, `..`, `~user` or a parameter name is one Acta cannot interpret: the file is refused. `!` exceptions are not honoured, which refuses more, never less.
+- **Settings of the link** are written after the transaction commits, as a file cannot roll back; what was added is recorded with the import.
+- **Rebinding** resolves the session again on the open store instead of opening it a second time (no second trip to the keychain).
+- **`tools/list`** measured 7,313 chars with the trims.

@@ -51,6 +51,7 @@ Tapez-les dans Claude Code :
 
 | Commande | Ce qu’elle fait |
 |---|---|
+| `/acta:init` | Remplit Acta à partir de ce dossier et de vos notes, après votre accord. Un dossier non rattaché reçoit son projet |
 | `/acta:triage` | Classe les notes de la boîte de réception, après votre accord |
 | `/acta:transcript` | Tire d’une [transcription de réunion](transcripts-and-voice.md) des décisions, des questions et des sujets |
 | `/acta:wrap` | Consigne ce qui a été fait, met l’état à jour et vous dit ce qui a été écrit |
