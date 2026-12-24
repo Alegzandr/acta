@@ -17,11 +17,13 @@ import { openInVsCode } from "../core/vscode.ts";
 import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
+import { isEdit } from "../shared/menus.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
+import { parseMenus, setMenus } from "./menus.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
@@ -144,6 +146,18 @@ export function handleIpc(context: Context): Running | null {
     if (plain === true) window.webContents.pasteAndMatchStyle();
     else window.webContents.paste();
   });
+
+  handle("edit", (action) => {
+    if (isEdit(action)) window.webContents[action]();
+  });
+  if (process.platform === "darwin") {
+    handle("menus", (menus) =>
+      setMenus(parseMenus(menus), preferences.value.language, (id) => {
+        usedAt = Date.now();
+        send("menu", id);
+      }),
+    );
+  }
 
   const vault = store && startVault({ window, store, preferences, send });
   handle("vault", async (name, args): Promise<Result<unknown>> => {

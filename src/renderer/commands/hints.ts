@@ -9,7 +9,7 @@ export function useKeys(): (id: string) => string {
   const mac = info.platform === "darwin";
   return (id) => {
     const command = commandOf(id);
-    const chord = command && keysOf(command, mac)[0];
+    const chord = command && keysOf(command, mac, info.platform === "linux")[0];
     return chord ? shownKeys(chord, { mac, language: preferences.language }) : "";
   };
 }

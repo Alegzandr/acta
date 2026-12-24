@@ -106,7 +106,7 @@ describe("one session drives a browser at a time", () => {
     const server = new Server(pages, KEY, 50);
     const a = await connect(server, from("T-1", "a"));
     const b = await connect(server, from("T-1", "b"));
-    void a.call({ ...handoff, args: { ...handoff.args, browser: 1 } });
+    const waiting = a.call({ ...handoff, args: { ...handoff.args, browser: 1 } });
     await sleep(120);
     expect((await b.look(1)).text).toBe(IN_USE);
     expect((await waiting).ok).toBe(true);

@@ -4,6 +4,7 @@
  */
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
 import { type StoredLayout, tidyStored } from "./layout.ts";
+import { type KeptPlaces, parsePlaces } from "./places.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 
@@ -22,6 +23,8 @@ export interface Preferences {
   window: { width: number; height: number; x?: number; y?: number; maximized: boolean };
   /** Areas, views, page groups and their tabs. Null: a new install. */
   layout: StoredLayout | null;
+  /** Where the pages of the open tabs were left. */
+  places: KeptPlaces;
   /** Of the whole window, in percent. */
   zoom: number;
   /** Folded rows of the tree: `P-1`, `E-2`. */
@@ -63,6 +66,7 @@ export const DEFAULTS: Preferences = {
   hardwareAcceleration: "auto",
   window: { width: 1440, height: 900, maximized: false },
   layout: null,
+  places: {},
   zoom: 100,
   folded: [],
   folds: [],
@@ -113,6 +117,7 @@ export function parsePreferences(value: unknown): Preferences {
       ...position,
     },
     layout: v.layout === null || v.layout === undefined ? null : tidyStored(v.layout),
+    places: parsePlaces(v.places),
     zoom: pick<number>(ZOOMS, v.zoom, DEFAULTS.zoom),
     folded: strings(v.folded, /^[PE]-\d+$/),
     folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),

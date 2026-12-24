@@ -177,7 +177,7 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
     const title = paletteLabel(command, t, handler);
     const match = fuzzy(query, title);
     if (!match) return [];
-    const hint = keys(command.id);
+    const hint = handler.keyless ? "" : keys(command.id);
     const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
     const of: Target = { id: command.id, row: { path: home, ...(hint && { keys: hint }) }, answer };
     return [{ group: "commands" as const, title, ...match, of }];

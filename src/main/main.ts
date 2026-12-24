@@ -25,6 +25,7 @@ import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
+import { setMenus } from "./menus.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
@@ -90,7 +91,9 @@ async function updating(): Promise<boolean> {
 async function start(): Promise<void> {
   await app.whenReady();
   if (await updating()) return;
-  Menu.setApplicationMenu(null);
+  // Without a menu, macOS has no key to copy, paste or quit.
+  if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
+  else Menu.setApplicationMenu(null);
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();

@@ -1,0 +1,39 @@
+/* Each row is at its place: only those in view are drawn. */
+.w-tree-rows {
+  position: relative;
+}
+.w-tree-rows > [data-row] {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+.w-tree-stuck {
+  position: sticky;
+  z-index: 1;
+  top: calc(-1 * var(--s1));
+  height: 0;
+}
+/* Nothing shows through it, whatever the state of the row. */
+.w-tree-stuck::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto calc(-1 * var(--s2));
+  height: var(--height-row-tree);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.w-tree-line {
+  position: absolute;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.w-tree-due {
+  display: grid;
+  color: var(--text-subtle);
+}
+.w-tree-due[data-late] {
+  color: var(--text-muted);
+}

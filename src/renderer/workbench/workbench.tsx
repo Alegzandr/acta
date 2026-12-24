@@ -3,7 +3,7 @@
  * 4.8). It draws the layout as the window has room for it: a sidebar without
  * room comes over the page, page groups without room show one at a time.
  */
-import { Fragment, type ReactNode, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { Fragment, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type Area,
   activeTab,
@@ -27,6 +27,7 @@ import { groupKey, TabDrag } from "./drag.tsx";
 import { focusPage, rememberFocus } from "./focus.ts";
 import { GroupStrip, ViewFrame } from "./frame.tsx";
 import { GroupContext } from "./group.ts";
+import { useKeptPlace } from "./kept-place.ts";
 import { useMoves } from "./moves.ts";
 import { VIEW_CONTENT } from "./views.ts";
 import "./workbench.css";
@@ -304,5 +305,12 @@ const hasStrip = ({ page }: Layout) => page.groups.length > 1 || (page.groups[0]
 function TabPage({ tab }: { tab: PageTab }) {
   const { histories } = bench.use();
   const history = histories[tab];
-  return <Page route={history?.routes[history.at] ?? null} />;
+  const route = history?.routes[history.at] ?? null;
+  const box = useRef<HTMLDivElement>(null);
+  useKeptPlace(box, route);
+  return (
+    <div className="w-kept" ref={box}>
+      <Page route={route} />
+    </div>
+  );
 }

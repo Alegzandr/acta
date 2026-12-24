@@ -29,7 +29,7 @@ const CAPTURE_AGAIN_MS = 50;
 const ASKED_MS = 5_000;
 /** The navigation was replaced by another one, or was not allowed. */
 const NOT_FAILURES = [-3, -20];
-/** Without a menu bar, macOS gives these to nobody. */
+/** On macOS they come from the menu bar, which does not have them all. */
 const MAC_EDITS = { c: "copy", v: "paste", x: "cut", a: "selectAll", z: "undo" } as const;
 /** What the user does in a page on purpose: the pointer passing over it is not. */
 const DEEDS = new Set(["mouseDown", "rawKeyDown", "keyDown", "touchStart", "gestureTap"]);
