@@ -140,9 +140,13 @@ function inGroup(scene: Scene, { place, group, rect, strip, tabs }: GroupBox, at
 export function zoneAt(scene: Scene, at: { x: number; y: number }): Zone | null {
   if (!holds(scene.body, at)) return null;
   const box = scene.groups.find(({ rect }) => holds(rect, at));
-  const zone = hiddenSide(scene, at) ?? (box ? inGroup(scene, box, at) : null);
+  // The edge of the window also belongs to the group under it, for what no side takes.
+  return allowed(scene, hiddenSide(scene, at)) ?? allowed(scene, box ? inGroup(scene, box, at) : null);
+}
+
+/** Its own place is no zone, and neither is one where a rule or the window refuses it. */
+function allowed(scene: Scene, zone: Zone | null): Zone | null {
   if (!zone) return null;
-  // Its own place is no zone, and neither is one where a rule or the window refuses it.
   const next = moved(scene.layout, scene.tab, scene.as, zone.target);
   if (!next || !hasRoom(next, zone.target, scene.body)) return null;
   const from = locate(scene.layout, scene.tab);

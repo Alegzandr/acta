@@ -276,6 +276,7 @@ function GroupView({ layout, place, index }: { layout: Layout; place: Place; ind
       <div
         className="w-group"
         data-group={groupKey(place, index)}
+        data-behind={(place === "page" && layout.page.groups.length > 1 && index !== layout.focused) || undefined}
         onPointerDownCapture={() => place === "page" && focusGroup(index)}
         onFocusCapture={() => place === "page" && focusGroup(index)}
       >
