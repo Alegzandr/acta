@@ -69,9 +69,10 @@ interface Look {
   now: number;
 }
 
-/** The first required row that is not ready has the block's one primary button. */
+/** The first required row that is not ready has the block's one primary button. The first run has its own: a folder. */
 export function readyRows(t: Translate, state: ReadyState, look: Look): ReadyView[] {
   const views = rowsShown(state, look.firstRun).map((row) => rowView(t, state, row, look));
+  if (look.firstRun) return views;
   const first = views.find(({ row, mark, state: said }) => isRequired(row) && mark !== "done" && said !== null);
   const [main] = first?.buttons ?? [];
   if (main && main.act.do !== "log") main.variant = "primary";

@@ -34,6 +34,8 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | A hand-over in a browser that is not on screen: nothing says so | "Claude Code is waiting for you" in the status bar, on the warning's colour; a click goes to that browser | Claude Code waits there, so the person must see it from any page. |
 | Agent browser: a refused address leaves the field | It stays in the field, marked, with the reason | It can be corrected instead of typed again. |
 | First run: steps with a command to type (`acta setup`) | One button, then what comes next with its keys. The same steps come back on the empty project as rows that do the thing | Nothing asks for a terminal before Acta has one. |
+| First run: "Ready for Claude Code" above "Start with a project", with a primary button of its own | The folder first, then what Claude Code still needs, in one frame with plain buttons | Choosing a folder is what one came for, and a project can start without Claude Code. |
+| Key loss: four buttons on one line | Import and Try again, then what starting over means, then Start empty and Reset | What loses sight of the data comes after the words that explain it, and French fits. |
 
 ## Page layouts
 

@@ -11,17 +11,16 @@ type FirstRunProps = {
   onChoose: () => void;
   /** Import, for someone who already has an Acta. */
   other?: ReactNode;
-  /** Above it: what is missing on this computer. */
-  before?: ReactNode;
+  /** Under it: what Claude Code still needs on this computer. A project can start without it. */
+  missing?: ReactNode;
 };
 
 /** The window before there is a project: one thing to do. */
-export function FirstRun({ then, keys, onChoose, other, before }: FirstRunProps) {
+export function FirstRun({ then, keys, onChoose, other, missing }: FirstRunProps) {
   const t = useStrings();
   return (
     <main className="a-first">
       <div className="a-first-column">
-        {before && <div className="a-first-before">{before}</div>}
         <h1 className="a-title">{t("firstrun.title")}</h1>
         <p className="a-first-text">{t("firstrun.body")}</p>
         <div className="a-first-actions">
@@ -31,6 +30,7 @@ export function FirstRun({ then, keys, onChoose, other, before }: FirstRunProps)
           <Kbd keys={keys} />
           {other}
         </div>
+        {missing && <section className="a-first-missing">{missing}</section>}
         <h2 className="a-first-then">{t("firstrun.then")}</h2>
         <ol>
           {then.map((step) => (
@@ -74,6 +74,9 @@ export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, o
             {t("keyloss.import")}
           </Button>
           {onRetry && <Button onClick={onRetry}>{t("common.try_again")}</Button>}
+        </div>
+        <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
+        <div className="a-first-actions">
           <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
           {onReset && (
             <Button variant="ghost" onClick={onReset}>
@@ -81,7 +84,6 @@ export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, o
             </Button>
           )}
         </div>
-        <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
       </div>
     </main>
   );

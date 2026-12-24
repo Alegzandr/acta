@@ -14,6 +14,8 @@ import { VaultSettings } from "../vault/settings.tsx";
 
 const elementOf = (section: Section) => document.getElementById(`settings-${section}`);
 
+const HANDS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+
 /** The last one that starts in the first quarter of the list or above; the very last at the end of it. */
 function sectionInView(list: HTMLElement): Section {
   const top = list.getBoundingClientRect().top + list.clientHeight / 4;
@@ -42,9 +44,8 @@ export function SettingsPage() {
     const element = elementOf(section);
     const list = element?.parentElement;
     if (!element || !list) return;
-    const before = list.scrollTop;
     element.scrollIntoView({ block: "start" });
-    chosen.current = list.scrollTop !== before;
+    chosen.current = true;
     setCurrent(section);
   };
 
@@ -63,9 +64,13 @@ export function SettingsPage() {
     if (!list) return;
     const scrolled = () => {
       if (!chosen.current) setCurrent(sectionInView(list));
-      chosen.current = false;
     };
     list.addEventListener("scroll", scrolled, { passive: true });
+    // Rows that come late scroll it too: only these are the reader's.
+    const byHand = () => {
+      chosen.current = false;
+    };
+    for (const hand of HANDS) list.addEventListener(hand, byHand, { passive: true });
     // In a low window the page scrolls and not its list, which goes back to its top: the section stays in view.
     const low = () => getComputedStyle(list).overflowY === "visible";
     let was = low();
@@ -78,6 +83,7 @@ export function SettingsPage() {
     resized.observe(list);
     return () => {
       list.removeEventListener("scroll", scrolled);
+      for (const hand of HANDS) list.removeEventListener(hand, byHand);
       resized.disconnect();
     };
   }, [ready]);

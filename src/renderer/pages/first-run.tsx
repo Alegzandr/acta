@@ -5,7 +5,7 @@ import { openCapture } from "../capture/open.ts";
 import { useKeys } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
-import { Button, FirstRun, Setting } from "../design/index.ts";
+import { Button, FirstRun } from "../design/index.ts";
 import { startImport } from "../exchange/state.ts";
 import { addFolder } from "../folders/actions.ts";
 import { type Places, usePlaces } from "../places.ts";
@@ -35,10 +35,11 @@ function FirstRunPage() {
   return (
     <FirstRun
       keys={keys("go.project")}
-      before={
+      missing={
         missing && (
           <>
-            <Setting label={t("ready.title")} hint={t("ready.hint")} />
+            <h2>{t("ready.title")}</h2>
+            <p>{t("ready.hint")}</p>
             <ReadyRows rows={rows} />
           </>
         )
