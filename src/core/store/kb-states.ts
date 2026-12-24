@@ -6,6 +6,7 @@
  */
 import { invalid } from "../error.ts";
 import { type Author, type KbChange, type KbEntry, type KbPair, type KbState, type Owner, shortId } from "../model.ts";
+import { collapse, length } from "../text.ts";
 import {
   create,
   entry,
@@ -21,8 +22,8 @@ import {
   update,
 } from "./kb.ts";
 import { copySources } from "./kb-links.ts";
-import { pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
-import { ownerIds } from "./owners.ts";
+import { checkAuthor, pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
+import { ownerIds, sameOwner, tableOf } from "./owners.ts";
 import { epic, topic } from "./records.ts";
 import type { Store } from "./store.ts";
 
@@ -81,7 +82,15 @@ export function verify(
   store: Store,
   id: number,
   author: Author,
-  { expectedRev, blobs = [], from = {} }: { expectedRev?: number | null; blobs?: KbBlob[]; from?: KbProvenance } = {},
+  {
+    expectedRev,
+    blobs = [],
+    from = {},
+  }: Partial<{
+    expectedRev: number | null | undefined;
+    blobs: KbBlob[] | undefined;
+    from: KbProvenance;
+  }> = {},
 ): KbVerifyTrace {
   return store.write(() => {
     const current = live(entryAt(store, id, expectedRev));
@@ -99,6 +108,7 @@ export function verify(
 export function unverify(store: Store, trace: KbVerifyTrace): void {
   store.write(() => {
     unchanged(store, trace);
+    checkAuthor(trace.verifiedBy);
     setVerified(store, trace.id, trace.verifiedAt, trace.verifiedBy);
     setBlobs(store, trace.id, trace.blobs);
   });
@@ -217,11 +227,19 @@ export function retire(
   store: Store,
   id: number,
   author: Author,
-  { expectedRev, reason = "", from = {} }: { expectedRev?: number | null; reason?: string; from?: KbProvenance } = {},
+  {
+    expectedRev,
+    reason = "",
+    from = {},
+  }: Partial<{
+    expectedRev: number | null | undefined;
+    reason: string | undefined;
+    from: KbProvenance;
+  }> = {},
 ): KbStateTrace {
-  const note = reason.trim().replace(/\s+/g, " ");
-  const { length } = [...note];
-  if (length > RETIRE_REASON_MAX) throw invalid(`the reason is ${length} chars; the limit is ${RETIRE_REASON_MAX}`);
+  const note = collapse(reason);
+  const chars = length(note);
+  if (chars > RETIRE_REASON_MAX) throw invalid(`the reason is ${chars} chars; the limit is ${RETIRE_REASON_MAX}`);
   return store.write(() => {
     const current = live(entryAt(store, id, expectedRev));
     const rev = revise(store, id, current, { change: "retired", note: note || null, author, from });
@@ -248,6 +266,9 @@ export function revertState(store: Store, trace: KbStateTrace, author: Author): 
   return store.write(() => {
     const current = unchanged(store, trace);
     const { id, state, supersededBy, successor } = trace;
+    if ((state === "superseded") !== (supersededBy !== null) || supersededBy === id) {
+      throw invalid("a superseded entry names its successor");
+    }
     const note = state === "superseded" && supersededBy !== null ? name(supersededBy) : null;
     const rev = revise(store, id, current, { change: BACK_TO[state], note, author });
     setState(store, id, state, supersededBy);
@@ -274,7 +295,7 @@ export interface KbMergeTrace {
 
 /** The narrowest owner that holds both: the same one, their epic, or the project. */
 function commonOwner(store: Store, x: KbEntry, y: KbEntry): Owner {
-  if (x.owner.level === y.owner.level && x.owner.id === y.owner.id) return x.owner;
+  if (sameOwner(x.owner, y.owner)) return x.owner;
   const epicOf = ({ level, id }: Owner) =>
     level === "topic" ? topic(store, id).epicId : level === "epic" ? epic(store, id).id : null;
   const shared = epicOf(x.owner);
@@ -345,11 +366,11 @@ export function unmerge(store: Store, trace: KbMergeTrace, author: Author): void
     const refusal = unmergeRefusal(store, trace);
     if (refusal) throw invalid(refusal);
     const { survivor, other, revBefore, owner } = trace;
-    // An owner that went to the trash since: the entry stays where the merge put it.
-    const table = { project: "projects", epic: "epics", topic: "topics" }[owner.level];
-    if (store.get(`SELECT id FROM ${table} WHERE id = ? AND deleted_at IS NULL`, owner.id)) {
-      setOwner(store, survivor, ownerIds(store, owner));
-    }
+    checkAuthor(trace.verifiedBy);
+    // An owner that went to the trash or to another project since: the entry stays where the merge put it.
+    const back = store.get(`SELECT id FROM ${tableOf(owner.level)} WHERE id = ? AND deleted_at IS NULL`, owner.id);
+    const ids = back ? ownerIds(store, owner) : null;
+    if (ids?.projectId === entry(store, survivor).projectId) setOwner(store, survivor, ids);
     const now = Date.now();
     const old = revision(store, survivor, revBefore);
     revise(store, survivor, old, { change: "restored", note: `rev ${revBefore}`, author, now });

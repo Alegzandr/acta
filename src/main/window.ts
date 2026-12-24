@@ -3,10 +3,10 @@ import { BrowserWindow, nativeTheme, screen, session } from "electron";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
 
-/** `--bg-canvas` and `--text-secondary` of design/tokens.css: the first frame and the system's caption buttons. */
+/** `--surface` and `--text-muted` of design/tokens.css: the first frame and the system's caption buttons. */
 const CHROME = {
-  dark: { color: "#151716", symbolColor: "#b5bab5" },
-  light: { color: "#eff1ee", symbolColor: "#4e554f" },
+  dark: { color: "#16181d", symbolColor: "#a0a6b1" },
+  light: { color: "#ffffff", symbolColor: "#5e6470" },
 };
 const TITLEBAR_HEIGHT = 40;
 const chrome = () => (nativeTheme.shouldUseDarkColors ? CHROME.dark : CHROME.light);
@@ -73,6 +73,8 @@ export function createWindow(preferences: PreferencesFile): BrowserWindow {
 }
 
 export function denyPermissions(): void {
+  // On Linux it downloads its dictionaries from Google.
+  session.defaultSession.setSpellCheckerEnabled(false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 }

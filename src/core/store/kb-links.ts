@@ -1,6 +1,7 @@
 /** The sources a knowledge entry names (ADR 0015, 5): records, commits and files. */
 import { invalid, notFound } from "../error.ts";
 import { type Author, type KbLink, type KbLinkKind, type RecordKind, type RecordRef, shortId } from "../model.ts";
+import { length } from "../text.ts";
 import { newUuid } from "../time.ts";
 import { entry } from "./kb.ts";
 import type { Store } from "./store.ts";
@@ -59,7 +60,7 @@ function targetOf(store: Store, source: KbSource): Target {
     }
     case "file": {
       const text = source.path.trim().replaceAll("\\", "/");
-      if (!text || [...text].length > PATH_MAX) throw invalid(`a file path is 1 to ${PATH_MAX} chars`);
+      if (!text || length(text) > PATH_MAX) throw invalid(`a file path is 1 to ${PATH_MAX} chars`);
       if (text.startsWith("/") || text.includes(":") || text.split("/").includes("..")) {
         throw invalid("a file path is relative to the repository root");
       }

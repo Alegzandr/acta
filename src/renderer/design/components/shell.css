@@ -1,6 +1,5 @@
-/* The window: a desk (canvas) with sheets on it. The desk carries what finds
-   and commands; a sheet carries content. Sheets are told apart by the gutter
-   between them, which is also the handle that resizes them: no pane lines. */
+/* The window: bars and the tree on the surface, records on the canvas as cards,
+   tool windows as cards of their own with a gutter around them. */
 .a-shell {
   display: grid;
   grid-template-rows: var(--height-titlebar) minmax(0, 1fr) var(--height-status);
@@ -12,12 +11,18 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(200px, 400px) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--s4);
   /* What the system draws (traffic lights, caption buttons) keeps its place. */
-  padding-left: calc(env(titlebar-area-x, 0px) + var(--space-3));
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-3));
-  color: var(--text-secondary);
+  padding-left: calc(env(titlebar-area-x, 0px) + var(--s2));
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--s2));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
   -webkit-app-region: drag;
+}
+.a-titlebar .a-icon-button {
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
 }
 .a-titlebar button {
   -webkit-app-region: no-drag;
@@ -25,7 +30,7 @@
 .a-titlebar-side {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   min-width: 0;
 }
 .a-titlebar-side:last-child {
@@ -35,23 +40,23 @@
   display: block;
   width: 20px;
   height: 20px;
-  margin: 0 var(--space-2);
-  border-radius: var(--radius-xs);
+  margin: 0 var(--s1);
+  border-radius: var(--radius-sm);
 }
 
 .a-menubar {
   display: flex;
-  margin-right: var(--space-3);
+  margin-right: var(--s2);
 }
 .a-menubar button {
   height: var(--height-control-compact);
-  padding: 0 var(--space-3);
+  padding: 0 var(--s2);
   border-radius: var(--radius-sm);
 }
 .a-menubar button:hover,
 .a-menubar button[aria-expanded="true"] {
   background: var(--fill-selected);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-menubar-folded {
   display: none;
@@ -69,17 +74,15 @@
 .a-command {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  height: var(--height-control);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--bg-sheet);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-  color: var(--text-tertiary);
+  gap: var(--s2);
+  height: var(--height-control-compact);
+  padding: 0 var(--s1) 0 var(--s2);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text-subtle);
 }
 .a-command:hover {
-  box-shadow: inset 0 0 0 1px var(--border-default);
-  color: var(--text-secondary);
+  color: var(--text);
 }
 .a-command .a-truncate {
   flex: 1;
@@ -90,21 +93,19 @@
   display: flex;
   min-height: 0;
 }
-.a-body[data-sidebar="hidden"] {
-  padding-left: var(--gutter);
-}
 .a-sidebar {
   display: flex;
   flex-direction: column;
   width: 256px;
   flex: none;
   min-width: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 .a-desk {
   display: flex;
   flex: 1;
   min-width: 0;
-  padding-right: var(--gutter);
 }
 .a-desk-column {
   display: flex;
@@ -119,10 +120,21 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-sheet);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   overflow: hidden;
+}
+
+/* A page is the canvas itself: its cards are the surfaces. */
+.a-sheet:has(> :is(.a-page, .a-reader-page, .a-first)) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* Tool windows and the viewer keep off the window's edges. */
+.a-desk:has(.a-gutter:not([data-inner])) {
+  padding: var(--gutter);
 }
 
 /* The gutter between two sheets. The mark shows while it can be dragged. */
@@ -145,10 +157,10 @@
   background: transparent;
 }
 .a-gutter[aria-orientation="vertical"]::after {
-  inset: var(--radius-lg) 3px;
+  inset: var(--radius) 3px;
 }
 .a-gutter[aria-orientation="horizontal"]::after {
-  inset: 3px var(--radius-lg);
+  inset: 3px var(--radius);
 }
 .a-gutter[data-inner] {
   margin: 0 -4px 0 -3px;
@@ -157,7 +169,7 @@
 .a-gutter[data-inner]::after {
   inset: 0 4px 0 3px;
   border-radius: 0;
-  background: var(--border-subtle);
+  background: var(--border);
 }
 .a-gutter:hover::after,
 .a-gutter[data-dragging]::after {
@@ -168,11 +180,16 @@
 .a-strip {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--s1);
   height: var(--height-tabbar);
-  padding: 0 var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 var(--s1);
+  border-bottom: 1px solid var(--border);
   flex: none;
+}
+.a-strip .a-segmented {
+  padding: 0;
+  gap: var(--s1);
+  background: none;
 }
 .a-strip-end {
   display: flex;
@@ -183,34 +200,34 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  height: var(--height-control);
+  gap: var(--s2);
+  height: var(--height-control-compact);
   max-width: 220px;
-  padding: 0 var(--space-2) 0 var(--space-3);
+  padding: 0 var(--s1) 0 var(--s2);
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--text-muted);
   min-width: 0;
 }
 .a-tab:hover {
   background: var(--fill-hover);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tab[aria-selected="true"] {
   background: var(--fill-selected);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tab-close {
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-xs);
-  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
   opacity: 0;
 }
 .a-tab-close:hover {
   background: var(--fill-pressed);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tab:hover .a-tab-close,
 .a-tab:focus-within .a-tab-close,
@@ -220,22 +237,23 @@
 
 /* --- Tree --- */
 .a-sidebar-top {
-  padding: var(--space-1) var(--space-3) var(--space-3);
+  padding: var(--s2);
 }
 .a-capture {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   width: 100%;
-  height: 32px;
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--bg-sheet);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-  color: var(--text-primary);
+  height: var(--height-control);
+  padding: 0 var(--s2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+  font: var(--type-ui-medium);
 }
 .a-capture:hover {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--surface-muted);
 }
 .a-capture:active {
   background: var(--fill-pressed);
@@ -246,9 +264,9 @@
 .a-area-header {
   display: flex;
   align-items: center;
-  height: var(--height-control);
-  padding: 0 var(--space-2) 0 var(--space-5);
-  color: var(--text-tertiary);
+  height: var(--height-control-compact);
+  padding: 0 var(--s1) 0 var(--s4);
+  color: var(--text-subtle);
   font: var(--type-label);
 }
 .a-area-header > :first-child {
@@ -257,56 +275,65 @@
 .a-tree {
   flex: 1;
   min-height: 0;
-  padding: var(--space-1) 0 var(--space-3) var(--space-3);
+  padding: var(--s1) 0 var(--s2) var(--s2);
   overflow: hidden auto;
   scrollbar-gutter: stable;
 }
 .a-tree-pinned {
-  padding: var(--space-3);
+  padding: var(--s2);
+  border-top: 1px solid var(--border);
 }
 
 .a-tree-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   width: 100%;
-  height: var(--height-row);
-  padding-right: var(--space-2);
-  padding-left: calc(var(--space-3) + var(--depth, 0) * 16px);
+  height: var(--height-row-tree);
+  padding-right: var(--s1);
+  padding-left: calc(var(--s2) + var(--depth, 0) * 16px);
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .a-tree-row[data-kind="project"],
 .a-tree-row[data-kind="epic"] {
   font: var(--type-ui-strong);
 }
 .a-tree-row[data-path] {
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tree-row[data-closed],
 .a-tree-row[data-kind="ghost"] {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-tree-row[data-kind="ghost"] {
   font: var(--type-small);
 }
 .a-tree-row:hover {
   background: var(--fill-hover);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tree-row:active {
   background: var(--fill-pressed);
 }
 .a-tree-row[aria-selected="true"] {
-  background: var(--fill-selected);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.a-tree-row[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(-1 * var(--s2));
+  width: 3px;
+  background: var(--accent);
 }
 .a-tree-row[data-gap="places"] {
-  margin-top: var(--space-2);
+  margin-top: var(--s1);
 }
 .a-tree-row[data-gap="project"] {
-  margin-top: var(--space-4);
+  margin-top: var(--s3);
 }
 .a-tree-lead {
   display: grid;
@@ -323,12 +350,12 @@
   place-items: center end;
   min-width: 16px;
   flex: none;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-tree-row[aria-selected="true"] .a-tree-trail,
 .a-tree-row:hover .a-tree-trail {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 /* The add button is drawn over the trailing slot, which is always there. */
 .a-tree-add {
@@ -337,12 +364,12 @@
   display: grid;
   place-items: center;
   width: 28px;
-  height: 28px;
-  color: var(--text-secondary);
+  height: var(--height-row-tree);
+  color: var(--text-muted);
   opacity: 0;
 }
 .a-tree-add:hover {
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-tree-row:hover .a-tree-add,
 .a-tree-row:focus-visible .a-tree-add {
@@ -356,29 +383,25 @@
 .a-statusbar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  color: var(--text-tertiary);
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-status-item {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   height: 20px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-xs);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-sm);
   min-width: 0;
 }
 button.a-status-item:hover {
   background: var(--fill-hover);
-  color: var(--text-primary);
-}
-.a-status-item[data-tone="warning"] svg {
-  color: var(--warning);
-}
-.a-status-item[data-tone="accent"] svg {
-  color: var(--accent);
+  color: var(--text);
 }
 .a-statusbar-end {
   display: flex;

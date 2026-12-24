@@ -1,21 +1,21 @@
-/** Timeline entries and the notes inbox. */
-import { invalid, notFound } from "../error.ts";
+/** The timeline of a topic: what was logged, and what Acta recorded. */
+import { invalid, notFound, oneOf } from "../error.ts";
 import {
   type Author,
   clampPage,
   type Entry,
   type EntryKind,
   type EventKind,
-  type Note,
   type Page,
   type PageRequest,
   type Status,
   shortId,
 } from "../model.ts";
 import { newUuid } from "../time.ts";
-import { project, topic, updateTopic } from "./records.ts";
-import { contactRef, type ReportRow, reportContactCols, STAMP_COLS } from "./rows.ts";
-import { required, type Store } from "./store.ts";
+import { touch } from "./owners.ts";
+import { topic, updateTopic } from "./records.ts";
+import { STAMP_COLS } from "./rows.ts";
+import { required, type SqlValue, type Store } from "./store.ts";
 
 const EVENTS: ReadonlySet<string> = new Set([
   "created",
@@ -62,9 +62,17 @@ export function systemEvent(
   );
 }
 
+const KINDS = ["progress", "decision", "discussion"] as const;
+type LoggedKind = (typeof KINDS)[number];
+
+function loggedKind(kind: EntryKind): LoggedKind {
+  if (kind === "system") throw invalid("system entries are written by Acta");
+  return oneOf("kind", kind, KINDS);
+}
+
 export interface NewEntry {
   topicId: number;
-  kind: Exclude<EntryKind, "system">;
+  kind: LoggedKind;
   text: string;
   state?: string;
   status?: Status;
@@ -72,7 +80,7 @@ export interface NewEntry {
 
 /** Appends an entry, with an optional state and status in the same commit. */
 export function log(store: Store, input: NewEntry, author: Author): Entry {
-  if ((input.kind as EntryKind) === "system") throw invalid("system entries are written by Acta");
+  const kind = loggedKind(input.kind);
   const text = required("text", input.text);
   return store.write(() => {
     topic(store, input.topicId);
@@ -82,7 +90,7 @@ export function log(store: Store, input: NewEntry, author: Author): Entry {
        SELECT ?, ?, coalesce(max(seq), 0) + 1, ?, ?, ?, ?, ?, ? FROM entries WHERE topic_id = ?`,
       newUuid(now),
       input.topicId,
-      input.kind,
+      kind,
       author,
       text,
       now,
@@ -103,10 +111,53 @@ export function entry(store: Store, id: number): Entry {
   return entryOf(row);
 }
 
+/** The entry `T-42#14`. */
+export function entryBySeq(store: Store, topicId: number, seq: number): Entry {
+  const row = store.get<EntryRow>(
+    `SELECT ${ENTRY_COLS} FROM entries WHERE topic_id = ? AND seq = ? AND deleted_at IS NULL ORDER BY id LIMIT 1`,
+    topicId,
+    seq,
+  );
+  if (!row) throw notFound(`${shortId("topic", topicId)}#${seq}`);
+  return entryOf(row);
+}
+
+export interface EntryEdit {
+  id: number;
+  kind: LoggedKind;
+  text: string;
+}
+
+/** Edits an entry in place. The timeline keeps what it said, in an `edited` event. */
+export function updateEntry(store: Store, input: EntryEdit, author: Author): void {
+  const kind = loggedKind(input.kind);
+  const text = required("text", input.text);
+  store.write(() => {
+    const cur = entry(store, input.id);
+    loggedKind(cur.kind);
+    if (cur.text === text && cur.kind === kind) return;
+    const now = Date.now();
+    store.run(
+      "UPDATE entries SET text = ?, kind = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+      text,
+      kind,
+      now,
+      author,
+      cur.id,
+    );
+    const old = JSON.stringify({ kind: cur.kind, text: cur.text });
+    const seq = cur.seq === null ? null : String(cur.seq);
+    systemEvent(store, cur.topicId, { kind: "edited", old, new: seq }, author, now);
+    touch(store, { level: "topic", id: cur.topicId }, author, now);
+  });
+}
+
 export interface EntryFilter {
   /** None: every kind, `system` only with `includeSystem`. */
   kinds?: EntryKind[];
   includeSystem?: boolean;
+  /** Only those older than this number. */
+  beforeSeq?: number;
 }
 
 /** A page of a topic's timeline, newest first. */
@@ -119,63 +170,20 @@ export function entries(store: Store, topicId: number, filter: EntryFilter = {},
       : filter.includeSystem
         ? "TRUE"
         : "kind <> 'system'";
-  const from = `FROM entries WHERE topic_id = ? AND deleted_at IS NULL AND ${where}`;
+  const params: SqlValue[] = [topicId, ...kinds];
+  if (filter.beforeSeq !== undefined) params.push(filter.beforeSeq);
+  const older = filter.beforeSeq === undefined ? "" : "AND seq < ?";
+  const from = `FROM entries WHERE topic_id = ? AND deleted_at IS NULL AND ${where} ${older}`;
   return {
     items: store
       .all<EntryRow>(
         `SELECT ${ENTRY_COLS} ${from} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-        topicId,
-        ...kinds,
+        ...params,
         limit,
         offset,
       )
       .map(entryOf),
-    total: store.value<number>(`SELECT count(*) ${from}`, topicId, ...kinds) ?? 0,
-    offset,
-  };
-}
-
-// ---- notes ----
-
-export function addNote(store: Store, input: { projectId: number; text: string }, author: Author): number {
-  const text = required("text", input.text);
-  return store.write(() => {
-    project(store, input.projectId);
-    const now = Date.now();
-    return store.run(
-      `INSERT INTO notes (uuid, project_id, text, author, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      newUuid(now),
-      input.projectId,
-      text,
-      author,
-      now,
-      now,
-      author,
-    ).id;
-  });
-}
-
-type NoteRow = Omit<Note, "reportTo"> & Pick<ReportRow, "reportId" | "reportName" | "reportTrashed">;
-
-/** The project's notes not yet filed, newest first. */
-export function inbox(store: Store, projectId: number, page?: PageRequest): Page<Note> {
-  const { offset, limit } = clampPage(page);
-  const from = "FROM notes WHERE project_id = ? AND deleted_at IS NULL AND filed_at IS NULL";
-  const rows = store.all<NoteRow>(
-    `SELECT id, project_id AS projectId, text, author, filed_topic_id AS filedTopicId, filed_epic_id AS filedEpicId,
-            filed_at AS filedAt, filed_by AS filedBy, answers AS answersId, filed_question_id AS filedQuestionId,
-            ${reportContactCols("notes")}, ${STAMP_COLS}
-     ${from} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-    projectId,
-    limit,
-    offset,
-  );
-  return {
-    items: rows.map(({ reportId, reportName, reportTrashed, ...rest }) => ({
-      ...rest,
-      reportTo: contactRef({ reportId, reportName, reportTrashed }),
-    })),
-    total: store.value<number>(`SELECT count(*) ${from}`, projectId) ?? 0,
+    total: store.value<number>(`SELECT count(*) ${from}`, ...params) ?? 0,
     offset,
   };
 }

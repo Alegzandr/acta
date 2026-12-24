@@ -1,9 +1,13 @@
-/* Fetched only when a text falls to them: Inter where the system has neither
-   Segoe UI nor SF Pro (Linux), the mono everywhere. */
+/* Bundled, so Acta reads the same on the three systems. */
 @font-face {
   font-family: "Inter";
   src: url("../../../assets/fonts/inter/Inter-Regular.ttf");
   font-weight: 400;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../../../assets/fonts/inter/Inter-Medium.woff2");
+  font-weight: 500;
 }
 @font-face {
   font-family: "Inter";

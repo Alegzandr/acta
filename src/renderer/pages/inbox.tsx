@@ -9,7 +9,7 @@ const nothing = () => {};
 export function InboxPage({ id }: { id: number }) {
   const { t, preferences } = useApp();
   return (
-    <Loaded query={useQuery("timeline.inbox", { id })}>
+    <Loaded query={useQuery("notes.inbox", { id })}>
       {(notes) => (
         <Page head={<PageHead title={t("tree.inbox")} />}>
           {notes.total === 0 ? (

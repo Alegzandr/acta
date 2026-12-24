@@ -6,7 +6,7 @@
   --item-gap: 4px;
   font-size: var(--reading-size);
   line-height: var(--reading-line);
-  color: var(--text-primary);
+  color: var(--text);
   user-select: text;
   cursor: text;
   overflow-wrap: break-word;
@@ -22,7 +22,7 @@
   line-height: var(--document-line);
 }
 .a-prose[data-tone="secondary"] {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .a-prose > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
   max-width: var(--measure);
@@ -38,20 +38,19 @@
   line-height: 1.4;
 }
 .a-prose > :is(h1, h2, h3, h4, h5, h6) + * {
-  margin-top: var(--space-3);
+  margin-top: var(--s2);
 }
 .a-prose > * + :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: var(--space-6);
+  margin-top: var(--s5);
 }
 .a-prose[data-role="document"] h1 {
   font-size: calc(1em + 6px);
-  letter-spacing: var(--tracking-title);
 }
 .a-prose[data-role="document"] h2 {
   font-size: calc(1em + 3px);
 }
 .a-prose[data-role="document"] > * + :is(h1, h2) {
-  margin-top: var(--space-7);
+  margin-top: var(--s6);
 }
 
 .a-prose :is(ul, ol) {
@@ -64,7 +63,7 @@
   list-style: decimal;
 }
 .a-prose li::marker {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font-variant-numeric: tabular-nums;
 }
 .a-prose li + li,
@@ -82,7 +81,7 @@
 }
 .a-prose code {
   padding: 1px 4px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: var(--fill-selected);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -91,8 +90,8 @@
   max-width: 100%;
   width: fit-content;
   min-width: min(100%, 36em);
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-md);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
   background: var(--code-bg);
   color: var(--code-fg);
   font: var(--type-code);
@@ -105,12 +104,12 @@
 }
 .a-prose blockquote {
   padding-left: 14px;
-  border-left: 2px solid var(--border-default);
-  color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
 }
 .a-prose hr {
   border: 0;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border);
 }
 .a-prose table {
   display: block;
@@ -122,8 +121,8 @@
 }
 .a-prose :is(th, td) {
   max-width: 320px;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 .a-prose th {
@@ -146,11 +145,9 @@
 }
 .a-prose pre [data-k="type"] {
   color: var(--code-type);
-  font-style: italic;
 }
 .a-prose pre [data-k="parameter"] {
   color: var(--code-parameter);
-  font-style: italic;
 }
 .a-prose pre [data-k="comment"] {
   color: var(--code-comment);

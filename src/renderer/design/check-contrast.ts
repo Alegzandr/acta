@@ -54,24 +54,22 @@ function ratio(a: Rgba, b: Rgba): number {
 
 /** Text or glyph, the surfaces it sits on ("fill/surface" for a tint), the requirement. */
 const PAIRS: [string[], string[], number][] = [
-  [["text-primary", "text-secondary", "text-tertiary"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 4.5],
-  [["accent", "danger"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 4.5],
-  [["warning", "success"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 3],
-  [["text-on-accent"], ["accent", "accent-hover", "accent-pressed", "danger"], 4.5],
-  [
-    ["text-primary", "text-secondary"],
-    ["fill-selected/bg-canvas", "fill-selected/bg-sheet", "fill-selected/bg-raised", "fill-selected/bg-overlay"],
-    4.5,
-  ],
-  [["text-tertiary"], ["fill-hover/bg-canvas", "fill-hover/bg-sheet"], 4.5],
-  [["accent", "warning"], ["fill-selected/bg-canvas", "fill-selected/bg-sheet"], 3],
-  [["text-primary"], ["accent-subtle/bg-sheet", "accent-subtle/bg-raised", "selection/bg-sheet"], 4.5],
-  [["text-primary"], ["diff-added/bg-sheet", "diff-removed/bg-sheet"], 4.5],
-  [["success", "danger"], ["diff-added/bg-sheet", "diff-removed/bg-sheet"], 4.5],
-  [["border-strong"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 3],
+  [["text", "text-muted", "text-subtle"], ["canvas", "surface", "surface-muted"], 4.5],
+  [["accent", "danger", "warning", "success"], ["canvas", "surface"], 4.5],
+  [["on-accent"], ["accent", "accent-hover"], 4.5],
+  [["on-danger"], ["danger"], 4.5],
+  [["text", "text-muted"], ["fill-selected/canvas", "fill-selected/surface"], 4.5],
+  [["text-subtle"], ["fill-hover/canvas", "fill-hover/surface"], 4.5],
+  [["text", "accent"], ["accent-soft/surface"], 4.5],
+  [["success"], ["success-soft/surface"], 4.5],
+  [["warning", "text", "text-muted"], ["warning-soft/surface"], 4.5],
+  [["danger"], ["danger-soft/surface"], 4.5],
+  [["text"], ["selection/surface", "diff-added/surface", "diff-removed/surface"], 4.5],
+  [["success"], ["diff-added/surface"], 4.5],
+  [["danger"], ["diff-removed/surface"], 4.5],
   [["code-fg", "code-string", "code-constant", "code-function", "code-type", "code-parameter"], ["code-bg"], 4.5],
   [["code-keyword", "code-comment", "code-line-number"], ["code-bg"], 3],
-  [["terminal-fg", "terminal-blue", "terminal-magenta", "terminal-bright-black"], ["bg-sheet"], 4.5],
+  [["terminal-fg", "terminal-blue", "terminal-magenta", "terminal-bright-black"], ["surface"], 4.5],
 ];
 
 let failed = 0;

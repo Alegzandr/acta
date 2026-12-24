@@ -1,12 +1,15 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { app, type BrowserWindow, Menu, net } from "electron";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
-import { baseDirsFromEnv, currentOs, dataDir, logFile } from "../core/paths.ts";
+import { baseDirsFromEnv, currentOs, dataDir, linuxDataHome, logFile } from "../core/paths.ts";
 import { Store } from "../core/store/store.ts";
-import { exportCli } from "./cli-export.ts";
+import { exportCliInBackground } from "./cli-export.ts";
+import { writeDesktopEntry } from "./desktop-entry.ts";
+import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import { PreferencesFile } from "./preferences.ts";
@@ -79,6 +82,7 @@ async function start(): Promise<void> {
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
   handleIpc({ window, preferences, store, openError });
+  if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
@@ -90,13 +94,19 @@ async function start(): Promise<void> {
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    try {
-      if (app.isPackaged) exportCli();
-      store?.snapshotIfDue();
-    } catch (error) {
-      log(`after start: ${errorKind(error)}`);
-    }
+    afterStart(store).catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
+}
+
+async function afterStart(store: Store | null): Promise<void> {
+  store?.snapshotIfDue();
+  if (!app.isPackaged) return;
+  await exportCliInBackground();
+  const { APPIMAGE } = process.env;
+  if (currentOs === "linux" && APPIMAGE) {
+    const icon = fs.readFileSync(path.join(process.resourcesPath, "acta.png"));
+    if (writeDesktopEntry(APPIMAGE, icon, linuxDataHome(base))) log("desktop entry: written");
+  }
 }
 
 app.on("window-all-closed", () => app.quit());

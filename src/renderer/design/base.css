@@ -14,8 +14,8 @@ body,
 }
 
 body {
-  background: var(--bg-canvas);
-  color: var(--text-primary);
+  background: var(--canvas);
+  color: var(--text);
   font: var(--type-ui);
   overflow: hidden;
   cursor: default;
@@ -125,7 +125,7 @@ svg {
 
 @keyframes a-arrived {
   from {
-    background-color: var(--accent-subtle);
+    background-color: var(--accent-soft);
   }
 }
 

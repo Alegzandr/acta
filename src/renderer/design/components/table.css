@@ -1,22 +1,16 @@
 /* The table of records. It measures its own width and drops columns itself. */
 .a-table {
   container: table / inline-size;
-  margin: 0 calc(-1 * var(--space-3));
+  margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
 }
 .a-table-row {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--s3);
   align-items: center;
   height: var(--height-row-table);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-}
-.a-table-glyph {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  flex: none;
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
 }
 /* Every width is fixed but the two texts', so rows line up without a grid. */
 .a-table-cell {
@@ -31,6 +25,10 @@
   flex: 1 1 0;
   justify-content: flex-start;
 }
+.a-table-cell[data-column="status"] {
+  flex-basis: 96px;
+  justify-content: flex-start;
+}
 .a-table-cell[data-column="entries"],
 .a-table-cell[data-column="questions"] {
   flex-basis: 72px;
@@ -38,7 +36,7 @@
 .a-table-cell[data-column="person"] {
   flex-basis: 104px;
   justify-content: flex-start;
-  padding-left: var(--space-4);
+  padding-left: var(--s3);
 }
 @container table (width < 1040px) {
   .a-table-cell[data-column="entries"] {
@@ -61,49 +59,46 @@
   }
 }
 .a-table-row[role="button"]:hover {
-  background: var(--fill-hover);
+  background: var(--surface-muted);
 }
 .a-table-row[role="button"]:active {
   background: var(--fill-pressed);
 }
 .a-table-row[role="button"] .a-table-cell[data-column="title"] {
-  gap: var(--space-2);
-  color: var(--text-primary);
+  gap: var(--s1);
+  color: var(--text);
 }
 .a-table-row[data-closed] .a-table-cell[data-column="title"] {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-table-sort {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--s1);
   min-width: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
 }
 .a-table-sort:hover,
 .a-table-sort[data-sorted] {
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-table-row[data-head] {
   position: sticky;
   top: 44px;
   z-index: 1;
-  height: 28px;
-  border-radius: 0;
-  background: var(--bg-sheet);
-  color: var(--text-tertiary);
+  height: 36px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
   font: var(--type-label);
 }
 .a-table-group {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--s2);
   width: 100%;
   height: var(--height-row-table);
-  margin-top: var(--space-3);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
   font: var(--type-ui-strong);
 }
 .a-table-group .a-progress {
@@ -111,13 +106,13 @@
   min-width: 192px;
 }
 .a-table-group:hover {
-  background: var(--fill-selected);
+  background: var(--surface-muted);
 }
 .a-table-group > :last-child {
   margin-left: auto;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-table-group:hover > :last-child {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }

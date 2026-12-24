@@ -23,9 +23,10 @@ import {
 import { appendSection, replaceSection } from "../sections.ts";
 import { newUuid } from "../time.ts";
 import { addSources, type KbSource, liveFolder } from "./kb-links.ts";
-import { type OwnerRow, ownerIds, ownerOf } from "./owners.ts";
+import { type OwnerRow, ownerIds, ownerOf, sameOwner } from "./owners.ts";
 import { epic, project, topic } from "./records.ts";
 import { STAMP_COLS } from "./rows.ts";
+import { ftsQuery, SNIPPET_CLOSE, SNIPPET_OPEN } from "./search.ts";
 import { required, type SqlValue, type Store } from "./store.ts";
 
 const CHANGES: ReadonlySet<string> = new Set([
@@ -107,6 +108,7 @@ export function create(store: Store, input: NewKb, author: Author, context: KbCo
   const summary = required("summary", input.summary);
   const { contextFolderId = null, contextBranch = null, topicId: focus = null } = context;
   if (input.kind !== "document" && input.kind !== "memory") throw invalid("an entry is a document or a memory");
+  checkText(input.body);
   if (contextBranch !== null && contextFolderId === null) throw invalid("a branch context needs its folder");
   return store.write(() => {
     const { projectId, epicId, topicId } = ownerIds(store, input.owner);
@@ -159,7 +161,12 @@ export interface KbPatch {
   edit?: KbEdit;
 }
 
+function checkText(text: string): void {
+  if (typeof text !== "string") throw invalid("the text is missing");
+}
+
 function applyEdit(current: KbEntry, edit?: KbEdit): { body: string; change: KbChange; section?: string } {
+  if (edit) checkText(edit.text);
   switch (edit?.type) {
     case undefined:
       return { body: current.body, change: "edited" };
@@ -203,7 +210,7 @@ export function move(store: Store, id: number, owner: Owner, author: Author): nu
   return store.write(() => {
     const ids = ownerIds(store, owner);
     const current = entry(store, id);
-    if (current.owner.level === owner.level && current.owner.id === owner.id) return current.rev;
+    if (sameOwner(current.owner, owner)) return current.rev;
     setOwner(store, id, ids);
     return revise(store, id, current, { change: "moved", author });
   });
@@ -383,7 +390,7 @@ const visibleFrom = ({ folderId, branch }: KbPlace): Condition => ({
   params: [folderId, branch],
 });
 
-const STATES = { live: "k.state = 'live'", inactive: "k.state <> 'live'", all: "TRUE" };
+const STATES = new Map(Object.entries({ live: "k.state = 'live'", inactive: "k.state <> 'live'", all: "TRUE" }));
 const LEVELS = {
   topic: "k.topic_id IS NOT NULL",
   epic: "k.epic_id IS NOT NULL",
@@ -399,11 +406,11 @@ function list(store: Store, within: Condition, filter: KbFilter, page?: PageRequ
   const conditions: Condition[] = [
     { sql: "k.deleted_at IS NULL", params: [] },
     within,
-    { sql: STATES[states] ?? STATES.live, params: [] },
+    { sql: STATES.get(states) ?? "FALSE", params: [] },
   ];
   if (kind) conditions.push({ sql: "k.kind = ?", params: [kind] });
   if (createdBy) conditions.push({ sql: "k.created_by = ?", params: [createdBy] });
-  if (level) conditions.push({ sql: LEVELS[level] ?? "FALSE", params: [] });
+  if (level) conditions.push({ sql: Object.hasOwn(LEVELS, level) ? LEVELS[level] : "FALSE", params: [] });
   if (place) conditions.push(visibleFrom(place));
   const from = `FROM kb_entries k WHERE ${conditions.map((c) => c.sql).join(" AND ")}`;
   const params = conditions.flatMap((c) => c.params);
@@ -476,4 +483,47 @@ export function otherBranches(store: Store, owner: Owner, place: KbPlace): numbe
       ...visible.params,
     ) ?? 0
   );
+}
+
+// ---- search ----
+
+export interface KbHit {
+  id: number;
+  owner: Owner;
+  title: string;
+  /** About sixteen words around the match, the words found between `SNIPPET_OPEN` and `SNIPPET_CLOSE`. */
+  snippet: string;
+}
+
+/** Full-text search over what an agent at `owner` sees, best match first. */
+export function search(
+  store: Store,
+  owner: Owner,
+  text: string,
+  filter: { kind?: KbKind | undefined } = {},
+  page?: PageRequest,
+): Page<KbHit> {
+  const { offset, limit } = clampPage(page);
+  const within = scopeCondition(store, owner);
+  const words = ftsQuery(text);
+  if (words === null) return { items: [], total: 0, offset };
+  const from = `FROM kb_fts JOIN kb_entries k ON k.id = kb_fts.rowid
+    WHERE kb_fts MATCH ? AND k.deleted_at IS NULL AND k.state = 'live' AND ${within.sql}
+      AND k.kind = coalesce(?, k.kind)`;
+  const params = [words, ...within.params, filter.kind ?? null];
+  const rows = store.all<Omit<KbHit, "owner"> & OwnerRow>(
+    `SELECT k.id, k.project_id AS projectId, k.epic_id AS epicId, k.topic_id AS topicId, k.title,
+            snippet(kb_fts, -1, ?, ?, '…', 16) AS snippet
+     ${from} ORDER BY bm25(kb_fts), k.id LIMIT ? OFFSET ?`,
+    SNIPPET_OPEN,
+    SNIPPET_CLOSE,
+    ...params,
+    limit,
+    offset,
+  );
+  return {
+    items: rows.map(({ id, title, snippet, ...ids }) => ({ id, owner: ownerOf(ids), title, snippet })),
+    total: store.value<number>(`SELECT count(*) ${from}`, ...params) ?? 0,
+    offset,
+  };
 }

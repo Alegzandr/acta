@@ -149,6 +149,36 @@ describe("entries", () => {
     expect(kb.scope(store, sibling).total).toBe(4);
   });
 
+  it("say when they come from a file, and rename a section", () => {
+    const text = "# Old\nText\n";
+    const id = kb.create(store, { ...memory(project, "Notes", "x", text), fromFile: true }, "human");
+    kb.update(store, id, { edit: { type: "replace_section", section: "1", heading: "New", text: "Text" } }, "human");
+    expect(entry(id).body).toBe("# New\n\nText\n");
+    expect(kb.history(store, id).items.map((r) => [r.change, r.section])).toEqual([
+      ["replaced_section", "New"],
+      ["created_from_file", null],
+    ]);
+  });
+
+  it("are searched in scope, live ones only", () => {
+    const onProject = add(project, "Key store", "x", "The keychain holds the key.");
+    const onTopic = add(topic, "Keychain entry name", "x", "acta.db");
+    const elsewhere = add(sibling, "Keychain of the backups");
+    const found = (owner: Owner, text: string, filter = {}) =>
+      kb.search(store, owner, text, filter).items.map((hit) => hit.id);
+    expect(found(topic, "keychain").sort()).toEqual([onProject, onTopic]);
+    expect(found(sibling, "keychains").sort()).toEqual([onProject, elsewhere]);
+    expect(kb.search(store, topic, "acta.db").items).toEqual([
+      { id: onTopic, owner: topic, title: "Keychain entry name", snippet: "\u0002acta.db\u0003" },
+    ]);
+    expect(found(topic, "keychain", { kind: "document" })).toEqual([]);
+    expect(found(topic, `" OR *`)).toEqual([]);
+    expect(kb.search(store, topic, "keychain", {}, { limit: 1, offset: 1 })).toMatchObject({ total: 2, offset: 1 });
+    states.retire(store, onTopic, "claude");
+    trash("kb_entries", onProject);
+    expect(found(topic, "keychain")).toEqual([]);
+  });
+
   it("give the size of the body in bytes", () => {
     const id = add(project, "Accents", "x", "été");
     expect(kb.scope(store, project).items[0]?.size).toBe(5);
@@ -228,6 +258,19 @@ describe("superseded and retired entries", () => {
     expect(changes(gone)[0]).toBe("made_live");
     expect(() => states.makeLive(store, gone, "human")).toThrow("already live");
     expect(scopeIds(topic)).toHaveLength(3);
+  });
+
+  it("may be superseded by an edit, which names its session on both", () => {
+    const [survivor, old] = [add(topic, "One"), add(topic, "Two")];
+    const from = { session: "s1", branch: "feature/kb" };
+    const successor = { id: survivor, patch: { expectedRev: 1, ...body("Both") } };
+    expect(states.supersede(store, successor, [old], "claude", from)).toMatchObject({ id: survivor, rev: 2 });
+    expect(entry(survivor).body).toBe("Both");
+    expect(kb.revision(store, survivor, 2)).toMatchObject(from);
+    expect(kb.revision(store, old, 2)).toMatchObject({ change: "superseded", ...from });
+    states.retire(store, survivor, "claude", { from });
+    expect(kb.revision(store, survivor, 3)).toMatchObject({ change: "retired", ...from });
+    expect(() => states.supersede(store, successor, [old], "claude", from)).toThrow("stale revision");
   });
 
   it("are refused as a whole when one cannot be superseded", () => {
@@ -407,6 +450,17 @@ describe("sources and context", () => {
     expect(links(store, id).map((l) => l.text)).toEqual(["src/kb.rs"]);
   });
 
+  it("in two folders give no context, and a blob is set on the entry's own files only", () => {
+    const file = (folderId: number): KbSource => ({ type: "file", folderId, path: "x.ts", blob: "aaaa" });
+    const [one, two] = [folder("one"), folder("two")];
+    const id = kb.create(store, memory(topic, "Two"), "claude", { sources: [file(one), file(two)] });
+    expect(entry(id).contextFolderId).toBeNull();
+    const other = add(topic, "Other");
+    const link = links(store, id)[0]?.id as number;
+    expect(states.verify(store, other, "claude", { blobs: [{ link, blob: "bbbb" }] }).blobs).toEqual([]);
+    expect(links(store, id)[0]?.blob).toBe("aaaa");
+  });
+
   it("show a record this database does not have as missing", () => {
     const id = add(topic, "Fact");
     sql(
@@ -428,6 +482,9 @@ describe("sources and context", () => {
     expect(scopeIds(topic, from("feature/kb"))).toEqual([branch, here, anywhere]);
     expect(scopeIds(topic, from("main"))).toEqual([here, anywhere]);
     expect(scopeIds(topic, from("feature/kb", null))).toEqual([anywhere, here]);
+    // The last verified first, whatever was updated since.
+    kb.update(store, here, { title: "In this folder still" }, "claude");
+    expect(scopeIds(topic, from("main", null))).toEqual([anywhere, here]);
     const hidden = (place: kb.KbPlace) => kb.otherBranches(store, topic, place);
     expect(hidden({ folderId, branch: "main" })).toBe(1);
     expect(hidden({ folderId, branch: "feature/kb" })).toBe(0);
@@ -442,6 +499,9 @@ describe("sources and context", () => {
     expect(() => states.clearBranch(store, branch, "human")).toThrow("not a branch memory");
     states.restoreBranch(store, trace, "human");
     expect(entry(branch).contextBranch).toBe("feature/kb");
+    const cleared = states.clearBranch(store, branch, "human");
+    sql("UPDATE kb_entries SET context_folder_id = NULL WHERE id = ?", branch);
+    expect(() => states.restoreBranch(store, cleared, "human")).toThrow("has no folder");
   });
 });
 
@@ -482,6 +542,22 @@ describe("the checker", () => {
     states.retire(store, retired, "human");
     trash("kb_entries", trashed);
     expect(pairs.check(store, topic, entry(document))).toEqual([]);
+  });
+
+  it("takes twenty candidates at most", () => {
+    for (let i = 0; i < 25; i++) add(topic, `Keychain ${i}`);
+    expect(pairs.candidates(store, topic, memory(topic, "Keychain"))).toHaveLength(20);
+  });
+
+  it("opens no pair for a document or an entry that is not live", () => {
+    keychain(topic);
+    const document = kb.create(store, { ...entry(1), kind: "document" }, "human");
+    const retired = keychain(topic);
+    states.retire(store, retired, "human");
+    for (const id of [document, retired]) {
+      pairs.recheck(store, id, "human");
+      expect(pairs.pairsOf(store, id)).toEqual([]);
+    }
   });
 
   it("keeps a pair apart once it was decided", () => {
@@ -599,6 +675,7 @@ describe("the quality log", () => {
     later(11 * 60_000);
     kb.update(store, b, body("Late"), "claude", from);
     kb.update(store, a, body("Corrected"), "human");
+    kb.move(store, a, topic, "human");
     pairs.recordPair(store, a, b, "duplicate", 0.8, "claude");
     states.replaceWith(store, a, [b], "human");
     states.replaceWith(store, a, [c], "human");
@@ -609,7 +686,7 @@ describe("the quality log", () => {
       unflagged: 1,
       flags: { old: 0, topic_closed: 0, conflict: 0, duplicate: 0, folder_removed: 0 },
       claudeWrites: 5,
-      humanCorrections: 4,
+      humanCorrections: 5,
       humanMerges: 2,
       missed: 1,
       warnings: 1,
@@ -623,6 +700,43 @@ describe("the quality log", () => {
       autoMerged: 0,
     });
     expect(qualityReport(store, project.id, Date.now() + 1)).toMatchObject({ claudeWrites: 0, liveMemories: 1 });
+  });
+});
+
+describe("what the page sends", () => {
+  it("is refused when it is stale, or no text", () => {
+    const id = add(project, "Fact");
+    expect(() => api["kb.verify"](store, { id, expectedRev: 7 })).toThrow("stale revision");
+    expect(() => api["kb.retire"](store, { id, expectedRev: 7 })).toThrow("stale revision");
+    expect(() => api["kb.update"](store, { id, patch: body(5 as unknown as string) })).toThrow("the text is missing");
+    const { body: _, ...rest } = memory(project, "x");
+    expect(() => api["kb.create"](store, rest as kb.NewKb)).toThrow("the text is missing");
+    expect(kb.scope(store, project, { states: "constructor" as "all" }).total).toBe(0);
+    expect(kb.scope(store, project, { level: "constructor" as "epic" }).total).toBe(0);
+  });
+
+  it("cannot pass for a session, nor put back what was never there", () => {
+    const [id, other] = [add(project, "One"), add(project, "Two")];
+    const extra = { id, from: { session: "s1" } };
+    const verified = api["kb.verify"](store, extra);
+    expect(kb.revision(store, id, 2).session).toBeNull();
+    const nobody = "mallory" as "human";
+    expect(() => api["kb.unverify"](store, { ...verified, verifiedBy: nobody })).toThrow("unknown author");
+    const retired = api["kb.retire"](store, { id });
+    for (const supersededBy of [null, id]) {
+      expect(() => api["kb.revertState"](store, { ...retired, state: "superseded", supersededBy })).toThrow(
+        "successor",
+      );
+    }
+    api["kb.revertState"](store, retired);
+
+    pairs.recordPair(store, id, other, "duplicate", 0.8, "claude");
+    const merged = api["kb.merge"](store, { survivor: id, other });
+    const forged = merged.pairs.map((pair) => ({ ...pair, createdBy: nobody }));
+    expect(() => api["kb.unmerge"](store, { ...merged, pairs: forged })).toThrow("unknown author");
+    const far: Owner = { level: "project", id: records.createProject(store, { title: "Other" }, "human") };
+    api["kb.unmerge"](store, { ...merged, owner: far });
+    expect(entry(id).owner).toEqual(project);
   });
 });
 

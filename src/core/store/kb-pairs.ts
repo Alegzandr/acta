@@ -2,7 +2,7 @@
  * The checker on the stored memories (ADR 0015, 2 and 3): what a memory looks
  * like or contradicts, the pairs found, the scan for duplicates, the flags.
  */
-import { localDay } from "../date.ts";
+import { dayOf, daysBetween } from "../date.ts";
 import { invalid } from "../error.ts";
 import {
   type Comparison,
@@ -22,8 +22,8 @@ import type { SqlValue, Store } from "./store.ts";
 /** The candidates the full-text search hands to the checker. */
 const CANDIDATES = 20;
 
-/** Memories a page of the scan checks: about a tenth of a second. */
-export const SCAN_PAGE = 100;
+/** Memories a page of the scan checks: under a tenth of a second, since the app waits for it. */
+export const SCAN_PAGE = 10;
 
 // ---- pairs ----
 
@@ -44,7 +44,13 @@ export const pairsBetween = (store: Store, x: number, y: number): KbPair[] =>
 const pairState = (store: Store, x: number, y: number, kind: KbPairKind) =>
   store.value<KbPairState>("SELECT state FROM kb_pairs WHERE a = ? AND b = ? AND kind = ?", ...ordered(x, y), kind);
 
+/** A trace comes back through the page: the columns SQL does not check are checked here. */
+export function checkAuthor(author: Author): void {
+  if (author !== "human" && author !== "claude") throw invalid("unknown author");
+}
+
 function insertPair(store: Store, x: number, y: number, pair: Omit<KbPair, "a" | "b">): void {
+  for (const author of [pair.createdBy, pair.resolvedBy]) if (author !== null) checkAuthor(author);
   store.run(
     `INSERT INTO kb_pairs (a, b, kind, state, score, created_at, created_by, resolved_at, resolved_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -285,7 +291,7 @@ export function flags(store: Store, ids: readonly number[], now = Date.now()): R
     );
     const all = flagsOf({
       kind: facts.kind,
-      verifiedDaysAgo: localDay(now) - localDay(facts.verifiedAt),
+      verifiedDaysAgo: daysBetween(dayOf(facts.verifiedAt), dayOf(now)),
       topicStatus: facts.topicStatus,
       pairs,
       folderRemoved: facts.removed === 1,

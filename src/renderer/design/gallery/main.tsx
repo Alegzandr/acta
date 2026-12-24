@@ -8,6 +8,7 @@ import { Gutter, Sheet } from "../components/shell";
 import { StringsProvider } from "../strings";
 import { SampleFirstRun, SampleQuestions, SampleTrash } from "./asks";
 import { translator } from "./catalogue";
+import { SampleApproval, SampleBrowser, SampleDialog, SampleKeyLoss, SampleTranscript, SampleUpdate } from "./exchange";
 import {
   SampleCapture,
   SampleContacts,
@@ -24,7 +25,8 @@ import { SampleWindow } from "./window";
 
 /**
  * Review the design in a browser, with sample data:
- * `?screen=topic&theme=dark|light&lang=en|fr&overlay=palette|capture&terminal&files&commits`,
+ * `?screen=topic&theme=dark|light&lang=en|fr&overlay=palette|capture&terminal&files&commits&browser
+ * &approval=signin|run|locked|late&dialog=create|words|recover|backup|handover|import|transcript&update`,
  * the screens being the keys of SCREENS below.
  */
 const query = new URLSearchParams(location.search);
@@ -44,6 +46,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   empty: () => <SampleProject empty />,
   diff: () => <SampleDiff />,
   first: () => <SampleFirstRun />,
+  transcript: () => <SampleTranscript processed={query.has("processed")} />,
+  keyloss: () => <SampleKeyLoss />,
 };
 
 function Gallery() {
@@ -51,6 +55,7 @@ function Gallery() {
   const [screen, setScreen] = useState(query.get("screen") ?? "topic");
   const [palette, setPalette] = useState(query.get("overlay") === "palette");
   const [capture, setCapture] = useState(query.get("overlay") === "capture");
+  const [dialog, setDialog] = useState(query.get("dialog"));
   const [terminal, setTerminal] = useState<number | null>(query.has("terminal") ? 480 : null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(query.get("fold")?.split(",")));
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
@@ -58,7 +63,7 @@ function Gallery() {
     <StringsProvider value={t}>
       <SampleWindow
         selected={screen}
-        bare={screen === "first"}
+        bare={screen === "first" || screen === "keyloss"}
         onOpen={(id) => (id === "capture" ? setCapture(true) : id in SCREENS && setScreen(id))}
         onSearch={() => setPalette(true)}
         openMenu={menu?.id}
@@ -80,7 +85,10 @@ function Gallery() {
                 setFolded((now) => new Set(now.has(fold) ? [...now].filter((f) => f !== fold) : [...now, fold])),
             }}
           >
-            <Sheet label="Page">{SCREENS[screen]?.()}</Sheet>
+            <Sheet label="Page">
+              {SCREENS[screen]?.()}
+              {query.has("approval") && <SampleApproval kind={query.get("approval") ?? ""} />}
+            </Sheet>
           </FoldsProvider>
           {query.has("commits") && (
             <>
@@ -91,6 +99,14 @@ function Gallery() {
             </>
           )}
         </div>
+        {query.has("browser") && (
+          <>
+            <Gutter orientation="vertical" label="Browser" onDrag={() => {}} onReset={() => {}} />
+            <div className="a-desk-column" style={{ flex: "0 0 560px" }}>
+              <SampleBrowser />
+            </div>
+          </>
+        )}
         {terminal !== null && (
           <>
             <Gutter
@@ -128,6 +144,7 @@ function Gallery() {
         />
       )}
       {palette && <SamplePalette onClose={() => setPalette(false)} />}
+      {dialog && <SampleDialog kind={dialog} onClose={() => setDialog(null)} />}
       {capture && <SampleCapture onClose={() => setCapture(false)} />}
       <TooltipLayer />
     </StringsProvider>
@@ -135,4 +152,4 @@ function Gallery() {
 }
 
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<Gallery />);
+if (root) createRoot(root).render(query.has("update") ? <SampleUpdate /> : <Gallery />);

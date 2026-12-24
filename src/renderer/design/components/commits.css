@@ -3,13 +3,13 @@
   display: flex;
   flex: 1;
   min-height: 0;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border);
 }
 .a-commit-list {
   container: commits / inline-size;
   flex: 1;
   min-width: 0;
-  padding: var(--space-3);
+  padding: var(--s2);
   overflow: hidden auto;
 }
 .a-commit-details {
@@ -19,7 +19,7 @@
 }
 .a-commit-back {
   display: none;
-  padding: var(--space-2) var(--space-3) 0;
+  padding: var(--s1) var(--s2) 0;
 }
 @container view (width < 720px) {
   .a-commits > .a-gutter,
@@ -39,27 +39,27 @@
 .a-commit {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   height: var(--height-row);
-  padding-right: var(--space-3);
+  padding-right: var(--s2);
   border-radius: var(--radius-sm);
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-commit:hover {
   background: var(--fill-hover);
 }
 .a-commit[aria-selected="true"] {
-  background: var(--fill-selected);
-  color: var(--text-secondary);
+  background: var(--accent-soft);
+  color: var(--text-muted);
 }
 .a-commit-subject {
   flex: 1;
-  color: var(--text-primary);
+  color: var(--text);
   font: var(--type-ui);
 }
 .a-commit[data-changes] .a-commit-subject {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .a-commit-author {
   width: 104px;
@@ -88,7 +88,7 @@
 .a-graph {
   flex: none;
   fill: none;
-  stroke: var(--text-tertiary);
+  stroke: var(--text-subtle);
   stroke-width: 1.5;
   stroke-linecap: round;
 }
@@ -97,13 +97,13 @@
 }
 /* A ring hides the line behind it with the surface it is on. */
 .a-graph circle {
-  fill: var(--bg-sheet);
+  fill: var(--surface);
 }
 .a-commit[aria-selected="true"] .a-graph circle {
-  fill: color-mix(in srgb, var(--text-primary) 10%, var(--bg-sheet));
+  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 .a-graph circle[data-node="commit"] {
-  fill: var(--text-tertiary);
+  fill: var(--text-subtle);
   stroke: none;
 }
 .a-graph circle[data-node="commit"][data-mine] {
@@ -115,7 +115,7 @@
 
 .a-refs {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--s1);
   min-width: 0;
   max-width: 240px;
   flex: none;
@@ -123,48 +123,48 @@
 .a-ref {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   height: 20px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-xs);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-  color: var(--text-secondary);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-muted);
   font: var(--type-small);
   min-width: 0;
 }
 .a-ref svg {
   flex: none;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-ref[data-head] {
   background: var(--fill-selected);
   box-shadow: none;
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-ref[data-head] svg {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .a-commit-read {
-  padding: var(--space-4) var(--space-5) var(--space-6);
+  padding: var(--s3) var(--s4) var(--s5);
 }
 .a-commit-title {
   font: var(--type-heading);
 }
 .a-commit-body {
-  margin-top: var(--space-3);
+  margin-top: var(--s2);
   white-space: pre-wrap;
 }
 .a-commit-facts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-  color: var(--text-tertiary);
+  gap: var(--s1);
+  margin-top: var(--s3);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-commit-facts strong {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-weight: 400;
 }
 .a-commit-facts .a-refs {
@@ -174,15 +174,15 @@
 .a-commit-id {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   font: var(--type-code-small);
 }
 .a-commit-parents {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--s2);
 }
 .a-commit-parents button {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   color: var(--accent);
   font: var(--type-code-small);
 }
@@ -192,30 +192,30 @@
 .a-commit-files {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   height: 32px;
-  margin-top: var(--space-4);
+  margin-top: var(--s3);
   font: var(--type-ui-strong);
 }
 .a-commit-note {
-  margin-bottom: var(--space-2);
-  color: var(--text-tertiary);
+  margin-bottom: var(--s1);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-delta {
   display: inline-flex;
-  gap: var(--space-2);
-  color: var(--text-tertiary);
+  gap: var(--s1);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-changed {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   height: var(--height-row);
-  padding: 0 var(--space-3);
+  padding: 0 var(--s2);
   border-radius: var(--radius-sm);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-changed .a-git {
   margin: 0;
@@ -228,7 +228,7 @@
 }
 .a-changed-folder {
   flex: 1;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
   text-align: left;
 }

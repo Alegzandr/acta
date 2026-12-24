@@ -7,7 +7,7 @@
  */
 import type { KbFlag, KbKind, Status } from "./model.ts";
 import { isOpen, shortId } from "./model.ts";
-import { fold, stem } from "./text.ts";
+import { fold, length, stem } from "./text.ts";
 
 /** A memory not verified for this many days is old. */
 export const STALE_MEMORY_DAYS = 90;
@@ -133,7 +133,7 @@ function* chunkTokens(chunk: string): Generator<Token> {
     yield { text: "not", kind: "word", stop: true };
   } else {
     for (const word of text.split(/[^\p{Alphabetic}\p{N}]+/u).filter(Boolean)) {
-      const stop = STOP_WORDS.has(word) || [...word].length < 2;
+      const stop = STOP_WORDS.has(word) || length(word) < 2;
       yield { text: stop ? word : stem(word), kind: "word", stop };
     }
   }
