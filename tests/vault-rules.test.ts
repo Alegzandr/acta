@@ -73,12 +73,13 @@ describe(".env texts", () => {
 
   it("are read with comments, export and Windows line ends", () => {
     const text =
-      "# Shop of Alexandre\n\nexport STRIPE_KEY = sk_test_fake # live one elsewhere\nDB_HOST=db.example.com\r\nEMPTY=\nURL=https://example.com/#anchor\n";
+      "# Shop of Alexandre\n\nexport STRIPE_KEY = sk_test_fake # live one elsewhere\nDB_HOST=db.example.com\r\nEMPTY=\nLATER= # to set\nURL=https://example.com/#anchor\n";
     expect(read(text)).toEqual({
       variables: [
         ["STRIPE_KEY", "sk_test_fake"],
         ["DB_HOST", "db.example.com"],
         ["EMPTY", ""],
+        ["LATER", ""],
         ["URL", "https://example.com/#anchor"],
       ],
       skipped: [],

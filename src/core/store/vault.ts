@@ -21,6 +21,7 @@ import {
   FIELD_NAME_MAX,
   FIELD_VALUE_MAX,
   type ForeignKey,
+  fieldNameProblem,
   fieldsMax,
   isBuiltinName,
   isSecretField,
@@ -290,6 +291,8 @@ export function insertField(store: Store, id: number, name: string, value: strin
   if (!isBuiltinName(name) && customFields(found).length >= max) {
     throw invalid(`an entry holds at most ${max} fields`);
   }
+  // Claude Code asks for a value by its field's name.
+  if (!isBuiltinName(name) && fieldNameProblem(found, name)) throw invalid(`there is already a field named ${name}`);
   const uuid = newUuid();
   store.run(
     `INSERT INTO vault_fields (uuid, entry_id, name, secret, value, position)

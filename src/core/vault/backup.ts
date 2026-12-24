@@ -54,7 +54,8 @@ export async function openBackupKey(vault: XVault, passphrase: Buffer): Promise<
     plain?.fill(0);
     return plain !== null;
   });
-  if (fits || own.length === 0) return { uuid: vault.uuid, key };
+  // A key of zeros is one that was wiped, never one that was made.
+  if (fits || (own.length === 0 && key.some((byte) => byte !== 0))) return { uuid: vault.uuid, key };
   key.fill(0);
   return null;
 }
