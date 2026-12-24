@@ -80,6 +80,15 @@ impl CommitDetails {
     }
 }
 
+/// One side of a binary file's change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BinarySide {
+    pub size: u64,
+    /// The file itself, in memory, when its name is one of the image
+    /// formats' and it is at most [`BLOB_BYTES`].
+    pub image: Option<Vec<u8>>,
+}
+
 /// A diff line's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineKind {
@@ -321,6 +330,70 @@ impl Repo {
         out.trim()
             .parse()
             .map_err(|_| GitError::Other("not a size".into()))
+    }
+
+    /// Both sides of a binary file's change, before and after (5.R.7,
+    /// Binary): `None` for the side it is not on. `commit` against its
+    /// first parent, or the working tree against HEAD. An image's bytes
+    /// come from git into memory, never through the disk.
+    pub fn binary_sides(
+        &self,
+        commit: Option<&str>,
+        file: &ChangedFile,
+    ) -> Result<(Option<BinarySide>, Option<BinarySide>), GitError> {
+        let picture = |path: &str| {
+            let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+            matches!(
+                ext.as_deref(),
+                Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp")
+            )
+        };
+        let at = |id: &str, path: &str| -> Result<BinarySide, GitError> {
+            let size = self.blob_size(id, path)?;
+            let image = if picture(path) && size <= BLOB_BYTES as u64 {
+                self.blob(id, path)?
+            } else {
+                None
+            };
+            Ok(BinarySide { size, image })
+        };
+        let before = if file.kind == ChangeKind::Added {
+            None
+        } else {
+            let parent = match commit {
+                Some(id) => self.first_parent(checked_id(id)?)?,
+                None => self.head_from_files(),
+            };
+            let path = file.from.as_deref().unwrap_or(&file.path);
+            parent.map(|id| at(&id, path)).transpose()?
+        };
+        let after = match (file.kind, commit) {
+            (ChangeKind::Deleted, _) => None,
+            (_, Some(id)) => Some(at(id, &file.path)?),
+            (_, None) => self.side_on_disk(&file.path, picture(&file.path)),
+        };
+        Ok((before, after))
+    }
+
+    /// The working tree's side of a binary change, read under the viewer's
+    /// own rules (a link leading out is not followed).
+    fn side_on_disk(&self, rel: &str, picture: bool) -> Option<BinarySide> {
+        use super::fs::FileContent;
+        let (path, size) = match super::fs::read_file(&self.root, rel).ok()? {
+            FileContent::Image { path, size, .. } => (Some(path), size),
+            FileContent::Text { size, .. }
+            | FileContent::Binary { size }
+            | FileContent::NotUtf8 { size }
+            | FileContent::TooLarge { size } => (None, size),
+            FileContent::LinkOutside | FileContent::NotAFile => return None,
+        };
+        let image = path
+            .filter(|_| picture && size <= BLOB_BYTES as u64)
+            .and_then(|path| {
+                let mut file = std::fs::File::open(path).ok()?;
+                super::text::read_range(&mut file, 0..size).ok()
+            });
+        Some(BinarySide { size, image })
     }
 
     fn first_parent(&self, id: &str) -> Result<Option<String>, GitError> {

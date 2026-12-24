@@ -5,7 +5,13 @@
 //! size is drawn a screen at a time ([`crate::viewer_text`]), images are
 //! decoded at the size they are drawn ([`crate::viewer_image`]).
 
-use std::cell::Cell;
+mod find;
+mod history;
+mod images;
+mod select;
+mod strip;
+
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -14,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use acta_core::repo::fs::FileContent;
 use acta_core::repo::picture::Picture;
-use acta_core::repo::{ChangeKind, ChangedFile, Diff, GitError, LineKind, Mark, Repo};
-use acta_ui::component::input::{Input, InputEvent, InputState};
+use acta_core::repo::{ChangedFile, Diff, GitError, LineKind, Repo};
+use acta_ui::component::input::{InputEvent, InputState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
@@ -28,6 +34,7 @@ use gpui::{
 use crate::viewer_image::{self, Area, Decoded};
 use crate::viewer_text::Doc;
 
+use crate::file_menu::{FileMenu, Mention};
 use crate::files_view::FileRef;
 use crate::i18n::{Arg, Key, text, tr};
 use crate::icons::{Icon, icon};
@@ -37,6 +44,10 @@ use crate::theme::{FONT_MONO, Tokens};
 use crate::type_scale;
 use crate::ui;
 use crate::zoom::px;
+use find::Find;
+use history::{Entry, History};
+use images::Sides;
+use select::{Drag, Painted, Selection};
 
 /// One file's change, as the viewer shows it (5.R.7).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +66,12 @@ pub enum ViewerEvent {
     ShowChanges(FileRef),
     /// "Show file history".
     History { folder: PathBuf, rel: String },
+    /// "Reveal in Files".
+    Reveal(FileRef),
+    /// "Mention in Claude Code" (5.R.8).
+    Mention(Mention),
+    /// This file is shown now (Resume keeps it).
+    Shown(FileRef),
     /// The title changed (the tab bar redraws).
     Retitled,
     /// Something to say in a toast (copying a file too large to copy).
@@ -132,12 +149,26 @@ enum DiffRow {
 struct DiffState {
     r: DiffRef,
     diff: Load<(Diff, Arc<Vec<DiffRow>>)>,
+    /// The file as the folder names it, and whether it is on disk.
+    target: Option<FileRef>,
+    exists: bool,
+    /// Both sides of a binary change.
+    sides: Option<Sides>,
+    /// The change `F7` went to last, until the view is scrolled.
+    hunk: Option<usize>,
+}
+
+/// The changed files a diff is one of, for the previous and the next one.
+struct Siblings {
+    folder: PathBuf,
+    commit: Option<String>,
+    files: Arc<Vec<ChangedFile>>,
 }
 
 enum Showing {
     Nothing,
     File(FileState),
-    Diff(DiffState),
+    Diff(Box<DiffState>),
 }
 
 pub struct FileViewer {
@@ -150,8 +181,11 @@ pub struct FileViewer {
     drawn_at: Option<Instant>,
     /// Resume (interaction.md 6.6): the text's scroll across launches.
     keep: crate::page_keep::Keep,
-    /// The kept scroll, put back once the index is done.
+    /// The kept scroll (Resume, back and forward), put back once what is
+    /// shown is long enough.
     restore: Option<crate::resume::PageState>,
+    /// Since when it is being put back.
+    restoring: Option<Instant>,
     /// The body's size in window pixels, measured as it is drawn.
     view: Rc<Cell<(f32, f32)>>,
     /// The scroll of an image at 100%.
@@ -161,6 +195,22 @@ pub struct FileViewer {
     go_to_open: bool,
     /// `Mod+A`: the whole file is selected (for `Mod+C`).
     all: bool,
+    /// Part of the text, by the pointer or the keys.
+    selection: Option<Selection>,
+    /// The caret is where the selection's head is; false after a scroll
+    /// by keys, when it starts again at the first visible line.
+    caret: bool,
+    drag: Option<Drag>,
+    find: Find,
+    /// The rendered Markdown's state, for find; empty until it is drawn.
+    md_state: crate::markdown_view::StateSlot,
+    history: History,
+    siblings: Option<Siblings>,
+    /// The folder last shown, and whether it is in a repository.
+    repo: Option<(PathBuf, bool)>,
+    /// The strip's `ellipsis`.
+    menu: Option<FileMenu>,
+    menu_anchor: crate::menu::AnchorBounds,
     /// Redraws as the text's index and blocks land, while drawn.
     _poll: Task<()>,
     polling: bool,
@@ -188,6 +238,10 @@ impl Focusable for FileViewer {
 /// How often the file shown is checked for a change while drawn.
 const CHECK: Duration = Duration::from_secs(2);
 const LINE: f32 = 20.;
+/// Where a diff's text starts: two gutters and the sign.
+const DIFF_TEXT: f32 = 48. + 48. + 16.;
+/// The kept scroll waits this long for its content to be laid out.
+const RESTORE: Duration = Duration::from_secs(1);
 /// Markdown is rendered up to this size; above, its source is shown with
 /// "Show rendered", which renders up to [`MD_RENDER_MAX`].
 const MD_RENDER: u64 = 2 * 1024 * 1024;
@@ -228,6 +282,7 @@ impl FileViewer {
         let mut keep =
             crate::page_keep::Keep::with_scroll(crate::route::Route::Viewer.key(), base, cx);
         let restore = keep.take();
+        let find = Find::new(window, cx);
         Self {
             showing: Showing::Nothing,
             scroll,
@@ -235,11 +290,22 @@ impl FileViewer {
             drawn_at: None,
             keep,
             restore,
+            restoring: None,
             view: Rc::new(Cell::new((0., 0.))),
             picture_scroll: ScrollHandle::new(),
             go_to,
             go_to_open: false,
             all: false,
+            selection: None,
+            caret: false,
+            drag: None,
+            find,
+            md_state: Rc::new(RefCell::new(None)),
+            history: History::default(),
+            siblings: None,
+            repo: None,
+            menu: None,
+            menu_anchor: crate::menu::AnchorBounds::default(),
             _poll: Task::ready(()),
             polling: false,
             seq: 0,
@@ -293,9 +359,17 @@ impl FileViewer {
     }
 
     pub fn show_file(&mut self, file: FileRef, cx: &mut Context<Self>) {
+        let scroll = self.scrolled();
+        self.history.push(Entry::File(file.clone()), scroll);
+        self.open_file(file, cx);
+    }
+
+    fn open_file(&mut self, file: FileRef, cx: &mut Context<Self>) {
         let markdown = repo_ui::is_markdown(&file.rel);
-        self.leave();
+        self.leave(cx);
         self.seq += 1;
+        self.look_for_repo(&file.folder, cx);
+        cx.emit(ViewerEvent::Shown(file.clone()));
         self.showing = Showing::File(FileState {
             file,
             body: Load::Loading,
@@ -307,8 +381,6 @@ impl FileViewer {
             stamp: None,
             gone: false,
         });
-        self.scroll = UniformListScrollHandle::new();
-        self.picture_scroll = ScrollHandle::new();
         self.loading_since = Instant::now();
         self.wake_when_slow(cx);
         self.read_file(cx);
@@ -317,31 +389,53 @@ impl FileViewer {
     }
 
     pub fn show_diff(&mut self, r: DiffRef, cx: &mut Context<Self>) {
-        self.leave();
+        let scroll = self.scrolled();
+        self.history.push(Entry::Diff(r.clone()), scroll);
+        self.open_diff(r, cx);
+    }
+
+    fn open_diff(&mut self, r: DiffRef, cx: &mut Context<Self>) {
+        self.leave(cx);
         self.seq += 1;
         let seq = self.seq;
-        self.showing = Showing::Diff(DiffState {
+        self.showing = Showing::Diff(Box::new(DiffState {
             r: r.clone(),
             diff: Load::Loading,
-        });
-        self.scroll = UniformListScrollHandle::new();
+            target: None,
+            exists: false,
+            sides: None,
+            hunk: None,
+        }));
+        // A commit's files never change; the working tree's are read again.
+        let known = self
+            .siblings
+            .as_ref()
+            .is_some_and(|s| s.commit.is_some() && s.commit == r.commit && s.folder == r.folder);
+        if !known
+            && self
+                .siblings
+                .as_ref()
+                .is_some_and(|s| s.commit != r.commit || s.folder != r.folder)
+        {
+            self.siblings = None;
+        }
         self.loading_since = Instant::now();
         self.wake_when_slow(cx);
-        let task = cx.background_executor().spawn(async move {
-            let repo = Repo::open(&r.folder)?;
-            match &r.commit {
-                Some(id) => repo.commit_diff(id, &r.file),
-                None => repo.worktree_diff(&r.file),
-            }
+        let task = cx.background_executor().spawn({
+            let r = r.clone();
+            async move { read_diff(&r) }
         });
         cx.spawn(async move |this, cx| {
-            let diff = task.await;
+            let read = task.await;
             let _ = this.update(cx, |v, cx| {
                 let locale = settings::locale(cx);
                 if v.seq == seq
                     && let Showing::Diff(d) = &mut v.showing
                 {
-                    d.diff = match diff {
+                    d.target = read.target;
+                    d.exists = read.exists;
+                    d.sides = read.sides;
+                    d.diff = match read.diff {
                         Ok(diff) => {
                             let rows = Arc::new(diff_rows(&diff));
                             Load::Ready((diff, rows))
@@ -351,27 +445,181 @@ impl FileViewer {
                         }
                         Err(e) => Load::Failed(e.to_string()),
                     };
+                    v.find_again(cx);
                 }
                 cx.notify();
             });
         })
         .detach();
+        if !known {
+            let task = cx.background_executor().spawn(async move {
+                let repo = Repo::open(&r.folder).ok()?;
+                let files = match &r.commit {
+                    Some(id) => repo.commit_details(id).ok()?.files,
+                    None => repo.uncommitted_files().ok()?,
+                };
+                // A whole untracked folder has no diff.
+                let files = files.into_iter().filter(|f| !f.is_dir).collect();
+                Some(Siblings {
+                    folder: r.folder,
+                    commit: r.commit,
+                    files: Arc::new(files),
+                })
+            });
+            cx.spawn(async move |this, cx| {
+                let siblings = task.await;
+                let _ = this.update(cx, |v, cx| {
+                    if v.seq == seq && siblings.is_some() {
+                        v.siblings = siblings;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         cx.emit(ViewerEvent::Retitled);
         cx.notify();
     }
 
-    /// What was shown stops: its text's indexer and queued reads.
-    fn leave(&mut self) {
-        if let Showing::File(f) = &self.showing {
-            if let Load::Ready(Body::Text(doc)) = &f.body {
-                doc.close();
-            }
-            if let Some(next) = &f.next {
-                next.close();
-            }
+    /// Whether `folder` is in a repository ("Show file history"), read
+    /// once per folder, off the UI thread.
+    fn look_for_repo(&mut self, folder: &Path, cx: &mut Context<Self>) {
+        if self.repo.as_ref().is_some_and(|(f, _)| f == folder) {
+            return;
         }
-        self.drop_decode();
+        self.repo = None;
+        let folder = folder.to_path_buf();
+        let task = cx.background_executor().spawn(async move {
+            let repo = Repo::open(&folder).is_ok();
+            (folder, repo)
+        });
+        cx.spawn(async move |this, cx| {
+            let found = task.await;
+            let _ = this.update(cx, |v, cx| {
+                v.repo = Some(found);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn in_repo(&self, folder: &Path) -> bool {
+        self.repo
+            .as_ref()
+            .is_some_and(|(f, yes)| *yes && f == folder)
+    }
+
+    // ---- back and forward (5.R.4) ----
+
+    pub fn can_go(&self, back: bool) -> bool {
+        self.history.can(back)
+    }
+
+    /// The file or the diff before or after this one, where it was
+    /// scrolled.
+    pub fn go(&mut self, back: bool, cx: &mut Context<Self>) {
+        let Some((entry, scroll)) = self.history.step(back, self.scrolled()) else {
+            return;
+        };
+        match entry {
+            Entry::File(file) => self.open_file(file, cx),
+            Entry::Diff(r) => self.open_diff(r, cx),
+        }
+        self.restore = Some(crate::resume::PageState {
+            scroll,
+            focus: None,
+        });
+    }
+
+    /// The tab was closed: what it showed goes, and its history with it.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.leave(cx);
+        self.seq += 1;
+        self.showing = Showing::Nothing;
+        self.history = History::default();
+        self.siblings = None;
+        cx.notify();
+    }
+
+    /// One handle for whatever scrolls: text, a diff, rendered Markdown.
+    fn base_scroll(&self) -> ScrollHandle {
+        self.scroll.0.borrow().base_handle.clone()
+    }
+
+    /// The scroll now, in effective pixels, as Resume keeps it.
+    fn scrolled(&self) -> u32 {
+        crate::zoom::eff(-self.base_scroll().offset().y)
+            .max(0.)
+            .round() as u32
+    }
+
+    /// Each frame with a scroll to put back: set until what is shown is
+    /// long enough for it, or has been laid out for a while.
+    fn settle_scroll(&mut self, window: &mut Window) {
+        let Some(kept) = &self.restore else { return };
+        let ready = match &self.showing {
+            Showing::Nothing => return,
+            Showing::File(f) => match &f.body {
+                Load::Loading => false,
+                Load::Ready(Body::Text(doc)) => doc.progress().1,
+                _ => true,
+            },
+            Showing::Diff(d) => !matches!(d.diff, Load::Loading),
+        };
+        if !ready {
+            return;
+        }
+        let since = *self.restoring.get_or_insert_with(Instant::now);
+        let handle = self.base_scroll();
+        let there = handle.max_offset().y >= px(kept.scroll as f32);
+        self.keep.apply_scroll(kept);
+        if there || since.elapsed() > RESTORE {
+            self.restore = None;
+            self.restoring = None;
+        } else {
+            window.request_animation_frame();
+        }
+    }
+
+    /// What was shown stops: its text's indexer and queued reads, its
+    /// selection, find's matches and its menu.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.find.open = false;
+        self.clear_find(cx);
+        match &mut self.showing {
+            Showing::File(f) => {
+                if let Load::Ready(Body::Text(doc)) = &f.body {
+                    doc.close();
+                }
+                if let Some(next) = &f.next {
+                    next.close();
+                }
+            }
+            Showing::Diff(d) => {
+                for side in d.sides.iter_mut().flatten().flatten() {
+                    self.dropped.extend(side.take_image());
+                }
+            }
+            Showing::Nothing => {}
+        }
+        // Resume's scroll is for the first file shown.
+        if !self.is_empty() {
+            self.restore = None;
+        }
+        self.restoring = None;
+        self.decode_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self._decode = Task::ready(());
+        self.decode_cancel = Arc::default();
+        self.scroll.0.borrow_mut().deferred_scroll_to_item = None;
+        self.base_scroll().set_offset(gpui::Point::default());
+        self.picture_scroll = ScrollHandle::new();
+        *self.md_state.borrow_mut() = None;
         self.all = false;
+        self.selection = None;
+        self.caret = false;
+        self.drag = None;
+        self.menu = None;
         self.go_to_open = false;
     }
 
@@ -386,7 +634,7 @@ impl FileViewer {
             }
             Showing::Diff(d) => {
                 let r = d.r.clone();
-                self.show_diff(r, cx);
+                self.open_diff(r, cx);
             }
             _ => {}
         }
@@ -496,7 +744,8 @@ impl FileViewer {
         {
             f.size = *size;
             f.gone = false;
-            if !(appended && old.grow(*size)) {
+            let grown = appended && old.grow(*size);
+            if !grown {
                 if let Some(next) = f.next.take() {
                     next.close();
                 }
@@ -506,6 +755,8 @@ impl FileViewer {
                     *bom,
                     repo_ui::language_of(&f.file.rel),
                 ));
+            } else {
+                self.find_again(cx);
             }
             cx.notify();
             return;
@@ -513,6 +764,11 @@ impl FileViewer {
         if let (Ok(_), Load::Ready(Body::Text(old))) = (&read, &f.body) {
             old.close();
         }
+        let rendered = |body: &Load<Body>| match body {
+            Load::Ready(body) => Some(matches!(body, Body::Markdown(_))),
+            _ => None,
+        };
+        let before = rendered(&f.body);
         f.body = match read {
             Ok(FileContent::Text { path, size, bom }) => {
                 f.size = size;
@@ -609,7 +865,17 @@ impl FileViewer {
             )),
         };
         f.gone = false;
+        // Source and Rendered count their matches each in its own way.
+        let turned = before.is_some() && before != rendered(&f.body);
+        // Another body (Source, Rendered, a change): what was selected in
+        // the one before is not in it.
+        self.selection = None;
         self.drop_decode();
+        if turned {
+            self.find_changed(cx);
+        } else {
+            self.find_again(cx);
+        }
         cx.notify();
     }
 
@@ -626,7 +892,7 @@ impl FileViewer {
 
     /// The first line on screen and how many fit.
     fn visible_lines(&self) -> Range<usize> {
-        let offset = self.scroll.0.borrow().base_handle.offset();
+        let offset = self.base_scroll().offset();
         let line = px(LINE);
         let first = (-f32::from(offset.y) / f32::from(line)).max(0.) as usize;
         let rows = (self.view.get().1 / f32::from(line)).ceil() as usize + 1;
@@ -651,6 +917,8 @@ impl FileViewer {
             old.close();
             f.body = Load::Ready(Body::Text(next));
         }
+        self.selection = None;
+        self.drag = None;
         true
     }
 
@@ -659,14 +927,11 @@ impl FileViewer {
         let Showing::File(f) = &self.showing else {
             return false;
         };
-        f.next.is_some()
-            || self.restore.is_some()
-            || matches!(&f.body, Load::Ready(Body::Text(doc)) if doc.busy())
+        f.next.is_some() || matches!(&f.body, Load::Ready(Body::Text(doc)) if doc.busy())
     }
 
     /// While a text is drawn and busy: a redraw whenever more of it can be
-    /// drawn, the kept scroll put back once its index is done, the text
-    /// read again swapped in. It stops when the text is idle or not drawn
+    /// drawn, the text read again swapped in. It stops when the text is idle or not drawn
     /// and starts again from the next frame that needs it.
     fn poll(&mut self, cx: &mut Context<Self>) {
         if self.polling {
@@ -691,6 +956,7 @@ impl FileViewer {
                             return false;
                         }
                         if v.swap_next() {
+                            v.find_again(cx);
                             cx.notify();
                         }
                         let Some(doc) = v.doc() else {
@@ -698,13 +964,8 @@ impl FileViewer {
                             return false;
                         };
                         let generation = doc.generation();
-                        let done = doc.progress().1;
                         if generation != seen {
                             seen = generation;
-                            cx.notify();
-                        }
-                        if done && let Some(kept) = v.restore.take() {
-                            v.keep.apply_scroll(&kept);
                             cx.notify();
                         }
                         true
@@ -735,41 +996,176 @@ impl FileViewer {
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
-        let primary = if cfg!(target_os = "macos") {
-            m.platform
-        } else {
-            m.control
-        };
-        match ks.key.as_str() {
-            "g" if primary && self.doc().is_some() => {
+        let key = ks.key.as_str();
+        if self.menu_key(key, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        let typing = self.find.typed(window, cx)
+            || (self.go_to_open && self.go_to.read(cx).focus_handle(cx).is_focused(window));
+        let mod_only = primary(m) && !m.alt && !m.shift;
+        let plain = !m.modified();
+        let diff = matches!(self.showing, Showing::Diff(_));
+        let taken = match key {
+            "f" if mod_only && self.can_find() => {
+                self.open_find(window, cx);
+                true
+            }
+            "g" if mod_only && self.doc().is_some() => {
                 self.go_to_open = true;
                 self.go_to.update(cx, |input, cx| {
                     input.set_value("", window, cx);
                     input.focus(window, cx);
                 });
-                cx.stop_propagation();
-                cx.notify();
+                true
             }
-            "a" if primary && self.doc().is_some() => {
+            "f7" if diff && !primary(m) && !m.alt => {
+                self.step_change(!m.shift, cx);
+                true
+            }
+            "up" | "down" if diff && m.alt && !primary(m) && !m.shift => {
+                self.step_file(key == "down", cx);
+                true
+            }
+            "f10" if m.shift && !primary(m) && !m.alt => {
+                self.open_menu(cx);
+                true
+            }
+            // The rest is the text's, not a field's.
+            _ if typing => false,
+            "enter" if m.shift && !primary(m) && !m.alt => {
+                if let Some((file, _)) = self.target() {
+                    cx.emit(ViewerEvent::Mention(Mention::Path(file.path())));
+                }
+                true
+            }
+            "a" if mod_only && self.doc().is_some() => {
                 self.all = true;
-                cx.stop_propagation();
-                cx.notify();
+                self.selection = None;
+                true
             }
-            "c" if primary && self.all => {
+            "c" if mod_only && self.all => {
                 self.copy_all(cx);
-                cx.stop_propagation();
+                true
             }
+            "c" if mod_only => self.copy_selection(cx),
             // Fit / Actual size (5.R.4, Image).
-            "0" if !primary && !m.alt && self.picture_zoom().is_some() => {
+            "0" if plain && self.picture_zoom().is_some() => {
                 let actual = self.picture_zoom().unwrap_or(false);
                 self.set_actual(!actual, cx);
+                true
             }
-            "escape" if self.all => {
+            "escape" if self.all || self.selection.is_some_and(|s| !s.is_empty()) => {
                 self.all = false;
-                cx.notify();
+                self.selection = None;
+                true
             }
-            _ => {}
+            _ if m.shift => self.extend_key(event, cx),
+            _ => self.scroll_key(key, m, cx),
+        };
+        if taken {
+            cx.stop_propagation();
+            cx.notify();
         }
+    }
+
+    /// The keys that scroll (5.R.4, Keys); the caret then starts again at
+    /// the first visible line.
+    fn scroll_key(&mut self, key: &str, m: &gpui::Modifiers, cx: &mut Context<Self>) -> bool {
+        let ends = matches!(key, "home" | "end");
+        if m.alt || m.function || (primary(m) && !ends) || self.picture_zoom().is_some() {
+            return false;
+        }
+        let handle = self.base_scroll();
+        let page = (handle.bounds().size.height - px(LINE)).max(px(LINE));
+        let far = gpui::px(1e9);
+        let none = gpui::px(0.);
+        let step = match key {
+            "up" => gpui::point(none, px(LINE)),
+            "down" => gpui::point(none, -px(LINE)),
+            "pageup" => gpui::point(none, page),
+            "pagedown" => gpui::point(none, -page),
+            "home" if primary(m) => gpui::point(far, far),
+            "end" if primary(m) => gpui::point(none, -far),
+            // Sideways, on lines wider than the view.
+            "home" => gpui::point(far, none),
+            "end" => gpui::point(-far, none),
+            _ => return false,
+        };
+        self.scroll_by(step);
+        self.caret = false;
+        self.scrolled_by_hand();
+        self.keep.scrolled(cx);
+        true
+    }
+
+    /// The view was scrolled: `F7` starts from what is on screen again.
+    fn scrolled_by_hand(&mut self) {
+        if let Showing::Diff(d) = &mut self.showing {
+            d.hunk = None;
+        }
+    }
+
+    // ---- a diff's changes and files (5.R.7) ----
+
+    /// The row of the next or the previous change, with its place among
+    /// them.
+    fn change_at(&self, next: bool) -> Option<(usize, usize)> {
+        let Showing::Diff(d) = &self.showing else {
+            return None;
+        };
+        let Load::Ready((_, rows)) = &d.diff else {
+            return None;
+        };
+        next_hunk(rows, d.hunk, self.visible_lines().start, next)
+    }
+
+    /// `F7` / `Shift+F7`: the change scrolled to the top.
+    pub fn step_change(&mut self, next: bool, cx: &mut Context<Self>) {
+        let Some((n, row)) = self.change_at(next) else {
+            return;
+        };
+        self.scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
+        if let Showing::Diff(d) = &mut self.showing {
+            d.hunk = Some(n);
+        }
+        cx.notify();
+    }
+
+    /// The changed file after or before this one, in the commit's order.
+    fn next_file(&self, next: bool) -> Option<&ChangedFile> {
+        let Showing::Diff(d) = &self.showing else {
+            return None;
+        };
+        let siblings = self
+            .siblings
+            .as_ref()
+            .filter(|s| s.commit == d.r.commit && s.folder == d.r.folder)?;
+        let at = siblings
+            .files
+            .iter()
+            .position(|f| f.path == d.r.file.path)?;
+        let to = if next { at + 1 } else { at.checked_sub(1)? };
+        siblings.files.get(to)
+    }
+
+    /// `Alt+Down` / `Alt+Up`.
+    pub fn step_file(&mut self, next: bool, cx: &mut Context<Self>) {
+        let Some(file) = self.next_file(next).cloned() else {
+            return;
+        };
+        if let Showing::Diff(d) = &self.showing {
+            let r = DiffRef {
+                file,
+                ..d.r.clone()
+            };
+            self.show_diff(r, cx);
+        }
+    }
+
+    /// Whether a diff is shown ("Next change" and the like).
+    pub fn in_diff(&self) -> bool {
+        matches!(self.showing, Showing::Diff(_))
     }
 
     /// `Mod+C` with everything selected: the file, unless too large.
@@ -808,29 +1204,15 @@ impl FileViewer {
         self.read_file(cx);
     }
 
-    /// "Open the file" on a cut diff: the file in the viewer.
-    fn open_diff_file(&mut self, cx: &mut Context<Self>) {
-        let Showing::Diff(d) = &self.showing else {
-            return;
-        };
-        let r = d.r.clone();
-        let task = cx.background_executor().spawn(async move {
-            let repo = Repo::open(&r.folder).ok()?;
-            let path = repo.root().join(&r.file.path);
-            let rel = repo_ui::relative_to(&r.folder, &path)?;
-            Some(FileRef {
-                folder: r.folder,
-                folder_name: r.folder_name,
-                rel,
-                mark: None,
-            })
-        });
-        cx.spawn(async move |this, cx| {
-            if let Some(file) = task.await {
-                let _ = this.update(cx, |v, cx| v.show_file(file, cx));
-            }
-        })
-        .detach();
+    /// "Open current version", and "Open the file" on a cut diff: the file
+    /// in this tab, so Back returns to the diff.
+    fn open_current(&mut self, cx: &mut Context<Self>) {
+        if let Showing::Diff(d) = &self.showing
+            && d.exists
+            && let Some(file) = d.target.clone()
+        {
+            self.show_file(file, cx);
+        }
     }
 
     // ---- images ----
@@ -1067,267 +1449,38 @@ impl FileViewer {
         .detach();
     }
 
-    fn toggle_source(&mut self, cx: &mut Context<Self>) {
+    /// Whether a Markdown file is shown as its source; `None` for another
+    /// file.
+    pub fn source(&self) -> Option<bool> {
+        match &self.showing {
+            Showing::File(f) if repo_ui::is_markdown(&f.file.rel) => Some(f.source),
+            _ => None,
+        }
+    }
+
+    /// "Show source" / "Show rendered" (Markdown).
+    pub fn set_source(&mut self, source: bool, cx: &mut Context<Self>) {
+        if self.source().is_none_or(|now| now == source) {
+            return;
+        }
         if let Showing::File(f) = &mut self.showing {
             if f.large && f.source {
                 // A large file: rendering it is "Show rendered".
                 self.render_large(cx);
                 return;
             }
-            f.source = !f.source;
+            f.source = source;
         }
         self.read_file(cx);
     }
 
     // ---- drawing ----
 
-    fn strip(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let locale = settings::locale(cx);
-        let base = div()
-            .flex_none()
-            .h(px(28.))
-            .px(px(8.))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(8.))
-            .bg(t.bg_sunken)
-            .border_b_1()
-            .border_color(t.border_subtle);
-        let code = type_scale::CODE_SMALL;
-        let path_el = |folder: &str, rel: &str| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .min_w_0()
-                .child(
-                    type_scale::SMALL
-                        .el()
-                        .flex_none()
-                        .text_color(t.text_secondary)
-                        .child(folder.to_string()),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .font_family(code.family())
-                        .text_size(px(code.size))
-                        .line_height(px(code.line))
-                        .text_color(t.text_tertiary)
-                        .child(rel.to_string()),
-                )
-        };
-        let facts = |s: String| {
-            type_scale::SMALL
-                .el()
-                .flex_none()
-                .font_features(type_scale::tabular())
-                .text_color(t.text_tertiary)
-                .child(s)
-        };
-        match &self.showing {
-            Showing::Nothing => base.into_any_element(),
-            Showing::File(f) => {
-                let fact = match &f.body {
-                    Load::Ready(Body::Text(doc)) => {
-                        let (lines, done, _) = doc.progress();
-                        Some(if done {
-                            format!(
-                                "{} \u{b7} {}",
-                                tr(locale, Key::ViewerLines, &[("n", Arg::Count(lines as u64))]),
-                                crate::attach::size_label(locale, f.size)
-                            )
-                        } else {
-                            crate::attach::size_label(locale, f.size)
-                        })
-                    }
-                    Load::Ready(Body::Markdown(_)) => {
-                        Some(crate::attach::size_label(locale, f.size))
-                    }
-                    Load::Ready(Body::Gif { width, height, .. }) => Some(format!(
-                        "{width} x {height} \u{b7} {}",
-                        crate::attach::size_label(locale, f.size)
-                    )),
-                    Load::Ready(Body::Picture(p)) => Some(format!(
-                        "{} x {} \u{b7} {}",
-                        p.picture.width,
-                        p.picture.height,
-                        crate::attach::size_label(locale, f.size)
-                    )),
-                    _ => None,
-                };
-                let zoom = match &f.body {
-                    Load::Ready(Body::Picture(p)) => Some(p.actual),
-                    _ => None,
-                };
-                let go_to = (self.go_to_open && self.doc().is_some()).then(|| {
-                    div()
-                        .w(px(120.))
-                        .h(px(24.))
-                        .px(px(6.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(crate::theme::RADIUS_XS))
-                        .border_1()
-                        .border_color(t.focus_ring)
-                        .bg(t.bg_base)
-                        .child(Input::new(&self.go_to).appearance(false))
-                });
-                let changes = f.file.mark.map(|m| {
-                    let file = f.file.clone();
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.))
-                        // A rename's word names the old path, which the
-                        // status does not keep here: the diff shows it.
-                        .children(
-                            (m != Mark::Renamed).then(|| facts(text(locale, repo_ui::mark_key(m)))),
-                        )
-                        .child(
-                            ui::button(
-                                "viewer-changes",
-                                text(locale, Key::FilesShowChanges),
-                                ui::Variant::Ghost,
-                                false,
-                                t,
-                            )
-                            .h(px(24.))
-                            .on_click(cx.listener(
-                                move |_, _, _, cx| cx.emit(ViewerEvent::ShowChanges(file.clone())),
-                            )),
-                        )
-                });
-                let markdown = repo_ui::is_markdown(&f.file.rel);
-                let source = f.source;
-                let history_folder = f.file.folder.clone();
-                let history_rel = f.file.rel.clone();
-                base.child(path_el(&f.file.folder_name, &f.file.rel))
-                    .children(fact.map(facts))
-                    .children(changes)
-                    .child(div().flex_1())
-                    .children(go_to)
-                    .when_some(zoom, |this, actual| {
-                        this.child(
-                            ui::segmented(t)
-                                .child(
-                                    ui::segment(
-                                        "viewer-fit",
-                                        text(locale, Key::AttachFit),
-                                        !actual,
-                                        t,
-                                    )
-                                    .on_click(cx.listener(|v, _, _, cx| v.set_actual(false, cx))),
-                                )
-                                .child(
-                                    ui::segment(
-                                        "viewer-actual",
-                                        text(locale, Key::AttachActual),
-                                        actual,
-                                        t,
-                                    )
-                                    .on_click(cx.listener(|v, _, _, cx| v.set_actual(true, cx))),
-                                ),
-                        )
-                    })
-                    .when(markdown, |this| {
-                        this.child(
-                            ui::segmented(t)
-                                .child(
-                                    ui::segment(
-                                        "viewer-rendered",
-                                        text(locale, Key::ViewerRendered),
-                                        !source,
-                                        t,
-                                    )
-                                    .on_click(cx.listener(
-                                        |v, _, _, cx| {
-                                            if let Showing::File(f) = &v.showing
-                                                && f.source
-                                            {
-                                                v.toggle_source(cx)
-                                            }
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    ui::segment(
-                                        "viewer-source",
-                                        text(locale, Key::ViewerSource),
-                                        source,
-                                        t,
-                                    )
-                                    .on_click(cx.listener(
-                                        |v, _, _, cx| {
-                                            if let Showing::File(f) = &v.showing
-                                                && !f.source
-                                            {
-                                                v.toggle_source(cx)
-                                            }
-                                        },
-                                    )),
-                                ),
-                        )
-                    })
-                    .child(
-                        ui::ghost_icon_button(
-                            "viewer-history",
-                            Icon::History,
-                            24.,
-                            false,
-                            false,
-                            true,
-                            t,
-                        )
-                        .tooltip(ui::tip(text(locale, Key::FilesHistory)))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(ViewerEvent::History {
-                                folder: history_folder.clone(),
-                                rel: history_rel.clone(),
-                            })
-                        })),
-                    )
-                    .into_any_element()
-            }
-            Showing::Diff(d) => {
-                let kind = match d.r.file.kind {
-                    ChangeKind::Modified => text(locale, Key::FilesStatusModified),
-                    ChangeKind::Added => text(locale, Key::FilesStatusAdded),
-                    ChangeKind::Deleted => text(locale, Key::FilesStatusDeleted),
-                    ChangeKind::Renamed => tr(
-                        locale,
-                        Key::FilesStatusRenamed,
-                        &[(
-                            "path",
-                            Arg::Text(d.r.file.from.as_deref().unwrap_or_default()),
-                        )],
-                    ),
-                };
-                let counts = match &d.diff {
-                    Load::Ready((diff, _)) if !diff.binary => {
-                        Some(format!("+{} \u{2212}{}", diff.added, diff.removed))
-                    }
-                    _ => None,
-                };
-                base.child(path_el(&d.r.folder_name, &d.r.file.path))
-                    .child(facts(kind))
-                    .children(counts.map(facts))
-                    .into_any_element()
-            }
-        }
-    }
-
     fn text_body(&self, doc: &Arc<Doc>, t: &Tokens, cx: &App) -> AnyElement {
         let locale = settings::locale(cx);
         let (count, _, widest) = doc.progress();
-        let digits = count.max(1).to_string().len() as f32;
-        // JetBrains Mono's advance is 0.6 em.
-        let advance = type_scale::CODE.size * 0.6;
-        let gutter = digits * advance + 28.;
+        let advance = Self::advance();
+        let gutter = Self::gutter(count);
         // Every row is as wide as the widest line, from its length in
         // bytes (cut where lines are), so no row is laid out to measure it
         // and the list's measure asks for nothing (5.R.4, Large files).
@@ -1337,6 +1490,9 @@ impl FileViewer {
         let doc = doc.clone();
         let t = t.clone();
         let all = self.all;
+        let selection = self.selection;
+        let matches = self.find.matches.clone();
+        let current = self.current_match();
         let cut_label: SharedString = text(locale, Key::ViewerLineCut).into();
         uniform_list("viewer-lines", count, move |range: Range<usize>, _, _| {
             let rows = doc.peek(range.clone());
@@ -1357,13 +1513,25 @@ impl FileViewer {
                         .flex()
                         .flex_row()
                         .whitespace_nowrap()
-                        .when(all, |this| this.bg(t.selection))
                         .child(number);
                     // Not read yet: the number alone, the line follows.
                     let Some((block, at)) = row else {
                         return base;
                     };
                     let line = &block[at];
+                    let len = line.text.len();
+                    let selected = if all {
+                        Some((0..len, true))
+                    } else {
+                        selection.and_then(|s| s.on_line(i, &line.text))
+                    };
+                    let line_break = selected.as_ref().is_some_and(|(_, b)| *b);
+                    let found: Vec<Range<usize>> = Find::on_line(&matches, i)
+                        .iter()
+                        .map(|m| m.range())
+                        // The file may have changed since it was searched.
+                        .filter(|r| line.text.get(r.clone()).is_some())
+                        .collect();
                     let highlights: Vec<(Range<usize>, HighlightStyle)> = line
                         .runs
                         .iter()
@@ -1371,12 +1539,28 @@ impl FileViewer {
                             (r.clone(), crate::markdown_view::code_role_style(*role, &t))
                         })
                         .collect();
+                    let highlights = Painted {
+                        matches: &found,
+                        current: current
+                            .filter(|m| m.line as usize == i)
+                            .map(|m| m.range())
+                            .filter(|r| line.text.get(r.clone()).is_some()),
+                        selected: selected.map(|(r, _)| r).filter(|r| !r.is_empty()),
+                        selection: t.selection,
+                        accent: t.accent_subtle,
+                        primary: t.text_primary,
+                    }
+                    .over(len, highlights);
                     base.child(
                         div()
                             .pl(px(4.))
                             .text_color(t.text_primary)
                             .child(StyledText::new(line.text.clone()).with_highlights(highlights)),
                     )
+                    // The line's break, selected: one character wide.
+                    .when(line_break, |this| {
+                        this.child(div().w(px(advance)).h_full().bg(t.selection))
+                    })
                     .when(line.cut, |this| {
                         this.child(
                             div()
@@ -1418,6 +1602,8 @@ impl FileViewer {
             .map_or(0, |(i, _)| i);
         let count = rows.len();
         let wide = gpui::px(self.view.get().0);
+        let matches = self.find.matches.clone();
+        let current = self.current_match();
         uniform_list("viewer-diff", count, move |range: Range<usize>, _, _| {
             range
                 .map(|i| match &rows[i] {
@@ -1454,6 +1640,20 @@ impl FileViewer {
                                 .text_color(t.text_tertiary)
                                 .child(n.map(|n| n.to_string()).unwrap_or_default())
                         };
+                        let shown = crate::markdown_view::expand_tabs(text);
+                        let found: Vec<Range<usize>> = Find::on_line(&matches, i)
+                            .iter()
+                            .map(|m| m.range())
+                            .collect();
+                        let highlights = Painted {
+                            matches: &found,
+                            current: current.filter(|m| m.line as usize == i).map(|m| m.range()),
+                            selected: None,
+                            selection: t.selection,
+                            accent: t.accent_subtle,
+                            primary: t.text_primary,
+                        }
+                        .over(shown.len(), Vec::new());
                         div()
                             .h(px(LINE))
                             .min_w(wide)
@@ -1477,9 +1677,9 @@ impl FileViewer {
                                             .child(sign),
                                     )
                                     .child(
-                                        div()
-                                            .text_color(t.text_primary)
-                                            .child(crate::markdown_view::expand_tabs(text)),
+                                        div().text_color(t.text_primary).child(
+                                            StyledText::new(shown).with_highlights(highlights),
+                                        ),
                                     ),
                             )
                             .into_any_element()
@@ -1692,6 +1892,110 @@ fn diff_rows(diff: &Diff) -> Vec<DiffRow> {
     rows
 }
 
+/// The next or the previous change of a diff: its place and its row. From
+/// the one gone to last, else from the first row on screen.
+fn next_hunk(
+    rows: &[DiffRow],
+    at: Option<usize>,
+    top: usize,
+    next: bool,
+) -> Option<(usize, usize)> {
+    let hunks: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| matches!(r, DiffRow::Hunk(_)))
+        .map(|(i, _)| i)
+        .collect();
+    let to = match (at, next) {
+        (Some(at), true) => at + 1,
+        (Some(at), false) => at.checked_sub(1)?,
+        (None, true) => hunks.partition_point(|row| *row <= top),
+        (None, false) => hunks.partition_point(|row| *row < top).checked_sub(1)?,
+    };
+    Some((to, *hunks.get(to)?))
+}
+
+/// What a diff is opened with, read off the UI thread.
+struct DiffRead {
+    diff: Result<Diff, GitError>,
+    target: Option<FileRef>,
+    exists: bool,
+    sides: Option<Sides>,
+}
+
+fn read_diff(r: &DiffRef) -> DiffRead {
+    let repo = match Repo::open(&r.folder) {
+        Ok(repo) => repo,
+        Err(e) => {
+            return DiffRead {
+                diff: Err(e),
+                target: None,
+                exists: false,
+                sides: None,
+            };
+        }
+    };
+    let diff = match &r.commit {
+        Some(id) => repo.commit_diff(id, &r.file),
+        None => repo.worktree_diff(&r.file),
+    };
+    // The file as the folder names it; from the repository's root when it
+    // is outside the folder.
+    let path = repo.root().join(&r.file.path);
+    let target = match repo_ui::relative_to(&r.folder, &path) {
+        Some(rel) => FileRef {
+            folder: r.folder.clone(),
+            folder_name: r.folder_name.clone(),
+            rel,
+            mark: None,
+        },
+        None => FileRef {
+            folder: repo.root().to_path_buf(),
+            folder_name: repo
+                .root()
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            rel: r.file.path.clone(),
+            mark: None,
+        },
+    };
+    let exists = repo_ui::file_inside(&target.folder, &target.rel);
+    let sides = match &diff {
+        Ok(d) if d.binary => match repo.binary_sides(r.commit.as_deref(), &r.file) {
+            Ok((before, after)) => {
+                Some([before.map(images::Side::new), after.map(images::Side::new)])
+            }
+            Err(GitError::NotDownloaded) => {
+                return DiffRead {
+                    diff: Err(GitError::NotDownloaded),
+                    target: Some(target),
+                    exists,
+                    sides: None,
+                };
+            }
+            // The one line without the sizes.
+            Err(_) => None,
+        },
+        _ => None,
+    };
+    DiffRead {
+        diff,
+        target: Some(target),
+        exists,
+        sides,
+    }
+}
+
+/// The platform's `Mod`.
+fn primary(m: &gpui::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        m.platform
+    } else {
+        m.control
+    }
+}
+
 /// The working tree's change of `file` (a [`FileRef`] of a folder) as the
 /// repository names it: its path from the repository's root.
 pub fn worktree_change(file: &FileRef) -> Option<DiffRef> {
@@ -1720,9 +2024,14 @@ impl Render for FileViewer {
             let _ = window.drop_image(image);
         }
         self.want_pictures(window, cx);
+        self.want_sides(window, cx);
+        self.settle_scroll(window);
+        self.find_rendered(cx);
         // The text's lines on screen are read; the poll runs while the
         // text is busy.
-        self.swap_next();
+        if self.swap_next() {
+            self.find_again(cx);
+        }
         if let Some(doc) = self.doc().cloned() {
             doc.want(self.visible_lines());
         }
@@ -1736,17 +2045,9 @@ impl Render for FileViewer {
             .id("file-viewer")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
-            .on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|v, _, _, cx| {
-                    if v.all {
-                        v.all = false;
-                        cx.notify();
-                    }
-                }),
-            )
             .on_scroll(cx.listener(|v, _, _, cx| {
                 v.keep.scrolled(cx);
+                v.scrolled_by_hand();
                 // At 100%, the region follows the scroll.
                 cx.notify();
             }))
@@ -1784,13 +2085,24 @@ impl Render for FileViewer {
                     Load::Ready(Body::Empty(why, open)) => {
                         self.empty_state(&name, why.clone(), open.clone(), false, &t, cx)
                     }
-                    Load::Ready(Body::Text(doc)) => self.text_body(doc, &t, cx),
+                    Load::Ready(Body::Text(doc)) => div()
+                        .id("viewer-text")
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .cursor_text()
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(Self::press))
+                        .child(self.text_body(doc, &t, cx))
+                        .children(self.drag_listener(cx))
+                        .into_any_element(),
                     Load::Ready(Body::Markdown(md)) => div()
                         .id("viewer-md")
                         .flex_1()
                         .min_h_0()
                         .w_full()
                         .overflow_y_scroll()
+                        .track_scroll(&self.base_scroll())
                         .flex()
                         .flex_col()
                         .items_center()
@@ -1812,6 +2124,17 @@ impl Render for FileViewer {
                                             .rsplit_once('/')
                                             .map_or("", |(dir, _)| dir)
                                             .to_string(),
+                                    )
+                                    .find_in(
+                                        self.md_state.clone(),
+                                        {
+                                            let weak = cx.entity().downgrade();
+                                            move |line, _, cx| {
+                                                let _ = weak.update(cx, |v, cx| {
+                                                    v.reveal_rendered(line, cx)
+                                                });
+                                            }
+                                        },
                                     ),
                                 ),
                             ),
@@ -1916,10 +2239,19 @@ impl Render for FileViewer {
                     Load::Ready((diff, rows)) => {
                         let mut column = div().flex_1().min_h_0().flex().flex_col();
                         if diff.binary {
-                            column = column.child(crate::files_view::empty_line(
-                                text(locale, Key::DiffBinaryShort),
-                                &t,
-                            ));
+                            column = column.child(match &d.sides {
+                                Some(sides) if images::has_pictures(sides) => {
+                                    self.sides_body(sides, &t, window, locale)
+                                }
+                                sides => crate::files_view::empty_line(
+                                    sides.as_ref().map_or_else(
+                                        || text(locale, Key::DiffBinaryShort),
+                                        |s| images::sizes(s, locale),
+                                    ),
+                                    &t,
+                                )
+                                .into_any_element(),
+                            });
                         } else if rows.is_empty() {
                             let modes = diff
                                 .modes
@@ -1943,7 +2275,7 @@ impl Render for FileViewer {
                         if diff.truncated {
                             // Too large to show whole: the file itself
                             // (5.R.7), unless it is gone from the tree.
-                            column = column.child(if d.r.file.kind == ChangeKind::Deleted {
+                            column = column.child(if !d.exists {
                                 Self::notice(
                                     Icon::Info,
                                     t.text_tertiary,
@@ -1961,7 +2293,7 @@ impl Render for FileViewer {
                                         false,
                                         &t,
                                     )
-                                    .on_click(cx.listener(|v, _, _, cx| v.open_diff_file(cx))),
+                                    .on_click(cx.listener(|v, _, _, cx| v.open_current(cx))),
                                     &t,
                                 )
                             });
@@ -1992,6 +2324,7 @@ impl Render for FileViewer {
                 .child(measure)
                 .child(body),
         )
+        .children(self.menu_layer(&t, cx))
     }
 }
 
@@ -2003,6 +2336,28 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("acta-opener-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// `F7` goes through the changes from the first row on screen, then
+    /// from the one it went to, even when the last cannot reach the top.
+    #[test]
+    fn changes_are_stepped_through_in_order() {
+        let line = || DiffRow::Line {
+            kind: LineKind::Context,
+            old: Some(1),
+            new: Some(1),
+            text: "Alexandre".into(),
+        };
+        let hunk = || DiffRow::Hunk("@@ -1 +1 @@".into());
+        let rows = [hunk(), line(), line(), hunk(), line(), hunk(), line()];
+        assert_eq!(next_hunk(&rows, None, 0, true), Some((1, 3)));
+        assert_eq!(next_hunk(&rows, None, 0, false), None);
+        assert_eq!(next_hunk(&rows, Some(1), 2, true), Some((2, 5)));
+        assert_eq!(next_hunk(&rows, Some(2), 2, true), None);
+        assert_eq!(next_hunk(&rows, Some(2), 2, false), Some((1, 3)));
+        // Scrolled by hand to the middle of the second change.
+        assert_eq!(next_hunk(&rows, None, 4, false), Some((1, 3)));
+        assert_eq!(next_hunk(&[], None, 0, true), None);
     }
 
     /// What `read_file` reads, then what the empty state may open: a link

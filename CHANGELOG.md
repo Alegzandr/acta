@@ -25,6 +25,11 @@ GitHub release.
   shortcuts stand in columns, so most of them are in view at once.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
+- Files and Commits: `Shift+Enter`, or the row's menu, mentions a file, a folder or a
+  commit at Claude Code's prompt, without sending it. The file viewer finds text
+  (`Ctrl+F`), goes back and forward among what it showed, lets you select part of a text,
+  and shows an image before and after a change. "Show changed files only" shortens the
+  tree, "Go to file..." searches in the palette, and the commit details can be resized.
 - A long vault list stays fast to scroll, and the vault says when it could not be read
   instead of looking empty.
 - The text shown before Claude Code is set up says exactly which permission rules setup

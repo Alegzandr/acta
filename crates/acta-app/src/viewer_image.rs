@@ -91,6 +91,23 @@ pub fn decode(
     Ok(decoded)
 }
 
+/// Decodes a picture held in memory (a side of an image diff), fitted;
+/// blocking, on a background thread. Not kept: its caller holds it.
+pub fn decode_bytes(
+    bytes: &[u8],
+    picture: &Picture,
+    width: u32,
+    height: u32,
+    cancel: &AtomicBool,
+) -> std::io::Result<Decoded> {
+    let _whole = (!picture.streamed).then(|| WHOLE.lock().unwrap_or_else(|e| e.into_inner()));
+    if cancel.load(Ordering::Relaxed) {
+        return Err(std::io::Error::other("no longer wanted"));
+    }
+    let rgba = picture::decode_fit(picture::Source::Bytes(bytes), picture, width, height)?;
+    Ok(to_render(rgba, Area::Fit(width, height)))
+}
+
 /// Drops the oldest decodes past `count` or `bytes` (the newest stays).
 fn keep_within<T>(cache: &mut Vec<(T, Decoded)>, count: usize, bytes: usize) {
     while cache.len() > count

@@ -25,6 +25,7 @@ use gpui::{
     deferred, div, point, quad, size, uniform_list,
 };
 
+use crate::file_menu::Mention;
 use crate::file_viewer::DiffRef;
 use crate::files_view::{chooser_button, chooser_panel, empty_line, nothing_to_show};
 use crate::i18n::{Arg, Key, text, tr};
@@ -39,6 +40,55 @@ use crate::zoom::px;
 pub enum CommitsEvent {
     /// A changed file of a commit (or of the working tree): its diff.
     OpenDiff(DiffRef),
+    /// "Mention in Claude Code" (5.R.8).
+    Mention(Mention),
+}
+
+/// The details pane's handle being dragged.
+struct DetailsDrag;
+
+/// The details pane's width in a view `view` wide: 40%, or the width the
+/// user gave it, within its limits (5.R.5, Layout).
+fn details_width(view: f32, saved: Option<u16>) -> f32 {
+    saved
+        .map_or(view * 0.4, f32::from)
+        .clamp(DETAILS_MIN, DETAILS_MAX)
+}
+
+const DETAILS_MIN: f32 = 300.;
+const DETAILS_MAX: f32 = 520.;
+
+/// What the row menu does (5.R.5, The cursor).
+#[derive(Clone, PartialEq, Eq)]
+enum RowAct {
+    CopyHash,
+    CopySubject,
+    Mention,
+    OnlyBranch(String),
+}
+
+/// The row menu: its commit, where, and the item under the keyboard.
+struct RowMenu {
+    id: String,
+    subject: String,
+    /// The first branch on the commit, to show alone.
+    branch: Option<String>,
+    place: Point<Pixels>,
+    at: Option<usize>,
+}
+
+impl RowMenu {
+    fn acts(&self) -> Vec<(RowAct, Key)> {
+        let mut acts = vec![
+            (RowAct::CopyHash, Key::CommitsCopyHash),
+            (RowAct::CopySubject, Key::CommitsCopySubject),
+            (RowAct::Mention, Key::FilesMention),
+        ];
+        if let Some(branch) = &self.branch {
+            acts.push((RowAct::OnlyBranch(branch.clone()), Key::CommitsOnlyBranch));
+        }
+        acts
+    }
 }
 
 const ROW: f32 = 28.;
@@ -99,6 +149,7 @@ pub struct CommitsView {
     narrow_details: bool,
     search: Entity<InputState>,
     branch_menu: Option<Point<Pixels>>,
+    row_menu: Option<RowMenu>,
     chooser: Option<Point<Pixels>>,
     width: Rc<Cell<f32>>,
     scroll: UniformListScrollHandle,
@@ -168,6 +219,7 @@ impl CommitsView {
             narrow_details: false,
             search,
             branch_menu: None,
+            row_menu: None,
             chooser: None,
             width: Rc::new(Cell::new(0.)),
             scroll: UniformListScrollHandle::new(),
@@ -634,9 +686,175 @@ impl CommitsView {
         }));
     }
 
+    /// The folders of the page followed ("Show commits of folder...").
+    pub fn page(&self) -> Option<&PageFolders> {
+        self.page.as_ref()
+    }
+
+    /// The commit under the cursor.
+    pub fn commit(&self) -> Option<&str> {
+        match self.cursor.as_ref()? {
+            Pick::Commit(id) => Some(id),
+            Pick::Uncommitted => None,
+        }
+    }
+
+    // ---- the row menu ----
+
+    fn open_row_menu(&mut self, i: usize, place: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(commit) = i
+            .checked_sub(self.offset())
+            .and_then(|i| self.commits.get(i))
+        else {
+            return;
+        };
+        self.row_menu = Some(RowMenu {
+            id: commit.id.clone(),
+            subject: commit.subject.clone(),
+            branch: commit
+                .refs
+                .iter()
+                .find(|r| matches!(r.kind, RefKind::Local | RefKind::Remote))
+                .map(Ref::full),
+            place,
+            at: None,
+        });
+        cx.notify();
+    }
+
+    fn row_menu_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.row_menu else {
+            return;
+        };
+        let acts = menu.acts();
+        let last = acts.len() - 1;
+        match key {
+            "down" => menu.at = Some(menu.at.map_or(0, |i| if i == last { 0 } else { i + 1 })),
+            "up" => menu.at = Some(menu.at.map_or(last, |i| if i == 0 { last } else { i - 1 })),
+            "enter" | "space" => {
+                if let Some(i) = menu.at {
+                    self.run_row_menu(acts[i].0.clone(), cx);
+                }
+            }
+            "escape" => self.row_menu = None,
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn run_row_menu(&mut self, act: RowAct, cx: &mut Context<Self>) {
+        let Some(menu) = self.row_menu.take() else {
+            return;
+        };
+        match act {
+            RowAct::CopyHash => cx.write_to_clipboard(ClipboardItem::new_string(menu.id)),
+            RowAct::CopySubject => cx.write_to_clipboard(ClipboardItem::new_string(menu.subject)),
+            RowAct::Mention => cx.emit(CommitsEvent::Mention(Mention::Commit(menu.id))),
+            RowAct::OnlyBranch(full) => self.set_selection(Selection::Ref(full), cx),
+        }
+    }
+
+    fn row_menu_element(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.row_menu.as_ref()?;
+        let locale = settings::locale(cx);
+        let mut panel = crate::menu::panel("commits-row-menu", t).on_mouse_down_out(cx.listener(
+            |view, _, _, cx| {
+                view.row_menu = None;
+                cx.notify();
+            },
+        ));
+        for (i, (act, key)) in menu.acts().into_iter().enumerate() {
+            panel = panel.child(
+                crate::menu::item(
+                    ("commits-row-menu", i),
+                    None,
+                    text(locale, key),
+                    None,
+                    menu.at == Some(i),
+                    t,
+                )
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.run_row_menu(act.clone(), cx);
+                    cx.notify();
+                })),
+            );
+        }
+        Some(
+            deferred(
+                anchored()
+                    .position(menu.place)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(panel),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+
+    // ---- the details pane's handle ----
+
+    /// The handle dragged to `x` (window coordinates), live.
+    fn resize_details(&mut self, right: Pixels, x: Pixels, cx: &mut Context<Self>) {
+        let wanted = crate::zoom::eff(right - x)
+            .clamp(DETAILS_MIN, DETAILS_MAX)
+            .round() as u16;
+        if settings::current(cx).commits_details != Some(wanted) {
+            settings::change(cx, |prefs| prefs.commits_details = Some(wanted));
+            cx.notify();
+        }
+    }
+
+    /// The handle of components.md 5: a 1px line, its hit area over it and
+    /// the list before it, `accent` under the pointer; a double click
+    /// gives the pane its 40% back.
+    fn details_handle(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let accent = t.accent;
+        let hit = crate::layout_frame::HANDLE_HIT;
+        div()
+            .relative()
+            .flex_none()
+            .w(px(1.))
+            .h_full()
+            .bg(t.border_subtle)
+            .child(
+                div()
+                    .id("commits-details-handle")
+                    .group("commits-details-handle")
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(1. - hit))
+                    .w(px(hit))
+                    .cursor(gpui::CursorStyle::ResizeLeftRight)
+                    .on_drag(DetailsDrag, |_, _, _, cx| cx.new(|_| gpui::EmptyView))
+                    .on_click(cx.listener(|_, event: &gpui::ClickEvent, _, cx| {
+                        if event.click_count() >= 2 {
+                            settings::change(cx, |prefs| prefs.commits_details = None);
+                            cx.notify();
+                        }
+                    }))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .right_0()
+                            .w(px(2.))
+                            .when(cx.has_active_drag(), |this| this.bg(accent))
+                            .group_hover("commits-details-handle", move |s| s.bg(accent)),
+                    ),
+            )
+            .into_any_element()
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
+        if self.row_menu.is_some() {
+            self.row_menu_key(&ks.key, cx);
+            cx.stop_propagation();
+            return;
+        }
         let plain = !m.control && !m.alt && !m.platform && !m.shift;
         let count = self.offset() + self.commits.len();
         let at = self.cursor_index();
@@ -655,6 +873,23 @@ impl CommitsView {
             "escape" | "backspace" if self.narrow_details => {
                 self.narrow_details = false;
                 cx.notify();
+            }
+            "enter" if m.shift && !m.control && !m.alt && !m.platform => {
+                if let Some(id) = self.commit() {
+                    let id = id.to_owned();
+                    cx.emit(CommitsEvent::Mention(Mention::Commit(id)));
+                }
+            }
+            "f10" | "menu" if (m.shift && ks.key == "f10") || (plain && ks.key == "menu") => {
+                if let Some(i) = at {
+                    let handle = self.scroll.0.borrow().base_handle.clone();
+                    let (bounds, offset) = (handle.bounds(), handle.offset());
+                    let place = gpui::point(
+                        bounds.left() + px(24.),
+                        bounds.top() + offset.y + px(ROW * (i + 1) as f32),
+                    );
+                    self.open_row_menu(i, place, cx);
+                }
             }
             "/" | "f" if plain || (ks.key == "f" && (m.control || m.platform)) => {
                 self.search.update(cx, |s, cx| s.focus(window, cx));
@@ -840,6 +1075,7 @@ impl CommitsView {
         let width = self.width.get();
         let base = div()
             .id(("commit-row", i))
+            .w_full()
             .flex()
             .flex_row()
             .items_center()
@@ -855,7 +1091,15 @@ impl CommitsView {
                 if view.width.get() < WIDE {
                     view.narrow_details = true;
                 }
-            }));
+            }))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
+                    window.focus(&view.focus, cx);
+                    view.select(i, cx);
+                    view.open_row_menu(i, event.position, cx);
+                }),
+            );
         let graph_w = 8. + LANE * f32::from(graph_lanes.min(MAX_LANES));
         let text_filter = self.query.text.is_some();
         let tertiary = if selected {
@@ -1765,26 +2009,21 @@ impl Render for CommitsView {
             .into_any_element(),
         };
         let body = if wide {
-            let details_w = (self.width.get() * 0.4).clamp(300., 520.).min(
-                settings::current(cx)
-                    .commits_details
-                    .map_or(f32::MAX, f32::from),
-            );
+            let details_w = details_width(self.width.get(), settings::current(cx).commits_details);
             let details = self.details_pane(&t, cx);
             div()
+                .on_drag_move(
+                    cx.listener(|view, e: &gpui::DragMoveEvent<DetailsDrag>, _, cx| {
+                        view.resize_details(e.bounds.right(), e.event.position.x, cx)
+                    }),
+                )
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_row()
                 .child(div().flex_1().min_w_0().flex().flex_col().child(list))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(details_w))
-                        .border_l_1()
-                        .border_color(t.border_subtle)
-                        .child(details),
-                )
+                .child(self.details_handle(&t, cx))
+                .child(div().flex_none().w(px(details_w)).child(details))
                 .into_any_element()
         } else {
             div()
@@ -1798,6 +2037,7 @@ impl Render for CommitsView {
         root.child(filter)
             .child(body)
             .children(self.branch_menu_element(&t, cx))
+            .children(self.row_menu_element(&t, cx))
             .children(self.chooser_element(&t, cx))
             .into_any_element()
     }
@@ -1806,6 +2046,16 @@ impl Render for CommitsView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_details_take_40_percent_until_they_are_resized() {
+        assert_eq!(details_width(1000., None), 400.);
+        assert_eq!(details_width(720., None), DETAILS_MIN);
+        assert_eq!(details_width(3000., None), DETAILS_MAX);
+        // Wider or narrower than 40%, as it was left.
+        assert_eq!(details_width(1000., Some(500)), 500.);
+        assert_eq!(details_width(1200., Some(320)), 320.);
+    }
 
     #[test]
     fn lanes_sit_12_apart_from_10_and_stop_at_the_twelfth() {

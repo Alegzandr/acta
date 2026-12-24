@@ -240,6 +240,41 @@ pub fn choices(choices: &[(String, String)], query: &str) -> Vec<Item> {
         .collect()
 }
 
+/// The rows of "Go to file...": the best `shown` of `files` for `query`,
+/// ranked as the filter of the Files view ranks them (components-repo.md
+/// 5.R.3); with no query, the first ones.
+pub fn files(files: &[String], query: &str, shown: usize) -> Vec<Item> {
+    let ranked: Vec<(usize, Vec<usize>)> = if query.is_empty() {
+        (0..files.len().min(shown)).map(|i| (i, vec![])).collect()
+    } else {
+        let (ranked, _) = acta_core::repo::fs::rank(files, query, shown);
+        ranked.into_iter().map(|r| (r.index, r.positions)).collect()
+    };
+    ranked
+        .into_iter()
+        .enumerate()
+        .map(|(place, (index, positions))| {
+            let rel = &files[index];
+            let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+            let name_at = rel.len() - name.len();
+            let matched = name
+                .char_indices()
+                .enumerate()
+                .filter(|(_, (at, _))| positions.contains(&(name_at + at)))
+                .map(|(i, _)| i)
+                .collect();
+            Item {
+                group: Group::Choices,
+                target: Target::Choice(index),
+                title: name.to_owned(),
+                detail: parent.to_owned(),
+                matched,
+                score: -(place as i64),
+            }
+        })
+        .collect()
+}
+
 /// `Up` / `Down` wrap (screens.md 8.3).
 pub fn step(selected: usize, len: usize, down: bool) -> usize {
     if len == 0 {
@@ -255,6 +290,27 @@ pub fn step(selected: usize, len: usize, down: bool) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_keep_the_filter_s_order_and_their_own_index() {
+        let paths: Vec<String> = ["src/main.rs", "README.md", "docs/élan/main.md"]
+            .map(String::from)
+            .into();
+        let rows = arrange(files(&paths, "main", 10), Some(Group::Choices), 10, "main");
+        let got: Vec<_> = rows
+            .iter()
+            .map(|r| (r.title.as_str(), r.detail.as_str(), r.matched.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("main.rs", "src", vec![0, 1, 2, 3]),
+                ("main.md", "docs/élan", vec![0, 1, 2, 3]),
+            ]
+        );
+        assert_eq!(rows[1].target, Target::Choice(2));
+        assert_eq!(files(&paths, "", 2).len(), 2);
+    }
 
     fn item(group: Group, title: &str, score: i64) -> Item {
         Item {

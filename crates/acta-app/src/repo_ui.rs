@@ -106,12 +106,97 @@ pub fn join_rel(parent: &str, name: &str) -> String {
     }
 }
 
+/// The rows of "Show changed files only" (5.R.3): the files `marks` names
+/// and the folders that hold them, open unless in `folded`. A folder git
+/// reports whole (untracked, in `whole`) opens as in the tree, on what was
+/// read of it.
+pub fn changed_rows(
+    marks: &HashMap<String, Mark>,
+    whole: &BTreeSet<String>,
+    folded: &BTreeSet<String>,
+    dirs: &HashMap<String, Dir>,
+    expanded: &BTreeSet<String>,
+) -> Vec<TreeRow> {
+    // Every folder on the way, with what is in it: name, is a folder.
+    let mut inside: HashMap<&str, BTreeSet<(&str, bool)>> = HashMap::new();
+    for path in marks.keys() {
+        let (mut path, mut dir) = (path.as_str(), whole.contains(path));
+        loop {
+            let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let new = inside.entry(parent).or_default().insert((name, dir));
+            if parent.is_empty() || !new {
+                break;
+            }
+            (path, dir) = (parent, true);
+        }
+    }
+    let children = |dir: &str| -> Vec<(String, String, bool)> {
+        let mut all: Vec<(&str, bool)> = inside
+            .get(dir)
+            .map(|c| c.iter().copied().collect())
+            .unwrap_or_default();
+        all.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| acta_core::repo::fs::natural_cmp(a.0, b.0))
+        });
+        all.into_iter()
+            .rev()
+            .map(|(name, is_dir)| (join_rel(dir, name), name.to_owned(), is_dir))
+            .collect()
+    };
+    let mut out = Vec::new();
+    let mut stack: Vec<(String, String, bool, usize)> = children("")
+        .into_iter()
+        .map(|(rel, name, dir)| (rel, name, dir, 0))
+        .collect();
+    while let Some((rel, name, dir, depth)) = stack.pop() {
+        let untracked = whole.contains(&rel);
+        let open = dir
+            && if untracked {
+                expanded.contains(&rel)
+            } else {
+                !folded.contains(&rel)
+            };
+        out.push(TreeRow {
+            rel: rel.clone(),
+            name,
+            depth,
+            kind: RowKind::Entry {
+                kind: if dir { EntryKind::Dir } else { EntryKind::File },
+                ignored: false,
+                expanded: open,
+            },
+        });
+        if open && untracked {
+            out.extend(rows_under(&rel, depth + 1, dirs, expanded));
+        } else if open {
+            stack.extend(
+                children(&rel)
+                    .into_iter()
+                    .map(|(rel, name, dir)| (rel, name, dir, depth + 1)),
+            );
+        }
+    }
+    out
+}
+
 /// The rows on screen: the folder's entries, each expanded folder's under
-/// it. Iterative, so a deep tree cannot exhaust the stack.
+/// it.
 pub fn visible_rows(dirs: &HashMap<String, Dir>, expanded: &BTreeSet<String>) -> Vec<TreeRow> {
+    rows_under("", 0, dirs, expanded)
+}
+
+/// The rows under folder `top`, its children at `depth`. Iterative, so a
+/// deep tree cannot exhaust the stack.
+fn rows_under(
+    top: &str,
+    depth: usize,
+    dirs: &HashMap<String, Dir>,
+    expanded: &BTreeSet<String>,
+) -> Vec<TreeRow> {
     let mut out = Vec::new();
     // (directory, depth of its children)
-    let mut stack: Vec<(String, usize, usize)> = vec![(String::new(), 0, 0)];
+    let mut stack: Vec<(String, usize, usize)> = vec![(top.to_owned(), depth, 0)];
     while let Some((dir, depth, from)) = stack.pop() {
         let Some(state) = dirs.get(&dir) else {
             continue;
@@ -340,6 +425,59 @@ mod tests {
         );
         assert_eq!(*shown[2].2, RowKind::Loading);
         assert_eq!(*shown[5].2, RowKind::Empty);
+    }
+
+    #[test]
+    fn changed_files_only_shows_them_and_their_folders_open() {
+        let marks: HashMap<String, Mark> = [
+            ("src/pty/reader.rs", Mark::Modified),
+            ("src/lib.rs", Mark::Deleted),
+            ("README.md", Mark::Modified),
+            ("notes", Mark::Untracked),
+        ]
+        .map(|(p, m)| (p.to_string(), m))
+        .into();
+        let whole: BTreeSet<String> = ["notes".to_string()].into();
+        let none = BTreeSet::new();
+        let mut dirs = HashMap::new();
+        let shown = |folded: &BTreeSet<String>, dirs: &HashMap<String, Dir>, open: &BTreeSet<_>| {
+            changed_rows(&marks, &whole, folded, dirs, open)
+                .into_iter()
+                .map(|r| (r.rel, r.depth))
+                .collect::<Vec<_>>()
+        };
+        let rows = |list: &[(&str, usize)]| {
+            list.iter()
+                .map(|(r, d)| (r.to_string(), *d))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shown(&none, &dirs, &none),
+            rows(&[
+                ("notes", 0),
+                ("src", 0),
+                ("src/pty", 1),
+                ("src/pty/reader.rs", 2),
+                ("src/lib.rs", 1),
+                ("README.md", 0),
+            ])
+        );
+        // A folder folded, and the untracked one opened on what was read.
+        dirs.insert(
+            "notes".into(),
+            Dir::Loaded(vec![entry("alexandre.md", EntryKind::File)]),
+        );
+        let folded: BTreeSet<String> = ["src".to_string()].into();
+        assert_eq!(
+            shown(&folded, &dirs, &whole),
+            rows(&[
+                ("notes", 0),
+                ("notes/alexandre.md", 1),
+                ("src", 0),
+                ("README.md", 0),
+            ])
+        );
+        assert!(changed_rows(&HashMap::new(), &none, &none, &dirs, &none).is_empty());
     }
 
     #[test]

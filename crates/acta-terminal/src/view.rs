@@ -252,6 +252,14 @@ impl TerminalView {
         self.session.as_ref().map(Session::text).unwrap_or_default()
     }
 
+    /// Put `text` at the prompt as a paste, and nothing more: the user
+    /// finishes the line and sends it.
+    pub fn paste_text(&mut self, text: &str) {
+        if let Some(session) = &self.session {
+            session.input(keys::paste_bytes(text, session.mode()));
+        }
+    }
+
     /// Type `line` into the session (as a bracketed paste when the session
     /// asked for it), then Enter as its own write a moment later, so the
     /// program sees a paste and then a key press. Callers check

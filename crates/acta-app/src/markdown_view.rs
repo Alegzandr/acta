@@ -31,7 +31,7 @@ use std::time::Duration;
 use acta_ui::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
 use acta_ui::base::text::{
     BlockRhythm, InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView,
-    TextViewStyle, quote_rule,
+    TextViewState, TextViewStyle, quote_rule,
 };
 use acta_ui::base::{ScrollableMask, Scrollbar, ScrollbarMode};
 use gpui::prelude::FluentBuilder as _;
@@ -70,6 +70,7 @@ pub fn short(
         document: false,
         part: false,
         base: None,
+        find: None,
     }
 }
 
@@ -90,6 +91,7 @@ pub fn document(
         document: true,
         part: false,
         base: None,
+        find: None,
     }
 }
 
@@ -105,9 +107,37 @@ pub struct MarkdownView {
     /// The text's own directory in its folder (a file in the viewer):
     /// relative links start there. `None` for a timeline text.
     base: Option<SharedString>,
+    /// Find in the rendered text (the viewer).
+    find: Option<Find>,
+}
+
+/// Where a view that searches its rendered text gets the text's state,
+/// empty until the text was checked and drawn once.
+pub type StateSlot = std::rc::Rc<std::cell::RefCell<Option<Entity<TextViewState>>>>;
+
+/// Called with the bounds of a line to bring on screen.
+type Reveal = dyn Fn(gpui::Bounds<gpui::Pixels>, &mut Window, &mut App);
+
+struct Find {
+    slot: StateSlot,
+    reveal: Box<Reveal>,
 }
 
 impl MarkdownView {
+    /// The text's state is put in `slot`, to search what is rendered;
+    /// `reveal` scrolls to a line of it.
+    pub fn find_in(
+        mut self,
+        slot: StateSlot,
+        reveal: impl Fn(gpui::Bounds<gpui::Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.find = Some(Find {
+            slot,
+            reveal: Box::new(reveal),
+        });
+        self
+    }
+
     /// A part of a longer text, cut at a heading: the space above its
     /// heading is the caller's ([`heading_gap_at`]).
     pub fn part(mut self) -> Self {
@@ -681,10 +711,13 @@ fn destination_tip(message: Option<String>, destination: &str, cx: &mut App) -> 
 /// Every text view of a Markdown view: its text, Acta's extensions, and
 /// the link hook, handler and tooltip that route through [`activate`].
 fn text_view(id: ElementId, text: SharedString, prep: &Arc<Prepared>, env: &Arc<Env>) -> TextView {
-    let revision = text_hash(&text) ^ u64::from(env.links.ready);
+    styled_view(TextView::markdown(id, text.clone()), &text, prep, env)
+}
+
+fn styled_view(view: TextView, text: &str, prep: &Arc<Prepared>, env: &Arc<Env>) -> TextView {
+    let revision = text_hash(text) ^ u64::from(env.links.ready);
     let links = env.links.clone();
-    TextView::markdown(id, text)
-        .style(env.style.clone())
+    view.style(env.style.clone())
         .markdown_extensions(extensions(prep, env, false).parser_revision(revision))
         .link(|link, _| {
             // Web, mail, anchors, and paths of the folder (they open in
@@ -765,9 +798,20 @@ impl RenderOnce for MarkdownView {
         });
         let notes = notes(&self.id, &prep, &env);
         let popover = warning_popover(&state, tokens, cx);
-        root.child(text_view(self.id, self.text, &prep, &env))
-            .children(notes)
-            .children(popover)
+        let view = match self.find {
+            Some(find) => {
+                let state = find
+                    .slot
+                    .borrow_mut()
+                    .get_or_insert_with(|| cx.new(|cx| TextViewState::markdown(&self.text, cx)))
+                    .clone();
+                // Nothing when it is the same text.
+                state.update(cx, |s, cx| s.set_text(&self.text, cx));
+                styled_view(TextView::new(&state), &self.text, &prep, &env).on_reveal(find.reveal)
+            }
+            None => text_view(self.id, self.text, &prep, &env),
+        };
+        root.child(view).children(notes).children(popover)
     }
 }
 

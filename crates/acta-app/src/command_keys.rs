@@ -434,6 +434,20 @@ pub fn every() -> Vec<Command> {
             empty: true,
         }),
         files: Some((false, true)),
+        repo: crate::repo_commands::RepoContext {
+            folders: true,
+            changed_only: Some(false),
+            file: Some(crate::repo_commands::FocusedFile {
+                changed: true,
+                exists: true,
+                repo: true,
+                viewer: true,
+                ..Default::default()
+            }),
+            find: true,
+            source: Some(false),
+            ..Default::default()
+        },
         vscode: true,
         edit: crate::commands::EditTargets {
             rename: true,

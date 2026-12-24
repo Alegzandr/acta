@@ -5,7 +5,10 @@
 //! creates a topic with the typed title.
 
 use crate::zoom::px;
+use std::sync::Arc;
+
 use acta_core::model::{KbKind, PageReq, ProjectTree, Record, Status, TopicId};
+use acta_core::repo::fs;
 use acta_core::store::SearchQuery;
 use acta_ui::component::input::{
     Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveUp,
@@ -103,6 +106,13 @@ pub struct Picker {
     pub choices: Vec<Choice>,
 }
 
+/// The files a palette searches (components-repo.md 5.R.11).
+enum Files {
+    /// Being read; whether that has lasted long enough to say so.
+    Reading(bool),
+    Ready(Arc<fs::Search>),
+}
+
 pub struct Palette {
     input: Entity<InputState>,
     scope: Option<Group>,
@@ -110,6 +120,9 @@ pub struct Palette {
     create: Option<CreateKind>,
     /// A picker: only its rows, and `Enter` picks.
     picker: Option<Picker>,
+    /// "Go to file...": the files of a folder, ranked as the Files view's
+    /// filter ranks them, once they are read.
+    files: Option<Files>,
     /// A picker row refused: why, under the list.
     refused: Option<String>,
     projects: Vec<ProjectTree>,
@@ -175,6 +188,7 @@ impl Palette {
             },
             create: setup.create,
             picker: setup.picker,
+            files: None,
             refused: None,
             projects: setup.projects,
             recent: setup.recent,
@@ -191,6 +205,29 @@ impl Palette {
         };
         palette.refresh(cx);
         palette
+    }
+
+    /// The picker searches files, not given yet.
+    pub fn wait_for_files(&mut self, cx: &mut Context<Self>) {
+        self.files = Some(Files::Reading(false));
+        cx.spawn(async move |palette, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            let _ = palette.update(cx, |palette, cx| {
+                if let Some(Files::Reading(shown)) = &mut palette.files {
+                    *shown = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The files read: a row picked is its index among them.
+    pub fn set_files(&mut self, search: Arc<fs::Search>, cx: &mut Context<Self>) {
+        self.files = Some(Files::Ready(search));
+        self.refresh(cx);
     }
 
     /// Debug builds: `text` typed into the input, for captures.
@@ -253,6 +290,12 @@ impl Palette {
     fn local_items(&self, query: &str, locale: Locale) -> Vec<Item> {
         if self.create.is_some() {
             return Vec::new();
+        }
+        if let Some(files) = &self.files {
+            return match files {
+                Files::Reading(_) => Vec::new(),
+                Files::Ready(search) => palette_model::files(&search.files, query, ROWS),
+            };
         }
         if let Some(picker) = &self.picker {
             let rows: Vec<(String, String)> = picker
@@ -443,6 +486,9 @@ impl Palette {
             // mark, and commands have no kind to show; the slot keeps the
             // titles aligned.
             Target::Command(_) => div().size(px(16.)).flex_shrink_0().into_any_element(),
+            Target::Choice(_) if self.files.is_some() => {
+                icon(Icon::File, 16., t.text_secondary).into_any_element()
+            }
             Target::Choice(i) => match self.picker.as_ref().and_then(|p| p.choices.get(*i)) {
                 Some(Choice {
                     lead: Lead::Icon(glyph),
@@ -613,6 +659,17 @@ impl Render for Palette {
                     .text_color(t.text_secondary)
                     .child(text(locale, Key::PaletteSearchFailed)),
             );
+        } else if let Some(Files::Reading(said)) = &self.files {
+            if *said {
+                results = results.child(
+                    type_scale::UI
+                        .el()
+                        .px(px(12.))
+                        .py(px(8.))
+                        .text_color(t.text_tertiary)
+                        .child(text(locale, Key::FilesLoading)),
+                );
+            }
         } else if shown.is_empty() && !query.is_empty() && self.picker.is_some() {
             results = results.child(
                 type_scale::UI
@@ -639,6 +696,19 @@ impl Render for Palette {
                         Key::PaletteNone,
                         &[("query", Arg::Text(&query)), ("keys", Arg::Text(keys))],
                     )),
+            );
+        }
+        if let Some(Files::Ready(search)) = &self.files
+            && search.capped
+            && !query.is_empty()
+        {
+            results = results.child(
+                type_scale::SMALL
+                    .el()
+                    .px(px(12.))
+                    .py(px(4.))
+                    .text_color(t.text_tertiary)
+                    .child(text(locale, Key::FilesSearchCapped)),
             );
         }
         let chip = self.scope.map(|scope| {

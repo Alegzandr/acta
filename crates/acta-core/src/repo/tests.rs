@@ -716,6 +716,36 @@ fn png(w: u32, h: u32, shade: u8) -> Vec<u8> {
 }
 
 #[test]
+fn only_a_file_of_the_folder_goes_to_the_system() {
+    use super::fs::{Opening, opening};
+    let r = TestRepo::new();
+    fs::create_dir(r.dir.join("docs")).unwrap();
+    fs::write(r.dir.join("docs/a.txt"), "Alexandre").unwrap();
+    fs::write(r.dir.join("tool.exe"), "MZ").unwrap();
+    assert_eq!(opening(&r.dir, "docs/a.txt"), Opening::Yes);
+    assert_eq!(opening(&r.dir, "docs"), Opening::Never);
+    assert_eq!(opening(&r.dir, "gone.txt"), Opening::Never);
+    #[cfg(windows)]
+    assert_eq!(opening(&r.dir, "tool.exe"), Opening::Program);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+        let tool = r.dir.join("tool.exe");
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(opening(&r.dir, "tool.exe"), Opening::Program);
+        symlink("tool.exe", r.dir.join("notes.txt")).unwrap();
+        assert_eq!(opening(&r.dir, "notes.txt"), Opening::Program);
+        let outside = tempfile::tempdir().unwrap();
+        let private = outside.path().join("private.txt");
+        fs::write(&private, "x").unwrap();
+        symlink(&private, r.dir.join("out.txt")).unwrap();
+        assert_eq!(opening(&r.dir, "out.txt"), Opening::Never);
+        symlink("docs/a.txt", r.dir.join("in.txt")).unwrap();
+        assert_eq!(opening(&r.dir, "in.txt"), Opening::Yes);
+    }
+}
+
+#[test]
 fn binary_files_and_their_blobs() {
     let r = TestRepo::new();
     let before = png(4, 3, 10);
@@ -739,7 +769,38 @@ fn binary_files_and_their_blobs() {
         before.len() as u64
     );
     assert!(repo.blob(&first, "missing.png").is_err());
+    let side = |bytes: &[u8]| {
+        Some(BinarySide {
+            size: bytes.len() as u64,
+            image: Some(bytes.to_vec()),
+        })
+    };
+    assert_eq!(
+        repo.binary_sides(Some(&d.id), &d.files[0]).unwrap(),
+        (side(&before), side(&after))
+    );
+    let added = repo.commit_details(&first).unwrap();
+    assert_eq!(
+        repo.binary_sides(Some(&first), &added.files[0]).unwrap(),
+        (None, side(&before))
+    );
+    // The working tree against HEAD: the new side is the file on disk.
+    fs::write(r.dir.join("logo.png"), &before).unwrap();
+    assert_eq!(
+        repo.binary_sides(None, &d.files[0]).unwrap(),
+        (side(&after), side(&before))
+    );
+    fs::remove_file(r.dir.join("logo.png")).unwrap();
+    let gone = ChangedFile {
+        kind: ChangeKind::Deleted,
+        ..d.files[0].clone()
+    };
+    assert_eq!(
+        repo.binary_sides(None, &gone).unwrap(),
+        (side(&after), None)
+    );
     g.check();
+    r.git(&["checkout", "-q", "--", "logo.png"]);
     match read_file(&r.dir, "logo.png").unwrap() {
         FileContent::Image { picture, .. } => {
             assert_eq!((picture.width, picture.height), (8, 6))

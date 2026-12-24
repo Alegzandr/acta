@@ -336,7 +336,7 @@ pub fn render(
                 "titlebar-back",
                 Icon::ArrowLeft,
                 false,
-                !shell.can_go_back(),
+                !shell.can_go_back(cx),
             )
             .tooltip(ui::tip_keys(
                 text(locale, Key::CmdBack),
@@ -349,7 +349,7 @@ pub fn render(
                 "titlebar-forward",
                 Icon::ArrowRight,
                 false,
-                !shell.can_go_forward(),
+                !shell.can_go_forward(cx),
             )
             .tooltip(ui::tip_keys(
                 text(locale, Key::CmdForward),

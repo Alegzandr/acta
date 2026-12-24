@@ -32,6 +32,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 
+use crate::file_menu::Mention;
 use crate::folders_model as fm;
 use crate::folders_view::{self, SwitchActions, SwitchEntry, SwitchGroup};
 use crate::i18n::{Arg, Key, KeyName, Locale, text, tr};
@@ -44,6 +45,11 @@ use crate::tools_model::{self as tm, Holder, InstanceKey, Instances};
 use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::workspace::{CommitColumns, FolderRef, ToastKind, Undo, Workspace};
+
+/// How long a mention waits for the session it started (components-repo.md
+/// 5.R.8), and how often it looks.
+const MENTION_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+const MENTION_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Where a launch comes from: the page's record and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -416,6 +422,8 @@ pub struct TerminalDock {
     /// settled (interaction.md 6.6), and the wait for that.
     resuming: Option<Vec<String>>,
     _settle: Option<gpui::Task<()>>,
+    /// Mentions waiting for the session they started to be at its prompt.
+    mentions: HashMap<InstanceKey, (Vec<Mention>, gpui::Task<()>)>,
     _refresh: Option<gpui::Task<()>>,
     _folder: Option<gpui::Task<()>>,
     _ws_sub: Option<Subscription>,
@@ -495,6 +503,7 @@ impl TerminalDock {
             force_resume: Default::default(),
             resuming: None,
             _settle: None,
+            mentions: HashMap::new(),
             _refresh: None,
             _folder: None,
             _ws_sub: Some(sub),
@@ -806,6 +815,110 @@ impl TerminalDock {
         };
         cx.notify();
         (step, key)
+    }
+
+    /// "Mention in Claude Code" (components-repo.md 5.R.8): the text goes to
+    /// the prompt of the current page's session as a paste, never sent. A
+    /// page with none running starts one; the text goes in once Claude Code
+    /// waits at its prompt, or on the clipboard after [`MENTION_WAIT`].
+    pub fn mention(&mut self, mention: Mention, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(origin) = self.current.clone() else {
+            return;
+        };
+        self.show_one_off = false;
+        let key = self.panes.selected(Holder::Page(origin.owner));
+        // Several asked for while the session starts go in together.
+        if let Some((mentions, _)) = key.and_then(|k| self.mentions.get_mut(&k)) {
+            mentions.push(mention);
+            return;
+        }
+        let key = match key {
+            Some(key) if self.is_running(key, cx) => {
+                self.paste_mentions(key, &[mention], cx);
+                return;
+            }
+            Some(key) => {
+                if !matches!(self.panes.get(key), Some(Pane::Starting { .. })) {
+                    self.restart(key, window, cx);
+                }
+                key
+            }
+            None => match self.start_here(window, cx) {
+                Some(key) => key,
+                None => return,
+            },
+        };
+        let wait = cx.spawn(async move |dock, cx| {
+            let tries = MENTION_WAIT.as_millis() / MENTION_POLL.as_millis();
+            for _ in 0..tries {
+                cx.background_executor().timer(MENTION_POLL).await;
+                let done = dock.update(cx, |dock, cx| {
+                    if !dock.at_prompt(key, cx) {
+                        return false;
+                    }
+                    // Its task is this one: let go of, not dropped.
+                    if let Some((mentions, task)) = dock.mentions.remove(&key) {
+                        task.detach();
+                        dock.paste_mentions(key, &mentions, cx);
+                    }
+                    true
+                });
+                if !matches!(done, Ok(false)) {
+                    return;
+                }
+            }
+            let _ = dock.update(cx, |dock, cx| dock.mention_late(key, cx));
+        });
+        self.mentions.insert(key, (vec![mention], wait));
+        cx.notify();
+    }
+
+    /// Whether Claude Code waits at an empty prompt: its presence says so,
+    /// or its screen does (no hooks in that folder).
+    fn at_prompt(&self, key: InstanceKey, cx: &App) -> bool {
+        self.is_running(key, cx)
+            && (self.session_state(key, cx) == Some(SessionState::Idle)
+                || self
+                    .panes
+                    .get(key)
+                    .and_then(Pane::live_view)
+                    .is_some_and(|v| v.read(cx).idle_at_prompt()))
+    }
+
+    fn paste_mentions(&mut self, key: InstanceKey, mentions: &[Mention], cx: &mut Context<Self>) {
+        let Some(view) = self.panes.get(key).and_then(Pane::live_view).cloned() else {
+            return;
+        };
+        view.update(cx, |view, _| {
+            let cwd = view.spec().cwd.clone();
+            let text: String = mentions.iter().filter_map(|m| m.text(&cwd)).collect();
+            if !text.is_empty() {
+                view.paste_text(&text);
+            }
+        });
+        cx.notify();
+    }
+
+    fn mention_late(&mut self, key: InstanceKey, cx: &mut Context<Self>) {
+        let Some((mentions, task)) = self.mentions.remove(&key) else {
+            return;
+        };
+        task.detach();
+        let cwd = self
+            .panes
+            .get(key)
+            .and_then(Pane::live_view)
+            .map(|v| v.read(cx).spec().cwd.clone())
+            .unwrap_or_default();
+        let copied: String = mentions.iter().filter_map(|m| m.text(&cwd)).collect();
+        // Only a name that cannot be typed: nothing to copy.
+        if copied.is_empty() {
+            return;
+        }
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copied));
+        let message = text(settings::locale(cx), Key::MentionTimeout);
+        self.ws
+            .update(cx, |ws, cx| ws.toast(message, ToastKind::Done, cx));
     }
 
     /// The text of the instance in view, else of the first session of the

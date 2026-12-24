@@ -20,6 +20,7 @@ use gpui::{
     UniformListScrollHandle, Window, anchored, deferred, div, uniform_list,
 };
 
+use crate::file_menu::{Act, FileMenu, Mention, Place, Pressed, run_here};
 use crate::i18n::{Arg, Key, text, tr};
 use crate::icons::{Icon, icon};
 use crate::repo_ui::{self, Dir, FolderChoice, PageFolders, RowKind, Shown, TreeRow};
@@ -38,6 +39,13 @@ pub struct FileRef {
     pub mark: Option<Mark>,
 }
 
+impl FileRef {
+    /// Its full path.
+    pub fn path(&self) -> PathBuf {
+        self.folder.join(&self.rel)
+    }
+}
+
 pub enum FilesEvent {
     /// Open the file in the viewer (5.R.4).
     Open(FileRef),
@@ -45,6 +53,8 @@ pub enum FilesEvent {
     ShowChanges(FileRef),
     /// "Show file history" / "Show folder history": Commits with a path.
     History { folder: PathBuf, rel: String },
+    /// "Mention in Claude Code" (5.R.8).
+    Mention(Mention),
 }
 
 const ROW: f32 = 28.;
@@ -65,8 +75,16 @@ pub struct FilesView {
     dirs: HashMap<String, Dir>,
     expanded: BTreeSet<String>,
     marks: HashMap<String, Mark>,
+    /// The untracked folders git reports whole.
+    whole: BTreeSet<String>,
+    /// The marks were read once for this folder.
+    marks_known: bool,
     repo: bool,
     show_ignored: bool,
+    /// "Show changed files only", for the session, and the folders folded
+    /// in it (the tree's own stay as they are).
+    changed_only: bool,
+    changed_folded: BTreeSet<String>,
     /// The row under the cursor, by path.
     cursor: Option<String>,
     rows: Vec<TreeRow>,
@@ -79,14 +97,14 @@ pub struct FilesView {
     search_since: Instant,
     results: Vec<Ranked>,
     matches: usize,
+    /// The result under the keyboard; `None` while it is in the field.
+    result_at: Option<usize>,
+    results_scroll: gpui::ScrollHandle,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     chooser: Option<Point<Pixels>>,
-    /// The row menu: its row, where, whether a folder, and whether the
-    /// file is a program (read off the UI thread; disabled until known).
-    menu: Option<(String, Point<Pixels>)>,
-    menu_dir: bool,
-    menu_program: Option<bool>,
+    /// The row menu, and where it was opened.
+    menu: Option<(FileMenu, Point<Pixels>)>,
     /// The folder shown, counted: a read for an earlier one is dropped.
     epoch: u64,
     /// When each folder started loading: its "Loading..." row shows only
@@ -133,8 +151,12 @@ impl FilesView {
             dirs: HashMap::new(),
             expanded: BTreeSet::new(),
             marks: HashMap::new(),
+            whole: BTreeSet::new(),
+            marks_known: false,
             repo: false,
             show_ignored: settings::current(cx).files_show_ignored,
+            changed_only: false,
+            changed_folded: BTreeSet::new(),
             cursor: None,
             rows: Vec::new(),
             filter,
@@ -144,12 +166,12 @@ impl FilesView {
             search_since: Instant::now(),
             results: Vec::new(),
             matches: 0,
+            result_at: None,
+            results_scroll: gpui::ScrollHandle::new(),
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
             chooser: None,
             menu: None,
-            menu_dir: false,
-            menu_program: None,
             epoch: 0,
             loading_since: HashMap::new(),
             drawn_at: None,
@@ -222,9 +244,45 @@ impl FilesView {
         self.reread(cx);
     }
 
+    pub fn changed_only(&self) -> bool {
+        self.changed_only
+    }
+
+    /// "Show changed files only" / "Show all files": the tree comes back
+    /// as it was.
+    pub fn toggle_changed(&mut self, cx: &mut Context<Self>) {
+        self.changed_only = !self.changed_only;
+        self.changed_folded.clear();
+        self.read_marks(cx);
+        self.relayout();
+        self.keep_cursor_on_screen();
+        cx.notify();
+    }
+
+    /// The folders of the page followed ("Show files of folder...").
+    pub fn page(&self) -> Option<&PageFolders> {
+        self.page.as_ref()
+    }
+
+    /// The mark of a file of the folder shown.
+    pub fn mark(&self, rel: &str) -> Option<Mark> {
+        self.marks.get(rel).copied()
+    }
+
     /// "Collapse all folders".
     pub fn collapse_all(&mut self, cx: &mut Context<Self>) {
         self.expanded.clear();
+        if self.changed_only {
+            self.changed_folded = self
+                .marks
+                .keys()
+                .flat_map(|path| {
+                    path.match_indices('/')
+                        .map(|(i, _)| path[..i].to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+        }
         self.relayout();
         cx.notify();
     }
@@ -240,6 +298,10 @@ impl FilesView {
         self.dirs.clear();
         self.expanded.clear();
         self.marks.clear();
+        self.whole.clear();
+        self.marks_known = false;
+        self.changed_folded.clear();
+        self.menu = None;
         self.cursor = None;
         self.rows.clear();
         self.search = None;
@@ -259,6 +321,7 @@ impl FilesView {
                 let _ = this.update(cx, |view, cx| {
                     if view.epoch == epoch && repo {
                         view.repo = true;
+                        view.relayout();
                         view.read_marks(cx);
                         cx.notify();
                     }
@@ -269,7 +332,17 @@ impl FilesView {
     }
 
     fn relayout(&mut self) {
-        self.rows = repo_ui::visible_rows(&self.dirs, &self.expanded);
+        self.rows = if self.changed_only && self.repo {
+            repo_ui::changed_rows(
+                &self.marks,
+                &self.whole,
+                &self.changed_folded,
+                &self.dirs,
+                &self.expanded,
+            )
+        } else {
+            repo_ui::visible_rows(&self.dirs, &self.expanded)
+        };
     }
 
     /// Reads one folder of the tree (5.R.3, Lazy loading).
@@ -394,17 +467,25 @@ impl FilesView {
         let task = cx.background_executor().spawn(async move {
             let repo = Repo::open(&root).ok()?;
             let status = repo.status().ok()?;
-            Some(status.marks_under(repo.prefix()))
+            let prefix = repo.prefix();
+            Some((status.marks_under(prefix), status.folders_under(prefix)))
         });
         let epoch = self.epoch;
         cx.spawn(async move |this, cx| {
             let marks = task.await;
             let _ = this.update(cx, |view, cx| {
-                if view.epoch == epoch
-                    && let Some(marks) = marks
-                    && marks != view.marks
-                {
+                if view.epoch != epoch {
+                    return;
+                }
+                let Some((marks, whole)) = marks else { return };
+                if marks != view.marks || whole != view.whole || !view.marks_known {
                     view.marks = marks;
+                    view.whole = whole;
+                    view.marks_known = true;
+                    if view.changed_only {
+                        view.relayout();
+                        view.keep_cursor_on_screen();
+                    }
                     cx.notify();
                 }
             });
@@ -440,6 +521,22 @@ impl FilesView {
         self.rows.iter().position(|r| &r.rel == cursor)
     }
 
+    /// The file or folder under the keyboard, and whether it is a folder:
+    /// the filter's result, else the tree's row.
+    pub fn focused(&self) -> Option<(FileRef, bool)> {
+        if let Some(rel) = self.result_at.and_then(|at| {
+            let search = self.search.as_ref()?;
+            search.files.get(self.results.get(at)?.index)
+        }) {
+            return Some((self.file_ref(rel)?, false));
+        }
+        let row = self.rows.get(self.cursor_index()?)?;
+        let RowKind::Entry { kind, .. } = row.kind else {
+            return None;
+        };
+        Some((self.file_ref(&row.rel)?, kind.is_dir()))
+    }
+
     fn file_ref(&self, rel: &str) -> Option<FileRef> {
         let f = self.folder()?;
         Some(FileRef {
@@ -456,12 +553,22 @@ impl FilesView {
         if kind.is_dir() {
             self.toggle(rel, cx);
         } else if let Some(file) = self.file_ref(&rel) {
-            cx.emit(FilesEvent::Open(file));
+            cx.emit(open_event(file));
         }
         cx.notify();
     }
 
     fn toggle(&mut self, rel: String, cx: &mut Context<Self>) {
+        // A folder that only holds changes folds in this view alone; what
+        // is in an untracked one is the tree's.
+        if self.changed_only && self.repo && !self.in_untracked(&rel) {
+            if !self.changed_folded.remove(&rel) {
+                self.changed_folded.insert(rel);
+            }
+            self.relayout();
+            cx.notify();
+            return;
+        }
         if !self.expanded.remove(&rel) {
             self.expanded.insert(rel.clone());
             if !self.dirs.contains_key(&rel) {
@@ -472,13 +579,25 @@ impl FilesView {
         cx.notify();
     }
 
+    fn in_untracked(&self, rel: &str) -> bool {
+        self.whole.contains(rel)
+            || rel
+                .match_indices('/')
+                .any(|(i, _)| self.whole.contains(&rel[..i]))
+    }
+
     /// Reveals `rel` in the tree, its folders unfolded ("Reveal in Files",
     /// a path named in an entry).
     pub fn reveal(&mut self, rel: &str, cx: &mut Context<Self>) {
+        // A file without a change is only in the whole tree.
+        if self.changed_only && !self.marks.contains_key(rel) && !self.in_untracked(rel) {
+            self.changed_only = false;
+        }
         let parts: Vec<&str> = rel.split('/').collect();
         let mut at = String::new();
         for part in &parts[..parts.len().saturating_sub(1)] {
             at = repo_ui::join_rel(&at, part);
+            self.changed_folded.remove(&at);
             self.expanded.insert(at.clone());
             if !self.dirs.contains_key(&at) {
                 self.load(at.clone(), cx);
@@ -491,14 +610,6 @@ impl FilesView {
     }
 
     // ---- the filter (5.R.3, Filter by name) ----
-
-    /// "Go to file...": the filter, open and focused.
-    pub fn start_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.folder().is_some() {
-            self.open_filter(None, window, cx);
-            cx.notify();
-        }
-    }
 
     fn open_filter(&mut self, typed: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.filter_open = true;
@@ -560,6 +671,8 @@ impl FilesView {
 
     fn rank(&mut self, cx: &mut Context<Self>) {
         let query = self.filter.read(cx).value().to_string();
+        self.result_at = None;
+        self.results_scroll.set_offset(Point::default());
         match (&self.search, query.trim().is_empty()) {
             (Some(search), false) => {
                 let (results, total) = acta_core::repo::fs::rank(
@@ -583,6 +696,16 @@ impl FilesView {
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
+        if let Some((menu, _)) = &mut self.menu {
+            match menu.key(ks.key.as_str()) {
+                Some(Pressed::Run(act)) => self.run_menu(act, cx),
+                Some(Pressed::Close) => self.menu = None,
+                Some(Pressed::Moved) | None => {}
+            }
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let plain = !m.control && !m.alt && !m.platform;
         let index = self.cursor_index();
         let last = self.rows.len().saturating_sub(1);
@@ -599,6 +722,22 @@ impl FilesView {
             "end" if plain => step(last, self),
             "pagedown" if plain => step(index.map_or(0, |i| (i + 12).min(last)), self),
             "pageup" if plain => step(index.map_or(0, |i| i.saturating_sub(12)), self),
+            "enter" if plain && m.shift => {
+                if let (Some(rel), Some(f)) = (&self.cursor, self.folder()) {
+                    let path = f.path.join(rel.trim_end_matches('/'));
+                    cx.emit(FilesEvent::Mention(Mention::Path(path)));
+                }
+            }
+            "f10" | "menu" if plain && (m.shift || ks.key == "menu") => {
+                let Some((i, row)) = index.and_then(|i| Some((i, self.rows.get(i)?))) else {
+                    return;
+                };
+                let RowKind::Entry { kind, .. } = row.kind else {
+                    return;
+                };
+                let (rel, at) = (row.rel.clone(), self.row_place(i));
+                self.open_menu(rel, kind.is_dir(), at, cx);
+            }
             "right" | "left" | "enter" if plain => {
                 let Some(row) = index.and_then(|i| self.rows.get(i)).cloned() else {
                     return;
@@ -655,8 +794,19 @@ impl FilesView {
     fn on_filter_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
             "escape" => self.close_filter(window, cx),
+            // From the field into the results, and back from the first.
+            "down" if !self.results.is_empty() => {
+                let to = self.result_at.map_or(0, |i| i + 1);
+                self.result_at = Some(to.min(self.results.len() - 1));
+            }
+            "up" if !self.results.is_empty() => {
+                self.result_at = self.result_at.and_then(|i| i.checked_sub(1));
+            }
             "enter" => {
-                let first = self.results.first().map(|r| r.index);
+                let first = self
+                    .results
+                    .get(self.result_at.unwrap_or(0))
+                    .map(|r| r.index);
                 if let (Some(i), Some(search)) = (first, self.search.clone())
                     && let Some(rel) = search.files.get(i)
                 {
@@ -666,7 +816,11 @@ impl FilesView {
             }
             _ => return,
         }
+        if let Some(i) = self.result_at {
+            self.results_scroll.scroll_to_item(i);
+        }
         cx.stop_propagation();
+        cx.notify();
     }
 
     fn open_result(&mut self, rel: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -718,6 +872,7 @@ impl FilesView {
         });
         let base = div()
             .id(("files-row", i))
+            .w_full()
             .relative()
             .flex()
             .flex_row()
@@ -788,7 +943,7 @@ impl FilesView {
             )
         });
         let mark = self.marks.get(&row.rel).copied();
-        let name_color = if ignored {
+        let name_color = if ignored || mark == Some(Mark::Deleted) {
             t.text_tertiary
         } else if selected {
             t.text_primary
@@ -821,7 +976,7 @@ impl FilesView {
                     .text_color(name_color)
                     // `text.primary` on hover (5.R.3, Tree row), an
                     // ignored file staying tertiary.
-                    .when(!ignored, |this| {
+                    .when(!ignored && mark != Some(Mark::Deleted), |this| {
                         this.group_hover("files-row", move |s| s.text_color(primary))
                     })
                     .child(row.name.clone()),
@@ -876,10 +1031,12 @@ impl FilesView {
             );
         }
         let mark = self.marks.get(&rel).copied();
-        let hover = t.fill_hover;
+        let (hover, selected) = (t.fill_hover, self.result_at == Some(i));
+        let sel = t.fill_selected;
         let open = rel.clone();
         div()
             .id(("files-result", i))
+            .w_full()
             .flex()
             .flex_row()
             .items_center()
@@ -887,6 +1044,7 @@ impl FilesView {
             .h(px(ROW))
             .px(px(8.))
             .rounded(px(RADIUS_SM))
+            .when(selected, |this| this.bg(sel))
             .hover(move |s| s.bg(hover))
             .child(icon(Icon::File, 16., t.text_secondary))
             .child(div().flex().flex_row().flex_none().children(runs))
@@ -896,142 +1054,87 @@ impl FilesView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(t.text_tertiary)
+                    .text_color(if selected {
+                        t.text_secondary
+                    } else {
+                        t.text_tertiary
+                    })
                     .child(parent.to_string()),
             )
-            .children(mark.map(|m| mark_letter(m, false, t)))
+            .children(mark.map(|m| mark_letter(m, selected, t)))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_result(open.clone(), window, cx)),
             )
             .into_any_element()
     }
 
-    /// The row menu of `rel`; whether the file is a program is read off
+    /// Under the name of row `i`, for a menu opened by its key.
+    fn row_place(&self, i: usize) -> Point<Pixels> {
+        let handle = self.scroll.0.borrow().base_handle.clone();
+        let (bounds, offset) = (handle.bounds(), handle.offset());
+        gpui::point(
+            bounds.left() + px(24.),
+            bounds.top() + offset.y + px(ROW * (i + 1) as f32),
+        )
+    }
+
+    /// The row menu of `rel`; whether the system may open it is read off
     /// the UI thread ("Open in default app" waits for it, disabled).
     fn open_menu(&mut self, rel: String, dir: bool, at: Point<Pixels>, cx: &mut Context<Self>) {
-        self.menu = Some((rel.clone(), at));
-        self.menu_dir = dir;
-        self.menu_program = None;
-        if let Some(f) = self.folder() {
-            let path = f.path.join(&rel);
-            let task = cx
-                .background_executor()
-                .spawn(async move { acta_core::repo::fs::is_program(&path) });
-            cx.spawn(async move |this, cx| {
-                let program = task.await;
-                let _ = this.update(cx, |view, cx| {
-                    if view.menu.as_ref().is_some_and(|(r, _)| *r == rel) {
-                        view.menu_program = Some(program);
-                        cx.notify();
-                    }
-                });
-            })
-            .detach();
-        }
+        let Some(file) = self.file_ref(&rel) else {
+            return;
+        };
+        let asked = file.clone();
+        let exists = file.mark != Some(Mark::Deleted);
+        self.menu = Some((FileMenu::new(file, Place::Row, dir, exists, self.repo), at));
+        let task = cx.background_executor().spawn(async move {
+            let opening = acta_core::repo::fs::opening(&asked.folder, &asked.rel);
+            (asked, opening)
+        });
+        cx.spawn(async move |this, cx| {
+            let (asked, opening) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if let Some((menu, _)) = &mut view.menu {
+                    menu.opens(&asked, opening);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         cx.notify();
     }
 
+    fn run_menu(&mut self, act: Act, cx: &mut Context<Self>) {
+        let Some((menu, _)) = self.menu.take() else {
+            return;
+        };
+        let file = menu.file;
+        if run_here(act, &file, cx) {
+            return;
+        }
+        match act {
+            Act::Open => cx.emit(open_event(file)),
+            Act::Changes => cx.emit(FilesEvent::ShowChanges(file)),
+            Act::Mention => cx.emit(FilesEvent::Mention(Mention::Path(file.path()))),
+            Act::History => cx.emit(FilesEvent::History {
+                folder: file.folder,
+                rel: file.rel,
+            }),
+            Act::Reveal | Act::OpenDefault | Act::Show | Act::CopyPath | Act::CopyRelative => {}
+        }
+    }
+
     fn menu_element(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (rel, at) = self.menu.clone()?;
-        let f = self.folder()?.clone();
-        let locale = settings::locale(cx);
-        let path = f.path.join(&rel);
-        let is_dir = self.menu_dir;
-        let mark = self.marks.get(&rel).copied();
-        let program = self.menu_program.unwrap_or(true);
-        let item = |id: &'static str, key: Key| menu_item(id, text(locale, key), t);
-        let mut panel = crate::menu::panel("files-row-menu", t).on_mouse_down_out(cx.listener(
-            |view, _, _, cx| {
+        let (menu, at) = self.menu.as_ref()?;
+        let at = *at;
+        let panel = menu
+            .panel("files-row-menu", t, cx, |view: &mut Self, act, _, cx| {
+                view.run_menu(act, cx)
+            })
+            .on_mouse_down_out(cx.listener(|view, _, _, cx| {
                 view.menu = None;
                 cx.notify();
-            },
-        ));
-        if !is_dir {
-            let r = rel.clone();
-            panel = panel.child(item("fm-open", Key::CommonOpen).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.menu = None;
-                    if let Some(file) = view.file_ref(&r) {
-                        cx.emit(FilesEvent::Open(file));
-                    }
-                },
-            )));
-            if program {
-                panel = panel.child(
-                    crate::menu::disabled_item(
-                        "fm-default",
-                        text(locale, Key::FilesOpenDefault),
-                        None,
-                        t,
-                    )
-                    .tooltip(ui::tip(text(locale, Key::FilesNoRun))),
-                );
-            } else {
-                let p = path.clone();
-                panel = panel.child(item("fm-default", Key::FilesOpenDefault).on_click(
-                    cx.listener(move |view, _, _, cx| {
-                        view.menu = None;
-                        cx.open_with_system(&p);
-                    }),
-                ));
-            }
-        }
-        let reveal = path.clone();
-        panel = panel.child(item("fm-show", show_key()).on_click(cx.listener(
-            move |view, _, _, cx| {
-                view.menu = None;
-                cx.reveal_path(&reveal);
-            },
-        )));
-        if mark.is_some() && !is_dir {
-            let r = rel.clone();
-            panel = panel.child(
-                item("fm-changes", Key::FilesShowChanges).on_click(cx.listener(
-                    move |view, _, _, cx| {
-                        view.menu = None;
-                        if let Some(file) = view.file_ref(&r) {
-                            cx.emit(FilesEvent::ShowChanges(file));
-                        }
-                    },
-                )),
-            );
-        }
-        if self.repo {
-            let r = rel.clone();
-            let folder = f.path.clone();
-            let key = if is_dir {
-                Key::FilesFolderHistory
-            } else {
-                Key::FilesHistory
-            };
-            panel = panel.child(item("fm-history", key).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.menu = None;
-                    cx.emit(FilesEvent::History {
-                        folder: folder.clone(),
-                        rel: r.clone(),
-                    });
-                },
-            )));
-        }
-        let full = path.to_string_lossy().into_owned();
-        let relative = rel.clone();
-        panel = panel
-            .child(crate::menu::separator(t))
-            .child(item("fm-copy", Key::FoldersCopyPath).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.menu = None;
-                    cx.write_to_clipboard(ClipboardItem::new_string(full.clone()));
-                },
-            )))
-            .child(
-                item("fm-copy-rel", Key::FilesCopyRelative).on_click(cx.listener(
-                    move |view, _, _, cx| {
-                        view.menu = None;
-                        cx.write_to_clipboard(ClipboardItem::new_string(relative.clone()));
-                    },
-                )),
-            );
+            }));
         Some(
             deferred(
                 anchored()
@@ -1070,6 +1173,15 @@ impl FilesView {
             .with_priority(1)
             .into_any_element(),
         )
+    }
+}
+
+/// A deleted file has no content: its diff opens in its place (5.R.3).
+fn open_event(file: FileRef) -> FilesEvent {
+    if file.mark == Some(Mark::Deleted) {
+        FilesEvent::ShowChanges(file)
+    } else {
+        FilesEvent::Open(file)
     }
 }
 
@@ -1120,10 +1232,6 @@ pub fn show_key() -> Key {
     } else {
         Key::FoldersShowL
     }
-}
-
-pub fn menu_item(id: &'static str, label: String, t: &Tokens) -> gpui::Stateful<gpui::Div> {
-    crate::menu::item(id, None, label, None, false, t)
 }
 
 /// The chooser button of a view's header (5.R.2, Chooser).
@@ -1363,6 +1471,7 @@ impl Render for FilesView {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .track_scroll(&self.results_scroll)
                 .px(px(8.))
                 .children(lines)
                 .into_any_element()
@@ -1388,6 +1497,21 @@ impl Render for FilesView {
                 .is_some_and(|at| at.elapsed() >= LOADING_SHOWN)
         {
             empty_line(text(locale, Key::FilesLoading), &t).into_any_element()
+        } else if self.changed_only && self.repo && self.rows.is_empty() {
+            let folder = self.folder().map(|f| f.name.clone()).unwrap_or_default();
+            if self.marks_known {
+                empty_line(
+                    tr(
+                        locale,
+                        Key::FilesNoChanges,
+                        &[("folder", Arg::Text(&folder))],
+                    ),
+                    &t,
+                )
+                .into_any_element()
+            } else {
+                div().into_any_element()
+            }
         } else {
             let count = self.rows.len();
             uniform_list(
