@@ -301,6 +301,8 @@ pub struct ContactsPage {
     selected_at: usize,
     reader: Option<Entity<ContactPage>>,
     _reader: Vec<Subscription>,
+    /// The page has the keyboard for the next row to come back.
+    take_focus: bool,
     /// Scroll and focus across launches (interaction.md 6.6).
     keep: Option<crate::page_keep::Keep>,
     focus: FocusHandle,
@@ -413,6 +415,7 @@ impl ContactsPage {
             selected_at: 0,
             reader: None,
             _reader: Vec::new(),
+            take_focus: false,
             keep: Some(crate::page_keep::Keep::new("contacts".into(), cx)),
             focus: cx.focus_handle(),
             seen_revision: 0,
@@ -1183,17 +1186,25 @@ impl ContactsPage {
     }
 
     /// Nothing to show: no reader. The keyboard, when it was there (`left`),
-    /// goes to the page, so `Mod+Z` reaches the window.
+    /// waits on the page for a row to come back, and `Mod+Z` reaches the
+    /// window.
     fn close_reader(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = None;
         self.reader = None;
         if left {
             window.focus(&self.focus, cx);
+            self.take_focus = true;
         }
     }
 
     /// The contact the reader shows follows the focused row.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(first) = self.row_ids.first().copied()
+            && std::mem::take(&mut self.take_focus)
+            && self.focus.is_focused(window)
+        {
+            self.focus_contact(first, window, cx);
+        }
         let left = self.leaves_keyboard(window, cx);
         let focused = self
             .row_focus
@@ -1623,7 +1634,7 @@ mod tests {
     }
 
     /// The reader goes with the keyboard in it: the row now shown takes it,
-    /// or the page when nobody is listed.
+    /// or the page when nobody is listed, until a row comes back.
     #[gpui::test]
     fn the_keyboard_outlives_the_reader(cx: &mut gpui::TestAppContext) {
         for size in [(1180., 840.), (1660., 1020.)] {
@@ -1650,6 +1661,16 @@ mod tests {
             page.update_in(cx, |page, window, _| {
                 assert!(page.row_ids.is_empty() && page.reader.is_none());
                 assert!(page.focus.is_focused(window), "{size:?}");
+            });
+            page.update(cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| {
+                    ws.restore(Record::Contact(second), None, None, cx).detach()
+                })
+            });
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, _| {
+                assert_eq!(page.selected, Some(second));
+                assert!(page.row_focus[0].is_focused(window), "{size:?}");
             });
         }
     }
