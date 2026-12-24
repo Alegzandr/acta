@@ -751,7 +751,7 @@ impl ContactPage {
             let _ = page.update_in(cx, |page, window, cx| {
                 let field = fields.into_iter().find(|(f, v)| page.changes(*f, v));
                 if let Some((field, value)) = field.filter(|_| page.edit.is_none()) {
-                    crate::drafts::reopened(&page.field_key(field));
+                    crate::drafts::reopened(&page.field_key(field), cx.entity_id().as_u64());
                     page.open_field(field, value, window, cx);
                     page.edit_kept = true;
                 }
@@ -763,7 +763,7 @@ impl ContactPage {
                 if page.address.is_some() || crate::resume::draft_value(&draft, &stored).is_none() {
                     return;
                 }
-                crate::drafts::reopened(&page.address_key());
+                crate::drafts::reopened(&page.address_key(), cx.entity_id().as_u64());
                 let locale = settings::locale(cx);
                 let editor = cx.new(|cx| {
                     TextareaState::new(window, cx)

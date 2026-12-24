@@ -2269,18 +2269,13 @@ impl DocPage {
             .as_ref()
             .map(|b| b.read(cx).value().to_string())
             .unwrap_or_default();
-        let same = title.trim() == entry.title.trim()
-            && summary.trim() == entry.summary.trim()
-            && body.trim_end() == entry.body.trim_end();
-        let base = self.edit_base;
-        let value = (!same).then(|| {
-            crate::resume::encode_doc(&crate::resume::DocDraft {
-                title,
-                summary,
-                body,
-                base,
-            })
-        });
+        let draft = crate::resume::DocDraft {
+            title,
+            summary,
+            body,
+            base: self.edit_base,
+        };
+        let value = (!same_text(&draft, entry)).then(|| crate::resume::encode_doc(&draft));
         let db = self.ws.read(cx).db.clone();
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
     }
@@ -2295,27 +2290,34 @@ impl DocPage {
     }
 
     /// Once the entry is loaded: a kept draft reopens the editor with it,
-    /// and the kept scroll and focus come back.
+    /// and the kept scroll and focus come back. One that says what the entry
+    /// says is dropped.
     fn read_doc_draft(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.doc_draft_read, true) {
             return;
         }
-        let Some(key) = self.doc_draft_key() else {
+        let (Some(id), Some(key)) = (self.id, self.doc_draft_key()) else {
             return;
         };
-        let task = self
-            .ws
-            .read(cx)
-            .db
-            .run(cx, move |store| store.local_value(&key));
+        let task = self.ws.read(cx).db.run(cx, move |store| {
+            let raw = store.local_value(&key)?;
+            let draft = raw.and_then(|raw| crate::resume::decode_doc(&raw));
+            if let Some(draft) = &draft
+                && same_text(draft, &store.kb_entry(id)?)
+            {
+                store.set_local_value(&key, None)?;
+                return Ok(None);
+            }
+            Ok(draft)
+        });
         cx.spawn(async move |page, cx| {
-            let Ok(Some(raw)) = task.await else { return };
+            let Ok(Some(draft)) = task.await else { return };
             let _ = page.update(cx, |page, cx| {
                 if page.mode != Mode::Edit {
                     if let Some(key) = page.doc_draft_key() {
-                        crate::drafts::reopened(&key);
+                        crate::drafts::reopened(&key, cx.entity_id().as_u64());
                     }
-                    page.pending_doc_draft = crate::resume::decode_doc(&raw);
+                    page.pending_doc_draft = Some(draft);
                     cx.notify();
                 }
             });
@@ -4436,6 +4438,13 @@ fn line_start(text: &str, line: usize) -> usize {
 /// (components-knowledge.md 5, Document editor).
 const SUMMARY_MAX: usize = acta_core::agent::render::limit::SUMMARY;
 
+/// Whether a draft says what its entry says: it is not a draft then.
+fn same_text(draft: &crate::resume::DocDraft, entry: &KbEntry) -> bool {
+    draft.title.trim() == entry.title.trim()
+        && draft.summary.trim() == entry.summary.trim()
+        && draft.body.trim_end() == entry.body.trim_end()
+}
+
 /// Why a document's editor cannot save, as Save's hint: a title and a
 /// summary are needed, and the summary holds at most [`SUMMARY_MAX`]
 /// characters (never cut).
@@ -5041,6 +5050,89 @@ mod tests {
             );
             drop(other);
         }
+    }
+
+    /// An entry typed in the reader and opened in its own tab, which shows
+    /// the draft: once the reader has another entry, Cancel and Save in the
+    /// tab drop it.
+    #[gpui::test]
+    fn a_draft_shown_while_its_editor_was_open_goes_after_it(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, elsewhere) = temp_kb();
+        // Ids of their own, as in `the_draft_written_holds_its_base`.
+        let ids: Vec<_> = (0..142)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let drawn = draw(cx, &db, p, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+        };
+        for (save, id) in [(false, ids[140]), (true, ids[141])] {
+            page.update_in(cx, |page, window, cx| page.focus_entry(id, window, cx));
+            cx.run_until_parked();
+            let reader = page.read_with(cx, |page, _| page.reader().cloned().unwrap());
+            reader.update_in(cx, |reader, window, cx| {
+                reader.start_edit(window, cx);
+                reader.claim_doc_draft(cx);
+                let body = reader.body.clone().unwrap();
+                body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+            });
+            drop(reader);
+            settle(cx);
+            let ws = page.read_with(cx, |page, _| page.ws.clone());
+            let tab = cx.update(|_, cx| cx.new(|cx| DocPage::open(ws, id, cx)));
+            cx.run_until_parked();
+            // As its first frame does.
+            tab.update_in(cx, |tab, window, cx| {
+                tab.restore_kept(window, cx);
+                assert_eq!(tab.body.as_ref().unwrap().read(cx).value(), "Typed.");
+            });
+            page.update_in(cx, |page, window, cx| {
+                page.focus_entry(elsewhere, window, cx)
+            });
+            settle(cx);
+            tab.update_in(cx, |tab, window, cx| {
+                if save {
+                    tab.save(window, cx);
+                } else {
+                    tab.cancel(window, cx);
+                }
+            });
+            settle(cx);
+            let key = tab.read_with(cx, |tab, _| {
+                assert!(!tab.editing());
+                tab.doc_draft_key().unwrap()
+            });
+            assert_eq!(db.lock().local_value(&key).unwrap(), None, "save: {save}");
+        }
+    }
+
+    /// A draft that says what the entry now says is no draft.
+    #[gpui::test]
+    fn a_draft_identical_to_the_entry_is_dropped(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, _, id) = temp_kb();
+        keep_draft(&db, id, "Typed by Alexandre.", Some(1));
+        db.lock()
+            .kb_update(
+                id,
+                KbUpdate {
+                    expected_rev: None,
+                    title: Some("Alexandre's notes".into()),
+                    summary: Some("How the store is laid out.".into()),
+                    edit: KbEdit::Body("Typed by Alexandre.".into()),
+                },
+                Author::Human,
+            )
+            .unwrap();
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        drawn.page.read_with(drawn.cx, |page, _| {
+            assert!(!page.editing());
+            let key = page.doc_draft_key().unwrap();
+            assert_eq!(db.lock().local_value(&key).unwrap(), None);
+        });
     }
 
     /// The reader goes with the keyboard in it: the row now shown takes it,

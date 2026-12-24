@@ -8,8 +8,9 @@
 //!   store is held, so a delayed write never lands after a clear;
 //! - one editor owns a key: the one that last had the keyboard. Another
 //!   view of the same record (the page open in two groups) does not write
-//!   it. Saving or cancelling drops the draft, except one that another
-//!   editor typed: that text is nowhere else.
+//!   it. Saving or cancelling drops the draft when that loses no text: the
+//!   editor typed it, or shows it and the one that typed it is closed, or
+//!   nobody typed it since Acta started. Any other editor leaves it.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -28,6 +29,8 @@ struct Keys {
     owner: HashMap<String, u64>,
     /// The editor whose text the draft is, and whether it is still open.
     typer: HashMap<String, (u64, bool)>,
+    /// The editors that show the draft as it is kept, typed by another.
+    shown: HashMap<String, Vec<u64>>,
 }
 
 static KEYS: Mutex<Option<Keys>> = Mutex::new(None);
@@ -65,25 +68,28 @@ pub fn release(key: &str, writer: u64) {
     });
 }
 
-/// A kept draft is shown again: once the editor that typed it is closed, it
-/// belongs to whoever shows it.
-pub fn reopened(key: &str) {
-    with(|k| {
-        if matches!(k.typer.get(key), Some((_, false))) {
-            k.typer.remove(key);
-        }
-    });
+/// The editor `writer` opened with the draft kept under `key`.
+pub fn reopened(key: &str, writer: u64) {
+    with(|k| k.shown.entry(key.to_owned()).or_default().push(writer));
 }
 
 /// `writer` is done with `key`, saved or cancelled. Whether the draft goes
-/// with it: not when another editor typed it.
+/// with it (the rule at the top).
 fn settle(key: &str, writer: u64) -> bool {
     release(key, writer);
     with(|k| {
-        let goes = k.typer.get(key).is_none_or(|(typer, _)| *typer == writer);
+        let shows = k.shown.get(key).is_some_and(|s| s.contains(&writer));
+        let goes = k
+            .typer
+            .get(key)
+            .is_none_or(|(typer, open)| *typer == writer || (!open && shows));
         if goes {
             k.typer.remove(key);
             k.owner.remove(key);
+            k.shown.remove(key);
+        } else if let Some((typer, true)) = k.typer.get(key) {
+            // Still open, it owns its text again.
+            k.owner.entry(key.to_owned()).or_insert(*typer);
         }
         goes
     })
@@ -108,6 +114,8 @@ fn apply(db: &Db, key: &str, generation: u64, value: Option<&str>) -> bool {
     if keys.generation.get(key) != Some(&generation) {
         return false;
     }
+    // Who read the draft before this write shows an older text.
+    keys.shown.remove(key);
     if let Err(err) = store.set_local_value(key, value) {
         crate::log::line(&format!(
             "draft: write failed: {}",
@@ -151,7 +159,10 @@ pub fn clear(db: &Db, key: String, cx: &App) -> Task<()> {
 /// `writer` owns the key (`None`: the text is the stored one, no draft).
 pub fn changed(db: &Db, key: String, writer: u64, value: Option<String>, cx: &App) {
     if may_write(&key, writer) {
-        with(|k| k.typer.insert(key.clone(), (writer, true)));
+        with(|k| {
+            k.typer.insert(key.clone(), (writer, true));
+            k.shown.remove(&key);
+        });
         write_later(db, key, value, cx).detach();
     }
 }
@@ -173,7 +184,14 @@ pub fn read_kept(
 ) -> acta_core::Result<Vec<(String, String)>> {
     let kept = store.local_values(prefix)?;
     if exists {
-        kept.iter().for_each(|(key, _)| reopened(key));
+        // The page is not known here: what a closed editor typed is anyone's.
+        with(|k| {
+            for (key, _) in &kept {
+                if matches!(k.typer.get(key), Some((_, false))) {
+                    k.typer.remove(key);
+                }
+            }
+        });
         return Ok(kept);
     }
     for (key, _) in kept {
@@ -229,17 +247,35 @@ mod tests {
         typed(2);
         claim(key, 1);
         assert!(!settle(key, 1));
-        assert!(may_write(key, 2), "1 no longer owns it");
-        reopened(key);
+        assert!(!may_write(key, 3), "2 owns it again");
+        assert!(may_write(key, 2));
+        reopened(key, 1);
         assert!(!settle(key, 1), "2 is still open");
+        // Closed after 1 showed it: 1 may drop it, 3 never showed it.
         release(key, 2);
-        assert!(!settle(key, 1));
-        assert!(settle(key, 2));
-        // Shown again once 2 is closed, it is anyone's.
+        assert!(!settle(key, 3));
+        assert!(settle(key, 1));
         typed(2);
         release(key, 2);
-        reopened(key);
-        assert!(settle(key, 1));
+        assert!(!settle(key, 1), "shown before, forgotten since");
+        assert!(settle(key, 2));
+    }
+
+    /// The draft was read by 1 while 2 was still writing its last change.
+    #[test]
+    fn an_older_text_shown_does_not_drop_the_newer_draft() {
+        let crate::db::test_support::TempStore {
+            store,
+            keys: _keys,
+            dir: _dir,
+        } = crate::db::test_support::temp_store();
+        let db = Db::new(store);
+        let key = "draft.T-4.description";
+        with(|k| k.typer.insert(key.to_owned(), (2, true)));
+        reopened(key, 1);
+        assert!(apply(&db, key, next(key), Some("Alexandre's last words")));
+        release(key, 2);
+        assert!(!settle(key, 1));
     }
 
     #[test]
