@@ -254,6 +254,7 @@ Language, text size and the Claude Code options stay in Settings and the palette
 | Go to questions | | Same | |
 | Go to contacts | | | |
 | Go to vault | | Hidden until the vault exists | |
+| Go to imports | | Hidden until Claude Code has made an import | components-app.md 5, Imports by Claude Code; with its build |
 | Go to trash | | | Renamed from "Open trash" |
 | — | | | |
 | Back | `Alt+←` (macOS `Cmd+[`) | Off at the start of the tab's history | |
@@ -531,6 +532,9 @@ The menu items of 4.10.5 whose command does not exist yet, and the context menus
 | Restore this version | Page (document or memory) | `history.restore` | The history notice's button, on the revision selected; present only while a past revision is shown |
 | Change kind to memory / to document | Page (document or memory) | `cmd.kb_to_memory`, `cmd.kb_to_document` | components-knowledge.md 5, Change kind |
 | New vault entry | File | (components-vault.md 5) | Built with the vault views, not here |
+| Go to imports | Go | `cmd.imports_go` | Opens the Imports page (components-app.md 5, Imports by Claude Code). Hidden until an import exists |
+| Undo import {id}… | Page (Imports) | `cmd.import_undo` | Opens the undo confirmation for the row under the cursor, else the active project's newest import; off when that one cannot be undone, and absent from the palette then |
+| Fill from this folder with Claude Code | Row-only (Getting started, palette) | `cmd.fill` | Runs `/acta:init` in the project page's session, as File with Claude Code runs triage; only on a project page with a working folder |
 
 Context menus of 4.10.6 still to build, with what each item runs:
 - **Page tab** (right click on a tab, `Shift+F10` on a focused tab): Close tab, Close other tabs, Split right, Move tab to next group, Move tab to previous group: the registry's commands, acting on that tab, not on the active one (the target captured at open, 4.10.7); for Inbox and Knowledge the four "Move to" items of workbench.md 4.8.6, as today. Close other tabs is off with one tab; the two Move tab items are off unless the area is split (or, for Split right, off at three groups).

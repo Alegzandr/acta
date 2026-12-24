@@ -28,7 +28,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
 - [ ] `--json` output of the CLI agent commands (ADR 0005, section 4)
 - [ ] Flaky on Linux CI: `presence_follows_the_session_over_stdio` (crates/acta-cli/tests/stdio.rs:877) saw no registration within 10 s once (run 49802923490, c2459a8); find whether the heartbeat can miss its first registration rather than raising the deadline (integration-engineer)
-- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); the product-designer specs the import record and undo, then the build
+- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the build, core and agent first, then the app
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal

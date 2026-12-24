@@ -159,6 +159,8 @@ Folded into ADR 0005's changelog when this ADR is accepted (and the budget into 
 None yet: design only, no spike. The facts in Context are from the current code (`agent/tools.rs`, `agent/render.rs`, `store/trash.rs`, `acta-cli/src/mcp.rs`, `acta-cli/src/main.rs`, `claude_settings`, the stdio test's `tools/list` bound) and the Claude Code documentation pages named there, read on 2026-12-16.
 
 ## UI the app must show (for the product-designer)
+Specified on 2026-12-24 in docs/design/components-app.md 5, "Imports by Claude Code" (strings in catalogue.md 10.4.28, model needs in data.md 11, request 29). The final call of section 5: undoing an import always asks once, in one plain dialog.
+
 The product-designer owns these specs (docs/design); this list is what the data and the flow require, not how it looks.
 1. **The import record.** Each batch `I-n` is visible where the project's history is read (the project page or overview, and a list of imports reachable from the project and from Settings, Data): date, "by Claude Code", source labels, counts per kind, parts, records updated rather than created, and whether it was undone.
 2. **Undo import.** An action on the newest import of a project (on an older one it names the import to undo first), with one confirmation naming what will happen: N records to the trash (and M added under them since), K fields put back and F left because they changed since, the folder link and the settings keys removed, and that restoring from the trash brings the records back but not the field values. Its form is the product-designer's call (section 5). After it, a toast pointing at the trash row.
