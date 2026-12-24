@@ -5,6 +5,7 @@ import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { Preferences } from "./preferences.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
+import type { ZoomState } from "./zoom.ts";
 
 export interface AppInfo {
   version: string;
@@ -29,6 +30,9 @@ export interface Bridge {
   /** The data changed, here or in another process. Returns the unsubscribe. */
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
+  /** What the window has room for of the zoom chosen. */
+  zoom(): Promise<ZoomState>;
+  onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;

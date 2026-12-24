@@ -7,6 +7,7 @@ import fr from "../src/shared/i18n/fr.json";
 import { translate } from "../src/shared/i18n/index.ts";
 import { compactTime, dayTitle, longTime } from "../src/shared/i18n/time.ts";
 import { DEFAULTS, parsePreferences } from "../src/shared/preferences.ts";
+import { parseRoute, type Route, routeKey } from "../src/shared/route.ts";
 import { tempDir } from "./helpers.ts";
 
 test("both languages hold the same keys and placeholders", () => {
@@ -44,18 +45,40 @@ test("damaged preferences give usable ones", () => {
   const parsed = parsePreferences({
     theme: "pink",
     language: "fr",
-    sidebarWidth: 1e9,
+    zoom: 137,
+    layout: {
+      v: 1,
+      areas: { left: { size: 1e9, groups: [] } },
+      page: { groups: [{ tabs: ["topic:1", "Secret title"] }] },
+    },
     folded: ["P-1", "Secret title", 4],
-    route: { page: "topic", id: "1" },
   });
-  expect(parsed).toEqual({ ...DEFAULTS, language: "fr", sidebarWidth: 1200, folded: ["P-1"] });
+  const { layout, ...rest } = parsed;
+  expect({ ...rest, layout: null }).toEqual({ ...DEFAULTS, language: "fr", folded: ["P-1"] });
+  expect([layout?.areas.left.size, layout?.page.groups]).toEqual([4000, [{ tabs: ["topic:1"], active: 0 }]]);
 });
 
 test("preferences are kept", () => {
   const dir = tempDir();
   const file = new PreferencesFile(dir);
-  file.update({ theme: "dark", route: { page: "epic", id: 3 } });
+  file.update({ theme: "dark", zoom: 150 });
   file.flush();
-  expect(new PreferencesFile(dir).value).toMatchObject({ theme: "dark", route: { page: "epic", id: 3 } });
+  expect(new PreferencesFile(dir).value).toMatchObject({ theme: "dark", zoom: 150 });
   expect(fs.readdirSync(dir)).toEqual([path.basename("preferences.json")]);
+});
+
+test("a page has a key without its title or its path, and is found again from it", () => {
+  const routes: Route[] = [
+    { page: "topic", id: 42 },
+    { page: "vault", id: null },
+    { page: "vault", id: 2 },
+    { page: "questions", owner: { level: "epic", id: 3 } },
+    { page: "settings" },
+  ];
+  expect(routes.map(routeKey)).toEqual(["topic:42", "vault:all", "vault:2", "questions:epic:3", "settings"]);
+  expect(routes.map((route) => parseRoute(routeKey(route) ?? ""))).toEqual(routes);
+  expect(routeKey({ page: "file", folder: 1, path: "/home/alexandre/plan.md", from: null })).toBeNull();
+  for (const wrong of ["", "topic", "topic:0", "topic:1:2", "settings:1", "questions:4", "file:1", "topic:all"]) {
+    expect(parseRoute(wrong)).toBeNull();
+  }
 });

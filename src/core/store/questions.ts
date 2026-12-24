@@ -5,6 +5,8 @@
  * asked, answered or dropped it, and a Decision entry is the deliberate way to
  * put an answer in the timeline.
  */
+
+import { ANSWER_MAX, QUESTION_MAX } from "../../shared/limits.ts";
 import { daysBetween, type IsoDate, parseIsoDate } from "../date.ts";
 import { ActaError, invalid, notFound, oneOf } from "../error.ts";
 import {
@@ -26,8 +28,7 @@ import { contactRef, STAMP_COLS } from "./rows.ts";
 import { required, type SqlValue, type Store } from "./store.ts";
 import { entry, log } from "./timeline.ts";
 
-export const QUESTION_MAX = 300;
-export const ANSWER_MAX = 1_500;
+export { ANSWER_MAX, QUESTION_MAX };
 
 const STATUSES: readonly QuestionStatus[] = ["open", "answered", "dropped"];
 

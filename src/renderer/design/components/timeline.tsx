@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useStrings } from "../strings";
 import { IconButton, tip } from "./controls";
 import { type Author, AuthorMark, Badge, type Status, StatusGlyph, UnreadDot } from "./marks";
+import { type MenuOpener, openMenuAt } from "./page";
 
 type EntryBase = {
   id: string;
@@ -16,7 +17,14 @@ type EntryBase = {
 
 export type TimelineEntry = EntryBase &
   (
-    | { kind: "progress" | "decision" | "discussion"; author: Author; body: ReactNode; arrived?: boolean }
+    | {
+        kind: "progress" | "decision" | "discussion";
+        author: Author;
+        body: ReactNode;
+        /** After its author: "edited". */
+        note?: string;
+        arrived?: boolean;
+      }
     | { kind: "event"; text: string; status?: Status }
   );
 
@@ -24,7 +32,7 @@ export type TimelineDay = { label: string; entries: TimelineEntry[] };
 
 type TimelineProps = {
   days: TimelineDay[];
-  onMenu: (id: string, anchor: HTMLElement) => void;
+  onMenu: (id: string, anchor: Parameters<MenuOpener>[0]) => void;
 };
 
 export function Timeline({ days, onMenu }: TimelineProps) {
@@ -61,13 +69,21 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
   }
   const word = t(`entry.${entry.kind}`);
   // Said in words only when it is not Claude Code logging its progress.
-  const ordinary = entry.kind === "progress" && entry.author.kind === "claude";
+  const ordinary = entry.kind === "progress" && entry.author.kind === "claude" && !entry.note;
   return (
+    // biome-ignore-start lint/a11y/noNoninteractiveTabindex: read and acted on with the keyboard, entry by entry
     <article
       className="a-entry"
       data-kind={entry.kind}
       data-arrived={entry.arrived || undefined}
-      tabIndex={-1}
+      tabIndex={0}
+      data-focus={`entry:${entry.id}`}
+      onContextMenu={(e) => {
+        // A text selected or being edited has the system's own menu.
+        if (!(e.target as Element).closest(".cm-editor, input") && getSelection()?.isCollapsed !== false) {
+          openMenuAt(e, (at) => onMenu(entry.id, at));
+        }
+      }}
       aria-label={`${entry.author.name}, ${word}, ${entry.fullTime}`}
     >
       {time}
@@ -77,8 +93,10 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
           <div className="a-entry-label">
             <Badge tone={entry.kind === "decision" ? "accent" : "neutral"}>{word}</Badge>
             {entry.author.name}
+            {entry.note && <span className="a-quiet">{entry.note}</span>}
           </div>
         )}
+
         <div className="a-prose">{entry.body}</div>
       </div>
       <div className="a-entry-actions">
@@ -91,5 +109,6 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
         />
       </div>
     </article>
+    // biome-ignore-end lint/a11y/noNoninteractiveTabindex: as above
   );
 }

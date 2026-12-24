@@ -1315,6 +1315,7 @@
   "statusbar.last_wrote": "Dernière écriture {when} dans {topic}",
   "statusbar.version": "Acta {version}",
   "status.claude.missing": "Claude Code : non installé",
+  "percent": "{n} %",
   "zoom.status": "Zoom {value}",
   "zoom.status.tip": "Revenir à 100 %",
   "zoom.limited": "Vous avez choisi {chosen}. Cette fenêtre ne peut pas afficher plus de {applied}.",

@@ -1,16 +1,21 @@
 /** The Files view (docs/design/components-repo.md 5.R.3): the working folder as it is on the disk, read-only. */
-import { FileSymlink, FolderSymlink, FolderTree, Search, TriangleAlert } from "lucide-react";
+import { FileSymlink, FolderSymlink, Search, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Match, Matches } from "../../core/files/tree.ts";
 import type { Mark } from "../../core/git/repo.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, FileNote, FileRow, type GitMark, Icon, PageState, TextField, ToolView, tip } from "../design/index.ts";
+import type { MenuAction } from "../vault/use-menu.tsx";
+import { bring } from "../workbench/bench.ts";
+import { viewElement } from "../workbench/focus.ts";
 import { useFileActions, useFileMenu } from "./file-menu.tsx";
-import { Frame, isMod, useListFocus, useSlow, type ViewItem } from "./frame.tsx";
+import { Frame, isMod, useListFocus, useSlow } from "./frame.tsx";
 import { Rows, type RowsHandle } from "./rows.tsx";
+import { useFolders } from "./state.ts";
 import { nameOf, parentOf, type TreeRow, visibleRows } from "./tree.ts";
 import { useTree } from "./use-tree.ts";
 
@@ -43,26 +48,33 @@ export function FilesView() {
   useEffect(() => {
     void call("files.hasVsCode", null).then((result) => setVsCode("ok" in result && result.ok));
   }, []);
-  const items = (folder: Folder): ViewItem[] => [
-    {
-      entry: { id: "ignored", label: t("files.show_ignored"), checked: preferences.filesIgnored },
-      run: () => setPreferences((p) => ({ filesIgnored: !p.filesIgnored })),
+  const { shown } = useFolders("files");
+  const flipIgnored = () => setPreferences((p) => ({ filesIgnored: !p.filesIgnored }));
+  const collapse = () => commands.current?.collapse();
+  const refresh = () => commands.current?.refresh();
+  const openVsCode = async (folder: number) => {
+    if (!(await window.acta.openInVsCode(folder))) toast(t("folders.vscode_failed"), "error");
+  };
+  useCommands({
+    "files.refresh": shown && { run: refresh },
+    "files.collapse": shown && { run: collapse },
+    "files.ignored": shown && { run: flipIgnored, args: { shown: Number(preferences.filesIgnored) } },
+    "folder.vscode": shown && { run: () => void openVsCode(shown.id), disabled: !vsCode },
+    "go.file": shown && {
+      run: () => {
+        bring("files");
+        viewElement("files")?.querySelector("input")?.focus();
+      },
     },
-    { entry: { id: "collapse", label: t("files.collapse_all") }, run: () => commands.current?.collapse() },
-    { entry: { id: "refresh", label: t("files.refresh"), keys: "F5" }, run: () => commands.current?.refresh() },
-    ...(vsCode
-      ? [
-          {
-            entry: { id: "vscode", label: t("folders.open_vscode") },
-            run: async () => {
-              if (!(await window.acta.openInVsCode(folder.id))) toast(t("folders.vscode_failed"), "error");
-            },
-          },
-        ]
-      : []),
+  });
+  const items = (folder: Folder): MenuAction[] => [
+    { label: t("files.show_ignored"), checked: preferences.filesIgnored, run: flipIgnored },
+    { label: t("files.collapse_all"), run: collapse },
+    { label: t("files.refresh"), keys: "F5", run: refresh },
+    ...(vsCode ? [{ label: t("folders.open_vscode"), run: () => void openVsCode(folder.id) }] : []),
   ];
   return (
-    <Frame view="files" icon={FolderTree} items={items}>
+    <Frame view="files" items={items}>
       {(folder, page) => <FolderFiles folder={folder} page={page} commands={commands} />}
     </Frame>
   );

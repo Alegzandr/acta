@@ -5,8 +5,10 @@ import { numberAmong, type PageId, parsePage, placeOf } from "../../shared/sessi
 import { useApp } from "../context.ts";
 import { IconButton, Item, PageState } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
-import { askFocus, select, useSessions } from "../sessions.ts";
+import { select, useSessions, viewOfPage } from "../sessions.ts";
 import { useTitles } from "../titles.ts";
+import { focusView } from "../workbench/focus.ts";
+import { ViewFrame } from "../workbench/frame.tsx";
 import { detail } from "./detail.ts";
 
 const routeOf = (page: PageId): Route | null => {
@@ -14,8 +16,14 @@ const routeOf = (page: PageId): Route | null => {
   return owner && { page: owner.level, id: owner.id };
 };
 
+export const SessionsView = () => (
+  <ViewFrame view="sessions">
+    <SessionList />
+  </ViewFrame>
+);
+
 /** Every session on this computer, Acta's and those of other terminals, the last active first. */
-export function SessionList() {
+function SessionList() {
   const { t, preferences, go } = useApp();
   const { live, instances } = useSessions();
   const title = useTitles();
@@ -56,9 +64,9 @@ export function SessionList() {
                     compact
                     label={t("sessions.show_terminal")}
                     onClick={() => {
-                      askFocus();
                       open(page);
                       select(page, instance.key);
+                      focusView(viewOfPage(page));
                     }}
                   />
                   <IconButton

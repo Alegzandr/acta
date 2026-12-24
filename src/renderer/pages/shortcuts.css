@@ -1,0 +1,37 @@
+.p-shortcuts-filter {
+  flex: none;
+  max-width: 400px;
+}
+.p-shortcuts {
+  columns: 4 320px;
+  column-gap: var(--s6);
+}
+.p-shortcuts > section {
+  break-inside: avoid;
+  max-width: 400px;
+  padding-bottom: var(--s5);
+}
+.p-shortcuts h2 {
+  padding-bottom: var(--s1);
+  color: var(--text-muted);
+  font: var(--type-label);
+}
+.p-shortcuts dl {
+  margin: 0;
+}
+.p-shortcuts dl > div {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: var(--height-row);
+}
+.p-shortcuts dt {
+  flex: 1;
+  min-width: 0;
+}
+.p-shortcuts dd {
+  display: flex;
+  flex: none;
+  gap: var(--s2);
+  margin: 0;
+}

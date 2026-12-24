@@ -1269,6 +1269,7 @@
   "statusbar.last_wrote": "Last wrote {when} in {topic}",
   "statusbar.version": "Acta {version}",
   "status.claude.missing": "Claude Code: not installed",
+  "percent": "{n}%",
   "zoom.status": "Zoom {value}",
   "zoom.status.tip": "Reset to 100%",
   "zoom.limited": "You chose {chosen}. {applied} is the most this window can show.",

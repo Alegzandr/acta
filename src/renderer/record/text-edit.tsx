@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from "react";
+import { useApp } from "../context.ts";
+import { Button, Composer, Notice } from "../design/index.ts";
+import { useDraft } from "../drafts.ts";
+import { Editor, type EditorHandle } from "../editor.tsx";
+import { Markdown } from "../markdown.tsx";
+
+interface Props {
+  label: string;
+  /** Where its draft is kept: `T-42.description`. */
+  draftKey: string;
+  projectId: number;
+  /** What is stored now, which Claude Code may change meanwhile. */
+  stored: string;
+  /** An entry or a note cannot be left empty. */
+  required?: boolean;
+  role?: "lead";
+  /** It came back by itself: the keyboard stays where it is. */
+  quiet?: boolean;
+  /** `base`: the version the text replaces. Whether it was written. */
+  onSave(text: string, base: string): Promise<boolean>;
+  onClose(): void;
+}
+
+/** A text corrected in place. Nothing typed is lost: it is kept as a draft until saved or given up. */
+export function TextEdit(props: Props) {
+  const { label, draftKey, projectId, stored, required, role, quiet, onSave, onClose } = props;
+  const { t } = useApp();
+  const draft = useDraft(draftKey, stored, projectId);
+  const editor = useRef<EditorHandle>(null);
+  const [base, setBase] = useState(stored);
+  const [theirs, setTheirs] = useState(false);
+  const [empty, setEmpty] = useState(false);
+  const saving = useRef(false);
+
+  const close = () => {
+    draft.done();
+    onClose();
+  };
+  const save = async () => {
+    const text = editor.current?.value();
+    if (text === undefined || saving.current) return;
+    if (required && !text.trim()) return setEmpty(true);
+    if (text.trim() === stored.trim()) return close();
+    saving.current = true;
+    const written = await onSave(text, base);
+    saving.current = false;
+    if (written) close();
+  };
+
+  if (draft.initial === undefined) return null;
+  const changed = stored !== base;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
+    <div className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
+      <Composer
+        editor={
+          <Editor
+            ref={editor}
+            initial={draft.initial}
+            label={label}
+            role={role}
+            minLines={3}
+            autoFocus={!quiet}
+            onChange={() => {
+              setEmpty(false);
+              draft.typed(editor.current?.value() ?? "");
+            }}
+            onSave={() => void save()}
+            onCancel={close}
+          />
+        }
+        submit={
+          <>
+            <Button variant="ghost" compact onClick={close}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="primary" compact disabled={empty} onClick={() => void save()}>
+              {t("common.save")}
+            </Button>
+          </>
+        }
+      />
+      {changed && (
+        <Notice
+          tone="warning"
+          actions={
+            <>
+              <Button variant="ghost" compact aria-pressed={theirs} onClick={() => setTheirs(!theirs)}>
+                {t("conflict.theirs")}
+              </Button>
+              <Button
+                variant="ghost"
+                compact
+                onClick={() => {
+                  setBase(stored);
+                  setTheirs(false);
+                }}
+              >
+                {t("conflict.mine")}
+              </Button>
+            </>
+          }
+        >
+          {t("conflict.notice")}
+        </Notice>
+      )}
+      {changed && theirs && <Markdown text={stored} />}
+    </div>
+  );
+}
+
+interface TitleProps {
+  label: string;
+  value: string;
+  /** Said under it when it is left empty. */
+  needed: string;
+  max?: number;
+  placeholder?: string;
+  onSave(title: string): void;
+  onClose(): void;
+}
+
+/** A name typed in its place. Enter and leaving the field keep it, Esc does not. */
+export function TitleEdit({ label, value, needed, max, placeholder, onSave, onClose }: TitleProps) {
+  const { toast } = useApp();
+  const [title, setTitle] = useState(value);
+  const over = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  const end = (keep: boolean, leaving: boolean) => {
+    if (over.current) return;
+    const text = title.trim();
+    if (keep && !text && !leaving) return toast(needed, "error");
+    over.current = true;
+    onClose();
+    if (keep && text && text !== value) onSave(text);
+  };
+  return (
+    <input
+      ref={field}
+      type="text"
+      className="a-title-edit"
+      data-keys="own"
+      aria-label={label}
+      placeholder={placeholder}
+      spellCheck={false}
+      maxLength={max}
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onBlur={() => end(true, true)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") end(true, false);
+        else if (e.key === "Escape") end(false, false);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    />
+  );
+}

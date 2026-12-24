@@ -80,7 +80,7 @@ async function measure(hardwareAcceleration) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, "preferences.json"),
-    JSON.stringify({ version: 1, hardwareAcceleration, route: { page: "topic", id: 1 } }),
+    JSON.stringify({ version: 1, hardwareAcceleration, layout: { v: 1, page: { groups: [{ tabs: ["topic:1"] }] } } }),
   );
   const old = { win32: ["ActaData"], darwin: ["Library", "Application Support", "Acta", "data"] }[process.platform];
   fs.cpSync(path.join(root, "tests/fixtures/acta-0.7.0"), path.join(home, ...(old ?? ["acta", "data"])), {

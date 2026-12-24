@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { IconButton, Segmented } from "../components/controls";
 import { Badge, type Tone } from "../components/marks";
-import { Column, type Figure, Figures, Item, Page, Region } from "../components/page";
+import { Column, type Figure, Figures, Item, type MenuOpener, Page, Region } from "../components/page";
 import {
   type TopicColumn,
   TopicGroup,
@@ -50,13 +50,18 @@ type ProjectPageProps = {
   onAttention: (id: string) => void;
   /** The Overview's last 7 days, one line per count. A line filters or opens what it counts. */
   week?: WeekLine[];
+  /** Above everything: the record is gone. */
+  notice?: ReactNode;
   /** In place of the whole Overview while the project has no topic. */
   start?: ReactNode;
+  /** The questions as the app draws them, in place of `questions`. */
+  asks?: ReactNode;
   questions: Question[];
   questionsMore?: ReactNode;
   onQuestion: (id: string) => void;
   onAnswered: (id: string) => void;
   description?: ReactNode;
+  descriptionEnd?: ReactNode;
   knowledge: KnowledgeItem[];
   knowledgeMore?: ReactNode;
   onKnowledge: (id: string) => void;
@@ -68,13 +73,25 @@ type ProjectPageProps = {
   sort?: TopicSort;
   onSort?: (column: TopicSort["column"]) => void;
   onNewTopic?: () => void;
+  newTopicKeys?: string;
+  /** Beside the filter: back to the tree's order. */
+  tools?: ReactNode;
+  /** In the table, above its rows: the topic being named. */
+  adding?: ReactNode;
+  topicsRef?: Ref<HTMLDivElement>;
   /** Set from an Overview line: a chip in the place of the segments. */
   chip?: ReactNode;
   filter: TopicFilter;
   onFilter: (filter: TopicFilter) => void;
   onToggleGroup: (id: string) => void;
+  /** The due segments are there once a topic has a date. */
+  dated?: boolean;
   onTopic: (id: string, event: { newTab: boolean }) => void;
+  onTopicMenu?: (id: string, at: Parameters<MenuOpener>[0]) => void;
 };
+
+const DATED = ["open", "overdue", "week", "all", "closed"] as const;
+const UNDATED = ["open", "all", "closed"] as const;
 
 /** A column nobody fills is not drawn. */
 function columnsOf(groups: TopicGroupData[]): TopicColumn[] {
@@ -89,6 +106,7 @@ export function ProjectPage(props: ProjectPageProps) {
   const t = useStrings();
   return (
     <Page head={props.head}>
+      {props.notice && <div className="a-page-notice">{props.notice}</div>}
       {props.figures && <Figures items={props.figures} />}
       <div className="a-columns a-project">
         <Column scroll className="a-project-side">
@@ -119,6 +137,7 @@ export function ProjectPage(props: ProjectPageProps) {
                 </div>
               </Region>
             )}
+            {props.asks}
             {props.questions.length > 0 && (
               <Questions
                 items={props.questions}
@@ -130,16 +149,17 @@ export function ProjectPage(props: ProjectPageProps) {
           </Column>
           <Column className="a-project-shelf">
             {props.description && (
-              <Region title={t("section.description")} fold="description">
+              <Region title={t("section.description")} fold="description" end={props.descriptionEnd}>
                 <div className="a-prose">{props.description}</div>
               </Region>
             )}
             <Knowledge items={props.knowledge} more={props.knowledgeMore} onOpen={props.onKnowledge} />
           </Column>
         </Column>
-        <Column className="a-project-topics">
+        <Column className="a-project-topics" ref={props.topicsRef}>
           <Region
             title={t("section.topics")}
+            fold="topics"
             count={props.topicCount}
             end={
               <>
@@ -148,18 +168,26 @@ export function ProjectPage(props: ProjectPageProps) {
                     label={t("section.topics")}
                     value={props.filter}
                     onChange={props.onFilter}
-                    options={(["open", "overdue", "week", "all", "closed"] as const).map((value) => ({
+                    options={(props.dated === false ? UNDATED : DATED).map((value) => ({
                       value,
                       label: t(`table.filter.${value}`),
                     }))}
                   />
                 )}
+                {props.tools}
                 {props.onNewTopic && (
-                  <IconButton icon={Plus} compact label={t("topic.new")} keys="Ctrl+T" onClick={props.onNewTopic} />
+                  <IconButton
+                    icon={Plus}
+                    compact
+                    label={t("topic.new")}
+                    keys={props.newTopicKeys ?? "Ctrl+T"}
+                    onClick={props.onNewTopic}
+                  />
                 )}
               </>
             }
           >
+            {props.adding}
             {props.empty ??
               (props.topicCount === 0 ? (
                 <p className="a-quiet">{t("table.none")}</p>
@@ -172,7 +200,12 @@ export function ProjectPage(props: ProjectPageProps) {
                       )}
                       {(group.open || props.groups.length === 1) &&
                         group.rows.map((row) => (
-                          <TopicTableRow key={row.id} row={row} onOpen={(event) => props.onTopic(row.id, event)} />
+                          <TopicTableRow
+                            key={row.id}
+                            row={row}
+                            onOpen={(event) => props.onTopic(row.id, event)}
+                            onMenu={props.onTopicMenu && ((at) => props.onTopicMenu?.(row.id, at))}
+                          />
                         ))}
                     </section>
                   ))}

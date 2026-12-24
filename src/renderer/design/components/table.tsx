@@ -4,10 +4,13 @@ import { createContext, use } from "react";
 import { useStrings } from "../strings";
 import { Icon } from "./controls";
 import { type Due, DueText, isClosed, Progress, type Status, StatusBadge, UnreadDot } from "./marks";
+import { type MenuOpener, openMenuAt } from "./page";
 
 export type TopicRow = {
   id: string;
   title: string;
+  /** Being renamed: the field, in place of the title. */
+  naming?: ReactNode;
   status: Status;
   statusLabel: string;
   unread?: boolean;
@@ -99,20 +102,30 @@ export function TopicGroup({ title, done, total, progress, open, onToggle }: Gro
   );
 }
 
-export function TopicTableRow({ row, onOpen }: { row: TopicRow; onOpen: (event: { newTab: boolean }) => void }) {
+type TopicTableRowProps = {
+  row: TopicRow;
+  onOpen: (event: { newTab: boolean }) => void;
+  onMenu?: MenuOpener;
+};
+
+export function TopicTableRow({ row, onOpen, onMenu }: TopicTableRowProps) {
   const t = useStrings();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a grid of cells cannot live in a button
     <div
       className="a-table-row"
       role="button"
-      tabIndex={-1}
+      tabIndex={0}
+      data-focus={`topic:${row.id}`}
       data-closed={isClosed(row.status) || undefined}
       onClick={(e) => onOpen({ newTab: e.ctrlKey || e.metaKey })}
-      onKeyDown={(e) => e.key === "Enter" && onOpen({ newTab: e.ctrlKey || e.metaKey })}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && e.key === "Enter") onOpen({ newTab: e.ctrlKey || e.metaKey });
+      }}
+      onContextMenu={onMenu && ((e) => openMenuAt(e, onMenu))}
     >
       <span className="a-table-cell" data-column="title">
-        <span className="a-truncate">{row.title}</span>
+        {row.naming ?? <span className="a-truncate">{row.title}</span>}
         {row.unread && <UnreadDot label={t("tree.unread")} />}
       </span>
       <span className="a-table-cell" data-column="status">

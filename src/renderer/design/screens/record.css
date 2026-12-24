@@ -102,3 +102,51 @@
     order: 3;
   }
 }
+
+/* --- Questions on a page and on theirs --- */
+.a-question-answer {
+  margin: 0 0 var(--s2) var(--s5);
+}
+.a-question-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+}
+.a-question-text {
+  field-sizing: content;
+  width: 100%;
+  max-width: var(--measure);
+  resize: none;
+  outline: 0;
+  box-shadow: 0 1px 0 var(--focus-ring);
+}
+.a-question-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 144px);
+  gap: var(--s3);
+  max-width: 480px;
+}
+.a-question-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  max-width: 480px;
+}
+.a-link-quiet {
+  border-radius: var(--radius-xs);
+}
+/* A quiet line that opens the rest: "3 closed", "4 more in the topics". */
+.a-fold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--height-control-compact);
+  color: var(--text-subtle);
+  font: var(--type-small);
+  text-align: left;
+}
+.a-fold-row:hover,
+.a-link-quiet:hover {
+  color: var(--text);
+}

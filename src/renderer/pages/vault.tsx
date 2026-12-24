@@ -16,6 +16,7 @@ import {
   ReaderPage,
   TextField,
 } from "../design/index.ts";
+import { keyMove, readerShown } from "../list-keys.ts";
 import { EntryReader, openWithTitle } from "../vault/entry.tsx";
 import { KIND_ICONS } from "../vault/kind-icons.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
@@ -221,22 +222,4 @@ function Vault({ projectId, info, all }: VaultProps) {
       {menu}
     </>
   );
-}
-
-/** Whether the page has room for its reader, as list.css decides it. An empty list has no reader to measure. */
-function readerShown(): boolean {
-  const page = document.querySelector(".a-page");
-  return page !== null && page.clientWidth >= 960 && page.clientHeight >= 560;
-}
-
-/** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
-function keyMove(e: KeyboardEvent): 1 | -1 | "open" | null {
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return null;
-  const from = e.target instanceof Element ? e.target : null;
-  const searching = from?.closest(".a-list-tools") != null;
-  if (from !== document.body && !searching && !from?.closest(".a-item, .a-list-scroll")) return null;
-  if (document.querySelector("dialog[open], .a-menu")) return null;
-  if (e.key === "ArrowDown" || (e.key === "j" && !searching)) return 1;
-  if (e.key === "ArrowUp" || (e.key === "k" && !searching)) return -1;
-  return e.key === "Enter" ? "open" : null;
 }

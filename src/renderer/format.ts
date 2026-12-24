@@ -42,8 +42,15 @@ export function topicRow(t: Translate, language: Language, topic: TopicSummary):
   };
 }
 
-function eventText(t: Translate, language: Language, { author, event }: Entry): string | null {
+function eventText(
+  t: Translate,
+  language: Language,
+  { author, event }: Entry,
+  names: Record<string, string>,
+): string | null {
   const who = authorName(t, author);
+  // Someone purged since has no name left to say.
+  const named = (uuid: string, say: (name: string) => string) => (names[uuid] ? say(names[uuid]) : null);
   switch (event?.kind) {
     case "status":
       return t("event.status", { author: who, status: t(`status.${event.new ?? "draft"}` as "status.draft") });
@@ -51,9 +58,45 @@ function eventText(t: Translate, language: Language, { author, event }: Entry): 
       return event.new
         ? t("event.due_set", { author: who, date: dateText(language, new Date(`${event.new}T00:00:00`)) })
         : t("event.due_cleared", { author: who });
+    case "report":
+      return event.new
+        ? named(event.new, (name) => t("event.report_set", { author: who, name }))
+        : t("event.report_cleared", { author: who });
+    case "reported":
+      return event.new
+        ? named(event.new, (name) => t("event.reported", { author: who, name }))
+        : t("event.report_unmarked", { author: who });
     default:
       return null;
   }
+}
+
+export const isNew = (entry: Entry, seenAt: number | null) =>
+  seenAt !== null && entry.kind !== "system" && entry.updatedBy === "claude" && entry.updatedAt > seenAt;
+
+const EDIT_MS = 1_000;
+/** Said when it is no longer what was first written. */
+const editedNote = (t: Translate, { author, updatedBy, updatedAt, createdAt }: Entry) =>
+  updatedAt - createdAt < EDIT_MS
+    ? undefined
+    : updatedBy === author
+      ? t("entry.edited")
+      : t("entry.edited_by", { name: authorName(t, updatedBy) });
+
+/** The contacts the events of these entries name, by UUID. */
+export const namedIn = (entries: Entry[]): string[] => [
+  ...new Set(
+    entries.flatMap(({ event }) =>
+      (event?.kind === "report" || event?.kind === "reported") && event.new ? [event.new] : [],
+    ),
+  ),
+];
+
+interface TimelineOptions {
+  body: (entry: Entry) => ReactNode;
+  names: Record<string, string>;
+  /** What Claude Code wrote after this is new. */
+  seenAt: number | null;
 }
 
 /** Entries, newest first, under one heading a day. Events with no words of their own are left out. */
@@ -61,12 +104,13 @@ export function timelineDays(
   t: Translate,
   language: Language,
   entries: Entry[],
-  body: (text: string) => ReactNode,
+  { body, names, seenAt }: TimelineOptions,
 ): TimelineDay[] {
   const days: TimelineDay[] = [];
   for (const entry of entries) {
     const base = {
       id: String(entry.id),
+      unread: isNew(entry, seenAt),
       time: clockTime(entry.createdAt),
       fullTime: t("time.datetime", {
         date: dateText(language, new Date(entry.createdAt)),
@@ -75,13 +119,13 @@ export function timelineDays(
     };
     let shown: TimelineEntry;
     if (entry.kind === "system") {
-      const text = eventText(t, language, entry);
+      const text = eventText(t, language, entry, names);
       if (!text) continue;
       const status = entry.event?.kind === "status" ? (entry.event.new as TopicRow["status"]) : undefined;
       shown = { ...base, kind: "event", text, status };
     } else {
       const author = { kind: entry.author, name: authorName(t, entry.author) };
-      shown = { ...base, kind: entry.kind, author, body: body(entry.text) };
+      shown = { ...base, kind: entry.kind, author, body: body(entry), note: editedNote(t, entry) };
     }
     const label = dayTitle(language, entry.createdAt);
     const last = days.at(-1);

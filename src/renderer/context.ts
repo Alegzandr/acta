@@ -9,10 +9,17 @@ export interface AppContext {
   preferences: Preferences;
   setPreferences(patch: Partial<Preferences> | ((shown: Preferences) => Partial<Preferences>)): void;
   t: Translate;
+  /** The page of the focused group. */
   route: Route | null;
-  go(route: Route): void;
+  /** In its tab when it is open already, else in the active one or, with `newTab`, in one of its own. */
+  go(route: Route, options?: { newTab?: boolean }): void;
   /** One line at the foot of the window: what was done, or why it was not. */
-  toast(text: string, tone?: "error"): void;
+  toast(text: string, more?: "error" | ToastAction): void;
+}
+
+export interface ToastAction {
+  label: string;
+  run(): void;
 }
 
 export const Context = createContext<AppContext | null>(null);
