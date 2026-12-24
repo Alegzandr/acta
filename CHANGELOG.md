@@ -40,6 +40,12 @@ GitHub release.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.
+- `acta brief`, `entries`, `log`, `kb`, `kb read`, `kb write`, `kb verify`, `kb retire`
+  and `sessions` take `--json` for scripts, as `find` and `update` do; `create` takes
+  `--json-output`, which gives the ids it created.
+- A Claude Code session started in Acta stays listed on the page it was started from,
+  even when Claude Code turns to another topic, and a new session shows at once instead
+  of now and then only after 30 seconds.
 
 ## 0.7.0 (2026-12-16)
 
