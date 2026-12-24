@@ -829,7 +829,7 @@ impl Play {
         };
         let by = |k: &String| cells[&(k.clone(), "by")].clone();
         let state = |k: &String| cells[&(k.clone(), "state")].as_str();
-        for ((k, column), _) in cells {
+        for (k, column) in cells.keys() {
             if *column != "by" {
                 continue;
             }
