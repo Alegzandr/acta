@@ -102,6 +102,8 @@ pub struct Shape {
     /// carries the region's bottom padding itself, inside its scroll:
     /// build the body with [`lazy_list`].
     pub lazy: bool,
+    /// The height of its rows, three of which it keeps at least.
+    pub row: f32,
 }
 
 impl Shape {
@@ -111,12 +113,11 @@ impl Shape {
         flex: false,
         prose: false,
         lazy: false,
+        row: LIST_ROW,
     };
     pub const FLEX: Shape = Shape {
-        cap: None,
         flex: true,
-        prose: false,
-        lazy: false,
+        ..Shape::CONTENT
     };
 
     pub fn capped(share: f32) -> Shape {
@@ -136,6 +137,11 @@ impl Shape {
     /// See [`Shape::lazy`].
     pub fn lazy(self) -> Shape {
         Shape { lazy: true, ..self }
+    }
+
+    /// Rows of `row` instead of a list's 32.
+    pub fn rows(self, row: f32) -> Shape {
+        Shape { row, ..self }
     }
 }
 
@@ -225,6 +231,9 @@ pub struct FitState {
     /// The regions could not keep their floors at this act: stacked
     /// until the next one.
     stacked: bool,
+    /// What the last act chose from the page's content, and that act (see
+    /// [`keep_choice`]).
+    choice: Option<(String, bool)>,
     /// The regions as they were at the last act: only these are drawn.
     plan: Option<Plan>,
     /// Regions whose own rows the person changed: their columns are split
@@ -416,7 +425,7 @@ impl FitState {
         let line = if region.shape.prose {
             type_scale::READING.line()
         } else {
-            LIST_ROW
+            region.shape.row
         };
         let floor = if region.folded {
             header
@@ -458,13 +467,37 @@ fn column_holds(column: &[PlanItem], key: RegionKey) -> bool {
 /// the page's own `extra`). What a write does to content, including a
 /// region appearing or going, is not in it.
 fn act_key(group: (f32, f32), tab_act: u64, plan: &Plan, extra: &str) -> String {
+    format!("{}|{:?}", layout_key(group, tab_act, extra), plan.folds())
+}
+
+fn layout_key(group: (f32, f32), tab_act: u64, extra: &str) -> String {
     format!(
-        "{:?}|{}|{:?}|{:?}|{tab_act}|{extra}",
+        "{:?}|{}|{:?}|{tab_act}|{extra}",
         (group.0.round(), group.1.round()),
         zoom::factor(),
         type_scale::text_size(),
-        plan.folds(),
     )
+}
+
+/// A choice of arrangement that depends on the page's content (three
+/// columns or two): `now` at an act of the layout, what that act chose
+/// until the next one, so content that comes or goes re-arranges nothing.
+/// Ask only once the content is loaded; `extra` as for [`page`].
+pub fn keep_choice(state: &Rc<RefCell<FitState>>, extra: &str, now: bool) -> bool {
+    let group = super::page_group();
+    let act = layout_key(
+        group.map_or((0., 0.), |g| (g.width, g.height)),
+        group.map_or(0, |g| g.tab_act),
+        extra,
+    );
+    let choice = &mut state.borrow_mut().choice;
+    match choice {
+        Some((at, kept)) if *at == act => *kept,
+        _ => {
+            *choice = Some((act, now));
+            now
+        }
+    }
 }
 
 fn plan_of(columns: &[Column]) -> Plan {
@@ -1515,6 +1548,11 @@ pub mod test_support {
     }
 
     impl FitState {
+        /// A region's height, and its header's and its content's.
+        pub fn heights_of(&self, key: RegionKey) -> (f32, f32, f32) {
+            (self.kept(key), self.header(key), self.body_h[key])
+        }
+
         /// The regions drawn, column by column (a row's cells in order);
         /// none when the page is stacked.
         pub fn shown(&self) -> Vec<Vec<RegionKey>> {
@@ -1613,6 +1651,24 @@ mod tests {
         close(h(&s, "project.knowledge"), row);
         close(h(&s, "project.topics"), 800. - row - 1.);
         assert!(!s.stacked);
+    }
+
+    /// A column too short for its sections: each capped one keeps its header
+    /// and three of its own rows, not three of a list's.
+    #[test]
+    fn a_shrunk_region_keeps_three_of_its_own_rows() {
+        let shape = Shape::capped(1.).rows(44.);
+        let mut s = measured(&[("a", 44., 500.), ("b", 44., 500.), ("c", 44., 500.)]);
+        s.plan = Some(one(["a", "b", "c"]
+            .map(|key| PlanItem::Region(region(key, shape)))
+            .to_vec()));
+        assert!(s.decide(600., 700., &[]));
+        let floor = 44. + HEADER_GAP + 3. * 44.;
+        for key in ["a", "b"] {
+            assert!(h(&s, key) >= floor, "{key}: {}", h(&s, key));
+        }
+        close(h(&s, "b"), floor);
+        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 600.);
     }
 
     #[test]

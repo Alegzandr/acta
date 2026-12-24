@@ -328,6 +328,8 @@ use crate::ui::focus_ring;
 
 /// The widest a setting's description runs.
 const DESCRIPTION_MAX: f32 = 420.;
+/// The least height of a setting row.
+const ROW: f32 = 44.;
 
 /// A setting row: label and description at the left, the control at the
 /// right; at least 44 high with 8 of vertical padding; no boxes, no lines.
@@ -343,7 +345,7 @@ pub(crate) fn setting_row(
         .items_center()
         .justify_between()
         .gap(px(24.))
-        .min_h(px(44.))
+        .min_h(px(ROW))
         .py(px(8.))
         .child(
             div()
@@ -787,7 +789,7 @@ impl SettingsPage {
                             // its content while the column holds it, then the
                             // last ones give first, down to three rows. The
                             // column's last region takes the rest.
-                            shape: Shape::capped(1.),
+                            shape: Shape::capped(1.).rows(ROW),
                         }))
                     })
                     .collect(),
@@ -1375,7 +1377,7 @@ impl SettingsPage {
                 .items_center()
                 .justify_between()
                 .gap(px(24.))
-                .min_h(px(44.))
+                .min_h(px(ROW))
                 .py(px(8.))
                 .child(
                     div()
@@ -1602,7 +1604,7 @@ impl SettingsPage {
                 .flex_row()
                 .items_center()
                 .gap(px(8.))
-                .min_h(px(44.))
+                .min_h(px(ROW))
                 .child(icon(glyph, 16., color))
                 .child(
                     type_scale::UI
@@ -1833,7 +1835,7 @@ impl SettingsPage {
                 .items_center()
                 .justify_between()
                 .gap(px(24.))
-                .min_h(px(44.))
+                .min_h(px(ROW))
                 .py(px(8.))
                 .mt(px(16.))
                 .child(
@@ -2093,7 +2095,15 @@ mod tests {
             drawn.page.read_with(drawn.cx, |page, _| {
                 assert_eq!(page.fitted, regions.is_some());
                 if let Some(regions) = regions {
-                    assert_eq!(page.fit.borrow().shown(), regions);
+                    let fit = page.fit.borrow();
+                    assert_eq!(fit.shown(), regions);
+                    // Shrunk or not, a section shows three of its rows (the
+                    // last of a column takes what they leave).
+                    for key in regions.iter().flat_map(|c| &c[..c.len() - 1]) {
+                        let (height, header, body) = fit.heights_of(key);
+                        let floor = header + body.min(ui::fitted::HEADER_GAP + 3. * ROW);
+                        assert!(height >= floor, "{size:?} {key}: {height} < {floor}");
+                    }
                 }
             });
         }
