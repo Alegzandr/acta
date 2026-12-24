@@ -1,8 +1,9 @@
 // Modified for Acta (ADR 0017): ported to gpui 0.3.0.
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     ops::Range,
+    rc::Rc,
     sync::{Arc, Mutex, OnceLock},
 };
 
@@ -12,15 +13,18 @@ use gpui::{
     InteractiveElement as _, IntoElement, IsZero as _, LayoutId, ObjectFit, Overflow,
     ParentElement, Pixels, Point, Refineable as _, Rems, ScrollHandle, SharedString, SharedUri,
     StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextStyleRefinement,
-    WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative, rems,
+    WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative, rems, svg,
 };
 use markdown::mdast;
+
+mod table_rows;
+use table_rows::TableRows;
 
 use crate::base::{
     GlobalState, ScrollableMask, Scrollbar, StyledExt, h_flex,
     scrollable_mask::horizontal_scroll_area,
     text::{
-        CodeBlockActionsFn, CodeBlockHighlighterFn, Link, LinkClickHandlerFn, LinkFn,
+        CodeBlockActionsFn, CodeBlockHighlighterFn, Link, LinkClickHandlerFn, LinkFn, LinkLook,
         MarkdownExtensions, MarkdownNode, TableActionsFn, TaskToggleEvent, TaskToggleHandlerFn,
         document::{NodeRenderOptions, PrevBlock, flow_position},
         inline::{
@@ -36,7 +40,7 @@ use crate::base::{
 };
 
 use super::{
-    SelectionFormat, TextViewStyle,
+    SelectionFormat, TaskBoxStyle, TextViewStyle,
     utils::{data_url_image, list_item_prefix, ordered_list_ordinal},
 };
 
@@ -103,7 +107,7 @@ pub enum BlockNode {
         node: MarkdownNode,
         state: BlockState,
     },
-    Table(Table),
+    Table(Arc<Table>),
     Break {
         html: bool,
         span: Option<Span>,
@@ -815,6 +819,7 @@ pub struct LinkMark {
     /// Optional identifier for footnotes.
     pub identifier: Option<SharedString>,
     pub title: Option<SharedString>,
+    pub look: LinkLook,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -866,6 +871,14 @@ impl TextMark {
     pub fn link(mut self, link: impl Into<LinkMark>) -> Self {
         self.link = Some(link.into());
         self
+    }
+
+    /// The link the source spells out; a [`LinkLook::Quiet`] one is only what
+    /// the code span opens.
+    fn written_link(&self) -> Option<&LinkMark> {
+        self.link
+            .as_ref()
+            .filter(|link| link.look != LinkLook::Quiet)
     }
 
     pub fn merge(&mut self, other: TextMark) {
@@ -1115,7 +1128,7 @@ pub(crate) fn wrap_with_mark(text: &str, mark: &TextMark) -> String {
     if mark.highlight.is_some() {
         out = format!("=={}==", out);
     }
-    if let Some(link) = &mark.link {
+    if let Some(link) = mark.written_link() {
         out = match &link.title {
             Some(title) => format!("[{}]({} \"{}\")", out, link.url, title),
             None => format!("[{}]({})", out, link.url),
@@ -1147,7 +1160,7 @@ impl MarkdownSource {
         // Outer-to-inner order for equally extensive marks. When a mark spans
         // more neighboring pieces, serialize it outside the shorter marks.
         let mut layers = Vec::new();
-        if let Some(link) = &mark.link {
+        if let Some(link) = mark.written_link() {
             layers.push(TextMark {
                 link: Some(link.clone()),
                 ..Default::default()
@@ -1739,7 +1752,7 @@ impl Paragraph {
                 let mut highlight = mark_highlight(style, node_cx, cx);
                 if let Some(link_mark) = style.link.clone() {
                     let link = node_cx.link(&link_mark, cx);
-                    if link.is_some() {
+                    if link.as_ref().is_some_and(|l| l.look == LinkLook::Link) {
                         highlight.style.color = Some(node_cx.style.link());
                         highlight.style.underline = Some(link_underline(&node_cx.style));
                     }
@@ -2062,6 +2075,8 @@ pub struct Table {
     /// frames; see [`Table::cached_table_data`].
     pub(crate) table_data_cache: TableDataCache,
     pub(crate) column_widths_cache: TableColumnWidthsCache,
+    /// The row heights of a long table, where it was last laid out.
+    pub(super) row_heights: table_rows::RowHeightsCache,
 }
 
 /// Derived state, invisible to `Debug` and equality.
@@ -2787,6 +2802,27 @@ pub(crate) struct NodeContext {
     /// The font size the text view inherits this frame, or zero when not
     /// resolved; read it through `body_font_size`.
     pub(crate) body_font_size: Pixels,
+    /// Where the headings are laid out, when the host asked for it.
+    pub(crate) heading_bounds: Option<HeadingBounds>,
+}
+
+/// Where the headings of a [`super::TextView`] were last laid out, in window
+/// coordinates, by the byte their source starts at. Added for Acta: its pages
+/// scroll with a `ScrollHandle`, and a `#slug` link scrolls to a heading.
+#[derive(Clone, Default)]
+pub struct HeadingBounds(Arc<Mutex<BTreeMap<usize, Bounds<Pixels>>>>);
+
+impl HeadingBounds {
+    /// The box of the heading whose source starts at `start`.
+    pub fn get(&self, start: usize) -> Option<Bounds<Pixels>> {
+        self.0.lock().ok()?.get(&start).copied()
+    }
+
+    fn set(&self, start: usize, bounds: Bounds<Pixels>) {
+        if let Ok(mut map) = self.0.lock() {
+            map.insert(start, bounds);
+        }
+    }
 }
 
 impl NodeContext {
@@ -2806,6 +2842,7 @@ impl NodeContext {
             &Link {
                 url: resolved.url.clone(),
                 title: resolved.title.clone(),
+                look: resolved.look,
             },
             cx,
         )?;
@@ -2813,6 +2850,7 @@ impl NodeContext {
             url: replaced.url,
             identifier: None,
             title: replaced.title,
+            look: replaced.look,
         })
     }
 
@@ -3133,8 +3171,10 @@ impl Paragraph {
                     if let Some(link_mark) = style.link.as_ref()
                         && let Some(link) = node_cx.link(link_mark, cx)
                     {
-                        highlight.style.color = Some(node_cx.style.link());
-                        highlight.style.underline = Some(link_underline(&node_cx.style));
+                        if link.look == LinkLook::Link {
+                            highlight.style.color = Some(node_cx.style.link());
+                            highlight.style.underline = Some(link_underline(&node_cx.style));
+                        }
                         links.push((inner_range.clone(), link));
                     }
 
@@ -3269,9 +3309,11 @@ impl Paragraph {
                 for (_, mark) in &inline_node.marks {
                     object_style = object_style.highlight(mark_highlight(mark, node_cx, cx).style);
                     if let Some(link) = mark.link.as_ref().and_then(|link| node_cx.link(link, cx)) {
+                        if link.look == LinkLook::Link {
+                            object_style.color = Some(node_cx.style.link());
+                            object_style.underline = Some(link_underline(&node_cx.style));
+                        }
                         object_link = Some(link);
-                        object_style.color = Some(node_cx.style.link());
-                        object_style.underline = Some(link_underline(&node_cx.style));
                     }
                 }
                 let rendered_node = node.clone();
@@ -3338,8 +3380,10 @@ impl Paragraph {
                     if let Some(link_mark) = style.link.as_ref()
                         && let Some(link) = node_cx.link(link_mark, cx)
                     {
-                        highlight.style.color = Some(node_cx.style.link());
-                        highlight.style.underline = Some(link_underline(&node_cx.style));
+                        if link.look == LinkLook::Link {
+                            highlight.style.color = Some(node_cx.style.link());
+                            highlight.style.underline = Some(link_underline(&node_cx.style));
+                        }
                         links.push((inner_range.clone(), link));
                     }
 
@@ -3494,6 +3538,29 @@ pub fn quote_rule((color, width): (Hsla, Pixels)) -> Div {
         .bg(color)
 }
 
+/// The context a heading of `text_size` with inline code renders with, when
+/// the host sizes that code after the heading ([`super::BlockRhythm::heading_code`]).
+pub(super) fn heading_code_context(
+    heading: &Paragraph,
+    text_size: Pixels,
+    node_cx: &NodeContext,
+) -> Option<NodeContext> {
+    let (below, box_over) = node_cx.style.rhythm()?.heading_code?;
+    heading
+        .children
+        .iter()
+        .any(|child| child.marks.iter().any(|(_, mark)| mark.code))
+        .then(|| {
+            let size = text_size - below;
+            let mut code = node_cx.style.inline_code_style().clone();
+            code.text.font_size = Some(size.into());
+            code.size.height = Some((size + box_over).into());
+            let mut node_cx = node_cx.clone();
+            node_cx.style = Arc::new((*node_cx.style).clone().with_inline_code_style(code));
+            node_cx
+        })
+}
+
 /// The gap below a block: a paragraph gap, unless nothing follows it.
 fn block_gap(options: &NodeRenderOptions, style: &TextViewStyle) -> Rems {
     if options.in_list || options.is_last {
@@ -3533,6 +3600,7 @@ fn slice_backgrounds(
 }
 
 /// A table column's cell widths for layout, excluding the divider after it.
+#[derive(Clone, Debug, PartialEq)]
 struct TableColumn {
     /// The width that fits the content on its widest line.
     max: f32,
@@ -3748,7 +3816,7 @@ impl Paragraph {
                     if style.highlight.is_some() {
                         text = format!("=={}==", &text_node.text[range.clone()]);
                     }
-                    if let Some(link) = &style.link {
+                    if let Some(link) = style.written_link() {
                         text = format!("[{}]({})", &text_node.text[range.clone()], link.url);
                     }
                 }
@@ -3884,6 +3952,58 @@ impl BlockNode {
     }
 }
 
+/// The box of a task item as the host draws it ([`TaskBoxStyle`]): with a
+/// handler it is a control, by pointer, `Tab` and `Space`.
+fn task_box(
+    checked: bool,
+    look: &TaskBoxStyle,
+    task_toggle: Option<(Arc<TaskToggleHandlerFn>, TaskToggleEvent)>,
+) -> AnyElement {
+    let el = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(look.size)
+        .rounded(look.radius)
+        .border_1()
+        .border_color(if checked { look.checked } else { look.border })
+        .when(checked, |this| {
+            this.bg(look.checked).child(
+                svg()
+                    .path(look.check_path.clone())
+                    .size(look.check_size)
+                    .flex_none()
+                    .text_color(look.check),
+            )
+        });
+    let Some((handler, event)) = task_toggle else {
+        return el.into_any_element();
+    };
+    let (hover, pressed) = (look.hover, look.pressed);
+    let ring = look.focus_ring.clone();
+    el.id(("task-toggle", event.item_range().start))
+        .role(gpui::Role::CheckBox)
+        .aria_toggled(if checked {
+            gpui::Toggled::True
+        } else {
+            gpui::Toggled::False
+        })
+        .cursor_pointer()
+        .when(!checked, |this| {
+            this.hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(pressed))
+        })
+        .tab_index(0)
+        .focus_visible(move |s| s.shadow(ring))
+        .on_click(move |_, window, cx| {
+            crate::base::TextSelection::end(window, cx);
+            cx.stop_propagation();
+            handler(&event, window, cx);
+        })
+        .into_any_element()
+}
+
 impl BlockNode {
     /// `task_toggle` is the view's task toggle handler with the event a click
     /// on the item's checkbox reports, when the checkbox should be clickable.
@@ -3928,59 +4048,73 @@ impl BlockNode {
                         ),
                 )
             })
-            .when_some(checked, |this, checked| {
-                // Todo list checkbox
-                let check_svg = if style.is_dark() {
-                    CHECK_SVG_DARK
-                } else {
-                    CHECK_SVG_LIGHT
-                };
+            .when_some(checked.zip(style.task_box()), |this, (checked, look)| {
                 this.child(
                     div()
                         .flex()
-                        .mr_2()
-                        .h(line_height)
                         .flex_none()
+                        .mr(indent - look.size)
+                        .h(line_height)
                         .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .flex()
-                                .size(rems(0.9375))
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(4.))
-                                .border(px(1.5))
-                                .border_color(
-                                    style
-                                        .list_style()
-                                        .text
-                                        .color
-                                        .unwrap_or(style.muted_foreground()),
-                                )
-                                .when(checked, |this| {
-                                    this.bg(style.link()).border_color(style.link()).child(
-                                        img(Arc::new(Image::from_bytes(
-                                            ImageFormat::Svg,
-                                            check_svg.to_vec(),
-                                        )))
-                                        .size(rems(0.75)),
-                                    )
-                                }),
-                        )
-                        .map(|checkbox| match task_toggle {
-                            Some((handler, event)) => checkbox
-                                .id(("task-toggle", event.item_range().start))
-                                .on_click(move |_, window, cx| {
-                                    crate::base::TextSelection::end(window, cx);
-                                    cx.stop_propagation();
-                                    handler(&event, window, cx);
-                                })
-                                .into_any_element(),
-                            None => checkbox.into_any_element(),
-                        }),
+                        .child(task_box(checked, look, task_toggle.clone())),
                 )
             })
+            .when_some(
+                checked.filter(|_| style.task_box().is_none()),
+                |this, checked| {
+                    // Todo list checkbox
+                    let check_svg = if style.is_dark() {
+                        CHECK_SVG_DARK
+                    } else {
+                        CHECK_SVG_LIGHT
+                    };
+                    this.child(
+                        div()
+                            .flex()
+                            .mr_2()
+                            .h(line_height)
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .flex()
+                                    .size(rems(0.9375))
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.))
+                                    .border(px(1.5))
+                                    .border_color(
+                                        style
+                                            .list_style()
+                                            .text
+                                            .color
+                                            .unwrap_or(style.muted_foreground()),
+                                    )
+                                    .when(checked, |this| {
+                                        this.bg(style.link()).border_color(style.link()).child(
+                                            img(Arc::new(Image::from_bytes(
+                                                ImageFormat::Svg,
+                                                check_svg.to_vec(),
+                                            )))
+                                            .size(rems(0.75)),
+                                        )
+                                    }),
+                            )
+                            .map(|checkbox| match task_toggle {
+                                Some((handler, event)) => checkbox
+                                    .id(("task-toggle", event.item_range().start))
+                                    .on_click(move |_, window, cx| {
+                                        crate::base::TextSelection::end(window, cx);
+                                        cx.stop_propagation();
+                                        handler(&event, window, cx);
+                                    })
+                                    .into_any_element(),
+                                None => checkbox.into_any_element(),
+                            }),
+                    )
+                },
+            )
             .child(
                 div()
                     // Include the body in intrinsic width measurement, while
@@ -3990,7 +4124,11 @@ impl BlockNode {
                     .overflow_hidden()
                     // A done task steps back so the open ones stand out.
                     .when(checked == Some(true), |this| {
-                        this.text_color(style.muted_foreground())
+                        this.text_color(
+                            style
+                                .task_box()
+                                .map_or(style.muted_foreground(), |look| look.done_text),
+                        )
                     })
                     .child(content),
             )
@@ -4251,14 +4389,15 @@ impl BlockNode {
         // its text on one line.
         let scale_factor = window.scale_factor();
         let device_ceil = |width: f32| (width * scale_factor).ceil() / scale_factor;
+        let rules = style.rhythm().is_some_and(|rhythm| rhythm.table_rules);
         let divider_of = |ix: usize| {
-            if ix + 1 < col_count {
+            if ix + 1 < col_count && !rules {
                 CELL_BORDER_PX
             } else {
                 0.
             }
         };
-        let columns: Vec<TableColumn> = col_w
+        let columns: Rc<[TableColumn]> = col_w
             .iter()
             .enumerate()
             .map(|(ix, &w)| {
@@ -4411,12 +4550,50 @@ impl BlockNode {
     /// A row with fewer cells than the table keeps empty cells in their
     /// place, so its columns line up with the other rows.
     fn render_table_rows(
-        table: &Table,
-        columns: &[TableColumn],
+        table: &Arc<Table>,
+        columns: &Rc<[TableColumn]>,
         node_cx: &NodeContext,
         window: &mut Window,
         cx: &mut App,
     ) -> Vec<AnyElement> {
+        // A long table only lays out the rows in view. The line of a reveal
+        // and a streamed fade need every row's text.
+        if table.children.len() >= table_rows::LONG_TABLE
+            && node_cx.reveal.is_none()
+            && node_cx.stream_fade.is_none()
+        {
+            return vec![
+                TableRows::new(table.clone(), columns.clone(), node_cx.clone(), window)
+                    .into_any_element(),
+            ];
+        }
+        let mut cell_ordinal = 0;
+        (0..table.children.len())
+            .map(|row_ix| {
+                Self::render_table_row(
+                    table,
+                    row_ix,
+                    &mut cell_ordinal,
+                    columns,
+                    node_cx,
+                    window,
+                    cx,
+                )
+            })
+            .collect()
+    }
+
+    /// The row `row_ix` ([`Self::render_table_rows`]). `cell_ordinal` is how
+    /// many cells the rows above it hold, and counts its own.
+    fn render_table_row(
+        table: &Table,
+        row_ix: usize,
+        cell_ordinal: &mut usize,
+        columns: &[TableColumn],
+        node_cx: &NodeContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         // The slack's share of the frame while any cell is still growing is
         // `SLACK_GROW / (cells * CELL_GROW)`, a negligible fraction of a
         // pixel. The slack factors still add up to `SLACK_GROW`: flex layout
@@ -4443,101 +4620,96 @@ impl BlockNode {
         };
 
         let row_count = table.children.len();
+        let rules = style.rhythm().is_some_and(|rhythm| rhythm.table_rules);
+        let row = &table.children[row_ix];
         let [top_left, top_right, bottom_left, bottom_right] =
             Self::table_row_corner_radii(style, window);
-        let mut rows = Vec::with_capacity(row_count);
-        let mut cell_ordinal = 0;
-        for (row_ix, row) in table.children.iter().enumerate() {
-            let mut cells = Vec::with_capacity(col_count * 2);
-            for (ix, column) in columns.iter().enumerate() {
-                let is_last_col = ix + 1 == col_count;
-                let align = table.column_align(ix);
-                let content = row.children.get(ix).map(|cell| {
-                    let fade_key = table
-                        .span
-                        .map(|span| TextLeafKey::table_cell(span.start, cell_ordinal));
-                    cell_ordinal += 1;
-                    cell.children.render(fade_key, node_cx, window, cx)
-                });
+        let mut cells = Vec::with_capacity(col_count * 2);
+        for (ix, column) in columns.iter().enumerate() {
+            let is_last_col = ix + 1 == col_count;
+            let align = table.column_align(ix);
+            let content = row.children.get(ix).map(|cell| {
+                let fade_key = table
+                    .span
+                    .map(|span| TextLeafKey::table_cell(span.start, *cell_ordinal));
+                *cell_ordinal += 1;
+                cell.children.render(fade_key, node_cx, window, cx)
+            });
 
-                let grow = SLACK_GROW * column.max / total_w;
-                let (lead, trail) = match align {
-                    ColumnumnAlign::None | ColumnumnAlign::Left => (0., grow),
-                    ColumnumnAlign::Center => (grow / 2., grow / 2.),
-                    ColumnumnAlign::Right => (grow, 0.),
-                };
-                if lead > 0. {
-                    cells.push(slack(lead).into_any_element());
-                }
-                cells.push(
-                    TableCellElement(
-                        div()
-                            .flex_basis(px(0.))
-                            .flex_grow(CELL_GROW)
-                            .min_w(px(column.min))
-                            .max_w(px(column.max))
-                            .overflow_hidden()
-                            // Align the content box, not its text: GPUI
-                            // paints `text_align` with an offset that
-                            // `TextLayout` hit-testing leaves out, so
-                            // aligned text could not be selected where it
-                            // shows.
-                            .when(align == ColumnumnAlign::Center, |this| {
-                                this.flex().flex_col().items_center()
-                            })
-                            .when(align == ColumnumnAlign::Right, |this| {
-                                this.flex().flex_col().items_end()
-                            })
-                            .px_3()
-                            .py(px(7.))
-                            .refine_style(&style.table_cell())
-                            .children(content)
-                            .into_any_element(),
-                    )
-                    .into_any_element(),
-                );
-                if trail > 0. || !is_last_col {
-                    cells.push(
-                        slack(trail)
-                            .when(!is_last_col, |this| this.border_r_1())
-                            .into_any_element(),
-                    );
-                }
+            let grow = SLACK_GROW * column.max / total_w;
+            let (lead, trail) = match align {
+                ColumnumnAlign::None | ColumnumnAlign::Left => (0., grow),
+                ColumnumnAlign::Center => (grow / 2., grow / 2.),
+                ColumnumnAlign::Right => (grow, 0.),
+            };
+            if lead > 0. {
+                cells.push(slack(lead).into_any_element());
             }
-            rows.push(
-                div()
-                    // GPUI keys hover state by element id, so each row needs
-                    // its own for its hover highlight to follow the pointer.
-                    .id(("row", row_ix))
-                    .w_full()
-                    .when(row_ix < row_count - 1, |this| this.border_b_1())
-                    .border_color(style.border())
-                    .flex()
-                    .flex_row()
-                    // The first row is the header, as everywhere else that
-                    // reads a table (`table_data`, `to_markdown`). The
-                    // refinement comes last so it can override the defaults.
-                    .when(row_ix == 0, |this| {
-                        this.bg(style.code_background())
-                            .text_color(style.foreground())
-                            .when_some(top_left, |this, radius| this.rounded_tl(radius))
-                            .when_some(top_right, |this, radius| this.rounded_tr(radius))
-                            .refine_style(&style.table_head())
-                    })
-                    .when(row_ix + 1 == row_count, |this| {
-                        this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
-                            .when_some(bottom_right, |this, radius| this.rounded_br(radius))
-                    })
-                    // Body rows only: the header keeps its own fill.
-                    .when_some(
-                        style.table_row_hover().filter(|_| row_ix > 0),
-                        |this, color| this.hover(|this| this.bg(color)),
-                    )
-                    .children(cells)
-                    .into_any_element(),
+            cells.push(
+                TableCellElement(
+                    div()
+                        .flex_basis(px(0.))
+                        .flex_grow(CELL_GROW)
+                        .min_w(px(column.min))
+                        .max_w(px(column.max))
+                        .overflow_hidden()
+                        // Align the content box, not its text: GPUI
+                        // paints `text_align` with an offset that
+                        // `TextLayout` hit-testing leaves out, so
+                        // aligned text could not be selected where it
+                        // shows.
+                        .when(align == ColumnumnAlign::Center, |this| {
+                            this.flex().flex_col().items_center()
+                        })
+                        .when(align == ColumnumnAlign::Right, |this| {
+                            this.flex().flex_col().items_end()
+                        })
+                        .px_3()
+                        .py(px(7.))
+                        .refine_style(&style.table_cell())
+                        .children(content)
+                        .into_any_element(),
+                )
+                .into_any_element(),
             );
+            if trail > 0. || !is_last_col {
+                cells.push(
+                    slack(trail)
+                        .when(!is_last_col && !rules, |this| this.border_r_1())
+                        .into_any_element(),
+                );
+            }
         }
-        rows
+        div()
+            // GPUI keys hover state by element id, so each row needs
+            // its own for its hover highlight to follow the pointer.
+            .id(("row", row_ix))
+            .w_full()
+            .when(rules || row_ix < row_count - 1, |this| this.border_b_1())
+            .border_color(style.border())
+            .flex()
+            .flex_row()
+            // The first row is the header, as everywhere else that
+            // reads a table (`table_data`, `to_markdown`). The
+            // refinement comes last so it can override the defaults.
+            .when(row_ix == 0, |this| {
+                this.bg(style.code_background())
+                    .text_color(style.foreground())
+                    .when_some(top_left, |this, radius| this.rounded_tl(radius))
+                    .when_some(top_right, |this, radius| this.rounded_tr(radius))
+                    .refine_style(&style.table_head())
+            })
+            .when(row_ix + 1 == row_count, |this| {
+                this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
+                    .when_some(bottom_right, |this, radius| this.rounded_br(radius))
+            })
+            // Body rows only: the header keeps its own fill.
+            .when_some(
+                style.table_row_hover().filter(|_| row_ix > 0),
+                |this, color| this.hover(|this| this.bg(color)),
+            )
+            .children(cells)
+            .into_any_element()
     }
 
     pub(crate) fn render_block(
@@ -4622,6 +4794,9 @@ impl BlockNode {
                 } else {
                     heading_below(*level, node_cx, window)
                 };
+                let code_cx = heading_code_context(children, text_size, node_cx);
+                let node_cx = code_cx.as_ref().unwrap_or(node_cx);
+                let place = node_cx.heading_bounds.clone().zip(*span);
 
                 div()
                     .pt(top)
@@ -4634,6 +4809,13 @@ impl BlockNode {
                         this.text_color(node_cx.style.muted_foreground())
                     })
                     .refine_style(&refinement)
+                    .when_some(place, |this, (places, span)| {
+                        this.on_children_prepainted(move |bounds, _, _| {
+                            if let Some(bounds) = bounds.first() {
+                                places.set(span.start, *bounds);
+                            }
+                        })
+                    })
                     .child(children.render(
                         span.map(|span| TextLeafKey::block(span.start)),
                         node_cx,
@@ -5588,10 +5770,10 @@ mod tests {
         use gpui::TestApp;
 
         let quote = BlockNode::Blockquote {
-            children: vec![BlockNode::Table(table_of(
+            children: vec![BlockNode::Table(Arc::new(table_of(
                 vec![vec![plain_cell("0123456789")]],
                 vec![],
-            ))],
+            )))],
             span: None,
         };
         let mut app = TestApp::with_text_system(Arc::new(WideMonoTextSystem));
@@ -5646,10 +5828,10 @@ mod tests {
 
         let surface = BlockNode::Surface {
             name: "large".into(),
-            children: vec![BlockNode::Table(table_of(
+            children: vec![BlockNode::Table(Arc::new(table_of(
                 vec![vec![plain_cell("0123456789")]],
                 vec![],
-            ))],
+            )))],
             span: None,
         };
         let mut app = TestApp::with_text_system(Arc::new(WideMonoTextSystem));
@@ -5909,6 +6091,7 @@ mod tests {
             span: None,
             table_data_cache: TableDataCache::default(),
             column_widths_cache: TableColumnWidthsCache::default(),
+            row_heights: Default::default(),
         };
         let node_cx = NodeContext::default();
 
@@ -5968,6 +6151,7 @@ mod tests {
             span: None,
             table_data_cache: TableDataCache::default(),
             column_widths_cache: TableColumnWidthsCache::default(),
+            row_heights: Default::default(),
         };
         let node_cx = NodeContext::default();
 
@@ -6563,8 +6747,9 @@ mod tests {
             span: None,
             table_data_cache: TableDataCache::default(),
             column_widths_cache: TableColumnWidthsCache::default(),
+            row_heights: Default::default(),
         };
-        let block = BlockNode::Table(table);
+        let block = BlockNode::Table(table.into());
         assert_eq!(
             block.selected_text(SelectionFormat::Source),
             "| Name | Age |\n| :-- | --: |\n| Alice | 30 |\n"
@@ -6588,7 +6773,7 @@ mod tests {
             ],
             vec![ColumnumnAlign::Left, ColumnumnAlign::Right],
         );
-        let block = BlockNode::Table(table);
+        let block = BlockNode::Table(table.into());
         assert_eq!(block.selected_text(SelectionFormat::Plain).trim(), "Alice");
         assert_eq!(block.selected_text(SelectionFormat::Source), "Alice\n");
     }
@@ -6612,6 +6797,7 @@ mod tests {
             span: None,
             table_data_cache: TableDataCache::default(),
             column_widths_cache: TableColumnWidthsCache::default(),
+            row_heights: Default::default(),
         }
     }
 
@@ -6635,7 +6821,7 @@ mod tests {
         );
         // The block arm delegates to it.
         assert_eq!(
-            BlockNode::Table(table.clone()).to_markdown(),
+            BlockNode::Table(Arc::new(table.clone())).to_markdown(),
             table.to_markdown()
         );
     }

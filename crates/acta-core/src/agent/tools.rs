@@ -2870,7 +2870,7 @@ impl Agent<'_> {
         // Size of the body after the edit, for the limits.
         let new_body = match &edit {
             KbEdit::Keep => cur.body.clone(),
-            KbEdit::Body(b) => b.clone(),
+            KbEdit::Body(b) | KbEdit::Task { body: b, .. } => b.clone(),
             KbEdit::ReplaceSection {
                 number,
                 heading,
@@ -2895,7 +2895,7 @@ impl Agent<'_> {
         }
         let what = match &edit {
             KbEdit::Keep => "title and summary".to_owned(),
-            KbEdit::Body(_) => "body replaced".to_owned(),
+            KbEdit::Body(_) | KbEdit::Task { .. } => "body replaced".to_owned(),
             KbEdit::ReplaceSection { number, .. } => format!(
                 "section {number} replaced ({} -> {})",
                 render::token_label(

@@ -1897,6 +1897,7 @@ impl ContactPage {
             show_asked: false,
             columns: false,
             today: due::today(cx),
+            on_task: Some(question_view::question_task(&self.ws, q)),
         };
         let page = cx.entity().downgrade();
         let logged = q.decision_entry;

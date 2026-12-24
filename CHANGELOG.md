@@ -90,6 +90,12 @@ GitHub release.
   a quote has a rule beside it, every alert has its icon, and headings, lists and
   timeline entries keep even distances. In a document, a wide code block or table uses
   the width the page has.
+- An image attached in Acta shows in the text that names it, `![Plan](A-5)`; a click opens
+  it. Tick a task in any text without opening the editor, and undo it like any change.
+- Links to a heading of the page scroll to it, a link Acta will not open says why, and
+  copying from a text keeps its Markdown (the right-click menu copies it as plain text).
+- Type `/` in a text to insert a heading, a list, a quote, a code block, a table or a
+  divider.
 - A transcript shows its times in their short form, and what Claude Code made of it as
   rows you can walk with the arrow keys.
 - Menus, dialogs, tooltips and messages fade in, and the palette, dialogs and messages

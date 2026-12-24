@@ -552,7 +552,11 @@ impl RecordPage {
                 .default_value(q.answer.clone().unwrap_or_default())
         });
         crate::editors::track_md(&editor, crate::editors::Class::Correction);
-        editor.update(cx, |s, cx| s.focus(window, cx));
+        let project = q.project;
+        editor.update(cx, |s, cx| {
+            s.set_project(project);
+            s.focus(window, cx);
+        });
         crate::voice::attach(&editor, window, cx);
         let sub = cx.subscribe_in(
             &editor,
@@ -2010,6 +2014,7 @@ impl RecordPage {
             show_asked: true,
             columns: false,
             today,
+            on_task: Some(question_view::question_task(&self.ws, q)),
         };
         let answer_btn = q.is_open().then(|| {
             ui::ghost_icon_button(
@@ -2187,7 +2192,7 @@ impl RecordPage {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(editor_box(&a.editor, locale, t, cx))
+            .child(editor_box(&a.editor, self.reveal_scroll(), locale, t, cx))
             .child(
                 div()
                     .flex()

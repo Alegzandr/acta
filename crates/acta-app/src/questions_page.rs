@@ -751,6 +751,7 @@ impl QuestionsPage {
             show_asked: true,
             columns: self.fitted,
             today,
+            on_task: Some(question_view::question_task(&self.ws, q)),
         };
         if self.edit.as_ref().is_some_and(|e| e.id == q.id) {
             return self.render_edit(index, locale, t, window, cx);

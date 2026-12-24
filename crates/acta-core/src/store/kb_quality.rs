@@ -1372,7 +1372,7 @@ fn unmerge_refusal(tx: &rusqlite::Connection, trace: &KbMergeTrace) -> Result<Op
         let other_changes: i64 = tx.query_row(
             "SELECT count(*) FROM kb_revisions WHERE entry_id = ?1 AND rev > ?2
              AND NOT (author = 'human' AND created_at <= ?3
-                      AND change IN ('edited', 'replaced_section', 'appended_section', 'restored'))",
+                      AND change IN ('edited', 'replaced_section', 'appended_section', 'restored', 'checked', 'unchecked'))",
             params![trace.survivor.0, trace.merged_rev, merged_at + UNMERGE_WINDOW_MS],
             |r| r.get(0),
         )?;

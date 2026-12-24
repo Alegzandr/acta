@@ -99,6 +99,7 @@ impl Capture {
         crate::editors::track_md(&editor, crate::editors::Class::Note);
         editor.update(cx, |e, _| {
             e.set_workspace(&ws);
+            e.set_project(project);
             e.on_paste(attach_ui::on_paste(&tray));
         });
         editor.update(cx, |state, cx| state.focus(window, cx));

@@ -108,6 +108,18 @@ impl RenderContext {
         self
     }
 
+    /// Makes the checkboxes of task list items clickable, as
+    /// [`TextView::on_task_toggle`](super::TextView::on_task_toggle) does;
+    /// the ranges are in the source the blocks were parsed from. Added for
+    /// Acta.
+    pub fn on_task_toggle<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&super::TaskToggleEvent, &mut Window, &mut App) + Send + Sync + 'static,
+    {
+        self.node.task_toggle_handler = Some(Arc::new(handler));
+        self
+    }
+
     /// Registers a reference-link definition from the host's document.
     /// Supply definitions for the entire document, including virtualized blocks.
     pub fn with_link_reference(
@@ -1078,13 +1090,13 @@ mod tests {
                 CodeBlock::new("let x = 1;".into(), Some("rust".into()), None::<Span>)
                     .with_leaf_key(3),
             ),
-            BlockNode::Table(Table::new(
+            BlockNode::Table(std::sync::Arc::new(Table::new(
                 vec![
                     vec![plain("a").with_leaf_key(4), plain("b").with_leaf_key(5)],
                     vec![plain("c").with_leaf_key(6), plain("d").with_leaf_key(7)],
                 ],
                 vec![ColumnAlign::None, ColumnAlign::Right],
-            )),
+            ))),
             BlockNode::List {
                 children: vec![BlockNode::ListItem {
                     children: vec![BlockNode::Paragraph(plain("item").with_leaf_key(8))],

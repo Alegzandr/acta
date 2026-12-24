@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use crate::chunks::{Budget, Chunks};
-use crate::commands::{self, Ctx, KeyResult, ListKind, Mark};
+use crate::commands::{self, Ctx, KeyResult, ListKind, Mark, SlashItem};
 use crate::outline::{Block, Outline, active_blocks};
 use crate::paste::{self, Clipboard, PasteOutcome};
 use crate::text::{Change, Edit, LineEnding, Selection, floor_boundary};
@@ -28,6 +28,12 @@ pub enum Command {
         label: Option<String>,
     },
     RemoveLink,
+    /// The slash menu's choice; `slash` is where its `/` is, before the
+    /// caret.
+    Slash {
+        slash: usize,
+        item: SlashItem,
+    },
     /// A task box at this offset was clicked.
     ToggleTask(usize),
 }
@@ -426,6 +432,9 @@ impl Draft {
             }
             return result;
         }
+        if let Command::Slash { slash, item } = command {
+            return self.slash(slash, item, now_ms);
+        }
         let ctx = self.ctx();
         let result = match &command {
             Command::Mark(m) => opt(commands::toggle_mark(&ctx, *m)),
@@ -438,17 +447,51 @@ impl Draft {
             Command::Outdent => commands::indent(&ctx, true),
             Command::Link { url, label } => opt(commands::set_link(&ctx, url, label.as_deref())),
             Command::RemoveLink => opt(commands::remove_link(&ctx)),
-            Command::ToggleTask(at) => opt(commands::toggle_task(
-                ctx.text,
-                ctx.outline,
-                *at,
-                ctx.selection,
-            )),
+            // Done above.
+            Command::Slash { .. } | Command::ToggleTask(_) => KeyResult::Consumed,
         };
         if let KeyResult::Changed(change) = &result {
             self.apply(change.clone(), EditKind::Command, now_ms);
         }
         result
+    }
+
+    /// Whether the `/` just typed opens the slash menu.
+    pub fn slash_opens(&mut self) -> bool {
+        commands::slash_opens(&self.ctx())
+    }
+
+    /// Takes the typed `/query` away, then does what `item` says, as one
+    /// step: `undo` brings the `/query` back.
+    fn slash(&mut self, slash: usize, item: SlashItem, now_ms: u64) -> KeyResult {
+        let at = self.selection.head;
+        if commands::slash_query(&self.text, slash, self.selection).is_none() {
+            return KeyResult::Consumed;
+        }
+        let typed = Change {
+            edit: Edit::new(slash..at, ""),
+            selection: Selection::caret(slash),
+        };
+        self.apply(typed.clone(), EditKind::Command, now_ms);
+        let written = match item {
+            SlashItem::Heading(level) => self.command(Command::Heading(level), now_ms),
+            SlashItem::List(kind) => self.command(Command::List(kind), now_ms),
+            SlashItem::Quote => self.command(Command::Quote, now_ms),
+            block => {
+                let result = opt(commands::insert_block(&self.ctx(), &block));
+                if let KeyResult::Changed(change) = &result {
+                    self.apply(change.clone(), EditKind::Command, now_ms);
+                }
+                result
+            }
+        };
+        match written {
+            KeyResult::Changed(change) => {
+                self.history.join_last();
+                KeyResult::Changed(change)
+            }
+            _ => KeyResult::Changed(typed),
+        }
     }
 
     /// The destination of the link around the selection, if any (the link

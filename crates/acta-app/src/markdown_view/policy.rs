@@ -363,6 +363,79 @@ pub struct Prepared {
     pub deceptive: HashMap<String, String>,
 }
 
+/// The slugs of a text's headings, taken in order: a repeat gets `-1`,
+/// `-2` (components-editor.md 5, Heading anchors).
+#[derive(Default)]
+struct Slugs(HashMap<String, usize>);
+
+impl Slugs {
+    fn next(&mut self, heading: &Node) -> String {
+        let slug = slug(&plain_text(heading));
+        let n = self.0.entry(slug.clone()).or_default();
+        *n += 1;
+        match *n {
+            1 => slug,
+            n => format!("{slug}-{}", n - 1),
+        }
+    }
+}
+
+/// GitHub's slug of a heading's text: lower case, punctuation other than
+/// `-` and `_` removed, spaces to `-`.
+fn slug(text: &str) -> String {
+    text.trim()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .filter_map(|c| match c {
+            ' ' | '\t' | '\n' => Some('-'),
+            '-' | '_' => Some(c),
+            c => c.is_alphanumeric().then_some(c),
+        })
+        .collect()
+}
+
+/// The headings of `text`: where each starts, and its slug.
+pub fn headings(text: &str) -> Vec<(usize, String)> {
+    if too_deep(text) {
+        return Vec::new();
+    }
+    let Some(root) = acta_editor::guard::to_mdast(text) else {
+        return Vec::new();
+    };
+    let mut slugs = Slugs::default();
+    let mut found = Vec::new();
+    walk(&root, &mut |node| {
+        if matches!(node, Node::Heading(_)) {
+            let start = node.position().map_or(0, |p| p.start.offset);
+            found.push((start, slugs.next(node)));
+        }
+    });
+    acta_editor::guard::drop_tree(root);
+    found
+}
+
+/// Whether a link to `#wanted` names the heading `slug`: as written, its
+/// percent escapes decoded, in any case.
+pub fn slug_matches(slug: &str, wanted: &str) -> bool {
+    let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16)).map(|d| d as u8);
+    let bytes = wanted.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match (bytes[i], hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) {
+            (b'%', Some(high), Some(low)) => {
+                decoded.push(high * 16 + low);
+                i += 3;
+            }
+            (byte, _, _) => {
+                decoded.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).to_lowercase() == slug
+}
+
 /// Reads the facts of [`Prepared`] from `text`. Cheap when the text has no
 /// `[` (no footnote, no definition).
 pub fn prepare(text: &str) -> Prepared {
@@ -796,6 +869,21 @@ mod tests {
         ] {
             assert!(!looks_like_path(not), "{not}");
         }
+    }
+
+    #[test]
+    fn headings_get_github_slugs() {
+        let text = "# Où en est `acta kb`?\n\ntext\n\n## Notes\n\n## Notes\n\nSet_ext - 2\n===\n";
+        let slugs: Vec<String> = headings(text).into_iter().map(|(_, s)| s).collect();
+        assert_eq!(
+            slugs,
+            ["où-en-est-acta-kb", "notes", "notes-1", "set_ext---2"]
+        );
+        assert_eq!(headings(text)[1].0, text.find("## Notes").unwrap());
+        assert!(slug_matches("où-en-est-acta-kb", "o%C3%B9-en-est-Acta-kb"));
+        assert!(slug_matches("notes-1", "notes-1"));
+        assert!(!slug_matches("notes", "notes-1"));
+        assert!(!slug_matches("100", "100%"));
     }
 
     #[test]

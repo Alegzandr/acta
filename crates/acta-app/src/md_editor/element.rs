@@ -159,13 +159,14 @@ impl MdEditor {
     /// The editor's kit and the key of what its renders depend on.
     fn kit(&self, cx: &App) -> (Kit, u64, Tokens) {
         let t = cx.global::<Tokens>().clone();
-        let kit = Kit::new(&t, self.document, &self.link_host);
+        let kit = Kit::new(&t, self.document, self.project, &self.link_host);
         let key = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             format!("{:?}{:?}", t.text_primary, t.bg_base).hash(&mut h);
             (type_scale::text_size() as u8).hash(&mut h);
             self.document.hash(&mut h);
+            self.project.map(|p| p.0).hash(&mut h);
             crate::zoom::eff(px(100.)).to_bits().hash(&mut h);
             h.finish()
         };
@@ -319,6 +320,18 @@ impl Element for MdEditorElement {
                 editor.update(cx, |e, cx| e.mouse_up(cx));
             }
         });
+    }
+}
+
+/// How far `c` moves to stand inside `view`, `margin` past the edge it was
+/// beyond.
+fn into_view(c: Bounds<Pixels>, view: Bounds<Pixels>, margin: Pixels) -> Pixels {
+    if c.top() < view.top() {
+        view.top() - c.top() + margin
+    } else if c.bottom() > view.bottom() {
+        view.bottom() - c.bottom() - margin
+    } else {
+        Pixels::ZERO
     }
 }
 
@@ -498,7 +511,10 @@ fn layout_frame(
                         let flow = FlowPosition::at(&refs, k, k + 1 == nodes.len()).first(k == 0);
                         children.push(keyed.render(k, flow, &rcx, window, cx));
                     }
-                    div()
+                    // An id of its own: blocks parsed one by one keep the
+                    // scroll and focus of their tables, code and boxes
+                    // under the same keys.
+                    gpui::InteractiveElement::id(div(), ("md-block", b.range.start))
                         .w_full()
                         .pl(indent)
                         .children(children)
@@ -643,18 +659,50 @@ fn layout_frame(
     if e.reveal && focused {
         e.reveal = caret_bounds.is_none() && target.is_some();
         if let Some(c) = target {
-            let margin = m.line;
+            // In a region of the page the field's own scroll brings the
+            // caret into the field, and the region's the field's part
+            // that holds it: a field can be taller than its region.
+            let outer = e.outer_scroll.clone().filter(|_| e.own_scroll);
+            let field = match &outer {
+                Some(_) => e.scroll.bounds(),
+                None => mask,
+            };
             let mut offset = e.scroll.offset();
-            let before = offset.y;
-            if c.top() < mask.top() {
-                offset.y = (offset.y + (mask.top() - c.top()) + margin).min(lpx(0.));
-            } else if c.bottom() > mask.bottom() {
-                offset.y = offset.y - (c.bottom() - mask.bottom()) - margin;
+            let wanted = into_view(c, field, m.line);
+            let mut moved = wanted;
+            if outer.is_some() {
+                // What it can scroll, so that the region knows where the
+                // caret lands: the last line has no margin below it.
+                let least = -e.scroll.max_offset().y;
+                moved = (offset.y + wanted).max(least).min(lpx(0.)) - offset.y;
             }
-            if offset.y != before {
+            if moved != Pixels::ZERO {
+                offset.y = (offset.y + moved).min(lpx(0.));
                 e.scroll.set_offset(offset);
                 window.refresh();
             }
+            if let Some(outer) = outer {
+                let c = c + point(Pixels::ZERO, moved);
+                let mut o = outer.offset();
+                let y = (o.y + into_view(c, outer.bounds(), Pixels::ZERO))
+                    .max(-outer.max_offset().y)
+                    .min(lpx(0.));
+                let scrolled = y != o.y;
+                if scrolled {
+                    o.y = y;
+                    outer.set_offset(o);
+                    window.refresh();
+                }
+                // Measured again where it landed: the lengths of a text
+                // just set are known a frame later.
+                if (scrolled || wanted != Pixels::ZERO) && e.reveal_again > 0 {
+                    e.reveal_again -= 1;
+                    e.reveal = true;
+                }
+            }
+        }
+        if !e.reveal {
+            e.reveal_again = super::REVEAL_AGAIN;
         }
     }
     drop(view);

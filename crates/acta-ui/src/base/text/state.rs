@@ -2,6 +2,7 @@
 use futures::Stream as _;
 use std::time::Instant;
 use std::{
+    cell::Cell,
     ops::{Range, RangeInclusive},
     pin::Pin,
     sync::{Arc, Mutex, OnceLock},
@@ -65,6 +66,25 @@ pub(super) enum TextViewFormat {
     Markdown,
     /// HTML view
     Html,
+}
+
+thread_local! {
+    /// Set while a copy asks for the rendered text whatever the views' own
+    /// format ([`plain_copy`]).
+    static PLAIN_COPY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `copy` with every view copying in [`SelectionFormat::Plain`]. Added
+/// for Acta ("Copy as plain text").
+pub(crate) fn plain_copy<T>(copy: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PLAIN_COPY.set(self.0);
+        }
+    }
+    let _reset = Reset(PLAIN_COPY.replace(true));
+    copy()
 }
 
 /// The format of the text returned by
@@ -131,10 +151,12 @@ pub struct TextViewState {
     pub(super) code_block_actions: Option<std::sync::Arc<CodeBlockActionsFn>>,
     pub(super) code_block_highlighter: Option<std::sync::Arc<CodeBlockHighlighterFn>>,
     pub(super) table_actions: Option<std::sync::Arc<TableActionsFn>>,
+    pub(super) heading_bounds: Option<super::HeadingBounds>,
     pub(super) image_source: Option<std::sync::Arc<super::text_view::ImageSourceFn>>,
     pub(super) link_click_handler: Option<std::sync::Arc<LinkClickHandlerFn>>,
     pub(super) link_hook: Option<std::sync::Arc<LinkFn>>,
     pub(super) link_tooltip: Option<std::sync::Arc<super::text_view::LinkTooltipFn>>,
+    pub(super) link_menu: Option<std::sync::Arc<super::text_view::LinkMenuFn>>,
     pub(super) hovered_link_tooltip: Option<(SharedString, gpui::AnyView)>,
     /// The link under the pointer and the rendering it is in. Two renderings
     /// of one document share a paragraph's state, so its key alone does not
@@ -246,9 +268,11 @@ impl TextViewState {
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
+            heading_bounds: None,
             link_click_handler: None,
             link_hook: None,
             link_tooltip: None,
+            link_menu: None,
             hovered_link_tooltip: None,
             link_tooltip_target: None,
             task_toggle_handler: None,
@@ -455,6 +479,9 @@ impl TextViewState {
     /// reports only line numbers), so there is no original text to copy from
     /// either.
     fn effective_format(&self) -> SelectionFormat {
+        if PLAIN_COPY.get() {
+            return SelectionFormat::Plain;
+        }
         match self.format {
             TextViewFormat::Markdown => self.selection_format,
             TextViewFormat::Html => SelectionFormat::Plain,
@@ -1193,6 +1220,7 @@ impl Render for TextViewState {
             foregrounds: Default::default(),
             reveal,
             body_font_size,
+            heading_bounds: self.heading_bounds.clone(),
         };
 
         let content = v_flex()

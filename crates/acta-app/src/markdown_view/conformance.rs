@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
+use acta_ui::base::text::LinkLook;
 use acta_ui::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
 
 use super::highlight;
@@ -475,6 +476,10 @@ fn our_block(block: &BlockNode, out: &mut Vec<B>) {
                 out.push(B::Code(lang, data.code.clone()));
             }
             parse::LIST => our_block(&node.data::<ListData>().expect("list").block, out),
+            parse::FIGURE => {
+                let d = node.data::<ImageData>().expect("figure");
+                out.push(B::Para(vec![I::Image(d.dest.clone(), d.alt.clone())]));
+            }
             parse::HIDDEN => {}
             other => panic!("unknown block {other}"),
         },
@@ -525,11 +530,6 @@ fn inline(node: &InlineNode, out: &mut Vec<I>) {
                 let d = custom.data::<ImageData>().expect("image");
                 out.push(I::Image(d.dest.clone(), d.alt.clone()));
             }
-            parse::CODE_SPAN | parse::PATH_CODE => {
-                let mut code = base.clone();
-                code.code = true;
-                out.push(I::Text(custom.as_text().to_string(), code));
-            }
             parse::FNREF => {
                 let n = custom.data::<FnRefData>().expect("fnref").number;
                 out.push(I::Text(format!("[{n}]"), base));
@@ -579,7 +579,10 @@ fn marks_at(runs: &[(std::ops::Range<usize>, TextMark)], at: std::ops::Range<usi
             m.strong |= mark.bold;
             m.del |= mark.strikethrough;
             m.code |= mark.code;
-            if let Some(link) = &mark.link {
+            // Code that opens a file is no link of the text.
+            if let Some(link) = &mark.link
+                && link.look != LinkLook::Quiet
+            {
                 // A reference link carries its identifier; the view
                 // resolves it from the text's definitions when drawing.
                 m.link = Some(match (&link.identifier, link.url.is_empty()) {

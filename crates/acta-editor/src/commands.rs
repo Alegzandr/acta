@@ -4,6 +4,8 @@
 //! (`**`, `*`, backticks, `- `, `1. `, `- [ ] `, `> `, `# `), except that
 //! continuing a list copies the marker of the item above.
 
+mod slash;
+
 use std::ops::Range;
 
 use crate::lex::{after_quotes, atx_at, continuation_prefix, leading_ws, marker_at};
@@ -11,6 +13,9 @@ use crate::outline::{Kind, Outline};
 use crate::text::{
     Change, Edit, LineEnding, Selection, Splice, is_blank_line, line_end, line_start, line_starts,
 };
+
+pub(crate) use slash::insert_block;
+pub use slash::{SlashItem, slash_opens, slash_query};
 
 /// What a command works on.
 #[derive(Clone, Copy, Debug)]
@@ -383,7 +388,13 @@ pub fn set_heading(ctx: &Ctx, level: u8) -> Option<Change> {
                 splice.replace(h0..h1, "#".repeat(level as usize));
             }
         }
-        None if level == 0 => return None,
+        // "Text" on a list item: its marker goes.
+        None if level == 0 => {
+            let quotes = after_quotes(text, ls, 64);
+            let ws_end = quotes + leading_ws(text, quotes);
+            let marker = marker_at(text, ws_end).filter(|m| m.start == ws_end)?;
+            splice.delete(quotes..marker.text);
+        }
         None => splice.insert(cs, format!("{} ", "#".repeat(level as usize))),
     }
     splice.change(text, ctx.selection)
@@ -464,7 +475,8 @@ pub fn toggle_list(ctx: &Ctx, kind: ListKind) -> Option<Change> {
     let mut lines = Vec::new();
     for ls in line_starts(text, ctx.selection.range()) {
         let quotes = after_quotes(text, ls, 64);
-        if is_blank_line(text, quotes) {
+        // The caret's own empty line becomes an empty item.
+        if is_blank_line(text, quotes) && !ctx.selection.is_empty() {
             continue;
         }
         let ws_end = quotes + leading_ws(text, quotes);
@@ -540,14 +552,14 @@ pub fn toggle_quote(ctx: &Ctx) -> Option<Change> {
     let quoted = |ls: usize| after_quotes(text, ls, 1) > ls;
     let all_quoted = lines
         .iter()
-        .all(|&ls| is_blank_line(text, ls) || quoted(ls));
+        .all(|&ls| quoted(ls) || (is_blank_line(text, ls) && !ctx.selection.is_empty()));
     let mut splice = Splice::new();
     for &ls in &lines {
         if all_quoted {
             if quoted(ls) {
                 splice.delete(ls..after_quotes(text, ls, 1));
             }
-        } else if is_blank_line(text, ls) {
+        } else if is_blank_line(text, ls) && !ctx.selection.is_empty() {
             splice.insert(ls, ">");
         } else {
             splice.insert(ls, "> ");

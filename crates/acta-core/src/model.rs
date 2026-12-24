@@ -297,6 +297,10 @@ pub enum ChangeKind {
     MadeLive,
     /// Another entry's body was merged into this one (ADR 0015, 3).
     Merged,
+    /// The human ticked a task of the text, or cleared it; `section` holds
+    /// the task's text.
+    Checked,
+    Unchecked,
     /// Written by a newer build; shown as an edit.
     #[serde(other)]
     Unknown,

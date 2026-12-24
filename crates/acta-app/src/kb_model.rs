@@ -137,8 +137,8 @@ impl Filters {
 /// `acta_core::markdown`, headings in code fences left alone), so the
 /// reading view can scroll to each one: the text before the first heading
 /// (if any), then one part per heading, each paired with the index of its
-/// heading in the outline.
-pub fn body_parts(body: &str) -> Vec<(Option<usize>, String)> {
+/// heading in the outline and with the line it starts at.
+pub fn body_parts(body: &str) -> Vec<(Option<usize>, usize, String)> {
     let outline = acta_core::markdown::outline(body);
     let lines: Vec<&str> = body.lines().collect();
     let starts: Vec<usize> = outline.iter().map(|s| s.start).collect();
@@ -147,12 +147,12 @@ pub fn body_parts(body: &str) -> Vec<(Option<usize>, String)> {
     if first > 0 {
         let head = lines[..first].join("\n");
         if !head.trim().is_empty() {
-            out.push((None, head));
+            out.push((None, 0, head));
         }
     }
     for (i, start) in starts.iter().enumerate() {
         let end = starts.get(i + 1).copied().unwrap_or(lines.len());
-        out.push((Some(i), lines[*start..end].join("\n")));
+        out.push((Some(i), *start, lines[*start..end].join("\n")));
     }
     out
 }
@@ -299,10 +299,10 @@ pub mod tests {
         let body =
             "Intro by Alexandre\n\n# Storage\nKeys.\n```\n# not a heading\n```\n## Keys\nMore.";
         let parts = body_parts(body);
-        let heads: Vec<_> = parts.iter().map(|(h, _)| *h).collect();
-        assert_eq!(heads, [None, Some(0), Some(1)]);
-        assert!(parts[1].1.contains("# not a heading"));
-        assert_eq!(parts[2].1, "## Keys\nMore.");
+        let heads: Vec<_> = parts.iter().map(|(h, line, _)| (*h, *line)).collect();
+        assert_eq!(heads, [(None, 0), (Some(0), 2), (Some(1), 7)]);
+        assert!(parts[1].2.contains("# not a heading"));
+        assert_eq!(parts[2].2, "## Keys\nMore.");
         assert_eq!(body_parts("# Only").len(), 1);
         assert!(body_parts("").is_empty());
     }

@@ -15,6 +15,7 @@ use crate::base::text::{
         self, BlockNode, CodeBlock, ImageNode, InlineNode, LinkMark, NodeContext, Paragraph,
         SourceSegment, Span, Table, TableRow, TextMark,
     },
+    text_view::LinkLook,
 };
 
 /// Parse Markdown into a tree of nodes.
@@ -503,7 +504,11 @@ fn merge_children_with_mark(
                 segment
             }));
 
-            for (range, child_mark) in node.marks {
+            for (range, mut child_mark) in node.marks {
+                // Code inside a link is part of that link.
+                if mark.link.is_some() {
+                    child_mark.link = None;
+                }
                 merged_marks.push((
                     range.start + merged_offset..range.end + merged_offset,
                     child_mark,
@@ -538,6 +543,20 @@ fn merge_children_with_mark(
         mark,
     );
     text
+}
+
+/// The text of a code span as CommonMark reads it: a line ending is a space
+/// (markdown-rs keeps it), then one space goes from each end when both ends
+/// have one and the span is not only spaces.
+fn code_span_text(value: &str) -> String {
+    if !value.contains(['\n', '\r']) {
+        return value.to_string();
+    }
+    let text = value.replace("\r\n", " ").replace(['\n', '\r'], " ");
+    match text.strip_prefix(' ').and_then(|t| t.strip_suffix(' ')) {
+        Some(inner) if !text.bytes().all(|b| b == b' ') => inner.to_string(),
+        _ => text,
+    }
 }
 
 fn source_segments(
@@ -940,15 +959,23 @@ fn parse_paragraph(
             );
         }
         Node::InlineCode(val) => {
-            text = val.value.clone();
+            text = code_span_text(&val.value);
             let span = node.position().map(|position| Span {
                 start: cx.offset + position.start.offset,
                 end: cx.offset + position.end.offset,
             });
+            let mut mark = TextMark::default().code();
+            if let Some(url) = cx.markdown_extensions.link_of_code(&text) {
+                mark = mark.link(LinkMark {
+                    url,
+                    look: LinkLook::Quiet,
+                    ..Default::default()
+                });
+            }
             paragraph.push(
                 InlineNode::new(text.clone())
                     .source_segments(code_source_segments(source, &text, span, cx.offset))
-                    .marks(vec![(0..text.len(), TextMark::default().code())]),
+                    .marks(vec![(0..text.len(), mark)]),
             );
         }
         Node::Link(val) => {
@@ -1059,6 +1086,7 @@ fn parse_paragraph(
                 url: "".into(),
                 title: link.label.clone().map(Into::into),
                 identifier: Some(link.identifier.clone().into()),
+                look: LinkLook::Link,
             };
 
             text = merge_children_with_mark(
@@ -1092,6 +1120,7 @@ fn collect_definitions(node: &Node, definitions: &mut BTreeMap<String, LinkMark>
                 url: def.url.clone().into(),
                 identifier: Some(def.identifier.clone().into()),
                 title: def.title.clone().map(Into::into),
+                ..Default::default()
             });
     }
     if let Some(children) = node.children() {
@@ -1420,7 +1449,7 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
             });
             table.span = new_span(val.position, cx);
 
-            BlockNode::Table(table)
+            BlockNode::Table(Arc::new(table))
         }
         Node::FootnoteDefinition(def) => {
             let mut paragraph = Paragraph::default();

@@ -15,6 +15,7 @@
 //! the UI thread; until they land, no web link opens.
 
 pub(crate) mod highlight;
+mod menu;
 mod parse;
 mod policy;
 
@@ -25,26 +26,30 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use acta_core::model::{Attachment, AttachmentId, FileKind, ProjectId};
 use acta_ui::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
 use acta_ui::base::text::{
-    BlockRhythm, InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView,
-    TextViewStyle, quote_rule,
+    BlockRhythm, HeadingBounds, InlineElement, InlineRenderContext, LinkLook, MarkdownExtensions,
+    MarkdownNode, SelectionFormat, TaskBoxStyle, TaskToggleEvent, TextView, TextViewStyle,
+    quote_rule,
 };
-use acta_ui::base::{ScrollableMask, Scrollbar, ScrollbarMode};
+use acta_ui::base::{ScrollableMask, Scrollbar, ScrollbarMode, TextSelection};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, Axis, ClickEvent, ClipboardItem, Context, Div,
-    ElementId, Entity, FocusHandle, FontStyle, FontWeight, HighlightStyle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    StyledText, WeakEntity, Window, anchored, deferred, div, rems,
+    AnyElement, AnyView, App, AppContext as _, Axis, Bounds, ClickEvent, ClipboardItem, Context,
+    Div, ElementId, Entity, FocusHandle, FontStyle, FontWeight, HighlightStyle,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point,
+    Render, RenderOnce, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, StyledText, WeakEntity, Window, anchored, deferred, div, rems,
 };
 
 use crate::i18n::{Arg, Key, text, tr};
 use crate::icons::{Icon, icon};
+use crate::md_images;
 use crate::settings;
 use crate::theme::{FONT_MONO, RADIUS_MD, RADIUS_SM, RADIUS_XS, Tokens};
 use crate::type_scale::{self, TextSize, TypeRole};
@@ -52,6 +57,7 @@ use crate::ui;
 use crate::zoom::px;
 
 use highlight::Role;
+use menu::{TextMenu, open_menu, text_menu};
 use parse::{CodeData, FnRefData, ImageData, ListData, PlainLinkData};
 use policy::{ImageSource, LinkTarget, Prepared};
 
@@ -70,6 +76,9 @@ pub fn short(
         document: false,
         part: false,
         base: None,
+        project: None,
+        anchors: None,
+        tasks: None,
     }
 }
 
@@ -90,6 +99,9 @@ pub fn document(
         document: true,
         part: false,
         base: None,
+        project: None,
+        anchors: None,
+        tasks: None,
     }
 }
 
@@ -105,6 +117,104 @@ pub struct MarkdownView {
     /// The text's own directory in its folder (a file in the viewer):
     /// relative links start there. `None` for a timeline text.
     base: Option<SharedString>,
+    /// The project whose attached files its images may show.
+    project: Option<ProjectId>,
+    /// Where its `#slug` links go, and where this text's own headings are
+    /// kept.
+    anchors: Option<(Rc<Anchors>, HeadingBounds)>,
+    /// What a click on a task does; `None` where the text is read-only.
+    tasks: Option<OnTask>,
+}
+
+/// A click on the box of a task list item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TaskClick {
+    /// Its line in the text shown, from 0, and that line as shown.
+    pub line: usize,
+    pub was: String,
+    /// What the task becomes.
+    pub checked: bool,
+}
+
+pub(crate) type OnTask = Rc<dyn Fn(&TaskClick, &mut Window, &mut App)>;
+
+/// The headings a page's `#slug` links reach (components-editor.md 5,
+/// Heading anchors): those of `text`, drawn whole or in parts.
+pub(crate) struct Anchors {
+    text: SharedString,
+    parts: Vec<AnchorPart>,
+    scroll: ScrollHandle,
+}
+
+struct AnchorPart {
+    /// The line of the page's text it starts at.
+    line: usize,
+    text: SharedString,
+    headings: HeadingBounds,
+}
+
+impl Anchors {
+    /// The headings of `text` on a page that scrolls with `scroll`; the
+    /// caller adds the [`Self::part`]s it draws.
+    pub fn new(text: impl Into<SharedString>, scroll: &ScrollHandle) -> Self {
+        Anchors {
+            text: text.into(),
+            parts: Vec::new(),
+            scroll: scroll.clone(),
+        }
+    }
+
+    /// Adds the part of the text starting at `line`; the next ones are
+    /// further down. For [`MarkdownView::anchors`].
+    pub fn part(&mut self, line: usize, text: impl Into<SharedString>) -> HeadingBounds {
+        let headings = HeadingBounds::default();
+        self.parts.push(AnchorPart {
+            line,
+            text: text.into(),
+            headings: headings.clone(),
+        });
+        headings
+    }
+
+    /// Where the heading `slug` starts in the text. Read when a link is
+    /// pointed at or opened, not at every frame.
+    fn start(&self, slug: &str) -> Option<usize> {
+        HEADINGS.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            let key = policy::text_key(&self.text);
+            if kept.as_ref().is_none_or(|(k, _)| *k != key) {
+                *kept = Some((key, policy::headings(&self.text)));
+            }
+            let (_, headings) = kept.as_ref()?;
+            headings
+                .iter()
+                .find(|(_, s)| policy::slug_matches(s, slug))
+                .map(|(start, _)| *start)
+        })
+    }
+
+    /// The box of the heading starting at `start`, as last laid out.
+    fn bounds(&self, start: usize) -> Option<Bounds<Pixels>> {
+        let before = self.text.get(..start)?;
+        let line = before.matches('\n').count();
+        let column = start - before.rfind('\n').map_or(0, |i| i + 1);
+        let part = self.parts.iter().rev().find(|part| part.line <= line)?;
+        let above: usize = part
+            .text
+            .split_inclusive('\n')
+            .take(line - part.line)
+            .map(str::len)
+            .sum();
+        part.headings.get(above + column)
+    }
+
+    /// Scrolls to the heading `slug`, as "Go to heading" does.
+    fn go(&self, slug: &str, window: &mut Window) {
+        if let Some(bounds) = self.start(slug).and_then(|start| self.bounds(start)) {
+            ui::scroll_into_view(&self.scroll, bounds, ui::Reveal::Top);
+            window.refresh();
+        }
+    }
 }
 
 impl MarkdownView {
@@ -119,6 +229,34 @@ impl MarkdownView {
     /// shown in the viewer).
     pub fn base(mut self, dir: impl Into<SharedString>) -> Self {
         self.base = Some(dir.into());
+        self
+    }
+
+    /// Images of the files attached in `project` are shown
+    /// (components-editor.md 5, Images).
+    pub fn project(mut self, project: impl Into<Option<ProjectId>>) -> Self {
+        self.project = project.into();
+        self
+    }
+
+    /// `#slug` links go to this text's own headings, on a page that scrolls
+    /// with `scroll`.
+    pub fn scroll(self, scroll: &ScrollHandle) -> Self {
+        let mut anchors = Anchors::new(self.text.clone(), scroll);
+        let headings = anchors.part(0, self.text.clone());
+        self.anchors(&Rc::new(anchors), headings)
+    }
+
+    /// `#slug` links go to `anchors`, the headings of the whole page;
+    /// `headings` is this text's [`Anchors::part`].
+    pub(crate) fn anchors(mut self, anchors: &Rc<Anchors>, headings: HeadingBounds) -> Self {
+        self.anchors = Some((anchors.clone(), headings));
+        self
+    }
+
+    /// Makes the boxes of task list items clickable.
+    pub(crate) fn tasks(mut self, on_task: impl Into<Option<OnTask>>) -> Self {
+        self.tasks = on_task.into();
         self
     }
 }
@@ -136,6 +274,12 @@ pub(crate) struct ViewState {
     /// its key, as `prepared` keeps its facts.
     verdict: Option<((usize, u64), bool)>,
     warning: Option<Warning>,
+    menu: Option<TextMenu>,
+    /// The frame's own [`MarkdownView::anchors`] and
+    /// [`MarkdownView::tasks`]: the handlers of a text view cannot hold
+    /// them.
+    anchors: Option<Rc<Anchors>>,
+    tasks: Option<OnTask>,
 }
 
 /// Where activation of a view's links goes: its state (for the popover)
@@ -149,6 +293,59 @@ struct Links {
     /// In the editor a plain click places the caret: a link opens with
     /// `Mod` held only (components-editor.md 5, The editor).
     mod_only: bool,
+    /// Where the text drawn starts in `whole`, and the text its tasks are
+    /// lines of; `None` where they cannot be ticked.
+    line: usize,
+    whole: Option<SharedString>,
+}
+
+impl Links {
+    /// Whether a click acts: in the editor only with `Mod`.
+    fn opens(&self, event: &ClickEvent, cx: &App) -> bool {
+        match event {
+            ClickEvent::Mouse(click) if self.mod_only && !click.up.modifiers.secondary(cx) => false,
+            ClickEvent::Mouse(click) => click.up.button == MouseButton::Left,
+            ClickEvent::Keyboard(_) => true,
+            ClickEvent::Touch(tap) => !tap.long_press,
+        }
+    }
+
+    /// Whether `#slug` names no heading of the page.
+    fn lost(&self, slug: &str, cx: &App) -> bool {
+        self.state.upgrade().is_some_and(|state| {
+            let anchors = state.read(cx).anchors.clone();
+            anchors.is_some_and(|a| a.start(slug).is_none())
+        })
+    }
+
+    /// The box of a task was clicked: its marker is at `marker` in `source`.
+    fn ticked(&self, source: &str, event: &TaskToggleEvent, window: &mut Window, cx: &mut App) {
+        let Some(whole) = &self.whole else {
+            return;
+        };
+        let marker = event.marker_range().start.min(source.len());
+        let line = self.line
+            + source.as_bytes()[..marker]
+                .iter()
+                .filter(|b| **b == b'\n')
+                .count();
+        let Some(was) = whole.lines().nth(line) else {
+            return;
+        };
+        let click = TaskClick {
+            line,
+            was: was.to_string(),
+            checked: event.checked(),
+        };
+        let Some(on_task) = self
+            .state
+            .upgrade()
+            .and_then(|state| state.read(cx).tasks.clone())
+        else {
+            return;
+        };
+        on_task(&click, window, cx);
+    }
 }
 
 /// What the renderers need from the view.
@@ -156,10 +353,22 @@ struct Env {
     tokens: Tokens,
     style: TextViewStyle,
     document: bool,
+    project: Option<ProjectId>,
     links: Links,
 }
 
 impl Env {
+    /// The same look with other `links`.
+    fn with_links(&self, links: Links) -> Arc<Env> {
+        Arc::new(Env {
+            tokens: self.tokens.clone(),
+            style: self.style.clone(),
+            document: self.document,
+            project: self.project,
+            links,
+        })
+    }
+
     fn role(&self) -> TypeRole {
         if self.document {
             type_scale::DOCUMENT
@@ -252,6 +461,10 @@ fn rhythm(tokens: &Tokens, document: bool) -> BlockRhythm {
         quote_rule: quote(tokens),
         column_max: px(320. + 2. * 12.),
         measure: document.then(|| px(ui::document_measure())),
+        // Under the heading's size by 3, its box higher by 5, as the
+        // body's code (components-editor.md 5, element table).
+        heading_code: Some((px(3.), px(5.))),
+        table_rules: true,
     }
 }
 
@@ -261,6 +474,23 @@ pub(crate) const RULE_GAP: f32 = 16.;
 /// The rule of a quote: neutral, 2 wide, never coloured.
 fn quote(tokens: &Tokens) -> (gpui::Hsla, Pixels) {
     (tokens.border_default, px(2.))
+}
+
+/// The Markdown checkbox (components-editor.md 5, Task lists).
+fn task_box(t: &Tokens) -> TaskBoxStyle {
+    TaskBoxStyle {
+        size: px(16.),
+        radius: px(RADIUS_XS),
+        border: t.border_strong,
+        checked: t.text_tertiary,
+        check_path: Icon::Check.path().into(),
+        check_size: px(12.),
+        check: t.bg_base,
+        hover: t.fill_hover,
+        pressed: t.fill_pressed,
+        focus_ring: ui::ring_shadow(t, false),
+        done_text: t.text_secondary,
+    }
 }
 
 fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
@@ -291,6 +521,7 @@ fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
         .with_border(tokens.border_subtle)
         .with_paragraph_gap(rems(block_gaps(document).0 / 16.))
         .with_rhythm(rhythm(tokens, document))
+        .with_task_box(task_box(tokens))
         .with_heading(heading)
         .with_inline_code_style(
             StyleRefinement::default()
@@ -331,7 +562,12 @@ thread_local! {
     static PREPARED: RefCell<HashMap<u64, Arc<Prepared>>> = RefCell::new(HashMap::new());
     /// Whether the window is told when a code block's colours land.
     static LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The headings of the text whose `#slug` link was last looked up.
+    static HEADINGS: RefCell<Option<KeptHeadings>> = const { RefCell::new(None) };
 }
+
+/// A text's key and [`policy::headings`].
+type KeptHeadings = ((usize, u64), Vec<(usize, String)>);
 
 fn remember(key: u64, prep: Arc<Prepared>) {
     PREPARED.with(|cache| {
@@ -467,6 +703,8 @@ enum Action {
     },
     /// A path of the folder (a relative link): the file viewer.
     Path(String),
+    /// A heading of the page.
+    Heading(String),
     Nothing,
 }
 
@@ -493,29 +731,44 @@ fn decide(url: &str, left_or_key: bool, prep: &Prepared, ready: bool) -> Action 
         LinkTarget::Mail(mail) => Action::Open(mail),
         // A relative path opens from the page's folder, read-only.
         LinkTarget::Inert => Action::Path(url.to_string()),
-        // `#slug` scrolling needs the page's scroll handle, which this
-        // view is not given yet; other schemes go nowhere.
-        LinkTarget::Anchor(_) | LinkTarget::Blocked => Action::Nothing,
+        LinkTarget::Anchor(slug) => Action::Heading(slug),
+        LinkTarget::Blocked => Action::Nothing,
     }
 }
 
 /// Activating a link of a view, from any of its text views, nested lists
 /// or image lines.
 fn activate(links: &Links, url: &str, event: &ClickEvent, window: &mut Window, cx: &mut App) {
-    let left_or_key = match event {
-        ClickEvent::Mouse(click) if links.mod_only && !click.up.modifiers.secondary(cx) => false,
-        ClickEvent::Mouse(click) => click.up.button == MouseButton::Left,
-        ClickEvent::Keyboard(_) => true,
-        ClickEvent::Touch(tap) => !tap.long_press,
-    };
-    match decide(url, left_or_key, &links.prep, links.ready) {
+    let act = links.opens(event, cx);
+    open_link(links, url, act, event.position(), window, cx);
+}
+
+/// Opens the link at `at` as the Links rules say.
+fn open_link(
+    links: &Links,
+    url: &str,
+    act: bool,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    match decide(url, act, &links.prep, links.ready) {
         Action::Open(target) => cx.open_url(&target),
+        Action::Heading(slug) => {
+            let anchors = links
+                .state
+                .upgrade()
+                .and_then(|state| state.read(cx).anchors.clone());
+            if let Some(anchors) = anchors {
+                anchors.go(&slug, window);
+            }
+        }
         Action::Warn { url, host } => {
             let locale = settings::locale(cx);
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             let warning = Warning {
-                at: event.position(),
+                at,
                 url,
                 message: tr(locale, Key::MdLinkMismatch, &[("host", Arg::Text(&host))]),
                 open: tr(locale, Key::MdLinkOpenHost, &[("host", Arg::Text(&host))]),
@@ -680,31 +933,77 @@ fn destination_tip(message: Option<String>, destination: &str, cx: &mut App) -> 
 
 /// Every text view of a Markdown view: its text, Acta's extensions, and
 /// the link hook, handler and tooltip that route through [`activate`].
-fn text_view(id: ElementId, text: SharedString, prep: &Arc<Prepared>, env: &Arc<Env>) -> TextView {
+fn text_view(
+    id: ElementId,
+    text: SharedString,
+    headings: Option<HeadingBounds>,
+    prep: &Arc<Prepared>,
+    env: &Arc<Env>,
+) -> TextView {
     let revision = text_hash(&text) ^ u64::from(env.links.ready);
-    let links = env.links.clone();
-    TextView::markdown(id, text)
+    let (links, tips, menus) = (env.links.clone(), env.links.clone(), env.links.clone());
+    let source = text.clone();
+    let view = TextView::markdown(id, text)
         .style(env.style.clone())
         .markdown_extensions(extensions(prep, env, false).parser_revision(revision))
+        // Web, mail, anchors, and paths of the folder (they open in the file
+        // viewer); a link of another scheme reads as plain text and its
+        // tooltip says why.
         .link(|link, _| {
-            // Web, mail, anchors, and paths of the folder (they open in
-            // the file viewer); other schemes draw as plain text.
-            let target = policy::classify_link(&link.url);
-            (target.is_link() || target == LinkTarget::Inert).then(|| link.clone())
+            Some(match policy::classify_link(&link.url) {
+                LinkTarget::Blocked => link.clone().look(LinkLook::Inert),
+                _ => link.clone(),
+            })
         })
         .on_link_click(move |url, event, window, cx| activate(&links, url, event, window, cx))
-        .link_tooltip(|url, _, cx| destination_tip(None, &link_destination(url), cx))
+        .link_tooltip(move |url, _, cx| link_tip(&tips, url, cx))
+        .selection_format(SelectionFormat::Source)
+        .when_some(headings, TextView::heading_bounds)
+        .on_link_menu(move |url, at, window, cx| {
+            open_menu(&menus, Some(url.clone()), at, window, cx)
+        });
+    let ticks = env.links.clone();
+    if ticks.whole.is_none() {
+        return view;
+    }
+    view.on_task_toggle(move |event, window, cx| ticks.ticked(&source, event, window, cx))
+}
+
+/// The tooltip of a link: its destination, and why it does not open if it
+/// does not.
+fn link_tip(links: &Links, url: &str, cx: &mut App) -> AnyView {
+    let locale = settings::locale(cx);
+    let message = match policy::classify_link(url) {
+        LinkTarget::Blocked => Some(text(locale, Key::MdLinkBlocked)),
+        LinkTarget::Anchor(slug) if links.lost(&slug, cx) => Some(tr(
+            locale,
+            Key::MdAnchorMissing,
+            &[("slug", Arg::Text(&slug))],
+        )),
+        _ => None,
+    };
+    destination_tip(message, &link_destination(url), cx)
 }
 
 /// Every nested list's rendering context: the same extensions and the
 /// same [`activate`]. Links that do not open were claimed as plain text
 /// when the list was parsed, since a context has no link hook.
-fn render_context(prep: &Arc<Prepared>, env: &Arc<Env>) -> RenderContext {
+fn render_context(
+    prep: &Arc<Prepared>,
+    source: impl Into<SharedString>,
+    env: &Arc<Env>,
+) -> RenderContext {
     let links = env.links.clone();
-    RenderContext::new(env.style.clone())
+    let context = RenderContext::new(env.style.clone())
         .with_markdown_extensions(Arc::new(extensions(prep, env, true)))
         .with_body_font_size(px(env.role().size()))
-        .on_link_click(move |url, event, window, cx| activate(&links, url, event, window, cx))
+        .on_link_click(move |url, event, window, cx| activate(&links, url, event, window, cx));
+    let ticks = env.links.clone();
+    if ticks.whole.is_none() {
+        return context;
+    }
+    let source = source.into();
+    context.on_task_toggle(move |event, window, cx| ticks.ticked(&source, event, window, cx))
 }
 
 /// The destination a link's tooltip shows: a web address normalised, its
@@ -744,6 +1043,12 @@ impl RenderOnce for MarkdownView {
                 .children(self.text.lines().map(|line| div().child(line.to_string())));
         }
         let (prep, ready) = facts(&self.text, &state, cx);
+        let (anchors, headings) = self.anchors.unzip();
+        let tasks = self.tasks.is_some();
+        state.update(cx, |s, _| {
+            s.anchors = anchors;
+            s.tasks = self.tasks;
+        });
         let mut style = text_style(tokens, self.document);
         if self.part {
             style = style.with_rhythm(BlockRhythm {
@@ -755,19 +1060,33 @@ impl RenderOnce for MarkdownView {
             tokens: tokens.clone(),
             style,
             document: self.document,
+            project: self.project,
             links: Links {
                 state: state.downgrade(),
                 prep: prep.clone(),
                 ready,
                 base: self.base.clone(),
                 mod_only: false,
+                line: 0,
+                whole: tasks.then(|| self.text.clone()),
             },
         });
         let notes = notes(&self.id, &prep, &env);
         let popover = warning_popover(&state, tokens, cx);
-        root.child(text_view(self.id, self.text, &prep, &env))
+        let menu = text_menu(&state, tokens, cx);
+        let links = env.links.clone();
+        root.child(text_view(self.id, self.text, headings, &prep, &env))
             .children(notes)
             .children(popover)
+            .children(menu)
+            // Over a selection; elsewhere the page has its own menu, or
+            // none.
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                if TextSelection::has_selection(window, cx) {
+                    cx.stop_propagation();
+                    open_menu(&links, None, event.position, window, cx);
+                }
+            })
     }
 }
 
@@ -796,18 +1115,26 @@ pub(crate) fn link_warning(
 }
 
 impl Kit {
-    pub(crate) fn new(tokens: &Tokens, document: bool, host: &Entity<ViewState>) -> Self {
+    pub(crate) fn new(
+        tokens: &Tokens,
+        document: bool,
+        project: Option<ProjectId>,
+        host: &Entity<ViewState>,
+    ) -> Self {
         Kit {
             env: Arc::new(Env {
                 tokens: tokens.clone(),
                 style: text_style(tokens, document),
                 document,
+                project,
                 links: Links {
                     state: host.downgrade(),
                     prep: Arc::default(),
                     ready: true,
                     base: None,
                     mod_only: true,
+                    line: 0,
+                    whole: None,
                 },
             }),
         }
@@ -831,19 +1158,16 @@ impl Kit {
     }
 
     fn with_prep(&self, prep: &Arc<Prepared>) -> Arc<Env> {
-        let mut links = self.env.links.clone();
-        links.prep = prep.clone();
-        Arc::new(Env {
-            tokens: self.env.tokens.clone(),
-            style: self.env.style.clone(),
-            document: self.env.document,
-            links,
+        self.env.with_links(Links {
+            prep: prep.clone(),
+            ..self.env.links.clone()
         })
     }
 
-    /// The context a parsed block renders with.
+    /// The context a parsed block renders with. The editor ticks its tasks
+    /// itself.
     pub(crate) fn context(&self, facts: &Facts) -> RenderContext {
-        render_context(&facts.0, &self.with_prep(&facts.0))
+        render_context(&facts.0, "", &self.with_prep(&facts.0))
     }
 }
 
@@ -857,8 +1181,6 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
     let image_env = env.clone();
     let fnref_env = env.clone();
     let fnref_prep = prep.clone();
-    let span_env = env.clone();
-    let path_env = env.clone();
     let mut ext = parse::extensions(
         prep,
         parse::Renderers {
@@ -868,25 +1190,20 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
             fnref: Some(Arc::new(move |node, context, window, cx| {
                 render_fnref(node, context, &fnref_prep, &fnref_env, window, cx)
             })),
-            code_span: Some(Arc::new(move |node, context, window, _| {
-                let (code, baseline) = code_span(node.as_text(), &span_env.tokens, context, window);
-                Some(InlineElement::new(code).with_baseline(baseline))
-            })),
             plain_link: Some(Arc::new(|node, _, _, _| render_plain_link(node))),
-            path_code: Some(Arc::new(move |node, context, window, _| {
-                let base = path_env.links.base.clone();
-                let (code, baseline) = path_code(node, &path_env.tokens, base, context, window);
-                Some(InlineElement::new(code).with_baseline(baseline))
-            })),
         },
         nested,
     );
     let code_env = env.clone();
+    let figure_env = env.clone();
     let list_env = env.clone();
     let list_prep = prep.clone();
     ext = ext
         .block_renderer(parse::CODE, move |node, window, cx| {
             render_code(node, &code_env, window, cx)
+        })
+        .block_renderer(parse::FIGURE, move |node, window, cx| {
+            render_figure(node, &figure_env, window, cx)
         })
         .block_renderer(parse::HIDDEN, |_, _, _| div())
         .block_renderer(parse::LIST, move |node, window, cx| {
@@ -968,6 +1285,9 @@ impl Chrome {
     }
 }
 
+/// How far `Left` and `Right` scroll a code block.
+const CODE_STEP: f32 = 48.;
+
 /// Code blocks: `type.code` 13 / 20 in Monokai (classic on its dark block
 /// in the dark theme, darkened on `bg.sunken` in light), padding 12 x 16,
 /// radius 8; never wraps, scrolls sideways inside the block; the label and
@@ -1040,6 +1360,27 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
             Key::MdCopyCode
         },
     )))
+    // With the focus here, an overflowing block scrolls by keyboard
+    // (components-editor.md 5, Long content).
+    .on_key_down({
+        let scroll = scroll.clone();
+        move |event: &KeyDownEvent, window, cx| {
+            let step = match event.keystroke.key.as_str() {
+                "left" => CODE_STEP,
+                "right" => -CODE_STEP,
+                _ => return,
+            };
+            let hidden = scroll.max_offset().x;
+            if event.keystroke.modifiers.modified() || hidden <= Pixels::ZERO {
+                return;
+            }
+            cx.stop_propagation();
+            let at = scroll.offset();
+            let x = (at.x + px(step)).clamp(-hidden, Pixels::ZERO);
+            scroll.set_offset(gpui::point(x, at.y));
+            window.refresh();
+        }
+    })
     .on_click(move |_, _, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
         let copied = copied.clone();
@@ -1208,76 +1549,23 @@ fn render_list(
     let Some(data) = node.data::<ListData>() else {
         return div().into_any_element();
     };
-    let context = render_context(prep, env);
+    let env = env.with_links(Links {
+        line: env.links.line + data.line,
+        ..env.links.clone()
+    });
+    let context = render_context(prep, data.source.clone(), &env);
     let blocks = [&data.block];
-    data.block
-        .render(0, FlowPosition::at(&blocks, 0, true), &context, window, cx)
-}
-
-/// How far a font's baseline is under the middle of its line box.
-fn baseline_drop(style: &gpui::TextStyle, size: Pixels, window: &Window) -> Pixels {
-    let line = window
-        .text_system()
-        .shape_line(" ".into(), size, &[style.to_run(1)], None);
-    (line.ascent - line.descent) / 2.
-}
-
-/// Inline code drawn by Acta (a span over a line ending, a path): the look
-/// the text view gives inline code, with its baseline. Its text sits on the
-/// baseline of the text around it, and its fill is centred on their line.
-fn code_span(
-    code: &str,
-    t: &Tokens,
-    context: &InlineRenderContext,
-    window: &Window,
-) -> (Div, Pixels) {
-    let (size, height) = (px(inline_code_size()), px(inline_code_height()));
-    let around = context.text_style();
-    let mono = gpui::TextStyle {
-        font_family: FONT_MONO.into(),
-        ..around.clone()
-    };
-    let drop = baseline_drop(around, context.font_size(), window);
-    let shift = drop - baseline_drop(&mono, size, window);
-    let el = div()
-        .h(height)
-        .font_family(FONT_MONO)
-        .text_size(size)
-        .line_height(height)
-        .whitespace_nowrap()
-        .bg(t.fill_selected)
-        .px(px(4.))
-        .rounded(px(RADIUS_XS))
-        .child(div().relative().top(shift).child(code.to_string()));
-    (el, height / 2. + drop)
-}
-
-/// Inline code naming a file of the folder: the inline code's look, a
-/// pointer, and a click opens it in the file viewer.
-fn path_code(
-    node: &MarkdownNode,
-    t: &Tokens,
-    base: Option<SharedString>,
-    context: &InlineRenderContext,
-    window: &Window,
-) -> (gpui::Stateful<Div>, Pixels) {
-    let path = node.as_text().to_string();
+    let list = data
+        .block
+        .render(0, FlowPosition::at(&blocks, 0, true), &context, window, cx);
+    // Its boxes and links are counted from its own start: an id of its own
+    // keeps them from those of the list around it.
     let start = node.source_range().map_or(0, |r| r.start);
-    let accent = t.accent;
-    let (code, baseline) = code_span(&path, t, context, window);
-    let code = code
-        .id(("md-path", start))
-        .cursor_pointer()
-        .hover(move |s| s.text_color(accent))
-        .on_click(move |event, window, cx| {
-            if let ClickEvent::Mouse(click) = event
-                && click.up.button != MouseButton::Left
-            {
-                return;
-            }
-            open_path(&path, base.as_deref(), window, cx)
-        });
-    (code, baseline)
+    div()
+        .id(("md-list", start))
+        .w_full()
+        .child(list)
+        .into_any_element()
 }
 
 /// A link of a nested list that does not open: its text, with its
@@ -1298,10 +1586,132 @@ fn render_plain_link(node: &MarkdownNode) -> Option<InlineElement> {
     ))
 }
 
-/// An image: never fetched. Until attachments are drawn here, every image
-/// is the quiet line of components-editor.md 5 (Images): `image-off` and
-/// the alt text in `text.secondary`, `type.small`; a web image's line is a
-/// link to its address, under the Links rules.
+/// What an image's destination shows.
+enum Shown {
+    /// An image attached in the project, its files, and its size in pixels.
+    File(Rc<(Attachment, Vec<Attachment>)>, (f32, f32)),
+    /// Not known yet.
+    Reading,
+    /// The quiet line, with the reason its tooltip gives.
+    Not(Key, Option<AttachmentId>),
+}
+
+fn shown_image(data: &ImageData, project: Option<ProjectId>, cx: &mut App) -> Shown {
+    let ImageSource::Attachment(id) = policy::classify_image(&data.dest) else {
+        return Shown::Not(Key::MdImageBlocked, None);
+    };
+    let id = AttachmentId(id);
+    let look = match project {
+        Some(project) => md_images::file(project, id, cx),
+        None => md_images::Look::Missing,
+    };
+    match look {
+        md_images::Look::Reading => Shown::Reading,
+        md_images::Look::Missing => Shown::Not(Key::MdImageMissing, Some(id)),
+        md_images::Look::File(file) => match file.0.pixels {
+            Some((w, h))
+                if file.0.kind == FileKind::Image
+                    && w > 0
+                    && h > 0
+                    && !md_images::failed(id, cx) =>
+            {
+                Shown::File(file, (w as f32, h as f32))
+            }
+            _ => Shown::Not(Key::MdImageUndecodable, Some(id)),
+        },
+    }
+}
+
+/// Opens the viewer on an attached image.
+fn view_file(file: &(Attachment, Vec<Attachment>), at: Point<Pixels>, cx: &mut App) {
+    if let Some(files) = crate::attach_ui::hub(cx) {
+        files.update(cx, |files, cx| files.activate(&file.0, &file.1, at, cx));
+    }
+}
+
+/// The widest box of an image of `size` pixels: its own size, at most 480
+/// tall. The column narrows it further, its shape kept.
+fn figure_width((w, h): (f32, f32)) -> f32 {
+    w.min(FIGURE_HEIGHT * w / h)
+}
+
+const FIGURE_HEIGHT: f32 = 480.;
+
+/// An attached image alone in its paragraph (components-editor.md 5,
+/// Images). Its box has its final size at once; the picture is read when
+/// the box comes near the view.
+fn render_figure(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App) -> AnyElement {
+    let Some(data) = node.data::<ImageData>() else {
+        return div().into_any_element();
+    };
+    let start = node.source_range().map_or(0, |r| r.start);
+    let (file, size) = match shown_image(data, env.project, cx) {
+        Shown::File(file, size) => (file, size),
+        Shown::Reading => return div().h(px(env.role().line())).into_any_element(),
+        Shown::Not(why, id) => {
+            let line = quiet_image(start, data, why, id, env, cx);
+            return div().flex().child(line).into_any_element();
+        }
+    };
+    let t = &env.tokens;
+    let focus = window
+        .use_keyed_state(("md-figure-focus", start), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    let (drawn, links) = (file.clone(), env.links.clone());
+    let alt = data.alt.trim().to_string();
+    let figure = ui::focusable(
+        div()
+            .id(("md-figure", start))
+            .track_focus(&focus)
+            .relative()
+            .w(px(figure_width(size)))
+            .max_w_full()
+            .aspect_ratio(size.0 / size.1)
+            .rounded(px(RADIUS_MD))
+            .bg(t.bg_sunken)
+            .cursor_pointer()
+            .child(
+                gpui::canvas(
+                    move |bounds, window, cx| {
+                        let near = window.viewport_size().height;
+                        let view = window.content_mask().bounds;
+                        let away = bounds.top() > view.bottom() + near
+                            || bounds.bottom() < view.top() - near;
+                        if away {
+                            return None;
+                        }
+                        match md_images::picture(&drawn.0, cx) {
+                            md_images::Picture::Ready(image) => Some(image),
+                            _ => None,
+                        }
+                    },
+                    |bounds, image, window, _| {
+                        if let Some(image) = image {
+                            let radii = gpui::Corners::all(px(RADIUS_MD));
+                            let _ = window.paint_image(bounds, bounds, radii, image, 0, false);
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            ),
+        t,
+        false,
+    )
+    .when(!alt.is_empty(), |el| el.tooltip(ui::tip(alt)))
+    .on_click(move |event, _, cx| {
+        if links.opens(event, cx) {
+            cx.stop_propagation();
+            view_file(&file, event.position(), cx);
+        }
+    });
+    // Its width is its own, not the column's.
+    div().w_full().flex().child(figure).into_any_element()
+}
+
+/// An image inside a line of text: the chip of an attached image, or the
+/// quiet line. Nothing is ever fetched.
 fn render_image(
     node: &MarkdownNode,
     _: &InlineRenderContext,
@@ -1310,6 +1720,69 @@ fn render_image(
     cx: &mut App,
 ) -> Option<InlineElement> {
     let data = node.data::<ImageData>()?;
+    let start = node.source_range().map_or(0, |r| r.start);
+    let t = &env.tokens;
+    let file = match shown_image(data, env.project, cx) {
+        Shown::File(file, _) => Some(file),
+        Shown::Reading => None,
+        Shown::Not(why, id) => {
+            // On the baseline of the text around it: Inter's ascent and
+            // descent are 0.969 and 0.242 of its size.
+            let small = type_scale::SMALL;
+            let baseline = small.line / 2. + small.size * (0.969 - 0.242) / 2.;
+            let line = quiet_image(start, data, why, id, env, cx);
+            return Some(InlineElement::new(line).with_baseline(px(baseline)));
+        }
+    };
+    let label = match (data.alt.trim(), &file) {
+        ("", Some(file)) => file.0.name.clone(),
+        (alt, _) => alt.to_string(),
+    };
+    let (hover, links) = (t.fill_hover, env.links.clone());
+    let chip = type_scale::SMALL
+        .el()
+        .id(("md-image", start))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(4.))
+        .h(px(24.))
+        .max_w(px(320.))
+        .px(px(8.))
+        .rounded(px(RADIUS_SM))
+        .border_1()
+        .border_color(t.border_default)
+        .text_color(t.text_primary)
+        .child(icon(Icon::Image, 14., t.text_secondary))
+        .child(div().min_w_0().truncate().child(label))
+        .when_some(file, |chip, file| {
+            let name = file.0.name.clone();
+            ui::focusable(chip, t, false)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .tooltip(ui::tip(name))
+                .on_click(move |event, _, cx| {
+                    if links.opens(event, cx) {
+                        cx.stop_propagation();
+                        view_file(&file, event.position(), cx);
+                    }
+                })
+        });
+    Some(InlineElement::new(chip))
+}
+
+/// The quiet line of components-editor.md 5 (Images) in place of an image
+/// that is not shown: `image-off` and the alt text in `text.secondary`,
+/// `type.small`; a web image's line is a link to its address, under the
+/// Links rules.
+fn quiet_image(
+    start: usize,
+    data: &ImageData,
+    why: Key,
+    id: Option<AttachmentId>,
+    env: &Env,
+    cx: &App,
+) -> Stateful<Div> {
     let t = &env.tokens;
     let locale = settings::locale(cx);
     let alt = if data.alt.trim().is_empty() {
@@ -1317,14 +1790,13 @@ fn render_image(
     } else {
         data.alt.clone()
     };
-    let start = node.source_range().map_or(0, |r| r.start);
     let web = match policy::classify_image(&data.dest) {
         ImageSource::Web(_) => Some(data.dest.clone()),
         ImageSource::Attachment(_) | ImageSource::Other => None,
     };
     let dest = data.dest.clone();
     let links = env.links.clone();
-    let line = type_scale::SMALL
+    type_scale::SMALL
         .el()
         .id(("md-image", start))
         .flex()
@@ -1335,14 +1807,17 @@ fn render_image(
         .child(icon(Icon::ImageOff, 14., t.text_secondary))
         .child(alt)
         .tooltip(move |_, cx| {
-            let message = text(settings::locale(cx), Key::MdImageBlocked);
+            let locale = settings::locale(cx);
+            let message = match id {
+                Some(id) => tr(locale, why, &[("id", Arg::Text(&id.to_string()))]),
+                None => text(locale, why),
+            };
             destination_tip(Some(message), &dest, cx)
         })
         .when_some(web, |line, url| {
             line.cursor_pointer()
                 .on_click(move |event, window, cx| activate(&links, &url, event, window, cx))
-        });
-    Some(InlineElement::new(line))
+        })
 }
 
 /// A footnote reference: its number in `type.small` `accent`, raised 4;
@@ -1399,14 +1874,10 @@ fn notes(owner: &ElementId, prep: &Arc<Prepared>, env: &Arc<Env>) -> Option<Div>
         .text_color(t.text_secondary);
     for note in &prep.notes {
         let note_prep = Arc::new((*note.prepared).clone());
-        let note_env = Arc::new(Env {
-            tokens: env.tokens.clone(),
-            style: env.style.clone(),
-            document: env.document,
-            links: Links {
-                prep: note_prep.clone(),
-                ..env.links.clone()
-            },
+        let note_env = env.with_links(Links {
+            prep: note_prep.clone(),
+            whole: None,
+            ..env.links.clone()
         });
         let id = ElementId::NamedInteger(format!("{owner:?}/note").into(), u64::from(note.number));
         list = list.child(
@@ -1429,6 +1900,7 @@ fn notes(owner: &ElementId, prep: &Arc<Prepared>, env: &Arc<Env>) -> Option<Div>
                         body.child(text_view(
                             id,
                             note.markdown.clone().into(),
+                            None,
                             &note_prep,
                             &note_env,
                         ))
@@ -1509,6 +1981,103 @@ mod tests {
                 url: "https://evil.example/x".into(),
                 host: "evil.example".into()
             }
+        );
+    }
+
+    #[test]
+    fn a_figure_is_its_own_size_up_to_480_tall() {
+        assert_eq!(figure_width((320., 200.)), 320.);
+        assert_eq!(figure_width((1000., 2000.)), 240.);
+        assert_eq!(figure_width((3000., 960.)), 1500.);
+    }
+
+    /// A page of one Markdown text, 600 wide and 400 high.
+    struct Page {
+        text: SharedString,
+        scroll: ScrollHandle,
+        clicks: Rc<RefCell<Vec<TaskClick>>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let clicks = self.clicks.clone();
+            let on_task: OnTask =
+                Rc::new(move |click: &TaskClick, _, _| clicks.borrow_mut().push(click.clone()));
+            div()
+                .id("page")
+                .w(px(600.))
+                .h(px(400.))
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .child(
+                    short("text", self.text.clone(), cx.global::<Tokens>())
+                        .scroll(&self.scroll)
+                        .tasks(on_task),
+                )
+        }
+    }
+
+    fn page<'a>(
+        text: &str,
+        cx: &'a mut gpui::TestAppContext,
+    ) -> (Entity<Page>, &'a mut gpui::VisualTestContext) {
+        cx.update(|cx| {
+            acta_ui::init(cx);
+            settings::init_for_test(cx);
+            crate::theme::apply(Default::default(), cx);
+        });
+        let (page, cx) = cx.add_window_view(|_, _| Page {
+            text: text.to_string().into(),
+            scroll: ScrollHandle::new(),
+            clicks: Rc::default(),
+        });
+        draw(cx);
+        draw(cx);
+        (page, cx)
+    }
+
+    fn draw(cx: &mut gpui::VisualTestContext) {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    #[gpui::test]
+    fn a_slug_link_brings_its_heading_to_the_top(cx: &mut gpui::TestAppContext) {
+        let filler = "Line by Alexandre.\n\n".repeat(30);
+        let text = format!("[the end](#part-1)\n\n## Part\n\n{filler}## Part\n\n{filler}");
+        let (page, cx) = page(&text, cx);
+        cx.simulate_click(gpui::point(px(10.), px(10.)), gpui::Modifiers::default());
+        draw(cx);
+        let y = page.read_with(cx, |page, _| page.scroll.offset().y);
+        // Thirty paragraphs of 24 and their gaps of 12 are over it.
+        assert!(y < px(-1000.) && y > px(-1300.), "{y:?}");
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_task_says_its_line_at_every_depth(cx: &mut gpui::TestAppContext) {
+        let text = "- [ ] one\n- [x] two\n\n1. first\n   1. [ ] nested\n   2. [ ] last\n";
+        let (page, cx) = page(text, cx);
+        for y in 0..60 {
+            for x in 0..15 {
+                let at = gpui::point(px(4. * x as f32 + 2.), px(4. * y as f32 + 2.));
+                cx.simulate_click(at, gpui::Modifiers::default());
+            }
+        }
+        let clicks = page.read_with(cx, |page, _| page.clicks.borrow().clone());
+        let mut seen: Vec<_> = clicks
+            .into_iter()
+            .map(|c| (c.line, c.was, c.checked))
+            .collect();
+        seen.dedup();
+        let lines: std::collections::BTreeSet<_> = seen.into_iter().collect();
+        assert_eq!(
+            lines.into_iter().collect::<Vec<_>>(),
+            [
+                (0, "- [ ] one".to_string(), true),
+                (1, "- [x] two".to_string(), false),
+                (4, "   1. [ ] nested".to_string(), true),
+                (5, "   2. [ ] last".to_string(), true),
+            ]
         );
     }
 

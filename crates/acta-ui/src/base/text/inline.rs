@@ -33,7 +33,7 @@ use crate::base::{
     text::range_highlight::RevealAt,
     text::selection::word_range_at,
     text::state::LineSpan,
-    text::text_view::{LinkClickHandlerFn, handle_link_click},
+    text::text_view::{LinkClickHandlerFn, LinkLook, handle_link_click},
     text_selection::text_rows_extent,
 };
 
@@ -1299,7 +1299,12 @@ impl Element for Inline {
                 Self::link_range_for_position(&text_layout, &self.links, window.mouse_position())
             })
             .flatten();
-        if hovered_link.is_some() {
+        let opens = hovered_link.as_ref().is_some_and(|range| {
+            self.links
+                .iter()
+                .any(|(candidate, link)| candidate == range && link.look != LinkLook::Inert)
+        });
+        if opens {
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
         }
 
@@ -1506,6 +1511,34 @@ impl Element for Inline {
             });
         }
 
+        // A right press on a link opens the host's menu, over a selection
+        // too. Added for Acta.
+        if !self.links.is_empty()
+            && let Some(menu) = GlobalState::global(cx)
+                .text_view_state()
+                .and_then(|state| state.read(cx).link_menu.clone())
+        {
+            window.on_mouse_event({
+                let links = self.links.clone();
+                let text_layout = text_layout.clone();
+                let hitbox = hitbox.clone();
+                move |event: &MouseDownEvent, phase, window, cx| {
+                    if !phase.bubble()
+                        || event.button != MouseButton::Right
+                        || !hitbox.is_hovered(window)
+                    {
+                        return;
+                    }
+                    if let Some(link) =
+                        Self::link_for_position(&text_layout, &links, event.position)
+                    {
+                        cx.stop_propagation();
+                        menu(&link.url, event.position, window, cx);
+                    }
+                }
+            });
+        }
+
         if !is_selection {
             // click to open link
             window.on_mouse_event({
@@ -1528,6 +1561,7 @@ impl Element for Inline {
 
                     if let Some(link) =
                         Self::link_for_position(&text_layout, &links, event.position)
+                            .filter(|link| link.look != LinkLook::Inert)
                     {
                         TextSelection::end(window, cx);
                         cx.stop_propagation();

@@ -37,6 +37,7 @@ use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
 use crate::kb_model;
 use crate::markdown_view;
+use crate::md_actions::{TaskText, on_task};
 use crate::menu;
 use crate::page_state::{self, Body, PageLoad};
 use crate::paths_view;
@@ -1075,8 +1076,11 @@ impl RecordPage {
                 .default_value(draft.unwrap_or(value))
         });
         crate::editors::track_md(&state, crate::editors::Class::Correction);
-        let ws = self.ws.clone();
-        state.update(cx, |e, _| e.set_workspace(&ws));
+        let (ws, project) = (self.ws.clone(), self.project_id());
+        state.update(cx, |e, _| {
+            e.set_workspace(&ws);
+            e.set_project(project);
+        });
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -1758,8 +1762,11 @@ impl RecordPage {
                 .default_value(draft.unwrap_or_else(|| entry.text.clone()))
         });
         crate::editors::track_md(&state, crate::editors::Class::Correction);
-        let ws = self.ws.clone();
-        state.update(cx, |e, _| e.set_workspace(&ws));
+        let (ws, project) = (self.ws.clone(), self.project_id());
+        state.update(cx, |e, _| {
+            e.set_workspace(&ws);
+            e.set_project(project);
+        });
         if focus {
             state.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -2782,7 +2789,7 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(editor) = &self.state_edit {
-            return editor_box(editor, locale, t, cx);
+            return editor_box(editor, self.reveal_scroll(), locale, t, cx);
         }
         let state = data.topic.as_ref().map(|t| t.state.clone());
         let state = state.unwrap_or_default();
@@ -2794,7 +2801,17 @@ impl RecordPage {
                 .child(text(locale, Key::StateEmpty))
                 .into_any_element();
         }
-        markdown_view::short("state-body", state, t).into_any_element()
+        let project = data.project.0;
+        markdown_view::short("state-body", state, t)
+            .project(project)
+            .scroll(&self.reveal_scroll())
+            .tasks(on_task(
+                &self.ws,
+                Some(project),
+                TaskText::State(self.owner),
+                0,
+            ))
+            .into_any_element()
     }
 
     /// `el` holds the current state: a click edits it, and it is a block
@@ -2901,9 +2918,19 @@ impl RecordPage {
         };
         let tray = self.description_tray.clone();
         let body: AnyElement = if let Some(editor) = &self.description_edit {
-            editor_box_with(editor, tray.as_ref(), locale, t, cx)
+            editor_box_with(editor, tray.as_ref(), self.reveal_scroll(), locale, t, cx)
         } else {
-            markdown_view::short("description-body", data.description.clone(), t).into_any_element()
+            let project = data.project.0;
+            markdown_view::short("description-body", data.description.clone(), t)
+                .project(project)
+                .scroll(&self.reveal_scroll())
+                .tasks(on_task(
+                    &self.ws,
+                    Some(project),
+                    TaskText::Description(self.owner),
+                    0,
+                ))
+                .into_any_element()
         };
         let header = self.fold_toggle(
             fold::Section::Description,
@@ -3533,7 +3560,14 @@ impl RecordPage {
                 let tray = self.entry_tray.clone();
                 div()
                     .relative()
-                    .child(editor_box_with(&editor, tray.as_ref(), locale, t, cx))
+                    .child(editor_box_with(
+                        &editor,
+                        tray.as_ref(),
+                        self.reveal_scroll(),
+                        locale,
+                        t,
+                        cx,
+                    ))
                     .child(ui::measure(move |bounds, window| {
                         if reveal.replace(false) {
                             ui::scroll_into_view(&scroll, bounds, ui::Reveal::Whole);
@@ -3559,11 +3593,19 @@ impl RecordPage {
                 div()
                     .flex()
                     .flex_col()
-                    .child(ui::prose().child(markdown_view::short(
-                        ("entry", index),
-                        entry.text.clone(),
-                        t,
-                    )))
+                    .child(
+                        ui::prose().child(
+                            markdown_view::short(("entry", index), entry.text.clone(), t)
+                                .project(self.project_id())
+                                .scroll(&self.reveal_scroll())
+                                .tasks(on_task(
+                                    &self.ws,
+                                    self.project_id(),
+                                    TaskText::Entry(entry.id),
+                                    0,
+                                )),
+                        ),
+                    )
                     .children(strip.map(|s| div().mt(px(8.)).child(s)))
                     .into_any_element()
             }
@@ -5066,11 +5108,12 @@ fn link(id: impl Into<gpui::ElementId>, label: String, t: &Tokens) -> gpui::Stat
 /// footer hint.
 fn editor_box(
     editor: &Entity<MdEditor>,
+    scroll: gpui::ScrollHandle,
     locale: Locale,
     t: &Tokens,
     cx: &mut Context<RecordPage>,
 ) -> AnyElement {
-    editor_box_with(editor, None, locale, t, cx)
+    editor_box_with(editor, None, scroll, locale, t, cx)
 }
 
 /// [`editor_box`] for an editor that takes files (a description, an
@@ -5079,10 +5122,12 @@ fn editor_box(
 fn editor_box_with(
     editor: &Entity<MdEditor>,
     tray: Option<&Entity<crate::attach_ui::Tray>>,
+    scroll: gpui::ScrollHandle,
     locale: Locale,
     t: &Tokens,
     cx: &mut Context<RecordPage>,
 ) -> AnyElement {
+    editor.update(cx, |e, _| e.set_outer_scroll(scroll));
     let macos = cfg!(target_os = "macos");
     let keys = format!(
         "{}+{}",

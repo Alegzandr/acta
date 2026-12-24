@@ -36,6 +36,8 @@ pub type MarkdownBlockRenderFn =
 /// Builds the container of a [block surface](MarkdownExtensions::block_surface).
 pub type BlockSurfaceRenderFn = dyn Fn(&mut Window, &mut App) -> Div + Send + Sync;
 
+type CodeLinkFn = dyn Fn(&str) -> Option<SharedString> + Send + Sync;
+
 /// Parser for a single inline AST node; follows the block parser contract.
 type MarkdownInlineParserFn = MarkdownBlockParserFn;
 
@@ -256,6 +258,7 @@ pub struct MarkdownExtensions {
     inline_parsers: Vec<Arc<MarkdownInlineParserFn>>,
     inline_renderers: HashMap<SharedString, Arc<MarkdownInlineRenderFn>>,
     block_surfaces: HashMap<SharedString, Arc<BlockSurfaceRenderFn>>,
+    code_link: Option<Arc<CodeLinkFn>>,
     revision: u64,
     parser_revision: u64,
 }
@@ -302,6 +305,24 @@ impl MarkdownExtensions {
         self.disable_raw_html = !enabled;
         self.bump_revision();
         self
+    }
+
+    /// Make inline code open something: `link` gives the url of a code span's
+    /// text, or `None` for code that is only code. Such code keeps the look of
+    /// inline code ([`LinkLook::Quiet`](super::LinkLook::Quiet)) and goes
+    /// through the view's link hook, tooltip and click handler. Code inside a
+    /// link stays part of that link. Added for Acta.
+    pub fn code_link<F>(mut self, link: F) -> Self
+    where
+        F: Fn(&str) -> Option<SharedString> + Send + Sync + 'static,
+    {
+        self.code_link = Some(Arc::new(link));
+        self.bump_revision();
+        self
+    }
+
+    pub(crate) fn link_of_code(&self, code: &str) -> Option<SharedString> {
+        self.code_link.as_ref()?(code)
     }
 
     /// Register a parser for block-level Markdown AST nodes.
@@ -428,6 +449,7 @@ impl MarkdownExtensions {
             && self.enable_mdx == other.enable_mdx
             && self.enable_frontmatter == other.enable_frontmatter
             && self.disable_raw_html == other.disable_raw_html
+            && self.code_link.is_some() == other.code_link.is_some()
             && self.block_parsers.len() == other.block_parsers.len()
             && self.block_renderers.len() == other.block_renderers.len()
             && self.inline_parsers.len() == other.inline_parsers.len()

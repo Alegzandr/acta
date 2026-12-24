@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use super::state::ParagraphRows;
-use crate::base::text::text_view::{LinkClickHandlerFn, handle_link_click};
+use crate::base::text::text_view::{LinkClickHandlerFn, LinkLook, handle_link_click};
 
 use super::{
     inline::{Inline, InlineHighlight, InlineState, code_insets, text_runs, text_size_ranges},
@@ -635,7 +635,10 @@ impl Element for InlineFlow {
                         ),
                         paragraph_rows,
                     )
-                    .link(link.clone(), self.link_click_handler.clone())
+                    .link(
+                        link.clone().filter(|link| link.look != LinkLook::Inert),
+                        self.link_click_handler.clone(),
+                    )
                     .into_any_element();
                     element.prepaint_as_root(
                         bounds.origin + *origin,

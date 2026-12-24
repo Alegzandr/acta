@@ -21,7 +21,7 @@ pub mod text;
 pub mod undo;
 pub mod view;
 
-pub use commands::{Ctx, KeyResult, ListKind, Mark};
+pub use commands::{Ctx, KeyResult, ListKind, Mark, SlashItem};
 pub use draft::{Command, Draft, Formats};
 pub use map::{InlineMap, inline_map};
 pub use outline::{Block, BlockKind, Outline, active_blocks, blocks};

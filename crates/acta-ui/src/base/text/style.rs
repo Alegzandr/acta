@@ -1,7 +1,7 @@
 // Modified for Acta (ADR 0017): ported to gpui 0.3.0.
 use std::sync::Arc;
 
-use gpui::{HighlightStyle, Hsla, Pixels, Rems, StyleRefinement, rems};
+use gpui::{BoxShadow, HighlightStyle, Hsla, Pixels, Rems, SharedString, StyleRefinement, rems};
 
 use crate::base::ColorTokens;
 
@@ -41,6 +41,7 @@ pub struct TextViewStyle {
     table_row_hover: Option<Hsla>,
     is_dark: bool,
     rhythm: Option<BlockRhythm>,
+    task_box: Option<TaskBoxStyle>,
 }
 
 impl PartialEq for TextViewStyle {
@@ -66,6 +67,7 @@ impl PartialEq for TextViewStyle {
             && self.table_row_hover == other.table_row_hover
             && self.is_dark == other.is_dark
             && self.rhythm == other.rhythm
+            && self.task_box == other.task_box
     }
 }
 
@@ -98,6 +100,34 @@ pub struct BlockRhythm {
     /// and custom blocks may be wider: a table grows to its content, a
     /// custom block does as its renderer says.
     pub measure: Option<Pixels>,
+    /// Inline code in a heading: how far its size is under the heading's,
+    /// and how much its box is higher than its size. Without it, a heading's
+    /// code takes the body's.
+    pub heading_code: Option<(Pixels, Pixels)>,
+    /// Lines under every row of a table and none between its columns.
+    pub table_rules: bool,
+}
+
+/// The box of a task list item, for a host with its own checkbox; without
+/// one ([`TextViewStyle::with_task_box`]) it follows the link color. Added
+/// for Acta (docs/design/components-editor.md 5, Task lists).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskBoxStyle {
+    pub size: Pixels,
+    pub radius: Pixels,
+    pub border: Hsla,
+    /// The fill and border of a checked box.
+    pub checked: Hsla,
+    /// The check: its asset path, size and color.
+    pub check_path: SharedString,
+    pub check_size: Pixels,
+    pub check: Hsla,
+    /// The fill of an open box under the pointer, and pressed.
+    pub hover: Hsla,
+    pub pressed: Hsla,
+    pub focus_ring: Vec<BoxShadow>,
+    /// The text of a checked item.
+    pub done_text: Hsla,
 }
 
 impl BlockRhythm {
@@ -155,6 +185,7 @@ impl TextViewStyle {
             table_row_hover: None,
             is_dark,
             rhythm: None,
+            task_box: None,
         }
     }
 
@@ -325,6 +356,17 @@ impl TextViewStyle {
     pub fn with_rhythm(mut self, rhythm: BlockRhythm) -> Self {
         self.rhythm = Some(rhythm);
         self
+    }
+
+    /// Sets the box of task list items.
+    pub fn with_task_box(mut self, task_box: TaskBoxStyle) -> Self {
+        self.task_box = Some(task_box);
+        self
+    }
+
+    /// The task box the host set, if any.
+    pub fn task_box(&self) -> Option<&TaskBoxStyle> {
+        self.task_box.as_ref()
     }
 
     /// The block lengths the host set, if any.

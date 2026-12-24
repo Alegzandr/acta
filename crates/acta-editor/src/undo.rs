@@ -112,6 +112,21 @@ impl History {
         }
     }
 
+    /// Makes one step of the last two.
+    pub fn join_last(&mut self) {
+        if let Some(last) = self.undo.pop() {
+            match self.undo.last_mut() {
+                Some(step) => {
+                    step.edits.extend(last.edits);
+                    step.after = last.after;
+                    step.at_ms = last.at_ms;
+                    step.open = false;
+                }
+                None => self.undo.push(last),
+            }
+        }
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

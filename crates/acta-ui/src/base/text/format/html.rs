@@ -633,7 +633,7 @@ fn parse_node(
                 }
                 consume_paragraph(&mut children, paragraph);
 
-                let table = BlockNode::Table(table);
+                let table = BlockNode::Table(Arc::new(table));
                 if children.len() > 0 {
                     children.push(table);
                     Some(BlockNode::Root {

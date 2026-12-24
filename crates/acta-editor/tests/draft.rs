@@ -2,7 +2,7 @@
 //! 5, Undo), saving, paste and the task toggle through the draft.
 
 use acta_editor::undo::MAX_STEPS;
-use acta_editor::{Clipboard, Command, Draft, KeyResult, ListKind, Mark, Selection};
+use acta_editor::{Clipboard, Command, Draft, KeyResult, ListKind, Mark, Selection, SlashItem};
 
 fn typed(draft: &mut Draft, s: &str, start_ms: u64, gap_ms: u64) {
     for (i, c) in s.chars().enumerate() {
@@ -327,4 +327,105 @@ fn the_link_and_formats_around_the_selection() {
     let f = d.formats();
     assert!(f.tasks && !f.bullets && !f.bold);
     assert_eq!(d.link_at(), None);
+}
+
+/// `text` with the caret at `^` after a typed `/query`; `item` chosen, then
+/// undone. In what it writes, `^` is the caret, or both ends of the
+/// selection.
+fn chosen(text: &str, item: SlashItem) -> String {
+    let at = text.find('^').expect("a caret");
+    let typed = text.replace('^', "");
+    let mut d = Draft::open(typed.clone());
+    d.set_selection(Selection::caret(at));
+    let slash = typed[..at].rfind('/').expect("a slash");
+    d.command(Command::Slash { slash, item }, 0);
+    let sel = d.selection().range();
+    let mut out = d.text().to_string();
+    if !sel.is_empty() {
+        out.insert(sel.end, '^');
+    }
+    out.insert(sel.start, '^');
+    assert!(d.undo());
+    assert_eq!(d.text(), typed, "one step");
+    assert_eq!(d.selection(), Selection::caret(at));
+    assert!(!d.undo());
+    out
+}
+
+#[test]
+fn the_slash_menu_formats_the_line_of_its_slash() {
+    use SlashItem::*;
+    assert_eq!(chosen("/h^", Heading(1)), "# ^");
+    assert_eq!(chosen("Plan /^", Heading(2)), "## Plan ^");
+    assert_eq!(chosen("## Plan /te^", Heading(0)), "Plan ^");
+    assert_eq!(chosen("- one /te^", Heading(0)), "one ^");
+    assert_eq!(chosen("/b^", List(ListKind::Bulleted)), "- ^");
+    assert_eq!(chosen("/^", List(ListKind::Numbered)), "1. ^");
+    assert_eq!(chosen("- /^", List(ListKind::Task)), "- [ ] ^");
+    assert_eq!(chosen("a\n\n/q^\n\nb", Quote), "a\n\n> ^\n\nb");
+    assert_eq!(chosen("- one /^", Heading(1)), "- # one ^");
+}
+
+#[test]
+fn the_slash_menu_inserts_blocks_on_an_empty_line_or_after_the_block() {
+    use SlashItem::*;
+    assert_eq!(chosen("/co^", Code), "```\n^\n```");
+    assert_eq!(chosen("a\n/^\nb", Code), "a\n\n```\n^\n```\n\nb");
+    assert_eq!(chosen("a\n\n/^\n\nb", Code), "a\n\n```\n^\n```\n\nb");
+    assert_eq!(chosen("a /^\n\nb", Code), "a \n\n```\n^\n```\n\nb");
+    assert_eq!(chosen("# a /^\nb", Divider), "# a \n\n---\n\n^\n\nb");
+    assert_eq!(chosen("/^", Divider), "---\n\n^");
+    assert_eq!(
+        chosen("/ta^", Table("Colonne".into())),
+        "| ^Colonne^ | Colonne | Colonne |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"
+    );
+    // Never inside a list, a quote or a table.
+    assert_eq!(
+        chosen("- a /^\n- b\n\nc", Divider),
+        "- a \n- b\n\n---\n\n^\n\nc"
+    );
+    assert_eq!(chosen("> a\n> /^\n", Code), "> a\n> \n\n```\n^\n```\n");
+    assert_eq!(
+        chosen("| a |\n| --- |\n| /^ |\n", Divider),
+        "| a |\n| --- |\n|  |\n\n---\n\n^\n"
+    );
+    assert_eq!(chosen("- /^", Code), "- \n\n```\n^\n```");
+    assert_eq!(
+        chosen("- a\n\n/^\n\n- b", Code),
+        "- a\n\n\n\n- b\n\n```\n^\n```"
+    );
+    // The text's own line ending.
+    assert_eq!(chosen("a\r\n\r\n/^", Code), "a\r\n\r\n```\r\n^\r\n```");
+}
+
+#[test]
+fn the_slash_menu_opens_only_where_a_block_may_start() {
+    let opens = |text: &str| {
+        let mut d = Draft::open(text);
+        d.set_selection(Selection::caret(text.len()));
+        d.type_text("/", 0);
+        d.slash_opens()
+    };
+    for text in ["", "a ", "a\n", "- ", "> ", "a\t"] {
+        assert!(opens(text), "{text:?}");
+    }
+    for text in ["a", "https:/", "```\n", "    code ", "/"] {
+        assert!(!opens(text), "{text:?}");
+    }
+    let mut d = Draft::open("a `b ` c");
+    d.set_selection(Selection::caret(5));
+    d.type_text("/", 0);
+    assert!(!d.slash_opens());
+
+    use acta_editor::commands::slash_query;
+    let query = |text: &str| {
+        let end = Selection::caret(text.len());
+        slash_query(text, 0, end).map(str::to_string)
+    };
+    assert_eq!(query("/"), Some(String::new()));
+    assert_eq!(query("/co"), Some("co".into()));
+    for text in ["/src/", "/a.b", "/a\\", "/a b"] {
+        assert_eq!(query(text), None, "{text}");
+    }
+    assert_eq!(slash_query("/co", 0, Selection::new(0, 3)), None);
 }

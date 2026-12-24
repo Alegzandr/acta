@@ -158,6 +158,14 @@ pub enum Undo {
         back: (String, acta_core::model::EntryKind),
         expect: (String, acta_core::model::EntryKind),
     },
+    /// A task ticked in a page's description or current state (`state`):
+    /// the text before.
+    Text {
+        owner: Owner,
+        state: bool,
+        back: String,
+        expect: String,
+    },
     /// A note's text edited in place: the text before.
     Note {
         id: NoteId,
@@ -462,6 +470,12 @@ impl Undo {
                 let e = store.entry(*id)?;
                 (e.text, e.kind) == *expect
             }
+            Undo::Text {
+                owner,
+                state,
+                expect,
+                ..
+            } => crate::md_actions::field(store, *owner, *state)? == *expect,
             Undo::Note { id, expect, .. } => store.note(*id)?.text == *expect,
             Undo::Question { expect, .. } => {
                 question_key(&store.question(expect.id)?) == question_key(expect)
@@ -734,6 +748,20 @@ impl Undo {
                     id: *id,
                     back: expect.clone(),
                     expect: (e.text, e.kind),
+                }
+            }
+            Undo::Text {
+                owner,
+                state,
+                back,
+                expect,
+            } => {
+                crate::md_actions::set_field(store, *owner, *state, back.clone())?;
+                Undo::Text {
+                    owner: *owner,
+                    state: *state,
+                    back: expect.clone(),
+                    expect: crate::md_actions::field(store, *owner, *state)?,
                 }
             }
             Undo::Note { id, back, expect } => {

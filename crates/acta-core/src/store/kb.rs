@@ -4,7 +4,7 @@
 
 use super::{STAMP_COLS, Store, new_uuid, owner_at, owner_condition, owner_ids, required, stamp};
 use crate::error::{Error, Result};
-use crate::markdown;
+use crate::markdown::{self, Toggled};
 use crate::model::{
     Author, ChangeKind, FolderId, KbEntry, KbId, KbKind, KbRevision, KbSummary, Level, Owner, Page,
     PageReq, ProjectId, TopicId,
@@ -40,6 +40,12 @@ pub enum KbEdit {
     AppendSection {
         heading: String,
         text: String,
+    },
+    /// The body with one task ticked or cleared
+    /// ([`markdown::toggle_task`]).
+    Task {
+        body: String,
+        toggled: Toggled,
     },
 }
 
@@ -618,6 +624,14 @@ pub(crate) fn update_in(
             let heading = required("heading", &heading)?;
             let body = markdown::append_section(&cur.body, &heading, &text);
             (body, ChangeKind::AppendedSection, Some(heading))
+        }
+        KbEdit::Task { body, toggled } => {
+            let change = if toggled.checked {
+                ChangeKind::Checked
+            } else {
+                ChangeKind::Unchecked
+            };
+            (body, change, Some(toggled.item))
         }
     };
     if ctx.replace_links {

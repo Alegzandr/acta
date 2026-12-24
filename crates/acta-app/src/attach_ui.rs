@@ -52,7 +52,7 @@ fn mod_key(m: &gpui::Modifiers) -> bool {
 }
 
 /// An image decoded in memory, as GPUI draws it (BGRA).
-fn render_image(image: image::DynamicImage) -> Arc<RenderImage> {
+pub(crate) fn render_image(image: image::DynamicImage) -> Arc<RenderImage> {
     let mut rgba = image.into_rgba8();
     for px in rgba.pixels_mut() {
         px.0.swap(0, 2);
@@ -169,6 +169,10 @@ impl Files {
             bounds: Default::default(),
             editing: Default::default(),
         }
+    }
+
+    pub(crate) fn workspace(&self) -> Entity<Workspace> {
+        self.ws.clone()
     }
 
     /// The file of a strip that has the keyboard.
@@ -439,7 +443,7 @@ fn write_replacing(reader: &mut dyn Read, path: &Path) -> std::io::Result<()> {
     result
 }
 
-fn hub(cx: &App) -> Option<Entity<Files>> {
+pub(crate) fn hub(cx: &App) -> Option<Entity<Files>> {
     cx.try_global::<FilesHub>().map(|h| h.0.clone())
 }
 

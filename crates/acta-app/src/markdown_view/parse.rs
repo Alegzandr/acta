@@ -11,8 +11,9 @@
 //!   fetch;
 //! - footnote references show their number (`acta.fnref`) and definitions
 //!   leave the flow (`acta.hidden`), drawn together at the end;
-//! - a code span that runs over a line ending keeps it as a space, as
-//!   CommonMark says, where the stock path breaks the line (`acta.code-span`);
+//! - an attachment's image alone in its paragraph is a block
+//!   (`acta.figure`), others are `acta.image`;
+//! - inline code naming a file opens it (`code_link`);
 //! - a link that does not open (a path, another scheme) is its text, with
 //!   its destination as tooltip (`acta.plain-link`), so no click handler
 //!   ever sees it;
@@ -37,11 +38,10 @@ pub const CODE: &str = "acta.code";
 pub const HIDDEN: &str = "acta.hidden";
 pub const LIST: &str = "acta.list";
 pub const HTML: &str = "acta.html";
+pub const FIGURE: &str = "acta.figure";
 pub const IMAGE: &str = "acta.image";
 pub const FNREF: &str = "acta.fnref";
-pub const CODE_SPAN: &str = "acta.code-span";
 pub const PLAIN_LINK: &str = "acta.plain-link";
-pub const PATH_CODE: &str = "acta.path";
 
 /// The five GitHub alert kinds (components-editor.md 5, GitHub alert).
 pub const ALERTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
@@ -60,6 +60,10 @@ pub struct CodeData {
 /// An ordered list parsed on its own.
 pub struct ListData {
     pub block: BlockNode,
+    /// The source it was parsed from, and the line of the enclosing source
+    /// that one starts at.
+    pub source: String,
+    pub line: usize,
 }
 
 /// An image as written.
@@ -139,7 +143,33 @@ fn block(node: &Node, cx: &MarkdownParseContext<'_>, prep: &Arc<Prepared>) -> Op
             if !matches!(blocks, BlockNode::List { .. }) {
                 return None;
             }
-            MarkdownNode::new(LIST, ListData { block: blocks }).text(source())
+            let line = cx.source()[..position.start.offset].matches('\n').count();
+            MarkdownNode::new(
+                LIST,
+                ListData {
+                    block: blocks,
+                    source: source_text,
+                    line,
+                },
+            )
+            .text(source())
+        }
+        // An attached image alone in its paragraph is a block of its own.
+        Node::Paragraph(p) => {
+            let [only] = &p.children[..] else {
+                return None;
+            };
+            let data = image(only, prep)?;
+            if !matches!(
+                policy::classify_image(&data.dest),
+                policy::ImageSource::Attachment(_)
+            ) {
+                return None;
+            }
+            let alt = data.alt.clone();
+            MarkdownNode::new(FIGURE, data)
+                .text(alt.clone())
+                .accessibility_label(alt)
         }
         _ => return None,
     };
@@ -182,6 +212,19 @@ pub type InlineRender = Arc<
         + Sync,
 >;
 
+/// An image as written, its reference resolved.
+fn image(node: &Node, prep: &Prepared) -> Option<ImageData> {
+    let (alt, dest) = match node {
+        Node::Image(i) => (i.alt.clone(), i.url.clone()),
+        Node::ImageReference(i) => (
+            i.alt.clone(),
+            prep.links.get(&i.identifier).cloned().unwrap_or_default(),
+        ),
+        _ => return None,
+    };
+    Some(ImageData { alt, dest })
+}
+
 struct Image {
     prep: Arc<Prepared>,
     render: Option<InlineRender>,
@@ -193,99 +236,13 @@ impl MarkdownPlugin for Image {
     }
 
     fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let (alt, dest) = match node {
-            Node::Image(i) => (i.alt.clone(), i.url.clone()),
-            Node::ImageReference(i) => (
-                i.alt.clone(),
-                self.prep
-                    .links
-                    .get(&i.identifier)
-                    .cloned()
-                    .unwrap_or_default(),
-            ),
-            _ => return None,
-        };
+        let data = image(node, &self.prep)?;
+        let alt = data.alt.clone();
         Some(
-            MarkdownNode::new(
-                IMAGE,
-                ImageData {
-                    alt: alt.clone(),
-                    dest,
-                },
-            )
-            .text(alt.clone())
-            .accessibility_label(alt),
+            MarkdownNode::new(IMAGE, data)
+                .text(alt.clone())
+                .accessibility_label(alt),
         )
-    }
-
-    fn render_inline(
-        &self,
-        node: &MarkdownNode,
-        context: &InlineRenderContext,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<InlineElement> {
-        self.render.as_ref()?(node, context, window, cx)
-    }
-}
-
-const LINE_ENDS: [char; 2] = ['\n', '\r'];
-
-/// A code span holding a line ending: one line, the ending a space.
-struct CodeSpan {
-    render: Option<InlineRender>,
-}
-
-impl MarkdownPlugin for CodeSpan {
-    fn name(&self) -> &str {
-        CODE_SPAN
-    }
-
-    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        match node {
-            Node::InlineCode(c) if c.value.contains(LINE_ENDS) => {
-                let text = c.value.replace("\r\n", " ").replace(LINE_ENDS, " ");
-                // CommonMark: with the line endings now spaces, one space
-                // is stripped from each end when both ends have one and the
-                // span is not only spaces.
-                let text = match text.strip_prefix(' ').and_then(|t| t.strip_suffix(' ')) {
-                    Some(inner) if !text.bytes().all(|b| b == b' ') => inner.to_string(),
-                    _ => text,
-                };
-                Some(MarkdownNode::new(CODE_SPAN, ()).text(text))
-            }
-            _ => None,
-        }
-    }
-
-    fn render_inline(
-        &self,
-        node: &MarkdownNode,
-        context: &InlineRenderContext,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<InlineElement> {
-        self.render.as_ref()?(node, context, window, cx)
-    }
-}
-
-/// Inline code naming a file of the folder: code that opens it.
-struct PathCode {
-    render: Option<InlineRender>,
-}
-
-impl MarkdownPlugin for PathCode {
-    fn name(&self) -> &str {
-        PATH_CODE
-    }
-
-    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        match node {
-            Node::InlineCode(c) if policy::looks_like_path(&c.value) => {
-                Some(MarkdownNode::new(PATH_CODE, ()).text(c.value.clone()))
-            }
-            _ => None,
-        }
     }
 
     fn render_inline(
@@ -368,9 +325,7 @@ impl MarkdownPlugin for FootnoteRef {
 pub struct Renderers {
     pub image: Option<InlineRender>,
     pub fnref: Option<InlineRender>,
-    pub code_span: Option<InlineRender>,
     pub plain_link: Option<InlineRender>,
-    pub path_code: Option<InlineRender>,
 }
 
 /// The extensions of the rendering contract with the given inline
@@ -386,12 +341,7 @@ pub fn extensions(prep: &Arc<Prepared>, renderers: Renderers, nested: bool) -> M
             prep: prep.clone(),
             render: renderers.image,
         })
-        .plugin(CodeSpan {
-            render: renderers.code_span,
-        })
-        .plugin(PathCode {
-            render: renderers.path_code,
-        })
+        .code_link(|code| policy::looks_like_path(code).then(|| code.to_string().into()))
         .plugin(FootnoteRef {
             prep: prep.clone(),
             render: renderers.fnref,

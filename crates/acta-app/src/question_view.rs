@@ -33,6 +33,17 @@ pub struct RowLook {
     /// The fields in columns: the Questions page's one region.
     pub columns: bool,
     pub today: Date,
+    /// What a click on a task of the answer does.
+    pub on_task: Option<markdown_view::OnTask>,
+}
+
+/// [`RowLook::on_task`] for `q`.
+pub fn question_task(
+    ws: &gpui::Entity<crate::workspace::Workspace>,
+    q: &Question,
+) -> markdown_view::OnTask {
+    let answer = crate::md_actions::TaskText::Answer(q.id);
+    crate::md_actions::on_task(ws, Some(q.project), answer, 0)
 }
 
 /// The leading glyph: Open `circle-question-mark` secondary, Answered
@@ -108,11 +119,13 @@ pub fn row(
                 .mt(px(4.))
                 .max_h(px(26. * 6.))
                 .overflow_hidden()
-                .child(crate::ui::prose().child(markdown_view::short(
-                    ("q-answer", i),
-                    a.clone(),
-                    t,
-                )))
+                .child(
+                    crate::ui::prose().child(
+                        markdown_view::short(("q-answer", i), a.clone(), t)
+                            .project(q.project)
+                            .tasks(look.on_task.clone()),
+                    ),
+                )
         });
     // What the row says under its text, or in columns of its own.
     let owner = look.owner.as_ref().map(|o| div().child(o.clone()));

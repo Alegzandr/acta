@@ -2930,6 +2930,12 @@ impl TextSelection {
         resolve_copy_items(items, cx)
     }
 
+    /// [`Self::selected_text`] as it reads, whatever the format of the text
+    /// views it goes over. Added for Acta.
+    pub fn selected_plain_text(window: &mut Window, cx: &mut App) -> String {
+        super::text::plain_copy(|| Self::selected_text(window, cx))
+    }
+
     /// Returns whether the window has a geometry selection or any participant
     /// has an active participant-local selection such as select-all.
     pub fn has_selection(window: &mut Window, cx: &mut App) -> bool {

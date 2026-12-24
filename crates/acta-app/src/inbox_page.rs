@@ -461,6 +461,7 @@ impl InboxPage {
                 .auto_grow(3, 16)
                 .placeholder(placeholder)
         });
+        capture.update(cx, |e, _| e.set_project(project));
         crate::editors::track_md(&capture, crate::editors::Class::Note);
         crate::voice::attach(&capture, window, cx);
         let place = acta_core::model::Place {
@@ -893,7 +894,11 @@ impl InboxPage {
                 .default_value(note.text.clone())
         });
         crate::editors::track_md(&state, crate::editors::Class::Note);
-        state.update(cx, |state, cx| state.focus(window, cx));
+        let project = note.project;
+        state.update(cx, |state, cx| {
+            state.set_project(project);
+            state.focus(window, cx);
+        });
         crate::voice::attach(&state, window, cx);
         let tray = {
             let ws = self.ws.clone();
@@ -1357,11 +1362,21 @@ impl InboxPage {
                         } else {
                             t.text_primary
                         })
-                        .child(ui::prose().child(markdown_view::short(
-                            ("note-body", index),
-                            note.text.clone(),
-                            t,
-                        )))
+                        .child(
+                            ui::prose().child(
+                                markdown_view::short(("note-body", index), note.text.clone(), t)
+                                    .project(note.project)
+                                    // A filed note is a record of the past.
+                                    .tasks((!filed).then(|| {
+                                        crate::md_actions::on_task(
+                                            &self.ws,
+                                            Some(note.project),
+                                            crate::md_actions::TaskText::Note(note.id),
+                                            0,
+                                        )
+                                    })),
+                            ),
+                        )
                         .into_any_element(),
                 );
                 if let Some(strip) = strip {

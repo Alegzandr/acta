@@ -177,6 +177,80 @@ fn join_owned(lines: &[String]) -> String {
     s
 }
 
+/// A task ticked or cleared by [`toggle_task`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toggled {
+    pub checked: bool,
+    /// The task's text as written, at most 60 characters, then "…".
+    pub item: String,
+}
+
+/// Where the state character of a line's task marker is, and where the
+/// task's text starts: the first `[ ]`, `[x]` or `[X]` after nothing but
+/// quote and list markers.
+fn task_marker(line: &str) -> Option<(usize, usize)> {
+    let mut rest = line;
+    let mut listed = false;
+    loop {
+        rest = rest.trim_start_matches([' ', '\t']);
+        if let Some(r) = rest.strip_prefix('>') {
+            rest = r;
+            continue;
+        }
+        if listed
+            && let Some(state) = rest.strip_prefix('[')
+            && state.starts_with([' ', 'x', 'X', '\t'])
+            && let Some(after) = state[1..].strip_prefix(']')
+        {
+            return Some((line.len() - state.len(), line.len() - after.len()));
+        }
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let marker = match rest.as_bytes()[digits..].first() {
+            Some(b'.' | b')') if (1..=9).contains(&digits) => digits + 1,
+            Some(b'-' | b'*' | b'+') if digits == 0 => 1,
+            _ => return None,
+        };
+        rest = &rest[marker..];
+        if !rest.starts_with([' ', '\t']) {
+            return None;
+        }
+        listed = true;
+    }
+}
+
+/// `text` with the task of line `line` ticked or cleared (`checked`), one
+/// byte changed, and the task's text. `was` is that line as the person saw
+/// it: when the text changed since, the task is found again by it, and
+/// `None` says that it is gone, changed, or there more than once.
+pub fn toggle_task(text: &str, line: usize, was: &str, checked: bool) -> Option<(String, Toggled)> {
+    let bare = |l: &str| l.trim_end_matches(['\n', '\r']).to_owned();
+    let was = bare(was);
+    let mut starts = Vec::new();
+    let mut at = 0;
+    for (i, l) in text.split_inclusive('\n').enumerate() {
+        if bare(l) == was {
+            starts.push((i, at));
+        }
+        at += l.len();
+    }
+    let start = match starts.iter().find(|(i, _)| *i == line) {
+        Some((_, start)) => *start,
+        None if starts.len() == 1 => starts[0].1,
+        None => return None,
+    };
+    let (state, after) = task_marker(&was)?;
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..start + state]);
+    out.push(if checked { 'x' } else { ' ' });
+    out.push_str(&text[start + state + 1..]);
+    let full = was[after..].trim();
+    let mut item: String = full.chars().take(60).collect();
+    if item.len() < full.len() {
+        item.push('\u{2026}');
+    }
+    Some((out, Toggled { checked, item }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +359,38 @@ mod tests {
         let body = append_section(DOC, "Open questions", "None.");
         assert!(body.ends_with("Duplicate\n\n# Open questions\n\nNone.\n"));
         assert_eq!(outline(&body).last().unwrap().number, "4");
+    }
+
+    #[test]
+    fn a_task_toggles_one_byte_where_the_person_saw_it() {
+        let text = "Plan\r\n\r\n- [ ] Ship it\r\n- [X] Test\r\n";
+        let (out, toggled) = toggle_task(text, 2, "- [ ] Ship it", true).unwrap();
+        assert_eq!(out, "Plan\r\n\r\n- [x] Ship it\r\n- [X] Test\r\n");
+        assert_eq!(toggled.item, "Ship it");
+        let (out, _) = toggle_task(text, 3, "- [X] Test\r", false).unwrap();
+        assert_eq!(out, "Plan\r\n\r\n- [ ] Ship it\r\n- [ ] Test\r\n");
+        for line in ["> 1. [ ] a [x]", "  * [ ] a", "- - [ ] a", "+\t[ ] a"] {
+            let (out, _) = toggle_task(line, 0, line, true).unwrap();
+            assert_eq!(out, line.replacen("[ ]", "[x]", 1));
+        }
+        for line in ["[ ] a", "-[ ] a", "text [ ] a", "- a [ ] b", ""] {
+            assert_eq!(toggle_task(line, 0, line, true), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_task_is_found_again_by_its_line_or_not_at_all() {
+        let moved = "New first line\n- [ ] a\n- [ ] b\n";
+        let (out, _) = toggle_task(moved, 0, "- [ ] a", true).unwrap();
+        assert_eq!(out, "New first line\n- [x] a\n- [ ] b\n");
+        assert_eq!(toggle_task(moved, 0, "- [ ] gone", true), None);
+        // Twice elsewhere: which one the person meant is unknown.
+        assert_eq!(
+            toggle_task("x\n- [ ] a\n- [ ] a\n", 0, "- [ ] a", true),
+            None
+        );
+        let long = format!("- [ ] {}", "é".repeat(80));
+        let (_, toggled) = toggle_task(&long, 0, &long, true).unwrap();
+        assert_eq!(toggled.item, format!("{}\u{2026}", "é".repeat(60)));
     }
 }

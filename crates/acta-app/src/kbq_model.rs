@@ -331,6 +331,8 @@ fn asserts(change: ChangeKind) -> bool {
             | ChangeKind::Restored
             | ChangeKind::Merged
             | ChangeKind::Verified
+            | ChangeKind::Checked
+            | ChangeKind::Unchecked
     )
 }
 
@@ -387,7 +389,7 @@ pub fn by_kind(kind: KbKind, document: Key, memory: Key) -> Key {
 fn sections(body: &str) -> Vec<(Option<String>, String)> {
     crate::kb_model::body_parts(body)
         .into_iter()
-        .map(|(h, text)| {
+        .map(|(h, _, text)| {
             (
                 h.map(|_| text.lines().next().unwrap_or("").to_owned()),
                 text,

@@ -122,6 +122,22 @@ pub struct Link {
     pub url: SharedString,
     /// The Markdown link title, `[text](url "title")`.
     pub title: Option<SharedString>,
+    /// How the link is drawn and whether it acts (added for Acta).
+    pub look: LinkLook,
+}
+
+/// How a [`Link`] is drawn (added for Acta).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LinkLook {
+    /// The link color and underline, a pointer, a click.
+    #[default]
+    Link,
+    /// The look of the text around it, a pointer, a click: code that opens
+    /// something ([`super::MarkdownExtensions::code_link`]).
+    Quiet,
+    /// The look of the text around it with a tooltip only: a link that does
+    /// not open.
+    Inert,
 }
 
 impl Link {
@@ -130,7 +146,14 @@ impl Link {
         Self {
             url: url.into(),
             title: None,
+            look: LinkLook::default(),
         }
+    }
+
+    /// Draw the link as `look`.
+    pub fn look(mut self, look: LinkLook) -> Self {
+        self.look = look;
+        self
     }
 
     /// Point the link at `url`.
@@ -151,6 +174,9 @@ pub(crate) type LinkClickHandlerFn =
 
 pub(crate) type LinkTooltipFn =
     dyn Fn(&SharedString, &mut Window, &mut App) -> AnyView + Send + Sync;
+/// What a right press on a link does: its url, and where it was pressed.
+pub(crate) type LinkMenuFn =
+    dyn Fn(&SharedString, gpui::Point<Pixels>, &mut Window, &mut App) + Send + Sync;
 pub(crate) type TaskToggleHandlerFn = dyn Fn(&TaskToggleEvent, &mut Window, &mut App) + Send + Sync;
 
 /// A click on the checkbox of a Markdown task list item, passed to the
@@ -249,9 +275,11 @@ pub struct TextView {
     code_block_actions: Option<Arc<CodeBlockActionsFn>>,
     code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
     table_actions: Option<Arc<TableActionsFn>>,
+    heading_bounds: Option<super::HeadingBounds>,
     link_click_handler: Option<Arc<LinkClickHandlerFn>>,
     link_hook: Option<Arc<LinkFn>>,
     link_tooltip: Option<Arc<LinkTooltipFn>>,
+    link_menu: Option<Arc<LinkMenuFn>>,
     task_toggle_handler: Option<Arc<TaskToggleHandlerFn>>,
     image_source: Option<Arc<ImageSourceFn>>,
     reveal_handler: Option<Rc<RevealHandlerFn>>,
@@ -302,9 +330,11 @@ impl TextView {
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
+            heading_bounds: None,
             link_click_handler: None,
             link_hook: None,
             link_tooltip: None,
+            link_menu: None,
             task_toggle_handler: None,
             image_source: None,
             reveal_handler: None,
@@ -332,9 +362,11 @@ impl TextView {
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
+            heading_bounds: None,
             link_click_handler: None,
             link_hook: None,
             link_tooltip: None,
+            link_menu: None,
             task_toggle_handler: None,
             image_source: None,
             reveal_handler: None,
@@ -362,9 +394,11 @@ impl TextView {
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
+            heading_bounds: None,
             link_click_handler: None,
             link_hook: None,
             link_tooltip: None,
+            link_menu: None,
             task_toggle_handler: None,
             image_source: None,
             reveal_handler: None,
@@ -532,6 +566,23 @@ impl TextView {
         self.table_actions = Some(Arc::new(move |table, window, cx| {
             f(table, window, cx).into_any_element()
         }));
+        self
+    }
+
+    /// Open a menu on a right press on a link; the press goes no further.
+    /// Added for Acta.
+    pub fn on_link_menu<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&SharedString, gpui::Point<Pixels>, &mut Window, &mut App) + Send + Sync + 'static,
+    {
+        self.link_menu = Some(Arc::new(handler));
+        self
+    }
+
+    /// Keep in `bounds` where each heading is laid out, for a host that
+    /// scrolls to them. Added for Acta.
+    pub fn heading_bounds(mut self, bounds: super::HeadingBounds) -> Self {
+        self.heading_bounds = Some(bounds);
         self
     }
 
@@ -906,9 +957,11 @@ impl Element for TextView {
             state.code_block_actions = self.code_block_actions.clone();
             state.code_block_highlighter = code_block_highlighter;
             state.table_actions = self.table_actions.clone();
+            state.heading_bounds = self.heading_bounds.clone();
             state.link_click_handler = self.link_click_handler.clone();
             state.link_hook = self.link_hook.clone();
             state.link_tooltip = self.link_tooltip.clone();
+            state.link_menu = self.link_menu.clone();
             state.task_toggle_handler = self.task_toggle_handler.clone();
             state.image_source = self.image_source.clone();
             state.set_markdown_extensions(self.markdown_extensions.clone(), cx);

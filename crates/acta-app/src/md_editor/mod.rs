@@ -17,7 +17,8 @@
 //!   active block's text and caret bounds.
 //! - [`blocks`] is what is drawn: the block list from the draft's chunks,
 //!   each block rendered by `markdown_view`'s kit or shown as its source.
-//! - [`overlays`] holds the bubble, the link popover and the context menu.
+//! - [`overlays`] holds the bubble, the link popover and the context menu,
+//!   [`slash`] the slash menu.
 //!
 //! A long text is never parsed whole on the UI thread: a key reparses the
 //! chunk it falls in, within a budget, and the rest is parsed off the UI
@@ -29,12 +30,14 @@ mod clipboard_html;
 mod element;
 mod input;
 mod overlays;
+mod slash;
 
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use acta_core::model::ProjectId;
 use acta_editor::chunks::Budget;
 use acta_editor::{Clipboard, Command, Draft, EditKind, KeyResult, ListKind, Mark, Selection};
 use acta_ui::component::input::{Escape, InputEvent, Redo, Undo};
@@ -51,6 +54,7 @@ use crate::theme::Tokens;
 
 pub use element::MdEditorElement;
 pub(crate) use overlays::label as format_label;
+use slash::SlashKey;
 
 actions!(
     md_editor,
@@ -231,6 +235,9 @@ struct Drag {
 
 type PasteHook = Rc<dyn Fn(&ClipboardItem, &mut Window, &mut App) -> bool>;
 
+/// The most frames a revealed caret is measured again for.
+const REVEAL_AGAIN: u8 = 3;
+
 /// The editor of one Markdown field.
 pub struct MdEditor {
     focus: FocusHandle,
@@ -256,17 +263,24 @@ pub struct MdEditor {
     /// of the window) or the page's (a document body).
     scroll: ScrollHandle,
     own_scroll: bool,
+    /// The scroll of the region or page the field stands in.
+    outer_scroll: Option<gpui::ScrollHandle>,
     /// The next frame scrolls to show the caret.
     reveal: bool,
+    /// Frames left to measure a revealed caret again.
+    reveal_again: u8,
     drag: Option<Drag>,
     /// The selection bubble is shown (a pointer selection released).
     bubble: bool,
     popover: Option<overlays::LinkPopover>,
     menu: Option<overlays::Menu>,
+    slash: Option<slash::Slash>,
     paste_hook: Option<PasteHook>,
     /// Where its notices go (images left out of a paste).
     workspace: Option<WeakEntity<crate::workspace::Workspace>>,
     link_host: Entity<ViewState>,
+    /// The project whose attached images its text may show.
+    project: Option<ProjectId>,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -300,6 +314,7 @@ impl MdEditor {
             }),
             cx.on_focus_out(&focus, window, |this, _, _, cx| {
                 this.bubble = false;
+                this.slash = None;
                 this.drag = None;
                 // No caret drawn: no blinking either.
                 this.blink = Task::ready(());
@@ -323,14 +338,18 @@ impl MdEditor {
             parsing: false,
             scroll: ScrollHandle::new(),
             own_scroll: true,
+            outer_scroll: None,
             reveal: false,
+            reveal_again: REVEAL_AGAIN,
             drag: None,
             bubble: false,
             popover: None,
             menu: None,
+            slash: None,
             paste_hook: None,
             workspace: None,
             link_host: markdown_view::link_host(cx),
+            project: None,
             _subs: subs,
         }
     }
@@ -357,6 +376,12 @@ impl MdEditor {
         self
     }
 
+    /// The scroll of the region the field stands in, which follows the
+    /// caret where the field's own scroll cannot.
+    pub fn set_outer_scroll(&mut self, scroll: gpui::ScrollHandle) {
+        self.outer_scroll = Some(scroll);
+    }
+
     /// The fewest lines shown (the box's minimum height); the box grows
     /// with the text to 60% of the window, then scrolls.
     pub fn auto_grow(mut self, min_lines: usize, _max_lines: usize) -> Self {
@@ -367,6 +392,11 @@ impl MdEditor {
     /// The workspace its notices go to (a toast).
     pub fn set_workspace(&mut self, ws: &Entity<crate::workspace::Workspace>) {
         self.workspace = Some(ws.downgrade());
+    }
+
+    /// The project of the page it is on: the files its images name.
+    pub fn set_project(&mut self, project: impl Into<Option<ProjectId>>) {
+        self.project = project.into();
     }
 
     /// The paste hook of an editor that takes files: true when it took the
@@ -471,6 +501,7 @@ impl MdEditor {
         }
         self.goal_x = None;
         self.bubble = false;
+        self.slash_follow(true, cx);
         self.reveal = true;
         self.touch(cx);
         cx.emit(EditsEvent(edits));
@@ -490,6 +521,7 @@ impl MdEditor {
             self.schedule_parse(Duration::from_millis(150), cx);
         }
         self.bubble = false;
+        self.slash_follow(false, cx);
         self.reveal = true;
         self.touch(cx);
         cx.notify();
@@ -591,6 +623,7 @@ impl MdEditor {
     fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.draft.type_text(text, now_ms()) {
             self.after_edit(cx);
+            self.slash_typed(text, cx);
         }
     }
 
@@ -770,6 +803,7 @@ impl MdEditor {
     fn close_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.popover = None;
         self.menu = None;
+        self.slash = None;
         self.bubble = false;
         self.focus(window, cx);
         cx.notify();
@@ -981,12 +1015,16 @@ impl MdEditor {
             .on_action(
                 cx.listener(|e, _: &MoveRight, w, cx| e.on_move(element::Dir::Right, false, w, cx)),
             )
-            .on_action(
-                cx.listener(|e, _: &MoveUp, w, cx| e.on_move(element::Dir::Up, false, w, cx)),
-            )
-            .on_action(
-                cx.listener(|e, _: &MoveDown, w, cx| e.on_move(element::Dir::Down, false, w, cx)),
-            )
+            .on_action(cx.listener(|e, _: &MoveUp, w, cx| {
+                if !e.slash_key(SlashKey::Up, cx) {
+                    e.on_move(element::Dir::Up, false, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|e, _: &MoveDown, w, cx| {
+                if !e.slash_key(SlashKey::Down, cx) {
+                    e.on_move(element::Dir::Down, false, w, cx)
+                }
+            }))
             .on_action(
                 cx.listener(|e, _: &SelectLeft, w, cx| e.on_move(element::Dir::Left, true, w, cx)),
             )
@@ -1016,11 +1054,15 @@ impl MdEditor {
                 e.on_move(element::Dir::WordRight, true, w, cx)
             }))
             .on_action(cx.listener(|e, _: &LineStart, w, cx| {
-                e.on_move(element::Dir::LineStart, false, w, cx)
+                if !e.slash_key(SlashKey::First, cx) {
+                    e.on_move(element::Dir::LineStart, false, w, cx)
+                }
             }))
-            .on_action(
-                cx.listener(|e, _: &LineEnd, w, cx| e.on_move(element::Dir::LineEnd, false, w, cx)),
-            )
+            .on_action(cx.listener(|e, _: &LineEnd, w, cx| {
+                if !e.slash_key(SlashKey::Last, cx) {
+                    e.on_move(element::Dir::LineEnd, false, w, cx)
+                }
+            }))
             .on_action(cx.listener(|e, _: &SelectLineStart, w, cx| {
                 e.on_move(element::Dir::LineStart, true, w, cx)
             }))
@@ -1088,12 +1130,17 @@ impl MdEditor {
                 }
             }))
             .on_action(cx.listener(|e, _: &NewParagraph, _, cx| {
-                e.command(Command::Enter, cx);
+                if !e.slash_key(SlashKey::Choose, cx) {
+                    e.command(Command::Enter, cx);
+                }
             }))
             .on_action(cx.listener(|e, _: &LineBreak, _, cx| {
                 e.command(Command::ShiftEnter, cx);
             }))
             .on_action(cx.listener(|e, _: &IndentItem, window, cx| {
+                if e.slash_key(SlashKey::Choose, cx) {
+                    return;
+                }
                 if e.command(Command::Indent, cx) == KeyResult::Pass {
                     window.focus_next(cx);
                 }
@@ -1185,6 +1232,9 @@ impl MdEditor {
             // `Esc` closes the bubble only; otherwise it goes on to the
             // page (cancel, the draft kept).
             .on_action(cx.listener(|e, _: &Escape, w, cx| {
+                if e.slash_key(SlashKey::Close, cx) {
+                    return;
+                }
                 if e.bubble || e.popover.is_some() || e.menu.is_some() {
                     e.close_overlays(w, cx);
                 } else {
@@ -1225,6 +1275,7 @@ impl Render for MdEditor {
             .flatten();
         let popover = self.popover.as_ref().map(|p| p.render(&t, cx));
         let menu = self.menu.as_ref().map(|m| m.render(self, &t, cx));
+        let slash = self.slash_menu(&t, window, cx);
         let warning = markdown_view::link_warning(&self.link_host, &t, cx);
         div()
             .w_full()
@@ -1232,6 +1283,7 @@ impl Render for MdEditor {
             .children(bubble)
             .children(popover)
             .children(menu)
+            .children(slash)
             .children(warning)
     }
 }

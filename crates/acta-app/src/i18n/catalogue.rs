@@ -2270,6 +2270,14 @@ catalogue! {
         en: t("Merged {id} into this"),
         fr: t("Fusion de {id}"),
     }
+    KbRevChecked "kb.rev_checked" {
+        en: t("Checked “{item}”"),
+        fr: t("«\u{202f}{item}\u{202f}» coché"),
+    }
+    KbRevUnchecked "kb.rev_unchecked" {
+        en: t("Unchecked “{item}”"),
+        fr: t("«\u{202f}{item}\u{202f}» décoché"),
+    }
     FoldersTitle "folders.title" {
         en: t("Working folders"),
         fr: t("Dossiers de travail"),
@@ -3733,6 +3741,10 @@ catalogue! {
     SlashDivider "slash.divider" {
         en: t("Divider"),
         fr: t("Séparateur"),
+    }
+    SlashTableHeader "slash.table_header" {
+        en: t("Column"),
+        fr: t("Colonne"),
     }
     ReadyTitle "ready.title" {
         en: t("Ready for Claude Code"),
@@ -5454,9 +5466,33 @@ catalogue! {
         en: t("Not shown: only files attached in Acta are displayed."),
         fr: t("Non affichée\u{a0}: seuls les fichiers joints dans Acta sont affichés."),
     }
+    MdImageMissing "md.image_missing" {
+        en: t("File {id} is not in this project."),
+        fr: t("Le fichier {id} n\u{2019}est pas dans ce projet."),
+    }
+    MdImageUndecodable "md.image_undecodable" {
+        en: t("This file cannot be shown as an image."),
+        fr: t("Ce fichier ne peut pas être affiché comme image."),
+    }
     MdLinkBlocked "md.link_blocked" {
         en: t("Not opened: Acta opens only web and e-mail links."),
         fr: t("Non ouvert\u{a0}: Acta n\u{2019}ouvre que les liens web et e-mail."),
+    }
+    MdAnchorMissing "md.anchor_missing" {
+        en: t("No heading “{slug}” on this page"),
+        fr: t("Aucun titre «\u{202f}{slug}\u{202f}» sur cette page"),
+    }
+    MdOpenLink "md.open_link" {
+        en: t("Open link"),
+        fr: t("Ouvrir le lien"),
+    }
+    MdCopyLink "md.copy_link" {
+        en: t("Copy link address"),
+        fr: t("Copier l\u{2019}adresse du lien"),
+    }
+    MdToggleStale "md.toggle_stale" {
+        en: t("Not changed: Claude Code rewrote this list a moment ago."),
+        fr: t("Non modifié\u{a0}: Claude Code vient de réécrire cette liste."),
     }
     MdLinkPlaceholder "md.link_placeholder" {
         en: t("Paste or type a link"),
@@ -5493,6 +5529,10 @@ catalogue! {
     MdCopy "md.copy" {
         en: t("Copy"),
         fr: t("Copier"),
+    }
+    MdCopyPlain "md.copy_plain" {
+        en: t("Copy as plain text"),
+        fr: t("Copier en texte brut"),
     }
     MdPaste "md.paste" {
         en: t("Paste"),

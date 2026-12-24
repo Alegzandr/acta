@@ -28,6 +28,7 @@ use crate::icons::{Icon, icon};
 use crate::kb_model::{self, Chip, Filters};
 use crate::kbq_model::by_kind;
 use crate::markdown_view;
+use crate::md_actions::{TaskText, on_task};
 use crate::menu;
 use crate::page_state::{self, PageLoad};
 use crate::record_page::PageEvent;
@@ -2516,7 +2517,11 @@ impl DocPage {
         });
         crate::editors::track_md(&body_state, crate::editors::Class::Correction);
         let ws = self.ws.clone();
-        body_state.update(cx, |e, _| e.set_workspace(&ws));
+        let project = self.project;
+        body_state.update(cx, |e, _| {
+            e.set_workspace(&ws);
+            e.set_project(project);
+        });
         crate::voice::attach(&body_state, window, cx);
         for state in [&title_state, &summary_state] {
             self._subs.push(cx.subscribe_in(
@@ -3059,6 +3064,15 @@ impl DocPage {
                 Key::HistoryReplaced,
                 &[("name", Arg::Text(section.unwrap_or_default()))],
             ),
+            ChangeKind::Checked | ChangeKind::Unchecked => tr(
+                locale,
+                if change == ChangeKind::Checked {
+                    Key::KbRevChecked
+                } else {
+                    Key::KbRevUnchecked
+                },
+                &[("item", Arg::Text(section.unwrap_or_default()))],
+            ),
             ChangeKind::Created => text(
                 locale,
                 match kind {
@@ -3348,7 +3362,11 @@ impl DocPage {
             } else {
                 div()
                     .w_full()
-                    .child(markdown_view::document("history-body", body.clone(), t))
+                    .child(
+                        markdown_view::document("history-body", body.clone(), t)
+                            .project(self.project)
+                            .scroll(&self.scroll),
+                    )
                     .into_any_element()
             };
             out = out.child(div().mt(px(16.)).child(shown));
@@ -3385,20 +3403,29 @@ impl DocPage {
     /// The body in parts cut at its headings, each heading's place kept
     /// for "Go to heading"; each is as far from the part above as its
     /// heading is in one text (typography.md 3.3).
-    fn render_body(&self, body: &str, t: &Tokens) -> AnyElement {
+    fn render_body(&self, entry: &KbEntry, t: &Tokens) -> AnyElement {
+        let body = entry.body.as_str();
         let parts = kb_model::body_parts(body);
+        // `#slug` links reach the headings of every part.
+        let mut anchors = markdown_view::Anchors::new(body.to_owned(), &self.scroll);
+        let places: Vec<_> = parts
+            .iter()
+            .map(|(_, line, text)| anchors.part(*line, text.clone()))
+            .collect();
+        let anchors = Rc::new(anchors);
         let levels: Vec<u8> = acta_core::markdown::outline(body)
             .iter()
             .map(|section| section.level.clamp(1, 6) as u8)
             .collect();
         let headings = std::rc::Rc::clone(&self.headings);
         let (scroll, laid_at) = (self.scroll.clone(), Rc::clone(&self.laid_at));
-        let count = parts.iter().filter(|(h, _)| h.is_some()).count();
+        let count = parts.iter().filter(|(h, ..)| h.is_some()).count();
         headings.borrow_mut().resize(count, None);
         div()
             .flex()
             .flex_col()
-            .children(parts.into_iter().enumerate().map(|(i, (heading, text))| {
+            .children(parts.into_iter().zip(places).enumerate().map(|(i, part)| {
+                let ((heading, line, text), place) = part;
                 let level = heading.and_then(|h| levels.get(h).copied());
                 let above = level.map_or(0., |l| markdown_view::heading_gap_at(i == 0, true, l));
                 let headings = std::rc::Rc::clone(&headings);
@@ -3415,7 +3442,18 @@ impl DocPage {
                             }
                         })
                     }))
-                    .child(markdown_view::document(("doc-body", i), text, t).part())
+                    .child(
+                        markdown_view::document(("doc-body", i), text, t)
+                            .part()
+                            .project(entry.project)
+                            .anchors(&anchors, place)
+                            .tasks(on_task(
+                                &self.ws,
+                                Some(entry.project),
+                                TaskText::Kb(entry.id),
+                                line,
+                            )),
+                    )
             }))
             .into_any_element()
     }
@@ -3473,11 +3511,13 @@ impl DocPage {
                 .rounded(px(crate::theme::RADIUS_LG))
                 .border(px(1.))
                 .border_color(t.border_subtle)
-                .child(ui::document_prose().child(markdown_view::document(
-                    "conflict-theirs-body",
-                    theirs.body.clone(),
-                    t,
-                ))),
+                .child(
+                    ui::document_prose().child(
+                        markdown_view::document("conflict-theirs-body", theirs.body.clone(), t)
+                            .project(theirs.project)
+                            .scroll(&self.scroll),
+                    ),
+                ),
         )
     }
 
@@ -3937,11 +3977,19 @@ impl DocPage {
         if self.mode == Mode::Read && entry.kind == KbKind::Memory {
             return column
                 .children(notice)
-                .child(ui::prose().mt(px(16.)).child(markdown_view::short(
-                    "memory-body",
-                    entry.body.clone(),
-                    t,
-                )))
+                .child(
+                    ui::prose().mt(px(16.)).child(
+                        markdown_view::short("memory-body", entry.body.clone(), t)
+                            .project(entry.project)
+                            .scroll(&self.scroll)
+                            .tasks(on_task(
+                                &self.ws,
+                                Some(entry.project),
+                                TaskText::Kb(entry.id),
+                                0,
+                            )),
+                    ),
+                )
                 .child(facts.mt(px(16.)))
                 .child(actions);
         }
@@ -3953,7 +4001,7 @@ impl DocPage {
             .child(div().mt(px(24.)).child(if self.mode == Mode::History {
                 self.render_history(entry, locale, t, cx)
             } else {
-                self.render_body(&entry.body, t)
+                self.render_body(entry, t)
             }))
     }
 
@@ -4174,7 +4222,7 @@ impl Render for DocPage {
                 .child(div().mt(px(24.)).child(if self.mode == Mode::History {
                     self.render_history(entry, locale, &t, cx)
                 } else {
-                    self.render_body(&entry.body, &t)
+                    self.render_body(entry, &t)
                 }));
         }
         let save_bar = self.render_save_bar(locale, &t, cx);
@@ -4444,7 +4492,7 @@ impl DocPage {
                 // The notice is about the text under it.
                 Mode::Read => column
                     .children(notice.map(|n| div().mb(px(16.)).child(n)))
-                    .child(self.render_body(&entry.body, t)),
+                    .child(self.render_body(&entry, t)),
             }
         };
         let history = self.history_rows(&entry, locale, t, cx);

@@ -156,6 +156,8 @@ pub struct FileViewer {
     view: Rc<Cell<(f32, f32)>>,
     /// The scroll of an image at 100%.
     picture_scroll: ScrollHandle,
+    /// The scroll of a rendered Markdown file.
+    markdown_scroll: ScrollHandle,
     /// "Go to line" (`Mod+G`).
     go_to: Entity<InputState>,
     go_to_open: bool,
@@ -237,6 +239,7 @@ impl FileViewer {
             restore,
             view: Rc::new(Cell::new((0., 0.))),
             picture_scroll: ScrollHandle::new(),
+            markdown_scroll: ScrollHandle::new(),
             go_to,
             go_to_open: false,
             all: false,
@@ -296,6 +299,8 @@ impl FileViewer {
         let markdown = repo_ui::is_markdown(&file.rel);
         self.leave();
         self.seq += 1;
+        // Another file starts at its top.
+        self.markdown_scroll.set_offset(Default::default());
         self.showing = Showing::File(FileState {
             file,
             body: Load::Loading,
@@ -1791,6 +1796,7 @@ impl Render for FileViewer {
                         .min_h_0()
                         .w_full()
                         .overflow_y_scroll()
+                        .track_scroll(&self.markdown_scroll)
                         .flex()
                         .flex_col()
                         .items_center()
@@ -1812,7 +1818,8 @@ impl Render for FileViewer {
                                             .rsplit_once('/')
                                             .map_or("", |(dir, _)| dir)
                                             .to_string(),
-                                    ),
+                                    )
+                                    .scroll(&self.markdown_scroll),
                                 ),
                             ),
                         )
