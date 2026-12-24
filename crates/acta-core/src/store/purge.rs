@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use super::Store;
 use super::kb_quality::{live_before_purge, replaced_by};
 use super::people::follow_merges;
-use super::trash::{TrashRow, cascade, import_counts, table_of};
+use super::trash::{TrashRow, cascade, import_counts, table_of, undone_with};
 use super::trash_dates::{CONTACT_UNNAMED, drop_stale, is_trashed};
 use crate::error::{Error, Result};
 use crate::model::{ContactId, ImportId, KbId, ProjectId, Record};
@@ -428,10 +428,14 @@ pub(super) fn purge_rows(
         }
     }
 
-    // The same for what replaced a purged memory.
+    // The same for a memory purged with an undone import: what ended in it
+    // may still be live again. One the person deleted ended it for good.
     if let Some(kb) = rows.get("kb_entries") {
         live_before_purge(tx, kb, now_ms())?;
         for &k in kb {
+            if undone_with(tx, Record::Kb(KbId(k)))?.is_none() {
+                continue;
+            }
             let chain = replaced_by(tx, Some(KbId(k)))?;
             if let Some(to) = chain.iter().find(|x| !kb.contains(&x.0)) {
                 tx.execute(

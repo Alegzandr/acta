@@ -180,6 +180,17 @@ fn a_reused_memory_or_folder_id_is_not_the_one_before() {
     assert_eq!((u.values, u.values_kept), (0, 1));
     assert_eq!(w.s().kb_entry(KbId(1)).unwrap().superseded_by, Some(two));
 
+    // Nor does a history that says K-2 mean the one there now.
+    let (mut w, p) = mine();
+    written(&mut w, p, "Gates", "The gates open at seven.");
+    let two = written(&mut w, p, "Clippy", "Alexandre runs it by hand.");
+    w.s().kb_replace_with(two, &[KbId(1)], H).unwrap();
+    purge(&mut w, Record::Kb(two));
+    let id = w.fill(RULE);
+    w.undo(id);
+    w.s().kb_make_live(KbId(1), H).unwrap();
+    assert_eq!(w.restore(id).values, 0);
+
     // A source's file is named by its folder, not by the folder's id.
     let (w, _) = first();
     let folder = Record::Folder(FolderId(1));
@@ -262,21 +273,32 @@ fn a_memory_back_alone_is_live_when_what_replaced_it_is_not() {
 /// is live nowhere once both are undone.
 #[test]
 fn a_memory_that_ended_through_two_imports_is_live_again() {
-    let (mut w, p) = mine();
-    written(&mut w, p, "Large boats wait", "At the outer wall.");
     let line = |t: &str, k| {
         format!("memory project \"{t}\" [{k}]\n  summary: {t}.\n  > {t}, says Alexandre.\n")
     };
-    let one = w.fill(&line("Radio channel sixteen", "m:1"));
-    let two = w.fill(&line("Fuel barge on Monday", "m:2"));
-    w.s().kb_replace_with(KbId(3), &[KbId(1)], H).unwrap();
-    w.s().kb_replace_with(KbId(2), &[KbId(3)], H).unwrap();
-    assert_eq!(w.undo(two).values, 0);
+    let two_imports = |w: &mut World, p| {
+        written(w, p, "Large boats wait", "At the outer wall.");
+        let one = w.fill(&line("Radio channel sixteen", "m:1"));
+        let two = w.fill(&line("Fuel barge on Monday", "m:2"));
+        w.s().kb_replace_with(KbId(3), &[KbId(1)], H).unwrap();
+        w.s().kb_replace_with(KbId(2), &[KbId(3)], H).unwrap();
+        assert_eq!(w.undo(two).values, 0);
+        (one, two)
+    };
+    let (mut w, p) = mine();
+    let (one, two) = two_imports(&mut w, p);
     assert_eq!(w.undo(one).values, 1);
     assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Live);
     // Back alone, the one between is not replaced by what is in the trash.
     w.restore(two);
     assert_eq!(w.s().kb_entry(KbId(3)).unwrap().state, KbState::Live);
+
+    // The one between deleted for good meanwhile.
+    let (mut w, p) = mine();
+    let (one, two) = two_imports(&mut w, p);
+    w.s().trash_purge(&[two]).unwrap();
+    assert_eq!(w.undo(one).values, 1);
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Live);
 }
 
 #[test]
