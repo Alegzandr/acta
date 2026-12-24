@@ -1,4 +1,5 @@
 import path from "node:path";
+import { refreshLinkIndex } from "../core/store/folders.ts";
 import { type Cli, Usage } from "./cli.ts";
 
 export function snapshot({ args, store, print }: Cli): void {
@@ -14,6 +15,7 @@ export function snapshot({ args, store, print }: Cli): void {
     const picked = wanted === "latest" ? all[0] : all.find((s) => path.basename(s.path) === wanted);
     if (!picked) throw new Usage("no such snapshot; see acta snapshot list");
     store().restoreSnapshot(picked.path);
+    refreshLinkIndex(store());
     print(`ok restored ${path.basename(picked.path)}; the state before it was snapshotted first`);
     return;
   }

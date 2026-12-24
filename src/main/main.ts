@@ -9,6 +9,7 @@ import { baseDirsFromEnv, currentOs, dataDir, linuxDataHome, logFile } from "../
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
+import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import { PreferencesFile } from "./preferences.ts";
@@ -32,8 +33,9 @@ app.setPath("crashDumps", path.join(dir, "chromium", "crashes"));
 
 const preferences = new PreferencesFile(dir);
 const acceleration = preferences.value.hardwareAcceleration;
-if (acceleration === "off" || (acceleration === "auto" && os.totalmem() < LOW_MEMORY_BYTES)) {
-  // Saves the GPU process's memory, about 75 MB, for drawing on the CPU.
+const lowMemory = os.totalmem() < LOW_MEMORY_BYTES;
+if (acceleration === "off" || (acceleration === "auto" && lowMemory && currentOs !== "macos")) {
+  // Saves the GPU process's memory, about 75 MB, for drawing on the CPU. On macOS it costs more instead.
   app.disableHardwareAcceleration();
 }
 // Acta talks to its own release feed and to nothing else on Chromium's behalf.
@@ -81,6 +83,7 @@ async function start(): Promise<void> {
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
   handleIpc({ window, preferences, store, openError });
+  if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();

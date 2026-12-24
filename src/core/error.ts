@@ -7,12 +7,22 @@ export type ErrorCode =
   | "invalid"
   | "stale_revision"
   | "parent_deleted"
+  | "contact_in_use"
+  | "out_of_scope"
   | "read_only"
   | "key_missing"
   | "key_wrong"
   | "key_store"
   | "migration_failed"
-  | "legacy_busy";
+  | "legacy_busy"
+  | "wrong_passphrase"
+  | "passphrase_too_short"
+  | "damaged"
+  | "format_too_new"
+  | "format_too_old"
+  | "too_large"
+  | "too_many_files"
+  | "file_gone";
 
 export class ActaError extends Error {
   readonly code: ErrorCode;
@@ -33,6 +43,12 @@ export class ActaError extends Error {
 
 export const notFound = (what: string) => new ActaError("not_found", `${what} not found`);
 export const invalid = (why: string) => new ActaError("invalid", why);
+
+/** Refuses a value that did not come from `allowed`: the page and agents send plain text. */
+export function oneOf<T extends string>(field: string, value: T, allowed: readonly T[]): T {
+  if (!allowed.includes(value)) throw invalid(`${field} must be one of ${allowed.join(", ")}`);
+  return value;
+}
 
 /** An error as it crosses a process boundary. */
 export interface WireError {

@@ -42,6 +42,23 @@ export function parseShortId(kind: RecordKind, text: string): number | null {
   return Number(m[2]);
 }
 
+/** The level a knowledge entry, a folder or a question is attached to. */
+export type Level = "project" | "epic" | "topic";
+
+/** A project, an epic or a topic: what owns knowledge, folders and questions. */
+export interface Owner {
+  level: Level;
+  id: number;
+}
+
+export interface RecordRef {
+  kind: RecordKind;
+  id: number;
+}
+
+export const refId = (ref: RecordRef) => shortId(ref.kind, ref.id);
+export const ownerId = (owner: Owner) => shortId(owner.level, owner.id);
+
 export interface Stamp {
   uuid: string;
   createdAt: number;
@@ -94,12 +111,11 @@ export interface Progress {
 
 export interface TopicSummary {
   id: number;
+  projectId: number;
   epicId: number | null;
   title: string;
   status: Status;
   position: number;
-  /** Timeline entries, system events excluded. */
-  entries: number;
   dueOn: IsoDate | null;
   updatedAt: number;
   updatedBy: Author;
@@ -161,6 +177,295 @@ export interface Note extends Stamp {
   answersId: number | null;
   filedQuestionId: number | null;
 }
+
+/** Where a note went when it left the inbox. */
+export type NoteFate =
+  | { kind: "open" | "dismissed" }
+  | { kind: "topic" | "epic"; id: number }
+  /** A project's question the note answered, or became: it has no topic or epic to point to. */
+  | { kind: "answered" | "asked"; id: number };
+
+export function noteFate(note: Note): NoteFate {
+  // `filedAt` decides: a target without it (an old import) is open.
+  if (note.filedAt === null) return { kind: "open" };
+  if (note.filedTopicId !== null) return { kind: "topic", id: note.filedTopicId };
+  if (note.filedEpicId !== null) return { kind: "epic", id: note.filedEpicId };
+  if (note.filedQuestionId === null) return { kind: "dismissed" };
+  return { kind: note.answersId === note.filedQuestionId ? "answered" : "asked", id: note.filedQuestionId };
+}
+
+export type QuestionStatus = "open" | "answered" | "dropped";
+
+/** What someone outside the work must answer. */
+export interface Question extends Stamp {
+  id: number;
+  projectId: number;
+  owner: Owner;
+  text: string;
+  askedTo: ContactRef | null;
+  /** The day the answer is expected. */
+  expectedOn: IsoDate | null;
+  status: QuestionStatus;
+  /** Kept when the question is reopened. */
+  answer: string | null;
+  resolvedAt: number | null;
+  resolvedBy: Author | null;
+  /** The Decision entry logged with the answer. */
+  decisionEntryId: number | null;
+  position: number;
+  createdBy: Author;
+}
+
+/** Where a record sits: its project, and the epic it is in or is. */
+export interface Place {
+  projectId: number;
+  epicId: number | null;
+}
+
+/** Where a contact lives: all projects (both null), one project, or one of its epics. */
+export interface ContactLevel {
+  projectId: number | null;
+  epicId: number | null;
+}
+
+export const ALL_PROJECTS: ContactLevel = { projectId: null, epicId: null };
+
+export const sameLevel = (a: ContactLevel, b: ContactLevel) => a.projectId === b.projectId && a.epicId === b.epicId;
+
+/** Whether a contact at `level` can be named from `place`: from its level and below. */
+export const isVisible = (level: ContactLevel, place: Place) =>
+  level.projectId === null ||
+  (level.projectId === place.projectId && (level.epicId === null || level.epicId === place.epicId));
+
+/** The narrowest level that sees everything both see. */
+export function joinLevels(a: ContactLevel, b: ContactLevel): ContactLevel {
+  if (sameLevel(a, b)) return a;
+  return a.projectId === b.projectId ? { projectId: a.projectId, epicId: null } : ALL_PROJECTS;
+}
+
+/** `all projects`, `P-2`, `E-3`. */
+export function levelName({ projectId, epicId }: ContactLevel): string {
+  if (epicId !== null) return shortId("epic", epicId);
+  return projectId === null ? "all projects" : shortId("project", projectId);
+}
+
+/** A person work is asked of or reported to. */
+export interface Contact extends Stamp {
+  id: number;
+  level: ContactLevel;
+  name: string;
+  jobTitle: string | null;
+  company: string | null;
+  /** How to address them. */
+  addressNote: string | null;
+  createdBy: Author;
+  /** The contact this one was merged into; it is then in the trash. */
+  mergedInto: number | null;
+}
+
+export interface ContactSummary {
+  contact: Contact;
+  /** Open items naming them: questions, reports still to make, notes. */
+  open: number;
+  /** The newest write of a record naming them, 0 when none. */
+  lastNamed: number;
+}
+
+/** A live record that names a contact. */
+export interface ContactUse {
+  record: RecordRef;
+  place: Place;
+  /** The record's title, or its text when it has none. */
+  title: string;
+  field: "asked" | "report_to" | "participant";
+}
+
+/** A contact widened to another level so that a moved record still sees it. */
+export interface Lift {
+  contactId: number;
+  from: ContactLevel;
+  to: ContactLevel;
+  /** The record that needed it. */
+  record: RecordRef;
+}
+
+/** The human's own name and job title. */
+export interface Profile {
+  name: string | null;
+  jobTitle: string | null;
+}
+
+/** The icons a folder may be given besides the automatic one (ADR 0011). */
+export const FOLDER_ICONS = [
+  "folder-open",
+  "folder-git-2",
+  "git-branch",
+  "code",
+  "book-open",
+  "package",
+  "server",
+  "globe",
+  "smartphone",
+  "database",
+  "flask-conical",
+  "palette",
+] as const;
+export type FolderIcon = (typeof FOLDER_ICONS)[number];
+
+/** What Claude Code may do with git in a folder: when asked, commit by itself, or commit and push. */
+export const COMMIT_MODES = ["manual", "commit", "push"] as const;
+export type CommitMode = (typeof COMMIT_MODES)[number];
+
+export interface Folder extends Stamp {
+  id: number;
+  projectId: number;
+  owner: Owner;
+  /** Absolute and canonical (ADR 0008). */
+  path: string;
+  position: number;
+  /** Empty: the last segment of the path (`folderName`). */
+  name: string;
+  /** Empty: automatic. */
+  icon: FolderIcon | "";
+  commitMode: CommitMode;
+  /** Commits carry the user's name alone; null follows the default in Settings. */
+  commitAsUser: boolean | null;
+  commitOnDefault: boolean;
+}
+
+/** The name shown: the user's, else the last segment of the path. */
+export const folderName = (folder: Pick<Folder, "name" | "path">) =>
+  folder.name ||
+  folder.path
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .at(-1) ||
+  folder.path;
+
+/** A folder as a page sees it. */
+export interface VisibleFolder {
+  folder: Folder;
+  /** The level it belongs to, and is edited at. */
+  origin: Owner;
+  /** Claude Code starts here; at most one is. */
+  active: boolean;
+}
+
+// ---- knowledge (ADR 0007, 0015) ----
+
+export type KbKind = "document" | "memory";
+
+/** Only live entries are listed and searched; the others are read by id. */
+export type KbState = "live" | "superseded" | "retired";
+
+/** What a revision did; a newer build's change reads as "unknown". */
+export type KbChange =
+  | "created"
+  | "created_from_file"
+  | "edited"
+  | "replaced_section"
+  | "appended_section"
+  | "moved"
+  | "restored"
+  | "verified"
+  | "superseded"
+  | "retired"
+  | "made_live"
+  | "merged"
+  | "unknown";
+
+/** An entry without its body: what lists show. */
+export interface KbSummary {
+  id: number;
+  kind: KbKind;
+  owner: Owner;
+  title: string;
+  summary: string;
+  rev: number;
+  /** Bytes of the body; about four make a token. */
+  size: number;
+  createdBy: Author;
+  updatedAt: number;
+  updatedBy: Author;
+  /** When someone last asserted that the text is true. */
+  verifiedAt: number;
+  state: KbState;
+}
+
+export interface KbEntry extends Stamp, Omit<KbSummary, "size"> {
+  projectId: number;
+  body: string;
+  verifiedBy: Author;
+  supersededBy: number | null;
+  /** A branch memory is true only on this branch of its folder. */
+  contextBranch: string | null;
+  contextFolderId: number | null;
+  /** The Claude Code session that created it, and the topic it worked on. */
+  createdSession: string | null;
+  createdTopicId: number | null;
+}
+
+/** One line of the history. */
+export interface KbRevisionSummary {
+  rev: number;
+  author: Author;
+  change: KbChange;
+  /** The section edited, the other entry of a merge or a supersede, or the reason of a retire. */
+  section: string | null;
+  size: number;
+  createdAt: number;
+  /** The Claude Code session that wrote it, and its branch. Never exported. */
+  session: string | null;
+  branch: string | null;
+}
+
+export interface KbRevision extends Omit<KbRevisionSummary, "size"> {
+  uuid: string;
+  title: string;
+  summary: string;
+  body: string;
+}
+
+/** What an entry may name as its source. */
+export type KbLinkKind = "topic" | "entry" | "question" | "note" | "kb" | "transcript" | "commit" | "file" | "unknown";
+
+export interface KbLink {
+  id: number;
+  kind: KbLinkKind;
+  /** The record named; null with no `text` either when this database does not have it. */
+  record: RecordRef | null;
+  /** A commit id, or a path relative to the root of the folder's repository. */
+  text: string | null;
+  folderId: number | null;
+  /** The file's git blob id when it was recorded. */
+  blob: string | null;
+  createdAt: number;
+  createdBy: Author;
+}
+
+export type KbPairKind = "duplicate" | "conflict";
+/** Still to look at, kept apart on purpose, or settled. */
+export type KbPairState = "open" | "distinct" | "resolved";
+
+/** Two entries the checker found alike or contradictory; `a` is the lower id. */
+export interface KbPair {
+  a: number;
+  b: number;
+  kind: KbPairKind;
+  state: KbPairState;
+  score: number;
+  createdAt: number;
+  createdBy: Author;
+  resolvedAt: number | null;
+  resolvedBy: Author | null;
+}
+
+/** A reason to look at an entry again: computed when read, never stored. */
+export type KbFlag =
+  | { kind: "old"; days: number }
+  | { kind: "topic_closed"; status: Status }
+  | { kind: "conflict" | "duplicate"; id: number }
+  | { kind: "folder_removed" };
 
 export interface PageRequest {
   offset?: number;

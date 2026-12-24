@@ -4,32 +4,178 @@
  * adds its functions here and nowhere else.
  */
 
+import { today } from "./date.ts";
+import type { KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import * as folders from "./store/folders.ts";
+import * as kb from "./store/kb.ts";
+import { links } from "./store/kb-links.ts";
+import * as kbPairs from "./store/kb-pairs.ts";
+import * as kbStates from "./store/kb-states.ts";
+import * as notes from "./store/notes.ts";
+import * as overview from "./store/overview.ts";
+import * as people from "./store/people.ts";
+import * as questions from "./store/questions.ts";
 import * as records from "./store/records.ts";
+import * as search from "./store/search.ts";
+import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
 
 type Id = { id: number };
-type Input<F> = F extends (store: Store, input: infer I, ...rest: never[]) => unknown ? I : never;
+type Ids = { ids: number[] };
+type Offset = { offset?: number };
+
+/** A command that takes one input, written as the human. */
+const human =
+  <Input, Result>(command: (store: Store, input: Input, author: "human") => Result) =>
+  (store: Store, input: Input): Result =>
+    command(store, input, "human");
+
+/** The same for a command that takes an id. */
+const humanId =
+  <Result>(command: (store: Store, id: number, author: "human") => Result) =>
+  (store: Store, { id }: Id): Result =>
+    command(store, id, "human");
+
+/** The same for a command that patches a record. */
+const humanPatch =
+  <Patch, Result>(command: (store: Store, id: number, patch: Patch, author: "human") => Result) =>
+  (store: Store, { id, patch }: Id & { patch: Patch }): Result =>
+    command(store, id, patch, "human");
+
+const page = ({ offset }: Offset) => (offset === undefined ? {} : { offset });
 
 export const queries = {
   "records.trees": (s: Store, _: null) => records.trees(s),
   "records.project": (s: Store, a: Id) => records.project(s, a.id),
   "records.epic": (s: Store, a: Id) => records.epic(s, a.id),
   "records.topic": (s: Store, a: Id) => records.topic(s, a.id),
-  "timeline.entries": (s: Store, a: Id & { filter?: timeline.EntryFilter; offset?: number }) =>
-    timeline.entries(s, a.id, a.filter, a.offset === undefined ? {} : { offset: a.offset }),
-  "timeline.inbox": (s: Store, a: Id & { offset?: number }) =>
-    timeline.inbox(s, a.id, a.offset === undefined ? {} : { offset: a.offset }),
+  "records.topics": (s: Store, a: records.TopicFilter & Offset) => records.topics(s, a, page(a)),
+  "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
+  "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
+  "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
+  "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
+    timeline.entries(s, a.id, a.filter, page(a)),
+  "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
+  "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
+  "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
+  "people.contact": (s: Store, a: Id) => people.contactAny(s, a.id),
+  "people.contacts": (s: Store, _: null) => people.contactsAll(s),
+  "people.visible": (s: Store, a: Place) => people.contactsVisible(s, a),
+  "people.count": (s: Store, _: null) => people.contactCount(s),
+  "people.uses": (s: Store, a: Id) => people.contactUses(s, a.id),
+  "people.names": (s: Store, a: { uuids: string[] }) => people.contactNames(s, a.uuids),
+  "people.isDistinct": (s: Store, a: { a: number; b: number }) => people.isDistinct(s, a),
+  "people.reportTargets": (s: Store, a: { projectId: number; contactId: number }) => people.reportTargets(s, a),
+  "people.profile": (s: Store, _: null) => people.profile(s),
+  "questions.question": (s: Store, a: Id) => questions.question(s, a.id),
+  "questions.of": (s: Store, a: Owner) => questions.questionsOf(s, a),
+  "questions.find": (s: Store, a: { projectId: number; filter?: questions.QuestionFilter }) =>
+    questions.findQuestions(s, a.projectId, a.filter),
+  "questions.openByTopic": (s: Store, a: Id) => questions.openQuestionsByTopic(s, a.id, today()),
+  "questions.late": (s: Store, a: questions.Scope) => questions.lateAnswers(s, a, today()),
+  "seen.unread": (s: Store, _: null) => seen.unread(s),
+  "overview.figures": (s: Store, a: questions.Scope) => overview.overview(s, a, today()),
+  "overview.lists": (s: Store, a: { scope: questions.Scope; filters: overview.OverviewFilter[] }) =>
+    overview.overviewLists(s, a.scope, a.filters, today()),
+  "search.search": (s: Store, a: search.SearchQuery & Offset) => search.search(s, a, page(a)),
+  "folders.of": (s: Store, a: { owner: Owner }) => folders.folders(s, a.owner),
+  "folders.all": (s: Store, _: null) => folders.allFolders(s),
+  "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
+  "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
+  "kb.entry": (s: Store, a: Id) => kb.entry(s, a.id),
+  "kb.list": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.rollup(s, a.owner, a.filter, page(a)),
+  "kb.scope": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.scope(s, a.owner, a.filter, page(a)),
+  "kb.counts": (s: Store, a: { owner: Owner }) => kb.counts(s, a.owner),
+  "kb.history": (s: Store, a: Id & Offset) => kb.history(s, a.id, page(a)),
+  "kb.revision": (s: Store, a: Id & { rev: number }) => kb.revision(s, a.id, a.rev),
+  "kb.links": (s: Store, a: Id) => links(s, a.id),
+  "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
+  "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
+  "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
 };
 
+const checked = <T>(s: Store, id: number, action: () => T): T => kbPairs.thenRecheck(s, "human", action, () => id);
+
 export const commands = {
-  "records.createProject": (s: Store, a: Input<typeof records.createProject>) => records.createProject(s, a, "human"),
-  "records.createEpic": (s: Store, a: Input<typeof records.createEpic>) => records.createEpic(s, a, "human"),
-  "records.createTopic": (s: Store, a: Input<typeof records.createTopic>) => records.createTopic(s, a, "human"),
-  "records.updateTopic": (s: Store, a: Id & { patch: records.TopicPatch }) =>
-    records.updateTopic(s, a.id, a.patch, "human"),
-  "timeline.log": (s: Store, a: Input<typeof timeline.log>) => timeline.log(s, a, "human"),
-  "timeline.addNote": (s: Store, a: Input<typeof timeline.addNote>) => timeline.addNote(s, a, "human"),
+  "records.createProject": human(records.createProject),
+  "records.createEpic": human(records.createEpic),
+  "records.createTopic": human(records.createTopic),
+  "records.updateProject": humanPatch(records.updateProject),
+  "records.updateEpic": humanPatch(records.updateEpic),
+  "records.updateTopic": humanPatch(records.updateTopic),
+  "records.setDue": human(records.setDue),
+  "records.reorder": human(records.reorder),
+  "timeline.log": human(timeline.log),
+  "timeline.updateEntry": human(timeline.updateEntry),
+  "notes.add": human(notes.addNote),
+  "notes.update": human(notes.updateNote),
+  "notes.file": human(notes.fileNotes),
+  "notes.toTopic": human(notes.noteToTopic),
+  "notes.toEntry": human(notes.noteToEntry),
+  "notes.toAnswer": human(notes.noteToAnswer),
+  "notes.toQuestion": human(notes.noteToQuestion),
+  "notes.setAnswers": human(notes.setNoteAnswers),
+  "notes.dismiss": (s: Store, a: Ids) => notes.dismissNotes(s, a.ids, "human"),
+  "notes.unfile": humanId(notes.unfileNote),
+  "notes.restoreFate": human(notes.restoreNoteFate),
+  "people.create": human(people.createContact),
+  "people.update": humanPatch(people.updateContact),
+  "people.move": human(people.moveContact),
+  "people.merge": human(people.mergeContacts),
+  "people.unmerge": human(people.unmergeContacts),
+  "people.markDistinct": (s: Store, a: { a: number; b: number }) => people.markDistinct(s, a),
+  "people.setReportTo": human(people.setReportTo),
+  "people.setReported": human(people.setReported),
+  "people.setProfile": (s: Store, a: Profile) => people.setProfile(s, a),
+  "questions.ask": human(questions.ask),
+  "questions.edit": human(questions.editQuestion),
+  "questions.setExpected": human(questions.setExpected),
+  "questions.answer": human(questions.answer),
+  "questions.drop": humanId(questions.dropQuestion),
+  "questions.reopen": humanId(questions.reopenQuestion),
+  "questions.move": human(questions.moveQuestion),
+  "questions.put": human(questions.putQuestion),
+  "questions.reorder": human(questions.reorderQuestion),
+  "seen.mark": (s: Store, a: RecordRef) => seen.markSeen(s, a),
+  "folders.add": human(folders.addFolder),
+  "folders.setActive": human(folders.setActiveFolder),
+  "folders.setPath": human(folders.setFolderPath),
+  "folders.restorePath": human(folders.restoreFolderPath),
+  "folders.relocate": human(folders.relocateFolders),
+  "folders.setName": human(folders.setFolderName),
+  "folders.setIcon": human(folders.setFolderIcon),
+  "folders.setCommits": human(folders.setCommitSettings),
+  "folders.move": human(folders.moveFolder),
+  // What changes a text or its level is checked at once, never refused (components-knowledge.md 5).
+  "kb.create": (s: Store, a: kb.NewKb) =>
+    kbPairs.thenRecheck(
+      s,
+      "human",
+      () => kb.create(s, a, "human"),
+      (id) => id,
+    ),
+  "kb.update": (s: Store, a: Id & { patch: kb.KbPatch }) =>
+    checked(s, a.id, () => kb.update(s, a.id, a.patch, "human")),
+  "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
+  "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
+    checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
+  "kb.verify": (s: Store, { id, expectedRev, blobs }: Id & { expectedRev?: number; blobs?: kbStates.KbBlob[] }) =>
+    kbStates.verify(s, id, "human", { expectedRev, blobs }),
+  "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),
+  "kb.retire": (s: Store, { id, expectedRev, reason }: Id & { expectedRev?: number; reason?: string }) =>
+    kbStates.retire(s, id, "human", { expectedRev, reason }),
+  "kb.makeLive": humanId(kbStates.makeLive),
+  "kb.replaceWith": (s: Store, a: { by: number; olds: number[] }) => kbStates.replaceWith(s, a.by, a.olds, "human"),
+  "kb.revertState": human(kbStates.revertState),
+  "kb.merge": (s: Store, a: { survivor: number; other: number }) => kbStates.merge(s, a.survivor, a.other, "human"),
+  "kb.unmerge": human(kbStates.unmerge),
+  "kb.clearBranch": humanId(kbStates.clearBranch),
+  "kb.restoreBranch": human(kbStates.restoreBranch),
+  "kb.setPairState": (s: Store, a: { a: number; b: number; kind: KbPairKind; state: KbPairState }) =>
+    kbPairs.setPairState(s, a.a, a.b, a.kind, a.state, "human"),
+  "kb.scanDuplicates": (s: Store, a: { projectId: number; offset?: number }) =>
+    kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
 };
 
 export const api = { ...queries, ...commands };

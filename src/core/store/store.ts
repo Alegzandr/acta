@@ -122,6 +122,17 @@ export class Store {
     return this.value<string>("SELECT value FROM meta WHERE key = ?", `local.${key}`) ?? null;
   }
 
+  /** Those whose key starts with `prefix`, by the rest of the key. */
+  localValues(prefix: string): Map<string, string> {
+    const full = `local.${prefix}`;
+    const rows = this.all<{ key: string; value: string }>(
+      "SELECT key, value FROM meta WHERE substr(key, 1, ?) = ? ORDER BY key",
+      [...full].length,
+      full,
+    );
+    return new Map(rows.map((row) => [row.key.slice(full.length), row.value]));
+  }
+
   setLocalValue(key: string, value: string | null): void {
     this.write(() => {
       if (value === null) this.run("DELETE FROM meta WHERE key = ?", `local.${key}`);

@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
+import { ActaError } from "../src/core/error.ts";
 import { KeyFile, MemoryKeyStore } from "../src/core/keys.ts";
+import type { Owner } from "../src/core/model.ts";
+import * as records from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
+import { entries } from "../src/core/store/timeline.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -29,3 +34,88 @@ export function legacyFixture(): string {
   fs.cpSync(path.join(import.meta.dirname, "fixtures", "acta-0.7.0"), dir, { recursive: true });
   return dir;
 }
+
+/** The message a refusal carries, or "no error". */
+export function refusal(action: () => unknown): string {
+  try {
+    action();
+    return "no error";
+  } catch (error) {
+    return error instanceof ActaError ? `${error.code}: ${error.message}` : `unexpected: ${error}`;
+  }
+}
+
+/** The same for a promise. */
+export const refused = (promise: Promise<unknown>): Promise<string> =>
+  promise.then(
+    () => "no error",
+    (error) =>
+      refusal(() => {
+        throw error;
+      }),
+  );
+
+/** Puts a record in the trash as far as reading goes. */
+export function trash(store: Store, table: string, id: number): void {
+  store.write(() => store.run(`UPDATE ${table} SET deleted_at = 1, deleted_by = 'human' WHERE id = ?`, id));
+}
+
+export function untrash(store: Store, table: string, id: number): void {
+  store.write(() => store.run(`UPDATE ${table} SET deleted_at = NULL, deleted_by = NULL WHERE id = ?`, id));
+}
+
+/** A project, an epic with a topic in it, and a topic outside any epic. */
+export function levels(store: Store) {
+  const project = records.createProject(store, { title: "Acta" }, "human");
+  const epic = records.createEpic(store, { projectId: project, title: "Terminal" }, "human");
+  const topic = records.createTopic(store, { projectId: project, epicId: epic, title: "Embed the terminal" }, "human");
+  const loose = records.createTopic(store, { projectId: project, title: "Loose" }, "human");
+  return {
+    ...{ project, epic, topic, loose },
+    onProject: { level: "project", id: project } as Owner,
+    onEpic: { level: "epic", id: epic } as Owner,
+    onTopic: { level: "topic", id: topic } as Owner,
+    onLoose: { level: "topic", id: loose } as Owner,
+  };
+}
+
+/** A row as another module, or an import, would write it. */
+export function insert(store: Store, table: string, values: Record<string, string | number | null | Buffer>): number {
+  const columns = Object.keys(values);
+  const marks = columns.map(() => "?").join(", ");
+  return store.write(
+    () => store.run(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${marks})`, ...Object.values(values)).id,
+  );
+}
+
+const stamps = { created_by: "human", created_at: 1, updated_at: 1, updated_by: "human" };
+
+export const insertKb = (store: Store, values: Record<string, string | number | null>) =>
+  insert(store, "kb_entries", {
+    ...{ uuid: randomUUID(), kind: "memory", title: "Key name", summary: "Kept by Alexandre", body: "x", rev: 1 },
+    ...stamps,
+    ...values,
+  });
+
+export const insertTranscript = (store: Store, values: Record<string, string | number | null>) =>
+  insert(store, "transcripts", {
+    ...{ uuid: randomUUID(), title: "Weekly call", text: "Hello", lines: 1, chars: 5 },
+    ...stamps,
+    ...values,
+  });
+
+export function insertAttachment(store: Store, values: Record<string, string | number | null>): number {
+  const hash = randomUUID();
+  const blob = insert(store, "attachment_blobs", { hash, size: 1, media_type: "text/plain", created_at: 1 });
+  return insert(store, "attachments", {
+    ...{ uuid: randomUUID(), blob_id: blob, name: "plan.txt", position: 1 },
+    ...stamps,
+    ...values,
+  });
+}
+
+/** The events of one kind in a topic's timeline, oldest first. */
+export const events = (store: Store, topicId: number, ...kinds: string[]) =>
+  entries(store, topicId, { includeSystem: true }, { limit: 200 })
+    .items.toReversed()
+    .flatMap(({ event }) => (event && kinds.includes(event.kind) ? [event] : []));
