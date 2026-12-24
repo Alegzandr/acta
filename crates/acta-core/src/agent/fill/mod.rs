@@ -515,6 +515,9 @@ fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
             p.other_keys
         ));
     }
+    if p.purged > 0 {
+        out.push(format!("{} deleted for good in Acta: left out", p.purged));
+    }
     if let Some(root) = &p.read_from {
         // Its end names it best.
         let root = render::defuse(&render::one_line(root));
@@ -548,6 +551,7 @@ fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
                 shown.join(", ")
             )
         }
+        None if p.purged > 0 => "nothing to write".into(),
         None => "nothing to write: Acta already has all of it".into(),
     };
     let reserve = render::chars(&last) + 1;

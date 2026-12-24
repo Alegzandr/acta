@@ -3,7 +3,7 @@
 //! written. The dry run and the write compute the same plan, so comparing
 //! their hashes says whether anything moved in between.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
@@ -61,6 +61,9 @@ pub struct Planned {
     pub kept: usize,
     /// Keys of the project this outline does not name.
     pub other_keys: usize,
+    /// Lines left out because their record, or one above it, was deleted
+    /// for good.
+    pub purged: usize,
     /// The main checkout, when documents are read there and the session
     /// works in another worktree.
     pub read_from: Option<String>,
@@ -99,6 +102,10 @@ struct Planner<'a> {
     lines: &'a [Line],
     /// Bound keys, by key.
     keys: HashMap<String, ImportKey>,
+    /// The hashes of the keys whose records were deleted for good.
+    gone: BTreeSet<String>,
+    /// The lines left out for that.
+    purged: Vec<bool>,
     items: Vec<PlanItem>,
     notes: Vec<Note>,
     /// Outline contacts by person key.
@@ -156,11 +163,17 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         Some(p) => env.store.import_keys(p).map_err(err)?,
         None => Vec::new(),
     };
+    let gone = match env.project {
+        Some(p) => env.store.import_purged(p).map_err(err)?,
+        None => BTreeSet::new(),
+    };
     let total_keys = keys.len();
     let mut p = Planner {
         env,
         lines,
         keys: keys.into_iter().map(|k| (k.key.clone(), k)).collect(),
+        gone,
+        purged: vec![false; lines.len()],
         items: Vec::new(),
         notes: Vec::new(),
         people: HashMap::new(),
@@ -264,6 +277,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         updated,
         kept,
         other_keys,
+        purged: p.purged.iter().filter(|x| **x).count(),
         read_from: None,
     })
 }
@@ -346,6 +360,7 @@ impl Planner<'_> {
         if let Some(p) = l.parent
             && matches!(self.items[p].action, PlanAction::Skip)
         {
+            self.purged[i] = self.purged[p];
             return;
         }
         match self.resolve(i) {
@@ -374,6 +389,7 @@ impl Planner<'_> {
         };
         match l.head {
             Head::Id(id) => self.adopt(i, id, &mut item)?,
+            Head::Key if self.deleted_for_good(i) => self.purged[i] = true,
             Head::Key => {
                 let key = l.key.as_deref().unwrap_or_default();
                 let k = self
@@ -466,6 +482,13 @@ impl Planner<'_> {
 
     fn facts(&self, kind: ImportKind, id: i64) -> Result<Option<ImportFacts>, Fail> {
         self.env.store.import_facts(kind, id).map_err(err)
+    }
+
+    /// Whether the record of this line's key was deleted from the trash for
+    /// good; a key bound since is that record's.
+    fn deleted_for_good(&self, i: usize) -> bool {
+        let key = &self.line_keys[i];
+        !self.keys.contains_key(key) && self.gone.contains(&field_hash(key))
     }
 
     /// A keyed record someone deleted stays deleted.
@@ -599,6 +622,10 @@ impl Planner<'_> {
     fn record(&mut self, i: usize, item: &mut PlanItem) -> Result<(), Fail> {
         let l = &self.lines[i];
         let key = self.line_keys[i].clone();
+        if self.deleted_for_good(i) {
+            self.purged[i] = true;
+            return Ok(());
+        }
         let known = self.keys.get(&key).cloned();
         let derived = known.as_ref().map_or(l.key.is_none(), |k| k.derived);
         item.key = Some((key.clone(), derived));
@@ -758,6 +785,25 @@ impl Planner<'_> {
         }
     }
 
+    /// Whether the outline's line for this person is left alone and nobody
+    /// here has the name.
+    fn left_out(&self, name: &str) -> bool {
+        let n = self.people.get(&person_key(name));
+        n.is_some_and(|&n| {
+            matches!(self.items[n].action, PlanAction::Skip)
+                && !self
+                    .notes
+                    .iter()
+                    .any(|x| x.blocking && x.line == self.lines[n].line)
+        }) && self.env.project.is_some_and(|project| {
+            let place = Place {
+                project,
+                epic: None,
+            };
+            self.contacts(name, place).is_ok_and(|c| c.is_empty())
+        })
+    }
+
     /// The values a line gives, and nothing it leaves out.
     fn values(&self, i: usize, parent: Parent) -> Result<CreatePlan, Fail> {
         let l = &self.lines[i];
@@ -823,7 +869,13 @@ impl Planner<'_> {
                 }
                 _ => parent,
             };
-            out.fields.push((field, self.person(name, place)?));
+            match self.person(name, place) {
+                Ok(v) => out.fields.push((field, v)),
+                // Their own line is left out, as they were deleted: so is
+                // their name.
+                Err(_) if self.left_out(name) => {}
+                Err(e) => return Err(e),
+            }
         }
         Ok(out)
     }

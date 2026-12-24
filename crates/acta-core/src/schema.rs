@@ -1007,6 +1007,9 @@ CREATE INDEX vault_keys_key ON vault_keys(key_id);
 ///   hash of each field as the last import wrote it. The derived keys of the
 ///   lines under the record are made from `base` when it has one, else from
 ///   `key`, so they still match once a source key is given.
+/// - `import_purged`: the hash of each key whose record was deleted from the
+///   trash for good, so a later import leaves its line out. Never the key: it
+///   names what the person removed.
 const IMPORTS: &str = r#"
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
@@ -1069,5 +1072,11 @@ CREATE TABLE import_keys (
     fields TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (project_id, key),
     UNIQUE (project_id, kind, record_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE import_purged (
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    key_hash TEXT NOT NULL,
+    PRIMARY KEY (project_id, key_hash)
 ) STRICT, WITHOUT ROWID;
 "#;

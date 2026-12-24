@@ -753,6 +753,18 @@ fn a_key_that_replaced_a_derived_one_goes_back() {
     assert!(w.dry(old).contains("nothing to write"));
 }
 
+#[test]
+fn an_undone_import_purged_leaves_no_mark() {
+    let (mut w, _) = mine();
+    let o = "epic \"Docks\" [e]\n  topic \"Lights\"";
+    let id = w.fill(o);
+    w.undo(id);
+    w.s().trash_purge_all().unwrap();
+    assert_eq!(w.rows("SELECT count(*) FROM epics"), 0);
+    assert_eq!(w.rows("SELECT count(*) FROM import_purged"), 0);
+    assert!(w.dry(o).contains("code "));
+}
+
 /// Nothing Claude Code reaches calls it: neither the tools' logic nor the
 /// MCP server.
 #[test]

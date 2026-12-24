@@ -138,7 +138,13 @@ fn purging_leaves_nothing_dangling() {
     assert_eq!(s.import_record(done.import).unwrap().folder, None);
     s.delete(Record::Project(done.project), H).unwrap();
     s.trash_purge(&[Record::Project(done.project)]).unwrap();
-    for table in ["imports", "import_parts", "import_items", "import_keys"] {
+    for table in [
+        "imports",
+        "import_parts",
+        "import_items",
+        "import_keys",
+        "import_purged",
+    ] {
         assert_eq!(count(&t, table), 0, "{table}");
     }
 }

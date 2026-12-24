@@ -711,6 +711,16 @@ impl Store {
         Ok(out)
     }
 
+    /// The hashes ([`field_hash`]) of the keys whose records were deleted
+    /// from the trash for good.
+    pub fn import_purged(&self, project: ProjectId) -> Result<BTreeSet<String>> {
+        Ok(self
+            .conn
+            .prepare("SELECT key_hash FROM import_purged WHERE project_id = ?1")?
+            .query_map([project.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// A live record as a plan compares it; `None` when it is not live.
     pub fn import_facts(&self, kind: ImportKind, id: i64) -> Result<Option<ImportFacts>> {
         let facts = self.live_facts(kind, id);
@@ -1766,7 +1776,9 @@ fn kb_ctx(w: &Writer, c: &CreatePlan, ctx: &ImportCtx) -> KbWriteCtx {
 }
 
 /// Inside a purge's transaction: what the import tables hold of the purged
-/// rows goes too, and a purged project's imports with it.
+/// rows goes too, and a purged project's imports with it. Of a key only its
+/// hash stays, so a later run does not bring back what was deleted for good
+/// (an undone import released its keys: it leaves none).
 pub(crate) fn forget_purged(
     tx: &rusqlite::Connection,
     rows: &BTreeMap<&'static str, BTreeSet<i64>>,
@@ -1786,6 +1798,25 @@ pub(crate) fn forget_purged(
         ("entries", "'entry'"),
     ] {
         let Some(ids) = list(table) else { continue };
+        if table == "contacts" {
+            keep_merged_keys(tx, &rows[table])?;
+        }
+        let keys: Vec<(i64, String, Option<String>)> = tx
+            .prepare(&format!(
+                "SELECT project_id, key, base FROM import_keys
+                 WHERE kind IN ({kinds}) AND record_id IN ({ids})"
+            ))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (project, key, base) in keys {
+            // With what the key replaced: an outline may still lack it.
+            for k in [Some(key), base].into_iter().flatten() {
+                tx.execute(
+                    "INSERT OR IGNORE INTO import_purged (project_id, key_hash) VALUES (?1, ?2)",
+                    params![project, field_hash(&k)],
+                )?;
+            }
+        }
         for t in ["import_items", "import_keys"] {
             tx.execute(
                 &format!("DELETE FROM {t} WHERE kind IN ({kinds}) AND record_id IN ({ids})"),
@@ -1797,11 +1828,27 @@ pub(crate) fn forget_purged(
         let of = format!("import_id IN (SELECT id FROM imports WHERE project_id IN ({ids}))");
         for sql in [
             format!("DELETE FROM import_keys WHERE project_id IN ({ids}) OR {of}"),
+            format!("DELETE FROM import_purged WHERE project_id IN ({ids})"),
             format!("DELETE FROM import_items WHERE {of}"),
             format!("DELETE FROM import_parts WHERE {of}"),
             format!("DELETE FROM imports WHERE project_id IN ({ids})"),
         ] {
             tx.execute(&sql, [])?;
+        }
+    }
+    Ok(())
+}
+
+/// The key of a purged contact that was merged goes on to the one it was
+/// merged into, when that one stays and has none: the person is not gone.
+fn keep_merged_keys(tx: &rusqlite::Connection, purged: &BTreeSet<i64>) -> Result<()> {
+    for &c in purged {
+        let to = super::people::follow_merges(tx, c)?;
+        if to != c && !purged.contains(&to) {
+            tx.execute(
+                "UPDATE OR IGNORE import_keys SET record_id = ?2 WHERE kind = 'contact' AND record_id = ?1",
+                [c, to],
+            )?;
         }
     }
     Ok(())
