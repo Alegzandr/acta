@@ -73,7 +73,12 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     const one = n === 1 ? only(kind) : null;
     if (!one?.topic) return { line: { ...base, text: counted[kind](n) }, open: several[kind] };
     const when = kind === "overdue" && due(t, language, one.topic.dueOn);
-    const line: Attention = { ...base, text: one.topic.title, detail: counted[kind](n) };
+    // A badge says what is wrong: the line under it says where.
+    const { epicId, title } = one.topic;
+    const epic = owner.level === "project" && epicId !== null && places.title({ level: "epic", id: epicId });
+    const line: Attention = { ...base, text: title };
+    if (kind === "idle") line.detail = counted[kind](n);
+    else if (epic) line.detail = epic;
     if (when) line.badge = { tone: "danger", text: when.text };
     if (kind === "blocked") line.badge = { tone: "warning", text: t("status.blocked") };
     return { line, open: () => go({ page: "topic", id: one.owner.id }) };

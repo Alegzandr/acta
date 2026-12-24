@@ -13,6 +13,8 @@ interface Props {
   at?: { index: number; count: number } | undefined;
   /** Said when the list mixes owners: "in Topic Embed the terminal". */
   where?: string;
+  /** On the page of the person asked: not said again. */
+  known?: boolean;
   editing: boolean;
   /** It came back with its draft: it does not take the keyboard. */
   quiet?: boolean;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** A question with its menu, its keys and its editor. */
-export function QuestionRow({ question, unread, at, where, editing, quiet, onEdit }: Props) {
+export function QuestionRow({ question, unread, at, where, known, editing, quiet, onEdit }: Props) {
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, { at, box, onEdit });
@@ -35,7 +37,7 @@ export function QuestionRow({ question, unread, at, where, editing, quiet, onEdi
           text={question.text}
           wrap
           focusKey={`question:${id}`}
-          detail={<Joined parts={[where, facts.asked, facts.byDate, facts.closedText, facts.logged]} />}
+          detail={<Joined parts={[where, !known && facts.asked, facts.byDate, facts.closedText, facts.logged]} />}
           detailWraps
           end={unread && <UnreadDot label={t("tree.unread")} />}
           actions={
