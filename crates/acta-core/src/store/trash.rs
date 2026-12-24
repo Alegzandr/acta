@@ -19,7 +19,7 @@ use crate::model::{
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What identifies one delete: its batch id, or for records trashed
 /// before batches existed (or imported trashed) their deletion time.
@@ -305,7 +305,7 @@ pub(super) fn trashed_above(tx: &rusqlite::Connection, record: Record) -> Result
 pub(super) fn revive_above(
     tx: &rusqlite::Connection,
     live: &[Record],
-    trashed: &HashSet<Record>,
+    trashed: &HashMap<Record, String>,
     author: Author,
     now: i64,
 ) -> Result<i64> {
@@ -319,7 +319,7 @@ pub(super) fn revive_above(
                 // What is above it was seen too.
                 break;
             }
-            revived += i64::from(trashed.contains(&above));
+            revived += i64::from(trashed.contains_key(&above));
             if !is_trashed(tx, above)? {
                 continue;
             }
@@ -339,24 +339,26 @@ pub(super) fn revive_above(
     // Also after the merge itself brought records back.
     drop_stale(tx)?;
     // What went with a container is a row of its own once that container is
-    // back, and nobody saw its date until now.
-    for &container in trashed {
-        if !is_trashed(tx, container)? {
+    // back, or deleted anew by the file, and nobody saw its date until now.
+    let now_trashed = trashed_containers(tx)?;
+    for (&container, batch) in trashed {
+        if now_trashed.get(&container) != Some(batch) {
             forget_near_dates(tx, container, now)?;
         }
     }
     Ok(revived)
 }
 
-/// Every record in the trash that can hold others.
-pub(super) fn trashed_containers(tx: &rusqlite::Connection) -> Result<HashSet<Record>> {
-    let mut all = HashSet::new();
+/// Every record in the trash that can hold others, with its delete batch.
+pub(super) fn trashed_containers(tx: &rusqlite::Connection) -> Result<HashMap<Record, String>> {
+    let mut all = HashMap::new();
     for table in ["projects", "epics", "topics", "notes", "entries"] {
         let mut stmt = tx.prepare(&format!(
-            "SELECT id FROM {table} WHERE deleted_at IS NOT NULL"
+            "SELECT id, {BATCH} FROM {table} WHERE deleted_at IS NOT NULL"
         ))?;
-        for id in stmt.query_map([], |r| r.get(0))? {
-            all.insert(record_in(table, id?));
+        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            let (id, batch) = row?;
+            all.insert(record_in(table, id), batch);
         }
     }
     Ok(all)

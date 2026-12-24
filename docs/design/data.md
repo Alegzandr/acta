@@ -223,6 +223,7 @@ Not requested, by decision: priorities, assignees, custom properties, tags or ca
       - A contact with no date of its own that would go with its container shows the container's date.
       - An ordinary container purged by hand may take part of an undone import. Restoring that import then brings back what is left, binds keys for surviving records only, and writes no link if the folder record is gone.
       - A container shown as "Kept: holds live records" has no date: once nothing live is under it, the next maintenance gives it one. What was deleted with a container that an import brings back gets a new date when its own is less than 7 days away: it had no row, so nobody saw it.
+      - A container keeps the date it showed: when what gave it that date leaves first (deleted by hand, restored), it does not go sooner.
       - A date the clock made shorter loses `noticed`. A `deleted_at` in the future is not worked out again after a gap: it would never come.
       - A reference to a missing row that was there before the purge does not stop it, only a new one does.
       - An import restores parents before `lift_out_of_scope` runs (`exchange.rs`), so their contacts are checked too.

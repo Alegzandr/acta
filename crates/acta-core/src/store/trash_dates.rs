@@ -275,6 +275,16 @@ impl Store {
                 Leaves::On(on) if on <= now => due.push(record),
                 // It shows no date: once nothing live holds it, it gets one.
                 Leaves::HoldsLive => held.push(record),
+                // The date shown is a promise: a container keeps the latest
+                // one under it even if what had it leaves first.
+                Leaves::On(on) => {
+                    let (table, id) = table_of(record);
+                    tx.execute(
+                        "UPDATE trash_dates SET purge_on = ?3, noticed = 0
+                         WHERE kind = ?1 AND record_id = ?2 AND purge_on < ?3",
+                        params![kind_of(table), id, on],
+                    )?;
+                }
                 _ => {}
             }
         }

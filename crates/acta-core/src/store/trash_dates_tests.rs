@@ -415,6 +415,24 @@ fn no_daily_snapshot_no_purge() {
     assert!(!gone(&ts.store, r));
 }
 
+#[test]
+fn a_failed_maintenance_still_cleans_up_file_contents() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let n = s.add_note(p, "Ask Alexandre", H).unwrap();
+    let a = file(s, AttachOwner::Note(n));
+    s.delete(Record::Attachment(a.id), H).unwrap();
+    s.conn
+        .execute_batch(
+            "DELETE FROM attachments;
+             UPDATE attachment_blobs SET created_at = 0;
+             ALTER TABLE trash_dates RENAME TO away;",
+        )
+        .unwrap();
+    assert!(s.snapshot_if_due().is_err());
+    assert_eq!(count(s, "SELECT count(*) FROM attachment_blobs"), 0);
+}
+
 /// Only the app's daily task calls it: nothing the agent or the command
 /// line reaches does.
 #[test]
@@ -596,6 +614,63 @@ fn a_container_waits_for_the_latest_date_under_it_and_takes_what_is_due() {
         assert!(gone(s, container) && gone(s, Record::Entry(en)));
         assert!(gone(s, Record::Attachment(a.id)));
     }
+}
+
+#[test]
+fn a_container_keeps_the_date_it_showed_when_what_gave_it_leaves() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let t = topic(s, p, None, "Hosting");
+    let y = entry(s, t, "Compared three hosts.");
+    s.delete(Record::Entry(y), H).unwrap();
+    s.delete(Record::Topic(t), H).unwrap();
+    let t0 = now_ms();
+    deleted_at(s, "entries", y.0, t0 - 40 * DAY);
+    for table in ["topics", "entries"] {
+        s.conn
+            .execute(
+                &format!("UPDATE {table} SET deleted_at = ?1 WHERE deleted_at > ?1"),
+                [t0 - 20 * DAY],
+            )
+            .unwrap();
+    }
+    for day in 0..=12 {
+        run(s, t0 + day * DAY);
+    }
+    let shown = Leaves::On(t0 + 30 * DAY);
+    assert_eq!(at(s, Record::Topic(t), t0 + 12 * DAY), shown);
+    s.trash_purge(&[Record::Entry(y)]).unwrap();
+    assert_eq!(run(s, t0 + 13 * DAY).counts, []);
+    assert_eq!(at(s, Record::Topic(t), t0 + 13 * DAY), shown);
+}
+
+#[test]
+fn a_file_that_deletes_a_container_anew_gives_its_contents_time() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let mut other = copy_of(s);
+    let e = s.create_epic(p, "Launch", "", H).unwrap();
+    let file = s.export(None).unwrap();
+    other.store.import(&file, false).unwrap();
+    let t = topic(s, p, Some(e), "Only here");
+    s.delete(Record::Epic(e), H).unwrap();
+    let now = now_ms();
+    run(s, now);
+    s.conn
+        .execute("UPDATE trash_dates SET purge_on = ?1", [now - DAY])
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let b = &mut other.store;
+    let patch = EpicPatch {
+        title: Some("Launch day".into()),
+        ..Default::default()
+    };
+    b.update_epic(EpicId(1), patch, H).unwrap();
+    b.delete(Record::Epic(EpicId(1)), H).unwrap();
+    s.import(&b.export(None).unwrap(), false).unwrap();
+    assert!(rows(s).contains(&Record::Topic(t)));
+    run_daily(s, now + DAY);
+    assert!(!gone(s, Record::Topic(t)));
 }
 
 // ---- 8: files ----
