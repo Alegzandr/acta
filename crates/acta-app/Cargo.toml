@@ -135,7 +135,7 @@ windows-sys = { version = "0.61", features = [
     # Who holds a working copy open (open_with.rs, ADR 0012 amendment 2026-11-25).
     "Win32_System_RestartManager",
     # Whether the session is locked: the vault locks with it (vault_lock.rs).
-    "Win32_System_StationsAndDesktops",
+    "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
