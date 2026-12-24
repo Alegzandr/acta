@@ -1,5 +1,5 @@
 /**
- * Builds `acta-cli`, a single executable: Node's official binary with our
+ * Builds `acta`, a single executable: Node's official binary with our
  * bundle inside, and the native modules beside it. Node and not Electron: the
  * command line outlives the app and its updates (ADR 0004).
  */
@@ -48,7 +48,7 @@ async function runtime(channel) {
   return node;
 }
 
-/** Into `dir`: `acta-cli` and `native/`. */
+/** Into `dir`: `acta` and `native/`. */
 export async function buildCli(channel, dir, { dev = false } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -58,7 +58,7 @@ export async function buildCli(channel, dir, { dev = false } = {}) {
   await esbuild.build({ ...nodeOptions(dev), entryPoints: ["src/cli/main.ts"], outfile: main });
 
   const windows = channel === "win-x64";
-  const output = path.join(dir, windows ? "acta-cli.exe" : "acta-cli");
+  const output = path.join(dir, windows ? "acta.exe" : "acta");
   const config = path.join(work, "sea.json");
   fs.writeFileSync(
     config,

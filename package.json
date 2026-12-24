@@ -33,9 +33,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@electron/asar": "4.3.4",
     "@electron/fuses": "2.1.3",
-    "@electron/get": "5.1.1",
+    "@electron/packager": "20.3.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
@@ -44,11 +43,15 @@
     "electron": "45.8.2",
     "esbuild": "0.28.2",
     "lucide-react": "^1.96.0",
-    "postject": "1.0.0-alpha.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"
-  }
+  },
+  "bundled": [
+    "lucide-react",
+    "react",
+    "react-dom"
+  ]
 }

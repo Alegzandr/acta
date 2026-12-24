@@ -16,3 +16,7 @@
 @import "./screens/list.css";
 @import "./screens/settings.css";
 @import "./screens/start.css";
+@import "./screens/browser.css";
+@import "./screens/exchange.css";
+@import "./screens/transcript.css";
+@import "./screens/vault.css";

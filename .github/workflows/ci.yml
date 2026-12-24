@@ -97,7 +97,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus-daemon > /dev/null
-          dbus-run-session -- scripts/ci/secret-service.sh "$ACTA_LEGACY_CLI" dist/cli/acta-cli
+          dbus-run-session -- scripts/ci/secret-service.sh "$ACTA_LEGACY_CLI" dist/cli/acta
       - name: Memory of the running app
         run: |
           run=

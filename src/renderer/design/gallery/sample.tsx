@@ -13,7 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useState } from "react";
-import { DueText, Progress, type Status, StatusGlyph } from "../components/marks";
+import { DueText, type Status, StatusBadge, StatusGlyph } from "../components/marks";
 import { Palette, type PaletteGroup } from "../components/overlay";
 import { AddFact, Fact, PageHead, PageState, SessionButton } from "../components/page";
 import type { TopicRow, TopicSort } from "../components/table";
@@ -171,10 +171,7 @@ export function SampleTopic() {
           facts={
             <>
               <Fact onEdit={nothing} tooltip={t("tree.set_status")} keys="S">
-                <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <StatusGlyph status="active" />
-                  {t("status.active")}
-                </span>
+                <StatusBadge status="active" label={t("status.active")} />
               </Fact>
               <Fact onEdit={nothing} label={t("prop.due")}>
                 <DueText due={{ text: "15 Jan 2027", state: "later" }} />
@@ -273,9 +270,6 @@ export function SampleProject({ empty }: { empty?: boolean }) {
           actions={<SessionButton onClick={nothing} />}
           facts={
             <>
-              <Fact>
-                <Progress done={5} total={13} text={t("prop.progress.value", { done: 5, total: 13 })} />
-              </Fact>
               <Fact onEdit={nothing} icon={FolderOpen}>
                 acta
               </Fact>
@@ -284,20 +278,36 @@ export function SampleProject({ empty }: { empty?: boolean }) {
           }
         />
       }
+      figures={
+        empty
+          ? undefined
+          : [
+              { id: "done", label: t("status.done"), value: 5, of: "/ 13" },
+              { id: "blocked", label: t("status.blocked"), value: 1, onOpen: nothing },
+              {
+                id: "overdue",
+                label: t("table.filter.overdue"),
+                value: 1,
+                pressed: filter === "overdue",
+                onOpen: () => setFilter("overdue"),
+              },
+              { id: "questions", label: t("section.questions"), value: 6, onOpen: nothing },
+            ]
+      }
       attention={[
         {
           id: "blocked",
           icon: CirclePause,
-          tone: "warning",
-          text: "Terminal scrollback is blocked",
+          text: "Terminal scrollback",
           detail: "Waiting on the grid rewrite",
+          badge: { tone: "warning", text: t("status.blocked") },
         },
         {
           id: "late",
           icon: ClockAlert,
-          tone: "warning",
-          text: "Encrypted backups is 2 days late",
+          text: "Encrypted backups",
           detail: "Storage, due 22 Dec",
+          badge: { tone: "danger", text: t("due.overdue", { n: 2 }) },
         },
         {
           id: "questions",

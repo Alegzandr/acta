@@ -3,24 +3,24 @@
 .a-day {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--s3);
   height: 32px;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-label);
 }
 .a-day::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: var(--border-subtle);
+  background: var(--border);
 }
 
 .a-entry {
   position: relative;
   display: grid;
   grid-template-columns: 48px 20px minmax(0, 1fr);
-  column-gap: var(--space-4);
-  padding: var(--space-3) 0 var(--space-5);
+  column-gap: var(--s3);
+  padding: var(--s2) 0 var(--s4);
   content-visibility: auto;
   contain-intrinsic-size: auto 72px;
 }
@@ -28,11 +28,11 @@
   animation: a-arrived var(--motion-fade);
 }
 .a-entry-content {
-  margin-left: var(--space-2);
+  margin-left: var(--s1);
 }
 .a-entry-time {
   position: relative;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
   line-height: 24px;
   text-align: right;
@@ -52,23 +52,23 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-entry-label {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   min-height: 24px;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-entry-label strong {
-  color: var(--text-primary);
+  color: var(--text);
   font: var(--type-label);
 }
 .a-entry-actions {
   position: absolute;
-  top: var(--space-2);
+  top: var(--s1);
   right: 0;
   opacity: 0;
 }
@@ -78,22 +78,10 @@
   opacity: 1;
 }
 
-/* Decisions are what people come back for: the one kind with a surface.
-   It hangs around the text, which stays on the column's edge. */
-.a-entry[data-kind="decision"] .a-entry-content {
-  width: fit-content;
-  max-width: calc(100% + var(--space-4));
-  margin: -4px 0 0 calc(var(--space-2) - var(--space-4));
-  padding: var(--space-2) var(--space-5) var(--space-4) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--bg-raised);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-}
-
 .a-entry[data-kind="event"] {
-  padding: var(--space-1) 0 var(--space-3);
+  padding: var(--s1) 0 var(--s2);
   contain-intrinsic-size: auto 32px;
 }
 .a-entry[data-kind="event"] .a-entry-label {
-  margin-left: var(--space-2);
+  margin-left: var(--s1);
 }

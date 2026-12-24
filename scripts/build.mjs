@@ -36,7 +36,8 @@ export const nodeOptions = (dev) => ({
   format: "cjs",
   target: "node24",
   external: ["electron"],
-  define: { __ACTA_VERSION__: JSON.stringify(version) },
+  // Overridden by package.mjs --version.
+  define: { __ACTA_VERSION__: JSON.stringify(process.env.ACTA_VERSION ?? version) },
   plugins: [raw],
   minify: !dev,
   sourcemap: dev ? "inline" : false,

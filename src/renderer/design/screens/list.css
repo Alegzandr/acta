@@ -1,27 +1,30 @@
 /* A list and what is chosen in it, side by side: inbox, knowledge, questions,
    contacts, trash and vault are all this one page, learned once. */
-.a-list-side {
-  display: flex;
-  flex-direction: column;
+.a-list-side,
+.a-detail {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 .a-list-tools {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-6) var(--space-3);
+  gap: var(--s2);
+  padding: var(--s4) var(--s4) var(--s2);
   flex: none;
 }
 .a-list-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
 }
 .a-list-line > .a-region-end {
   min-height: var(--height-control-compact);
 }
 .a-list-scroll {
-  padding: 0 var(--space-6) var(--space-6);
+  padding: 0 var(--s4) var(--s4);
 }
 .a-list-scroll:focus-visible {
   outline: 0;
@@ -32,14 +35,14 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   height: 32px;
-  background: var(--bg-sheet);
-  color: var(--text-tertiary);
+  background: var(--surface);
+  color: var(--text-subtle);
   font: var(--type-label);
 }
 .a-list-group:not(:first-child) {
-  margin-top: var(--space-3);
+  margin-top: var(--s2);
 }
 .a-list-group > span + span {
   font: var(--type-small);
@@ -71,7 +74,14 @@
 
 /* --- Reader: one entry, in a detail pane or as a page of its own --- */
 .a-reader {
-  padding: var(--space-5) var(--space-6) var(--space-7);
+  padding: var(--s4) var(--s5) var(--s6);
+}
+.a-reader-page > .a-reader {
+  max-width: 1040px;
+  margin: var(--s5) auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 .a-reader-page {
   flex: 1;
@@ -81,8 +91,8 @@
 .a-reader-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--space-6);
-  margin-bottom: var(--space-6);
+  column-gap: var(--s5);
+  margin-bottom: var(--s5);
 }
 .a-reader-head .a-title {
   white-space: normal;
@@ -90,14 +100,14 @@
 .a-reader-summary {
   grid-column: 1 / -1;
   max-width: var(--measure);
-  margin-top: var(--space-2);
-  color: var(--text-secondary);
+  margin-top: var(--s1);
+  color: var(--text-muted);
   font-size: var(--reading-size);
   line-height: var(--reading-line);
 }
 .a-reader-body {
   display: grid;
-  gap: var(--space-7);
+  gap: var(--s6);
 }
 .a-outline {
   display: none;
@@ -110,30 +120,30 @@
   .a-outline {
     display: block;
     position: sticky;
-    top: var(--space-5);
+    top: var(--s4);
     align-self: start;
   }
 }
 .a-outline-title {
   height: 28px;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-label);
 }
 .a-outline button {
   display: block;
-  width: calc(100% + var(--space-3));
-  margin-left: calc(-1 * var(--space-3));
-  padding: var(--space-2) var(--space-3);
-  padding-left: calc(var(--space-3) + var(--depth, 0) * 12px);
+  width: calc(100% + var(--s2));
+  margin-left: calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2);
+  padding-left: calc(var(--s2) + var(--depth, 0) * 12px);
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .a-outline button:hover {
   background: var(--fill-hover);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-outline button[aria-current] {
-  color: var(--text-primary);
+  color: var(--text);
   background: var(--fill-selected);
 }
 
@@ -141,9 +151,9 @@
 .a-note-meta {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   height: 32px;
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 .a-note-meta > :last-child {
@@ -151,28 +161,28 @@
   margin-left: auto;
 }
 .a-note {
-  margin: var(--space-2) 0 var(--space-6);
+  margin: var(--s1) 0 var(--s5);
 }
 .a-file {
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
 }
 .a-file .a-items {
-  margin-top: var(--space-3);
+  margin-top: var(--s2);
 }
 
 /* --- The composer: a note being written, in the inbox and in capture --- */
 .a-composer {
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-lg);
-  background: var(--bg-raised);
+  border-radius: var(--radius);
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .a-composer:focus-within {
   box-shadow:
-    inset 0 0 0 2px var(--focus-ring),
-    0 0 0 3px var(--accent-subtle);
+    inset 0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--accent-soft);
 }
 .a-dialog .a-composer,
 .a-dialog .a-composer:focus-within {
@@ -183,7 +193,7 @@
   field-sizing: content;
   min-height: 72px;
   max-height: 40vh;
-  padding: var(--space-4) var(--space-5) var(--space-2);
+  padding: var(--s3) var(--s4) var(--s1);
   resize: none;
   font-size: var(--reading-size);
   line-height: var(--reading-line);
@@ -194,13 +204,13 @@
   min-height: 144px;
 }
 .a-composer textarea::placeholder {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-composer-foot {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  gap: var(--s1);
+  padding: var(--s2);
 }
 .a-composer-foot > :last-child {
   margin-left: auto;
@@ -210,7 +220,7 @@
 .a-fields {
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
-  column-gap: var(--space-5);
+  column-gap: var(--s4);
 }
 .a-field-row {
   display: grid;
@@ -218,15 +228,15 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-height: 36px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border);
 }
 .a-field-row > :first-child {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
 }
 .a-field-value {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s1);
   min-width: 0;
 }
 .a-field-value > .a-truncate {
