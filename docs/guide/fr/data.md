@@ -44,7 +44,9 @@ Les instantanés vous protègent d’une erreur, pas d’un disque en panne : i
 
 ## La corbeille
 
-Ce qui est supprimé reste 30 jours dans la corbeille. Ensuite, Acta le supprime définitivement. Utilisez Aller › Aller à la corbeille pour la voir.
+Ce qui est supprimé reste 30 jours dans la corbeille. Ensuite, Acta le supprime définitivement. Utilisez Aller › Aller à la corbeille pour la voir : chaque ligne indique les jours restants.
+
+Certaines choses restent plus longtemps : un contact encore cité quelque part, un projet qui contient un élément supprimé plus tard, ou ce qui arrivait à échéance pendant que vous n’utilisiez pas Acta depuis quelques jours.
 
 - `R` restaure la sélection. `Space` ajoute une ligne à la sélection.
 - « Supprimer définitivement… » et « Vider la corbeille… » ne peuvent pas être annulés.

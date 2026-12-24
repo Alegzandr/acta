@@ -16,7 +16,7 @@ Tools › Open in VS Code opens the active folder in VS Code.
 
 ## Pull, fetch and branches
 
-The Folders menu of the page can also pull and fetch, or switch to another branch. A pull only moves the branch forward: if your branch and the remote one have diverged, Acta changes nothing and says so.
+The Working folders menu of the page can also pull and fetch, or switch to another branch. A pull only moves the branch forward: if your branch and the remote one have diverged, Acta changes nothing and says so.
 
 Acta never asks for a git password. If the remote asks for one, sign in with git first.
 

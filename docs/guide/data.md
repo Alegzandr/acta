@@ -44,7 +44,9 @@ Snapshots protect you from a mistake, not from a broken disk: they are on the sa
 
 ## The trash
 
-Deleted things stay in the trash for 30 days. Then Acta deletes them for good. Use Go › Go to trash to see them.
+Deleted things stay in the trash for 30 days. Then Acta deletes them for good. Use Go › Go to trash to see them: each row shows the days it has left.
+
+Some things stay longer: a contact that is still named somewhere, a project that holds something deleted later, or what was due while you did not use Acta for a few days.
 
 - `R` restores what is selected. `Space` adds a row to the selection.
 - "Delete permanently…" and "Empty trash…" cannot be undone.
