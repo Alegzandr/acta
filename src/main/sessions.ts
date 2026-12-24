@@ -64,6 +64,8 @@ export interface SessionsHost {
   data(key: string, run: number, text: string): void;
   chooseFolder(): Promise<string | null>;
   visible(): boolean;
+  /** What a session needs to reach the internet, where the person's own environment does not say. */
+  environment(): Promise<Record<string, string>>;
   /** A session of Acta's began to wait for the user. */
   waiting(): void;
 }
@@ -282,7 +284,7 @@ export class SessionManager {
     this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
-      const searchPath = await freshPath();
+      const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
       const resolved =
         page === null
           ? await this.#resolvePlain(searchPath)
@@ -293,7 +295,8 @@ export class SessionManager {
         this.#set(entry, { state: resolved });
         return;
       }
-      const { spec, leftOut, rules, token } = resolved;
+      const { leftOut, rules, token } = resolved;
+      const spec = { ...resolved.spec, env: { ...environment, ...resolved.spec.env } };
       Object.assign(entry, { spec, searchPath });
       this.#set(entry, { cwd: spec.cwd, leftOut, rules, token, state: { phase: "ready" } });
     } catch (error) {

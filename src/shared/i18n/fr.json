@@ -1246,6 +1246,7 @@
     "other": "Configuration incomplète : {n} étapes sur 3 faites"
   },
   "settings.status.unknown": "Impossible de vérifier la configuration",
+  "settings.setup.cli": "La commande acta",
   "settings.setup": "Configurer Claude Code",
   "settings.setup_again": "Relancer la configuration",
   "settings.setup_remove": "Retirer de Claude Code",

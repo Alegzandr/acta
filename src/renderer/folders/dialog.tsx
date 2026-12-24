@@ -16,7 +16,6 @@ import {
   FolderRow,
   IconButton,
   type MenuOpener,
-  Notice,
   TextField,
 } from "../design/index.ts";
 import { usePlaces } from "../places.ts";
@@ -37,6 +36,7 @@ import {
   type SameMove,
 } from "./actions.ts";
 import { folderIcon } from "./icons.ts";
+import { SameMoveNotice } from "./same-move.tsx";
 import { FolderSettings, PageCommits } from "./settings.tsx";
 
 const DISK_MS = 10_000;
@@ -392,26 +392,14 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
         }
       >
         {others && (
-          <Notice
-            actions={
-              <>
-                <Button
-                  compact
-                  onClick={() => {
-                    relocateOthers(app, others);
-                    setOthers(null);
-                  }}
-                >
-                  {t("folders.bulk_apply", { n: others.moves.length })}
-                </Button>
-                <Button compact variant="ghost" onClick={() => setOthers(null)}>
-                  {t("common.dismiss")}
-                </Button>
-              </>
-            }
-          >
-            {t("folders.bulk", { n: others.moves.length, root: others.from })}
-          </Notice>
+          <SameMoveNotice
+            move={others}
+            onApply={() => {
+              relocateOthers(app, others);
+              setOthers(null);
+            }}
+            onDismiss={() => setOthers(null)}
+          />
         )}
         {folders.length > 0 &&
           levels.map(({ id, own, origin }) => (

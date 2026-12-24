@@ -1,0 +1,51 @@
+/** The commands of what is set once, in Settings. */
+
+import { PROXY_MODES } from "../../shared/network.ts";
+import { TEXT_SIZES } from "../../shared/preferences.ts";
+import { act } from "../act.ts";
+import { useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
+import { checks, claudeSetup, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
+import { useVaultDoor } from "../vault/provider.tsx";
+import { useVault } from "../vault/state.ts";
+import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
+
+export function useSettingsCommands(): void {
+  const app = useApp();
+  const { info, preferences, setPreferences } = app;
+  const { newConversations, flashWaiting, hideUsage, textSize } = preferences;
+  const door = useVaultDoor();
+  const { unlocked, windowsHello } = useVault();
+  const vault = useQuery("vault.info", null).data;
+  const proxy = useQuery("network.proxy", null).data;
+  const when = (applies: boolean, run: () => void): CommandHandler | undefined => (applies ? { run } : undefined);
+  const windows = info.platform === "win32";
+  const recovery = vault != null && vault.recoveryMadeAt !== null;
+
+  useCommands({
+    "claude.setup": { run: () => setupDialog.set("install"), disabled: !claudeSetup.use().cli },
+    ...choice("text_size", TEXT_SIZES, textSize, (size) => setPreferences({ textSize: size })),
+    "profile.name": { run: () => openSettings(app, "profile", "settings-profile-name") },
+    "profile.job_title": { run: () => openSettings(app, "profile", "settings-profile-job") },
+    "resume.on": when(newConversations, () => setPreferences({ newConversations: false })),
+    "resume.off": when(!newConversations, () => setPreferences({ newConversations: true })),
+    "flash.on": when(windows && !flashWaiting, () => setPreferences({ flashWaiting: true })),
+    "flash.off": when(windows && flashWaiting, () => setPreferences({ flashWaiting: false })),
+    "usage.on": when(hideUsage, () => setPreferences({ hideUsage: false })),
+    "usage.off": when(!hideUsage, () => setPreferences({ hideUsage: true })),
+    "vault.recovery": when(recovery && !unlocked, () => door.ask("recovery")),
+    "vault.replace_recovery": when(recovery && windowsHello, () => door.ask("replace_recovery")),
+    "vault.make_recovery": when(vault != null && !recovery && windowsHello, () => door.ask("make_recovery")),
+    "vault.change_master": when(vault?.passwordChangedAt != null && !windowsHello, () => door.ask("change_master")),
+    "vault.settings": { run: () => openSettings(app, "vault") },
+    ...(proxy && choice("proxy", PROXY_MODES, proxy.mode, (mode) => void act(app, "network.change", { mode }))),
+    "network.test": {
+      run() {
+        openSettings(app, "network");
+        testNetwork();
+      },
+      disabled: isTesting(checks.use()),
+    },
+    about: { run: () => openSettings(app, "about") },
+  });
+}

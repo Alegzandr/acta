@@ -336,6 +336,15 @@ export class VaultSession {
     return code && { value: Buffer.from(code.code), secondsLeft: code.secondsLeft };
   }
 
+  /** For Acta's own sign-in to the proxy. Null while the vault is locked. */
+  passwordFor(id: number): string | null {
+    const read = this.#vault && this.#read(this.#vault, id, "password");
+    if (!read) return null;
+    const text = read.value.toString();
+    read.value.fill(0);
+    return text;
+  }
+
   /** `again`: the next one-time code of a value already on screen, no new use. */
   reveal(id: number, field: SecretField, again: boolean): Revealed | null {
     this.checkVault();

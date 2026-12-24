@@ -2,10 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { app, type BrowserWindow, Menu, net } from "electron";
+import { app, type BrowserWindow, Menu } from "electron";
+import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
+import { runClaude, type Setup } from "../core/claude/setup.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
+import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
@@ -17,6 +20,7 @@ import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { setMenus } from "./menus.ts";
+import { Network } from "./network.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
@@ -65,6 +69,19 @@ function openStore(): { store: Store | null; openError: WireError | null } {
 /** The end to end test of the packaged app serves its feed on this machine. */
 const testFeed = /^http:\/\/127\.0\.0\.1:\d+\/$/.exec(process.env.ACTA_UPDATE_FEED ?? "")?.[0];
 
+const network = new Network(dir);
+
+/** The proxy the person set, before the database is open. */
+function startNetwork(): void {
+  try {
+    network.start(proxyAtLaunch(userStore({ released: app.isPackaged })));
+  } catch (error) {
+    // Said when the database is opened.
+    log(`network: setting not read (${errorKind(error)})`);
+    network.start(null);
+  }
+}
+
 async function updating(): Promise<boolean> {
   const current = app.isPackaged ? installed() : null;
   if (!current) return false;
@@ -74,13 +91,14 @@ async function updating(): Promise<boolean> {
     dir: path.join(dir, "update"),
     channel,
     base: testFeed ?? RELEASES_URL,
-    fetch: (url: string, init: RequestInit) => net.fetch(url, { ...init, cache: "no-store" }),
+    fetch: (url, init) => network.fetch(url, init),
     log,
   }).atLaunch(startedByUpdater);
 }
 
 async function start(): Promise<void> {
   await app.whenReady();
+  startNetwork();
   if (await updating()) return;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
@@ -89,7 +107,16 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const { window, zoom } = createWindow(preferences);
-  const running = handleIpc({ window, zoom, preferences, store, openError, openDir: path.join(dir, "open") });
+  const running = handleIpc({
+    window,
+    zoom,
+    preferences,
+    store,
+    network,
+    openError,
+    claudeSetup,
+    openDir: path.join(dir, "open"),
+  });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
@@ -119,7 +146,9 @@ async function start(): Promise<void> {
   // Out of the way of the first frame.
   setTimeout(() => {
     if (store) maintain(window, store, () => running?.changed());
-    afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
+    afterStart()
+      .catch((error) => log(`after start: ${errorKind(error)}`))
+      .then(() => running?.claude.check());
   }, 5_000);
 }
 
@@ -151,11 +180,21 @@ function updatePlugin(exe: string): void {
   if (written > 0) log(`plugin: ${written} files written`);
 }
 
+/** Built by `node scripts/cli.mjs --dev`. */
+const DEV_CLI = path.join(__dirname, "../cli-dev", currentOs === "windows" ? "acta.exe" : "acta");
+
+/** Development data is never registered in the person's own Claude Code. */
+function claudeSetup(): Setup | null {
+  if (!app.isPackaged && !process.env.CLAUDE_CONFIG_DIR) return null;
+  return {
+    ...{ dataDir: dir, exe: app.isPackaged ? exportedCli() : DEV_CLI, version: app.getVersion() },
+    ...{ claudeDir: path.resolve(claudeConfigDir()), claude: runClaude },
+  };
+}
+
 async function afterStart(): Promise<void> {
   if (!app.isPackaged) {
-    // Built by `node scripts/cli.mjs --dev`.
-    const exe = path.join(__dirname, "../cli-dev", currentOs === "windows" ? "acta.exe" : "acta");
-    if (fs.existsSync(exe)) updatePlugin(exe);
+    if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
   }
   await exportCliInBackground();

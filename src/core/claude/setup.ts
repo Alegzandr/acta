@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import type { SetupCheck } from "../../shared/claude-setup.ts";
 import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { currentOs } from "../paths.ts";
@@ -463,6 +464,16 @@ function hasActaLine(setup: Setup): boolean {
   } catch {
     return false;
   }
+}
+
+/** The three lines that Settings shows of `check`. */
+export function setupCheck(steps: Step[]): SetupCheck {
+  const ok = (...names: string[]) => names.every((name) => steps.some((step) => step.name === name && step.ok));
+  return {
+    files: ok("executable", "plugin files"),
+    plugin: ok("marketplace", "plugin"),
+    rule: ok("allow rule"),
+  };
 }
 
 export function stepsText(steps: Step[]): string {

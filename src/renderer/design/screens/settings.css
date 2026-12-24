@@ -80,6 +80,9 @@
 .a-setting-control .a-field {
   width: 240px;
 }
+.a-setting-field {
+  width: 240px;
+}
 .a-setting-lead {
   display: flex;
   gap: var(--s3);
@@ -87,4 +90,19 @@
 .a-setting-lead > svg {
   margin-top: 2px;
   color: var(--text-muted);
+}
+/* A path or a variable, whole: it is there to be read and copied. */
+.a-path {
+  font: var(--type-code-small);
+  overflow-wrap: anywhere;
+}
+.a-setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+.a-setting-said {
+  text-align: right;
 }

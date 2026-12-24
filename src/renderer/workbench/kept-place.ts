@@ -26,6 +26,14 @@ export function openPlaces(kept: KeptPlaces, keep: typeof save): void {
   save = keep;
 }
 
+/** The page opens at another place, that was asked for. */
+export function forgetPlace(route: Route): void {
+  const place = places.get(keyOf(route));
+  if (!place) return;
+  place.scroll = {};
+  delete place.focus;
+}
+
 /** Those of the pages the tabs show. */
 export function savePlaces(): void {
   clearTimeout(timer);

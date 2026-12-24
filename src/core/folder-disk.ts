@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import { planFolders } from "./claude/launch.ts";
 import { type StatusSummary, statusSummary } from "./git/actions.ts";
 import { type GitInfo, inspect, isLinkedWorktree } from "./git/info.ts";
-import { type Owner, ownerId } from "./model.ts";
-import { alsoAttached, movable, visibleFolders } from "./store/folders.ts";
+import { type Folder, type Owner, ownerId } from "./model.ts";
+import { allFolders, alsoAttached, movable, visibleFolders } from "./store/folders.ts";
+import { epic, project, topic } from "./store/records.ts";
 import type { Store } from "./store/store.ts";
 
 export interface FolderGit extends Pick<StatusSummary, "branch" | "head" | "upstream" | "behind" | "changed"> {
@@ -86,3 +87,18 @@ export function sameMove(store: Store, { old, now }: { old: string; now: string 
   const root = changedRoot(old, now);
   return root && { ...root, folders: movable(store, root) };
 }
+
+export interface LostFolder {
+  folder: Folder;
+  /** Of the page that it is attached to. */
+  title: string;
+}
+
+/** Those of every project that are not on this computer. */
+export async function lostFolders(store: Store): Promise<LostFolder[]> {
+  const all = allFolders(store);
+  const here = await Promise.all(all.map(({ path }) => isFolder(path)));
+  return all.filter((_, i) => !here[i]).map((folder) => ({ folder, title: titleOf(store, folder.owner) }));
+}
+const titleOf = (store: Store, { level, id }: Owner): string => RECORDS[level](store, id).title;
+const RECORDS = { project, epic, topic };
