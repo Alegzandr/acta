@@ -412,3 +412,20 @@ fn the_user_fills_from_a_file() {
     );
     assert!(p.cli(&["brief"], "").contains("Harbour"));
 }
+
+/// What `/acta:init` teaches is what the parser takes, whole.
+#[test]
+fn the_example_of_the_skill_is_accepted() {
+    let skill = include_str!("../plugin/skills/init/SKILL.md");
+    let example = skill.split("```text\n").nth(1).unwrap();
+    let example = example.split("```").next().unwrap();
+    let p = Place::new();
+    std::fs::create_dir_all(p.repo().join("docs")).unwrap();
+    std::fs::write(p.repo().join("docs/storage.md"), "Writes survive.\n").unwrap();
+    std::fs::write(p.repo().join("CONTRIBUTING.md"), "Run clippy.\n").unwrap();
+    let mut m = p.mcp();
+    let (dry, code) = m.dry(example, None);
+    assert!(!dry.contains("\nline "), "{dry}");
+    let ack = m.confirm(&code);
+    assert!(ack.contains("P-1 linked"), "{ack}");
+}
