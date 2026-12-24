@@ -144,9 +144,9 @@ function fingerprint(dir) {
 
 async function verify(version) {
   await until(() => logged().includes(`[${version} pid`), `Acta ${version} runs`, 60_000);
-  await until(() => logged().includes("cli: exported"), "it exported the command line", 60_000);
-  const said = execFileSync(at.cli, ["--version"], { encoding: "utf8" }).trim();
-  check(said === `acta ${version}`, `the command line says acta ${version} ("${said}")`);
+  // Exported behind the window: until then the one of the earlier version answers.
+  const says = () => quiet(at.cli, ["--version"]).trim() === `acta ${version}`;
+  await until(says, `the command line says acta ${version}`, 60_000);
   if (mac) {
     execFileSync("codesign", ["--verify", "--deep", at.app], { stdio: "inherit" });
     ok("the bundle's ad hoc signature is valid");
