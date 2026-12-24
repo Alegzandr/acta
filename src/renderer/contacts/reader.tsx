@@ -155,7 +155,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
       contact[which] && (
         <FieldRow label={label}>
           {live ? (
-            <button type="button" className="a-field-edit" onClick={() => edit(which)}>
+            <button type="button" className="a-field-edit" data-field={which} onClick={() => edit(which)}>
               {contact[which]}
             </button>
           ) : (

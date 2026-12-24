@@ -102,12 +102,21 @@ export function focusWhenThere(selector: string, tries = 20): void {
 }
 
 /** Before an editor closes: the row it was in, or the pencil that opened it, takes the focus. */
-export function returnFocus(from: Element | null | undefined): void {
+export function returnFocus(
+  from: Element | null | undefined,
+  /** What to focus instead, first of these in the reader that is there. */
+  inReader?: string[],
+): void {
   if (!from?.contains(document.activeElement)) return;
+  const reader = from.closest(".a-reader");
   const around: Element[] = [];
   for (let at = from.parentElement; at && !at.matches(".a-page"); at = at.parentElement) around.push(at);
   setTimeout(() => {
     if (!nothingFocused()) return;
+    if (inReader) {
+      const found = inReader.map((selector) => reader?.querySelector<HTMLElement>(selector)).find(Boolean);
+      return found?.focus();
+    }
     for (const at of around) {
       if (!at.isConnected) continue;
       const to = at.matches(ROW) ? at : at.querySelector(`${ROW}, .a-region-end button`);

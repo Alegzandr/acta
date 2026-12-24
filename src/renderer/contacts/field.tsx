@@ -62,7 +62,8 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
   const close = () => {
     over.current = true;
     draft.done();
-    returnFocus(box.current);
+    // A row or a pencil near it would take the next key for something else.
+    returnFocus(box.current, long ? undefined : [`[data-field=${field}]`, ".a-head-actions button"]);
     onClose();
   };
   const save = async () => {

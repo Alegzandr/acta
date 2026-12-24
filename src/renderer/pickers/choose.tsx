@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { fold } from "../../core/text.ts";
 import { useApp } from "../context.ts";
 import { Palette } from "../design/index.ts";
@@ -65,7 +66,8 @@ export function Choose({ label, choices, onClose }: Props) {
         const choice = choices.find((one) => one.id === id);
         if (!choice) return;
         if (choice.refusal) return setRefused(choice.refusal);
-        onClose();
+        // Closed first: what runs finds the focus back on its row.
+        flushSync(onClose);
         choice.run();
       }}
       onClose={onClose}
