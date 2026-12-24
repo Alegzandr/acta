@@ -5,6 +5,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { align } from "../src/renderer/editor/live.ts";
 import { Stored } from "../src/renderer/editor/stored.ts";
 import { Editor, type EditorOptions } from "../src/renderer/editor/view.ts";
+import { editingHandlers } from "../src/renderer/menus/editing.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 
 beforeAll(() => {
@@ -256,6 +257,20 @@ test("an image alone deletes nothing, and a dropped file is not written out", ()
   send("drop", "dataTransfer", { files: [file], getData: () => "" });
   expect(files).toHaveBeenCalledTimes(2);
   expect(text(e)).toBe("hello world");
+});
+
+test("undo then redo from the Edit menu bring the text back", () => {
+  const e = open("");
+  const next = type(e, "one", 0);
+  move(e, 0);
+  type(e, "A", next + 5000);
+  // jsdom does not know it.
+  Object.defineProperty(e.view.contentDOM, "isContentEditable", { value: true });
+  const menu = editingHandlers(e.view.contentDOM, false);
+  menu.undo?.run();
+  expect(text(e)).toBe("one");
+  menu.redo?.run();
+  expect(text(e)).toBe("Aone");
 });
 
 // Dictation: tests/voice/insert.test.ts has the words themselves.

@@ -77,6 +77,7 @@ export function useAppCommands(): void {
   // A view in front of the page is what one closes.
   const front = focusedTab(layout);
   const lonely = pageTabs(layout).length === 1;
+  const alone = (layout.page.groups[layout.focused]?.tabs.length ?? 0) < 2;
   const page = pageOf(route);
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
 
@@ -94,8 +95,8 @@ export function useAppCommands(): void {
     },
     "tab.close_others": tab && { run: () => closeOthers(tab), disabled: lonely },
     "tab.reopen": { run: reopenTab, disabled: state.closed.length === 0 },
-    "tab.next": { run: () => cycleTab(1) },
-    "tab.previous": { run: () => cycleTab(-1) },
+    "tab.next": { run: () => cycleTab(1), disabled: alone },
+    "tab.previous": { run: () => cycleTab(-1), disabled: alone },
     settings: { run: () => go({ page: "settings" }) },
     quit: { run: () => window.close() },
     undo: {
@@ -170,6 +171,7 @@ export function useAppCommands(): void {
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
     shortcuts: { run: () => go({ page: "shortcuts" }) },
+    about: { run: () => go({ page: "settings" }) },
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 

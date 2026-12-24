@@ -6,7 +6,7 @@ import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx"
 import { useApp } from "../context.ts";
 import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
-import { Editor, type EditorHandle } from "../editor.tsx";
+import { type Early, EarlyField, Editor, type EditorHandle } from "../editor.tsx";
 import type { Anchor } from "../markdown/popover.tsx";
 import { type Person, pickedOf } from "../people.ts";
 import { PersonPicker } from "../pickers/person-field.tsx";
@@ -28,6 +28,8 @@ interface Props {
   onSaved?(): void;
   /** Esc. The text stays as a draft. */
   onLeave?(): void;
+  /** What was typed before the form was there. */
+  early?: Early;
 }
 
 /** A note being written, in the inbox and in quick capture. */
@@ -57,6 +59,7 @@ function Fields({
   minLines,
   onSaved,
   onLeave,
+  early: given,
 }: Props) {
   const app = useApp();
   const { t } = app;
@@ -64,6 +67,8 @@ function Fields({
   const draft = useDraft(draftKey, "", projectId);
   const tray = useTray(null, draftKey);
   const editor = useRef<EditorHandle>(null);
+  const own = useRef("");
+  const early = given ?? own;
   const [empty, setEmpty] = useState<boolean | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [picking, setPicking] = useState<Anchor | null>(null);
@@ -98,7 +103,15 @@ function Fields({
     onSaved?.();
   };
 
-  if (draft.initial === undefined) return null;
+  const label = t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) });
+  if (draft.initial === undefined) {
+    if (!autoFocus) return null;
+    return (
+      <div data-keys="own">
+        <EarlyField early={early} label={label} onCancel={onLeave} />
+      </div>
+    );
+  }
   const nothing = empty ?? !draft.initial.trim();
   return (
     <div ref={box} data-keys="own" {...voice.box}>
@@ -109,8 +122,9 @@ function Fields({
               <Editor
                 ref={editor}
                 initial={draft.initial}
-                label={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
-                placeholder={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
+                early={early}
+                label={label}
+                placeholder={label}
                 minLines={minLines ?? 2}
                 autoFocus={autoFocus ?? false}
                 onChange={() => {

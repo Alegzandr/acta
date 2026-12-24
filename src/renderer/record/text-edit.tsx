@@ -4,7 +4,7 @@ import { AttachButton, TrayDrop, TrayFiles, useFiles, useTray } from "../attach/
 import { useApp } from "../context.ts";
 import { Button, Composer, Notice } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
-import { Editor, type EditorHandle } from "../editor.tsx";
+import { EarlyField, Editor, type EditorHandle } from "../editor.tsx";
 import { returnFocus } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { useDictation } from "../voice/use-dictation.tsx";
@@ -36,6 +36,7 @@ export function TextEdit(props: Props) {
   const tray = useTray(filesTo ?? null, draftKey);
   const files = useFiles(filesTo ? [filesTo] : []);
   const editor = useRef<EditorHandle>(null);
+  const early = useRef("");
   const { base } = draft;
   const [theirs, setTheirs] = useState(false);
   const [empty, setEmpty] = useState(false);
@@ -74,7 +75,21 @@ export function TextEdit(props: Props) {
     if (written) saved();
   };
 
-  if (draft.initial === undefined) return null;
+  if (draft.initial === undefined) {
+    if (quiet) return null;
+    return (
+      <div ref={box} className="a-text-edit" data-keys="own">
+        <EarlyField
+          early={early}
+          label={label}
+          onCancel={() => {
+            returnFocus(box.current);
+            onClose();
+          }}
+        />
+      </div>
+    );
+  }
   const changed = stored !== base;
   const composer = (
     <Composer
@@ -82,6 +97,7 @@ export function TextEdit(props: Props) {
         <>
           <Editor
             ref={editor}
+            early={early}
             initial={draft.initial}
             label={label}
             role={role}
@@ -158,7 +174,8 @@ interface TitleProps {
   placeholder?: string;
   /** Whether it was written: if not, the field stays. */
   onSave(title: string): Promise<boolean>;
-  onClose(): void;
+  /** `leaving`: the focus went elsewhere by itself. */
+  onClose(leaving: boolean): void;
 }
 
 /** A name typed in its place. Enter and leaving the field keep it, Esc does not. */
@@ -177,7 +194,7 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
     if (keep && text && text !== value && !(await onSave(text))) over.current = false;
-    else onClose();
+    else onClose(leaving);
   };
   return (
     <input

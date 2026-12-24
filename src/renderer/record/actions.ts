@@ -13,6 +13,7 @@ import {
   entryChange,
   epicChange,
   orderChange,
+  placeChange,
   reportChange,
   reportedChange,
   statusChange,
@@ -117,16 +118,23 @@ export function setReported(
   );
 }
 
-/** Moves a topic, and says which contacts it widened. */
+/** Moves a topic, to the end of the epic or to `index` in it, and says which contacts it widened. */
 export async function moveTopic(
   app: AppContext,
   { id, projectId, epicId }: Pick<Topic, "id" | "projectId" | "epicId">,
   to: number | null,
+  index?: number,
 ): Promise<void> {
   if (to === epicId) return;
+  const record = { kind: "topic" as const, id };
+  const from = index === undefined ? undefined : await call("records.orderIndex", record);
   const result = await act(app, "records.updateTopic", { id, patch: { epicId: to } });
   if (!("ok" in result)) return;
-  const change: Change = epicChange(projectId, id, epicId, to);
+  const placed = index === undefined ? undefined : await act(app, "records.reorder", { record, index });
+  const change: Change =
+    index !== undefined && from && "ok" in from && placed && "ok" in placed
+      ? placeChange(projectId, id, { epicId, index: from.ok }, { epicId: to, index })
+      : epicChange(projectId, id, epicId, to);
   // Kept at once: the sentence is asked for after.
   pushUndo(change);
   const lifted = await liftText(app, result.ok);
@@ -160,10 +168,16 @@ export async function createTopic(
 
 /** One place up or down among its siblings. */
 export async function reorder(app: AppContext, { owner, projectId }: OwnerIn, by: -1 | 1): Promise<void> {
+  const at = await call("records.orderIndex", { kind: owner.level, id: owner.id });
+  if ("ok" in at) await reorderTo(app, { owner, projectId }, at.ok + by);
+}
+
+/** To a place among its siblings, counted without it. */
+export async function reorderTo(app: AppContext, { owner, projectId }: OwnerIn, index: number): Promise<void> {
   const record = { kind: owner.level, id: owner.id };
   const at = await call("records.orderIndex", record);
-  if (!("ok" in at) || at.ok + by < 0) return;
-  const result = await act(app, "records.reorder", { record, index: at.ok + by });
+  if (!("ok" in at) || index < 0) return;
+  const result = await act(app, "records.reorder", { record, index });
   // At the end of the list, it stays where it is.
   const now = "ok" in result ? await call("records.orderIndex", record) : at;
   if ("ok" in now && now.ok !== at.ok) pushUndo(orderChange(projectId, record, at.ok, now.ok));

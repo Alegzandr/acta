@@ -243,6 +243,8 @@
   "deleted.restore": "Restaurer",
   "topic.new": "Nouveau sujet",
   "topic.needs_title": "Un sujet doit avoir un titre.",
+  "epic.needs_title": "L’epic doit avoir un titre.",
+  "project.needs_title": "Le projet doit avoir un titre.",
   "topic.deleted": "Sujet supprimé.",
   "author.you": "Vous",
   "author.you_inline": "vous",

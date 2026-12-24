@@ -118,7 +118,11 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
       onImagesDropped: () => now.current.onImagesDropped(),
     });
     setEditor(made);
-    if (props.autoFocus) made.view.focus();
+    if (props.autoFocus) {
+      made.view.focus();
+      // One goes on from what is written. A document is read from its start.
+      if (props.role !== "document") made.view.dispatch({ selection: { anchor: made.view.state.doc.length } });
+    }
     return () => made.destroy();
   }, []);
   useEffect(() => editor?.configure({ t, paths, source }), [editor, t, paths, source]);
