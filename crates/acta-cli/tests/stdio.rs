@@ -966,6 +966,15 @@ fn a_session_of_acta_stays_on_its_page() {
     assert_eq!(live[0]["focus"], "T-1", "{live:?}");
     assert_eq!(live[0]["instance"], 2);
     assert_eq!(live[0]["in_acta"], true);
+    // What it reads is told to others with the topic it works on.
+    let memory = json!({"kind": "memory", "title": "Docking", "summary": "Views dock",
+        "level": "project", "text": "Views dock left."});
+    let (err, text) = one.call("kb_write", memory);
+    assert!(!err, "{text}");
+    let mut other = start(&[topic[1], ("CLAUDE_CODE_SESSION_ID", "s-0")]);
+    let (_, text) = other.call("kb_read", json!({"id": "K-1"}));
+    assert!(text.contains("also open in a session on T-2"), "{text}");
+    other.close();
     // Its own work still follows the focus it asked for.
     let (_, text) = one.call("log", json!({"type": "progress", "text": "Docked"}));
     assert!(text.starts_with("ok T-2#1"), "{text}");
@@ -1118,6 +1127,7 @@ fn agent_commands_answer_json() {
     assert_eq!(v["title"], "Shells");
     let v = run(&["kb", "read", "K-1", "--lines", "1-2", "--json"], "");
     assert_eq!(v["body"], "# Windows\nPowerShell");
+    assert_eq!(v["branch"], Value::Null);
     let v = run(&["kb", "--json"], "");
     assert_eq!((&v["total"], &v["next_cursor"]), (&json!(1), &Value::Null));
     assert_eq!(v["entries"][0]["owner"], "P-1");
@@ -1153,6 +1163,20 @@ fn agent_commands_answer_json() {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains("--json is for scripts"), "{err}");
     }
+    let v = run(
+        &["kb", "retire", "K-1", "--rev", "3", "--json"],
+        "Shells moved",
+    );
+    assert_eq!(v["id"], "K-1");
+    run(&["create", "note", "--json-output"], "Drop this");
+    let v = run(
+        &["create", "dismiss", "--from-notes", "N-2", "--json-output"],
+        "",
+    );
+    assert_eq!(
+        (&v["created"], &v["dismissed"]),
+        (&json!([]), &json!(["N-2"]))
+    );
     let out = as_claude(
         &["log", "progress", "--topic", "T-1", "--json"],
         "Tabs kept",
@@ -2623,6 +2647,14 @@ fn a_branch_memory_is_hidden_on_another_branch() {
     );
     let (_, found) = m.call("kb", json!({"query": "schema"}));
     assert!(found.contains("K-1 ?branch feature/kb"), "{found}");
+    let (_, found, _) = cli(
+        &data,
+        &repo,
+        &["kb", "--id", "T-1", "--query", "--json"],
+        "schema",
+    );
+    let found: Value = serde_json::from_str(&found).unwrap();
+    assert_eq!(found["entries"][0]["branch"], "feature/kb", "{found}");
     // Merged into main: flagged on its own branch.
     git(&repo, &["switch", "-q", "feature/kb"]);
     let (_, list) = m.call("kb", json!({}));

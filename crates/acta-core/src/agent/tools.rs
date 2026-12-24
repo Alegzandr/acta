@@ -3939,7 +3939,7 @@ const WRAP: usize = 400;
 
 /// The lines `kb_read` counts: physical lines, each longer than [`WRAP`]
 /// characters split into chunks of that length.
-pub(super) fn display_lines(text: &str) -> Vec<String> {
+fn display_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in text.lines() {
         let chars: Vec<char> = line.chars().collect();

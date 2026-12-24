@@ -5,15 +5,16 @@
 //! commands to Claude Code, which has the text forms. A write answers ids
 //! and its text acknowledgement (`message`, fenced where it quotes stored
 //! text), so it is safe for both. Times are milliseconds since 1970, dates
-//! `YYYY-MM-DD`; lists keep the tools' page sizes, with a cursor.
+//! `YYYY-MM-DD`; `entries` and `kb` keep the
+//! tools' page sizes, with a cursor; a brief gives totals.
 
 use super::args::*;
 use super::due;
 use super::kbq::Flag;
 use super::render::limit;
 use super::tools::{
-    Agent, Reply, check_len, display_lines, entry_kind, err, files_json, kb_kind, line_range,
-    parse_entry_ref, section_numbered, strip_marks,
+    Agent, Reply, check_len, entry_kind, err, files_json, kb_kind, line_range, parse_entry_ref,
+    section_numbered, strip_marks,
 };
 use crate::error::Error;
 use crate::model::{
@@ -22,7 +23,7 @@ use crate::model::{
 use crate::store::{EntryFilter, KbFilter, Store, TopicFilter};
 use serde_json::{Value, json};
 
-/// Topics listed in a brief, as in its text form.
+/// Topics listed in a brief.
 const BRIEF_TOPICS: i64 = 50;
 
 impl Agent<'_> {
@@ -380,8 +381,9 @@ impl Agent<'_> {
             let lines: Vec<&str> = e.body.lines().collect();
             lines[s.start..s.end].join("\n").into()
         } else if let Some(range) = a.lines.as_deref() {
-            // Counted as `kb read` counts them.
-            let lines = display_lines(&e.body);
+            // The document's own lines: the text form also counts the parts
+            // it cuts a very long line into.
+            let lines: Vec<&str> = e.body.lines().collect();
             let (from, to) = line_range(id, range, lines.len())?;
             lines[from - 1..to].join("\n").into()
         } else {
@@ -398,6 +400,8 @@ impl Agent<'_> {
             "title": e.title,
             "summary": e.summary,
             "rev": e.rev,
+            // A branch memory holds on that branch only.
+            "branch": e.context_branch,
             "status": e.state.as_str(),
             "updated_at": e.stamp.updated_at,
             "verified_at": e.verified_at,

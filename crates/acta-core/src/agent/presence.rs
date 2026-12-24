@@ -89,6 +89,7 @@ impl Tracker {
                 id: id.clone(),
                 project,
                 focus,
+                works_on: session.focus,
                 launch: token,
                 instance: session.instance,
             },
@@ -165,7 +166,8 @@ impl Tracker {
     /// session of Acta's terminal stays on the page it was started from.
     pub fn follow(&mut self, session: &Session) -> crate::Result<()> {
         if let Some((project, focus)) = shown_at(session) {
-            self.presence.set_focus(&self.id, project, focus)?;
+            self.presence
+                .set_focus(&self.id, project, focus, session.focus)?;
         }
         Ok(())
     }

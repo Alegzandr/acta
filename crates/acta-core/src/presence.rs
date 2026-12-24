@@ -41,8 +41,13 @@ pub const ACTIVITY_CHARS: usize = 100;
 
 /// Columns added since the first `presence.db`, for files made before them:
 /// the knowledge entries the session last touched (ADR 0015, 6: ids,
-/// revisions and times only), and its number on its page ("Claude 2").
-const ADDED: [(&str, &str); 2] = [("kb_recent", "TEXT"), ("instance", "INTEGER")];
+/// revisions and times only), its number on its page ("Claude 2"), and the
+/// record its agent works on (`-` for none).
+const ADDED: [(&str, &str); 3] = [
+    ("kb_recent", "TEXT"),
+    ("instance", "INTEGER"),
+    ("works_on", "TEXT"),
+];
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS sessions (
@@ -100,7 +105,11 @@ pub struct LiveSession {
     pub id: String,
     pub project: ProjectId,
     /// A topic or an epic; `None` is the project itself.
+    /// Where the session is shown.
     pub focus: Option<Owner>,
+    /// The record its agent works on: `focus`, unless a session of Acta's
+    /// terminal turned to another one than its page.
+    pub works_on: Option<Owner>,
     /// The token of the Acta terminal that started it (`ACTA_LAUNCH`).
     pub launch: Option<String>,
     /// Its number among its page's sessions in Acta ("Claude 2").
@@ -128,6 +137,7 @@ pub struct NewSession {
     pub id: String,
     pub project: ProjectId,
     pub focus: Option<Owner>,
+    pub works_on: Option<Owner>,
     pub launch: Option<String>,
     pub instance: Option<u32>,
 }
@@ -176,10 +186,10 @@ impl Presence {
     pub fn register(&mut self, s: &NewSession, now: i64) -> Result<()> {
         self.conn.execute(
             "INSERT INTO sessions (id, project_id, focus, launch, started_at, activity_at,
-                 alive_at, state, instance)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, 'idle', ?6)
+                 alive_at, state, instance, works_on)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, 'idle', ?6, ?7)
              ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id,
-                 focus = excluded.focus, launch = coalesce(excluded.launch, launch),
+                 focus = excluded.focus, works_on = excluded.works_on, launch = coalesce(excluded.launch, launch),
                  instance = iif(excluded.launch IS NULL, instance, excluded.instance),
                  alive_at = excluded.alive_at, state = 'idle', ended_at = NULL",
             rusqlite::params![
@@ -188,7 +198,8 @@ impl Presence {
                 s.focus.map(|f| f.to_string()),
                 s.launch,
                 now,
-                s.instance
+                s.instance,
+                works_on_text(s.works_on)
             ],
         )?;
         Ok(())
@@ -233,10 +244,22 @@ impl Presence {
         Ok(())
     }
 
-    pub fn set_focus(&mut self, id: &str, project: ProjectId, focus: Option<Owner>) -> Result<()> {
+    /// Where the session is shown, and what its agent works on.
+    pub fn set_focus(
+        &mut self,
+        id: &str,
+        project: ProjectId,
+        focus: Option<Owner>,
+        works_on: Option<Owner>,
+    ) -> Result<()> {
         self.conn.execute(
-            "UPDATE sessions SET project_id = ?2, focus = ?3 WHERE id = ?1",
-            rusqlite::params![id, project.0, focus.map(|f| f.to_string())],
+            "UPDATE sessions SET project_id = ?2, focus = ?3, works_on = ?4 WHERE id = ?1",
+            rusqlite::params![
+                id,
+                project.0,
+                focus.map(|f| f.to_string()),
+                works_on_text(works_on)
+            ],
         )?;
         Ok(())
     }
@@ -271,8 +294,8 @@ impl Presence {
         Ok(())
     }
 
-    /// Other live sessions that touched `entry` since `since`: their focus
-    /// and when (newest first).
+    /// Other live sessions that touched `entry` since `since`: what they
+    /// work on and when (newest first).
     pub fn kb_touched_elsewhere(
         &mut self,
         me: Option<&str>,
@@ -283,7 +306,7 @@ impl Presence {
         Ok(self
             .kb_touches_elsewhere(me, entry, since, now)?
             .into_iter()
-            .map(|(_, focus, at)| (focus, at))
+            .map(|(_, on, at)| (on, at))
             .collect())
     }
 
@@ -318,7 +341,7 @@ impl Presence {
                 .map(|t| t.at)
                 .max();
             if let Some(at) = at {
-                out.push((id, s.focus, at));
+                out.push((id, s.works_on, at));
             }
         }
         out.sort_by_key(|x| std::cmp::Reverse(x.2));
@@ -380,7 +403,7 @@ pub fn parse_kb_recent(text: &str) -> Vec<KbTouch> {
 }
 
 const SELECT: &str = "SELECT id, project_id, focus, launch, started_at, activity_at, alive_at,
-    state, tool, activity, instance FROM sessions";
+    state, tool, activity, instance, works_on FROM sessions";
 
 fn missing_columns(conn: &Connection) -> rusqlite::Result<Vec<(&'static str, &'static str)>> {
     let mut stmt = conn.prepare("SELECT name FROM pragma_table_info('sessions')")?;
@@ -411,11 +434,15 @@ fn prepare(conn: &mut Connection) -> rusqlite::Result<()> {
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
     let focus: Option<String> = r.get(2)?;
+    let focus = focus.as_deref().and_then(parse_focus);
     let state: String = r.get(7)?;
+    let works_on: Option<String> = r.get(11)?;
     Ok(LiveSession {
         id: r.get(0)?,
         project: ProjectId(r.get(1)?),
-        focus: focus.as_deref().and_then(parse_focus),
+        focus,
+        // Absent in a row an earlier version wrote.
+        works_on: works_on.map_or(focus, |w| parse_focus(&w)),
         launch: r.get(3)?,
         started_at: r.get(4)?,
         activity_at: r.get(5)?,
@@ -425,6 +452,10 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
         activity: r.get(9)?,
         instance: r.get(10)?,
     })
+}
+
+fn works_on_text(owner: Option<Owner>) -> String {
+    owner.map_or_else(|| "-".to_owned(), |o| o.to_string())
 }
 
 fn parse_focus(s: &str) -> Option<Owner> {
@@ -492,6 +523,7 @@ mod tests {
             id: id.into(),
             project: ProjectId(1),
             focus: Some(Owner::Topic(TopicId(12))),
+            works_on: Some(Owner::Topic(TopicId(12))),
             launch: Some("launch-a".into()),
             instance: Some(2),
         }
@@ -534,7 +566,7 @@ mod tests {
         p.set_state("s1", SessionState::Waiting, None, 20).unwrap();
         p.set_activity("s1", "\n  WAL on;   GUI and CLI write\nsecond line", 30)
             .unwrap();
-        p.set_focus("s1", ProjectId(1), Some(Owner::Epic(EpicId(3))))
+        p.set_focus("s1", ProjectId(1), Some(Owner::Epic(EpicId(3))), None)
             .unwrap();
         p.rename("s1", "s2").unwrap();
         assert!(p.get("s1").unwrap().is_none());
@@ -543,6 +575,7 @@ mod tests {
         assert_eq!(s.tool.as_deref(), Some("Bash"));
         assert_eq!(s.activity.as_deref(), Some("WAL on; GUI and CLI write"));
         assert_eq!(s.focus, Some(Owner::Epic(EpicId(3))));
+        assert_eq!(s.works_on, None);
         assert_eq!(s.activity_at, 30);
         // A restart with the same id comes back idle, launch kept.
         p.register(

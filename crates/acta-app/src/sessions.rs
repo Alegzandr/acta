@@ -442,6 +442,7 @@ mod tests {
             id: id.into(),
             project: ProjectId(1),
             focus,
+            works_on: focus,
             launch: launch.map(str::to_owned),
             instance: None,
             started_at: 0,
