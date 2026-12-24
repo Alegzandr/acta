@@ -4,6 +4,7 @@
  * topic, and shows there only; a page can have several, numbered. Claude Code
  * (no project) belongs to no page.
  */
+import type { Usage } from "../core/claude/usage.ts";
 import { type Owner, ownerId } from "../core/model.ts";
 import type { Translate } from "./i18n/index.ts";
 import type { Route } from "./route.ts";
@@ -42,6 +43,8 @@ export interface Instance {
   cwd: string | null;
   /** Folders of its page that were not found, or could not be passed. */
   leftOut: string[];
+  /** Its page's commit rules: whether they hold for it, and are still those it started with. Null without a page or a folder of it. */
+  rules: "applied" | "changed" | "off" | null;
   /** Its presence row carries it. */
   token: string | null;
   state: InstanceState;
@@ -68,6 +71,8 @@ export interface LiveSession {
 export interface Sessions {
   instances: Instance[];
   live: LiveSession[];
+  /** The plan's limits, as Claude Code last reported them. */
+  usage: Usage | null;
   /** The last launch stopped while it started sessions again: this one did not, it could be why. */
   skipped: boolean;
 }

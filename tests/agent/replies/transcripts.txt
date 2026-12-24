@@ -1,0 +1,232 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+>>> create {"items": [{"kind": "epic", "title": "Terminal"}, {"kind": "topic", "title": "Embed", "epic": "@1"}, {"kind": "topic", "title": "Other"}, {"kind": "contact", "title": "Marie"}]}
+ok E-1 · T-1 in E-1 · T-2 · created C-1 Marie (P-1)
+>>> transcript
+No transcripts in P-1. The user adds them in Acta (Add a transcript).
+>>> transcript {"id": "R-1"}
+refused: R-1 not found (or in the trash)
+$$$ transcript add --file FILES/meet.vtt --participants C-1 --owner T-1
+ok R-1 · 400 lines · on T-1 · not processed
+speakers: Alexandre, Marie
+$$$ transcript list
+1 transcript in P-1 · 1 not processed
+[acta data ········]
+R-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok · on T-1 · meet · with Marie (C-1)
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+$$$ transcript read R-1 --lines 3-6
+R-1 · on T-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok
+[acta data ········]
+3 [00:00:02] Alexandre: Sentence number 2 about the terminal.
+4 [00:00:03] Marie: Sentence number 3 about the terminal.
+5 [00:00:04] Alexandre: Sentence number 4 about the terminal.
+6 [00:00:05] Marie: Sentence number 5 about the terminal.
+[end acta data ········]
+End. When filed: transcript(id="R-1", processed="T-12#14, Q-3, ...").
+$$$ transcript add --title --owner T-2 --date 2026-12-01 <<< "Weekly\nAlexandre: hello\nMarie: hi\n"
+ok R-2 · 2 lines · on T-2 · not processed
+speakers: Alexandre, Marie
+$$$ CLAUDECODE=1 transcript add <<< "a"
+exit 1
+warning: Adding, editing and deleting transcripts is for you to do, not Claude Code; Claude Code reads them and marks them processed.
+>>> transcript
+2 transcripts in P-1 · 2 not processed
+[acta data ········]
+R-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok · on T-1 · meet · with Marie (C-1)
+R-2 · 2026-12-01 · not processed · 2 lines ~7 tok · on T-2 · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> transcript {"id": "T-2"}
+1 transcript in T-2 · 1 not processed
+[acta data ········]
+R-2 · 2026-12-01 · not processed · 2 lines ~7 tok · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> transcript {"id": "E-1"}
+1 transcript in E-1 · 1 not processed
+[acta data ········]
+R-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok · on T-1 · meet · with Marie (C-1)
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> transcript {"id": "R-1"}
+R-1 · on T-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok
+[acta data ········]
+Title: meet
+With: Marie (C-1)
+From the file: meet.vtt
+1 [00:00:00] Alexandre: Sentence number 0 about the terminal.
+2 [00:00:01] Marie: Sentence number 1 about the terminal.
+3 [00:00:02] Alexandre: Sentence number 2 about the terminal.
+4 [00:00:03] Marie: Sentence number 3 about the terminal.
+5 [00:00:04] Alexandre: Sentence number 4 about the terminal.
+6 [00:00:05] Marie: Sentence number 5 about the terminal.
+7 [00:00:06] Alexandre: Sentence number 6 about the terminal.
+8 [00:00:07] Marie: Sentence number 7 about the terminal.
+9 [00:00:08] Alexandre: Sentence number 8 about the terminal.
+10 [00:00:09] Marie: Sentence number 9 about the terminal.
+11 [00:00:10] Alexandre: Sentence number 10 about the terminal.
+12 [00:00:11] Marie: Sentence number 11 about the terminal.
+13 [00:00:12] Alexandre: Sentence number 12 about the terminal.
+14 [00:00:13] Marie: Sentence number 13 about the terminal.
+15 [00:00:14] Alexandre: Sentence number 14 about the terminal.
+16 [00:00:15] Marie: Sentence number 15 about the terminal.
+17 [00:00:16] Alexandre: Sentence number 16 about the terminal.
+18 [00:00:17] Marie: Sentence number 17 about the terminal.
+19 [00:00:18] Alexandre: Sentence number 18 about the terminal.
+20 [00:00:19] Marie: Sentence number 19 about the terminal.
+21 [00:00:20] Alexandre: Sentence number 20 about the terminal.
+22 [00:00:21] Marie: Sentence number 21 about the terminal.
+23 [00:00:22] Alexandre: Sentence number 22 about the terminal.
+24 [00:00:23] Marie: Sentence number 23 about the terminal.
+25 [00:00:24] Alexandre: Sentence number 24 about the terminal.
+26 [00:00:25] Marie: Sentence number 25 about the terminal.
+27 [00:00:26] Alexandre: Sentence number 26 about the terminal.
+28 [00:00:27] Marie: Sentence number 27 about the terminal.
+29 [00:00:28] Alexandre: Sentence number 28 about the terminal.
+30 [00:00:29] Marie: Sentence number 29 about the terminal.
+31 [00:00:30] Alexandre: Sentence number 30 about the terminal.
+32 [00:00:31] Marie: Sentence number 31 about the terminal.
+33 [00:00:32] Alexandre: Sentence number 32 about the terminal.
+34 [00:00:33] Marie: Sentence number 33 about the terminal.
+35 [00:00:34] Alexandre: Sentence number 34 about the terminal.
+36 [00:00:35] Marie: Sentence number 35 about the terminal.
+37 [00:00:36] Alexandre: Sentence number 36 about the terminal.
+38 [00:00:37] Marie: Sentence number 37 about the terminal.
+39 [00:00:38] Alexandre: Sentence number 38 about the terminal.
+40 [00:00:39] Marie: Sentence number 39 about the terminal.
+41 [00:00:40] Alexandre: Sentence number 40 about the terminal.
+42 [00:00:41] Marie: Sentence number 41 about the terminal.
+43 [00:00:42] Alexandre: Sentence number 42 about the terminal.
+44 [00:00:43] Marie: Sentence number 43 about the terminal.
+45 [00:00:44] Alexandre: Sentence number 44 about the terminal.
+46 [00:00:45] Marie: Sentence number 45 about the terminal.
+47 [00:00:46] Alexandre: Sentence number 46 about the terminal.
+48 [00:00:47] Marie: Sentence number 47 about the terminal.
+49 [00:00:48] Alexandre: Sentence number 48 about the terminal.
+50 [00:00:49] Marie: Sentence number 49 about the terminal.
+51 [00:00:50] Alexandre: Sentence number 50 about the terminal.
+52 [00:00:51] Marie: Sentence number 51 about the terminal.
+53 [00:00:52] Alexandre: Sentence number 52 about the terminal.
+54 [00:00:53] Marie: Sentence number 53 about the terminal.
+55 [00:00:54] Alexandre: Sentence number 54 about the terminal.
+56 [00:00:55] Marie: Sentence number 55 about the terminal.
+57 [00:00:56] Alexandre: Sentence number 56 about the terminal.
+58 [00:00:57] Marie: Sentence number 57 about the terminal.
+59 [00:00:58] Alexandre: Sentence number 58 about the terminal.
+60 [00:00:59] Marie: Sentence number 59 about the terminal.
+61 [00:01:00] Alexandre: Sentence number 60 about the terminal.
+62 [00:01:01] Marie: Sentence number 61 about the terminal.
+63 [00:01:02] Alexandre: Sentence number 62 about the terminal.
+64 [00:01:03] Marie: Sentence number 63 about the terminal.
+65 [00:01:04] Alexandre: Sentence number 64 about the terminal.
+66 [00:01:05] Marie: Sentence number 65 about the terminal.
+67 [00:01:06] Alexandre: Sentence number 66 about the terminal.
+68 [00:01:07] Marie: Sentence number 67 about the terminal.
+69 [00:01:08] Alexandre: Sentence number 68 about the terminal.
+70 [00:01:09] Marie: Sentence number 69 about the terminal.
+71 [00:01:10] Alexandre: Sentence number 70 about the terminal.
+72 [00:01:11] Marie: Sentence number 71 about the terminal.
+73 [00:01:12] Alexandre: Sentence number 72 about the terminal.
+74 [00:01:13] Marie: Sentence number 73 about the terminal.
+75 [00:01:14] Alexandre: Sentence number 74 about the terminal.
+76 [00:01:15] Marie: Sentence number 75 about the terminal.
+77 [00:01:16] Alexandre: Sentence number 76 about the terminal.
+78 [00:01:17] Marie: Sentence number 77 about the terminal.
+79 [00:01:18] Alexandre: Sentence number 78 about the terminal.
+80 [00:01:19] Marie: Sentence number 79 about the terminal.
+81 [00:01:20] Alexandre: Sentence number 80 about the terminal.
+82 [00:01:21] Marie: Sentence number 81 about the terminal.
+83 [00:01:22] Alexandre: Sentence number 82 about the terminal.
+84 [00:01:23] Marie: Sentence number 83 about the terminal.
+85 [00:01:24] Alexandre: Sentence number 84 about the terminal.
+86 [00:01:25] Marie: Sentence number 85 about the terminal.
+87 [00:01:26] Alexandre: Sentence number 86 about the terminal.
+88 [00:01:27] Marie: Sentence number 87 about the terminal.
+89 [00:01:28] Alexandre: Sentence number 88 about the terminal.
+90 [00:01:29] Marie: Sentence number 89 about the terminal.
+91 [00:01:30] Alexandre: Sentence number 90 about the terminal.
+92 [00:01:31] Marie: Sentence number 91 about the terminal.
+[end acta data ········]
+[lines 1-92 of 400: more with lines="93-400"]
+>>> transcript {"id": "R-1", "lines": "50-90"}
+R-1 · on T-1 · 2026-12-24 · not processed · 400 lines ~6.0k tok
+[acta data ········]
+50 [00:00:49] Marie: Sentence number 49 about the terminal.
+51 [00:00:50] Alexandre: Sentence number 50 about the terminal.
+52 [00:00:51] Marie: Sentence number 51 about the terminal.
+53 [00:00:52] Alexandre: Sentence number 52 about the terminal.
+54 [00:00:53] Marie: Sentence number 53 about the terminal.
+55 [00:00:54] Alexandre: Sentence number 54 about the terminal.
+56 [00:00:55] Marie: Sentence number 55 about the terminal.
+57 [00:00:56] Alexandre: Sentence number 56 about the terminal.
+58 [00:00:57] Marie: Sentence number 57 about the terminal.
+59 [00:00:58] Alexandre: Sentence number 58 about the terminal.
+60 [00:00:59] Marie: Sentence number 59 about the terminal.
+61 [00:01:00] Alexandre: Sentence number 60 about the terminal.
+62 [00:01:01] Marie: Sentence number 61 about the terminal.
+63 [00:01:02] Alexandre: Sentence number 62 about the terminal.
+64 [00:01:03] Marie: Sentence number 63 about the terminal.
+65 [00:01:04] Alexandre: Sentence number 64 about the terminal.
+66 [00:01:05] Marie: Sentence number 65 about the terminal.
+67 [00:01:06] Alexandre: Sentence number 66 about the terminal.
+68 [00:01:07] Marie: Sentence number 67 about the terminal.
+69 [00:01:08] Alexandre: Sentence number 68 about the terminal.
+70 [00:01:09] Marie: Sentence number 69 about the terminal.
+71 [00:01:10] Alexandre: Sentence number 70 about the terminal.
+72 [00:01:11] Marie: Sentence number 71 about the terminal.
+73 [00:01:12] Alexandre: Sentence number 72 about the terminal.
+74 [00:01:13] Marie: Sentence number 73 about the terminal.
+75 [00:01:14] Alexandre: Sentence number 74 about the terminal.
+76 [00:01:15] Marie: Sentence number 75 about the terminal.
+77 [00:01:16] Alexandre: Sentence number 76 about the terminal.
+78 [00:01:17] Marie: Sentence number 77 about the terminal.
+79 [00:01:18] Alexandre: Sentence number 78 about the terminal.
+80 [00:01:19] Marie: Sentence number 79 about the terminal.
+81 [00:01:20] Alexandre: Sentence number 80 about the terminal.
+82 [00:01:21] Marie: Sentence number 81 about the terminal.
+83 [00:01:22] Alexandre: Sentence number 82 about the terminal.
+84 [00:01:23] Marie: Sentence number 83 about the terminal.
+85 [00:01:24] Alexandre: Sentence number 84 about the terminal.
+86 [00:01:25] Marie: Sentence number 85 about the terminal.
+87 [00:01:26] Alexandre: Sentence number 86 about the terminal.
+88 [00:01:27] Marie: Sentence number 87 about the terminal.
+89 [00:01:28] Alexandre: Sentence number 88 about the terminal.
+90 [00:01:29] Marie: Sentence number 89 about the terminal.
+[end acta data ········]
+End. When filed: transcript(id="R-1", processed="T-12#14, Q-3, ...").
+>>> transcript {"id": "R-1", "lines": "9999"}
+refused: R-1 has 400 lines
+>>> transcript {"id": "R-9"}
+refused: R-9 not found (or in the trash)
+>>> log {"type": "decision", "text": "From the meeting (from R-1)", "topic": "T-1"}
+ok T-1#1 decision
+>>> hook {"event": "clear", "session": "s1"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 0/2 topics done · inbox 0 · knowledge 0\nE-1 Terminal (0/1 done)\nT-2 planned  Other\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\n[end acta data ········]"}}
+>>> transcript {"id": "R-1", "processed": "T-1#1, C-1"}
+R-1 marked processed: T-1#1, C-1.
+>>> transcript {"id": "R-1", "processed": ""}
+R-1 marked processed, with nothing filed.
+>>> transcript {"id": "R-1", "processed": "T-99"}
+refused: T-99 not found (or in the trash)
+>>> transcript {"id": "R-1", "processed": "zz"}
+refused: zz is not an output: use T-12#14, T-n, E-n, Q-n, C-n or K-n
+>>> transcript {"id": "R-1", "processed": "T-1#77"}
+refused: no entry T-1#77
+>>> transcript {"id": "R-1", "processed": "Q-1"}
+refused: Q-1 not found (or in the trash)
+>>> transcript {"id": "R-2", "processed": ""}
+R-2 marked processed, with nothing filed.
+>>> transcript
+2 transcripts in P-1 · 0 not processed
+[acta data ········]
+R-1 · 2026-12-24 · processed 12-24 · 400 lines ~6.0k tok · on T-1 · meet · with Marie (C-1)
+R-2 · 2026-12-01 · processed 12-24 · 2 lines ~7 tok · on T-2 · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> brief {"id": "T-2"}
+[acta data ········]
+T-2 Other · planned
+State: none yet. Set one with log(..., state=...).
+0 entries · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]

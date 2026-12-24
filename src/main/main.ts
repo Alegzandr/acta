@@ -3,10 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { app, type BrowserWindow, Menu, net } from "electron";
+import { writePlugin } from "../core/claude/plugin.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
-import { baseDirsFromEnv, currentOs, dataDir, linuxDataHome, logFile } from "../core/paths.ts";
+import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
@@ -86,7 +87,7 @@ async function start(): Promise<void> {
   const { store, openError } = openStore();
   const { window, zoom } = createWindow(preferences);
   const running = handleIpc({ window, zoom, preferences, store, openError });
-  if (store) followFolders(window, store);
+  if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
@@ -100,21 +101,22 @@ async function start(): Promise<void> {
       return;
     }
     running?.vault?.lock();
+    running?.settings.dispose();
     running?.sessions.dispose();
     preferences.flush();
     store?.close();
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    if (store) maintain(window, store);
+    if (store) maintain(window, store, () => running?.changed());
     afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
 }
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
-function maintain(window: BrowserWindow, store: Store): void {
+function maintain(window: BrowserWindow, store: Store, changed: () => void): void {
   if (window.isDestroyed()) return;
-  setTimeout(maintain, 3_600_000, window, store);
+  setTimeout(maintain, 3_600_000, window, store, changed);
   const failed = (error: unknown) => log(`maintenance: ${errorKind(error)}`);
   try {
     if (!dailyDue(store.snapshots())) return;
@@ -123,9 +125,9 @@ function maintain(window: BrowserWindow, store: Store): void {
       nativeDir: app.isPackaged ? process.resourcesPath : null,
     };
     const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
-    worker.on("message", ({ changed, log: lines }: MaintenanceDone) => {
-      for (const line of lines) log(line);
-      if (changed && !window.isDestroyed()) window.webContents.send("changed");
+    worker.on("message", (done: MaintenanceDone) => {
+      for (const line of done.log) log(line);
+      if (done.changed && !window.isDestroyed()) changed();
     });
     worker.on("error", failed);
   } catch (error) {
@@ -133,9 +135,21 @@ function maintain(window: BrowserWindow, store: Store): void {
   }
 }
 
+/** Claude Code's plugin, for the sessions that Acta starts: it names the exported CLI. */
+function updatePlugin(exe: string): void {
+  const written = writePlugin({ dataDir: dir, exe, version: app.getVersion() });
+  if (written > 0) log(`plugin: ${written} files written`);
+}
+
 async function afterStart(): Promise<void> {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) {
+    // Built by `node scripts/cli.mjs --dev`.
+    const exe = path.join(__dirname, "../cli-dev", currentOs === "windows" ? "acta.exe" : "acta");
+    if (fs.existsSync(exe)) updatePlugin(exe);
+    return;
+  }
   await exportCliInBackground();
+  updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
   if (currentOs === "linux" && APPIMAGE) {
     const icon = fs.readFileSync(path.join(process.resourcesPath, "acta.png"));

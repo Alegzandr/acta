@@ -12,6 +12,7 @@ import { projectOf, usePlaces } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
 import { useSessions } from "./sessions.ts";
 import { undoFrom } from "./undo.ts";
+import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
 import { focusView, toggleView } from "./workbench/focus.ts";
@@ -91,6 +92,7 @@ export function Shell() {
         >
           <SessionsStatus />
           <VaultStatus />
+          <UsageStatus />
         </StatusBar>
       }
     >
