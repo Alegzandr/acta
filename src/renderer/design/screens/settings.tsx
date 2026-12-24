@@ -1,0 +1,76 @@
+import { CircleAlert, CircleCheck, CircleDashed } from "lucide-react";
+import type { ReactNode } from "react";
+import { Icon } from "../components/controls";
+import { Column, Page } from "../components/page";
+
+type SettingsPageProps = {
+  head: ReactNode;
+  sections: { id: string; title: string }[];
+  /** The section at the top of the view, followed by the app while scrolling. */
+  current: string;
+  onSection: (id: string) => void;
+  children: ReactNode;
+};
+
+export function SettingsPage({ head, sections, current, onSection, children }: SettingsPageProps) {
+  return (
+    <Page head={head}>
+      <div className="a-columns a-settings">
+        <nav className="a-column a-settings-nav">
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              aria-current={section.id === current || undefined}
+              onClick={() => onSection(section.id)}
+            >
+              {section.title}
+            </button>
+          ))}
+        </nav>
+        <Column scroll className="a-settings-list">
+          {children}
+        </Column>
+      </div>
+    </Page>
+  );
+}
+
+type SettingsSectionProps = { id: string; title: string; hint?: string; children: ReactNode };
+
+export function SettingsSection({ id, title, hint, children }: SettingsSectionProps) {
+  return (
+    <section className="a-settings-section" id={`settings-${id}`} aria-label={title}>
+      <div className="a-settings-about">
+        <h2>{title}</h2>
+        {hint && <p>{hint}</p>}
+      </div>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+const CHECK_ICON = { done: CircleCheck, missing: CircleAlert, unknown: CircleDashed };
+
+type SettingProps = {
+  label: string;
+  hint?: ReactNode;
+  /** For a line that checks something, like Ready for Claude Code. */
+  check?: keyof typeof CHECK_ICON;
+  children?: ReactNode;
+};
+
+export function Setting({ label, hint, check, children }: SettingProps) {
+  return (
+    <div className="a-setting">
+      <div className="a-setting-lead" data-state={check}>
+        {check && <Icon of={CHECK_ICON[check]} />}
+        <div>
+          <div>{label}</div>
+          {hint && <div className="a-setting-hint">{hint}</div>}
+        </div>
+      </div>
+      {children && <div className="a-setting-control">{children}</div>}
+    </div>
+  );
+}

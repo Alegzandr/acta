@@ -1,0 +1,237 @@
+/* A list and what is chosen in it, side by side: inbox, knowledge, questions,
+   contacts, trash and vault are all this one page, learned once. */
+.a-list-side {
+  display: flex;
+  flex-direction: column;
+}
+.a-list-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-3);
+  flex: none;
+}
+.a-list-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.a-list-line > .a-region-end {
+  min-height: var(--height-control-compact);
+}
+.a-list-scroll {
+  padding: 0 var(--space-6) var(--space-6);
+}
+.a-list-scroll:focus-visible {
+  outline: 0;
+}
+.a-list-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  background: var(--bg-sheet);
+  color: var(--text-tertiary);
+  font: var(--type-label);
+}
+.a-list-group:not(:first-child) {
+  margin-top: var(--space-3);
+}
+.a-list-group > span + span {
+  font: var(--type-small);
+}
+.a-detail {
+  display: none;
+}
+
+@container page (width >= 960px) and (height >= 560px) {
+  .a-list {
+    grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr);
+  }
+  .a-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+  .a-detail {
+    display: block;
+    container: detail / inline-size;
+    overflow: hidden auto;
+  }
+}
+@container page (width >= 1400px) and (height >= 560px) {
+  .a-list {
+    grid-template-columns: minmax(360px, 480px) minmax(0, 1fr);
+  }
+}
+
+/* --- Reader: one entry, in a detail pane or as a page of its own --- */
+.a-reader {
+  padding: var(--space-5) var(--space-6) var(--space-7);
+}
+.a-reader-page {
+  flex: 1;
+  container: detail / inline-size;
+  overflow: hidden auto;
+}
+.a-reader-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-6);
+  margin-bottom: var(--space-6);
+}
+.a-reader-head .a-title {
+  white-space: normal;
+}
+.a-reader-summary {
+  grid-column: 1 / -1;
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+}
+.a-reader-body {
+  display: grid;
+  gap: var(--space-7);
+}
+.a-outline {
+  display: none;
+}
+/* The outline comes when there is room beside the measure for it. */
+@container detail (width >= 860px) {
+  .a-reader-body:has(.a-outline) {
+    grid-template-columns: minmax(0, 720px) 208px;
+  }
+  .a-outline {
+    display: block;
+    position: sticky;
+    top: var(--space-5);
+    align-self: start;
+  }
+}
+.a-outline-title {
+  height: 28px;
+  color: var(--text-tertiary);
+  font: var(--type-label);
+}
+.a-outline button {
+  display: block;
+  width: calc(100% + var(--space-3));
+  margin-left: calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  padding-left: calc(var(--space-3) + var(--depth, 0) * 12px);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.a-outline button:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+.a-outline button[aria-current] {
+  color: var(--text-primary);
+  background: var(--fill-selected);
+}
+
+/* --- Filing a note: where it goes is a list beside it, not a dialog --- */
+.a-note-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-note-meta > :last-child {
+  display: flex;
+  margin-left: auto;
+}
+.a-note {
+  margin: var(--space-2) 0 var(--space-6);
+}
+.a-file {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+.a-file .a-items {
+  margin-top: var(--space-3);
+}
+
+/* --- The composer: a note being written, in the inbox and in capture --- */
+.a-composer {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.a-composer:focus-within {
+  box-shadow:
+    inset 0 0 0 2px var(--focus-ring),
+    0 0 0 3px var(--accent-subtle);
+}
+.a-dialog .a-composer,
+.a-dialog .a-composer:focus-within {
+  background: none;
+  box-shadow: none;
+}
+.a-composer textarea {
+  field-sizing: content;
+  min-height: 72px;
+  max-height: 40vh;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  resize: none;
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  caret-color: var(--accent);
+  outline: 0;
+}
+.a-dialog .a-composer textarea {
+  min-height: 144px;
+}
+.a-composer textarea::placeholder {
+  color: var(--text-tertiary);
+}
+.a-composer-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.a-composer-foot > :last-child {
+  margin-left: auto;
+}
+
+/* --- Fields of a detail: contacts, vault, provenance --- */
+.a-fields {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--space-5);
+}
+.a-field-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.a-field-row > :first-child {
+  color: var(--text-tertiary);
+}
+.a-field-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.a-field-value > .a-truncate {
+  flex: 1;
+}
+.a-field-value[data-mono] {
+  font: var(--type-code);
+}

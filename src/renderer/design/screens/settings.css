@@ -1,0 +1,96 @@
+/* Settings: every section on one page, its name at the left of its rows. */
+.a-settings-nav {
+  display: none;
+}
+@container page (width >= 960px) and (height >= 560px) {
+  .a-settings {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .a-settings-nav {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  }
+}
+.a-settings-nav button {
+  height: var(--height-row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.a-settings-nav button:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+.a-settings-nav button[aria-current] {
+  background: var(--fill-selected);
+  color: var(--text-primary);
+}
+.a-settings-list {
+  container: settings / inline-size;
+}
+.a-settings-section {
+  padding: var(--space-6);
+  scroll-margin-top: 0;
+}
+.a-settings-section + .a-settings-section {
+  border-top: 1px solid var(--border-subtle);
+}
+.a-settings-about {
+  margin-bottom: var(--space-3);
+}
+.a-settings-about h2 {
+  font: var(--type-heading);
+}
+.a-settings-about p,
+.a-setting-hint {
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+@container settings (width >= 760px) {
+  .a-settings-section {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
+    column-gap: var(--space-7);
+  }
+  .a-settings-about {
+    padding-top: var(--space-3);
+  }
+}
+.a-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 48px;
+  padding: var(--space-3) 0;
+}
+.a-setting + .a-setting {
+  border-top: 1px solid var(--border-subtle);
+}
+.a-setting > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.a-setting-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+}
+.a-setting-control .a-field {
+  width: 240px;
+}
+.a-setting-lead {
+  display: flex;
+  gap: var(--space-4);
+}
+.a-setting-lead > svg {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.a-setting-lead[data-state="done"] > svg {
+  color: var(--success);
+}
+.a-setting-lead[data-state="missing"] > svg {
+  color: var(--warning);
+}

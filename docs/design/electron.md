@@ -22,6 +22,9 @@ The code is `src/renderer/design/`: `tokens.css` is the token table (it replaces
 | Overview lines count ("1 blocked topic") | A line about one record names it and opens it ("Terminal scrollback is blocked"); a line about several counts them and filters the table. Still five at most | One click fewer, and often no click at all. |
 | Empty Transcripts region with a `+` | A region exists only while it holds something; adding is in the page's menu | An empty region is a box with nothing in it. |
 | Each region scrolls on its own | Each **column** scrolls as one, its headers sticking | No text cut in the middle at an arbitrary height, one scrollbar per column. |
+| Inbox, knowledge base, questions, contacts, trash, vault: six pages, each arranged in its own way (only the knowledge base had a reader beside its list) | One **list and reader** page: search and filters, the list, and what is chosen read beside it. `J` / `K` move the choice, `Enter` opens it as a page | Learned once, used six times. Going through notes, questions or contacts no longer means opening each and coming back. |
+| Filing a note by hand opens the palette as a picker | The destinations are listed beside the note, first one on `Enter`, narrowed by typing | The note stays in sight while its place is chosen, and the next note is one key away. |
+| Settings in two or three columns of regions | Section names at the left as an index, one row per setting, its name, hint and control on one line | Settings are looked up, not read: one place to scan instead of three. |
 
 ## Page layouts
 
@@ -31,6 +34,10 @@ A page measures itself with CSS container queries, so a split, a docked tool or 
 |---|---|---|
 | Topic | state and description, timeline under them; questions, knowledge, transcripts at the right (320 to 400) | state, description, questions; timeline; knowledge, transcripts |
 | Project, epic | needs attention, questions, description, knowledge at the left; topics | needs attention, questions; topics; description, knowledge |
+| Inbox, knowledge, questions, contacts, trash, vault | list (5 parts), reader (7) | list (480 at most), reader with its outline |
+| Settings | index of sections (200), settings | the same |
+
+Under 960 the reader is not drawn: opening a row goes to the record's page.
 
 ## Constraints of the app
 
