@@ -271,7 +271,7 @@ function keepOpenCopies(db: Database, copies: OpenCopyRow[]): boolean {
       const id = find.get(uuid)?.id;
       keep.run(dir, id ?? 0, version_id, read_only, id === undefined ? 1 : refused, created_at);
     }
-  })();
+  }).immediate();
   return true;
 }
 
