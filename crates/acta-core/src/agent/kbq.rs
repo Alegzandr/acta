@@ -161,7 +161,7 @@ fn ls_tree(root: &Path, paths: &[String]) -> Option<HashMap<String, Option<Strin
 }
 
 /// A file path as a source names it: relative, forward slashes, no `..`.
-fn clean_path(p: &str) -> Option<String> {
+pub(crate) fn clean_path(p: &str) -> Option<String> {
     let p = p.trim().replace('\\', "/");
     let p = p.trim_start_matches("./").to_owned();
     (!p.is_empty() && !p.starts_with('/') && !p.contains(':') && !p.split('/').any(|s| s == ".."))
@@ -875,6 +875,7 @@ Also: the script must run from the repository root.",
         });
         let what = last.as_ref().map_or("", |r| match r.change {
             ChangeKind::Edited | ChangeKind::Unknown => "edited",
+            ChangeKind::Import => "written by an import",
             ChangeKind::ReplacedSection => "section replaced",
             ChangeKind::AppendedSection => "section appended",
             ChangeKind::Verified => "verified",

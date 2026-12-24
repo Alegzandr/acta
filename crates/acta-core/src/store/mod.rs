@@ -12,6 +12,7 @@ mod backup;
 mod exchange;
 mod folders;
 mod handover;
+mod imports;
 mod kb;
 mod kb_quality;
 mod overview;
@@ -43,6 +44,12 @@ pub use exchange::{
 };
 pub use folders::{AUTO_MEMORY_PREFIX, FolderResolution, VisibleFolder, VisibleFolders};
 pub use handover::Handover;
+pub use imports::{
+    CreatePlan, Field, Import, ImportAction, ImportCtx, ImportDone, ImportFacts, ImportItem,
+    ImportKey, ImportKind, ImportLink, ImportOrigin, ImportPart, ImportPlan, KbSettled, Known,
+    MAX_IMPORT_PARTS, PART_WINDOW_MS, Parent, PlanAction, PlanItem, PlanValue, SOURCE_LABEL_MAX,
+    Target, field_hash,
+};
 pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
 };
@@ -614,6 +621,8 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod attachments_tests;
+#[cfg(test)]
+mod imports_tests;
 #[cfg(test)]
 mod kb_quality_tests;
 #[cfg(test)]

@@ -330,6 +330,7 @@ fn asserts(change: ChangeKind) -> bool {
             | ChangeKind::AppendedSection
             | ChangeKind::Restored
             | ChangeKind::Merged
+            | ChangeKind::Import
             | ChangeKind::Verified
     )
 }

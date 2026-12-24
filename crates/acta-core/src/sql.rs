@@ -89,6 +89,8 @@ text_enum!(EventKind {
     Due => "due",
     Report => "report",
     Reported => "reported",
+    ImportCreated => "import_created",
+    ImportUpdated => "import_updated",
 } else Unknown);
 text_enum!(QuestionStatus { Open => "open", Answered => "answered", Dropped => "dropped" });
 text_enum!(CommitMode { Manual => "manual", Commit => "commit", Push => "push" });
@@ -107,6 +109,7 @@ text_enum!(ChangeKind {
     Retired => "retired",
     MadeLive => "made_live",
     Merged => "merged",
+    Import => "import",
 } else Unknown);
 text_enum!(KbState { Live => "live", Superseded => "superseded", Retired => "retired" });
 text_enum!(KbPairKind { Duplicate => "duplicate", Conflict => "conflict" });
@@ -200,6 +203,9 @@ mod tests {
         check(EventKind::Due, EventKind::Due.as_str());
         check(EventKind::Report, EventKind::Report.as_str());
         check(EventKind::Reported, EventKind::Reported.as_str());
+        check(EventKind::ImportCreated, EventKind::ImportCreated.as_str());
+        check(EventKind::ImportUpdated, EventKind::ImportUpdated.as_str());
+        check(ChangeKind::Import, ChangeKind::Import.as_str());
         for q in [
             QuestionStatus::Open,
             QuestionStatus::Answered,

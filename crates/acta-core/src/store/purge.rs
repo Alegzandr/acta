@@ -161,7 +161,7 @@ impl Store {
         }
 
         // References surviving rows hold to purged ones.
-        let nulls: [(&str, &str, &str); 16] = [
+        let nulls: [(&str, &str, &str); 17] = [
             ("notes", "answers", "questions"),
             ("notes", "filed_question_id", "questions"),
             ("notes", "filed_topic_id", "topics"),
@@ -174,6 +174,7 @@ impl Store {
             ("kb_entries", "context_folder_id", "folders"),
             ("kb_entries", "created_topic_id", "topics"),
             ("kb_links", "folder_id", "folders"),
+            ("imports", "folder_id", "folders"),
             ("attachments", "moved_from_note_id", "notes"),
             ("contacts", "merged_into", "contacts"),
             ("questions", "decision_entry_id", "entries"),
@@ -244,6 +245,7 @@ impl Store {
         for sql in dependents {
             tx.execute(&sql, [])?;
         }
+        super::imports::forget_purged(&tx, &rows)?;
         // Commit choices per page (ADR 0011 addendum 2026-11-23) of a
         // purged folder or page: local values keyed by their ids.
         let prefix = format!("local.{}", crate::claude_settings::page::PAGE_PREFIX);

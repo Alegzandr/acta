@@ -49,6 +49,7 @@ id_type!(ContactId, "C");
 id_type!(AttachmentId, "A");
 id_type!(TranscriptId, "R");
 id_type!(VaultEntryId, "V");
+id_type!(ImportId, "I");
 
 /// Who made a write. Over MCP, and when `CLAUDECODE=1`, it is Claude Code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -98,7 +99,7 @@ pub enum EntryKind {
 
 /// What a system entry records (data model request 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum EventKind {
     /// The topic was created. No values.
     Created,
@@ -124,6 +125,12 @@ pub enum EventKind {
     /// Marked reported (new is the contact's UUID) or not reported (old
     /// is) (data.md request 19).
     Reported,
+    /// Created by an import of Claude Code (ADR 0020), in place of
+    /// `Created`: old is the source label, new the import's UUID, which
+    /// names nothing in another installation.
+    ImportCreated,
+    /// Updated by an import: values as for `ImportCreated`.
+    ImportUpdated,
     /// Written by a newer build: shown as a plain system line.
     #[serde(other)]
     Unknown,
@@ -297,6 +304,8 @@ pub enum ChangeKind {
     MadeLive,
     /// Another entry's body was merged into this one (ADR 0015, 3).
     Merged,
+    /// Written by an import of Claude Code, created or updated (ADR 0020).
+    Import,
     /// Written by a newer build; shown as an edit.
     #[serde(other)]
     Unknown,

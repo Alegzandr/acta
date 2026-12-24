@@ -13,7 +13,9 @@
 //! `project_id` is always set so roll-up queries need no join.
 
 /// Step `i` takes `user_version` from `i` to `i + 1`.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+pub const MIGRATIONS: &[&str] = &[
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, IMPORTS,
+];
 
 /// The version this build writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -984,4 +986,82 @@ INSERT INTO vault_keys_new (id, uuid, key_id, kind, wrap, created_at, imported_a
 DROP TABLE vault_keys;
 ALTER TABLE vault_keys_new RENAME TO vault_keys;
 CREATE INDEX vault_keys_key ON vault_keys(key_id);
+"#;
+
+/// Imports by Claude Code (ADR 0020; docs/design/data.md request 29). All
+/// local: never exported. Named, not numbered: its place in [`MIGRATIONS`]
+/// is its only number.
+///
+/// - `imports`: one batch (`I-n`). `folder_id` and `folder_path` are the
+///   link it made, `settings` the entries the settings writer added (JSON
+///   list), `keep_memory` whether it left Claude Code's auto memory on.
+/// - `import_parts`: one write; `created` and `updated` are counts per kind
+///   (JSON), `started_at`..`written_at` the time of its transaction.
+/// - `import_items`: one line per record a batch created, updated, adopted
+///   or superseded. `fields` is JSON: field name to `{"old": the value
+///   before (absent when created), "wrote": the hash of the value written,
+///   "was": the key's hash before}`. `bound`: the batch bound `key` to it.
+/// - `import_keys`: the live binding of a source key to a record, with the
+///   hash of each field as the last import wrote it.
+const IMPORTS: &str = r#"
+CREATE TABLE imports (
+    id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL UNIQUE,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    author TEXT NOT NULL,
+    session TEXT,
+    created_at INTEGER NOT NULL,
+    written_at INTEGER NOT NULL,
+    created_project INTEGER NOT NULL DEFAULT 0,
+    folder_id INTEGER REFERENCES folders(id),
+    folder_path TEXT,
+    keep_memory INTEGER NOT NULL DEFAULT 0,
+    settings TEXT NOT NULL DEFAULT '[]',
+    seen_at INTEGER,
+    notice_closed_at INTEGER,
+    undone_at INTEGER,
+    undone_by TEXT
+) STRICT;
+CREATE INDEX imports_project ON imports(project_id, id);
+
+CREATE TABLE import_parts (
+    import_id INTEGER NOT NULL REFERENCES imports(id),
+    part INTEGER NOT NULL,
+    session TEXT,
+    source TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    written_at INTEGER NOT NULL,
+    created TEXT NOT NULL,
+    updated TEXT NOT NULL,
+    kept INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (import_id, part)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE import_items (
+    import_id INTEGER NOT NULL REFERENCES imports(id),
+    kind TEXT NOT NULL CHECK (kind IN ('project', 'epic', 'topic', 'question', 'note', 'contact',
+                                       'memory', 'document', 'entry')),
+    record_id INTEGER NOT NULL,
+    part INTEGER NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('created', 'updated', 'adopted', 'superseded')),
+    key TEXT,
+    derived INTEGER NOT NULL DEFAULT 0,
+    bound INTEGER NOT NULL DEFAULT 0,
+    previous_import INTEGER,
+    fields TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (import_id, kind, record_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX import_items_record ON import_items(kind, record_id);
+
+CREATE TABLE import_keys (
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    key TEXT NOT NULL,
+    derived INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL,
+    record_id INTEGER NOT NULL,
+    import_id INTEGER NOT NULL REFERENCES imports(id),
+    fields TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (project_id, key),
+    UNIQUE (project_id, kind, record_id)
+) STRICT, WITHOUT ROWID;
 "#;
