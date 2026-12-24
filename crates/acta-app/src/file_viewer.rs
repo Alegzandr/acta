@@ -142,6 +142,9 @@ enum Showing {
 
 pub struct FileViewer {
     showing: Showing,
+    /// When the shown file or diff started loading: its loading line
+    /// shows after 400 ms.
+    loading_since: Instant,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     drawn_at: Option<Instant>,
@@ -240,6 +243,7 @@ impl FileViewer {
             _poll: Task::ready(()),
             polling: false,
             seq: 0,
+            loading_since: Instant::now(),
             _decode: Task::ready(()),
             decode_cancel: Arc::default(),
             dropped: Vec::new(),
@@ -305,6 +309,8 @@ impl FileViewer {
         });
         self.scroll = UniformListScrollHandle::new();
         self.picture_scroll = ScrollHandle::new();
+        self.loading_since = Instant::now();
+        self.wake_when_slow(cx);
         self.read_file(cx);
         cx.emit(ViewerEvent::Retitled);
         cx.notify();
@@ -319,6 +325,8 @@ impl FileViewer {
             diff: Load::Loading,
         });
         self.scroll = UniformListScrollHandle::new();
+        self.loading_since = Instant::now();
+        self.wake_when_slow(cx);
         let task = cx.background_executor().spawn(async move {
             let repo = Repo::open(&r.folder)?;
             match &r.commit {
@@ -365,6 +373,36 @@ impl FileViewer {
         self.drop_decode();
         self.all = false;
         self.go_to_open = false;
+    }
+
+    /// Try again after a file or a diff could not be read.
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        match &mut self.showing {
+            Showing::File(f) => {
+                f.body = Load::Loading;
+                self.loading_since = Instant::now();
+                self.wake_when_slow(cx);
+                self.read_file(cx);
+            }
+            Showing::Diff(d) => {
+                let r = d.r.clone();
+                self.show_diff(r, cx);
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    /// A redraw when a slow read's loading line is due (interaction.md
+    /// 6.3).
+    fn wake_when_slow(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(crate::page_state::OPENING_DELAY)
+                .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
     }
 
     fn read_file(&mut self, cx: &mut Context<Self>) {
@@ -1466,10 +1504,22 @@ impl FileViewer {
         name: &str,
         why: String,
         open: Option<(PathBuf, bool)>,
+        retry: bool,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let locale = settings::locale(cx);
+        // A failure that can pass: Try again (components.md 5, Page states).
+        let retry = retry.then(|| {
+            ui::button(
+                "viewer-retry",
+                text(locale, Key::CommonTryAgain),
+                ui::Variant::Secondary,
+                false,
+                t,
+            )
+            .on_click(cx.listener(|v, _, _, cx| v.retry(cx)))
+        });
         // Whether it is a program was read with the file, off the UI
         // thread.
         let program = open.as_ref().is_some_and(|(_, program)| *program);
@@ -1499,6 +1549,7 @@ impl FileViewer {
                     .text_color(t.text_secondary)
                     .child(why),
             )
+            .children(retry.map(|b| div().mt(px(8.)).child(b)))
             .when(path.is_some(), |this| {
                 this.child(
                     div()
@@ -1704,8 +1755,14 @@ impl Render for FileViewer {
             .flex_col()
             .bg(t.bg_base)
             .child(strip);
+        // "Loading..." only past 400 ms (interaction.md 6.3).
+        let slow = self.loading_since.elapsed() >= crate::page_state::OPENING_DELAY;
         let loading = |t: &Tokens| {
-            crate::files_view::empty_line(text(locale, Key::FilesLoading), t).into_any_element()
+            if slow {
+                crate::files_view::empty_line(text(locale, Key::FilesLoading), t).into_any_element()
+            } else {
+                div().into_any_element()
+            }
         };
         let body: AnyElement = match &self.showing {
             Showing::Nothing => div().into_any_element(),
@@ -1723,9 +1780,9 @@ impl Render for FileViewer {
                 }
                 let inner = match &f.body {
                     Load::Loading => loading(&t),
-                    Load::Failed(why) => self.empty_state(&name, why.clone(), None, &t, cx),
+                    Load::Failed(why) => self.empty_state(&name, why.clone(), None, true, &t, cx),
                     Load::Ready(Body::Empty(why, open)) => {
-                        self.empty_state(&name, why.clone(), open.clone(), &t, cx)
+                        self.empty_state(&name, why.clone(), open.clone(), false, &t, cx)
                     }
                     Load::Ready(Body::Text(doc)) => self.text_body(doc, &t, cx),
                     Load::Ready(Body::Markdown(md)) => div()
@@ -1780,6 +1837,7 @@ impl Render for FileViewer {
                         &name,
                         text(locale, Key::ViewerImageFailed),
                         Some((path, p.program)),
+                        true,
                         &t,
                         cx,
                     ),
@@ -1854,7 +1912,7 @@ impl Render for FileViewer {
                 let name = file_name(&d.r.file.path).to_string();
                 match &d.diff {
                     Load::Loading => loading(&t),
-                    Load::Failed(why) => self.empty_state(&name, why.clone(), None, &t, cx),
+                    Load::Failed(why) => self.empty_state(&name, why.clone(), None, true, &t, cx),
                     Load::Ready((diff, rows)) => {
                         let mut column = div().flex_1().min_h_0().flex().flex_col();
                         if diff.binary {

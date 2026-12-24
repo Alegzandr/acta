@@ -21,6 +21,7 @@ use crate::contacts_model::{self as cm, PageFilter};
 use crate::i18n::{Arg, Key, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
+use crate::page_state::{self, Body, PageLoad};
 use crate::palette::{Choice, Lead, OnPick, Picker};
 use crate::record_page::PageEvent;
 use crate::route::Route;
@@ -271,7 +272,7 @@ pub struct ContactsPage {
     filter: PageFilter,
     all: Vec<ContactSummary>,
     unread: HashSet<ContactId>,
-    loaded: bool,
+    load: PageLoad,
     /// The row being added (`New contact`), with its level, or renamed.
     new_row: Option<(ContactLevel, Entity<InputState>)>,
     rename: Option<(ContactId, Entity<InputState>)>,
@@ -288,6 +289,16 @@ pub struct ContactsPage {
 }
 
 impl EventEmitter<PageEvent> for ContactsPage {}
+
+/// The page's load: every contact, and the unread ones.
+fn query(
+    db: &crate::db::Db,
+    cx: &App,
+) -> Task<acta_core::Result<(Vec<ContactSummary>, Vec<ContactId>)>> {
+    db.load(cx, |store| {
+        Ok((store.contacts_all()?, store.unread_contacts()?))
+    })
+}
 
 impl Focusable for ContactsPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -311,7 +322,7 @@ impl ContactsPage {
     /// Once the content is there: the kept scroll, and the kept row when
     /// the page has the keyboard, on the next frame (after layout).
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !(self.loaded) {
+        if !self.load.answered() {
             return;
         }
         let Some(kept) = self.keep.as_mut().and_then(crate::page_keep::Keep::take) else {
@@ -364,7 +375,7 @@ impl ContactsPage {
             filter: PageFilter::ThisProject,
             all: Vec::new(),
             unread: HashSet::new(),
-            loaded: false,
+            load: PageLoad::new(),
             new_row: None,
             rename: None,
             menu: None,
@@ -382,13 +393,12 @@ impl ContactsPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let task = self.ws.read(cx).db.run(cx, |store| {
-            Ok((store.contacts_all()?, store.unread_contacts()?))
-        });
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok((all, unread)) = loaded {
+                if let Some((all, unread)) = page.load.answer("contacts", loaded) {
                     page.all = all;
                     // A contact shown here loses its dot next time.
                     let fresh: Vec<ContactId> = unread
@@ -407,10 +417,14 @@ impl ContactsPage {
                         task.detach();
                     }
                 }
-                page.loaded = true;
                 cx.notify();
             });
         });
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.load.retry(cx);
+        self.reload(cx);
     }
 
     fn active_project(&self, cx: &App) -> Option<acta_core::model::ProjectId> {
@@ -741,11 +755,15 @@ impl Render for ContactsPage {
                     .mt(px(8.))
                     .text_color(t.text_tertiary)
                     .font_features(type_scale::tabular())
-                    .child(tr(
-                        locale,
-                        Key::ContactsCount,
-                        &[("n", Arg::Count(self.all.len() as u64))],
-                    )),
+                    // The count once the load has answered: never "0
+                    // contacts" before it, or after a failure.
+                    .when(self.load.answered(), |el| {
+                        el.child(tr(
+                            locale,
+                            Key::ContactsCount,
+                            &[("n", Arg::Count(self.all.len() as u64))],
+                        ))
+                    }),
             )
             .child(
                 div()
@@ -770,7 +788,20 @@ impl Render for ContactsPage {
                         )),
                     ),
             );
-        if self.loaded && self.all.is_empty() && self.new_row.is_none() {
+        let body = self.load.body(self.all.is_empty());
+        if body == Body::Failed {
+            let me = cx.entity().downgrade();
+            column = column.child(
+                page_state::load_failed("contacts", locale, &t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| page.retry(cx));
+                })
+                .mt(px(32.)),
+            );
+        }
+        if body == Body::Opening {
+            column = column.child(page_state::opening(locale, &t).mt(px(16.)));
+        }
+        if body == Body::Empty && self.new_row.is_none() {
             column = column.child(
                 type_scale::UI
                     .el()
@@ -778,7 +809,7 @@ impl Render for ContactsPage {
                     .text_color(t.text_tertiary)
                     .child(text(locale, Key::ContactsEmpty)),
             );
-        } else if self.loaded && groups.is_empty() && self.new_row.is_none() {
+        } else if self.load.answered() && groups.is_empty() && self.new_row.is_none() {
             let empty = if !query.trim().is_empty() {
                 tr(
                     locale,
@@ -827,6 +858,9 @@ impl Render for ContactsPage {
             && !levels.contains(level)
         {
             levels.insert(0, *level);
+        }
+        if body == Body::Failed {
+            levels.clear();
         }
         let mut index = 0;
         for level in levels {
@@ -954,5 +988,20 @@ impl Render for ContactsPage {
                 }
             }))
             .child(column)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page_state::test_support::{check_failing_load, temp_db};
+
+    /// A failed load shows the load error, never "No contacts yet"
+    /// (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let (all, unread) = check_failing_load(cx, &db, |cx| query(&db, cx)).await;
+        assert!(all.is_empty() && unread.is_empty());
     }
 }
