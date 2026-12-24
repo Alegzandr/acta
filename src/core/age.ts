@@ -21,7 +21,7 @@ const TAG = 16;
 const HEADER_MAX = 512;
 
 /** 1 GiB of memory: a file that asks for more is refused before any work. */
-const MAX_LOG_N = 20;
+export const MAX_LOG_N = 20;
 
 /** `wrong`: the passphrase does not open it. `damaged`: nothing will, or not without its missing bytes. */
 export type AgeFailure = "wrong" | "damaged";

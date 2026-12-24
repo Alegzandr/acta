@@ -58,7 +58,7 @@ function limited(what: string, text: string, max: number): string {
 
 const cleanName = (name: string) => limited("a person", collapse(name), NAME_MAX);
 
-function contactName(name: string): string {
+export function contactName(name: string): string {
   const text = cleanName(name);
   if (!text) throw invalid("a contact needs a name");
   return text;

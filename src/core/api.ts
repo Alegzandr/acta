@@ -5,6 +5,7 @@
  */
 
 import { today } from "./date.ts";
+import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import * as files from "./store/attachments.ts";
 import * as folders from "./store/folders.ts";
@@ -107,6 +108,7 @@ export const queries = {
   "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
   "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
