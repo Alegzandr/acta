@@ -1252,7 +1252,6 @@ impl TerminalDock {
                 Pane::Running { token, .. } => Some(crate::sessions_view::InActa {
                     token: token.clone(),
                     key,
-                    several: self.panes.numbers(key.holder).len() > 1,
                 }),
                 _ => None,
             })

@@ -59,7 +59,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
 ## Tools belong to their page
-- [ ] Presence: the Sessions view reads the instance number of the presence row (`LiveSession::instance`); core and CLI done
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code); `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor

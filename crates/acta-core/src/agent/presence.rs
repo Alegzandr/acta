@@ -224,13 +224,7 @@ pub fn render_sessions(store: &Store, now: i64) -> crate::Result<String> {
         if let Some(t) = title {
             parts.push(render::clip(&render::one_line(&t), 60));
         }
-        // Named by its number when its page has several.
-        let on_page = |l: &&crate::presence::LiveSession| {
-            l.instance.is_some() && (l.project, l.focus) == (s.project, s.focus)
-        };
-        if let Some(n) = s.instance
-            && live.iter().filter(on_page).count() > 1
-        {
+        if let Some(n) = s.number_among(&live) {
             parts.push(format!("Claude {n}"));
         }
         parts.push(format!("{} min", (now - s.started_at).max(0) / 60_000));

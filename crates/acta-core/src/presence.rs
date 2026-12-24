@@ -132,6 +132,17 @@ impl LiveSession {
     pub fn is_live(&self, now: i64) -> bool {
         self.state != SessionState::Ended && now - self.alive_at < STALE_MS
     }
+
+    /// Its number, when its page has several of Acta's sessions among
+    /// `live`: only then is it named "Claude 2" (layout.md 4.5.1).
+    pub fn number_among(&self, live: &[LiveSession]) -> Option<u32> {
+        let several = live
+            .iter()
+            .filter(|l| l.instance.is_some() && (l.project, l.focus) == (self.project, self.focus))
+            .count()
+            > 1;
+        self.instance.filter(|_| several)
+    }
 }
 
 /// What a session registers with when it starts.
@@ -628,6 +639,41 @@ mod tests {
             (s.launch.as_deref(), s.instance),
             (Some("launch-b"), Some(1))
         );
+    }
+
+    #[test]
+    fn a_session_is_numbered_only_beside_another_on_its_page() {
+        let (_d, mut p) = open();
+        p.register(&new("s2"), 0).unwrap();
+        let outside = NewSession {
+            launch: None,
+            instance: None,
+            ..new("outside")
+        };
+        p.register(&outside, 0).unwrap();
+        let other_page = NewSession {
+            focus: Some(Owner::Topic(TopicId(51))),
+            instance: Some(1),
+            ..new("elsewhere")
+        };
+        p.register(&other_page, 0).unwrap();
+        let number = |p: &mut Presence, id: &str| {
+            let live = p.live(0).unwrap();
+            live.iter()
+                .find(|s| s.id == id)
+                .unwrap()
+                .number_among(&live)
+        };
+        assert_eq!(number(&mut p, "s2"), None);
+        let first = NewSession {
+            instance: Some(1),
+            ..new("s1")
+        };
+        p.register(&first, 0).unwrap();
+        assert_eq!(number(&mut p, "s1"), Some(1));
+        assert_eq!(number(&mut p, "s2"), Some(2));
+        assert_eq!(number(&mut p, "outside"), None);
+        assert_eq!(number(&mut p, "elsewhere"), None);
     }
 
     #[test]
