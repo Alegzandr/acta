@@ -268,7 +268,7 @@ fn pem_blocks(text: &str) -> (Vec<(&str, &str)>, bool) {
     }
     // A marker damaged at either end leaves the other one alone.
     whole &= text.matches("-----END ").count() == out.len()
-        && text.matches(KEY_MARK).count()
+        && text.to_ascii_uppercase().matches("PRIVATE KEY").count()
             == 2 * out
                 .iter()
                 .filter(|(l, _)| l.ends_with("PRIVATE KEY"))
@@ -738,6 +738,11 @@ mod tests {
             assert!(f.chain.is_none() && f.private_key.is_none());
             assert_eq!(f.sealed.unwrap().as_slice(), text.as_bytes());
         }
+        // Even unrecognised, a key is never dropped in silence.
+        let text = format!("{own}\n{}\n", key.replace("-----", "----"));
+        let f = read("site.pem", text.as_bytes(), None).unwrap();
+        assert!(f.chain.is_none() && f.sealed.is_some());
+        assert!(f.kind.holds_key(true) && !f.kind.holds_key(false));
         // A key beside a comment that is not UTF-8.
         let mut latin = b"# cl\xe9\n".to_vec();
         latin.extend(key.bytes());
