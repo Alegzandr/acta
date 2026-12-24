@@ -149,7 +149,7 @@ function summaries(store: Store, rows: ContactRow[], projectId: number | null): 
 }
 
 /** The nearer the level, the wider the number. */
-const width = ({ projectId, epicId }: ContactLevel) => (epicId !== null ? 0 : projectId !== null ? 1 : 2);
+export const width = ({ projectId, epicId }: ContactLevel) => (epicId !== null ? 0 : projectId !== null ? 1 : 2);
 
 /** The live contacts seen from `place`: nearest level first, then most open items in its project, then last named. */
 export function contactsVisible(store: Store, { projectId, epicId }: Place): ContactSummary[] {
@@ -215,9 +215,9 @@ export function contactUses(store: Store, id: number): ContactUse[] {
 // ---- writing ----
 
 /** The level as it is stored, its project and epic live. */
-function checkLevel(store: Store, { projectId, epicId }: ContactLevel): ContactLevel {
+export function checkLevel(store: Store, { projectId, epicId }: ContactLevel): ContactLevel {
   if (projectId === null) {
-    if (epicId !== null) throw invalid("the level of a contact names an epic without its project");
+    if (epicId !== null) throw invalid("the level names an epic without its project");
     return ALL_PROJECTS;
   }
   if (epicId === null) project(store, projectId);
