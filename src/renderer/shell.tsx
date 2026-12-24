@@ -7,6 +7,7 @@ import {
   PanelLeft,
   Settings,
   SquareTerminal,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -134,6 +135,13 @@ export function Shell({ back, forward, children }: Props) {
                     title={t("vault.title")}
                     selected={sameRoute(route, { page: "vault", id: null }) || route?.page === "vaultEntry"}
                     onOpen={() => go({ page: "vault", id: null })}
+                  />
+                  <TreeRow
+                    kind="place"
+                    icon={Trash2}
+                    title={t("tree.trash")}
+                    selected={route?.page === "trash"}
+                    onOpen={() => go({ page: "trash" })}
                   />
                   <TreeRow
                     kind="place"

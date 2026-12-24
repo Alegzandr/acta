@@ -32,8 +32,8 @@ export function Popover({ label, at, width, onClose, children }: Props) {
 
   useEffect(() => {
     const before = document.activeElement;
-    const first = box.current?.querySelector<HTMLElement>("[data-autofocus], input, button");
-    first?.focus();
+    const first = box.current?.querySelector<HTMLElement>("[data-autofocus]");
+    (first ?? box.current?.querySelector<HTMLElement>("input, button"))?.focus();
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || !box.current?.contains(event.target)) close.current();
     };

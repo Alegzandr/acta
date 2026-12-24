@@ -621,7 +621,11 @@ export const isDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
 /** The contacts kept apart from this one. */
 export const distinctFrom = (store: Store, id: number): number[] =>
   store
-    .all<{ id: number }>("SELECT iif(a = ?1, b, a) AS id FROM contact_distinct WHERE ?1 IN (a, b)", id)
+    .all<{ id: number }>(
+      "SELECT b AS id FROM contact_distinct WHERE a = ? UNION SELECT a FROM contact_distinct WHERE b = ?",
+      id,
+      id,
+    )
     .map((row) => row.id);
 
 // ---- Report to (request 19) ----

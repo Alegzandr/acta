@@ -22,7 +22,7 @@ import { newUuid } from "../time.ts";
 import { MAX_CHARS, MAX_LINES } from "../transcript.ts";
 import { oneLine } from "../transcript-lines.ts";
 import { type OwnerRow, ownerIds, ownerOf, placeOfOwner, touch } from "./owners.ts";
-import { checkRef, followMerges } from "./people.ts";
+import { checkRef, followMerges, type Picked, pickContact } from "./people.ts";
 import { STAMP_COLS } from "./rows.ts";
 import type { SqlValue, Store } from "./store.ts";
 
@@ -237,6 +237,39 @@ export function addTranscript(store: Store, input: NewTranscript, author: Author
     setPeople(store, id, owner, input.participants ?? []);
     touch(store, owner, author, now);
     return id;
+  });
+}
+
+/** People as the window picks them: a contact, or the name of a new one, made in the same write. */
+export type Participant = Exclude<Picked, null>;
+
+/** `made`: the contacts it created. */
+export function importTranscript(
+  store: Store,
+  { people, ...input }: Omit<NewTranscript, "participants"> & { people: readonly Participant[] },
+  author: Author,
+): { id: number; made: number[] } {
+  return store.write(() => {
+    const { projectId } = ownerIds(store, input.owner);
+    const participants = people.map((person) => pickContact(store, person, projectId, author) as number);
+    const made = participants.filter((_, i) => typeof people[i] !== "number");
+    return { id: addTranscript(store, { ...input, participants }, author), made };
+  });
+}
+
+/** One more who was there. False when they are named already. */
+export function addParticipant(
+  store: Store,
+  { id, person }: { id: number; person: Participant },
+  author: Author,
+): { contactId: number; made: number[] } | false {
+  return store.write(() => {
+    const { projectId, participants } = transcript(store, id);
+    const contactId = pickContact(store, person, projectId, author) as number;
+    const ids = participants.map((contact) => contact.id);
+    if (ids.includes(contactId)) return false;
+    editTranscript(store, id, { participants: [...ids, contactId] }, author);
+    return { contactId, made: typeof person === "number" ? [] : [contactId] };
   });
 }
 

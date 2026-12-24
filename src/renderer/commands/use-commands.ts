@@ -16,16 +16,18 @@ const mac = navigator.platform.startsWith("Mac");
 
 /** Without a modifier but Alt, never in a field. */
 const KEYS: Record<string, string[]> = {
-  F2: ["record.rename"],
-  e: ["record.rename", "question.edit", "note.edit"],
+  F2: ["record.rename", "transcript.rename"],
+  e: ["record.rename", "question.edit", "note.edit", "transcript.rename"],
   s: ["record.status"],
-  d: ["record.due", "question.date"],
+  d: ["record.due", "question.date", "transcript.date"],
   r: ["record.report"],
+  p: ["transcript.person"],
+  c: ["transcript.copy_command"],
   m: ["record.move", "question.move"],
   a: ["question.answer"],
   f: ["note.file"],
   t: ["note.make_topic"],
-  Delete: ["record.delete", "question.delete", "note.delete"],
+  Delete: ["record.delete", "question.delete", "note.delete", "transcript.delete"],
   "Alt+ArrowUp": ["record.reorder_up"],
   "Alt+ArrowDown": ["record.reorder_down"],
   "Mod+t": ["topic.new"],

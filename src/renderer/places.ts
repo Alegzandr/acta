@@ -1,5 +1,5 @@
 /** Projects, epics and topics by id, from the tree already loaded: their names, order and pages. */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   type ContactLevel,
   type Owner,
@@ -12,6 +12,7 @@ import type { Translate } from "../shared/i18n/index.ts";
 import type { Route } from "../shared/route.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
+import { store } from "./sessions.ts";
 
 interface Found {
   title: string;
@@ -91,20 +92,30 @@ export function projectOf(route: Route | null, places: Places): number | null {
     case "topic":
       return places.get({ level: route.page, id: route.id })?.place.projectId ?? null;
     case "questions":
+    case "knowledge":
       return places.get(route.owner)?.place.projectId ?? null;
     default:
       return null;
   }
 }
 
-let last: number | null = null;
+const last = store<number | null>(null);
+/** A page whose route does not say its project tells it, once its record is there. */
+export function usePageProject(projectId: number): void {
+  useEffect(() => last.set(projectId), [projectId]);
+}
+
 /** The project worked on: the page's, else that of the last page that had one, else the first. */
 export function useActiveProject(): number | null {
   const { route } = useApp();
   const places = usePlaces();
   const own = projectOf(route, places);
-  if (own !== null) last = own;
-  return places.tree(last) ? last : (places.trees[0]?.project.id ?? null);
+  const kept = last.use();
+  useEffect(() => {
+    if (own !== null) last.set(own);
+  }, [own]);
+  const active = own ?? kept;
+  return places.tree(active) ? active : (places.trees[0]?.project.id ?? null);
 }
 
 export const ownerRoute = ({ level, id }: Owner): Route => ({ page: level, id });

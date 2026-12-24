@@ -25,6 +25,7 @@ import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
 import { Folds } from "../record/folds.tsx";
 import { leftOpen, RecordPage, useKnowledge, useSeen } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
+import { TranscriptsSection } from "../transcripts/section.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
 import { PageSessionButton } from "./session-button.tsx";
 
@@ -279,7 +280,9 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         knowledge={knowledge.items}
         knowledgeMore={knowledge.more}
         onKnowledge={knowledge.open}
-      />
+      >
+        <TranscriptsSection owner={owner} />
+      </TopicScreen>
       {head.layer}
       {timeline.menu}
     </>

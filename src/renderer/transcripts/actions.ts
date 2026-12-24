@@ -1,0 +1,61 @@
+/** What a person does to a transcript, each with what undoes it. */
+import type { IsoDate } from "../../core/date.ts";
+import type { Transcript } from "../../core/model.ts";
+import type { TranscriptPatch } from "../../core/store/transcripts.ts";
+import { act } from "../act.ts";
+import type { AppContext } from "../context.ts";
+import { type Person, pickedOf } from "../people.ts";
+import { deleted, processedCleared, transcriptChange } from "../steps.ts";
+import { processCommand } from "./model.ts";
+
+const idsOf = ({ participants }: Transcript) => participants.map(({ id }) => id);
+
+function edit(app: AppContext, before: Transcript, patch: TranscriptPatch): void {
+  void act(app, "transcripts.edit", { id: before.id, patch }, { change: () => transcriptChange(before, patch) });
+}
+
+export const rename = (app: AppContext, before: Transcript, title: string) => edit(app, before, { title });
+
+export const setDay = (app: AppContext, before: Transcript, metOn: IsoDate | null) => edit(app, before, { metOn });
+
+export const takeOff = (app: AppContext, before: Transcript, contactId: number) =>
+  edit(app, before, { participants: idsOf(before).filter((id) => id !== contactId) });
+
+export function addPerson(app: AppContext, before: Transcript, person: Person): void {
+  const picked = pickedOf(person);
+  if (picked === null) return;
+  void act(
+    app,
+    "transcripts.addPerson",
+    { id: before.id, person: picked },
+    {
+      change: (named) =>
+        named ? transcriptChange(before, { participants: [...idsOf(before), named.contactId] }, named.made) : null,
+      failed: ({ code }) =>
+        code === "out_of_scope" || code === "not_found"
+          ? app.t("contact.out_of_scope", { name: person.name })
+          : app.t("error.save"),
+    },
+  );
+}
+
+export function markNotProcessed(app: AppContext, transcript: Transcript): void {
+  const { id, processedAt, processedBy } = transcript;
+  if (processedAt === null || processedBy === null) return;
+  const mark = { ...transcript, processedAt, processedBy };
+  void act(app, "transcripts.clearProcessed", { id }, { change: () => processedCleared(mark) });
+}
+
+export function remove(app: AppContext, { id, projectId }: Transcript, leave: () => void): void {
+  const record = { kind: "transcript", id } as const;
+  void act(app, "trash.delete", record, {
+    change: () => deleted(projectId, record),
+    done: () => app.t("transcript.deleted"),
+  }).then((result) => {
+    if ("ok" in result) leave();
+  });
+}
+
+export function copyCommand({ t, toast }: AppContext, id: number): void {
+  void window.acta.copyText(processCommand(id)).then(() => toast(t("common.copied")));
+}

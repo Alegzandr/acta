@@ -17,6 +17,8 @@ interface Props {
   onChange(value: Person | null): void;
   /** Why the person cannot stay, under the field. */
   error?: string | null;
+  /** Contacts not to list: they are chosen already. */
+  without?: readonly (number | null)[];
   /** The list is always there, as in its own popover. */
   open?: boolean;
   /** Enter with nothing left to choose. */
@@ -24,7 +26,7 @@ interface Props {
 }
 
 /** Someone chosen by name, or a new contact, created only when what they are chosen for is saved. */
-export function PersonField({ label, place, value, onChange, error, open: always, onEnter }: Props) {
+export function PersonField({ label, place, value, onChange, error, without = [], open: always, onEnter }: Props) {
   const { t } = useApp();
   const id = useId();
   const places = usePlaces();
@@ -33,7 +35,8 @@ export function PersonField({ label, place, value, onChange, error, open: always
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const { groups, create } = pickerList(visible, typed ?? "");
+  const listed = visible.filter(({ contact }) => !without.includes(contact.id));
+  const { groups, create } = pickerList(listed, typed ?? "");
   const people = groups.flatMap((group) => group.people);
   const count = people.length + (create ? 1 : 0);
   const current = Math.min(at, count - 1);

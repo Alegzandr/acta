@@ -65,6 +65,8 @@ type ProjectPageProps = {
   descriptionEnd?: ReactNode;
   knowledge: KnowledgeItem[];
   knowledgeMore?: ReactNode;
+  /** Under the knowledge: transcripts. */
+  shelf?: ReactNode;
   onKnowledge: (id: string) => void;
   groups: TopicGroupData[];
   topicCount: number;
@@ -154,6 +156,7 @@ export function ProjectPage(props: ProjectPageProps) {
               </Region>
             )}
             <Knowledge items={props.knowledge} more={props.knowledgeMore} onOpen={props.onKnowledge} />
+            {props.shelf}
           </Column>
         </Column>
         <Column scroll="project.topics" className="a-project-topics" ref={props.topicsRef}>

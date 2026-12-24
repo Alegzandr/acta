@@ -26,7 +26,7 @@ import { Markdown } from "../markdown.tsx";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
 import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/model.ts";
 import { type QuestionsView, questionsView } from "../questions/open.ts";
-import { type Editing, useEditing } from "../questions/section.tsx";
+import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
 import { useSeen } from "../record/page-parts.tsx";
 import { useView } from "../record/views.ts";
@@ -77,6 +77,7 @@ function Questions({ owner, projectId, places, all }: Props) {
   const [view, setView] = useView<QuestionsView>(questionsView(owner), { filter: "open", chosen: null });
   const [reading, setReading] = useState(false);
   const editing = useEditing();
+  useLeftQuestions(all, editing);
   const unread = useQuery("seen.unread", null).data?.questions;
   const now = today();
   const anyLate = all.some((question) => isOverdue(question, now));
@@ -254,11 +255,10 @@ function QuestionReader({ question, at, editing }: ReaderProps) {
           facts={
             <>
               <Fact>{t(`question.state.${status}`)}</Fact>
-              {(facts.asked || facts.byDate || facts.closedText) && (
-                <span className="a-fact">
-                  <Joined parts={[facts.asked, facts.byDate, facts.closedText, facts.logged]} />
-                </span>
-              )}
+              {facts.asked && <Fact>{facts.asked}</Fact>}
+              {facts.byDate && <Fact>{facts.byDate}</Fact>}
+              {facts.closedText && <Fact>{facts.closedText}</Fact>}
+              {facts.logged && <Fact>{facts.logged}</Fact>}
               <Fact onEdit={() => go(ownerRoute(owner))}>{places.path(owner)}</Fact>
             </>
           }

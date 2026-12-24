@@ -1,0 +1,88 @@
+/** The rows of the trash in words (docs/design/components-app.md 5, Trash page). */
+import { type Leaves, type RecordRef, refId, type TrashItem } from "../../core/model.ts";
+import type { PurgePreview } from "../../core/store/purge.ts";
+import type { RestoredMany } from "../../core/store/trash.ts";
+import type { TrashDetail } from "../../core/store/trash-details.ts";
+import type { Translate } from "../../shared/i18n/index.ts";
+
+const DAY = 86_400_000;
+
+export const firstLine = (text: string) => text.trimStart().split("\n", 1)[0] ?? "";
+
+export function leavesText(t: Translate, leaves: Leaves, now = Date.now()): string {
+  switch (leaves.kind) {
+    case "on":
+      return t("trash.days", { n: Math.max(0, Math.ceil((leaves.at - now) / DAY)) });
+    case "holdsLive":
+      return t("trash.kept_live");
+    case "named":
+      return t("trash.kept_named", { n: leaves.by });
+  }
+}
+
+export const contentText = (t: Translate, { topics, notes }: { topics: number; notes: number }) =>
+  t("trash.project_content", { topics: t("count.topics", { n: topics }), notes: t("count.notes", { n: notes }) });
+
+/** A contact still named somewhere cannot even be chosen. */
+export const selectable = ({ named }: TrashItem) => named === 0;
+/** What really goes is for the store to say. */
+export const deletable = ({ leaves }: TrashItem) => leaves.kind === "on";
+
+/** What must come back first, as "E-5 Kitchen": the outermost parent in the trash that is not chosen too. */
+export function restoreFirst(item: TrashItem, items: readonly TrashItem[], chosen: readonly string[]): string | null {
+  const parent = item.above.findLast((record) => !chosen.includes(refId(record)));
+  if (!parent) return null;
+  const label =
+    parent === item.above.at(-1)
+      ? item.parentLabel
+      : items.find(({ record }) => refId(record) === refId(parent))?.label;
+  return `${refId(parent)} ${firstLine(label ?? "")}`.trimEnd();
+}
+
+/** Why a row would not come back; null when it would. */
+export function heldBack(
+  t: Translate,
+  item: TrashItem,
+  {
+    items,
+    chosen,
+    detail,
+  }: { items: readonly TrashItem[]; chosen: readonly string[]; detail: TrashDetail | undefined },
+): string | null {
+  if (detail?.mergedInto !== undefined) return t("trash.merged_into", { name: detail.mergedInto });
+  const what = restoreFirst(item, items, chosen);
+  return what === null ? null : t("trash.parent_first", { what });
+}
+
+/** What came back, then what did not because its parent is in the trash. */
+export function restoredText(t: Translate, { restored, refused }: RestoredMany, chosen: readonly RecordRef[]): string {
+  const [only] = chosen;
+  const said: string[] = [];
+  if (chosen.length === 1 && restored.length === 1) {
+    said.push(
+      t(only?.kind === "topic" ? "topic.restored" : only?.kind === "attachment" ? "attach.restored" : "trash.restored"),
+    );
+  } else if (restored.length > 0) said.push(t("trash.restored_n", { n: restored.length }));
+  const held = refused.filter(({ why }) => why === "parentInTrash").length;
+  if (held > 0) said.push(t("trash.not_restored", { n: held }));
+  return said.join(" ");
+}
+
+export const confirmTitle = (t: Translate, n: number, all: boolean) =>
+  all ? t("trash.confirm_empty_title") : t("trash.confirm_title", { n });
+
+/** The lines of the confirmation: how much goes, what goes with it, and what that means. */
+export function confirmLines(t: Translate, goes: PurgePreview, all: boolean): string[] {
+  const counts = [
+    all && t("count.items", { n: goes.chosen.length }),
+    goes.projects > 0 && t("trash.confirm_project", { n: goes.projects, content: contentText(t, goes) }),
+  ];
+  return [
+    counts
+      .filter(Boolean)
+      .map((count) => `${count}.`)
+      .join(" "),
+    goes.separate > 0 ? t("trash.confirm_separate", { n: goes.separate }) : "",
+    t("trash.confirm_body"),
+  ].filter(Boolean);
+}

@@ -14,10 +14,11 @@ export type Route =
   /** A project's vault, or with null the whole one. */
   | { page: "vault"; id: number | null }
   | { page: "vaultEntry"; id: number }
-  | { page: "transcript"; id: number }
-  /** What Claude Code knows at a record, one entry of it. */
+  /** What a project, an epic or a topic knows. */
   | { page: "knowledge"; owner: Owner }
   | { page: "kb"; id: number }
+  | { page: "transcript"; id: number }
+  | { page: "trash" }
   | { page: "settings" }
   | FileRoute
   | DiffRoute;

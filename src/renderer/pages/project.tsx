@@ -24,6 +24,7 @@ import { FRESH, type TableView } from "../record/topic-table.ts";
 import { useOverview } from "../record/use-overview.tsx";
 import { useTopics } from "../record/use-topics.tsx";
 import { useView } from "../record/views.ts";
+import { TranscriptsSection } from "../transcripts/section.tsx";
 import { PageSessionButton } from "./session-button.tsx";
 
 export function ProjectPage({ id }: { id: number }) {
@@ -200,6 +201,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
           )
         }
         knowledge={knowledge.items}
+        shelf={level === "epic" && <TranscriptsSection owner={owner} />}
         knowledgeMore={
           (knowledge.more || toCheck > 0) && (
             <>

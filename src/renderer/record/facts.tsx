@@ -105,6 +105,8 @@ interface HeadProps {
   onDeleted(): void;
 }
 
+import { openAddTranscript } from "../transcripts/open.ts";
+
 /** Loaded when the folders are first opened. */
 const FoldersDialog = lazy(() => import("../folders/dialog.tsx").then((module) => ({ default: module.FoldersDialog })));
 
@@ -212,6 +214,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     "record.due": { run: () => pickAt("due", anchor("due")) },
     "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
     "record.copy_id": { run: copyId },
+    ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
     "folders.show": { run: () => setFolders(true) },
     "record.delete": { run: () => remove(app, record, onDeleted) },
     ...(report &&
@@ -248,7 +251,12 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       ...(report && !person
         ? [{ label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) }]
         : []),
-      ...(level === "project" ? [] : [{ label: t("meta.copy_id"), run: copyId }]),
+      ...(level === "project"
+        ? []
+        : [
+            { label: `${t("transcript.add")}…`, run: () => openAddTranscript(owner) },
+            { label: t("meta.copy_id"), run: copyId },
+          ]),
       "line",
       { label: t("common.delete"), danger: true, keys: "Del", run: () => remove(app, record, onDeleted) },
     ]);

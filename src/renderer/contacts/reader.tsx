@@ -14,7 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { type Contact, refId, sameLevel, shortId } from "../../core/model.ts";
+import { type Contact, type Question, refId, sameLevel, shortId } from "../../core/model.ts";
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
@@ -42,7 +42,7 @@ import { details, levels, moveRefusal, outside, sameName } from "../people.ts";
 import { type Choice, Choose } from "../pickers/choose.tsx";
 import { usePlaces } from "../places.ts";
 import { QuestionRow } from "../questions/row.tsx";
-import { useEditing } from "../questions/section.tsx";
+import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { setReported } from "../record/actions.ts";
 import { useUnfolded } from "../record/folds.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -312,6 +312,8 @@ const REPORT_ICONS: Record<ToReport["record"]["kind"], LucideIcon> = {
   note: StickyNote,
 };
 
+const NONE: Question[] = [];
+
 /** What is open with them, and what is over, folded. */
 function Work({ contact: { id, name } }: { contact: Contact }) {
   const app = useApp();
@@ -319,6 +321,7 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
   const places = usePlaces();
   const editing = useEditing();
   const work = useQuery("people.work", { id }).data;
+  useLeftQuestions(work?.questions ?? NONE, editing);
   const transcripts = useQuery("transcripts.with", { id }).data ?? [];
   const [reportedShown, toggleReported] = useUnfolded(`${shortId("contact", id)}.reported`);
   const [closedShown, toggleClosed] = useUnfolded(`${shortId("contact", id)}.closed`);
@@ -371,7 +374,7 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
     </button>
   );
   if (work.questions.length + report.length + reported.length + transcripts.length === 0) {
-    return <p className="a-quiet">{t("person.empty", { name })}</p>;
+    return <p className="a-reader-meta">{t("person.empty", { name })}</p>;
   }
   return (
     <>
