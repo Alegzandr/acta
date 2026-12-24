@@ -4,7 +4,9 @@
 //! `Enter` on a row opens its owner's page; `E` edits an open question in
 //! place with the composer's three fields (components-questions.md 5).
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use crate::zoom::px;
 use acta_core::date::Date;
@@ -16,7 +18,7 @@ use acta_ui::component::input::{InputEvent, Textarea, TextareaState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
@@ -34,6 +36,8 @@ use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
 use crate::type_scale;
 use crate::ui;
+use crate::ui::fitted::{Column, FitState, Item, Region, Shape};
+use crate::ui::page_grid::GridPage;
 use crate::workspace::{Undo, Workspace, WriteError};
 
 /// What the page shows, read in one go.
@@ -61,8 +65,41 @@ pub struct QuestionsPage {
     /// An open question edited in place (`E`).
     edit: Option<Edit>,
     seen_revision: u64,
+    fit: Rc<RefCell<FitState>>,
+    /// Whether the last frame drew the fitted page.
+    fitted: bool,
+    /// The rows of this frame, the fitted page's lazy list of them, and
+    /// what its measures and its place were for.
+    rows: Vec<ListRow>,
+    list: ListState,
+    rows_key: (String, Filter),
     _load: Task<()>,
     _subs: Vec<Subscription>,
+}
+
+/// A row of the list, the same on the fitted and the stacked page.
+#[derive(Clone, Debug, PartialEq)]
+enum ListRow {
+    /// An owner's header: the owner, its label, its count.
+    Group(Owner, String, usize),
+    /// A question, its place among the questions drawn, and whether it
+    /// names its owner (the ungrouped Overdue list).
+    Question(usize, Box<Question>, bool),
+    /// "No open questions in Acta.".
+    Empty(String),
+}
+
+impl ListRow {
+    /// Whether both take the same place: the list need not be measured
+    /// again.
+    fn same_place(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Group(a, ..), Self::Group(b, ..)) => a == b,
+            (Self::Question(a, x, _), Self::Question(b, y, _)) => a == b && x.id == y.id,
+            (Self::Empty(_), Self::Empty(_)) => true,
+            _ => false,
+        }
+    }
 }
 
 /// The in-place editor: the question, Asked, Answer by.
@@ -204,6 +241,11 @@ impl QuestionsPage {
             )),
             edit: None,
             seen_revision: 0,
+            fit: Rc::default(),
+            fitted: false,
+            rows: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(200.)),
+            rows_key: (String::new(), filter),
             _load: Task::ready(()),
             _subs: subs,
         };
@@ -226,7 +268,7 @@ impl QuestionsPage {
     /// Once the content is there: the kept scroll, and the kept row when
     /// the page has the keyboard, on the next frame (after layout).
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !(self.data.is_some()) {
+        if self.data.is_none() {
             return;
         }
         let Some(kept) = self.keep.as_mut().and_then(crate::page_keep::Keep::take) else {
@@ -452,6 +494,7 @@ impl QuestionsPage {
     /// The three fields in place of the row.
     fn render_edit(
         &self,
+        index: usize,
         locale: Locale,
         t: &Tokens,
         window: &mut Window,
@@ -522,6 +565,9 @@ impl QuestionsPage {
         });
         div()
             .id("qp-edit")
+            // The row's own handle, so the lazy list keeps drawing it while a
+            // field of it has the keyboard.
+            .when_some(self.row_focus.get(index), |el, h| el.track_focus(h))
             .flex()
             .flex_row()
             .items_start()
@@ -696,10 +742,11 @@ impl QuestionsPage {
                 tr(locale, Key::QuestionIn, &[("level", Arg::Text(&label))])
             }),
             show_asked: true,
+            columns: self.fitted,
             today,
         };
         if self.edit.as_ref().is_some_and(|e| e.id == q.id) {
-            return self.render_edit(locale, t, window, cx);
+            return self.render_edit(index, locale, t, window, cx);
         }
         let page = cx.entity().downgrade();
         let page2 = page.clone();
@@ -739,8 +786,8 @@ impl QuestionsPage {
                     } else {
                         Some(index + 1)
                     };
-                    if let Some(h) = to.and_then(|i| page.row_focus.get(i)) {
-                        window.focus(h, cx);
+                    if let Some(i) = to.filter(|i| page.is_row(*i)) {
+                        page.focus_row(i, window, cx);
                     }
                 }
                 _ => return,
@@ -754,98 +801,250 @@ impl QuestionsPage {
     }
 }
 
-impl Render for QuestionsPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.global::<Tokens>().clone();
-        let locale = settings::locale(cx);
-        let today = due::today(cx);
-        let mut column = ui::column().child(
-            type_scale::TITLE
-                .el()
-                .text_color(t.text_primary)
-                .child(text(locale, Key::SectionQuestions)),
-        );
-        let data = match self.data.clone() {
-            Some(data) if !self.load.failed() => Some(data),
-            _ => None,
-        };
-        let Some(data) = data else {
-            match self.load.body(true) {
-                Body::Failed => {
-                    let me = cx.entity().downgrade();
-                    column = column.child(
-                        page_state::load_failed("questions", locale, &t, move |_, cx| {
-                            let _ = me.update(cx, |page, cx| {
-                                page.load.retry(cx);
-                                page.reload(cx);
-                            });
-                        })
-                        .mt(px(32.)),
-                    );
-                }
-                Body::Opening => column = column.child(page_state::opening(locale, &t).mt(px(16.))),
-                _ => {}
+impl QuestionsPage {
+    /// Whether a question is drawn at `index`.
+    fn is_row(&self, index: usize) -> bool {
+        self.rows
+            .iter()
+            .any(|r| matches!(r, ListRow::Question(at, ..) if *at == index))
+    }
+
+    /// The question at `index` takes the keyboard, scrolled into view.
+    fn focus_row(&self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(h) = self.row_focus.get(index) {
+            window.focus(h, cx);
+        }
+        let row = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, ListRow::Question(at, ..) if *at == index));
+        if let Some(row) = row.filter(|_| self.fitted) {
+            ui::fitted::reveal_row(&self.list, row, index == 0);
+        }
+    }
+
+    /// The list's rows under the filter.
+    fn list_rows(&self, data: &Loaded, today: Date, locale: Locale) -> Vec<ListRow> {
+        let groups = qm::page(&data.questions, self.filter, today, &data.order);
+        if groups.is_empty() {
+            return vec![ListRow::Empty(match self.filter {
+                Filter::Open | Filter::All => tr(
+                    locale,
+                    Key::QuestionsNoneOpen,
+                    &[("name", Arg::Text(&self.scope_name(locale, data)))],
+                ),
+                Filter::Overdue => text(locale, Key::QuestionsNoneOverdue),
+                Filter::Closed => text(locale, Key::QuestionsNoneClosed),
+            })];
+        }
+        let mut rows = Vec::new();
+        let mut at = 0;
+        for group in groups {
+            if let Some(owner) = group.owner {
+                let name = data.names.get(&owner).map_or("", String::as_str);
+                let label = owner_label(locale, owner, name);
+                rows.push(ListRow::Group(owner, label, group.questions.len()));
             }
-            return ui::page_scroll("questions-page")
-                .track_focus(&self.focus)
-                .child(column);
+            for q in group.questions {
+                rows.push(ListRow::Question(at, Box::new(q), group.owner.is_none()));
+                at += 1;
+            }
+        }
+        rows
+    }
+
+    /// Take the rows of this frame: a focus handle each, the keyboard
+    /// staying on its question, and the lazy list measured again when they moved.
+    fn set_rows(&mut self, rows: Vec<ListRow>, window: &mut Window, cx: &mut Context<Self>) {
+        let ids = |rows: &[ListRow]| -> Vec<QuestionId> {
+            rows.iter()
+                .filter_map(|r| match r {
+                    ListRow::Question(_, q, _) => Some(q.id),
+                    _ => None,
+                })
+                .collect()
         };
+        let (was, now) = (ids(&self.rows), ids(&rows));
+        while self.row_focus.len() < now.len() {
+            self.row_focus.push(cx.focus_handle());
+        }
+        let focused = self.row_focus.iter().position(|h| h.is_focused(window));
+        if let Some(to) = focused.and_then(|at| ui::row_after(&was, &now, at)) {
+            window.focus(&self.row_focus[to], cx);
+        }
+        let measured = format!("{}|{:?}", crate::zoom::factor(), type_scale::text_size());
+        let same = rows.len() == self.rows.len()
+            && rows.iter().zip(&self.rows).all(|(a, b)| a.same_place(b));
+        if !same || self.rows_key.0 != measured {
+            // A row holding the keyboard is drawn out of view too, so its
+            // keys go on.
+            let top = self.list.logical_scroll_top();
+            self.list.reset(0);
+            self.list.splice_focusable(
+                0..0,
+                rows.iter().map(|r| match r {
+                    ListRow::Question(at, ..) => self.row_focus.get(*at).cloned(),
+                    _ => None,
+                }),
+            );
+            let _ = self.list.clone().with_uniform_item_height(px(32.));
+            self.list.scroll_to(top);
+        }
+        if self.rows_key.1 != self.filter {
+            self.list.scroll_to(gpui::ListOffset::default());
+        }
+        self.rows_key = (measured, self.filter);
+        self.rows = rows;
+    }
+
+    fn list_row(
+        &self,
+        row: usize,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (Some(entry), Some(data)) = (self.rows.get(row), &self.data) else {
+            return div().into_any_element();
+        };
+        // Fitted, the first row starts 16 under the toolbar: the region's
+        // 8 and 8 more.
+        let top = px(if self.fitted && row == 0 { 8. } else { 16. });
+        match entry {
+            ListRow::Empty(line) => type_scale::UI
+                .el()
+                .pt(top)
+                .text_color(t.text_tertiary)
+                .child(line.clone())
+                .into_any_element(),
+            ListRow::Group(owner, label, count) => {
+                let (owner, hover) = (*owner, t.fill_hover);
+                let link =
+                    div()
+                        .id(("q-group", row))
+                        .px(px(4.))
+                        .mx(px(-4.))
+                        .rounded(px(RADIUS_SM))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(PageEvent::Open(owner_route(owner)))
+                        }))
+                        .child(
+                            type_scale::LABEL
+                                .el()
+                                .text_color(t.text_secondary)
+                                .child(label.clone()),
+                        );
+                let count = type_scale::SMALL
+                    .el()
+                    .text_color(t.text_tertiary)
+                    .font_features(type_scale::tabular())
+                    .child(number(locale, *count as u64));
+                div()
+                    .pt(top)
+                    .child(
+                        div()
+                            .h(px(28.))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .child(link)
+                            .child(div().flex_1())
+                            .child(count),
+                    )
+                    .into_any_element()
+            }
+            ListRow::Question(at, q, named) => {
+                let today = due::today(cx);
+                div()
+                    .when(row == 0, |this| this.pt(top))
+                    .child(self.row(q, *at, *named, data, today, locale, t, window, cx))
+                    .into_any_element()
+            }
+        }
+    }
+
+    /// The load's failure, or "Opening...".
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.data.is_some() && !self.load.failed() {
+            return None;
+        }
+        Some(match self.load.body(true) {
+            Body::Failed => {
+                let me = cx.entity().downgrade();
+                page_state::load_failed("questions", locale, t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                })
+            }
+            Body::Opening => page_state::opening(locale, t),
+            _ => div(),
+        })
+    }
+
+    /// "Epic Terminal · 3 open, 5 closed", then "Whole project" when the
+    /// scope is below it.
+    fn scope_line(
+        &self,
+        data: &Loaded,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let (open, closed) = qm::counts(&data.questions);
+        let count = |key, n: usize| tr(locale, key, &[("n", Arg::Count(n as u64))]);
         let counts = format!(
             "{}, {}",
-            tr(
-                locale,
-                Key::CountQuestionsOpen,
-                &[("n", Arg::Count(open as u64))]
-            ),
-            tr(
-                locale,
-                Key::CountQuestionsClosed,
-                &[("n", Arg::Count(closed as u64))]
-            )
+            count(Key::CountQuestionsOpen, open),
+            count(Key::CountQuestionsClosed, closed)
         );
         let scope_line = tr(
             locale,
             Key::QuestionsScope,
             &[
-                ("scope", Arg::Text(&self.scope_name(locale, &data))),
+                ("scope", Arg::Text(&self.scope_name(locale, data))),
                 ("counts", Arg::Text(&counts)),
             ],
         );
         let project = data.project.0;
-        let narrower = !matches!(self.scope, Owner::Project(_));
-        column = column.child(
-            type_scale::SMALL
-                .el()
-                .mt(px(8.))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .text_color(t.text_tertiary)
-                .font_features(type_scale::tabular())
-                .child(scope_line)
-                .when(narrower, |this| {
-                    this.child(
-                        div()
-                            .id("q-whole")
-                            .text_color(t.accent)
-                            .cursor_pointer()
-                            .hover(|s| s.underline())
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(PageEvent::Open(Route::Questions(Owner::Project(project))))
-                            }))
-                            .child(text(locale, Key::QuestionsWholeProject)),
-                    )
-                }),
-        );
-        // Overdue only while an open question is late; the filter falls
-        // back to Open when it goes.
-        let late = qm::has_overdue(&data.questions, today);
-        if self.filter == Filter::Overdue && !late {
-            self.filter = Filter::Open;
-        }
-        let mut seg = ui::segmented(&t);
+        type_scale::SMALL
+            .el()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .text_color(t.text_tertiary)
+            .font_features(type_scale::tabular())
+            .child(div().min_w_0().truncate().child(scope_line))
+            .when(!matches!(self.scope, Owner::Project(_)), |this| {
+                this.child(
+                    div()
+                        .id("q-whole")
+                        .flex_none()
+                        .text_color(t.accent)
+                        .cursor_pointer()
+                        .hover(|s| s.underline())
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(PageEvent::Open(Route::Questions(Owner::Project(project))))
+                        }))
+                        .child(text(locale, Key::QuestionsWholeProject)),
+                )
+            })
+    }
+
+    /// Open / Overdue / Closed / All, Overdue only while a question is late.
+    fn segments(
+        &self,
+        late: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let mut seg = ui::segmented(t);
         for f in Filter::ALL {
             if f == Filter::Overdue && !late {
                 continue;
@@ -861,100 +1060,107 @@ impl Render for QuestionsPage {
                     ("q-seg", f as usize),
                     text(locale, key),
                     self.filter == f,
-                    &t,
+                    t,
                 )
                 .on_click(cx.listener(move |page, _, _, cx| page.set_filter(f, cx))),
             );
         }
-        column = column.child(
-            div()
-                .mt(px(24.))
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .child(seg),
+        seg
+    }
+
+    /// One region, the list under its segments (layout.md 4.2.2); `None`
+    /// when the page is stacked.
+    fn render_fitted(
+        &mut self,
+        late: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let widths = ui::fitted::columns(GridPage::List)?;
+        let title = text(locale, Key::SectionQuestions);
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            let head = ui::fitted::list_head(title, Some(String::new()), t);
+            return Some(ui::fitted::whole(head, state));
+        }
+        let data = self.data.clone()?;
+        let title = type_scale::TITLE
+            .el()
+            .text_color(t.text_primary)
+            .child(title);
+        let scope = self.scope_line(&data, locale, t, cx);
+        let head = ui::fitted::head(title.into_any_element(), Some(scope.into_any_element()), t);
+        let list = ui::fitted::lazy_list(
+            &self.list,
+            cx.processor(|page, row: usize, window, cx| {
+                let t = cx.global::<Tokens>().clone();
+                page.list_row(row, settings::locale(cx), &t, window, cx)
+            }),
         );
-        let groups = qm::page(&data.questions, self.filter, today, &data.order);
-        let rows: usize = groups.iter().map(|g| g.questions.len()).sum();
-        while self.row_focus.len() < rows {
-            self.row_focus.push(cx.focus_handle());
-        }
-        if groups.is_empty() {
-            let empty = match self.filter {
-                Filter::Open | Filter::All => tr(
-                    locale,
-                    Key::QuestionsNoneOpen,
-                    &[("name", Arg::Text(&self.scope_name(locale, &data)))],
-                ),
-                Filter::Overdue => text(locale, Key::QuestionsNoneOverdue),
-                Filter::Closed => text(locale, Key::QuestionsNoneClosed),
-            };
-            column = column.child(
-                type_scale::UI
-                    .el()
-                    .mt(px(16.))
-                    .text_color(t.text_tertiary)
-                    .child(empty),
-            );
-        }
-        let mut index = 0;
-        for group in &groups {
-            if let Some(owner) = group.owner {
-                let name = data.names.get(&owner).cloned().unwrap_or_default();
-                let hover = t.fill_hover;
-                column = column.child(
+        let columns = vec![Column {
+            width: widths[0],
+            items: vec![Item::Region(Region {
+                key: "questions.list",
+                header: Some(
                     div()
-                        .mt(px(16.))
-                        .h(px(28.))
                         .flex()
-                        .flex_row()
-                        .items_center()
-                        .child(
-                            div()
-                                .id(("q-group", index))
-                                .px(px(4.))
-                                .mx(px(-4.))
-                                .rounded(px(RADIUS_SM))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(hover))
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(PageEvent::Open(owner_route(owner)))
-                                }))
-                                .child(
-                                    type_scale::LABEL
-                                        .el()
-                                        .text_color(t.text_secondary)
-                                        .child(owner_label(locale, owner, &name)),
-                                ),
-                        )
-                        .child(div().flex_1())
-                        .child(
-                            type_scale::SMALL
-                                .el()
-                                .text_color(t.text_tertiary)
-                                .font_features(type_scale::tabular())
-                                .child(number(locale, group.questions.len() as u64)),
-                        ),
-                );
-            } else {
-                column = column.child(div().mt(px(16.)));
-            }
-            for q in &group.questions {
-                column = column.child(self.row(
-                    q,
-                    index,
-                    group.owner.is_none(),
-                    &data,
-                    today,
-                    locale,
-                    &t,
-                    window,
-                    cx,
-                ));
-                index += 1;
+                        .child(self.segments(late, locale, t, cx))
+                        .into_any_element(),
+                ),
+                body: Some(list),
+                shape: Shape::FLEX.lazy(),
+            })],
+        }];
+        ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, None, t)
+    }
+}
+
+impl Render for QuestionsPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let today = due::today(cx);
+        // Overdue only while an open question is late; the filter falls
+        // back to Open when it goes.
+        let late = self
+            .data
+            .as_ref()
+            .is_some_and(|d| qm::has_overdue(&d.questions, today));
+        if self.data.is_some() && self.filter == Filter::Overdue && !late {
+            self.filter = Filter::Open;
+        }
+        let rows = match &self.data {
+            Some(data) => self.list_rows(data, today, locale),
+            None => Vec::new(),
+        };
+        self.set_rows(rows, window, cx);
+        self.restore_kept(window, cx);
+        let page = self.render_fitted(late, locale, &t, cx);
+        self.fitted = page.is_some();
+        if let Some(page) = page {
+            return div()
+                .size_full()
+                .track_focus(&self.focus)
+                .child(page)
+                .into_any_element();
+        }
+
+        let mut column = ui::column().child(
+            type_scale::TITLE
+                .el()
+                .text_color(t.text_primary)
+                .child(text(locale, Key::SectionQuestions)),
+        );
+        if let Some(state) = self.stand_in(locale, &t, cx) {
+            column = column.child(state.mt(px(32.)));
+        } else if let Some(data) = self.data.clone() {
+            column = column
+                .child(self.scope_line(&data, locale, &t, cx).mt(px(8.)))
+                .child(self.segments(late, locale, &t, cx).mt(px(24.)));
+            for row in 0..self.rows.len() {
+                column = column.child(self.list_row(row, locale, &t, window, cx));
             }
         }
-        self.restore_kept(window, cx);
         ui::page_scroll("questions-page")
             .when_some(
                 self.keep.as_ref().map(|k| k.scroll().clone()),
@@ -969,6 +1175,7 @@ impl Render for QuestionsPage {
             )
             .track_focus(&self.focus)
             .child(column)
+            .into_any_element()
     }
 }
 
@@ -1017,6 +1224,114 @@ mod tests {
                 deleted_by: None,
             },
         }
+    }
+
+    /// One region with the list, drawn in columns, and `Down` past the last
+    /// question stays on it; the list alone when stacked.
+    #[gpui::test]
+    fn the_list_takes_the_page(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let p = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            for i in 0..40 {
+                store
+                    .ask(
+                        acta_core::store::NewQuestion {
+                            owner: Owner::Project(p),
+                            text: format!("Question {i}?"),
+                            asked_to: None,
+                            expected_on: None,
+                        },
+                        Author::Claude,
+                    )
+                    .unwrap();
+            }
+            p
+        };
+        for (size, fitted) in [
+            ((1180., 840.), true),
+            ((1660., 1020.), true),
+            ((900., 840.), false),
+        ] {
+            let drawn = ui::fitted::test_support::draw(cx, size, |_, cx| {
+                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+                QuestionsPage::new(ws, Owner::Project(p), Filter::Open, cx)
+            });
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.fitted, fitted);
+                // The project's header, then its questions.
+                assert_eq!(page.rows.len(), 41);
+                if fitted {
+                    assert_eq!(page.fit.borrow().shown(), [vec!["questions.list"]]);
+                }
+            });
+            page.update_in(cx, |page, window, cx| page.focus_row(39, window, cx));
+            cx.run_until_parked();
+            cx.simulate_keystrokes("down up");
+            page.update_in(cx, |page, window, _| {
+                assert!(page.row_focus[38].is_focused(window));
+            });
+            page.update(cx, |page, cx| page.set_filter(Filter::Closed, cx));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert!(matches!(page.rows[..], [ListRow::Empty(_)]))
+            });
+        }
+    }
+
+    /// A question that comes before the row holding the keyboard does not
+    /// take it.
+    #[gpui::test]
+    fn the_keyboard_stays_on_its_question(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let (p, topic) = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let topic = store
+                .create_topic(
+                    acta_core::store::NewTopic {
+                        project: p,
+                        epic: None,
+                        title: "Terminal".into(),
+                        description: String::new(),
+                        status: acta_core::model::Status::Active,
+                    },
+                    Author::Human,
+                )
+                .unwrap();
+            (p, topic)
+        };
+        let ask = |owner, text: &str| {
+            let question = acta_core::store::NewQuestion {
+                owner,
+                text: text.into(),
+                asked_to: None,
+                expected_on: None,
+            };
+            db.lock().ask(question, Author::Claude).unwrap()
+        };
+        let kept = ask(Owner::Topic(topic), "Keep the v1 export?");
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            QuestionsPage::new(ws, Owner::Project(p), Filter::Open, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| page.focus_row(0, window, cx));
+        ask(Owner::Project(p), "A date?");
+        page.update(cx, |page, cx| page.reload(cx));
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, _| {
+            let at = page.row_focus.iter().position(|h| h.is_focused(window));
+            let on = page.rows.iter().find_map(|r| match r {
+                ListRow::Question(i, q, _) if Some(*i) == at => Some(q.id),
+                _ => None,
+            });
+            assert_eq!((at, on), (Some(1), Some(kept)));
+        });
     }
 
     #[test]

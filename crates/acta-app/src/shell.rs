@@ -1092,11 +1092,8 @@ impl Shell {
             WorkspaceEvent::RetryGone(id) => {
                 let id = *id;
                 if let Some(bench) = self.bench()
-                    && bench.toast.as_ref().is_some_and(|t| {
-                        t.action == Some(crate::workspace::ToastAction::RetryWrite(id))
-                    })
+                    && bench.toast.take_if(|t| offers_retry(t, id)).is_some()
                 {
-                    bench.toast = None;
                     cx.notify();
                 }
             }
@@ -1960,6 +1957,7 @@ impl Shell {
                         if doc {
                             let page = shell.bench().and_then(|b| match &b.page {
                                 PageView::Doc(p) => Some(p.clone()),
+                                PageView::Knowledge(p) => p.read(cx).reader().cloned(),
                                 _ => None,
                             });
                             if let Some(p) = page {
@@ -3136,7 +3134,8 @@ impl Shell {
 
     /// Focus the focused group: its view, or its page's own handle, else
     /// the group. Pages that focus their own editor on open (inbox, editor)
-    /// keep it.
+    /// keep it. A list whose reader has an editor open gives it to that
+    /// editor: from a row, keys would act on the list.
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let group = bench.layout.focused.min(2);
@@ -3148,8 +3147,16 @@ impl Shell {
             PageView::Doc(page) if page.read(cx).editing() => return,
             PageView::Doc(page) => page.read(cx).focus_handle(cx),
             PageView::Inbox(_) => return,
+            // Fitted, its row takes the keyboard from the group once the
+            // list is there (components-knowledge.md 5).
+            PageView::Knowledge(page) => {
+                let group = bench.group_focus[group].clone();
+                page.update(cx, |page, cx| page.take_keyboard(group, window, cx))
+            }
             PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             PageView::Transcript(page) => page.read(cx).focus_handle(cx),
+            PageView::Contacts(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
+            PageView::Vault(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
@@ -3452,6 +3459,7 @@ impl Shell {
             folds: match &bench.page {
                 PageView::Record(page) => page.read(cx).fold_commands(cx),
                 PageView::Contact(page) => page.read(cx).fold_commands(cx),
+                PageView::Inbox(page) => page.read(cx).fold_commands(cx),
                 _ => (false, false),
             },
             folders: match &bench.page {
@@ -3518,7 +3526,7 @@ impl Shell {
             return None;
         };
         match &bench.page {
-            PageView::Knowledge(page) => page.read(cx).kb_context(window),
+            PageView::Knowledge(page) => page.read(cx).kb_context(window, cx),
             PageView::Record(page) => page.read(cx).kb_context(window),
             PageView::Doc(page) => page.read(cx).kb_context(),
             _ => None,
@@ -3821,9 +3829,12 @@ impl Shell {
                 }
             }
             Command::GoHeading | Command::SaveFile | Command::KbMoveTo => {
-                if let Some(bench) = self.bench()
-                    && let PageView::Doc(page) = &bench.page
-                {
+                let page = self.bench().and_then(|bench| match &bench.page {
+                    PageView::Doc(page) => Some(page.clone()),
+                    PageView::Knowledge(page) => page.read(cx).reader().cloned(),
+                    _ => None,
+                });
+                if let Some(page) = page {
                     page.update(cx, |page, cx| match command {
                         Command::GoHeading => page.go_to_heading(cx),
                         Command::SaveFile => page.save_as_file(cx),
@@ -4253,6 +4264,9 @@ impl Shell {
             }
             PageView::Contact(page) => {
                 page.update(cx, |page, cx| page.set_all_folds(folded, window, cx))
+            }
+            PageView::Inbox(page) => {
+                page.update(cx, |page, cx| page.fold_filed(folded, window, cx))
             }
             _ => {}
         }
@@ -8154,9 +8168,35 @@ pub fn window_options(default_size: (f32, f32), focus: bool, cx: &App) -> Window
     }
 }
 
+/// Whether `toast` is the one offering Try again for the write `id`: when
+/// that offer goes, it goes with it, and any other toast stays.
+fn offers_retry(toast: &Toast, id: u64) -> bool {
+    toast.action == Some(crate::workspace::ToastAction::RetryWrite(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_offer_that_goes_takes_only_its_own_toast() {
+        use crate::workspace::ToastAction;
+        let toast = |action| Toast {
+            message: "Could not save".into(),
+            kind: ToastKind::Error,
+            action,
+        };
+        let left = |action, gone| {
+            let mut shown = Some(toast(action));
+            shown.take_if(|t| offers_retry(t, gone));
+            shown.is_some()
+        };
+        assert!(!left(Some(ToastAction::RetryWrite(3)), 3));
+        // A newer offer, another action and a plain error stay.
+        assert!(left(Some(ToastAction::RetryWrite(4)), 3));
+        assert!(left(Some(ToastAction::EditDone(3)), 3));
+        assert!(left(None, 3));
+    }
 
     #[test]
     fn the_status_bar_gives_way_in_order() {

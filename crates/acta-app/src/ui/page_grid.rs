@@ -40,12 +40,37 @@ pub const STACKED_MAX: f32 = FIT_MIN_WIDTH - 2. * 32.;
 /// their arrangement is built (4.2.2, Build order 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GridPage {
+    Topic,
+    Epic,
     Project,
     /// The Vault page: the table, then the reader (two columns at every
     /// fitted width).
     Vault,
     /// A vault entry before stage 2: Properties, then Secrets.
     VaultEntry,
+    /// The capture editor and the open notes, then the filed ones (two
+    /// columns at every fitted width).
+    Inbox,
+    /// The knowledge base: the list, then its reader (two columns at every
+    /// fitted width).
+    Knowledge,
+    /// The contact page: who they are, then what is open with them; in
+    /// three columns the questions and the things to report each have one.
+    Contact,
+    /// The contacts: the list, then its reader; in three columns the
+    /// reader takes the contact page's regions in two of them.
+    Contacts,
+    /// A meeting transcript: its text, then its properties and what came
+    /// out of it (two columns at every fitted width).
+    Transcript,
+    /// A page that is one list, the whole width at every fitted size: the
+    /// questions, the trash, the keyboard shortcuts.
+    List,
+    /// Settings: its sections in two equal columns, three from 1500.
+    Settings,
+    /// A document or memory: its body beside its properties, contents and
+    /// history; in three columns the contents are the first.
+    Document,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,11 +121,35 @@ pub fn decide(page: GridPage, p: f32, h: f32, size: TextSize) -> Grid {
 /// The columns of a fitted page (4.2.2, Arrangement of each page), whole
 /// px: the first takes its share of `p` within its limits, the rest is
 /// shared by the others.
+/// The width from which Settings stands in three columns.
+const SETTINGS_THREE_FROM: f32 = 1500.;
+
 fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
     match page {
-        // As the epic: A, clamp(34% of P, 360, 440), then the rest; in
-        // three, A, clamp(26% of P, 380, 480), then B and C halves.
-        GridPage::Project => {
+        GridPage::List => vec![p],
+        // Halves; from 1500, thirds.
+        GridPage::Settings => {
+            let n = if p >= SETTINGS_THREE_FROM { 3 } else { 2 };
+            let each = (p / n as f32).floor();
+            let mut widths = vec![each; n];
+            widths[n - 1] = p - each * (n - 1) as f32;
+            widths
+        }
+        // B, clamp(36% of P, 360, 480), beside the rest; in three, C,
+        // clamp(26% of P, 360, 520), beside A and B, halves of the rest.
+        GridPage::Topic => {
+            if three {
+                let c = clamp_share(p, 0.26, 360., 520.);
+                let a = ((p - c) / 2.).floor();
+                vec![a, p - c - a, c]
+            } else {
+                let b = clamp_share(p, 0.36, 360., 480.);
+                vec![p - b, b]
+            }
+        }
+        // A, clamp(34% of P, 360, 440), then the rest; in three, A,
+        // clamp(26% of P, 380, 480), then B and C halves.
+        GridPage::Epic | GridPage::Project => {
             if three {
                 let a = clamp_share(p, 0.26, 380., 480.);
                 let b = ((p - a) / 2.).floor();
@@ -120,7 +169,64 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
             let a = clamp_share(p, 0.40, 400., 640.);
             vec![a, p - a]
         }
+        // A clamp(45% of P, 560, 720), B the rest.
+        GridPage::Inbox => {
+            let a = clamp_share(p, 0.45, 560., 720.);
+            vec![a, p - a]
+        }
+        // A the rest, B clamp(32% of P, 320, 440); in three, A clamp(16%
+        // of P, 220, 300), B the rest, C clamp(24% of P, 340, 440).
+        GridPage::Document => {
+            if three {
+                let a = clamp_share(p, 0.16, 220., 300.);
+                let c = clamp_share(p, 0.24, 340., 440.);
+                vec![a, p - a - c, c]
+            } else {
+                let b = clamp_share(p, 0.32, 320., 440.);
+                vec![p - b, b]
+            }
+        }
+        // A clamp(40% of P, 360, 520), B the rest; in three, A clamp(28%
+        // of P, 360, 480), then B and C halves.
+        GridPage::Contact => {
+            if three {
+                let a = clamp_share(p, 0.28, 360., 480.);
+                let b = ((p - a) / 2.).floor();
+                vec![a, b, p - a - b]
+            } else {
+                let a = clamp_share(p, 0.40, 360., 520.);
+                vec![a, p - a]
+            }
+        }
+        // A clamp(34% of P, 320, 440), B the rest; in three, A clamp(24%
+        // of P, 320, 440), B clamp(26% of P, 360, 440), C the rest.
+        GridPage::Contacts => {
+            if three {
+                let a = clamp_share(p, 0.24, 320., 440.);
+                let b = clamp_share(p, 0.26, 360., 440.);
+                vec![a, b, p - a - b]
+            } else {
+                let a = clamp_share(p, 0.34, 320., 440.);
+                vec![a, p - a]
+            }
+        }
+        // A the rest, B clamp(34% of P, 360, 480).
+        GridPage::Transcript => {
+            let b = clamp_share(p, 0.34, 360., 480.);
+            vec![p - b, b]
+        }
+        // A the rest, B clamp(45% of P, 480, 720).
+        GridPage::Knowledge => {
+            let b = clamp_share(p, 0.45, 480., 720.);
+            vec![p - b, b]
+        }
     }
+}
+
+/// The two-column arrangement of `page` in a group `p` wide: what a page
+/// with nothing for one of three columns takes (4.2.2, Little content).
+pub fn two_columns(page: GridPage, p: f32) -> Vec<f32> {
+    column_widths(page, p, false)
 }
 
 fn clamp_share(p: f32, share: f32, min: f32, max: f32) -> f32 {
@@ -241,12 +347,32 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_vault_pages_keep_two_columns_at_the_widths_of_their_table() {
-        let widths = |page, p| match decide(page, p, 840., TextSize::Default).layout {
+    /// The columns of `page` at `p` in a group of the default height.
+    fn widths(page: GridPage, p: f32) -> Vec<f32> {
+        match decide(page, p, 840., TextSize::Default).layout {
             Layout::Fitted { columns } => columns,
             Layout::Stacked { .. } => Vec::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_topic_and_an_epic_take_the_columns_of_the_wireframes() {
+        // screens.md 8.1 and 8.37: 755 and 425 at 1440, 614, 614 and 432 at
+        // 1920; an epic as the project.
+        assert_eq!(widths(GridPage::Topic, 1180.), vec![755., 425.]);
+        assert_eq!(widths(GridPage::Topic, 1660.), vec![614., 614., 432.]);
+        assert_eq!(widths(GridPage::Epic, 1180.), vec![401., 779.]);
+        assert_eq!(widths(GridPage::Epic, 1660.), vec![432., 614., 614.]);
+        for page in [GridPage::Topic, GridPage::Epic] {
+            assert!(widths(page, 959.).is_empty(), "stacked under 960");
+            for p in [960., 1001., 1399., 1400., 1777., 2300.] {
+                assert_eq!(widths(page, p).iter().sum::<f32>(), p);
+            }
+        }
+    }
+
+    #[test]
+    fn the_vault_pages_keep_two_columns_at_the_widths_of_their_table() {
         // components-vault.md 5: at 1440 (P 1180) A 708 and B 472; at 1920
         // (P 1660) A 1100 and B 560.
         assert_eq!(widths(GridPage::Vault, 1180.), vec![708., 472.]);
@@ -255,6 +381,45 @@ mod tests {
         assert_eq!(widths(GridPage::VaultEntry, 1180.), vec![472., 708.]);
         assert_eq!(widths(GridPage::VaultEntry, 1660.), vec![640., 1020.]);
         assert!(widths(GridPage::Vault, 900.).is_empty());
+    }
+
+    #[test]
+    fn the_inbox_takes_the_columns_of_the_wireframes() {
+        assert_eq!(widths(GridPage::Inbox, 1180.), vec![560., 620.]);
+        assert_eq!(widths(GridPage::Inbox, 1660.), vec![720., 940.]);
+        assert_eq!(widths(GridPage::Inbox, 960.), vec![560., 400.]);
+    }
+
+    #[test]
+    fn the_knowledge_base_keeps_its_list_beside_its_reader() {
+        // screens.md 8.37: 649 and 531 at 1440; 940 and 720 at 1920.
+        assert_eq!(widths(GridPage::Knowledge, 1180.), vec![649., 531.]);
+        assert_eq!(widths(GridPage::Knowledge, 1660.), vec![940., 720.]);
+        assert_eq!(widths(GridPage::Knowledge, 960.), vec![480., 480.]);
+    }
+
+    #[test]
+    fn contacts_and_a_contact_take_the_columns_of_the_wireframes() {
+        // screens.md 8.37: 401 and 779 at 1440; 398, 432 and 830 at 1920.
+        assert_eq!(widths(GridPage::Contacts, 1180.), vec![401., 779.]);
+        assert_eq!(widths(GridPage::Contacts, 1660.), vec![398., 432., 830.]);
+        assert_eq!(widths(GridPage::Contact, 1180.), vec![472., 708.]);
+        assert_eq!(widths(GridPage::Contact, 1660.), vec![465., 597., 598.]);
+    }
+
+    #[test]
+    fn a_transcript_keeps_its_text_beside_its_properties() {
+        assert_eq!(widths(GridPage::Transcript, 1180.), vec![779., 401.]);
+        assert_eq!(widths(GridPage::Transcript, 1660.), vec![1180., 480.]);
+    }
+
+    #[test]
+    fn a_document_puts_its_contents_first_in_three_columns() {
+        assert_eq!(widths(GridPage::Document, 1180.), vec![802., 378.]);
+        assert_eq!(widths(GridPage::Document, 1660.), vec![266., 996., 398.]);
+        assert_eq!(widths(GridPage::Document, 2300.), vec![300., 1560., 440.]);
+        // Without headings, two at any width.
+        assert_eq!(two_columns(GridPage::Document, 1660.), vec![1220., 440.]);
     }
 
     #[test]
