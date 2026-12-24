@@ -7,7 +7,7 @@ installing and updating on your system, and ideas that fit the plan.
 ## Issues
 
 - **Bugs:** use the bug form. Say which system, which Acta version (shown in the status
-  bar) and what you expected. The log is `%LOCALAPPDATA%\ActaData\logs\acta.log` on
+  bar) and what you expected. The log is `%LOCALAPPDATA%\ActaStore\logs\acta.log` on
   Windows, `~/Library/Logs/Acta/acta.log` on macOS and `~/.local/state/acta/acta.log` on
   Linux; it holds no user content, but read it before you paste it.
 - **Ideas:** use the feature form. Say what you are trying to do, not only the feature.
@@ -20,9 +20,7 @@ change that departs from either updates that file in the same pull request and s
 
 ## Building
 
-See [docs/building.md](docs/building.md). In short: install Rust with rustup (the
-toolchain is pinned) and the per-system prerequisites listed there, then
-`cargo run -p acta-app`.
+See [docs/building.md](docs/building.md). In short: install Node.js 24 or later, then `npm ci` and `npm start`.
 
 ## Before you open a pull request
 
@@ -30,9 +28,7 @@ All three must pass; CI runs clippy and the tests on Windows, macOS and Linux, a
 format check once:
 
 ```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+npm run check
 ```
 
 - Keep a pull request to one change. Small is easier to review and to revert.

@@ -2,9 +2,8 @@
 
 ## Release
 
-1. Set the new version in `[workspace.package] version` of the root `Cargo.toml`, run
-   `cargo check` so `Cargo.lock` follows, add the version's section to `CHANGELOG.md`,
-   commit them, push `main`.
+1. Set the new version with `npm version <x.y.z> --no-git-tag-version`, add its section
+   to `CHANGELOG.md`, commit both, push `main`.
 2. Wait for CI and for the release dry run on that commit to be green (see below).
 3. Tag that commit of `main` and push the tag:
    ```sh
@@ -23,14 +22,13 @@ install scripts ignore.
 ADR 0004 (Decision, Release workflow).
 
 1. `check`: the tagged commit is an ancestor of `origin/main`, the tag is `v` + the
-   workspace version, the `velopack` crate in `Cargo.lock` matches the `vpk` the
-   workflow installs, and every dependency licence is accepted by `about.toml`
-   (`scripts/licenses.sh`).
+   version of `package.json`, and the `velopack` package matches the `vpk` the workflow
+   installs.
 2. `build`, one job per channel (`win-x64`, `osx-arm64`, `osx-x64`, `linux-x64`):
-   `scripts/vad.sh --fetch` (the Silero VAD of ADR 0014, checked against its pin in
-   `models.rs`), `cargo build --release --locked` with no cargo cache (`build.rs` checks
-   the VAD again), then `scripts/package.ps1` or
-   `scripts/package.sh` (stage, fetch the previous release for the delta, `vpk pack`).
+   `npm ci`, then `npm run package` (`scripts/package.mjs`): the app and Electron, the
+   command line around Node's binary, the native modules of that system, the licence
+   notices, then `vpk pack` with a delta against the previous release. Everything
+   downloaded is checked against `package-lock.json` or a hash in the scripts.
 3. `collect`, read-only: `SHA256SUMS` over the packages and the two install scripts.
 4. `publish`, the only job with write permissions, in the `release` environment:
    verifies against `SHA256SUMS`, attests, creates the draft on the existing tag with
@@ -82,37 +80,19 @@ gh run watch
 gh run download <run-id> --dir dry-run      # the packages of the four channels
 ```
 
-A dry run packages the current workspace version, whatever it is. Dry runs on `main`
-are the only runs that save the cargo cache, and only dry runs read it.
+A dry run packages the current version, whatever it is, then uses the packages on the
+runner, except for `osx-x64` (`scripts/ci/update.mjs`):
 
-Locally, for the current machine (build prerequisites in [building.md](building.md)):
+- `rust`: the released 0.7.0 is installed, makes its data, and takes this build's
+  package as its own updater would. Acta must start, import the data, export `acta`, and
+  leave the old database and key as they were.
+- `electron`: this build is installed, finds a higher version on a local feed, and must
+  become it with no question. On macOS the bundle's signature is checked after the
+  update, on Windows Acta is then uninstalled and the data must stay.
 
-```sh
-scripts/vad.sh --fetch          # the Silero VAD every package ships (885 KB, pinned)
-cargo build --release --locked
-scripts/licenses.sh             # needs cargo-about 0.9.3; on Windows from Git Bash
-scripts/package.sh              # macOS, Linux; needs vpk 1.2.161, Linux also squashfs-tools
-scripts\package.ps1             # Windows
-```
-
-The result is in `releases/<channel>/`. Packaging refuses to run without the pinned
-Silero VAD in `assets/voice/` (git-ignored).
-
-`.github/workflows/weekly.yml` runs read-only drift checks every Monday and on demand:
-the winget ids and Claude Code install one-liners Acta uses (ADR 0013,
-`scripts/ci/check-prereqs.ps1`) and the size and SHA-256 of every pinned model on
-Hugging Face (ADR 0014, `scripts/ci/check-model-pins.sh`). A red run means a pin in
-`commands.rs` or `models.rs` no longer matches the outside world: check the change by
-hand, then update the constant and its ADR. `vpk` is a .NET tool:
-`dotnet tool install -g vpk --version 1.2.161`. Its version must always equal the
-`velopack` crate version; bump them together. `cargo-about` is installed with
-`cargo install cargo-about --locked --version 0.9.3`; its version is pinned in
-`scripts/licenses.sh` and, with the checksum of the Linux binary, in
-`scripts/ci/install-cargo-about.sh`.
-
-A new dependency under a licence that is not in `about.toml` stops CI. Read the licence;
-if it allows shipping the binary with its notice, add it to `about.toml`, otherwise
-drop the dependency.
+Locally: `npm run package`, with `dotnet tool install -g vpk --version 1.2.161` and, on
+Linux, squashfs-tools. The result is in `releases/<channel>/`. The versions of `vpk` and
+of the `velopack` package are always equal: bump them together.
 
 ## Verify a release
 
@@ -130,85 +110,15 @@ the window: 2 for the check, 5 for the download). On a clean machine: run the in
 
 ## Update end to end
 
-`.github/workflows/update-e2e.yml` proves self-update on real releases, on disposable
-runners: windows-latest, macos-latest (Apple silicon, `osx-arm64`) and ubuntu-24.04
-(Xvfb, lavapipe, `fuse3`). It never runs on its own and needs no write permission.
-Run it once a release is published:
+Once a release is published, `.github/workflows/update-e2e.yml` proves the update from
+the real feed, on disposable runners. It never runs on its own and only reads.
 
 ```sh
-gh workflow run update-e2e.yml --ref main                   # previous release -> latest
-gh workflow run update-e2e.yml --ref main -f from=v0.1.0 -f to=v0.1.1
-gh run watch
+gh workflow run update-e2e.yml --ref main -f from=0.8.0
 ```
 
-`to` must be the latest release: installed apps update to the highest published,
-non-pre-release version, whatever the test asks for. `from` defaults to the release
-just before it. Each job, through `scripts/ci/update-e2e.sh` (macOS, Linux) or
-`scripts/ci/update-e2e.ps1` (Windows):
-
-1. Installs `from` with the `install.sh` or `install.ps1` of that release, pinned to
-   its version, with `ACTA_NO_LAUNCH=1`. On Windows the script runs `Setup.exe --silent`
-   and the Start menu shortcut must exist (checked again after the update).
-2. macOS and Linux only: a first start with `--specimen`, which exports the CLI and
-   creates `~/.local/bin/acta` (and the Linux desktop entry) without checking for
-   updates, so the old version can be observed. On Windows the install hook already
-   exported the CLI.
-3. Checks that `from` is installed: the version in Velopack's `sq.version`, the
-   uninstall entry (Windows) or `CFBundleShortVersionString` (macOS), the packaged
-   `acta-cli --version`, the exported CLI and its marker, and that `acta` resolves to
-   the exported CLI from the user PATH (Windows) or through `~/.local/bin` (macOS,
-   Linux).
-4. Starts Acta the way a user does (Start menu shortcut, `open Acta.app`, the AppImage)
-   with the update feed on the real GitHub releases, and waits at most 3 minutes for
-   a process of version `to` that logs "started by the updater". If a launch opened
-   its window first (the download outran the launch budget, or the check failed), the
-   app is closed and started again, at most twice, as a user would. It then checks
-   the order of the update lines in the app log (`from` finds and downloads `to`; on
-   Windows the after-update hook of `to` exports the CLI; `to` is restarted by the
-   updater) and that `to` is still running 10 seconds later.
-5. Runs the checks of step 3 for `to`; on macOS also `codesign --verify` of the
-   updated bundle.
-6. Windows: runs the uninstall entry's `QuietUninstallString` with Acta still open and
-   waits up to 60 seconds for `%LOCALAPPDATA%\ActaCli`, the uninstall entry and the
-   whole install root `%LOCALAPPDATA%\Acta` to be gone; then checks that the PATH
-   entry and the Start menu shortcut are gone, no process runs from either directory,
-   and `%LOCALAPPDATA%\ActaData` and its log are kept.
-7. Always, last: stops any Acta process still running (the updated app is left open
-   by step 4).
-
-On failure the app log, Velopack's log and a listing of the install are uploaded as
-the `update-e2e-logs-<os>` artifact. The job summary gives the time each update took
-and how many launches it needed. `osx-x64` is not covered: the matrix has no Intel
-runner; `macos-26-intel` (free) can be added the day it matters. A green run answers
-the "Second tag" items below for Windows, macOS arm64 and Linux, and the install,
-link, desktop entry, log and uninstall items of "First tag"; tick each one only from
-what the run showed.
-
-Two known sources of failure that are not necessarily a bug in Acta:
-
-- **macOS relaunch without `VELOPACK_RESTART`.** If `UpdateMac` relaunches the app
-  through LaunchServices (`open`), the environment variable may not reach the new
-  process. The update itself then works (the bundle is `to`, the exported CLI prints
-  `acta <to>`), but the restarted app never logs "update: started by the updater":
-  the step fails with "Acta did not restart as `<to>` within 180 s", and the log shows
-  lines of `[<to> pid N]` with "update: up to date" instead. That would mean the
-  updater-restart guard of `update.rs` does not work on macOS; record it in ADR 0004
-  rather than loosening the test.
-- **GitHub API rate limit (apps up to 0.1.3).** These versions check through
-  `GithubSource`, which calls the API without a token: 60 requests per hour per IP,
-  shared with whatever else ran on that runner's address. From 0.1.4 on, apps read
-  `releases/latest/download/` and are not rate limited; the guard below matters while
-  `from` is 0.1.3 or older.
-  A refused check logs "update: check failed: network error; retrying at next
-  launch". From 0.1.4 on, a failed download logs its HTTP status or the transport
-  failure, for example "network error (HTTP 404)" or "network error (timeout)". While
-  `from` is 0.1.3 or older, the update step prints the runner's remaining quota
-  (`/rate_limit`, which costs nothing) before the first launch and again when it
-  fails. It stops at once with "quota ... is spent"
-  when fewer than 3 requests are left, since one update needs that many. Seen on
-  2026-11-21 (run 44847527497, 0.1.0 to 0.1.3): macOS and Linux logged only "check
-  failed: network error" three times while Windows updated; the 0.1.0 log could not
-  say more. Re-run the failed job.
+It installs `from` as the install scripts do, starts it, and waits for the latest release
+to take its place: the same checks as the dry run, with GitHub's feed.
 
 ## Yank a bad release
 
@@ -228,109 +138,3 @@ one. Clients that already updated stay on the bad version, because Acta never
 downgrades: fix forward and release the next patch version as soon as possible. Its
 delta is built against the latest visible release, and clients on the yanked version
 take the full package.
-
-## To confirm on the first run
-
-Written from documentation, from the vpk 1.2.161 source and from a local Windows pack;
-each item has to be observed once. Tick an item only after seeing it; when one turns
-out wrong, fix it and record the finding in ADR 0004. Keep this list until every item
-is ticked.
-
-First push (`ci.yml`):
-
-- [ ] `shellcheck` and the `PSScriptAnalyzer` module are present on `ubuntu-24.04`, and
-      the lint job passes. Seen: the image ships shellcheck 0.9.0 (apt), which reports
-      SC2015 on `[ a ] && [ b ] || c` where 0.11.0 does not. Lint locally with 0.9.0.
-- [ ] clippy, tests and the build pass on the three systems; the Linux package list in
-      `scripts/ci/linux-deps.sh` is complete.
-- [ ] The GUI stays up for 10 seconds under Xvfb with lavapipe (the step is not
-      blocking until it has).
-- [ ] Only `main` saves the cargo cache, and branches restore it.
-- [ ] `scripts/ci/install-cargo-about.sh` installs the pinned binary and
-      `scripts/licenses.sh` passes on the Linux job.
-
-First dry run (`release.yml` on `main`):
-
-- [ ] The .NET SDK is preinstalled on the Windows, macOS and Ubuntu runners and
-      `dotnet tool install vpk` works on each. Seen on Windows and Ubuntu in the first
-      dry run (run 44819612791). On macOS the tool installed but could not start: the
-      runner sets no `DOTNET_ROOT` and keeps .NET outside the default location. The
-      install step now sets it and starts vpk once; confirm on the next dry run.
-- [x] `x86_64-apple-darwin` cross-compiles on the Apple silicon runner (first dry
-      run: about 2 minutes).
-- [ ] `vpk pack --signAppIdentity -` works with no certificate, and the bundle inside
-      the portable zip passes `codesign --verify` (the script fails otherwise).
-- [x] vpk builds the AppImage with `mksquashfs`, and it stays up for 15 seconds under
-      Xvfb without FUSE (first dry run).
-- [ ] Asset names on macOS and Linux are the ones the install scripts download:
-      `Acta-osx-arm64-Portable.zip`, `Acta-osx-x64-Portable.zip`,
-      `Acta-linux-x64.AppImage`; `assets.<channel>.json` lists `RelativeFileName` on
-      every system.
-- [x] `vpk download github` with no published release fails softly and the build
-      continues without a delta. Seen on Windows and Linux: vpk logs "No releases
-      found" and "No full / applicable release was found to download. Aborting.", the
-      script prints "no previous <channel> release downloaded; no delta package will
-      be built". This is expected until a release exists, including on the `v0.1.0`
-      tag run; from the second release on, the same warning means something is wrong.
-- [ ] `collect` produces `SHA256SUMS` with no name collision between channels.
-- [ ] Every package contains the `licenses` directory: next to `Acta.exe` after a
-      Windows install, in `Acta.app/Contents/Resources`, and inside the AppImage
-      (`--appimage-extract`).
-- [x] A release build with no cache fits in the 60 minute job timeout on every runner
-      (a tag build is always uncached). First dry run, no cache found on any job:
-      `cargo build --release` took 7.5 min on Linux, 7.6 min on Windows, 6.2 min for
-      osx-arm64 and 2.1 min for osx-x64; the whole Linux and Windows jobs took 9.3 and
-      10 min. The macOS jobs stopped at packaging, which takes seconds elsewhere.
-
-First tag (`v0.1.0`):
-
-- [ ] The ancestor check finds `origin/main` after the `fetch-depth: 0` checkout of a
-      tag.
-- [ ] The `release` environment restricted to `v*` lets the tag run through.
-- [ ] `actions/attest-build-provenance` accepts `subject-checksums` with every asset,
-      and `gh attestation verify` succeeds on a downloaded one.
-- [ ] `vpk upload github --merge` called four times from one job, with no checkout,
-      fills the single draft that `gh release create --verify-tag --draft` made on the
-      existing tag, with no target.
-- [ ] `publish` receives the digest of `SHA256SUMS` from `collect` and accepts it.
-- [x] The `releases.<channel>.json` feeds vpk uploads are byte-identical to the ones
-      the build wrote. Wrong as soon as a previous release exists (v0.1.2): vpk writes
-      each feed anew from the version's own packages, without the previous full
-      package that `vpk pack` fetched. The feeds are now out of the `collect`
-      `SHA256SUMS`; `publish` checks the served ones and appends their hashes.
-- [ ] The draft holds exactly the expected assets (the check step prints the
-      difference otherwise). In particular: vpk uploads `Acta-win-x64-Portable.zip`
-      and neither `assets.*.json` nor `RELEASES-*`.
-- [ ] The tag ruleset does not stop vpk from creating the draft for the existing tag,
-      and immutability does not stop the draft from being published.
-- [ ] `releases/latest/download/install.sh` and `install.ps1` resolve.
-- [ ] `install.ps1` on a clean Windows: no prompt, no elevation, Acta starts, `acta`
-      is on the user PATH and the script says so only then.
-- [ ] `install.sh` on macOS arm64 and x64: no Gatekeeper warning, Acta opens. Run it a
-      second time with Acta open: the app quits, is replaced and reopens (this relies
-      on `ps -o comm=` printing the full path of the executable).
-- [ ] `install.sh` on Linux: the AppImage starts; `acta.desktop` appears in
-      `~/.local/share/applications` and `acta.png` in
-      `~/.local/share/icons/hicolor/512x512/apps`.
-- [ ] On macOS and Linux `~/.local/bin/acta` exists after the first start and runs;
-      an unrelated `acta` already there is left untouched.
-- [ ] The log is where `docs/install.md` says on each system, and a Windows uninstall leaves
-      `%LOCALAPPDATA%\ActaData` in place.
-- [ ] A `Setup.exe` downloaded with a browser shows SmartScreen as `docs/install.md` says; a
-      zip downloaded with a browser on macOS is blocked as `docs/install.md` says.
-
-Second tag (`v0.1.1`):
-
-- [ ] `vpk download github` finds 0.1.0 with the read-only token and a delta package is
-      built for every channel.
-- [ ] An installed 0.1.0 becomes 0.1.1 at launch on Windows, macOS arm64, macOS x64
-      and Linux, from `GithubSource` with no token.
-- [ ] On macOS the updated bundle, with its new ad-hoc signature, starts with no
-      warning (keychain behaviour across updates is what `platform-checks.yml` answers).
-- [ ] Marking 0.1.1 as a pre-release hides it from a 0.1.0 client and from the install
-      scripts, with immutable releases enabled.
-- [ ] `update-e2e.yml` with `from=v0.1.0`, `to=v0.1.1` passes on the three runners:
-      install, update at launch, and on Windows uninstall with Acta open (the run
-      summary says how many launches each update needed).
-- [ ] The Windows runner opens Acta's window (GPUI on DirectX with no GPU): the
-      restarted 0.1.1 is still running 10 seconds later.

@@ -119,6 +119,10 @@ button.a-fact:active {
   gap: var(--s4);
   min-width: 0;
 }
+/* A page of one column. */
+.a-page-frame > .a-column {
+  padding: 0 var(--s5) var(--s5);
+}
 /* A section of a page is a card. Nothing inside it is boxed again. */
 .a-region {
   display: flex;
@@ -129,6 +133,9 @@ button.a-fact:active {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.a-region > .a-segmented {
+  align-self: flex-start;
 }
 .a-region-header {
   position: sticky;

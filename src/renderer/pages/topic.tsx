@@ -4,7 +4,7 @@ import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { type EntryFilter, Fact, PageHead, StatusGlyph, TopicPage as TopicScreen } from "../design/index.ts";
+import { type EntryFilter, Fact, PageHead, StatusBadge, TopicPage as TopicScreen } from "../design/index.ts";
 import { authorInline, due, timelineDays } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -22,13 +22,21 @@ function Loader({ topic }: { topic: Topic }) {
   const kinds: EntryKind[] = filter === "all" ? [] : [filter];
   const timeline = useQuery("timeline.entries", { id: topic.id, filter: { kinds, includeSystem: true } });
   const project = useQuery("records.project", { id: topic.projectId }).data;
+  const epic = useQuery("records.trees", null)
+    .data?.flatMap(({ epics }) => epics)
+    .find((group) => group.epic.id === topic.epicId)?.epic;
   const dueOn = due(t, language, topic.dueOn);
   const updated = longTime(language, topic.updatedAt);
   return (
     <TopicScreen
       head={
         <PageHead
-          crumbs={project && [{ label: project.title, onOpen: () => go({ page: "project", id: project.id }) }]}
+          crumbs={
+            project && [
+              { label: project.title, onOpen: () => go({ page: "project", id: project.id }) },
+              ...(epic ? [{ label: epic.title, onOpen: () => go({ page: "epic", id: epic.id }) }] : []),
+            ]
+          }
           meta={t("meta.record", {
             id: shortId("topic", topic.id),
             when: updated,
@@ -37,10 +45,9 @@ function Loader({ topic }: { topic: Topic }) {
           title={topic.title}
           facts={
             <>
-              <span className="a-fact">
-                <StatusGlyph status={topic.status} />
-                {t(`status.${topic.status}`)}
-              </span>
+              <Fact>
+                <StatusBadge status={topic.status} label={t(`status.${topic.status}`)} />
+              </Fact>
               {dueOn && (
                 <Fact label={t("prop.due")} tooltip={dueOn.tooltip}>
                   {dueOn.text}

@@ -58,6 +58,9 @@ function root(os: Os, base: BaseDirs): { join: (...parts: string[]) => string; d
   }
 }
 
+/** `$XDG_DATA_HOME`: where the desktop looks for entries and icons. */
+export const linuxDataHome = (base: BaseDirs) => root("linux", base).dir;
+
 export function dataDir(os: Os, base: BaseDirs): string {
   const { join, dir } = root(os, base);
   return os === "windows" ? join(dir, "ActaStore") : join(dir, os === "macos" ? "Acta" : "acta", "store");

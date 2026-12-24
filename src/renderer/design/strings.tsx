@@ -20,5 +20,6 @@ export const NEW_STRINGS: Record<string, [string, string]> = {
   "titlebar.search": ["Search or run a command", "Rechercher ou lancer une commande"],
   "filter.author": ["Author", "Auteur"],
   "author.you_inline": ["you", "vous"],
+  "table.none": ["No topic matches this filter.", "Aucun sujet ne correspond à ce filtre."],
   "page.start_claude": ["Start Claude Code", "Lancer Claude Code"],
 };
