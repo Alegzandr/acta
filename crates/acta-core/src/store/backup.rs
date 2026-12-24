@@ -71,6 +71,10 @@ impl Passphrase {
         self.0.expose_secret() == other.0.expose_secret()
     }
 
+    pub(crate) fn secret(&self) -> &SecretString {
+        &self.0
+    }
+
     /// The strength hint shown while it is typed.
     pub fn strength(&self) -> Strength {
         strength(self.0.expose_secret())
