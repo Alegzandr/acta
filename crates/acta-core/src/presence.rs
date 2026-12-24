@@ -133,15 +133,16 @@ impl LiveSession {
         self.state != SessionState::Ended && now - self.alive_at < STALE_MS
     }
 
-    /// Its number, when its page has several of Acta's sessions among
-    /// `live`: only then is it named "Claude 2" (layout.md 4.5.1).
+    /// Its number, when another of Acta's sessions among `live` is on its
+    /// page: only then is it named "Claude 2" (layout.md 4.5.1). One of the
+    /// same number does not count: a `claude -p` it ran inherits its own.
     pub fn number_among(&self, live: &[LiveSession]) -> Option<u32> {
-        let several = live
-            .iter()
-            .filter(|l| l.instance.is_some() && (l.project, l.focus) == (self.project, self.focus))
-            .count()
-            > 1;
-        self.instance.filter(|_| several)
+        self.instance.filter(|n| {
+            live.iter().any(|l| {
+                l.instance.is_some_and(|m| m != *n)
+                    && (l.project, l.focus) == (self.project, self.focus)
+            })
+        })
     }
 }
 
@@ -665,6 +666,9 @@ mod tests {
                 .number_among(&live)
         };
         assert_eq!(number(&mut p, "s2"), None);
+        // One it started inherits its number: still one instance.
+        p.register(&new("child"), 0).unwrap();
+        assert_eq!(number(&mut p, "s2"), None);
         let first = NewSession {
             instance: Some(1),
             ..new("s1")
@@ -733,6 +737,7 @@ mod tests {
     fn an_open_waits_for_the_process_creating_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let key = Key::generate().unwrap();
+        db::initialize_sqlite();
         let other = Connection::open(dir.path().join(PRESENCE_FILE)).unwrap();
         other
             .execute_batch(&format!(
