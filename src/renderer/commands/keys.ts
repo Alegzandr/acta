@@ -61,7 +61,7 @@ const NAMES: Record<string, { mac: string; en: string; fr: string }> = {
   Shift: { mac: "⇧", en: "Shift", fr: "Maj" },
   Enter: { mac: "↵", en: "Enter", fr: "Entrée" },
   Escape: { mac: "Esc", en: "Esc", fr: "Échap" },
-  Delete: { mac: "⌫", en: "Delete", fr: "Suppr" },
+  Delete: { mac: "⌫", en: "Del", fr: "Suppr" },
   Backspace: { mac: "⌫", en: "Backspace", fr: "Retour" },
 };
 const SIGNS: Record<string, string> = {
