@@ -2,6 +2,8 @@
 
 Each milestone ends with a working, tested, released build. Status: `todo`, `doing`, `done`.
 
+**Electron rewrite (ADR 0021).** The app is being rewritten in Electron, React and TypeScript, up to parity with the Rust `main` at 026e1aa. Items below that name Rust files describe what is left of the behaviour, not where to build it. After parity they are resumed in TypeScript, first those with a stopped Rust branch.
+
 Only what is open lives here, one line per item: what is left, never how it was built. Build notes, measurements and done items go to [docs/plan-history.md](docs/plan-history.md) (its "Snapshot of PLAN.md, 2026-12-12" holds the detail of every item below under the same heading). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user", not under each item.
 
 | # | Milestone | Release | Status |
@@ -16,10 +18,16 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M8 | VS Code-style docking layout; agent browser for Claude Code (ADR 0010) | v0.4.0 | done |
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
+## Electron rewrite
+- [ ] The parts not merged yet: store completion, knowledge and search, content and exchange, folders and git, agent surface, vault, editor and Markdown, terminal and sessions, Claude Code's web panels, dictation, record pages, daily pages, shell
+- [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
+- [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
+- [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
+- [ ] README screenshots of the new app
+- [ ] Parity check against 026e1aa, then `npm run memory` with a terminal and a long page open
+
 ## Release
-- [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
-- [ ] Order: polish; menus and commands; first fill in bulk; vault; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
-- [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
+- [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
@@ -96,10 +104,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Maintenance
 - [ ] An Acta started by the `browser` tool from a session of Acta's terminal takes the proxy Acta gave that terminal for the user's own (`start_app`, acta-cli/browser.rs): mark the names Acta added and remove those only
 - [ ] Test: a second import "Into" of a newer vault entry that was moved since keeps its level and its value opens
-- [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
-- [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
 
 ## By hand, with the user
+- [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] v0.7.0 build: chat panel and agent browser placement, clipping, focus handback, a real page; typing and IME
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)

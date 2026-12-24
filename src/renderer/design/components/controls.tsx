@@ -142,7 +142,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          {option.count !== undefined && <span className="a-segment-count a-num">{option.count}</span>}
+          {!!option.count && <span className="a-segment-count a-num">{option.count}</span>}
         </button>
       ))}
     </div>

@@ -7,7 +7,10 @@
  *   node scripts/ci/update.mjs electron  this build is installed, finds a newer one on a
  *                                        local feed, and becomes it, with no question
  *
- * Expects `releases/<channel>` (this version) and `next/<channel>` (a higher one).
+ *   node scripts/ci/update.mjs published <from> <to>
+ *                                        the same from GitHub's releases, once published
+ *
+ * The first two expect `releases/<channel>` (this version) and `next/<channel>` (a higher one).
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -110,8 +113,8 @@ function launch(env = {}) {
   spawn(command, args, { env: { ...process.env, ...env }, detached: true, stdio: "ignore" }).unref();
 }
 
-async function download(name, to) {
-  const response = await fetch(`${REPO}/releases/download/v${RUST}/${name}`);
+async function download(version, name, to) {
+  const response = await fetch(`${REPO}/releases/download/v${version}/${name}`);
   if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
   fs.writeFileSync(to, Buffer.from(await response.arrayBuffer()));
 }
@@ -141,9 +144,9 @@ function fingerprint(dir) {
 
 async function verify(version) {
   await until(() => logged().includes(`[${version} pid`), `Acta ${version} runs`, 60_000);
-  await until(() => logged().includes("cli: exported"), "it exported the command line", 60_000);
-  const said = execFileSync(at.cli, ["--version"], { encoding: "utf8" }).trim();
-  check(said === `acta ${version}`, `the command line says acta ${version} ("${said}")`);
+  // Exported behind the window: until then the one of the earlier version answers.
+  const says = () => quiet(at.cli, ["--version"]).trim() === `acta ${version}`;
+  await until(says, `the command line says acta ${version}`, 60_000);
   if (mac) {
     execFileSync("codesign", ["--verify", "--deep", at.app], { stdio: "inherit" });
     ok("the bundle's ad hoc signature is valid");
@@ -151,13 +154,31 @@ async function verify(version) {
   check(running().length > 0, "it stays open");
 }
 
-const current = versionOf("releases");
-const next = versionOf("next");
+/** Starts the installed app until it has replaced itself. */
+async function updatesItselfTo(version, env = {}) {
+  const started = Date.now();
+  const becameNext = () => logged().includes(`[${version} pid`);
+  await stopped();
+  launch(env);
+  // Too slow for the launch's budget: the window opens, and the next start applies it.
+  await until(() => becameNext() || /: budget spent/.test(logged()), "the update was found", UPDATE_TIMEOUT_MS);
+  if (!becameNext()) {
+    const complete = path.join(at.data, "update", `releases.${channel}.json`);
+    await until(() => fs.existsSync(complete), "the package was downloaded behind the window", UPDATE_TIMEOUT_MS);
+    await stopped();
+    launch(env);
+  }
+  await until(becameNext, `it became ${version}`, UPDATE_TIMEOUT_MS);
+  await verify(version);
+  console.log(`updated in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+const downloaded = path.join(os.tmpdir(), installer);
 
 if (scenario === "rust") {
-  const file = path.join(os.tmpdir(), installer);
-  await download(installer, file);
-  install(file);
+  const current = versionOf("releases");
+  await download(RUST, installer, downloaded);
+  install(downloaded);
   // A start without its update check, which exports its command line, which makes
   // the database and the key as the app would.
   if (mac) execFileSync("open", [at.app, "--args", "--specimen"]);
@@ -184,38 +205,28 @@ if (scenario === "rust") {
   check(fingerprint(at.oldData) === before, "the old database and key are as they were");
 } else if (scenario === "electron") {
   install(path.join(root, "releases", channel, installer));
-  const asked = [];
   const server = http.createServer((request, response) => {
     const name = path.basename(request.url);
-    asked.push(name);
     const file = path.join(root, "next", channel, name);
     if (!fs.existsSync(file)) return response.writeHead(404).end();
     response.writeHead(200, { "content-length": fs.statSync(file).size });
     fs.createReadStream(file).pipe(response);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const feed = `http://127.0.0.1:${server.address().port}/`;
-  const started = Date.now();
-  await stopped();
-  launch({ ACTA_UPDATE_FEED: feed });
-  // Too slow for the launch's budget: the window opens, and the next start applies it.
-  const becameNext = () => logged().includes(`[${next.Version} pid`);
-  await until(() => becameNext() || /: budget spent/.test(logged()), "the update was found", UPDATE_TIMEOUT_MS);
-  if (!becameNext()) {
-    const complete = path.join(at.data, "update", `releases.${channel}.json`);
-    await until(() => fs.existsSync(complete), "the package was downloaded behind the window", UPDATE_TIMEOUT_MS);
-    await stopped();
-    launch({ ACTA_UPDATE_FEED: feed });
-  }
-  await until(becameNext, `it became ${next.Version}`, UPDATE_TIMEOUT_MS);
-  await verify(next.Version);
-  console.log(`updated in ${Math.round((Date.now() - started) / 1000)} s; asked for ${asked.join(", ")}`);
+  await updatesItselfTo(versionOf("next").Version, {
+    ACTA_UPDATE_FEED: `http://127.0.0.1:${server.address().port}/`,
+  });
   server.close();
+} else if (scenario === "published") {
+  const [from, to] = process.argv.slice(3);
+  await download(from, installer, downloaded);
+  install(downloaded);
+  await updatesItselfTo(to);
 } else {
-  throw new Error("rust or electron");
+  throw new Error("rust, electron or published <from> <to>");
 }
 await stopped();
-if (windows && scenario === "electron") {
+if (windows && scenario !== "rust") {
   execFileSync(at.update, ["--uninstall", "--silent"], { stdio: "inherit" });
   await until(() => !fs.existsSync(at.app) && !fs.existsSync(at.cli), "uninstalled, command line included", 60_000);
   check(fs.existsSync(path.join(at.data, "acta.db")), "the data stayed");

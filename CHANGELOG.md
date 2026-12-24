@@ -5,6 +5,11 @@ GitHub release.
 
 ## Unreleased
 
+- Acta is a new program: rewritten in Electron, with the look redone. The update arrives
+  as usual. At its first start it copies your data into a new encrypted database with a
+  key of its own; the earlier files stay as they were, readable by 0.7.0.
+- The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
+  Acta draws without the graphics card to use less of it.
 - Topic and epic pages fill the window as project pages do: the current state, the
   description, the timeline, the questions, transcripts and knowledge each have their
   own place and scroll on their own, in two columns or in three on a wide window. They

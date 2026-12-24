@@ -260,6 +260,7 @@
   "table.filter.open": "Ouverts",
   "table.filter.all": "Tous",
   "table.filter.closed": "Clos",
+  "table.none": "Aucun sujet ne correspond à ce filtre.",
   "table.title": "Titre",
   "table.entries": "Entrées",
   "table.updated": "Modifié",

@@ -160,21 +160,24 @@ export function ProjectPage(props: ProjectPageProps) {
               </>
             }
           >
-            {props.empty ?? (
-              <TopicTable columns={columnsOf(props.groups)} sort={props.sort} onSort={props.onSort}>
-                {props.groups.map((group) => (
-                  <section key={group.id} aria-label={group.title}>
-                    {props.groups.length > 1 && (
-                      <TopicGroup {...group} onToggle={() => props.onToggleGroup(group.id)} />
-                    )}
-                    {(group.open || props.groups.length === 1) &&
-                      group.rows.map((row) => (
-                        <TopicTableRow key={row.id} row={row} onOpen={(event) => props.onTopic(row.id, event)} />
-                      ))}
-                  </section>
-                ))}
-              </TopicTable>
-            )}
+            {props.empty ??
+              (props.topicCount === 0 ? (
+                <p className="a-quiet">{t("table.none")}</p>
+              ) : (
+                <TopicTable columns={columnsOf(props.groups)} sort={props.sort} onSort={props.onSort}>
+                  {props.groups.map((group) => (
+                    <section key={group.id} aria-label={group.title}>
+                      {props.groups.length > 1 && (
+                        <TopicGroup {...group} onToggle={() => props.onToggleGroup(group.id)} />
+                      )}
+                      {(group.open || props.groups.length === 1) &&
+                        group.rows.map((row) => (
+                          <TopicTableRow key={row.id} row={row} onOpen={(event) => props.onTopic(row.id, event)} />
+                        ))}
+                    </section>
+                  ))}
+                </TopicTable>
+              ))}
           </Region>
         </Column>
       </div>

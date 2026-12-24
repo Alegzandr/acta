@@ -7,7 +7,13 @@ import { longTime } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { PageHead, ProjectPage as ProjectScreen, type TopicFilter, type TopicGroupData } from "../design/index.ts";
+import {
+  PageHead,
+  PageState,
+  ProjectPage as ProjectScreen,
+  type TopicFilter,
+  type TopicGroupData,
+} from "../design/index.ts";
 import { authorInline, today, topicRow } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -134,6 +140,9 @@ function Record({ id, record, groups }: RecordProps) {
       knowledge={[]}
       onKnowledge={nothing}
       groups={shown}
+      empty={
+        groups.every(({ topics }) => topics.length === 0) ? <PageState title={t("topic.empty.heading")} /> : undefined
+      }
       topicCount={shown.reduce((n, { rows }) => n + rows.length, 0)}
       filter={filter}
       onFilter={setFilter}
