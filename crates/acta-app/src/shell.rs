@@ -3375,6 +3375,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The vault's dialog is modal: a key may be half made or written.
+        if self.vault_dialog_open() {
+            return;
+        }
         let context = self.menu_context(window, cx);
         let locale = settings::locale(cx);
         let focus = window.focused(cx);
@@ -4039,7 +4043,15 @@ impl Shell {
             }
             Command::VaultUnlockRecovery
             | Command::VaultReplaceRecovery
-            | Command::VaultMakeRecovery => self.vault_recovery(command, window, cx),
+            | Command::VaultMakeRecovery
+            | Command::VaultHelloSetup
+            | Command::VaultChangeMaster => self.vault_recovery(command, window, cx),
+            Command::VaultSettings => {
+                self.open_settings(window, cx);
+                if let Some(bench) = self.bench() {
+                    bench.settings.update(cx, |page, cx| page.reveal_vault(cx));
+                }
+            }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
                 if let Some(bench) = self.bench()
@@ -4386,6 +4398,10 @@ impl Shell {
     /// `Mod+N`: quick capture on the active project. A kept draft linked
     /// to a question of another project keeps its text, not its link.
     fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Before the draft's link is looked at (see `open_capture_on`).
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         let Some(project) = bench.active_project else {
             return;
@@ -4398,6 +4414,9 @@ impl Shell {
     }
 
     fn open_capture_on(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         bench.return_focus = window.focused(cx);
         let ws = bench.ws.clone();

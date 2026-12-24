@@ -504,7 +504,7 @@ impl UnlockedVault {
         let value = self
             .secret(store, entry, &SecretField::Custom(field.to_owned()))?
             .unwrap_or_else(|| SecretValue::new(String::new()));
-        let value = crate::store::vault::field_value_arg(value.expose())?;
+        let value = crate::store::vault::field_value_arg("", value.expose())?;
         let tx = store.write()?;
         if !read_field(&tx, entry, field)?.0 {
             return Ok(());

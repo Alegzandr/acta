@@ -116,6 +116,7 @@ impl Shell {
             unlocked: ws.vault.lock.is_unlocked(),
             recovery: info.recovery_made_at.is_some(),
             windows: vault_dialog::windows(),
+            master: info.password_changed_at.is_some(),
         })
     }
 
@@ -129,15 +130,27 @@ impl Shell {
         let return_focus = window.focused(cx);
         let ws = self.bench()?.ws.clone();
         let dialog = cx.new(|cx| VaultDialog::new(ws, step, window, cx));
+        // Replaced by another overlay before it ended: what waited for its
+        // unlock is dropped, as when it is cancelled.
+        let ended = std::rc::Rc::new(std::cell::Cell::new(false));
+        let gone = ended.clone();
+        cx.observe_release_in(&dialog, window, move |shell, _, window, cx| {
+            // Another step of the unlock may have taken its place.
+            if !gone.get() && !shell.vault_dialog_open() {
+                shell.vault_unlock_over(false, window, cx);
+            }
+        })
+        .detach();
         let sub = cx.subscribe_in(
             &dialog,
             window,
-            |shell, _, event: &VaultDialogEvent, window, cx| match event {
-                VaultDialogEvent::Done => shell.close_overlay(window, cx),
-                VaultDialogEvent::Snapshots => {
-                    shell.close_overlay(window, cx);
+            move |shell, _, event: &VaultDialogEvent, window, cx| {
+                ended.set(true);
+                shell.close_overlay(window, cx);
+                if matches!(event, VaultDialogEvent::Snapshots) {
                     shell.open_snapshots(window, cx);
                 }
+                shell.vault_unlock_over(true, window, cx);
             },
         );
         let bench = self.bench()?;
@@ -149,6 +162,42 @@ impl Shell {
         bench.overlay = Some(Overlay::Vault(dialog.clone()));
         cx.notify();
         Some(dialog)
+    }
+
+    pub(super) fn vault_dialog_open(&mut self) -> bool {
+        self.bench()
+            .is_some_and(|b| matches!(b.overlay, Some(Overlay::Vault(_))))
+    }
+
+    /// An unlock ended, done or cancelled: what asked for it goes on, or
+    /// is dropped (a page's own action too, by the count). `go_on` is false
+    /// when something else took the dialog's place.
+    fn vault_unlock_over(&mut self, go_on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        let (then, unlocked) = ws.update(cx, |ws, cx| {
+            let unlocked = go_on && ws.vault.lock.is_unlocked();
+            ws.vault.unlock_over += 1;
+            ws.vault.unlock_done = unlocked;
+            cx.notify();
+            (ws.vault.then.take(), unlocked)
+        });
+        if let Some(command) = then.filter(|_| unlocked) {
+            self.run_command(command, window, cx);
+        }
+    }
+
+    /// Unlocks, then runs `command` again.
+    fn vault_unlock_then(
+        &mut self,
+        command: crate::commands::Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bench) = self.bench() else { return };
+        let ws = bench.ws.clone();
+        ws.update(cx, |ws, _| ws.vault.then = Some(command));
+        self.vault_unlock(window, cx);
     }
 
     /// "Create the vault...": (W) asks Windows whether Windows Hello is
@@ -188,6 +237,7 @@ impl Shell {
             return;
         };
         if ws.read(cx).vault.lock.is_unlocked() {
+            self.vault_unlock_over(true, window, cx);
             return;
         }
         if let Some(step) = vault_dialog::unlock_step(&info) {
@@ -203,11 +253,13 @@ impl Shell {
                     shell.vault_go_on(backup, false, window, cx);
                 }
                 // The person said no: nothing.
-                HelloUnlock::Cancelled => {}
+                HelloUnlock::Cancelled => shell.vault_unlock_over(true, window, cx),
                 HelloUnlock::Ask(step) => {
                     let over = shell.bench().is_some_and(|b| b.overlay.is_some());
                     if backup.is_none() || !over {
                         shell.open_unlock(step, backup, window, cx);
+                    } else {
+                        shell.vault_unlock_over(true, window, cx);
                     }
                 }
             });
@@ -243,13 +295,12 @@ impl Shell {
         let task = vault_dialog::after_unlock(&ws, backup, false, imported, cx);
         cx.spawn_in(window, async move |shell, cx| {
             let after = task.await;
-            if !after.asks() {
-                return;
-            }
             let _ = shell.update_in(cx, |shell, window, cx| {
-                if shell.bench().is_none_or(|b| b.overlay.is_some())
+                if !after.asks()
+                    || shell.bench().is_none_or(|b| b.overlay.is_some())
                     || !ws.read(cx).vault.lock.is_unlocked()
                 {
+                    shell.vault_unlock_over(true, window, cx);
                     return;
                 }
                 if let Some(d) = shell.open_vault_dialog(Step::ReplaceIntro, window, cx) {
@@ -308,13 +359,25 @@ impl Shell {
                     cx,
                 );
             }
-            C::VaultReplaceRecovery | C::VaultMakeRecovery if !state.unlocked => {
-                self.vault_unlock(window, cx)
+            C::VaultReplaceRecovery | C::VaultMakeRecovery | C::VaultHelloSetup
+                if !state.unlocked =>
+            {
+                if waits_for_unlock(command) {
+                    self.vault_unlock_then(command, window, cx)
+                } else {
+                    self.vault_unlock(window, cx)
+                }
+            }
+            C::VaultHelloSetup => {
+                self.open_vault_dialog(Step::HelloSetup { new: false }, window, cx);
+            }
+            C::VaultChangeMaster => {
+                self.open_vault_dialog(Step::ChangeMaster, window, cx);
             }
             C::VaultReplaceRecovery => {
                 self.open_vault_dialog(Step::ReplaceIntro, window, cx);
             }
-            C::VaultMakeRecovery => {
+            C::VaultMakeRecovery if !state.recovery => {
                 if let Some(d) = self.open_vault_dialog(Step::ReplaceIntro, window, cx) {
                     d.update(cx, |d, cx| d.show_words(Words::Make, window, cx));
                 }
@@ -410,7 +473,7 @@ impl Shell {
     /// Debug builds, `ACTA_DEV_OVERLAY=vault-*`: a step of the dialog, for
     /// captures (`vault-create`, `vault-pin`, `vault-words`, `vault-master`,
     /// `vault-write`, `vault-unlock`, `vault-recovery`, `vault-hello-failed`,
-    /// `vault-hello-setup`, `vault-master-setup`, `vault-foreign`,
+    /// `vault-hello-setup`, `vault-change`, `vault-master-setup`, `vault-foreign`,
     /// `vault-foreign-recovery`, `vault-damaged`, `vault-menu`), and
     /// `vault-unlocked`, the vault unlocked with the dev Windows Hello.
     #[cfg(debug_assertions)]
@@ -421,6 +484,7 @@ impl Shell {
             "vault-pin" => Step::PinFirst,
             "vault-master" => Step::MasterCreate,
             "vault-unlock" => Step::MasterUnlock,
+            "vault-change" => Step::ChangeMaster,
             "vault-recovery" => Step::RecoveryUnlock(RecoveryWhy::Reset),
             "vault-hello-failed" => Step::HelloFailed,
             "vault-hello-setup" => Step::HelloSetup { new: false },
@@ -470,25 +534,20 @@ impl Shell {
             }
             // The vault unlocked, then GitHub's password revealed (the
             // `vault` seed's V-1) or the Kind menu of New entry open.
-            "vault-reveal" | "vault-kind" => {
+            "vault-reveal" | "vault-kind" | "vault-generator" | "vault-field" | "vault-plus" => {
                 self.vault_unlock(window, cx);
-                let reveal = which == "vault-reveal";
+                let which = which.to_owned();
                 cx.spawn_in(window, async move |shell, cx| {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(2500))
                         .await;
                     let _ = shell.update_in(cx, |shell, window, cx| {
-                        if reveal {
+                        if which != "vault-kind" {
                             if let Some(bench) = shell.bench()
                                 && let super::PageView::Vault(page) = &bench.page
                             {
-                                page.clone().update(cx, |page, cx| {
-                                    page.reveal(
-                                        acta_core::model::VaultEntryId(1),
-                                        acta_core::vault::SecretField::Password,
-                                        cx,
-                                    )
-                                });
+                                page.clone()
+                                    .update(cx, |page, cx| page.dev_open(&which, window, cx));
                             }
                         } else {
                             shell.run_command(crate::commands::Command::VaultNew, window, cx);
@@ -504,8 +563,28 @@ impl Shell {
     }
 }
 
+/// Whether a command that unlocks first runs again after the unlock. Not
+/// what the unlock's own set-up step does already: a second recovery key
+/// would replace the one just written down.
+fn waits_for_unlock(command: crate::commands::Command) -> bool {
+    matches!(command, crate::commands::Command::VaultReplaceRecovery)
+}
+
 /// Whether `which` names a vault capture of [`Shell::dev_vault`].
 #[cfg(debug_assertions)]
 pub(super) fn is_dev_vault(which: &str) -> bool {
     which.starts_with("vault-")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::Command;
+
+    #[test]
+    fn the_set_up_of_an_unlock_is_not_done_twice() {
+        assert!(waits_for_unlock(Command::VaultReplaceRecovery));
+        assert!(!waits_for_unlock(Command::VaultMakeRecovery));
+        assert!(!waits_for_unlock(Command::VaultHelloSetup));
+    }
 }

@@ -96,6 +96,8 @@ pub enum Step {
     },
     /// (M/L) "Choose a master password", for a vault from Windows.
     MasterSetup,
+    /// (M/L) "Change master password".
+    ChangeMaster,
     /// "Entries from a backup": what another vault's entries wait for.
     Foreign(ForeignWith),
     /// "Delete them...", confirmed; Cancel goes back to the step.
@@ -317,6 +319,11 @@ fn strength_line(first: &str, second: &str) -> Option<(Key, bool)> {
         Strength::Fair => (Key::VaultMasterFair, false),
         Strength::Strong => (Key::VaultMasterStrong, false),
     })
+}
+
+/// A new master password that can be taken: long enough, typed twice.
+fn passwords_ready(first: &str, second: &str) -> bool {
+    first.chars().count() >= v::MIN_MASTER_PASSWORD_CHARS && first == second
 }
 
 /// A step drawn: the title, the body, the buttons at the left and at the
@@ -573,6 +580,11 @@ impl VaultDialog {
                 vec![(Key::VaultMaster, true), (Key::VaultMasterRepeat, true)]
             }
             Step::MasterUnlock => vec![(Key::VaultMaster, true)],
+            Step::ChangeMaster => vec![
+                (Key::VaultChangeCurrent, true),
+                (Key::VaultChangeNew, true),
+                (Key::VaultChangeRepeat, true),
+            ],
             Step::Foreign(ForeignWith::Passphrase) => vec![(Key::VaultForeignPlaceholder, true)],
             Step::Foreign(ForeignWith::Master) => vec![(Key::VaultForeignPlaceholderMaster, true)],
             _ => Vec::new(),
@@ -640,8 +652,13 @@ impl VaultDialog {
                 let next = self.inputs[1].clone();
                 next.update(cx, |s, cx| s.focus(window, cx));
             }
+            Step::ChangeMaster if i < 2 => {
+                let next = self.inputs[i + 1].clone();
+                next.update(cx, |s, cx| s.focus(window, cx));
+            }
             Step::MasterCreate => self.master_continue(window, cx),
             Step::MasterSetup => self.master_setup(window, cx),
+            Step::ChangeMaster => self.change_master(window, cx),
             Step::MasterUnlock => self.master_unlock(window, cx),
             Step::Foreign(with) => self.foreign_unlock(with, window, cx),
             _ => {}
@@ -858,8 +875,7 @@ impl VaultDialog {
     // ---- creation, (M/L) ----
 
     fn master_ready(&self, cx: &App) -> bool {
-        let (a, b) = (self.value(0, cx), self.value(1, cx));
-        a.chars().count() >= v::MIN_MASTER_PASSWORD_CHARS && *a == *b
+        passwords_ready(&self.value(0, cx), &self.value(1, cx))
     }
 
     fn master_continue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1091,6 +1107,69 @@ impl VaultDialog {
                     d.error = Some(text(settings::locale(cx), Key::ErrorSave));
                     cx.notify();
                 }
+            });
+        });
+    }
+
+    /// Whether the change dialog can run: a current password, and a new one
+    /// that is long enough and typed twice.
+    fn change_ready(&self, cx: &App) -> bool {
+        let (new, repeat) = (self.value(1, cx), self.value(2, cx));
+        !self.busy && !self.value(0, cx).is_empty() && passwords_ready(&new, &repeat)
+    }
+
+    /// "Change master password": works locked or unlocked, and leaves the
+    /// vault unlocked.
+    fn change_master(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.change_ready(cx) {
+            return;
+        }
+        let (current, new) = (self.password(0, cx), self.password(1, cx));
+        self.start_busy(cx);
+        let db = self.ws.read(cx).db.clone();
+        let task = cx.background_executor().spawn(async move {
+            UnlockedVault::change_master_password(&mut db.lock(), &current, &new)
+        });
+        self._task = cx.spawn_in(window, async move |d, cx| {
+            let done = task.await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.busy = false;
+                let wrong = match done {
+                    Ok(vault) => {
+                        d.ws.update(cx, |ws, cx| {
+                            // Already unlocked: the key held is the same.
+                            if !ws.vault.lock.is_unlocked() {
+                                ws.vault_unlocked(vault, cx);
+                            }
+                            ws.reload(cx);
+                        });
+                        d.close(cx);
+                        return;
+                    }
+                    Err(Error::VaultKeyDamaged) => {
+                        d.enter(Step::Damaged, window, cx);
+                        return;
+                    }
+                    Err(Error::WrongMasterPassword) => true,
+                    Err(_) => false,
+                };
+                let locale = settings::locale(cx);
+                d.error = Some(text(
+                    locale,
+                    if wrong {
+                        Key::VaultUnlockWrong
+                    } else {
+                        Key::ErrorSave
+                    },
+                ));
+                if wrong {
+                    let input = d.inputs[0].clone();
+                    input.update(cx, |s, cx| {
+                        s.focus(window, cx);
+                        s.select_all(window, cx);
+                    });
+                }
+                cx.notify();
             });
         });
     }
@@ -1348,8 +1427,16 @@ impl VaultDialog {
     }
 
     /// The master password twice, with the strength line under them.
-    fn master_fields(&self, locale: Locale, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
-        let (a, b) = (self.value(0, cx), self.value(1, cx));
+    /// They are the inputs from `first`.
+    fn master_fields(
+        &self,
+        first: usize,
+        locale: Locale,
+        window: &Window,
+        t: &Tokens,
+        cx: &App,
+    ) -> AnyElement {
+        let (a, b) = (self.value(first, cx), self.value(first + 1, cx));
         let line = strength_line(&a, &b);
         let mismatch = matches!(line, Some((Key::VaultMasterMismatch, _)));
         let line = line.map(|(key, alarm)| {
@@ -1373,8 +1460,8 @@ impl VaultDialog {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.field(0, false, window, t, cx))
-            .child(self.field(1, mismatch, window, t, cx))
+            .child(self.field(first, false, window, t, cx))
+            .child(self.field(first + 1, mismatch, window, t, cx))
             .children(line)
             .into_any_element()
     }
@@ -1719,7 +1806,7 @@ impl VaultDialog {
             }
             Step::MasterCreate => {
                 let ready = self.master_ready(cx);
-                let fields = self.master_fields(locale, window, t, cx);
+                let fields = self.master_fields(0, locale, window, t, cx);
                 (
                     text(locale, Key::VaultCreateTitle),
                     vec![
@@ -1748,7 +1835,7 @@ impl VaultDialog {
                 let ready = self.master_ready(cx) && !busy;
                 let mut body = vec![
                     self.body_text(text(locale, Key::VaultMasterSetupBody), t),
-                    self.master_fields(locale, window, t, cx),
+                    self.master_fields(0, locale, window, t, cx),
                 ];
                 body.extend(self.slow_line(Key::VaultChanging, locale, t));
                 (
@@ -1921,6 +2008,45 @@ impl VaultDialog {
                     ],
                 )
             }
+            Step::ChangeMaster => {
+                let ready = self.change_ready(cx);
+                let mut body = vec![
+                    div()
+                        .mt(px(12.))
+                        .child(self.field(0, self.error.is_some(), window, t, cx))
+                        .into_any_element(),
+                ];
+                body.extend(self.error_line(t));
+                body.push(self.master_fields(1, locale, window, t, cx));
+                body.push(
+                    type_scale::SMALL
+                        .el()
+                        .mt(px(12.))
+                        .text_color(t.text_secondary)
+                        .child(text(locale, Key::VaultChangeBackupsNote))
+                        .into_any_element(),
+                );
+                body.extend(self.slow_line(Key::VaultChanging, locale, t));
+                (
+                    text(locale, Key::VaultChangeTitle),
+                    body,
+                    vec![],
+                    vec![
+                        // Not while the key is being written.
+                        btn("vault-cancel", Key::CommonCancel, Variant::Secondary, busy)
+                            .on_click(cx.listener(|d, _, _, cx| d.escape(cx)))
+                            .into_any_element(),
+                        btn(
+                            "vault-change-master",
+                            Key::VaultChangeConfirm,
+                            Variant::Primary,
+                            !ready,
+                        )
+                        .on_click(cx.listener(|d, _, window, cx| d.change_master(window, cx)))
+                        .into_any_element(),
+                    ],
+                )
+            }
             Step::MasterUnlock => {
                 let empty = self.value(0, cx).is_empty();
                 let wrong = self.error.is_some();
@@ -2065,6 +2191,7 @@ impl Render for VaultDialog {
         if !matches!(
             self.step,
             Step::MasterUnlock
+                | Step::ChangeMaster
                 | Step::HelloSetup { .. }
                 | Step::RecoveryUnlock(_)
                 | Step::Foreign(_)

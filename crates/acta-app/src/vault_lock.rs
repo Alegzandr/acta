@@ -27,8 +27,83 @@ pub const TICK: Duration = Duration::from_secs(1);
 /// How long a revealed value stays on screen (ADR 0018, 3).
 pub const REVEAL_FOR: Duration = Duration::from_secs(15);
 
-/// The default "Lock after": 30 minutes without vault use.
-pub const DEFAULT_LOCK_AFTER: Duration = Duration::from_secs(30 * 60);
+/// "Lock after" (Settings > Vault): the time without vault use after which
+/// the vault locks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LockAfter {
+    Minutes5,
+    Minutes15,
+    #[default]
+    Minutes30,
+    Hours1,
+    Hours2,
+    Hours4,
+    Hours8,
+    /// Only when Acta quits (and with the session, and on sleep).
+    Quit,
+}
+
+impl LockAfter {
+    pub const ALL: [LockAfter; 8] = [
+        LockAfter::Minutes5,
+        LockAfter::Minutes15,
+        LockAfter::Minutes30,
+        LockAfter::Hours1,
+        LockAfter::Hours2,
+        LockAfter::Hours4,
+        LockAfter::Hours8,
+        LockAfter::Quit,
+    ];
+
+    /// As stored in `preferences.json`.
+    pub fn key(self) -> &'static str {
+        match self {
+            LockAfter::Minutes5 => "5m",
+            LockAfter::Minutes15 => "15m",
+            LockAfter::Minutes30 => "30m",
+            LockAfter::Hours1 => "1h",
+            LockAfter::Hours2 => "2h",
+            LockAfter::Hours4 => "4h",
+            LockAfter::Hours8 => "8h",
+            LockAfter::Quit => "quit",
+        }
+    }
+
+    /// An unknown value reads as the default.
+    pub fn of_key(key: Option<&str>) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|l| Some(l.key()) == key)
+            .unwrap_or_default()
+    }
+
+    pub fn label(self) -> Key {
+        match self {
+            LockAfter::Minutes5 => Key::SettingsVaultLock5m,
+            LockAfter::Minutes15 => Key::SettingsVaultLock15m,
+            LockAfter::Minutes30 => Key::SettingsVaultLock30m,
+            LockAfter::Hours1 => Key::SettingsVaultLock1h,
+            LockAfter::Hours2 => Key::SettingsVaultLock2h,
+            LockAfter::Hours4 => Key::SettingsVaultLock4h,
+            LockAfter::Hours8 => Key::SettingsVaultLock8h,
+            LockAfter::Quit => Key::SettingsVaultLockQuit,
+        }
+    }
+
+    pub fn duration(self) -> Option<Duration> {
+        let minutes = match self {
+            LockAfter::Minutes5 => 5,
+            LockAfter::Minutes15 => 15,
+            LockAfter::Minutes30 => 30,
+            LockAfter::Hours1 => 60,
+            LockAfter::Hours2 => 120,
+            LockAfter::Hours4 => 240,
+            LockAfter::Hours8 => 480,
+            LockAfter::Quit => return None,
+        };
+        Some(Duration::from_secs(minutes * 60))
+    }
+}
 
 /// A wall-clock jump this much beyond the monotonic clock between two
 /// ticks is a sleep (the monotonic clock stops while the computer sleeps
@@ -56,7 +131,7 @@ impl Default for VaultLock {
             unlocked: None,
             last_use: Instant::now(),
             tick: (Instant::now(), SystemTime::now()),
-            lock_after: Some(DEFAULT_LOCK_AFTER),
+            lock_after: LockAfter::default().duration(),
             epoch: 0,
         }
     }
@@ -221,6 +296,13 @@ pub struct VaultSide {
     pub reading: RevealGate,
     /// What an import leaves to do, taken at once by the workbench.
     pub imported: Option<Imported>,
+    /// Bumped when an unlock the person started is over, done or not: what
+    /// waited for it runs, or is dropped.
+    pub unlock_over: u64,
+    /// The last one opened the vault, for what waited.
+    pub unlock_done: bool,
+    /// The command that asked for that unlock, run again after it.
+    pub then: Option<crate::commands::Command>,
 }
 
 /// What an import leaves to do with the vault.
@@ -560,6 +642,7 @@ impl Workspace {
     /// One tick of the vault's clock: the auto-lock, the reveal's 15 s and
     /// the copy's 30 s. Redraws only while a countdown shows.
     pub fn vault_tick(&mut self, cx: &mut Context<Self>) {
+        self.vault.lock.lock_after = settings::current(cx).vault_lock.duration();
         if self.vault.lock.check(session_locked()).is_some() {
             self.lock_vault(cx);
             return;
