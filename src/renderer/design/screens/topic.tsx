@@ -1,7 +1,7 @@
 import { Check, CircleHelp, FileText, Pin } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Segmented } from "../components/controls";
-import { type Due, UnreadDot } from "../components/marks";
+import { type Due, DueText, UnreadDot } from "../components/marks";
 import { Column, Item, Page, Region } from "../components/page";
 import { Timeline, type TimelineDay } from "../components/timeline";
 import { useStrings } from "../strings";
@@ -65,10 +65,8 @@ export function TopicPage(props: TopicPageProps) {
               )}
             </Region>
             {props.description && (
-              <Region title={t("section.description")} fold="description" className="a-brief-description">
-                <div className="a-prose" data-tone="secondary">
-                  {props.description}
-                </div>
+              <Region title={t("section.description")} fold="description">
+                <div className="a-prose">{props.description}</div>
               </Region>
             )}
           </div>
@@ -115,6 +113,8 @@ export function TopicPage(props: TopicPageProps) {
   );
 }
 
+const late = (question: Question) => question.due?.state === "late";
+
 type QuestionsProps = {
   items: Question[];
   more?: ReactNode;
@@ -131,14 +131,13 @@ export function Questions({ items, more, onOpen, onAnswered }: QuestionsProps) {
           <Item
             key={question.id}
             icon={CircleHelp}
-            tone={question.due?.state === "late" ? "warning" : undefined}
             text={question.text}
             wrap
             detail={
               <>
                 {question.asked && t("question.asked", { name: question.asked })}
-                {question.asked && question.due && " · "}
-                {question.due?.text}
+                {question.asked && question.due && (late(question) ? " " : ", ")}
+                {question.due && <DueText due={question.due} />}
               </>
             }
             end={question.unread && <UnreadDot label={t("tree.unread")} />}

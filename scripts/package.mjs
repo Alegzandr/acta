@@ -37,6 +37,7 @@ const { values: options } = parseArgs({
   },
 });
 const { channel, version } = options;
+process.env.ACTA_VERSION = version;
 const target = TARGETS[channel];
 if (target?.platform !== process.platform) throw new Error(`${channel} is packaged on its own system`);
 const run = (command, ...args) => execFileSync(command, args, { cwd: root, stdio: "inherit" });

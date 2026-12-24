@@ -2,7 +2,8 @@ import type { LucideIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Segmented } from "../components/controls";
-import { Column, Item, Page, Region } from "../components/page";
+import { Badge, type Tone } from "../components/marks";
+import { Column, type Figure, Figures, Item, Page, Region } from "../components/page";
 import {
   type TopicColumn,
   TopicGroup,
@@ -22,9 +23,9 @@ import { Knowledge, type KnowledgeItem, type Question, Questions } from "./topic
 export type Attention = {
   id: string;
   icon: LucideIcon;
-  tone?: "warning";
   text: string;
   detail?: string;
+  badge?: { tone: Tone; text: string };
 };
 
 export type TopicFilter = "open" | "overdue" | "week" | "all" | "closed";
@@ -43,6 +44,8 @@ export type WeekLine = { id: string; icon: LucideIcon; text: string; onOpen: () 
 
 type ProjectPageProps = {
   head: ReactNode;
+  /** At most four, and each one filters or opens what it counts. */
+  figures?: Figure[];
   attention: Attention[];
   onAttention: (id: string) => void;
   /** The Overview's last 7 days, one line per count. A line filters or opens what it counts. */
@@ -86,6 +89,7 @@ export function ProjectPage(props: ProjectPageProps) {
   const t = useStrings();
   return (
     <Page head={props.head}>
+      {props.figures && <Figures items={props.figures} />}
       <div className="a-columns a-project">
         <Column scroll className="a-project-side">
           <Column>
@@ -97,9 +101,9 @@ export function ProjectPage(props: ProjectPageProps) {
                     <Item
                       key={line.id}
                       icon={line.icon}
-                      tone={line.tone}
                       text={line.text}
                       detail={line.detail}
+                      end={line.badge && <Badge tone={line.badge.tone}>{line.badge.text}</Badge>}
                       onOpen={() => props.onAttention(line.id)}
                     />
                   ))}
@@ -133,7 +137,7 @@ export function ProjectPage(props: ProjectPageProps) {
             <Knowledge items={props.knowledge} more={props.knowledgeMore} onOpen={props.onKnowledge} />
           </Column>
         </Column>
-        <Column scroll>
+        <Column className="a-project-topics">
           <Region
             title={t("section.topics")}
             count={props.topicCount}
