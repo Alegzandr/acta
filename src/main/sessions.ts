@@ -19,7 +19,10 @@ import {
   plainLaunch,
   planFolders,
 } from "../core/claude/launch.ts";
+import { pluginDir } from "../core/claude/plugin.ts";
 import { freshPath, resolveClaude } from "../core/claude/program.ts";
+import { beginSession, endAllSessions, endSession, rulesState } from "../core/claude/session-rules.ts";
+import { readUsage, type Usage } from "../core/claude/usage.ts";
 import { type Owner, shortId } from "../core/model.ts";
 import { Presence } from "../core/presence.ts";
 import { addFolder, setFolderPath, visibleFolders } from "../core/store/folders.ts";
@@ -46,6 +49,7 @@ const POLL_MS = 500;
 const POLL_HIDDEN_MS = 2_000;
 /** The window waits meanwhile, and the next look tries again. */
 const OPEN_MS = 100;
+const USAGE_MS = 5_000;
 /** Sessions expire without a write. */
 const EXPIRE_MS = 15_000;
 /** Sessions started again that lived this long did not bring Acta down. */
@@ -71,6 +75,8 @@ interface Entry {
   searchPath: string;
   pty: Pty | null;
   conversation: string | null;
+  /** The launch its commit rules are recorded under. */
+  ruled: string | null;
   /** It holds its page's last conversation; the page's other sessions record nothing. */
   first: boolean;
   /** Kept while a folder is asked for, so the session still starts on it. */
@@ -83,6 +89,7 @@ export class SessionManager {
   /** Folders chosen without saving them, by project, until Acta quits. */
   readonly #unsaved = new Map<number, string>();
   #live: Sessions["live"] = [];
+  #usage: Usage | null = null;
   #skipped = false;
   #presence: Presence | null = null;
   #timer: NodeJS.Timeout | null = null;
@@ -97,6 +104,7 @@ export class SessionManager {
     this.#skipped = resuming && sessions.length > 0;
     if (resuming) host.preferences.update({ resuming: false, sessions: [] });
     else for (const page of sessions) this.#add(page, 1, { phase: "kept" });
+    if (host.store.writable) endAllSessions(host.store);
     this.#watch();
   }
 
@@ -104,6 +112,7 @@ export class SessionManager {
     return {
       instances: [...this.#entries.values()].map(({ shown }) => shown),
       live: this.#live,
+      usage: this.#usage,
       skipped: this.#skipped,
     };
   }
@@ -113,7 +122,10 @@ export class SessionManager {
     this.#quitting = true;
     if (this.#timer) clearTimeout(this.#timer);
     clearTimeout(this.#settled);
-    for (const { pty } of this.#entries.values()) pty?.kill();
+    for (const entry of this.#entries.values()) {
+      entry.pty?.kill();
+      this.#endRules(entry);
+    }
     this.#host.preferences.update({ resuming: false });
     this.#presence?.close();
   }
@@ -147,7 +159,9 @@ export class SessionManager {
           if (current()) this.#host.data(key, run, text);
         },
         exit: (code) => {
-          if (current()) this.#set(entry, { state: { phase: "ended", code } });
+          if (!current()) return;
+          this.#endRules(entry);
+          this.#set(entry, { rules: null, state: { phase: "ended", code } });
         },
       });
       this.#set(entry, { state: { phase: "running" } });
@@ -180,7 +194,21 @@ export class SessionManager {
     if (!entry) return;
     this.#entries.delete(key);
     entry.pty?.kill();
+    this.#endRules(entry);
     this.#publish();
+  }
+
+  /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
+  checkRules(): void {
+    let changed = false;
+    for (const entry of this.#entries.values()) {
+      if (!entry.ruled) continue;
+      const rules = rulesState(this.#host.store, entry.ruled);
+      if (rules === entry.shown.rules) continue;
+      entry.shown = { ...entry.shown, rules };
+      changed = true;
+    }
+    if (changed) this.#publish();
   }
 
   dismissSkipped(): void {
@@ -226,13 +254,14 @@ export class SessionManager {
 
   #add(page: PageId, n: number, state: InstanceState): Entry {
     const key = `${page ?? "free"}#${n}`;
-    const shown: Instance = { key, page, n, run: 0, cwd: null, leftOut: [], token: null, state };
+    const shown: Instance = { key, page, n, run: 0, cwd: null, leftOut: [], rules: null, token: null, state };
     const entry: Entry = {
       shown,
       spec: null,
       searchPath: "",
       pty: null,
       conversation: null,
+      ruled: null,
       first: false,
       prompt: null,
     };
@@ -248,22 +277,25 @@ export class SessionManager {
     // The page's first session holds its last conversation; the others start their own.
     entry.first = ![...this.#entries.values()].some((e) => e !== entry && e.first && e.shown.page === page);
     entry.pty?.kill();
+    this.#endRules(entry);
     Object.assign(entry, { pty: null, spec: null, prompt: null });
-    this.#set(entry, { run, cwd: null, leftOut: [], token: null, state: { phase: "starting" } });
+    this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
       const searchPath = await freshPath();
       const resolved =
-        page === null ? await this.#resolvePlain(searchPath) : await this.#resolve(entry, prompt, kept, searchPath);
-      if (!current()) return;
+        page === null
+          ? await this.#resolvePlain(searchPath)
+          : await this.#resolve(entry, { prompt, kept, searchPath, current });
+      if (!resolved || !current()) return;
       if ("phase" in resolved) {
         if (resolved.phase === "ask") entry.prompt = prompt;
         this.#set(entry, { state: resolved });
         return;
       }
-      const { spec, leftOut, token } = resolved;
+      const { spec, leftOut, rules, token } = resolved;
       Object.assign(entry, { spec, searchPath });
-      this.#set(entry, { cwd: spec.cwd, leftOut, token, state: { phase: "ready" } });
+      this.#set(entry, { cwd: spec.cwd, leftOut, rules, token, state: { phase: "ready" } });
     } catch (error) {
       if (!current()) return;
       log(`sessions: not resolved (${errorKind(error)})`);
@@ -276,10 +308,19 @@ export class SessionManager {
   async #resolvePlain(searchPath: string): Promise<Resolved> {
     const program = await resolveClaude(searchPath);
     const spec = program && plainLaunch(program);
-    return spec ? { spec, leftOut: [], token: null } : { phase: "not_found" };
+    return spec ? { spec, leftOut: [], rules: null, token: null } : { phase: "not_found" };
   }
 
-  async #resolve(entry: Entry, prompt: string | null, kept: boolean, searchPath: string): Promise<Resolved> {
+  /** Null once another start of the session replaced this one. */
+  async #resolve(
+    entry: Entry,
+    {
+      prompt,
+      kept,
+      searchPath,
+      current,
+    }: { prompt: string | null; kept: boolean; searchPath: string; current(): boolean },
+  ): Promise<Resolved | null> {
     const { store, preferences } = this.#host;
     const { page, n } = entry.shown;
     const owner = parsePage(page);
@@ -305,20 +346,50 @@ export class SessionManager {
           configDir: claudeConfigDir(),
         })
       : { id: randomUUID(), resume: false };
+    if (!current()) return null;
     entry.conversation = conversation.id;
     const token = randomUUID();
-    const pluginDir = path.join(store.dir, "claude", "plugins", "acta");
+    // A folder used without saving it has no rules: commits are asked, as anywhere.
+    const settings = active.path === unsaved ? null : this.#beginRules(entry, owner, active.path, token);
+    const plugin = pluginDir(store.dir);
     const launch: ClaudeLaunch | null = claudeLaunch(program, plan.cwd, {
       focus,
       addDirs: plan.addDirs,
-      pluginDir: fs.existsSync(path.join(pluginDir, ".claude-plugin", "plugin.json")) ? pluginDir : null,
+      pluginDir: fs.existsSync(path.join(plugin, ".claude-plugin", "plugin.json")) ? plugin : null,
+      settings,
       conversation,
       token,
       instance: n,
       prompt,
     });
     if (!launch) return { phase: "not_found" };
-    return { spec: launch.spec, leftOut: [...plan.notFound, ...launch.leftOut], token };
+    const leftOut = [...plan.notFound, ...launch.leftOut];
+    if (active.path === unsaved) return { spec: launch.spec, leftOut, rules: null, token };
+    if (launch.settingsLeftOut) this.#endRules(entry);
+    if (!entry.ruled) log("sessions: the page's commit rules were not passed");
+    return { spec: launch.spec, leftOut, rules: entry.ruled ? "applied" : "off", token };
+  }
+
+  /** The settings file to pass. Without one the session still starts, and the guard asks for every commit. */
+  #beginRules(entry: Entry, page: Owner, folder: string, token: string): string | null {
+    try {
+      const file = beginSession(this.#host.store, { token, page, folder });
+      entry.ruled = token;
+      return file;
+    } catch (error) {
+      log(`sessions: commit rules not written (${errorKind(error)})`);
+      return null;
+    }
+  }
+
+  #endRules(entry: Entry): void {
+    if (!entry.ruled) return;
+    try {
+      endSession(this.#host.store, entry.ruled);
+    } catch (error) {
+      log(`sessions: a launch record stays (${errorKind(error)})`);
+    }
+    entry.ruled = null;
   }
 
   #focus({ level, id }: Owner): { focus: Focus; projectId: number } {
@@ -366,7 +437,12 @@ export class SessionManager {
   #watch(): void {
     let version = -1;
     let readAt = 0;
+    let usageAt = 0;
     const tick = () => {
+      if (Date.now() - usageAt >= USAGE_MS) {
+        usageAt = Date.now();
+        this.#readUsage();
+      }
       try {
         const now = Date.now();
         if (!this.#presence) {
@@ -389,6 +465,13 @@ export class SessionManager {
     this.#timer = setTimeout(tick, POLL_MS);
   }
 
+  #readUsage(): void {
+    const usage = readUsage(this.#host.store.dir);
+    if (JSON.stringify(usage) === JSON.stringify(this.#usage)) return;
+    this.#usage = usage;
+    this.#publish();
+  }
+
   #read(live: Sessions["live"]): void {
     if (JSON.stringify(live) === JSON.stringify(this.#live)) return;
     const waiting = newlyWaiting(this.#live, live);
@@ -405,4 +488,4 @@ export class SessionManager {
   }
 }
 
-type Resolved = { spec: LaunchSpec; leftOut: string[]; token: string | null } | InstanceState;
+type Resolved = { spec: LaunchSpec; leftOut: string[]; rules: Instance["rules"]; token: string | null } | InstanceState;

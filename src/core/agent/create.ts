@@ -22,7 +22,18 @@ import { createContact, NAME_MAX, place, setReportTo } from "../store/people.ts"
 import { ask, QUESTION_MAX } from "../store/questions.ts";
 import { createEpic, createTopic, epic, setDue, topic } from "../store/records.ts";
 import { collapse, length } from "../text.ts";
-import { type Agent, checkOwner, checkProject, entryId, epicArg, idOf, projectOf, refusal, topicArg, word } from "./agent.ts";
+import {
+  type Agent,
+  checkOwner,
+  checkProject,
+  entryId,
+  epicArg,
+  idOf,
+  projectOf,
+  refusal,
+  topicArg,
+  word,
+} from "./agent.ts";
 import type { Args, CreateItem } from "./args.ts";
 import { dueAck, dueArg } from "./due.ts";
 import { levelArg, levelWord, personArg } from "./people.ts";

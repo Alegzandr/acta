@@ -108,12 +108,6 @@ export function dataDirDenied(dataDir: string): string[] | null {
 
 // ---- the record of a launch ----
 
-/** An Acta process; with its start time, a process id used again is not taken for it. */
-export interface AppInstance {
-  pid: number;
-  started: number;
-}
-
 /** As stored. */
 interface LaunchRecord {
   page: string;
@@ -122,7 +116,6 @@ interface LaunchRecord {
   /** What its settings allow there. */
   granted: CommitRules;
   file?: string;
-  app?: AppInstance;
   /** Its folder left the page: the file asks for everything. */
   strict?: boolean;
 }
@@ -143,7 +136,7 @@ const save = (store: Store, token: string, record: LaunchRecord) =>
 /** Records a session about to start, and returns the settings file to pass it. `endSession` ends it. */
 export function beginSession(
   store: Store,
-  { token, page, folder, app }: { token: string; page: Owner; folder: string; app?: AppInstance },
+  { token, page, folder }: { token: string; page: Owner; folder: string },
 ): string {
   if (!TOKEN.test(token)) throw invalid("bad launch token");
   const at = storedForm(folder);
@@ -152,7 +145,7 @@ export function beginSession(
   const name = `${randomUUID()}.json`;
   createPrivateDir(path.join(store.dir, SESSIONS_DIR));
   fs.writeFileSync(fileOf(store, name), settingsText(settings), { mode: 0o600 });
-  save(store, token, { page: pageKey(page), folder: at, granted: rules, file: name, ...(app && { app }) });
+  save(store, token, { page: pageKey(page), folder: at, granted: rules, file: name });
   return fileOf(store, name);
 }
 
@@ -164,24 +157,10 @@ export function endSession(store: Store, token: string): void {
   store.setLocalValue(LAUNCH_PREFIX + token, null);
 }
 
-const ORPHAN_MS = 60_000;
-
-/** When the app starts: forgets the sessions of an Acta that is gone, not those of another one that runs. */
-export function endGoneSessions(store: Store, isAlive: (app: AppInstance) => boolean): void {
-  const kept = new Set<string>();
-  for (const [token, text] of store.localValues(LAUNCH_PREFIX)) {
-    const record = recordOf(text);
-    if (record?.app && isAlive(record.app)) kept.add(record.file ?? "");
-    else endSession(store, token);
-  }
-  const dir = path.join(store.dir, SESSIONS_DIR);
-  if (!fs.existsSync(dir)) return;
-  for (const name of fs.readdirSync(dir)) {
-    const file = path.join(dir, name);
-    const age = Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0);
-    // Another Acta may have just written one that it has not recorded yet.
-    if (name.endsWith(".json") && !kept.has(name) && age > ORPHAN_MS) fs.rmSync(file, { force: true });
-  }
+/** When the app starts, the only one on this data directory: what an Acta that did not quit left behind. */
+export function endAllSessions(store: Store): void {
+  for (const token of store.localValues(LAUNCH_PREFIX).keys()) store.setLocalValue(LAUNCH_PREFIX + token, null);
+  fs.rmSync(path.join(store.dir, SESSIONS_DIR), { recursive: true, force: true });
 }
 
 /** After a change of the folders: a session whose folder left its page no longer commits by itself. */
@@ -200,15 +179,18 @@ function isAttached(store: Store, { page, folder }: LaunchRecord): boolean {
   return seen ? sees(seen, folder) : false;
 }
 
-/** Whether a session started now would have other rules than `token` has: "Restart in". */
-export function rulesChanged(store: Store, token: string): boolean {
+/**
+ * The rules a session was given, against those its page has now: `off` when
+ * they do not hold for it, `changed` when a restart would give it others.
+ */
+export function rulesState(store: Store, token: string): "applied" | "changed" | "off" {
   const record = recordOf(store.localValue(LAUNCH_PREFIX + token));
   const page = record && parsePageKey(record.page);
-  if (!record || !page) return false;
-  if (record.strict || !isAttached(store, record)) return true;
+  if (!record || !page || record.strict || !isAttached(store, record)) return "off";
   const { mode, as_user, on_default } = effectiveRules(store, page, record.folder).rules;
   const { granted } = record;
-  return mode !== granted.mode || as_user !== granted.as_user || on_default !== granted.on_default;
+  const same = mode === granted.mode && as_user === granted.as_user && on_default === granted.on_default;
+  return same ? "applied" : "changed";
 }
 
 // ---- which rules hold in a directory ----

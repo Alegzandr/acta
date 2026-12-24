@@ -33,6 +33,7 @@ import {
   useTools,
 } from "./sessions.ts";
 import { isFreeKey } from "./terminal/keys.ts";
+import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
 
 /** The terminal and xterm.js, loaded the first time they are shown. */
@@ -125,6 +126,7 @@ export function Shell({ back, forward, children }: Props) {
         <StatusBar end={<StatusItem>{`Acta ${info.version}`}</StatusItem>}>
           <SessionsStatus />
           <VaultStatus />
+          <UsageStatus />
         </StatusBar>
       }
     >
