@@ -413,6 +413,78 @@ fn the_user_fills_from_a_file() {
     assert!(p.cli(&["brief"], "").contains("Harbour"));
 }
 
+#[test]
+fn the_user_undoes_an_import() {
+    let p = Place::new();
+    assert_eq!(p.cli(&["imports"], "").trim(), "no imports yet");
+    let mut m = p.mcp();
+    let (_, code) = m.dry(
+        "project \"Harbour\" · link\ntopic \"Dock lights\" · planned [csv:1]\n",
+        None,
+    );
+    m.confirm(&code);
+    let (_, code) = m.dry(
+        "topic \"Dock lights\" · done [csv:1]\ntopic \"Dock gates\" [csv:2]\n",
+        None,
+    );
+    m.confirm(&code);
+    let settings = p.repo().join(".claude/settings.local.json");
+    assert!(settings.exists());
+
+    let list = p.cli(&["imports"], "");
+    let lines: Vec<&str> = list.lines().collect();
+    assert_eq!(lines.len(), 2, "{list}");
+    assert!(
+        lines[0].starts_with("I-2 · ")
+            && lines[0].ends_with(" · P-1 Harbour · csv · 1 created, 1 updated"),
+        "{list}"
+    );
+
+    // Not Claude Code's, neither the list nor the undo, --yes or not.
+    for args in [&["imports"][..], &["imports", "undo", "I-2", "--yes"]] {
+        let (ok, out, err) = p.cli_env(args, "", &[("CLAUDECODE", "1")]);
+        assert!(!ok && err.contains("not Claude Code"), "{out}{err}");
+    }
+    // No terminal to ask on, and no --yes; an older one; an unknown one.
+    for (args, why) in [
+        (&["imports", "undo", "I-2"][..], "--yes"),
+        (&["imports", "undo", "I-1", "--yes"], "undo I-2 first"),
+        (&["imports", "undo", "I-9", "--yes"], "I-9"),
+        (&["imports", "undo", "P-1", "--yes"], "such as I-3"),
+    ] {
+        let (ok, out, err) = p.cli_env(args, "y\n", &[]);
+        assert!(!ok && err.contains(why), "{args:?}: {out}{err}");
+    }
+
+    let out = p.cli(&["imports", "undo", "I-2", "--yes"], "");
+    assert_eq!(
+        out,
+        "1 record goes to the trash.\n1 value goes back to what it was before the import.\nok I-2 undone\n"
+    );
+    // The session that wrote it reads the old value, and may fill again.
+    let brief = m.ok("brief", json!({"id": "T-1"}));
+    assert!(brief.contains("planned"), "{brief}");
+    let (err, _) = m.call("brief", json!({"id": "T-2"}));
+    assert!(err);
+
+    let out = p.cli(&["imports", "undo", "I-1", "--yes"], "");
+    assert!(
+        out.contains("The project P-1 Harbour goes to the trash")
+            && out.contains("2 records go to the trash.")
+            && out.contains("harbour is no longer linked to this project.")
+            && out.contains("Acta's settings for Claude Code are removed from it.")
+            && out.ends_with("ok I-1 undone\n"),
+        "{out}"
+    );
+    assert!(!settings.exists());
+    let (ok, _, _) = p.cli_env(&["brief"], "", &[]);
+    assert!(!ok, "still linked");
+    let list = p.cli(&["imports"], "");
+    assert_eq!(list.matches(" · undone 20").count(), 2, "{list}");
+    let (ok, _, err) = p.cli_env(&["imports", "undo", "I-1", "--yes"], "", &[]);
+    assert!(!ok && err.contains("already undone"), "{err}");
+}
+
 /// What `/acta:init` teaches is what the parser takes, whole.
 #[test]
 fn the_example_of_the_skill_is_accepted() {

@@ -265,6 +265,28 @@ fn a_first_fill_goes_whole_in_one_batch() {
     assert_eq!(w.s().import_record(again).unwrap().project, ProjectId(2));
 }
 
+/// A restore binds the keys again from the items alone, and the batch
+/// brings back every record.
+#[test]
+fn an_undone_import_keeps_what_a_restore_needs() {
+    let (mut w, id) = first();
+    let keys = w.keys();
+    w.undo(id);
+    let mut again = BTreeMap::new();
+    for i in w.s().undo_items(id).unwrap() {
+        assert!(i.bound && i.previous.is_none());
+        let hashes: BTreeMap<_, _> = i.fields.iter().map(|(n, k)| (n, &k.wrote)).collect();
+        let hashes = serde_json::to_string(&hashes).unwrap();
+        again.insert(i.key.unwrap(), (i.id, id.0, hashes));
+    }
+    assert_eq!(again, keys);
+    w.s().restore(Record::Project(ProjectId(1)), H).unwrap();
+    for t in ["topics", "entries", "kb_entries", "contacts", "folders"] {
+        let gone = format!("SELECT count(*) FROM {t} WHERE deleted_at IS NOT NULL");
+        assert_eq!(w.rows(&gone), 0, "{t}");
+    }
+}
+
 #[test]
 fn what_was_added_under_it_goes_and_is_counted() {
     let (mut w, p) = mine();

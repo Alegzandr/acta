@@ -1,6 +1,6 @@
 # 0020 - First fill in bulk
 
-Status: accepted (proposed 2026-12-16, the user's three open points decided the same day, see Decision 8; accepted 2026-12-24). Built: everything but section 5, the trash row and `acta imports`; see "As built" at the end
+Status: accepted (proposed 2026-12-16, the user's three open points decided the same day, see Decision 8; accepted 2026-12-24). Built: everything but section 5's trash row (restoring and purging an undone import); see "As built" at the end
 Date: 2026-12-16
 
 ## Context
@@ -184,3 +184,13 @@ The first half: tables, outline, dry run, write, parts, re-run, the tool, the sk
 - **Settings of the link** are written after the transaction commits, as a file cannot roll back; what was added is recorded with the import.
 - **Rebinding** resolves the session again on the open store instead of opening it a second time (no second trip to the keychain).
 - **`tools/list`** measured 7,313 chars with the trims.
+
+The undo (section 5, `store/imports_undo.rs`) and `acta imports`. Still to build: the trash row, restoring an import and purging one whole.
+
+- **What it counts.** `undo_import_preview` counts records without the link's folder (it has its own line) and without Acta's own timeline events. A value the person already put back by hand is not counted; one on a record deleted since stays and is counted with those changed since.
+- **People.** "Named outside" is read as things will be: a value the undo puts back no longer names a contact, one it puts back can. Only live records count. A contact also stays when a contact of the person's was merged into it. It goes with its level when that level goes. A value naming a contact who is gone, or no longer visible, is left.
+- **Memories.** One the batch superseded is live again only while the batch's memory is still its successor; it counts as a value.
+- **Keys.** A key an earlier import held goes back to that import with the hashes it had, so the next run compares with what that import wrote. A contact that stays loses its key too: the next run finds it by name.
+- **Link.** Settings go after the commit, through `acta link --remove`'s path, and stay when the folder is attached elsewhere in Acta. If the file cannot be written, the ledger keeps its entries and Acta's next sync takes them out.
+- **Snapshot.** Of kind `restore`, not `import`: only the newest `import` one is kept, and that is the state before the import.
+- **Not put back**, because the first half does not record it: a "reported" mark reset when the import changed Report to, and the file version recorded with a memory's `file:` source (it stays the one the import read).

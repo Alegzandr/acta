@@ -11,6 +11,7 @@ mod browser;
 mod fill;
 mod folders;
 mod hook;
+mod imports;
 mod link;
 mod mcp;
 mod open;
@@ -338,6 +339,15 @@ enum Command {
         /// Write without asking
         #[arg(long)]
         yes: bool,
+    },
+    /// The imports by Claude Code, newest first (yours only)
+    #[command(args_conflicts_with_subcommands = true)]
+    Imports {
+        /// List every one of them
+        #[arg(long)]
+        all: bool,
+        #[command(subcommand)]
+        action: Option<imports::ImportsAction>,
     },
     /// Meeting transcripts: list, read, mark processed; add, edit and
     /// delete are yours only
@@ -944,6 +954,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
             passphrase_stdin,
         } => return import(store, &path, dry_run, passphrase_stdin),
         Command::Fill { file, yes } => return fill::run(store, &mut session, &file, yes),
+        Command::Imports { all, action } => return imports::run(store, action, all, author()),
         Command::Snapshot { action } => return snapshot(store, action),
         Command::Transcript { action } => {
             return transcript::run(store, &mut session, action, || {
@@ -1249,6 +1260,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
         | Command::Export { .. }
         | Command::Import { .. }
         | Command::Fill { .. }
+        | Command::Imports { .. }
         | Command::Snapshot { .. }
         | Command::Sessions
         | Command::Transcript { .. }

@@ -39,7 +39,8 @@ pub enum UndoBlocked {
 }
 
 impl UndoBlocked {
-    fn reason(self, id: ImportId) -> String {
+    /// For a terminal, in one line.
+    pub fn reason(self, id: ImportId) -> String {
         match self {
             UndoBlocked::Undone => format!("{id} was already undone"),
             UndoBlocked::ProjectInTrash(p) => format!("restore {p} from the trash first"),
@@ -100,14 +101,15 @@ pub enum UndoOutcome {
 }
 
 /// A row of `import_items`, as the undo reads it.
-struct Item {
+pub(super) struct Item {
     kind: ImportKind,
-    id: i64,
+    pub(super) id: i64,
     action: ImportAction,
-    key: Option<String>,
-    bound: bool,
-    previous: Option<i64>,
-    fields: BTreeMap<String, Known>,
+    pub(super) key: Option<String>,
+    pub(super) bound: bool,
+    /// The import that held the key before, when it was not `bound`.
+    pub(super) previous: Option<i64>,
+    pub(super) fields: BTreeMap<String, Known>,
 }
 
 impl Item {
@@ -295,7 +297,9 @@ impl Store {
         Ok(true)
     }
 
-    fn undo_items(&self, id: ImportId) -> Result<Vec<Item>> {
+    /// Every item of an import, its keys and hashes included: what an undo
+    /// takes back and what a restore binds again.
+    pub(super) fn undo_items(&self, id: ImportId) -> Result<Vec<Item>> {
         let mut stmt = self.conn.prepare(
             "SELECT kind, record_id, action, key, bound, previous_import, fields
              FROM import_items WHERE import_id = ?1 ORDER BY kind, record_id",
