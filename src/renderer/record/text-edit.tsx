@@ -70,8 +70,15 @@ export function TextEdit(props: Props) {
   if (draft.initial === undefined) {
     if (quiet) return null;
     return (
-      <div className="a-text-edit" data-keys="own">
-        <EarlyField early={early} label={label} onCancel={onClose} />
+      <div ref={box} className="a-text-edit" data-keys="own">
+        <EarlyField
+          early={early}
+          label={label}
+          onCancel={() => {
+            returnFocus(box.current);
+            onClose();
+          }}
+        />
       </div>
     );
   }

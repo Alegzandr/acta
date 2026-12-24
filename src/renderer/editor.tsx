@@ -57,9 +57,11 @@ export function EarlyField({ early, label, onCancel }: EarlyProps) {
         early.current = e.target.value;
       }}
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || !onCancel) return;
+        if (e.key !== "Escape" || !onCancel || e.nativeEvent.isComposing) return;
         e.stopPropagation();
-        onCancel();
+        e.preventDefault();
+        // What was typed is kept by the editor, which is about to be there.
+        if (!early.current) onCancel();
       }}
     />
   );

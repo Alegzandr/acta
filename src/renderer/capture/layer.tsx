@@ -38,7 +38,7 @@ function CaptureDialog({ open, active }: { open: Capture; active: number }) {
     };
   }, []);
   return (
-    <Dialog size="palette" label={t("cmd.capture")} light onClose={closeCapture}>
+    <Dialog size="palette" label={t("cmd.capture")} light onClose={() => early.current || closeCapture()}>
       {link ? (
         <CaptureForm {...link} early={early} />
       ) : (
