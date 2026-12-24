@@ -389,6 +389,34 @@ fn a_code_goes_stale_when_the_store_changes() {
 }
 
 #[test]
+fn lines_marked_checked_hold_for_the_text_of_their_dry_run() {
+    let p = Place::new();
+    p.cli(&["link", "--keep-auto-memory"], "");
+    let file = p.repo().join("setup.md");
+    std::fs::write(&file, "Setup\ntoken=example\n").unwrap();
+    let outline = "doc \"Setup\" · file setup.md · secrets checked\n  summary: How to set it up.\n";
+    let mut m = p.mcp();
+    let (dry, code) = m.dry(outline, None);
+    assert!(
+        dry.contains("line 1: setup.md line 2 looks like a secret, marked checked"),
+        "{dry}"
+    );
+    std::fs::write(&file, "token=real\nSetup\n").unwrap();
+    let (err, text) = m.call("fill", json!({"confirm": code}));
+    assert!(err && !text.contains("\ncode "), "{text}");
+    assert!(
+        text.contains("setup.md changed since it was marked checked; now line 1"),
+        "{text}"
+    );
+    assert!(!text.contains("real"), "{text}");
+    let (err, _) = m.call("kb_read", json!({"id": "K-1"}));
+    assert!(err, "nothing was written");
+    let (dry, code) = m.dry(outline, None);
+    assert!(dry.contains("changed since it was marked checked"), "{dry}");
+    m.confirm(&code);
+}
+
+#[test]
 fn the_user_fills_from_a_file() {
     let p = Place::new();
     let file = p.tmp.path().join("outline.txt");

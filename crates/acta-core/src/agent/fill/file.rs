@@ -27,6 +27,8 @@ pub struct Reader {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Body {
     pub text: String,
+    /// The file, canonical.
+    pub path: PathBuf,
     /// Lines that look like secrets.
     pub secrets: Vec<usize>,
 }
@@ -109,6 +111,7 @@ impl Reader {
             // Of the whole file, so the numbers are its own.
             secrets: super::secrets::suspicious_lines(whole),
             text: text.to_owned(),
+            path: real,
         })
     }
 

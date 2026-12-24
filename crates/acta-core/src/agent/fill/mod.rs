@@ -32,8 +32,12 @@ pub use parse::{MAX_OUTLINE, MAX_RECORDS};
 
 /// Dry runs a server keeps.
 const HELD: usize = 3;
+/// Files a server remembers the reported lines of.
+const TOLD: usize = 200;
 /// How long a code is good for.
 const HELD_MS: i64 = 60 * 60 * 1_000;
+/// The head of a dry run a write answers with instead.
+const STALE: &str = "not written: something changed since that dry run. Now:";
 /// Problems a dry run lists.
 const MAX_PROBLEMS: usize = 8;
 
@@ -47,6 +51,18 @@ struct Held {
     outline: String,
     batch: Option<ImportId>,
     hash: [u8; 32],
+    /// The files marked `secrets checked`, and the hash of each as the dry
+    /// run read it: the mark holds for that text only.
+    checked: Vec<(PathBuf, String)>,
+}
+
+/// A file whose lines were reported as secrets or marked checked.
+struct Told {
+    file: PathBuf,
+    /// Of the text the user was told about.
+    hash: String,
+    /// It was marked checked, not only reported.
+    checked: bool,
 }
 
 /// The answer of a call, and what the transport must do about it.
@@ -75,6 +91,7 @@ impl Filled {
 /// The dry runs one process holds, and where Claude Code's settings are.
 pub struct Desk {
     held: VecDeque<Held>,
+    told: VecDeque<Told>,
     /// The user's home directory.
     pub home: Option<PathBuf>,
     /// Claude Code's configuration directory (`~/.claude`).
@@ -88,6 +105,7 @@ impl Desk {
         let home = BaseDirs::from_env().home;
         Desk {
             held: VecDeque::new(),
+            told: VecDeque::new(),
             config_dir: std::env::var_os("CLAUDE_CONFIG_DIR")
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
@@ -101,6 +119,7 @@ impl Desk {
     pub fn at(home: Option<PathBuf>, config_dir: Option<PathBuf>) -> Desk {
         Desk {
             held: VecDeque::new(),
+            told: VecDeque::new(),
             home,
             config_dir,
             managed_dir: None,
@@ -144,22 +163,93 @@ impl Desk {
         let planned = Place::of(self, agent)
             .and_then(|place| place.plan(agent.store, agent.session.project, &outline, batch));
         match planned {
-            Ok(p) => self.offer(p, outline, batch, now, ""),
+            Ok(p) => self.offer(p, outline, batch, now, None),
             Err(e) => Filled::plain(Err(e)),
         }
     }
 
-    /// Answers a dry run, holding it when it can be written.
+    /// The lines each `secrets checked` lets through, told every time; a
+    /// file that changed since the user was told of it says so, until it is
+    /// written.
+    fn tell(&mut self, p: &mut Planned) {
+        for r in &p.reads {
+            let at = self.told.iter().position(|t| t.file == r.file);
+            if !r.checked {
+                // Told afresh, by the problem of its line.
+                if let Some(at) = at {
+                    self.told.remove(at);
+                }
+            } else {
+                let since = at.map(|at| &self.told[at]).filter(|t| t.hash != r.hash);
+                let lines = plan::line_list(&r.secrets);
+                let looks = plan::look_like(&r.secrets);
+                let text = match (since, r.secrets.is_empty()) {
+                    (None, true) => None,
+                    (None, false) => Some(format!("{} {lines} {looks}, marked checked", r.shown)),
+                    (Some(t), none) => Some(format!(
+                        "{} changed since {}; now {}",
+                        r.shown,
+                        if t.checked {
+                            "it was marked checked"
+                        } else {
+                            "its lines were reported"
+                        },
+                        if none {
+                            "no line looks like a secret".to_owned()
+                        } else {
+                            let mark = if t.checked { "" } else { ", marked checked" };
+                            format!("{lines} {looks}{mark}")
+                        }
+                    )),
+                };
+                p.waived.extend(text.map(|text| Note {
+                    line: r.line,
+                    text,
+                    blocking: false,
+                }));
+                if at.is_some() {
+                    continue;
+                }
+            }
+            self.told.push_back(Told {
+                file: r.file.clone(),
+                hash: r.hash.clone(),
+                checked: r.checked,
+            });
+            while self.told.len() > TOLD {
+                self.told.pop_front();
+            }
+        }
+    }
+
+    /// Answers a dry run, holding it when it can be written. With the plan
+    /// it was to be, the refusal of a write that went stale.
     fn offer(
         &mut self,
-        p: Planned,
+        mut p: Planned,
         outline: String,
         batch: Option<ImportId>,
         now: i64,
-        head: &str,
+        stale: Option<&Held>,
     ) -> Filled {
-        let code = (!p.blocked() && p.writes()).then(new_code);
-        let text = render_plan(&p, code.as_deref(), head);
+        self.tell(&mut p);
+        // What was marked checked was the text of that dry run. No code for
+        // another text before a dry run that is about it.
+        let unseen: Vec<usize> = p
+            .reads
+            .iter()
+            .filter(|r| {
+                r.checked
+                    && stale.is_some_and(|h| {
+                        !h.checked.iter().any(|(f, x)| *f == r.file && *x == r.hash)
+                    })
+            })
+            .map(|r| r.line)
+            .collect();
+        let writes = p.writes();
+        let code = (!p.blocked() && writes && unseen.is_empty()).then(new_code);
+        let head = if stale.is_some() { STALE } else { "" };
+        let (text, code) = render_plan(&p, code, &unseen, head);
         if let Some(code) = &code {
             self.held.push_back(Held {
                 code: code.clone(),
@@ -167,6 +257,12 @@ impl Desk {
                 outline,
                 batch,
                 hash: p.hash(),
+                checked: p
+                    .reads
+                    .iter()
+                    .filter(|r| r.checked)
+                    .map(|r| (r.file.clone(), r.hash.clone()))
+                    .collect(),
             });
             while self.held.len() > HELD {
                 self.held.pop_front();
@@ -176,8 +272,8 @@ impl Desk {
             // A stale write is a refusal; a dry run, whatever it found, is
             // an answer.
             reply: if head.is_empty() { Ok(text) } else { Err(text) },
+            blocked: code.is_none() && (p.blocked() || writes),
             code,
-            blocked: p.blocked(),
             rebind: false,
         }
     }
@@ -192,8 +288,6 @@ impl Desk {
         };
         // Consumed whatever comes of it.
         let held = self.held.remove(at).expect("found above");
-        const STALE: &str = "not written: something changed since that dry run. Now:";
-
         let project = agent.session.project;
         let place = match Place::of(self, agent) {
             Ok(p) => p,
@@ -202,7 +296,9 @@ impl Desk {
         let fresh = |p: &Planned| !p.blocked() && p.writes() && p.hash() == held.hash;
         match place.plan(agent.store, project, &held.outline, held.batch) {
             Err(e) => return Filled::plain(Err(format!("not written: {e}"))),
-            Ok(p) if !fresh(&p) => return self.offer(p, held.outline, held.batch, now, STALE),
+            Ok(p) if !fresh(&p) => {
+                return self.offer(p, held.outline.clone(), held.batch, now, Some(&held));
+            }
             Ok(_) => {}
         }
         // Before the first part of every import, as before any import
@@ -238,12 +334,21 @@ impl Desk {
         // transaction: once more from what was committed, or not.
         let _ = agent.store.refresh_link_index();
         if let Some(p) = stale {
-            return self.offer(p, held.outline, held.batch, now, STALE);
+            return self.offer(p, held.outline.clone(), held.batch, now, Some(&held));
         }
         let (done, link) = match done {
             Ok(d) => d,
             Err(e) => return Filled::plain(Err(format!("not written: {e}"))),
         };
+        // Written: what the user was told of these files is what is there.
+        for (file, hash) in held.checked {
+            self.told.retain(|t| t.file != file);
+            self.told.push_back(Told {
+                file,
+                hash,
+                checked: true,
+            });
+        }
         let mut memory = "";
         if let Some(link) = link.filter(|l| !l.keep_memory) {
             // As `acta link`, after the commit: a settings file cannot
@@ -441,8 +546,9 @@ fn counted(kind: ImportKind, n: usize) -> String {
 }
 
 /// Adds the problems that fit in `budget`, `reserve` chars held back, at
-/// most [`MAX_PROBLEMS`], then how many more there are.
-fn list(out: &mut Vec<String>, notes: &[Note], budget: usize, reserve: usize) {
+/// most [`MAX_PROBLEMS`], then how many more there are. Returns how many
+/// it listed.
+fn list(out: &mut Vec<String>, notes: &[Note], budget: usize, reserve: usize) -> usize {
     const MORE: usize = "+1000 more".len() + 1;
     let mut used: usize = out.iter().map(|l| render::chars(l) + 1).sum();
     for (i, n) in notes.iter().enumerate() {
@@ -454,14 +560,23 @@ fn list(out: &mut Vec<String>, notes: &[Note], budget: usize, reserve: usize) {
         let size = render::chars(&line) + 1;
         if i >= MAX_PROBLEMS || used + size + reserve + MORE > budget {
             out.push(format!("+{} more", notes.len() - i));
-            return;
+            return i;
         }
         used += size;
         out.push(line);
     }
+    notes.len()
 }
 
-fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
+/// The answer, and the code it gives: none when a line marked checked has
+/// no room in it. `unseen`: the outline lines whose file was marked checked
+/// with another text.
+fn render_plan(
+    p: &Planned,
+    code: Option<String>,
+    unseen: &[usize],
+    head: &str,
+) -> (String, Option<String>) {
     let mut out: Vec<String> = Vec::new();
     if !head.is_empty() {
         out.push(head.to_owned());
@@ -537,8 +652,12 @@ fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
         .map(|n| n.line)
         .collect();
     blocking.dedup();
-    let last = match code {
+    let last = match &code {
         Some(c) => format!("code {c}"),
+        None if !unseen.is_empty() => format!(
+            "no code: the file of {} is not the one marked checked; tell the user what it says now, then dry-run again",
+            render::clip(&plan::line_list(unseen), 60)
+        ),
         None if !blocking.is_empty() => {
             let shown: Vec<String> = blocking.iter().take(8).map(usize::to_string).collect();
             let more = match blocking.len() - shown.len() {
@@ -554,10 +673,34 @@ fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
         None if p.purged > 0 => "nothing to write".into(),
         None => "nothing to write: Acta already has all of it".into(),
     };
-    let reserve = render::chars(&last) + 1;
-    list(&mut out, &p.notes, budget::FILL_DRY_RUN, reserve);
-    out.push(last);
-    render::finish(out.join("\n"), budget::FILL_DRY_RUN)
+    // A mark whose lines have no room here is not told, so gives no code.
+    let hidden = |line: usize| {
+        format!(
+            "no code: the lines marked checked for line {line} do not all fit here; write fewer of these files in one part, or leave it out"
+        )
+    };
+    let waives = !p.waived.is_empty();
+    let reserve = render::chars(&last).max(if waives {
+        hidden(MAX_RECORDS * 100).len()
+    } else {
+        0
+    }) + 1;
+    // What the user must see first. A changed file before anything else,
+    // then what blocks, then what an acknowledgement lets through.
+    let (first, then): (Vec<&Note>, Vec<&Note>) =
+        p.waived.iter().partition(|n| unseen.contains(&n.line));
+    let (blocks, others): (Vec<&Note>, Vec<&Note>) = p.notes.iter().partition(|n| n.blocking);
+    let must = first.len() + blocks.len() + then.len();
+    let notes: Vec<Note> = [first, blocks, then, others]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    let shown = list(&mut out, &notes, budget::FILL_DRY_RUN, reserve);
+    let untold = notes[..must].get(shown).filter(|_| code.is_some());
+    out.push(untold.map_or(last, |n| hidden(n.line)));
+    let code = code.filter(|_| untold.is_none());
+    (render::finish(out.join("\n"), budget::FILL_DRY_RUN), code)
 }
 
 /// `T-40..T-80, T-90`; `None` when it takes more than `most` runs.

@@ -47,8 +47,8 @@ memory project "Clippy runs with -D warnings" [file:CONTRIBUTING.md]
 - `memory` and `doc` belong to the record they are under, or to the project at the top level; `memory project`, `memory epic` or `memory topic` picks another level above them.
 - A person is a contact line of the outline or one contact Acta knows (`C-n` when two share a name). Only add people the sources name for the work.
 - `[key]` is the record's identity in its source, at most 60 characters: `gh#123`, `jira:ABC-12`, `csv:12`, `todo:src/lib.rs:88`, `file:docs/x.md`, `notes.md:3`. With keys, running this again updates records instead of doubling them, and never overwrites what the user edited in Acta.
-- `topic = T-9 [gh#20]` adopts a record that exists; `epic = [key]` names one an earlier import wrote. Both can carry records under them and change nothing.
-- `doc "..." · file docs/x.md` makes Acta read the file itself: never paste a long file. If lines look like secrets, tell the user which lines, never their content; add `· secrets checked` only when the user says they are not.
+- `topic = T-9 [gh#20]` adopts a record that exists, or gives its key to one imported without; `epic = [key]` names one an earlier import wrote. Both can carry records under them and change nothing.
+- `doc "..." · file docs/x.md` makes Acta read the file itself: never paste a long file. If lines look like secrets, tell the user which lines, never their content; add `· secrets checked` only when the user says they are not. It holds for the text of that dry run: when the answer says the file changed, tell the user the new lines and ask again.
 - A possible duplicate memory: drop the line, or `· keep` for both, or `· supersedes K-4`.
 - Limits in characters: title 120, description 2,000, state 600, question 300, note and entry 1,500, summary 120, memory 800, document 16,000.
 

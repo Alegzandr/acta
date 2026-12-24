@@ -886,11 +886,6 @@ fn documents_are_refused_by_rule_and_never_quoted() {
         "{e}"
     );
     assert!(!e.contains("hunter2") && !e.contains("\ncode "));
-    let checked = doc("docs/a.md").replace("a.md\n", "a.md · secrets checked\n");
-    let code = w.code(&checked, None);
-    // The acknowledgement holds for the text of that dry run only.
-    w.file("docs/a.md", "password=another");
-    assert!(w.call(None, Some(&code), None).reply.is_err());
     let e = w.dry(&doc("docs/.env"));
     assert!(e.contains("line 2: docs/.env: .env is never read"), "{e}");
     assert!(w.dry(&doc("../x.md")).contains("no such file"));
@@ -1433,4 +1428,131 @@ fn a_merged_contact_purged_leaves_its_key_to_the_other() {
         .unwrap();
     let dry = w.dry("contact \"Marie Dubois\" [c:1]");
     assert!(dry.contains(&format!("1 existing: {to}")), "{dry}");
+}
+
+/// A document read from a file whose flagged lines the user accepted.
+fn checked(path: &str) -> String {
+    format!("topic \"T\"\ndoc \"D\" · file {path} · secrets checked\n  summary: s")
+}
+
+#[test]
+fn an_acknowledgement_holds_for_the_text_of_its_dry_run_only() {
+    let (mut w, _) = linked();
+    w.file("docs/a.md", "fine\npassword=hunter2\n");
+    let o = checked("docs/a.md");
+    let dry = w.dry(&o);
+    assert!(
+        dry.contains("line 2: docs/a.md line 2 looks like a secret, marked checked\n"),
+        "{dry}"
+    );
+    let code = w.code(&o, None);
+    w.file("docs/a.md", "password=another\nfine\ntoken=third\n");
+    let f = w.call(None, Some(&code), None);
+    assert_eq!(f.code, None);
+    let text = f.reply.unwrap_err();
+    let now =
+        "line 2: docs/a.md changed since it was marked checked; now lines 1, 3 look like secrets\n";
+    assert!(
+        text.starts_with("not written: ") && text.contains(now),
+        "{text}"
+    );
+    assert!(
+        text.contains("no code: ") && !text.contains("\ncode "),
+        "{text}"
+    );
+    assert!(
+        !text.contains("another") && !text.contains("third"),
+        "{text}"
+    );
+    assert!(w.t.store.topic(TopicId(1)).is_err());
+
+    // The same outline again says it too, each time, until it is written.
+    for _ in 0..2 {
+        let dry = w.dry(&o);
+        assert!(dry.contains(now) && dry.contains("\ncode "), "{dry}");
+    }
+    let code = w.code(&o, None);
+    w.call(None, Some(&code), None).reply.unwrap();
+    let dry = w.dry(&o);
+    assert!(
+        dry.contains("lines 1, 3 look like secrets, marked checked"),
+        "{dry}"
+    );
+
+    // Nothing left that looks like one: still not what was agreed to.
+    let o = checked("docs/b.md");
+    w.file("docs/b.md", "password=x");
+    let code = w.code(&o, None);
+    w.file("docs/b.md", "plain");
+    let f = w.call(None, Some(&code), None);
+    assert_eq!(f.code, None);
+    let text = f.reply.unwrap_err();
+    assert!(
+        text.contains(
+            "docs/b.md changed since it was marked checked; now no line looks like a secret"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_file_that_changed_between_the_refusal_and_the_acknowledgement_says_so() {
+    let (mut w, _) = linked();
+    w.file("docs/a.md", "password=x");
+    let o = checked("docs/a.md");
+    assert!(
+        w.dry(&o.replace(" · secrets checked", ""))
+            .contains("no code")
+    );
+    w.file("docs/a.md", "password=x\ntoken=y");
+    let dry = w.dry(&o);
+    assert!(
+        dry.contains("docs/a.md changed since its lines were reported; now lines 1-2 look like secrets, marked checked"),
+        "{dry}"
+    );
+}
+
+#[test]
+fn every_line_marked_checked_is_listed_or_there_is_no_code() {
+    let (mut w, _) = linked();
+    let text: String = (0..1_000)
+        .map(|n| if n % 2 == 0 { "token=x\n" } else { "a\n" })
+        .collect();
+    w.file("docs/many.md", &text);
+    let f = w.call(Some(&checked("docs/many.md")), None, None);
+    assert_eq!(f.code, None);
+    let dry = f.reply.unwrap();
+    assert!(
+        dry.contains("no code: ") && dry.contains("for line 2 do not all fit"),
+        "{dry}"
+    );
+    // Neighbours are one range.
+    w.file("docs/run.md", &"token=x\n".repeat(300));
+    let dry = w.dry(&checked("docs/run.md"));
+    assert!(
+        dry.contains("lines 1-300 look like secrets, marked checked"),
+        "{dry}"
+    );
+    // Many files: all of them, or no code.
+    let mut o = String::new();
+    let mut files = Vec::new();
+    for n in 0..20 {
+        let path = format!("docs/{}{n}.md", "x".repeat(60));
+        w.file(&path, &format!("token=x\nnumber {n}\n"));
+        o += &format!("doc \"D{n}\" · file {path} · secrets checked\n  summary: s\n");
+        files.push(path);
+    }
+    let dry = w.dry(&o);
+    assert!(
+        dry.contains("no code: ") && !dry.contains("\ncode "),
+        "{dry}"
+    );
+    // The longest answer to a write: every line of it, the last included.
+    let four: String = o.lines().take(8).map(|l| format!("{l}\n")).collect();
+    let code = w.code(&four, None);
+    for path in &files {
+        w.file(path, &"token=y\nz\n".repeat(1_000));
+    }
+    let e = w.call(None, Some(&code), None).reply.unwrap_err();
+    assert!(e.ends_with("then dry-run again"), "{e}");
 }

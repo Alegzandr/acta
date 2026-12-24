@@ -47,6 +47,47 @@ pub struct Note {
     pub blocking: bool,
 }
 
+/// A repository file read for a document, in which lines look like secrets
+/// or whose line says `secrets checked`.
+#[derive(Clone, Debug)]
+pub struct Read {
+    pub line: usize,
+    /// The file, canonical, and as the outline names it.
+    pub file: PathBuf,
+    pub shown: String,
+    pub hash: String,
+    /// The lines that look like secrets. Never what they hold.
+    pub secrets: Vec<usize>,
+    pub checked: bool,
+}
+
+/// `line 4`, `lines 4, 9-12`: every one of them.
+pub fn line_list(lines: &[usize]) -> String {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for &n in lines {
+        match runs.last_mut() {
+            Some((_, end)) if *end + 1 == n => *end = n,
+            _ => runs.push((n, n)),
+        }
+    }
+    let runs: Vec<String> = runs
+        .iter()
+        .map(|&(a, b)| match b - a {
+            0 => a.to_string(),
+            _ => format!("{a}-{b}"),
+        })
+        .collect();
+    let s = if lines.len() == 1 { "" } else { "s" };
+    format!("line{s} {}", runs.join(", "))
+}
+
+pub fn look_like(lines: &[usize]) -> &'static str {
+    match lines.len() {
+        1 => "looks like a secret",
+        _ => "look like secrets",
+    }
+}
+
 /// The plan and what the dry run says about it.
 pub struct Planned {
     pub plan: ImportPlan,
@@ -64,6 +105,10 @@ pub struct Planned {
     /// Lines left out because their record, or one above it, was deleted
     /// for good.
     pub purged: usize,
+    /// The files whose lines look like secrets, or are said not to be.
+    pub reads: Vec<Read>,
+    /// What `secrets checked` lets through, for the answer to say.
+    pub waived: Vec<Note>,
     /// The main checkout, when documents are read there and the session
     /// works in another worktree.
     pub read_from: Option<String>,
@@ -106,6 +151,7 @@ struct Planner<'a> {
     gone: BTreeSet<String>,
     /// The lines left out for that.
     purged: Vec<bool>,
+    reads: Vec<Read>,
     items: Vec<PlanItem>,
     notes: Vec<Note>,
     /// Outline contacts by person key.
@@ -174,6 +220,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         keys: keys.into_iter().map(|k| (k.key.clone(), k)).collect(),
         gone,
         purged: vec![false; lines.len()],
+        reads: Vec::new(),
         items: Vec::new(),
         notes: Vec::new(),
         people: HashMap::new(),
@@ -278,6 +325,8 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         kept,
         other_keys,
         purged: p.purged.iter().filter(|x| **x).count(),
+        reads: p.reads,
+        waived: Vec::new(),
         read_from: None,
     })
 }
@@ -805,7 +854,7 @@ impl Planner<'_> {
     }
 
     /// The values a line gives, and nothing it leaves out.
-    fn values(&self, i: usize, parent: Parent) -> Result<CreatePlan, Fail> {
+    fn values(&mut self, i: usize, parent: Parent) -> Result<CreatePlan, Fail> {
         let l = &self.lines[i];
         let mut out = CreatePlan::default();
         let mut put = |field, v: Option<String>| {
@@ -833,7 +882,7 @@ impl Planner<'_> {
                 put(Field::Summary, l.summary.clone());
                 let body = match &l.file {
                     None => l.body.clone(),
-                    Some(path) => Some(self.document(path, l.secrets_checked)?),
+                    Some(path) => Some(self.document(l.line, path, l.secrets_checked)?),
                 };
                 put(Field::Body, body);
             }
@@ -881,25 +930,27 @@ impl Planner<'_> {
     }
 
     /// The body of a document read from the repository.
-    fn document(&self, path: &str, checked: bool) -> Result<String, Fail> {
+    fn document(&mut self, line: usize, path: &str, checked: bool) -> Result<String, Fail> {
         let shown = render::defuse(&render::clip(&render::one_line(path), 60));
         let body = self
             .env
             .reader
             .read(path)
             .map_err(|e| format!("{shown}: {e}"))?;
+        if checked || !body.secrets.is_empty() {
+            self.reads.push(Read {
+                line,
+                file: body.path,
+                shown: shown.clone(),
+                hash: field_hash(&body.text),
+                secrets: body.secrets.clone(),
+                checked,
+            });
+        }
         if !body.secrets.is_empty() && !checked {
-            let some: Vec<String> = body.secrets.iter().take(6).map(usize::to_string).collect();
-            let more = match body.secrets.len() - some.len() {
-                0 => String::new(),
-                n => format!(" and {n} more"),
-            };
-            let (noun, verb) = if body.secrets.len() == 1 {
-                ("line", "looks like a secret")
-            } else {
-                ("lines", "look like secrets")
-            };
-            return Err(format!("{shown} {noun} {}{more} {verb}", some.join(", ")));
+            let lines = render::clip(&line_list(&body.secrets), 60);
+            let looks = look_like(&body.secrets);
+            return Err(format!("{shown} {lines} {looks}"));
         }
         Ok(body.text)
     }
