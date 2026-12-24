@@ -1,0 +1,166 @@
+/**
+ * The app's side of the connection: answers a session's requests one at a time.
+ * Browsers belong to pages (docs/design/layout.md 4.5.1): a session drives those
+ * of its own page only, by default one of its own, opened on its first call, or
+ * another one of the page by its number. The first line of each reply lists them.
+ * One session drives a browser at a time (ADR 0010, decision 3).
+ */
+import type { Duplex } from "node:stream";
+import { ActaError } from "../error.ts";
+import { failed, type Reply, type Request, readRequest } from "./args.ts";
+import { type Host, run } from "./ops.ts";
+import { BadLine, Closed, Conn, greetClient, type Hello, REQUEST_MAX } from "./wire.ts";
+
+export const IN_USE = "the browser is in use by another Claude Code session";
+export const NO_PAGE = "no Acta page for this session: start Claude Code from a project, epic or topic in Acta";
+/** After this long without a call, another session may take the browser: one that went away holds nothing for good. */
+const IDLE_MS = 300_000;
+const NOT_AN_OPERATION = "bad request: not one of Acta's operations";
+
+/** `opener`: the session that opened it, null when the user did. */
+export interface BrowserOf {
+  n: number;
+  opener: string | null;
+}
+
+/** The app's browsers by page (`T-42`, `E-3`, `P-1`) and number, and what it shows of them. */
+export interface Pages {
+  /** In the order of their numbers. */
+  browsers(page: string): BrowserOf[];
+  host(page: string, n: number): Host | null;
+  /** Opens one for the session `opener`. Throws the line for the agent when the page has its limit. */
+  open(page: string, opener: string, launch: string | null): number;
+  /** Null when no terminal of the app has this token. */
+  pageOfLaunch(launch: string): string | null;
+  /** Who drives it now. */
+  driven(page: string, n: number, driver: { session: string | null } | null): void;
+  busy(page: string, n: number, busy: boolean): void;
+}
+
+/** `browsers: 2 (yours), 1` */
+export function browsersLine(list: readonly BrowserOf[], me: string): string {
+  const mine = list.filter(({ opener }) => opener === me).map(({ n }) => `${n} (yours)`);
+  const others = list.filter(({ opener }) => opener !== me).map(({ n }) => String(n));
+  return `browsers: ${[...mine, ...others].join(", ") || "none"}`;
+}
+
+interface Lease {
+  holder: number;
+  page: string;
+  n: number;
+  usedAt: number;
+  /** A call runs, which a handoff does for up to 10 minutes: never idle. */
+  busy: boolean;
+}
+
+export class Server {
+  readonly #pages: Pages;
+  readonly #key: Buffer;
+  readonly #idle: number;
+  readonly #leases = new Map<string, Lease>();
+  readonly #conns = new Set<Conn>();
+  #next = 1;
+
+  constructor(pages: Pages, key: Buffer, idle = IDLE_MS) {
+    this.#pages = pages;
+    this.#key = key;
+    this.#idle = idle;
+  }
+
+  close(): void {
+    for (const conn of this.#conns) conn.close();
+  }
+
+  /** Until the connection closes. Throws only what to log of a failed handshake. */
+  async serve(stream: Duplex): Promise<void> {
+    const conn = new Conn(stream, REQUEST_MAX);
+    this.#conns.add(conn);
+    const id = this.#next++;
+    // At once, whatever a call is still waiting for.
+    conn.onClosed(() => this.#release(id));
+    try {
+      const hello = await greetClient(conn, this.#key);
+      for (;;) conn.send(await this.#answer(id, hello, conn));
+    } catch (error) {
+      if (!(error instanceof Closed)) throw error;
+    } finally {
+      this.#conns.delete(conn);
+      conn.close();
+      this.#release(id);
+    }
+  }
+
+  async #answer(id: number, hello: Hello, conn: Conn): Promise<Reply> {
+    let request: Request;
+    try {
+      request = readRequest(await conn.receive());
+    } catch (error) {
+      if (error instanceof BadLine) return failed(NOT_AN_OPERATION);
+      if (error instanceof ActaError) return failed(error.message);
+      throw error;
+    }
+    // Its terminal, or without one this very connection.
+    const me = hello.launch === null ? `connection:${id}` : `launch:${hello.launch}`;
+    const page = this.#pageOf(hello);
+    if (page === null) return failed(NO_PAGE);
+    let n: number;
+    try {
+      n = this.#target(page, me, hello.launch, request.args.browser);
+    } catch (error) {
+      return failed((error as Error).message);
+    }
+    const host = this.#pages.host(page, n);
+    if (!host) return failed(`browser ${n} was closed; call again`);
+    const lease = this.#acquire(id, page, n, hello.session);
+    if (!lease) return failed(IN_USE);
+    this.#pages.busy(page, n, true);
+    try {
+      const reply = await run(host, request);
+      return { ...reply, text: `${browsersLine(this.#pages.browsers(page), me)}\n${reply.text}` };
+    } finally {
+      lease.usedAt = performance.now();
+      lease.busy = false;
+      this.#pages.busy(page, n, false);
+      if (conn.closed) this.#release(id);
+    }
+  }
+
+  /**
+   * With a token, the page of the terminal that started the session, whatever
+   * the session says: it cannot reach another page by naming it. This scopes
+   * sessions. It is no boundary against another program of the same user.
+   */
+  #pageOf({ launch, page }: Hello): string | null {
+    return launch === null ? page : this.#pages.pageOfLaunch(launch);
+  }
+
+  #target(page: string, me: string, launch: string | null, named: number | undefined): number {
+    const list = this.#pages.browsers(page);
+    if (named !== undefined) {
+      if (list.some(({ n }) => n === named)) return named;
+      throw new Error(`no browser ${named} on this page; ${browsersLine(list, me)}`);
+    }
+    return list.find(({ opener }) => opener === me)?.n ?? this.#pages.open(page, me, launch);
+  }
+
+  /** Null while another session drives it. */
+  #acquire(holder: number, page: string, n: number, session: string | null): Lease | null {
+    const key = `${page}/${n}`;
+    const held = this.#leases.get(key);
+    const mine = held?.holder === holder;
+    if (held && !mine && (held.busy || performance.now() - held.usedAt < this.#idle)) return null;
+    const lease = { holder, page, n, usedAt: performance.now(), busy: true };
+    this.#leases.set(key, lease);
+    if (!mine) this.#pages.driven(page, n, { session });
+    return lease;
+  }
+
+  /** A call that still runs keeps its lease until it ends. */
+  #release(holder: number): void {
+    for (const [key, lease] of this.#leases) {
+      if (lease.holder !== holder || lease.busy) continue;
+      this.#leases.delete(key);
+      this.#pages.driven(lease.page, lease.n, null);
+    }
+  }
+}
