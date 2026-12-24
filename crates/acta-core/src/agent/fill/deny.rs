@@ -7,8 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use ignore::gitignore::GitignoreBuilder;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::paths::Os;
 
@@ -264,25 +265,92 @@ impl Rules {
         // A rule through a linked directory applies where it leads too.
         let led: Vec<String> = anchored.iter().filter_map(|a| through_link(a)).collect();
         anchored.extend(led);
+        // As written, then with letter case and Unicode form out of the
+        // way: the file systems of two of the three systems tell neither
+        // apart, and refusing more is the safe side. Both, as folding a
+        // class such as `[A-z]` would drop what lies between the cases.
+        let mut may = false;
         for a in anchored {
-            // Any case: the file systems of two of the three systems do
-            // not tell it apart, and refusing more is the safe side.
-            let mut b = GitignoreBuilder::new("");
-            b.case_insensitive(true).ok()?;
-            b.add_line(None, &a).ok()?;
-            let g = b.build().ok()?;
-            if g.num_ignores() != 1 {
-                return None;
-            }
-            for p in paths {
-                let p = p.trim_start_matches('/');
-                if g.matched_path_or_any_parents(p, false).is_ignore() {
-                    return Some(true);
+            let folded = fold(&a);
+            for (a, folds) in [(&a, false), (&folded, true)] {
+                let exact = compiled(a)?;
+                // A class or `?` stands for one byte here: beyond ASCII,
+                // what may match is told by one to four of them.
+                let wide = widen(a).map(|w| compiled(&w));
+                for p in paths {
+                    let p = p.trim_start_matches('/');
+                    let p = if folds { fold(p) } else { p.to_owned() };
+                    let hit = |g: &Gitignore| g.matched_path_or_any_parents(&p, false).is_ignore();
+                    if hit(&exact) {
+                        return Some(true);
+                    }
+                    may |= !(a.is_ascii() && p.is_ascii())
+                        && match &wide {
+                            Some(Some(g)) => hit(g),
+                            Some(None) => true,
+                            None => false,
+                        };
                 }
             }
         }
+        if may {
+            return None;
+        }
         Some(false)
     }
+}
+
+/// One pattern ready to match, in any ASCII case.
+fn compiled(pattern: &str) -> Option<Gitignore> {
+    let mut b = GitignoreBuilder::new("");
+    b.case_insensitive(true).ok()?;
+    b.add_line(None, pattern).ok()?;
+    let g = b.build().ok()?;
+    (g.num_ignores() == 1).then_some(g)
+}
+
+/// Text with letter case and Unicode form out of the way. Through upper
+/// case first: it brings together letters with two lower case forms (`σ`
+/// and `ς`).
+fn fold(text: &str) -> String {
+    text.nfc()
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .nfc()
+        .collect()
+}
+
+/// The pattern with each `?` and class standing for one to four bytes, so
+/// for any one character; `None` when it has neither. A class read wrong
+/// here (`[[:alpha:]]`) gives a glob that does not compile, which refuses.
+fn widen(pattern: &str) -> Option<String> {
+    const ANY: &str = "{?,??,???,????}";
+    let mut out = String::with_capacity(pattern.len());
+    let mut wider = false;
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                out.extend(chars.next());
+            }
+            '?' => {
+                out.push_str(ANY);
+                wider = true;
+            }
+            '[' => {
+                wider = true;
+                chars.next_if(|c| matches!(c, '!' | '^'));
+                let mut inside = String::new();
+                inside.extend(chars.next());
+                inside.extend(chars.by_ref().take_while(|c| *c != ']'));
+                // A named class: left open, it does not compile.
+                out.push_str(if inside.contains("[:") { "{" } else { ANY });
+            }
+            c => out.push(c),
+        }
+    }
+    wider.then_some(out)
 }
 
 /// `Read`, or a glob in the tool position that covers it.
@@ -452,6 +520,51 @@ mod tests {
             t.verdict("docs/a.md", &["Read(docs/**)"], true),
             Err(Refusal::Denied)
         );
+    }
+
+    #[test]
+    fn letters_beyond_ascii_deny_in_any_case_and_form() {
+        let t = t();
+        let nfd = "e\u{301}te\u{301}";
+        for (rule, file) in [
+            ("Read(Été/**)", "été/a.md".to_owned()),
+            ("Read(été/**)", "ÉTÉ/a.md".to_owned()),
+            ("Read(Été/**)", format!("{nfd}/a.md")),
+            ("Read(E\u{301}TE\u{301}/**)", "été/a.md".to_owned()),
+            ("Read(ΟΔΟΣ/**)", "οδος/a.md".to_owned()),
+            ("Read(ΟΔΟΣ.md)", "οδοσ.md".to_owned()),
+            ("Read(docs/STRASSE.md)", "docs/straße.md".to_owned()),
+            // A range over both cases still covers what is between them.
+            ("Read([A-z]x.md)", "_x.md".to_owned()),
+        ] {
+            assert_eq!(
+                t.verdict(&file, &[rule], false),
+                Err(Refusal::Denied),
+                "{rule}"
+            );
+        }
+        // One character of a pattern against letters of several bytes: when
+        // it may match, the file is refused; when it cannot, it is not.
+        for (rule, file) in [
+            ("Read(?t?/**)", "été/a.md"),
+            ("Read([éè]t*/**)", "été/a.md"),
+            ("Read([!a]té/**)", "été/a.md"),
+            ("Read([[:alpha:]]té/**)", "été/a.md"),
+        ] {
+            assert_eq!(
+                t.verdict(file, &[rule], false),
+                Err(Refusal::Pattern),
+                "{rule}"
+            );
+        }
+        for (rule, file) in [
+            ("Read(Été/**)", "docs/a.md"),
+            ("Read(hiver/**)", "été/a.md"),
+            ("Read(*.p?m)", "été/a.md"),
+            ("Read(*.[pP]em)", "été/a.md"),
+        ] {
+            assert_eq!(t.verdict(file, &[rule], false), Ok(()), "{rule}");
+        }
     }
 
     #[test]
