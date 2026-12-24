@@ -1,0 +1,899 @@
+//! An undone import in the trash: one row, restored and purged as a whole
+//! (ADR 0020, 5; data.md 11, request 30, tests 6, 7, 10 and 11).
+
+use super::*;
+use crate::link_index::LinkIndex;
+use crate::paths::Os;
+use crate::store::trash_dates::leaves;
+use crate::time::{MS_PER_DAY as DAY, now_ms};
+use crate::{claude_settings, folder_path};
+
+impl World {
+    fn trash(&mut self) -> Vec<TrashItem> {
+        self.s()
+            .trash(PageReq::first(PageReq::MAX_LIMIT))
+            .unwrap()
+            .items
+    }
+
+    fn trash_rows(&mut self) -> Vec<TrashRow> {
+        self.trash().into_iter().map(|i| i.record).collect()
+    }
+
+    fn item(&mut self, row: impl Into<TrashRow>) -> TrashItem {
+        let row = row.into();
+        let all = self.trash();
+        all.into_iter().find(|i| i.record == row).unwrap()
+    }
+
+    fn restore(&mut self, id: ImportId) -> RestoredImport {
+        assert_eq!(self.item(id).blocked(), None);
+        let mut done = self.s().restore_many(&[id], H).unwrap();
+        assert_eq!(done.restored, [row(id)]);
+        assert!(done.refused.is_empty());
+        self.whole();
+        done.imports.pop().unwrap()
+    }
+
+    /// The reason the row gives before a click is the one of the click.
+    fn refused(&mut self, id: ImportId) -> (Option<RestoreBlocked>, Refused) {
+        let shown = self.item(id).blocked();
+        let done = self.s().restore_many(&[id], H).unwrap();
+        assert!(done.restored.is_empty() && done.imports.is_empty());
+        assert!(self.s().import_record(id).unwrap().undone_at.is_some());
+        (shown, done.refused[0].1)
+    }
+
+    fn whole(&mut self) {
+        let broken = self.rows("SELECT count(*) FROM pragma_foreign_key_check");
+        assert_eq!(broken, 0);
+    }
+
+    fn delete(&mut self, r: Record) {
+        self.s().delete(r, H).unwrap();
+    }
+
+    fn leaves(&mut self, row: impl Into<TrashRow>, now: i64) -> Leaves {
+        leaves(&self.s().conn, row, now).unwrap()
+    }
+
+    /// The maintenance of `now`, with one the day before.
+    fn daily(&mut self, now: i64) -> TrashMaintenance {
+        let last = (now - DAY).to_string();
+        self.s()
+            .conn
+            .execute(
+                "INSERT INTO meta (key, value) VALUES ('trash_maintenance_at', ?1)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [last],
+            )
+            .unwrap();
+        let done = self.s().trash_maintenance(now).unwrap();
+        assert!(done.failed.is_empty(), "{:?}", done.failed);
+        self.whole();
+        done
+    }
+
+    fn undone_at(&mut self, id: ImportId) -> i64 {
+        self.s().import_record(id).unwrap().undone_at.unwrap()
+    }
+}
+
+fn row(of: impl Into<TrashRow>) -> TrashRow {
+    of.into()
+}
+
+fn topic(t: i64) -> Record {
+    Record::Topic(TopicId(t))
+}
+
+fn epic(e: i64) -> Record {
+    Record::Epic(EpicId(e))
+}
+
+// ---- the row ----
+
+#[test]
+fn an_undone_import_is_one_row() {
+    let (mut w, id) = first();
+    let u = w.undo(id);
+    let at = w.undone_at(id);
+    let all = w.trash();
+    assert_eq!(all.len(), 1);
+    let i = &all[0];
+    assert_eq!(i.record, row(id));
+    assert_eq!((i.project, i.deleted_at), (ProjectId(1), at));
+    assert_eq!((i.deleted_by, i.named), (H, 0));
+    assert_eq!(i.label, "csv, notes, repository");
+    assert_eq!(i.leaves, Leaves::On(at + TRASH_RETENTION_MS));
+    assert_eq!((&i.above, i.blocked()), (&vec![], None));
+    let import = i.import.as_ref().unwrap();
+    assert_eq!(import.project_title, "Harbour");
+    // What the undo said, without the folder and Acta's own events.
+    assert_eq!(import.records, u.records as u64);
+    assert_eq!(
+        import.counts,
+        [
+            ("project", 1),
+            ("epic", 1),
+            ("topic", 2),
+            ("entry", 1),
+            ("note", 1),
+            ("memory", 1),
+            ("question", 1),
+            ("contact", 1)
+        ]
+    );
+    assert!(import.separate.is_empty() && import.rebound.is_none());
+    assert!(w.s().import_in_trash(id).unwrap());
+}
+
+// ---- restore ----
+
+#[test]
+fn an_import_comes_back_with_its_keys_and_its_link() {
+    let (mut w, id) = first();
+    let (keys, settings) = (w.keys(), std::fs::read_to_string(w.settings()).unwrap());
+    let before = w.preview(id);
+    for _ in 0..2 {
+        w.undo(id);
+        assert!(!w.settings().exists());
+        let back = w.restore(id);
+        assert_eq!(
+            back,
+            RestoredImport {
+                import: id,
+                records: 9,
+                unlinked: None,
+                values: 0,
+                settings_left: false,
+            }
+        );
+        for (table, _) in crate::store::purge::KINDS {
+            let gone = format!("SELECT count(*) FROM {table} WHERE deleted_at IS NOT NULL");
+            assert_eq!(w.rows(&gone), 0, "{table}");
+        }
+        assert_eq!(w.keys(), keys);
+        assert_eq!(std::fs::read_to_string(w.settings()).unwrap(), settings);
+        let repo = w.repo();
+        let project = w.s().resolve_folder(&repo).unwrap().unwrap().project;
+        assert_eq!(project, ProjectId(1));
+        let index = LinkIndex::read(w.s().data_dir()).unwrap();
+        assert!(index.matches(Os::CURRENT, &[folder_path::canonical(&repo).unwrap()]));
+        let i = w.s().import_record(id).unwrap();
+        assert_eq!((i.undone_at, i.undone_by), (None, None));
+        assert_eq!(i.settings, ["autoMemoryEnabled"]);
+        assert!(w.trash().is_empty() && !w.s().import_in_trash(id).unwrap());
+        // It can be undone again, with the same numbers.
+        assert_eq!(w.preview(id), before);
+    }
+    // Each topic says so in its timeline.
+    for t in [1, 2] {
+        let n = w.rows(&format!(
+            "SELECT count(*) FROM entries WHERE topic_id = {t} AND event = 'restored'"
+        ));
+        assert_eq!(n, 2);
+    }
+    // The outline finds everything again.
+    let source = FIRST.split_once('\n').unwrap().1;
+    let dry = w.dry(source);
+    assert!(dry.contains("nothing to write"), "{dry}");
+}
+
+#[test]
+fn an_import_already_back_or_gone_is_told_apart() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"Lights\"");
+    let done = w.s().restore_many(&[id], H).unwrap();
+    assert_eq!(done, RestoredMany::default());
+    w.undo(id);
+    w.s().trash_purge(&[id]).unwrap();
+    for id in [id, ImportId(9)] {
+        let done = w.s().restore_many(&[id], H).unwrap();
+        assert_eq!(done.refused, [(row(id), Refused::Gone)]);
+    }
+}
+
+#[test]
+fn claude_code_restores_no_import() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"Lights\"");
+    w.undo(id);
+    assert!(w.s().restore_many(&[id], Author::Claude).is_err());
+    assert_eq!(w.trash_rows(), [row(id)]);
+}
+
+#[test]
+fn the_values_the_undo_put_back_stay_and_are_counted() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" · planned [n:1]\n  > From the list.");
+    let next = "topic \"Dock lights\" · active [n:1]\n  > From the new list.\ntopic \"New\" [n:2]";
+    let id = w.fill(next);
+    w.patch(1, title("The lights of Alexandre"));
+    let mut keys = w.keys();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (2, 1));
+    let first = w.keys();
+    let back = w.restore(id);
+    assert_eq!((back.records, back.values), (1, 2));
+    let t = w.topic(1);
+    assert_eq!(t.title, "The lights of Alexandre");
+    assert_eq!(
+        (t.status, t.description.as_str()),
+        (Status::Planned, "From the list.")
+    );
+    // The key is this import's again, with the hashes of the values there.
+    keys.get_mut("n:1").unwrap().2 = first["n:1"].2.clone();
+    assert_eq!(w.keys(), keys);
+    // So the same outline writes the two again and keeps the person's.
+    let dry = w.dry(next);
+    assert!(dry.contains("1 updated, 1 field kept"), "{dry}");
+    // And the undo gives the key back to the first import once more.
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.values_kept), (1, 0, 1));
+    assert_eq!(w.keys(), first);
+}
+
+#[test]
+fn a_key_that_replaced_a_derived_one_is_back_in_its_place() {
+    let (mut w, _) = mine();
+    let old = "epic \"Storage\"\n  topic \"A\"";
+    w.fill(old);
+    let first = w.keys();
+    let id = w.fill("epic = E-1 [notes:storage]\n  topic \"B\"");
+    let keys = w.keys();
+    w.undo(id);
+    w.restore(id);
+    assert_eq!(w.keys(), keys);
+    // An outline that lacks the source key still finds the epic.
+    assert!(w.dry(old).contains("nothing to write"));
+    w.undo(id);
+    assert_eq!(w.keys(), first);
+    // Given and restored within one import too.
+    let id = w.fill("epic \"Docks\"\n  topic \"C\"");
+    w.part("epic = E-2 [notes:docks]", Some(id));
+    let keys = w.keys();
+    w.undo(id);
+    w.restore(id);
+    assert_eq!(w.keys(), keys);
+    assert!(
+        w.dry("epic \"Docks\"\n  topic \"C\"")
+            .contains("nothing to write")
+    );
+}
+
+#[test]
+fn a_contact_out_of_scope_is_lifted() {
+    let (mut w, p) = mine();
+    let marie = w
+        .s()
+        .create_contact("Marie Dubois", ContactLevel::Project(p), H)
+        .unwrap();
+    let id = w.fill("epic \"Docks\"\n  topic \"Lights\" · report Marie Dubois");
+    w.undo(id);
+    let e = w.s().create_epic(p, "Mine", "", H).unwrap();
+    w.s()
+        .conn
+        .execute(
+            "UPDATE contacts SET epic_id = ?1 WHERE id = ?2",
+            [e.0, marie.0],
+        )
+        .unwrap();
+    w.restore(id);
+    let level = w.s().contact(marie).unwrap().level;
+    assert_eq!(level, ContactLevel::Project(p));
+    assert_eq!(w.s().take_lifts().len(), 1);
+}
+
+// ---- the link ----
+
+#[test]
+fn a_folder_attached_elsewhere_stays_unlinked() {
+    let (mut w, id) = first();
+    let folder = w.s().import_record(id).unwrap().folder.unwrap();
+    w.undo(id);
+    let other = w.s().create_project("Other", "", H).unwrap();
+    let repo = w.repo();
+    let theirs = w.s().add_folder(Owner::Project(other), &repo, H).unwrap();
+    let back = w.restore(id);
+    assert_eq!((back.unlinked, back.records), (Some(other), 9));
+    assert!(!back.settings_left && !w.settings().exists());
+    assert_eq!(w.s().resolve_folder(&repo).unwrap().unwrap().project, other);
+    // Its record is a row of its own now, though it keeps the batch.
+    assert_eq!(w.batch("folders", folder.0), Some(w.uuid(id)));
+    assert_eq!(w.trash_rows(), [row(Record::Folder(folder))]);
+    // Undone again it is part of the import's row, and comes back once the
+    // folder is free.
+    let u = w.undo(id);
+    assert_eq!((u.records, u.link), (9, None));
+    assert_eq!(w.trash_rows(), [row(id)]);
+    assert_eq!(w.item(id).import.unwrap().records, 9);
+    w.delete(Record::Folder(theirs));
+    assert_eq!(w.restore(id).unlinked, None);
+    assert!(w.settings().exists());
+    let project = w.s().resolve_folder(&repo).unwrap().unwrap().project;
+    assert_eq!(project, ProjectId(1));
+}
+
+#[test]
+fn a_folder_left_behind_gets_time_to_be_seen() {
+    let (mut w, id) = first();
+    let folder = Record::Folder(w.s().import_record(id).unwrap().folder.unwrap());
+    w.undo(id);
+    let at = w.undone_at(id);
+    w.daily(at);
+    // Three days before the end.
+    let sql = "UPDATE trash_dates SET purge_on = purge_on - 27 * 86400000";
+    w.s().conn.execute(sql, []).unwrap();
+    let other = w.s().create_project("Other", "", H).unwrap();
+    let repo = w.repo();
+    w.s().add_folder(Owner::Project(other), &repo, H).unwrap();
+    w.restore(id);
+    let now = now_ms();
+    let Leaves::On(on) = w.leaves(folder, now) else {
+        panic!("no date");
+    };
+    assert!(on >= now + TRASH_NOTICE_MS);
+}
+
+#[test]
+fn a_folder_the_person_unlinked_stays_so() {
+    let (mut w, id) = first();
+    let folder = Record::Folder(w.s().import_record(id).unwrap().folder.unwrap());
+    w.delete(folder);
+    let repo = w.repo();
+    claude_settings::remove(w.s(), &repo).unwrap();
+    w.undo(id);
+    let back = w.restore(id);
+    assert_eq!((back.unlinked, back.settings_left), (None, false));
+    assert!(!w.settings().exists());
+    assert_eq!(w.trash_rows(), [row(folder)]);
+}
+
+#[test]
+fn settings_that_cannot_be_written_are_said() {
+    let (mut w, id) = first();
+    w.undo(id);
+    let (repo, away) = (w.repo(), w.dir.path().join("away"));
+    std::fs::rename(&repo, &away).unwrap();
+    assert!(w.restore(id).settings_left);
+    let i = w.s().import_record(id).unwrap();
+    assert!(i.undone_at.is_none() && i.settings.is_empty());
+    std::fs::rename(&away, &repo).unwrap();
+    // A renamed folder is followed to where its record says.
+    w.undo(id);
+    let moved = w.dir.path().join("home/moved");
+    std::fs::rename(&repo, &moved).unwrap();
+    let to = folder_path::canonical(&moved).unwrap();
+    w.s()
+        .conn
+        .execute("UPDATE folders SET path = ?1", [&to])
+        .unwrap();
+    assert!(!w.restore(id).settings_left);
+    assert!(moved.join(LOCAL_SETTINGS).exists());
+}
+
+#[test]
+fn a_kept_auto_memory_stays_on() {
+    let mut w = world();
+    let id = w.fill(&FIRST.replace("· link", "· link keep-memory"));
+    assert!(w.s().import_record(id).unwrap().keep_memory);
+    w.undo(id);
+    assert!(!w.restore(id).settings_left);
+    assert!(!w.settings().exists());
+}
+
+#[test]
+fn a_restore_that_fails_restores_nothing() {
+    let (mut w, id) = first();
+    w.undo(id);
+    let r: Result<()> = w.s().atomically(|s| {
+        let done = s.restore_many(&[id], H)?;
+        // Not committed yet: the file waits.
+        assert!(done.imports[0].settings_left);
+        Err(Error::Invalid("stop".into()))
+    });
+    assert!(r.is_err() && !w.settings().exists());
+    assert_eq!(w.trash_rows(), [row(id)]);
+    assert!(w.keys().is_empty());
+}
+
+// ---- refused ----
+
+#[test]
+fn an_import_waits_for_the_one_it_adds_to() {
+    let (mut w, _) = mine();
+    let a = w.fill("epic \"Docks\" [e]");
+    let b = w.fill("epic = [e]\n  topic \"Lights\"");
+    w.undo(b);
+    w.undo(a);
+    let first = RestoreBlocked::First(row(a));
+    assert_eq!(w.refused(b), (Some(first), Refused::ParentInTrash));
+    assert_eq!(w.item(b).parent_label, None);
+    let e: Error = first.into();
+    assert_eq!(e.to_string(), "I-1 is in the trash; restore it first");
+    // Both chosen: in the right order, whatever the order given.
+    let done = w.s().restore_many(&[b, a], H).unwrap();
+    assert_eq!(done.restored, [row(a), row(b)]);
+    assert!(done.refused.is_empty() && w.trash().is_empty());
+}
+
+#[test]
+fn an_import_waits_for_the_one_whose_values_it_changed() {
+    let (mut w, _) = mine();
+    let a = w.fill("topic \"Lights\" [n:1]");
+    let b = w.fill("topic \"Dock lights\" [n:1]\ntopic \"Gates\" [n:2]");
+    let keys = w.keys();
+    w.undo(b);
+    w.undo(a);
+    let first = Some(RestoreBlocked::First(row(a)));
+    assert_eq!(w.refused(b), (first, Refused::ParentInTrash));
+    let done = w.s().restore_many(&[b, a], H).unwrap();
+    assert_eq!(done.restored, [row(a), row(b)]);
+    let now = w.keys();
+    assert_eq!((now["n:1"].1, now["n:2"].1), (keys["n:1"].1, keys["n:2"].1));
+}
+
+#[test]
+fn an_undone_import_that_left_no_row_holds_nothing_back() {
+    let (mut w, _) = mine();
+    // The first import's one topic is live again from a backup, so that
+    // import has nothing left in the trash.
+    let a = w.fill("topic \"Lights\" [n:1]");
+    let next = "topic \"Dock lights\" [n:1]";
+    let b = w.fill(&format!("{next}\ntopic \"New\" [n:2]"));
+    w.undo(b);
+    w.undo(a);
+    for table in ["topics", "entries"] {
+        let sql = format!(
+            "UPDATE {table} SET deleted_at = NULL, deleted_batch = NULL
+             WHERE deleted_batch = (SELECT uuid FROM imports WHERE id = 1)"
+        );
+        w.s().conn.execute(&sql, []).unwrap();
+    }
+    assert_eq!(w.trash_rows(), [row(b)]);
+    w.restore(b);
+    assert_eq!(w.keys()["n:1"].1, b.0);
+    // The value is the one from before, and so is what the key knows of it.
+    let dry = w.dry(next);
+    assert!(dry.contains("1 updated") && !dry.contains("kept"), "{dry}");
+    w.undo(b);
+    assert!(w.keys().is_empty());
+
+    // Between two others: the key goes to the one that holds it now.
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let middle = w.fill("topic \"Second name\" [n:1]");
+    let last = w.fill("topic \"Third name\" [n:1]\ntopic \"Newer\" [n:3]");
+    w.undo(last);
+    w.undo(middle);
+    let keys = w.keys();
+    w.restore(last);
+    assert_eq!(w.keys()["n:1"].1, last.0);
+    w.undo(last);
+    assert_eq!(w.keys(), keys);
+}
+
+#[test]
+fn a_parent_deleted_since_comes_back_first() {
+    let (mut w, p) = mine();
+    w.s().create_epic(p, "Mine", "", H).unwrap();
+    let id = w.fill("epic = E-1\n  topic \"Lights\"\ntopic \"Gates\"");
+    w.undo(id);
+    w.delete(epic(1));
+    let first = Some(RestoreBlocked::First(row(epic(1))));
+    assert_eq!(w.refused(id), (first, Refused::ParentInTrash));
+    assert_eq!(w.item(id).parent_label.as_deref(), Some("Mine"));
+    // The outermost one, when its project went too.
+    w.delete(Record::Project(p));
+    let first = Some(RestoreBlocked::First(row(Record::Project(p))));
+    assert_eq!(w.refused(id).0, first);
+    let all = [row(id), row(epic(1)), row(Record::Project(p))];
+    let done = w.s().restore_many::<TrashRow>(&all, H).unwrap();
+    assert_eq!(done.restored, [all[2], all[1], all[0]]);
+    assert!(w.trash().is_empty());
+}
+
+#[test]
+fn an_import_whose_keys_were_bound_since_is_refused_by_name() {
+    let (mut w, _) = mine();
+    let a = w.fill("topic \"Lights\" [n:1]");
+    w.undo(a);
+    let b = w.fill("topic \"Lights again\" [n:1]");
+    let why = RestoreBlocked::Rebound(b);
+    assert_eq!(w.refused(a), (Some(why), Refused::Rebound(b)));
+    let e: Error = why.into();
+    assert!(e.to_string().starts_with("I-2 has imported the same"));
+    // Undone, it is out of the way; then it is the other's turn to wait.
+    w.undo(b);
+    w.restore(a);
+    assert_eq!(w.refused(b).0, Some(RestoreBlocked::Rebound(a)));
+    // A record of its own under another key is the same.
+    let (mut w, p) = mine();
+    w.s().create_topic(topic_of(p, None, "Mine"), H).unwrap();
+    let a = w.fill("topic = T-1 [gh#1]\ntopic \"New\"");
+    w.undo(a);
+    let b = w.fill("topic = T-1 [gh#2]");
+    assert_eq!(w.refused(a).1, Refused::Rebound(b));
+}
+
+#[test]
+fn one_refused_leaves_the_others_to_come_back() {
+    let (mut w, p) = mine();
+    let a = w.fill("topic \"Lights\" [n:1]");
+    w.undo(a);
+    w.fill("topic \"Lights again\" [n:1]");
+    let n = Record::Note(w.s().add_note(p, "Ask Alexandre", H).unwrap());
+    w.delete(n);
+    let done = w.s().restore_many(&[row(a), TrashRow::from(n)], H).unwrap();
+    assert_eq!(done.restored, [row(n)]);
+    assert_eq!(done.refused, [(row(a), Refused::Rebound(ImportId(2)))]);
+}
+
+// ---- a record deleted before the undo ----
+
+/// An epic and two topics, one of them deleted before the undo.
+fn one_deleted_before() -> (World, ImportId) {
+    let (mut w, _) = mine();
+    let id =
+        w.fill("epic \"Docks\"\n  topic \"Lights\"\n    question \"How many?\"\n  topic \"Gates\"");
+    w.delete(topic(1));
+    w.undo(id);
+    (w, id)
+}
+
+#[test]
+fn a_record_deleted_before_waits_for_the_import() {
+    let (mut w, id) = one_deleted_before();
+    let i = w.item(topic(1));
+    assert_eq!(i.above, [row(id)]);
+    assert_eq!(i.blocked(), Some(RestoreBlocked::First(row(id))));
+    assert_eq!(i.parent_label, None);
+    let import = w.item(id).import.unwrap();
+    assert_eq!((import.records, import.separate), (2, vec![row(topic(1))]));
+    let e = w.s().restore(topic(1), H).unwrap_err();
+    assert!(matches!(e, Error::ParentDeleted(p) if p == "I-1"));
+    // The import alone leaves it in the trash.
+    w.restore(id);
+    assert_eq!(w.trash_rows(), [row(topic(1))]);
+    assert_eq!(w.item(topic(1)).blocked(), None);
+    // Its key is bound again: the import does not write it anew.
+    assert_eq!(w.keys().values().filter(|k| k.0 == 1).count(), 3);
+
+    let (mut w, id) = one_deleted_before();
+    let both = [row(topic(1)), TrashRow::from(id)];
+    let done = w.s().restore_many(&both, H).unwrap();
+    assert_eq!(done.restored, [row(id), row(topic(1))]);
+    assert!(w.trash().is_empty());
+}
+
+// ---- purge ----
+
+/// Request 30, test 10.
+#[test]
+fn by_hand_an_import_goes_with_what_was_deleted_before() {
+    let (mut w, id) = one_deleted_before();
+    let report = w.s().trash_purge(&[id]).unwrap();
+    assert_eq!(report.skipped, [(row(id), Skipped::HoldsSeparate)]);
+    assert_eq!((report.total(), w.trash().len()), (0, 2));
+    let both = [row(id), TrashRow::from(topic(1))];
+    let report = w.s().trash_purge(&both).unwrap();
+    assert!(report.skipped.is_empty());
+    assert!(w.trash().is_empty() && !w.s().import_in_trash(id).unwrap());
+    assert_eq!(w.rows("SELECT count(*) FROM epics"), 0);
+    assert_eq!(w.rows("SELECT count(*) FROM topics"), 0);
+    assert_eq!(w.rows("SELECT count(*) FROM import_items"), 0);
+    // The import itself stays listed, undone.
+    assert!(w.s().import_record(id).unwrap().undone_at.is_some());
+    w.whole();
+
+    // That record alone may go; then the import can.
+    let (mut w, id) = one_deleted_before();
+    w.s().trash_purge(&[topic(1)]).unwrap();
+    assert!(w.item(id).import.unwrap().separate.is_empty());
+    assert!(w.s().trash_purge(&[id]).unwrap().skipped.is_empty());
+    let (mut w, _) = one_deleted_before();
+    assert!(w.s().trash_purge_all().unwrap().skipped.is_empty());
+    assert!(w.trash().is_empty());
+}
+
+#[test]
+fn by_hand_an_import_under_another_goes_with_it() {
+    let (mut w, _) = mine();
+    let a = w.fill("epic \"Docks\" [e]");
+    let b = w.fill("epic = [e]\n  topic \"Lights\"\n  topic \"Gates\"");
+    w.delete(topic(2));
+    w.undo(b);
+    w.undo(a);
+    let mut under = w.item(a).import.unwrap().separate;
+    under.sort_by_key(|r| r.record().is_some());
+    assert_eq!(under, [row(b), row(topic(2))]);
+    // The topic is under the first one's epic, not under what the second
+    // import wrote: the first waits for both.
+    let report = w.s().trash_purge(&[a, b]).unwrap();
+    assert_eq!(report.skipped, [(row(a), Skipped::HoldsSeparate)]);
+    assert_eq!(w.trash_rows().len(), 2);
+    let both = [row(a), TrashRow::from(topic(2))];
+    assert!(w.s().trash_purge(&both).unwrap().skipped.is_empty());
+    assert!(w.trash().is_empty());
+}
+
+/// An import skipped takes nothing with it, so what counted on it waits.
+#[test]
+fn an_import_that_stays_completes_no_other() {
+    let (mut w, _) = mine();
+    let a = w.fill("epic \"Docks\" [e]");
+    let b = w.fill("epic = [e]\n  topic \"Lights\"\n    question \"How many?\"");
+    w.delete(Record::Question(QuestionId(1)));
+    w.undo(b);
+    w.undo(a);
+    let report = w.s().trash_purge(&[a, b]).unwrap();
+    assert_eq!(
+        report.skipped,
+        [
+            (row(a), Skipped::HoldsSeparate),
+            (row(b), Skipped::HoldsSeparate)
+        ]
+    );
+    assert_eq!(report.total(), 0);
+    let all = [row(a), row(b), row(Record::Question(QuestionId(1)))];
+    assert!(w.s().trash_purge(&all).unwrap().skipped.is_empty());
+    assert!(w.trash().is_empty());
+}
+
+/// Tests 7 and 10, by date.
+#[test]
+fn by_date_an_import_waits_for_what_was_deleted_before() {
+    let (mut w, id) = one_deleted_before();
+    let at = w.undone_at(id);
+    w.daily(at);
+    let month = TRASH_RETENTION_MS;
+    assert_eq!(w.leaves(id, at), Leaves::On(at + month));
+    // The topic's date is later than the import's own.
+    w.s()
+        .conn
+        .execute(
+            "UPDATE trash_dates SET purge_on = ?1 WHERE kind = 'topic' AND record_id = 1",
+            [at + month - DAY],
+        )
+        .unwrap();
+    w.s()
+        .conn
+        .execute(
+            "UPDATE trash_dates SET purge_on = ?1 WHERE kind <> 'topic' OR record_id <> 1",
+            [at + month - 3 * DAY],
+        )
+        .unwrap();
+    assert_eq!(w.leaves(id, at), Leaves::On(at + month - DAY));
+    let now = at + month - 2 * DAY;
+    let done = w.daily(now);
+    assert!(done.counts.is_empty(), "{:?}", done.counts);
+    assert_eq!(w.trash_rows().len(), 2);
+    w.daily(at + month - DAY);
+    assert!(w.trash().is_empty());
+    assert_eq!(w.rows("SELECT count(*) FROM epics"), 0);
+    assert_eq!(
+        w.rows("SELECT count(*) FROM trash_dates WHERE kind = 'import'"),
+        0
+    );
+}
+
+#[test]
+fn an_import_keeps_the_date_it_showed() {
+    let (mut w, id) = one_deleted_before();
+    let at = w.undone_at(id);
+    w.daily(at);
+    let shorter = at + TRASH_RETENTION_MS - 5 * DAY;
+    w.s()
+        .conn
+        .execute(
+            "UPDATE trash_dates SET purge_on = ?1 WHERE kind IN ('epic', 'import')",
+            [shorter],
+        )
+        .unwrap();
+    let shown = w.leaves(id, at);
+    w.daily(at + DAY);
+    // What gave it that date is deleted by hand: it goes no sooner.
+    w.s().trash_purge(&[topic(1)]).unwrap();
+    assert_eq!(w.leaves(id, at + DAY), shown);
+}
+
+#[test]
+fn after_a_gap_an_import_leaves_a_week() {
+    let (mut w, _) = mine();
+    let id = w.fill("contact \"Marie Dubois\"");
+    w.undo(id);
+    // It holds a contact alone, which has no date of its own.
+    let at = w.undone_at(id);
+    w.daily(at);
+    assert_eq!(w.leaves(id, at), Leaves::On(at + TRASH_RETENTION_MS));
+    let now = at + 40 * DAY;
+    w.s().trash_maintenance(now).unwrap();
+    assert_eq!(w.leaves(id, now), Leaves::On(now + TRASH_NOTICE_MS));
+    w.daily(now + TRASH_NOTICE_MS);
+    assert!(w.trash().is_empty());
+    assert_eq!(w.rows("SELECT count(*) FROM contacts"), 0);
+}
+
+#[test]
+fn a_restored_then_undone_import_is_dated_anew() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"Lights\"");
+    w.undo(id);
+    let at = w.undone_at(id);
+    w.daily(at);
+    w.restore(id);
+    assert_eq!(w.rows("SELECT count(*) FROM trash_dates"), 0);
+    w.undo(id);
+    let again = w.undone_at(id);
+    assert!(again >= at);
+    assert_eq!(w.leaves(id, again), Leaves::On(again + TRASH_RETENTION_MS));
+}
+
+/// Tests 6 and 11.
+#[test]
+fn an_import_stays_while_something_live_is_under_it() {
+    let (mut w, _) = mine();
+    let id = w.fill(
+        "epic \"Docks\"\n  topic \"Lights\"\n    entry progress 2026-10-02: Counted by Alexandre",
+    );
+    w.undo(id);
+    let at = w.undone_at(id);
+    w.daily(at);
+    // As one an older Acta left: a live record at the deepest level.
+    w.s()
+        .conn
+        .execute(
+            "UPDATE entries SET deleted_at = NULL, deleted_batch = NULL WHERE kind <> 'system'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(w.item(id).leaves, Leaves::HoldsLive);
+    w.daily(at + 31 * DAY);
+    assert_eq!(w.trash_rows(), [row(id)]);
+    let report = w.s().trash_purge(&[id]).unwrap();
+    assert_eq!(report.skipped, [(row(id), Skipped::HoldsLive)]);
+    assert!(w.s().trash_purge_all().unwrap().total() == 0);
+    w.restore(id);
+    assert!(w.s().topic(TopicId(1)).is_ok());
+}
+
+/// Between the dialog and the confirmation (test 11).
+#[test]
+fn by_hand_an_import_restored_meanwhile_is_skipped() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"Lights\"");
+    w.undo(id);
+    w.restore(id);
+    let report = w.s().trash_purge(&[id]).unwrap();
+    assert_eq!(report.skipped, [(row(id), Skipped::NotInTrash)]);
+    assert!(w.s().topic(TopicId(1)).is_ok());
+}
+
+#[test]
+fn a_contact_named_by_what_stays_takes_a_delete_of_its_own() {
+    let (mut w, p) = mine();
+    let id = w.fill("contact \"Marie Dubois\" [c]\ntopic \"Lights\"");
+    let named = w.s().create_topic(topic_of(p, None, "Mine"), H).unwrap();
+    let marie = Record::Contact(ContactId(1));
+    w.s()
+        .set_report_to(Record::Topic(named), Some(ContactId(1)), H)
+        .unwrap();
+    w.delete(Record::Topic(named));
+    w.undo(id);
+    assert_eq!(w.item(id).import.unwrap().records, 2);
+    // It does not hold the import back.
+    let report = w.s().trash_purge(&[id]).unwrap();
+    assert!(report.skipped.is_empty());
+    assert_eq!(report.counts, [("topic", 1), ("entry", 1)]);
+    let rows = w.trash_rows();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.contains(&row(marie)));
+    assert_eq!(w.item(marie).leaves, Leaves::Named(1));
+    assert!(!w.s().import_in_trash(id).unwrap());
+    let level: i64 = w.rows("SELECT project_id FROM contacts");
+    assert_eq!(level, p.0);
+    w.s().restore(marie, H).unwrap();
+}
+
+/// One the person deleted before the undo, still named by the import's
+/// topic: it cannot be chosen, so it does not hold the import back.
+#[test]
+fn a_named_contact_deleted_before_holds_nothing_back() {
+    let mut w = world();
+    let id = w.fill(FIRST);
+    w.delete(Record::Contact(ContactId(1)));
+    w.undo(id);
+    let import = w.item(id).import.unwrap();
+    assert!(import.separate.is_empty());
+    assert_eq!(w.item(Record::Contact(ContactId(1))).named, 2);
+    assert!(w.s().trash_purge(&[id]).unwrap().skipped.is_empty());
+    assert!(w.trash().is_empty());
+    assert_eq!(w.rows("SELECT count(*) FROM imports"), 0);
+}
+
+#[test]
+fn a_container_takes_part_of_an_import_and_the_rest_comes_back() {
+    let (mut w, p) = mine();
+    w.s().create_epic(p, "Mine", "", H).unwrap();
+    let id = w.fill("epic = E-1\n  topic \"Lights\" [n:1]\ntopic \"Gates\" [n:2]");
+    let keys = w.keys();
+    w.undo(id);
+    w.delete(epic(1));
+    let report = w.s().trash_purge(&[epic(1)]).unwrap();
+    assert!(report.skipped.is_empty());
+    assert_eq!(w.trash_rows(), [row(id)]);
+    assert_eq!(w.item(id).import.unwrap().records, 1);
+    assert_eq!(w.restore(id).records, 1);
+    assert_eq!(w.keys().keys().collect::<Vec<_>>(), ["n:2"]);
+    assert_eq!(w.keys()["n:2"], keys["n:2"]);
+    // What went with the epic can be imported again: the undo had released
+    // its key.
+    assert!(w.dry("topic \"Lights\" [n:1]").contains("code "));
+}
+
+#[test]
+fn a_purged_folder_is_not_linked_again() {
+    let (mut w, id) = first();
+    let folder = Record::Folder(w.s().import_record(id).unwrap().folder.unwrap());
+    w.undo(id);
+    w.s().trash_purge(&[folder]).unwrap();
+    assert_eq!(w.s().import_record(id).unwrap().folder, None);
+    let back = w.restore(id);
+    assert_eq!(
+        (back.records, back.unlinked, back.settings_left),
+        (9, None, false)
+    );
+    assert!(!w.settings().exists());
+}
+
+// ---- backups ----
+
+#[test]
+fn in_another_acta_it_is_ordinary_records_and_here_it_stays_whole() {
+    let (mut w, _) = mine();
+    let id = w.fill("epic \"Docks\"\n  topic \"Lights\"\ntopic \"Gates\"");
+    w.undo(id);
+    let file = w.s().export(None).unwrap();
+    let mut other = open();
+    other.store.import(&file, false).unwrap();
+    let rows = |s: &Store| -> Vec<TrashRow> {
+        let page = s.trash(PageReq::first(PageReq::MAX_LIMIT)).unwrap();
+        page.items.into_iter().map(|i| i.record).collect()
+    };
+    let there = rows(&other.store);
+    assert_eq!(there.len(), 2);
+    assert!(there.contains(&row(epic(1))));
+    assert!(other.store.imports(None).unwrap().is_empty());
+    // Root by root.
+    other.store.restore(epic(1), H).unwrap();
+    assert_eq!(rows(&other.store).len(), 1);
+
+    // Back where it came from: nothing changed, the row is whole.
+    w.s().import(&file, false).unwrap();
+    assert_eq!(w.trash_rows(), [row(id)]);
+    // What was restored there comes back alone; the rest stays one row.
+    let file = other.store.export(None).unwrap();
+    w.s().import(&file, false).unwrap();
+    assert!(w.s().epic(EpicId(1)).is_ok());
+    assert_eq!(w.trash_rows(), [row(id)]);
+    assert_eq!(w.item(id).import.unwrap().records, 1);
+    assert_eq!(w.restore(id).records, 1);
+    assert_eq!(w.keys().len(), 3);
+}
+
+#[test]
+fn undo_restore_then_a_new_run_is_an_ordinary_update() {
+    let (mut w, _) = mine();
+    let a = w.fill("topic \"Lights\" · planned [n:1]");
+    w.undo(a);
+    w.restore(a);
+    let b = w.fill("topic \"Lights\" · active [n:1]\ntopic \"Gates\" [n:2]");
+    assert_eq!(w.topic(1).status, Status::Active);
+    assert_eq!(w.preview(a).blocked, Some(UndoBlocked::Newer(b)));
+    let u = w.undo(b);
+    assert_eq!((u.records, u.values), (1, 1));
+    assert_eq!(w.keys()["n:1"].1, a.0);
+    w.undo(a);
+    assert!(w.keys().is_empty());
+}

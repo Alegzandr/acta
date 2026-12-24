@@ -297,7 +297,7 @@ mod tests {
         let gone: Vec<_> = trash
             .items
             .iter()
-            .filter(|t| matches!(t.record, Record::Folder(_)))
+            .filter(|t| matches!(t.record.record(), Some(Record::Folder(_))))
             .collect();
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].deleted_by, Author::Claude);

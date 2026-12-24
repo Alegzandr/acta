@@ -102,9 +102,9 @@ pub enum UndoOutcome {
 
 /// A row of `import_items`, as the undo reads it.
 pub(super) struct Item {
-    kind: ImportKind,
+    pub(super) kind: ImportKind,
     pub(super) id: i64,
-    action: ImportAction,
+    pub(super) action: ImportAction,
     pub(super) key: Option<String>,
     pub(super) bound: bool,
     /// The import that held the key before, when it was not `bound`.
@@ -117,7 +117,7 @@ pub(super) struct Item {
 }
 
 impl Item {
-    fn record(&self) -> Record {
+    pub(super) fn record(&self) -> Record {
         self.kind.record(self.id)
     }
 }
@@ -482,7 +482,7 @@ impl Store {
     }
 
     /// A folder record's path, and whether it is live.
-    fn folder_row(&self, id: FolderId) -> Result<(String, bool)> {
+    pub(super) fn folder_row(&self, id: FolderId) -> Result<(String, bool)> {
         Ok(self.conn.query_row(
             "SELECT path, deleted_at IS NULL FROM folders WHERE id = ?1",
             [id.0],

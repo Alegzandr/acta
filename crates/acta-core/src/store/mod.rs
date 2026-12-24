@@ -13,6 +13,7 @@ mod exchange;
 mod folders;
 mod handover;
 mod imports;
+mod imports_restore;
 mod imports_undo;
 mod kb;
 mod kb_quality;
@@ -52,6 +53,7 @@ pub use imports::{
     MAX_IMPORT_PARTS, PART_WINDOW_MS, Parent, PlanAction, PlanItem, PlanValue, SOURCE_LABEL_MAX,
     Target, field_hash,
 };
+pub use imports_restore::RestoredImport;
 pub use imports_undo::{UndoBlocked, UndoLink, UndoOutcome, UndoPreview};
 pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
@@ -79,7 +81,9 @@ pub use transcripts::{
     NewTranscript, TRANSCRIPT_OUTPUTS_MAX, TRANSCRIPT_PEOPLE_MAX, TRANSCRIPT_SOURCE_MAX,
     TRANSCRIPT_TITLE_MAX, TranscriptPatch,
 };
-pub use trash::{Refused, RestoredMany, TRASH_RETENTION_MS, TrashItem};
+pub use trash::{
+    Refused, RestoreBlocked, RestoredMany, TRASH_RETENTION_MS, TrashImport, TrashItem, TrashRow,
+};
 pub use trash_dates::{Leaves, TRASH_NOTICE_MS, TrashMaintenance};
 pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
 

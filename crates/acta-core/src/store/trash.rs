@@ -9,13 +9,18 @@
 //! good (trash_dates.rs). The human may do it before that, for a selection
 //! or the whole trash ([`Store::trash_purge`], purge.rs; ADR 0006,
 //! amendments of 2026-11-22 and 2026-12-24).
+//!
+//! An undone import (ADR 0020, 5) is one row, whatever its delete batch
+//! holds: it is restored (imports_restore.rs) and purged as a whole.
 
 use super::Store;
+use super::imports_restore::RestoredImport;
+use super::purge::KINDS;
 use super::trash_dates::{Leaves, drop_stale, forget_near_dates, is_trashed, leaves};
 use crate::error::{Error, Result};
 use crate::model::{
-    AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, KbId, NoteId, Page,
-    PageReq, ProjectId, QuestionId, Record, TopicId, TranscriptId, VaultEntryId,
+    AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, ImportId, KbId, NoteId,
+    Page, PageReq, ProjectId, QuestionId, Record, TopicId, TranscriptId, VaultEntryId,
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
@@ -28,11 +33,57 @@ pub(super) const BATCH: &str = "coalesce(deleted_batch, CAST(deleted_at AS TEXT)
 /// How long a record stays in the trash.
 pub const TRASH_RETENTION_MS: i64 = 30 * MS_PER_DAY;
 
+/// What a row of the trash stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TrashRow {
+    /// A record deleted on its own, with what went with it.
+    Record(Record),
+    /// An undone import, with every record of its delete batch.
+    Import(ImportId),
+}
+
+impl TrashRow {
+    pub fn record(self) -> Option<Record> {
+        match self {
+            TrashRow::Record(r) => Some(r),
+            TrashRow::Import(_) => None,
+        }
+    }
+}
+
+impl From<Record> for TrashRow {
+    fn from(r: Record) -> TrashRow {
+        TrashRow::Record(r)
+    }
+}
+
+impl From<ImportId> for TrashRow {
+    fn from(i: ImportId) -> TrashRow {
+        TrashRow::Import(i)
+    }
+}
+
+impl PartialEq<Record> for TrashRow {
+    fn eq(&self, other: &Record) -> bool {
+        self.record() == Some(*other)
+    }
+}
+
+impl std::fmt::Display for TrashRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TrashRow::Record(r) => r.fmt(f),
+            TrashRow::Import(i) => i.fmt(f),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrashItem {
-    pub record: Record,
+    pub record: TrashRow,
     pub project: ProjectId,
-    /// Title, or the start of the text for entries and notes.
+    /// Title, or the start of the text for entries and notes; the source
+    /// labels of an import.
     pub label: String,
     pub deleted_at: i64,
     pub deleted_by: Author,
@@ -41,18 +92,73 @@ pub struct TrashItem {
     /// A contact: how many records name it, live or trashed.
     pub named: u64,
     /// The rows of the trash it is under, the nearest first: it cannot be
-    /// restored before the last one, and goes with any of them.
-    pub above: Vec<Record>,
-    /// The title of the last one of `above`.
+    /// restored before the last one, and goes with any of them. An import
+    /// also waits for an undone import it adds to, which does not take it.
+    pub above: Vec<TrashRow>,
+    /// The title of the last one of `above`; none for an import, which is
+    /// named by its id alone.
     pub parent_label: Option<String>,
+    /// Set for an undone import.
+    pub import: Option<Box<TrashImport>>,
+}
+
+/// What the row of an undone import says beyond any other row's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashImport {
+    /// Its project's title, also when the project is in the trash with it.
+    pub project_title: String,
+    /// What a restore brings back, without the link's folder and Acta's own
+    /// timeline events.
+    pub records: u64,
+    /// The same by kind, named as in [`super::PurgeReport::counts`], except
+    /// that knowledge is `memory` and `document`.
+    pub counts: Vec<(&'static str, u64)>,
+    /// The rows deleted on their own that are under it: it is not deleted
+    /// for good by hand without them.
+    pub separate: Vec<TrashRow>,
+    /// It cannot be restored: this import holds one of its keys now.
+    pub rebound: Option<ImportId>,
+}
+
+impl TrashItem {
+    /// Why it cannot be restored now, known before any click.
+    pub fn blocked(&self) -> Option<RestoreBlocked> {
+        match (self.above.last(), &self.import) {
+            (Some(row), _) => Some(RestoreBlocked::First(*row)),
+            (None, Some(i)) => i.rebound.map(RestoreBlocked::Rebound),
+            (None, None) => None,
+        }
+    }
+}
+
+/// Why a row of the trash cannot be restored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreBlocked {
+    /// This row comes back first.
+    First(TrashRow),
+    /// An import: this one has imported the same things since.
+    Rebound(ImportId),
+}
+
+impl From<RestoreBlocked> for Error {
+    fn from(b: RestoreBlocked) -> Error {
+        match b {
+            RestoreBlocked::First(row) => Error::ParentDeleted(row.to_string()),
+            RestoreBlocked::Rebound(i) => Error::Invalid(format!(
+                "{i} has imported the same things since; undo it first"
+            )),
+        }
+    }
 }
 
 /// What [`Store::restore_many`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RestoredMany {
     /// In the order they came back: what holds a record before it.
-    pub restored: Vec<Record>,
-    pub refused: Vec<(Record, Refused)>,
+    pub restored: Vec<TrashRow>,
+    /// The imports among them, and what did not come back with each.
+    pub imports: Vec<RestoredImport>,
+    pub refused: Vec<(TrashRow, Refused)>,
 }
 
 /// Why a record did not come back.
@@ -64,10 +170,16 @@ pub enum Refused {
     Merged,
     /// Deleted for good meanwhile.
     Gone,
+    /// An import: this one has imported the same things since.
+    Rebound(ImportId),
 }
 
 /// Containers before what they hold.
-pub(super) fn rank(record: Record) -> u8 {
+pub(super) fn rank(row: TrashRow) -> u8 {
+    let TrashRow::Record(record) = row else {
+        // It may hold a project.
+        return 0;
+    };
     match record {
         Record::Project(_) => 0,
         Record::Epic(_) => 1,
@@ -83,8 +195,12 @@ pub(super) fn rank(record: Record) -> u8 {
     }
 }
 
-/// The tables under a record, as `(table, condition)` pairs on its local id.
-pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
+/// The tables under a row, as `(table, condition)` pairs on its local id.
+pub(super) fn cascade(row: impl Into<TrashRow>) -> Vec<(&'static str, String)> {
+    let record = match row.into() {
+        TrashRow::Record(r) => r,
+        TrashRow::Import(i) => return import_cascade(i),
+    };
     match record {
         Record::Project(ProjectId(id)) => [
             "projects",
@@ -174,6 +290,46 @@ pub(super) fn cascade(record: Record) -> Vec<(&'static str, String)> {
         Record::Transcript(TranscriptId(id)) => vec![("transcripts", format!("id = {id}"))],
         Record::VaultEntry(VaultEntryId(id)) => vec![("vault_entries", format!("id = {id}"))],
     }
+}
+
+/// The delete batch of an undone import and everything under it.
+fn import_cascade(ImportId(id): ImportId) -> Vec<(&'static str, String)> {
+    let batch = format!(
+        "deleted_batch = (SELECT uuid FROM imports WHERE id = {id} AND undone_at IS NOT NULL)"
+    );
+    let of = |table: &str| format!("SELECT id FROM {table} WHERE {batch}");
+    let in_project = format!("{batch} OR project_id IN ({})", of("projects"));
+    let in_epic = format!("{in_project} OR epic_id IN ({})", of("epics"));
+    let topics = format!("SELECT id FROM topics WHERE {in_epic}");
+    let in_topic = format!("{in_epic} OR topic_id IN ({topics})");
+    let entries = format!("{batch} OR topic_id IN ({topics})");
+    let files = format!(
+        "{in_topic} OR note_id IN ({}) OR entry_id IN (SELECT id FROM entries WHERE {entries})",
+        of("notes")
+    );
+    vec![
+        ("projects", batch.clone()),
+        ("epics", in_project.clone()),
+        ("topics", in_epic.clone()),
+        ("entries", entries),
+        ("notes", in_project),
+        ("kb_entries", in_topic.clone()),
+        ("folders", in_topic.clone()),
+        ("questions", in_topic.clone()),
+        ("contacts", in_epic.clone()),
+        ("attachments", files),
+        ("transcripts", in_topic),
+        ("vault_entries", in_epic),
+    ]
+}
+
+/// SQL: a row of any kind has the delete batch `uuid` (a column).
+pub(super) fn any_in_batch(uuid: &str) -> String {
+    let each: Vec<String> = KINDS
+        .iter()
+        .map(|(t, _)| format!("EXISTS (SELECT 1 FROM {t} b WHERE b.deleted_batch = {uuid})"))
+        .collect();
+    format!("({})", each.join(" OR "))
 }
 
 pub(super) fn table_of(record: Record) -> (&'static str, i64) {
@@ -284,17 +440,136 @@ fn parent_of(tx: &rusqlite::Connection, record: Record) -> Result<Option<Record>
     })
 }
 
-/// Everything `record` is under that is in the trash, the nearest first.
-pub(super) fn trashed_above(tx: &rusqlite::Connection, record: Record) -> Result<Vec<Record>> {
+/// The undone import a record in the trash went with, if any.
+pub(super) fn undone_with(tx: &rusqlite::Connection, record: Record) -> Result<Option<ImportId>> {
+    let (table, id) = table_of(record);
+    Ok(tx
+        .query_row(
+            &format!(
+                "SELECT i.id FROM {table} x JOIN imports i ON i.uuid = x.deleted_batch
+                 WHERE x.id = ?1 AND i.undone_at IS NOT NULL"
+            ),
+            [id],
+            |r| Ok(ImportId(r.get(0)?)),
+        )
+        .optional()?)
+}
+
+/// Everything `record` is under that is in the trash, the nearest first;
+/// what went with an undone import is that import.
+pub(super) fn trashed_above(tx: &rusqlite::Connection, record: Record) -> Result<Vec<TrashRow>> {
     let mut above = Vec::new();
     let mut at = record;
     while let Some(parent) = parent_of(tx, at)? {
         if is_trashed(tx, parent)? {
-            above.push(parent);
+            let row = undone_with(tx, parent)?.map_or(parent.into(), TrashRow::Import);
+            if !above.contains(&row) {
+                above.push(row);
+            }
         }
         at = parent;
     }
     Ok(above)
+}
+
+/// The same for an undone import: what its own rows are under, then the
+/// undone imports whose records it changed. The one trashed last is the
+/// last: a container is deleted after what is in it.
+pub(super) fn import_above(store: &Store, id: ImportId) -> Result<Vec<TrashRow>> {
+    let tx = &store.conn;
+    let mut above: Vec<TrashRow> = Vec::new();
+    for (table, parents) in [
+        ("epics", "project_id"),
+        ("topics", "project_id, epic_id"),
+        ("entries", "topic_id"),
+        ("notes", "project_id"),
+        ("kb_entries", "project_id, epic_id, topic_id"),
+        ("folders", "project_id, epic_id, topic_id"),
+        ("questions", "project_id, epic_id, topic_id"),
+        ("contacts", "project_id, epic_id"),
+        ("attachments", "note_id, entry_id, topic_id, epic_id"),
+        ("transcripts", "project_id, epic_id, topic_id"),
+        ("vault_entries", "project_id, epic_id"),
+    ] {
+        // One row of the batch under each parent.
+        let ids: Vec<i64> = tx
+            .prepare(&format!(
+                "SELECT min(id) FROM {table}
+                 WHERE deleted_batch = (SELECT uuid FROM imports WHERE id = ?1) GROUP BY {parents}"
+            ))?
+            .query_map([id.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for one in ids {
+            let mut chain = trashed_above(tx, record_in(table, one))?;
+            // Under the import itself, what is nearer does not hold it back:
+            // each would wait for the other.
+            if let Some(me) = chain.iter().position(|r| *r == TrashRow::Import(id)) {
+                chain.drain(..=me);
+            }
+            above.extend(chain);
+        }
+    }
+    above.extend(
+        super::imports_restore::undone_before(store, id)?
+            .into_iter()
+            .map(TrashRow::Import),
+    );
+    let mut dated = Vec::new();
+    for row in above {
+        if !dated.iter().any(|(_, r)| *r == row) {
+            dated.push((deleted_at(tx, row)?, row));
+        }
+    }
+    dated.sort_by_key(|(at, _)| *at);
+    Ok(dated.into_iter().map(|(_, row)| row).collect())
+}
+
+fn deleted_at(tx: &rusqlite::Connection, row: TrashRow) -> Result<Option<i64>> {
+    let (table, col, id) = match row {
+        TrashRow::Record(r) => {
+            let (table, id) = table_of(r);
+            (table, "deleted_at", id)
+        }
+        TrashRow::Import(i) => ("imports", "undone_at", i.0),
+    };
+    Ok(tx.query_row(
+        &format!("SELECT {col} FROM {table} WHERE id = ?1"),
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
+/// What an undone import holds, by kind, as its row counts it.
+pub(super) fn import_counts(
+    tx: &rusqlite::Connection,
+    id: ImportId,
+) -> Result<Vec<(&'static str, u64)>> {
+    let mut counts = Vec::new();
+    for (table, kind) in KINDS {
+        let split = match table {
+            "entries" => vec![(kind, "x.kind <> 'system'")],
+            "folders" => vec![(kind, "x.id IS NOT i.folder_id")],
+            "kb_entries" => vec![
+                ("memory", "x.kind = 'memory'"),
+                ("document", "x.kind = 'document'"),
+            ],
+            _ => vec![(kind, "true")],
+        };
+        for (kind, cond) in split {
+            let n: i64 = tx.query_row(
+                &format!(
+                    "SELECT count(*) FROM {table} x JOIN imports i ON i.uuid = x.deleted_batch
+                     WHERE i.id = ?1 AND i.undone_at IS NOT NULL AND {cond}"
+                ),
+                [id.0],
+                |r| r.get(0),
+            )?;
+            if n > 0 {
+                counts.push((kind, n as u64));
+            }
+        }
+    }
+    Ok(counts)
 }
 
 /// Brings back what holds the records an import left live, at every depth
@@ -439,6 +714,10 @@ impl Store {
         let Some(batch) = batch else {
             return Ok(());
         };
+        // It comes back with the whole import it went with.
+        if let Some(i) = undone_with(&tx, record)? {
+            return Err(Error::ParentDeleted(i.to_string()));
+        }
         // A merged contact's uses went to the contact it was merged into:
         // restoring it would bring back a duplicate that names nothing.
         if let Record::Contact(c) = record {
@@ -495,44 +774,98 @@ impl Store {
         Ok(())
     }
 
-    /// Restores several records in one transaction, containers first, so a
-    /// topic comes back after the epic chosen with it. What cannot come back
-    /// is left in the trash and returned with the reason; one that is
-    /// already back is neither. Any other error restores nothing.
-    pub fn restore_many(&mut self, records: &[Record], author: Author) -> Result<RestoredMany> {
-        let mut records = records.to_vec();
-        records.sort_by_key(|r| rank(*r));
-        self.atomically(|store| {
+    /// Restores several rows in one transaction, containers first, so a
+    /// topic comes back after the epic or the import chosen with it. What
+    /// cannot come back is left in the trash and returned with the reason;
+    /// one that is already back is neither. Any other error restores nothing.
+    ///
+    /// The settings file of an import's folder is written after the commit,
+    /// as a file cannot roll back: inside a caller's transaction it is left
+    /// ([`RestoredImport::settings_left`]).
+    pub fn restore_many<R: Into<TrashRow> + Copy>(
+        &mut self,
+        rows: &[R],
+        author: Author,
+    ) -> Result<RestoredMany> {
+        let mut rows: Vec<TrashRow> = rows.iter().map(|r| (*r).into()).collect();
+        rows.sort_by_key(|r| rank(*r));
+        let (mut done, back) = self.atomically(|store| {
             let mut done = RestoredMany::default();
-            for record in records {
-                if !is_trashed(&store.conn, record)? {
-                    let (table, id) = table_of(record);
-                    let exists: bool = store.conn.query_row(
-                        &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
-                        [id],
-                        |r| r.get(0),
-                    )?;
-                    if !exists {
-                        done.refused.push((record, Refused::Gone));
+            let mut back = Vec::new();
+            // An import and an epic can each hold the other's: again while
+            // something came back.
+            loop {
+                let before = rows.len();
+                let mut refused = Vec::new();
+                for row in std::mem::take(&mut rows) {
+                    let again = match row {
+                        TrashRow::Record(r) => store.restore_one(r, author)?,
+                        TrashRow::Import(i) => match store.restore_import_in(i, author)? {
+                            Ok(None) => Ok(false),
+                            Ok(Some(b)) => {
+                                back.push(b);
+                                Ok(true)
+                            }
+                            Err(why) => Err(why),
+                        },
+                    };
+                    match again {
+                        Ok(true) => done.restored.push(row),
+                        Ok(false) => {}
+                        Err(why) => refused.push((row, why)),
                     }
-                    continue;
                 }
-                if let Record::Contact(c) = record
-                    && store.contact_any(c)?.merged_into.is_some()
-                {
-                    done.refused.push((record, Refused::Merged));
-                    continue;
+                if refused.is_empty() || refused.len() == before {
+                    done.refused = refused;
+                    return Ok((done, back));
                 }
-                match store.restore(record, author) {
-                    Ok(()) => done.restored.push(record),
-                    Err(Error::ParentDeleted(_)) => {
-                        done.refused.push((record, Refused::ParentInTrash));
-                    }
-                    Err(e) => return Err(e),
-                }
+                rows = refused.into_iter().map(|(row, _)| row).collect();
             }
-            Ok(done)
-        })
+        })?;
+        if !back.is_empty() {
+            // The hooks' pre-check file, from what was committed.
+            let _ = self.refresh_link_index();
+        }
+        for b in back {
+            done.imports.push(self.import_link_again(b));
+        }
+        Ok(done)
+    }
+
+    /// Restores a record: false when it is already back.
+    fn restore_one(
+        &mut self,
+        record: Record,
+        author: Author,
+    ) -> Result<std::result::Result<bool, Refused>> {
+        if !is_trashed(&self.conn, record)? {
+            let (table, id) = table_of(record);
+            let exists: bool = self.conn.query_row(
+                &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
+                [id],
+                |r| r.get(0),
+            )?;
+            return Ok(if exists {
+                Ok(false)
+            } else {
+                Err(Refused::Gone)
+            });
+        }
+        if let Record::Contact(c) = record
+            && self.contact_any(c)?.merged_into.is_some()
+        {
+            return Ok(Err(Refused::Merged));
+        }
+        match self.restore(record, author) {
+            Ok(()) => Ok(Ok(true)),
+            Err(Error::ParentDeleted(_)) => Ok(Err(Refused::ParentInTrash)),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Whether an undone import still has a row in the trash.
+    pub fn import_in_trash(&self, id: ImportId) -> Result<bool> {
+        is_trashed(&self.conn, id)
     }
 
     /// What was deleted on its own, newest first.
@@ -542,29 +875,40 @@ impl Store {
         let all = roots(&self.conn)?;
         let total = all.len() as i64;
         let items = all
-            .into_iter()
+            .iter()
             .skip(offset as usize)
             .take(limit as usize)
-            .map(|(record, root)| {
-                let above = trashed_above(&self.conn, record)?;
+            .map(|(row, root)| {
+                let row = *row;
+                let (above, import) = match row {
+                    TrashRow::Record(r) => (trashed_above(&self.conn, r)?, None),
+                    TrashRow::Import(i) => (
+                        import_above(self, i)?,
+                        Some(Box::new(self.trash_import(i, root.project, &all)?)),
+                    ),
+                };
                 Ok(TrashItem {
-                    record,
+                    record: row,
                     project: root.project,
-                    label: root.label,
+                    label: match row {
+                        TrashRow::Record(_) => root.label.clone(),
+                        TrashRow::Import(i) => self.import_record(i)?.sources().join(", "),
+                    },
                     deleted_at: root.deleted_at,
                     deleted_by: root.deleted_by,
-                    leaves: leaves(&self.conn, record, now)?,
-                    named: match record {
-                        Record::Contact(c) => {
+                    leaves: leaves(&self.conn, row, now)?,
+                    named: match row {
+                        TrashRow::Record(Record::Contact(c)) => {
                             super::purge::named_outside(&self.conn, c.0, &Default::default())?
                         }
                         _ => 0,
                     },
                     parent_label: match above.last() {
-                        Some(last) => Some(label_of(&self.conn, *last)?),
-                        None => None,
+                        Some(TrashRow::Record(last)) => Some(label_of(&self.conn, *last)?),
+                        _ => None,
                     },
                     above,
+                    import,
                 })
             })
             .collect::<Result<_>>()?;
@@ -575,9 +919,25 @@ impl Store {
             capped: false,
         })
     }
+
+    fn trash_import(
+        &self,
+        id: ImportId,
+        project: ProjectId,
+        rows: &[(TrashRow, Root)],
+    ) -> Result<TrashImport> {
+        let counts = import_counts(&self.conn, id)?;
+        Ok(TrashImport {
+            project_title: label_of(&self.conn, Record::Project(project))?,
+            records: counts.iter().map(|(_, n)| n).sum(),
+            counts,
+            separate: super::purge::separate_rows(&self.conn, id, rows.iter().map(|(r, _)| *r))?,
+            rebound: self.import_rebound(id)?,
+        })
+    }
 }
 
-/// A row of the trash: what was deleted on its own.
+/// A row of the trash: what was deleted on its own, or an undone import.
 pub(super) struct Root {
     project: ProjectId,
     label: String,
@@ -586,53 +946,53 @@ pub(super) struct Root {
 }
 
 /// Every row of the trash, newest first.
-pub(super) fn roots(conn: &rusqlite::Connection) -> Result<Vec<(Record, Root)>> {
+pub(super) fn roots(conn: &rusqlite::Connection) -> Result<Vec<(TrashRow, Root)>> {
     let sql = "
-            SELECT 'projects', x.id, x.id, x.title, x.deleted_at, x.deleted_by FROM projects x
+            SELECT 'projects', x.id, x.id, x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM projects x
              WHERE x.deleted_at IS NOT NULL
             UNION ALL
-            SELECT 'epics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM epics x
+            SELECT 'epics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM epics x
              JOIN projects p ON p.id = x.project_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'topics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM topics x
+            SELECT 'topics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM topics x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
                AND coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'entries', x.id, t.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM entries x
+            SELECT 'entries', x.id, t.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by, x.deleted_batch FROM entries x
              JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'notes', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM notes x
+            SELECT 'notes', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by, x.deleted_batch FROM notes x
              JOIN projects p ON p.id = x.project_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'kb_entries', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM kb_entries x
+            SELECT 'kb_entries', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM kb_entries x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'folders', x.id, x.project_id, x.path, x.deleted_at, x.deleted_by FROM folders x
+            SELECT 'folders', x.id, x.project_id, x.path, x.deleted_at, x.deleted_by, x.deleted_batch FROM folders x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'questions', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM questions x
+            SELECT 'questions', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by, x.deleted_batch FROM questions x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'contacts', x.id, coalesce(x.project_id, 0), x.name, x.deleted_at, x.deleted_by FROM contacts x
+            SELECT 'contacts', x.id, coalesce(x.project_id, 0), x.name, x.deleted_at, x.deleted_by, x.deleted_batch FROM contacts x
              LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT))
                    WHEN x.project_id IS NOT NULL THEN coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'attachments', x.id, x.project_id, x.name, x.deleted_at, x.deleted_by FROM attachments x
+            SELECT 'attachments', x.id, x.project_id, x.name, x.deleted_at, x.deleted_by, x.deleted_batch FROM attachments x
              LEFT JOIN notes n ON n.id = x.note_id LEFT JOIN entries en ON en.id = x.entry_id
              LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.note_id IS NOT NULL THEN coalesce(n.deleted_batch, CAST(n.deleted_at AS TEXT))
@@ -641,33 +1001,73 @@ pub(super) fn roots(conn: &rusqlite::Connection) -> Result<Vec<(Record, Root)>> 
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'transcripts', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM transcripts x
+            SELECT 'transcripts', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM transcripts x
              LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'vault_entries', x.id, coalesce(x.project_id, 0), x.title, x.deleted_at, x.deleted_by FROM vault_entries x
+            SELECT 'vault_entries', x.id, coalesce(x.project_id, 0), x.title, x.deleted_at, x.deleted_by, x.deleted_batch FROM vault_entries x
              LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT))
                    WHEN x.project_id IS NOT NULL THEN coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             ORDER BY 5 DESC, 1, 2 DESC";
-    let mut stmt = conn.prepare(sql)?;
-    let all = stmt
+    // The delete batches of the undone imports: their roots are one row.
+    let undone: HashMap<String, (TrashRow, Root)> = conn
+        .prepare("SELECT uuid, id, project_id, undone_at, undone_by FROM imports WHERE undone_at IS NOT NULL")?
         .query_map([], |r| {
-            let table: String = r.get(0)?;
-            let record = record_in(&table, r.get(1)?);
             Ok((
-                record,
-                Root {
-                    project: ProjectId(r.get(2)?),
-                    label: r.get(3)?,
-                    deleted_at: r.get(4)?,
-                    deleted_by: r.get::<_, Option<Author>>(5)?.unwrap_or(Author::Human),
-                },
+                r.get(0)?,
+                (
+                    TrashRow::Import(ImportId(r.get(1)?)),
+                    Root {
+                        project: ProjectId(r.get(2)?),
+                        label: String::new(),
+                        deleted_at: r.get(3)?,
+                        deleted_by: r.get::<_, Option<Author>>(4)?.unwrap_or(Author::Human),
+                    },
+                ),
             ))
         })?
         .collect::<rusqlite::Result<_>>()?;
+    let mut present = HashSet::new();
+    let mut all = Vec::new();
+    let mut stmt = conn.prepare(sql)?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        if let Some(batch) = r.get::<_, Option<String>>(6)?
+            && undone.contains_key(&batch)
+        {
+            present.insert(batch);
+            continue;
+        }
+        let table: String = r.get(0)?;
+        all.push((
+            record_in(&table, r.get(1)?).into(),
+            Root {
+                project: ProjectId(r.get(2)?),
+                label: r.get(3)?,
+                deleted_at: r.get(4)?,
+                deleted_by: r.get::<_, Option<Author>>(5)?.unwrap_or(Author::Human),
+            },
+        ));
+    }
+    if !present.is_empty() {
+        all.extend(
+            undone
+                .into_iter()
+                .filter(|(uuid, _)| present.contains(uuid))
+                .map(|(_, row)| row),
+        );
+        // Two of one instant: the newer import first, after the records.
+        all.sort_by_key(|(row, root)| {
+            let id = match row {
+                TrashRow::Import(i) => i.0,
+                TrashRow::Record(_) => i64::MAX,
+            };
+            std::cmp::Reverse((root.deleted_at, id))
+        });
+    }
     Ok(all)
 }

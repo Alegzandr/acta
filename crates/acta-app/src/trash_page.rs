@@ -6,7 +6,7 @@
 //! purge is never offered to Claude Code.
 
 use acta_core::model::{PageReq, ProjectId, Record};
-use acta_core::store::{Leaves, TrashItem};
+use acta_core::store::{Leaves, TrashItem, TrashRow};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
@@ -43,27 +43,27 @@ enum ContactNote {
 /// the selectable rows in display order (a contact still named is not).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Selection {
-    pub selected: Vec<Record>,
+    pub selected: Vec<TrashRow>,
     /// Where `Shift`+click and `Shift+Up` / `Down` extend from.
-    pub anchor: Option<Record>,
+    pub anchor: Option<TrashRow>,
     /// The keyboard's row.
-    pub cursor: Option<Record>,
+    pub cursor: Option<TrashRow>,
 }
 
 impl Selection {
-    pub fn contains(&self, r: Record) -> bool {
+    pub fn contains(&self, r: TrashRow) -> bool {
         self.selected.contains(&r)
     }
 
     /// A click: that row alone.
-    pub fn click(&mut self, r: Record) {
+    pub fn click(&mut self, r: TrashRow) {
         self.selected = vec![r];
         self.anchor = Some(r);
         self.cursor = Some(r);
     }
 
     /// `Mod`+click or `Space`: add or remove one row.
-    pub fn toggle(&mut self, r: Record) {
+    pub fn toggle(&mut self, r: TrashRow) {
         if let Some(i) = self.selected.iter().position(|s| *s == r) {
             self.selected.remove(i);
         } else {
@@ -74,7 +74,7 @@ impl Selection {
     }
 
     /// `Shift`+click: the range from the anchor (the last clicked row).
-    pub fn extend_to(&mut self, rows: &[Record], r: Record) {
+    pub fn extend_to(&mut self, rows: &[TrashRow], r: TrashRow) {
         let Some(to) = rows.iter().position(|x| *x == r) else {
             return;
         };
@@ -90,7 +90,7 @@ impl Selection {
 
     /// `Up` / `Down` move the cursor; with `Shift` the selection follows
     /// from the anchor.
-    pub fn step(&mut self, rows: &[Record], down: bool, extend: bool) {
+    pub fn step(&mut self, rows: &[TrashRow], down: bool, extend: bool) {
         if rows.is_empty() {
             return;
         }
@@ -113,7 +113,7 @@ impl Selection {
     }
 
     /// `Mod+A`.
-    pub fn all(&mut self, rows: &[Record]) {
+    pub fn all(&mut self, rows: &[TrashRow]) {
         self.selected = rows.to_vec();
     }
 
@@ -124,7 +124,7 @@ impl Selection {
     }
 
     /// After a reload: forget what is no longer listed.
-    pub fn retain(&mut self, rows: &[Record]) {
+    pub fn retain(&mut self, rows: &[TrashRow]) {
         self.selected.retain(|r| rows.contains(r));
         if self.anchor.is_some_and(|a| !rows.contains(&a)) {
             self.anchor = None;
@@ -138,9 +138,9 @@ impl Selection {
 pub struct TrashPage {
     ws: Entity<Workspace>,
     items: Vec<TrashItem>,
-    contacts: std::collections::HashMap<Record, ContactNote>,
+    contacts: std::collections::HashMap<TrashRow, ContactNote>,
     /// A project's trashed content, (topics, notes).
-    content: std::collections::HashMap<Record, (u64, u64)>,
+    content: std::collections::HashMap<TrashRow, (u64, u64)>,
     selection: Selection,
     focus: FocusHandle,
     load: PageLoad,
@@ -185,7 +185,11 @@ fn leaves_text(locale: Locale, leaves: Leaves, now: i64) -> String {
     }
 }
 
-fn kind_icon(record: Record) -> Icon {
+fn kind_icon(row: TrashRow) -> Icon {
+    let TrashRow::Record(record) = row else {
+        // The `import` glyph arrives with the imports' views.
+        return Icon::Inbox;
+    };
     match record {
         Record::Project(_) => Icon::Folder,
         Record::Epic(_) => Icon::Layers,
@@ -274,7 +278,7 @@ impl TrashPage {
 
     /// The selectable rows in display order: a contact still named is
     /// never deleted, so it is not selectable.
-    fn rows(&self) -> Vec<Record> {
+    fn rows(&self) -> Vec<TrashRow> {
         by_day(&self.items)
             .into_iter()
             .flat_map(|(_, group)| group.into_iter().map(|i| i.record))
@@ -282,7 +286,7 @@ impl TrashPage {
             .collect()
     }
 
-    fn selectable(&self, r: Record) -> bool {
+    fn selectable(&self, r: TrashRow) -> bool {
         self.items.iter().all(|i| i.record != r || i.named == 0)
     }
 
@@ -314,8 +318,8 @@ impl TrashPage {
             .map(|i| i.project);
         let one = records.len() == 1;
         let key = match first {
-            Record::Topic(_) => Key::TopicRestored,
-            Record::Attachment(_) => Key::AttachRestored,
+            TrashRow::Record(Record::Topic(_)) => Key::TopicRestored,
+            TrashRow::Record(Record::Attachment(_)) => Key::AttachRestored,
             _ => Key::TrashRestoredItem,
         };
         self.items.retain(|i| !records.contains(&i.record));
@@ -341,7 +345,7 @@ impl TrashPage {
     /// "Delete permanently..." on the selection, or "Empty trash...":
     /// the dialog names the count; nothing happens until confirmed.
     fn confirm_purge(&mut self, all: bool, cx: &mut Context<Self>) {
-        let records: Vec<Record> = if all {
+        let records: Vec<TrashRow> = if all {
             self.items
                 .iter()
                 .map(|i| i.record)
@@ -397,7 +401,7 @@ impl TrashPage {
 
     /// The purge itself, off the UI thread. No undo and no toast: the rows
     /// disappear; a failure keeps them and says so.
-    fn purge(&mut self, records: Vec<Record>, all: bool, cx: &mut Context<Self>) {
+    fn purge(&mut self, records: Vec<TrashRow>, all: bool, cx: &mut Context<Self>) {
         let task = self.ws.read(cx).db.run(cx, move |store| {
             if all {
                 store.trash_purge_all()
@@ -511,12 +515,22 @@ impl TrashPage {
                 format!("{} \u{b7} {owner}", self.project_title(item.project, cx))
             }
             // A transcript names its kind (components-transcripts.md 5).
-            _ if matches!(record, Record::Transcript(_)) => format!(
+            _ if matches!(record, TrashRow::Record(Record::Transcript(_))) => format!(
                 "{} \u{b7} {}",
                 text(locale, Key::TrashKindTranscript),
                 self.project_title(item.project, cx)
             ),
             _ => self.project_title(item.project, cx),
+        };
+        let (label, place) = match &item.import {
+            Some(i) => {
+                let n = tr(locale, Key::CountItems, &[("n", Arg::Count(i.records))]);
+                (
+                    format!("{record} \u{b7} {}", item.label),
+                    format!("{} \u{b7} {n}", i.project_title),
+                )
+            }
+            None => (item.label.clone(), place),
         };
         // Selected rows switch their metadata to text.secondary (2.2).
         let meta = if selected {
@@ -575,7 +589,7 @@ impl TrashPage {
                     .min_w_0()
                     .truncate()
                     .text_color(t.text_primary)
-                    .child(item.label.lines().next().unwrap_or_default().to_owned()),
+                    .child(label.lines().next().unwrap_or_default().to_owned()),
             )
             // "Acta · by Claude Code · 28 days left" (components-app.md 5).
             .child(
@@ -734,8 +748,8 @@ impl Render for TrashPage {
 
 type Loaded = (
     acta_core::model::Page<TrashItem>,
-    std::collections::HashMap<Record, ContactNote>,
-    std::collections::HashMap<Record, (u64, u64)>,
+    std::collections::HashMap<TrashRow, ContactNote>,
+    std::collections::HashMap<TrashRow, (u64, u64)>,
 );
 
 /// The page's load: the trash, a note for its contacts and files, and what
@@ -746,15 +760,15 @@ fn query(db: &crate::db::Db, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> 
         let mut notes = std::collections::HashMap::new();
         let mut content = std::collections::HashMap::new();
         for item in &page.items {
-            if let Record::Project(id) = item.record {
+            if let TrashRow::Record(Record::Project(id)) = item.record {
                 content.insert(item.record, store.trash_project_content(id)?);
             }
             // A removed file's place is its owner (components-attachments.md 5).
-            if let Record::Attachment(id) = item.record {
+            if let TrashRow::Record(Record::Attachment(id)) = item.record {
                 let owner = store.attachment_owner(id)?;
                 notes.insert(item.record, ContactNote::Owner(owner.to_string()));
             }
-            if let Record::Contact(id) = item.record {
+            if let TrashRow::Record(Record::Contact(id)) = item.record {
                 let c = store.contact_any(id)?;
                 let note = c
                     .merged_into
@@ -786,7 +800,7 @@ mod tests {
 
     fn item(id: i64, deleted_at: i64) -> TrashItem {
         TrashItem {
-            record: Record::Topic(TopicId(id)),
+            record: Record::Topic(TopicId(id)).into(),
             project: ProjectId(1),
             label: format!("T{id}"),
             deleted_at,
@@ -795,6 +809,7 @@ mod tests {
             named: 0,
             above: Vec::new(),
             parent_label: None,
+            import: None,
         }
     }
 
@@ -822,12 +837,12 @@ mod tests {
         assert_eq!(days_left(on, 40 * day), 0);
     }
 
-    fn rows() -> Vec<Record> {
-        (1..=5).map(|i| Record::Topic(TopicId(i))).collect()
+    fn rows() -> Vec<TrashRow> {
+        (1..=5).map(t).collect()
     }
 
-    fn t(i: i64) -> Record {
-        Record::Topic(TopicId(i))
+    fn t(i: i64) -> TrashRow {
+        Record::Topic(TopicId(i)).into()
     }
 
     #[test]

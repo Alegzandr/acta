@@ -21,7 +21,7 @@ use acta_core::model::{
     KbState, Lift, Note, NoteId, Owner, ProjectId, ProjectTree, QuestionId, Record, Status,
     TopicId,
 };
-use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, Unread};
+use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, TrashRow, Unread};
 use acta_core::{ChangeWatcher, Store};
 use gpui::{Context, EventEmitter, Task};
 
@@ -1594,6 +1594,12 @@ impl Workspace {
         self.push_undo(task, project, None, cx).detach();
     }
 
+    fn push_step(&mut self, undo: Undo, project: Option<ProjectId>) {
+        self.undo.entry(project).or_default().push(undo);
+        self.redo.remove(&project);
+        *self.actions.entry(project).or_default() += 1;
+    }
+
     /// Once `task` has written, its step goes on the stack of `project`.
     fn push_undo<R: Send + 'static>(
         &mut self,
@@ -1605,9 +1611,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let (undo, value) = task.await?;
             let _ = this.update(cx, |ws, cx| {
-                ws.undo.entry(project).or_default().push(undo);
-                ws.redo.remove(&project);
-                *ws.actions.entry(project).or_default() += 1;
+                ws.push_step(undo, project);
                 if let Some(message) = message {
                     cx.emit(WorkspaceEvent::Toast(Toast {
                         message,
@@ -1917,38 +1921,38 @@ impl Workspace {
         })
     }
 
-    /// Several trashed records put back in one undo step (components-app.md
+    /// Several rows of the trash put back in one undo step (components-app.md
     /// 5, Trash page): containers first, so a topic whose epic is also
-    /// selected comes back after it; one that cannot come back (its parent
-    /// still in the trash) is skipped. Returns how many came back.
+    /// selected comes back after it; one that cannot come back is skipped.
+    /// An import is no undo step: its way back is Undo import. Returns how
+    /// many came back.
     pub fn restore_many(
         &mut self,
-        mut records: Vec<Record>,
+        rows: Vec<TrashRow>,
         project: Option<ProjectId>,
         message: impl FnOnce(usize) -> String + Send + 'static,
         cx: &mut Context<Self>,
     ) -> Task<Result<usize, WriteError>> {
-        records.sort_by_key(|r| restore_rank(*r));
-        let task = self.write_folders(cx, project, None, move |store| {
-            let mut steps = Vec::new();
-            for record in records {
-                if store.restore(record, Author::Human).is_ok() {
-                    steps.push(Undo::Delete(record));
-                }
-            }
-            let n = steps.len();
-            // Undone contents first, then what held them.
-            steps.reverse();
-            Ok((Undo::Many(steps), n))
+        // Its own transaction: an import's settings file follows the commit.
+        let task = self.write(cx, Key::ErrorSave, move |store| {
+            with_touched(store, |store| store.restore_many(&rows, Author::Human))
         });
         cx.spawn(async move |ws, cx| {
-            let n = task.await?;
+            let (done, touched) = task.await?;
+            // Undone contents first, then what held them.
+            let steps: Vec<Undo> = (done.restored.iter().rev())
+                .filter_map(|r| r.record())
+                .map(Undo::Delete)
+                .collect();
             let _ = ws.update(cx, |ws, cx| {
-                if n > 0 {
+                ws.sync_folder_paths(touched, cx);
+                if !steps.is_empty() {
+                    let n = steps.len();
+                    ws.push_step(Undo::Many(steps), project);
                     ws.toast(message(n), ToastKind::Undo, cx);
                 }
             });
-            Ok(n)
+            Ok(done.restored.len())
         })
     }
 
@@ -2512,23 +2516,6 @@ pub fn active_pointer(store: &Store, owner: Owner) -> acta_core::Result<Option<F
     })
 }
 
-/// The order a batch of restores runs in: what contains first.
-fn restore_rank(record: Record) -> u8 {
-    match record {
-        Record::Project(_) => 0,
-        Record::Epic(_) => 1,
-        Record::Topic(_) => 2,
-        Record::Note(_) | Record::Contact(_) => 3,
-        Record::Entry(_)
-        | Record::Kb(_)
-        | Record::Folder(_)
-        | Record::Question(_)
-        | Record::Transcript(_)
-        | Record::VaultEntry(_) => 4,
-        Record::Attachment(_) => 5,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2692,6 +2679,77 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(runs.load(Ordering::Relaxed), 1);
         assert_eq!(db.lock().topic(t).unwrap().status, Status::Draft);
+    }
+
+    /// An undone import comes back with a record chosen beside it; only the
+    /// record is undoable (components-app.md 5, Undone imports in the trash).
+    #[gpui::test]
+    async fn restoring_an_import_is_no_undo_step(cx: &mut gpui::TestAppContext) {
+        use acta_core::store::{
+            CreatePlan, Field, ImportCtx, ImportKind, ImportPlan, Parent, PlanAction, PlanItem,
+            PlanValue, Target,
+        };
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
+        let plan = ImportPlan {
+            batch: None,
+            target: Target::Project(p),
+            link: None,
+            folder: None,
+            source: "notes.md".into(),
+            items: vec![PlanItem {
+                line: 1,
+                kind: ImportKind::Note,
+                key: None,
+                base: None,
+                parent: Parent::Project,
+                action: PlanAction::Create(CreatePlan {
+                    fields: vec![(Field::Text, PlanValue::Text("Ask Alexandre".into()))],
+                    ..CreatePlan::default()
+                }),
+                kept: 0,
+            }],
+        };
+        let import = {
+            let mut store = db.lock();
+            let ctx = ImportCtx::default();
+            let done = store.import_write(&plan, &ctx, Author::Claude).unwrap();
+            let read = store.undo_import_preview(done.import).unwrap();
+            store
+                .undo_import(done.import, &read, Author::Human)
+                .unwrap();
+            store.delete(Record::Topic(t), Author::Human).unwrap();
+            done.import
+        };
+        let steps = |cx: &mut gpui::TestAppContext| {
+            ws.read_with(cx, |ws, _| ws.undo.get(&Some(p)).map_or(0, |s| s.0.len()))
+        };
+        let toasts = || {
+            let all = events.borrow();
+            all.iter()
+                .filter(|e| matches!(e, WorkspaceEvent::Toast(t) if t.message == "1 back"))
+                .count()
+        };
+        let restore = |rows: Vec<TrashRow>, cx: &mut gpui::TestAppContext| {
+            ws.update(cx, |ws, cx| {
+                ws.restore_many(rows, Some(p), |n| format!("{n} back"), cx)
+            })
+        };
+        assert_eq!(restore(vec![import.into()], cx).await.unwrap(), 1);
+        assert_eq!((steps(cx), toasts()), (0, 0));
+        {
+            let mut store = db.lock();
+            assert!(store.import_record(import).unwrap().undone_at.is_none());
+            let read = store.undo_import_preview(import).unwrap();
+            store.undo_import(import, &read, Author::Human).unwrap();
+        }
+        let both = vec![import.into(), Record::Topic(t).into()];
+        assert_eq!(restore(both, cx).await.unwrap(), 2);
+        assert_eq!((steps(cx), toasts()), (1, 1));
+        let undone = ws.update(cx, |ws, cx| ws.take_back(Some(p), false, cx));
+        assert!(undone.await.is_some());
+        let store = db.lock();
+        assert!(store.topic(t).is_err());
+        assert!(store.note(acta_core::model::NoteId(1)).is_ok());
     }
 
     /// Writes are once-only by default: a failed plain write (the vault's

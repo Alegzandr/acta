@@ -784,7 +784,11 @@ fn delete_cascades_and_restore_brings_everything_back() {
     assert!(store.delete(Record::Epic(e), H).is_err());
 
     let trash = store.trash(all()).unwrap();
-    let records: Vec<Record> = trash.items.iter().map(|i| i.record).collect();
+    let records: Vec<Record> = trash
+        .items
+        .iter()
+        .filter_map(|i| i.record.record())
+        .collect();
     assert_eq!(records, [Record::Epic(e), Record::Topic(earlier)]);
     let first = &trash.items[0];
     assert_eq!(first.deleted_by, C);

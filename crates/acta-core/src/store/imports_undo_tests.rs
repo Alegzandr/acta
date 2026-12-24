@@ -13,6 +13,10 @@ use crate::agent::{Agent, Session};
 use crate::claude_settings::LOCAL_SETTINGS;
 use crate::model::*;
 
+/// Restoring one, on the same worlds.
+#[path = "imports_restore_tests.rs"]
+mod restore;
+
 const H: Author = Author::Human;
 
 struct World {
@@ -280,7 +284,10 @@ fn an_undone_import_keeps_what_a_restore_needs() {
         again.insert(i.key.unwrap(), (i.id, id.0, hashes));
     }
     assert_eq!(again, keys);
-    w.s().restore(Record::Project(ProjectId(1)), H).unwrap();
+    // Whole or not at all: none of its records comes back alone.
+    let alone = w.s().restore(Record::Project(ProjectId(1)), H);
+    assert!(alone.unwrap_err().to_string().starts_with("I-1 is in"));
+    w.s().restore_many(&[id], H).unwrap();
     for t in ["topics", "entries", "kb_entries", "contacts", "folders"] {
         let gone = format!("SELECT count(*) FROM {t} WHERE deleted_at IS NOT NULL");
         assert_eq!(w.rows(&gone), 0, "{t}");

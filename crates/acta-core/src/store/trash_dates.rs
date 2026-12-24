@@ -6,13 +6,16 @@
 //! had no time to see, and deletes for good what is due, all in one
 //! transaction. A container (project, epic, topic, and a note or an entry
 //! for its files) goes at the latest date at or under it, and never while
-//! something live is under it. A contact deleted on its own has a date only
+//! something live is under it. An undone import (ADR 0020, 5) is a container
+//! too, dated from its undo. A contact deleted on its own has a date only
 //! while nothing names it.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::purge::{self, KINDS, Rows};
-use super::trash::{BATCH, TRASH_RETENTION_MS, cascade, rank, table_of, trashed_above};
+use super::trash::{
+    BATCH, TRASH_RETENTION_MS, TrashRow, any_in_batch, cascade, rank, table_of, trashed_above,
+};
 use super::{Store, snapshots};
 use crate::error::{Error, Result};
 use crate::model::{ContactId, Record};
@@ -46,7 +49,7 @@ pub struct TrashMaintenance {
     pub counts: Vec<(&'static str, u64)>,
     /// What was due and could not go, with the reason (table names, never
     /// content). Tried again at the next maintenance.
-    pub failed: Vec<(Record, String)>,
+    pub failed: Vec<(TrashRow, String)>,
 }
 
 /// The date a record deleted at `deleted_at` gets now: 30 days after its
@@ -70,16 +73,18 @@ fn shown(fresh: &str) -> String {
 }
 
 /// SQL: contact `x` is a row of the trash, not one that went with its
-/// project or epic.
+/// project or epic, or with an undone import.
 const CONTACT_ALONE: &str = "(CASE
     WHEN x.epic_id IS NOT NULL THEN
         (SELECT coalesce(o.deleted_batch, CAST(o.deleted_at AS TEXT)) FROM epics o WHERE o.id = x.epic_id)
     WHEN x.project_id IS NOT NULL THEN
         (SELECT coalesce(o.deleted_batch, CAST(o.deleted_at AS TEXT)) FROM projects o WHERE o.id = x.project_id)
-    END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))";
+    END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
+    AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.uuid = x.deleted_batch AND i.undone_at IS NOT NULL)";
 
 /// SQL: no record, live or trashed, names contact `x`.
-const CONTACT_UNNAMED: &str = "NOT EXISTS (SELECT 1 FROM questions WHERE asked_contact_id = x.id)
+pub(super) const CONTACT_UNNAMED: &str =
+    "NOT EXISTS (SELECT 1 FROM questions WHERE asked_contact_id = x.id)
     AND NOT EXISTS (SELECT 1 FROM topics WHERE report_contact_id = x.id)
     AND NOT EXISTS (SELECT 1 FROM epics WHERE report_contact_id = x.id)
     AND NOT EXISTS (SELECT 1 FROM notes WHERE report_contact_id = x.id)
@@ -90,6 +95,22 @@ fn kind_of(table: &str) -> &'static str {
         .iter()
         .find(|(t, _)| *t == table)
         .map_or("", |(_, kind)| kind)
+}
+
+/// The kind of an undone import's line, and what it is read from.
+const IMPORT: &str = "import";
+const UNDONE: &str =
+    "(SELECT id, uuid, undone_at AS deleted_at FROM imports WHERE undone_at IS NOT NULL) x";
+
+/// The key of a row's line.
+fn line_of(row: TrashRow) -> (&'static str, i64) {
+    match row {
+        TrashRow::Record(r) => {
+            let (table, id) = table_of(r);
+            (kind_of(table), id)
+        }
+        TrashRow::Import(i) => (IMPORT, i.0),
+    }
 }
 
 /// Drops the dates of records restored, deleted again or gone, and of
@@ -110,6 +131,15 @@ pub(super) fn drop_stale(tx: &Connection) -> rusqlite::Result<()> {
             [],
         )?;
     }
+    tx.execute(
+        &format!(
+            "DELETE FROM trash_dates WHERE kind = '{IMPORT}' AND NOT EXISTS (
+                 SELECT 1 FROM {UNDONE} WHERE x.id = trash_dates.record_id
+                   AND x.deleted_at = trash_dates.deleted_at AND {})",
+            any_in_batch("x.uuid")
+        ),
+        [],
+    )?;
     Ok(())
 }
 
@@ -136,6 +166,15 @@ fn assign(tx: &Connection, now: i64, last: Option<i64>, restored: bool) -> rusql
             [now],
         )?;
     }
+    tx.execute(
+        &format!(
+            "INSERT OR IGNORE INTO trash_dates (kind, record_id, deleted_at, purge_on)
+             SELECT '{IMPORT}', x.id, x.deleted_at, {} FROM {UNDONE} WHERE {}",
+            assigned(),
+            any_in_batch("x.uuid")
+        ),
+        [now],
+    )?;
     if restored {
         tx.execute("UPDATE trash_dates SET noticed = 0", [])?;
     }
@@ -164,13 +203,27 @@ fn assign(tx: &Connection, now: i64, last: Option<i64>, restored: bool) -> rusql
     Ok(())
 }
 
-/// When `record`, a row of the trash, goes.
-pub(super) fn leaves(tx: &Connection, record: Record, now: i64) -> Result<Leaves> {
-    if let Record::Contact(c) = record {
-        return contact_leaves(tx, c, now);
-    }
-    let mut latest: Option<i64> = None;
-    for (table, cond) in cascade(record) {
+/// When a row of the trash goes.
+pub(super) fn leaves(tx: &Connection, row: impl Into<TrashRow>, now: i64) -> Result<Leaves> {
+    let row = row.into();
+    let mut latest: Option<i64> = match row {
+        TrashRow::Record(Record::Contact(c)) => return contact_leaves(tx, c, now),
+        TrashRow::Record(_) => None,
+        // Its own date: what it holds may be contacts alone, which have none.
+        TrashRow::Import(i) => tx
+            .query_row(
+                &format!(
+                    "SELECT {} FROM {UNDONE}
+                     LEFT JOIN trash_dates d ON d.kind = '{IMPORT}' AND d.record_id = x.id
+                     WHERE x.id = ?2",
+                    shown(&assigned())
+                ),
+                params![now, i.0],
+                |r| r.get(0),
+            )
+            .optional()?,
+    };
+    for (table, cond) in cascade(row) {
         // A contact that has no date of its own holds nothing back.
         let date = if table == "contacts" {
             format!(
@@ -199,7 +252,7 @@ pub(super) fn leaves(tx: &Connection, record: Record, now: i64) -> Result<Leaves
     }
     latest
         .map(Leaves::On)
-        .ok_or_else(|| Error::NotFound(record.to_string()))
+        .ok_or_else(|| Error::NotFound(row.to_string()))
 }
 
 fn contact_leaves(tx: &Connection, c: ContactId, now: i64) -> Result<Leaves> {
@@ -278,11 +331,11 @@ impl Store {
                 // The date shown is a promise: a container keeps the latest
                 // one under it even if what had it leaves first.
                 Leaves::On(on) => {
-                    let (table, id) = table_of(record);
+                    let (kind, id) = line_of(record);
                     tx.execute(
                         "UPDATE trash_dates SET purge_on = ?3, noticed = 0
                          WHERE kind = ?1 AND record_id = ?2 AND purge_on < ?3",
-                        params![kind_of(table), id, on],
+                        params![kind, id, on],
                     )?;
                 }
                 _ => {}
@@ -292,10 +345,10 @@ impl Store {
         due.sort_by_key(|r| std::cmp::Reverse(rank(*r)));
         let done = purge_each(&tx, &due)?;
         for record in held {
-            let (table, id) = table_of(record);
+            let (kind, id) = line_of(record);
             tx.execute(
                 "DELETE FROM trash_dates WHERE kind = ?1 AND record_id = ?2",
-                params![kind_of(table), id],
+                params![kind, id],
             )?;
         }
         if !done.counts.is_empty() {
@@ -317,7 +370,7 @@ impl Store {
 /// Purges each record in a savepoint of its own. The references left are
 /// checked once for all (it reads every table), and one by one only when
 /// something is wrong.
-fn purge_each(tx: &Connection, due: &[Record]) -> Result<TrashMaintenance> {
+fn purge_each(tx: &Connection, due: &[TrashRow]) -> Result<TrashMaintenance> {
     if due.is_empty() {
         return Ok(TrashMaintenance::default());
     }
@@ -335,14 +388,14 @@ fn purge_each(tx: &Connection, due: &[Record]) -> Result<TrashMaintenance> {
 
 fn purge_roots(
     tx: &Connection,
-    due: &[Record],
+    due: &[TrashRow],
     check: Option<&purge::Broken>,
 ) -> Result<TrashMaintenance> {
     let mut rows = purge::Counts::default();
     let mut failed = Vec::new();
     for &record in due {
         tx.execute_batch("SAVEPOINT purge_root")?;
-        let one = purge::purge_rows(tx, &[record]).and_then(|(counts, _)| {
+        let one = purge::purge_rows(tx, &[record], purge::By::Date).and_then(|(counts, _)| {
             if let Some(before) = check {
                 purge::check_references(tx, before)?;
             }
@@ -365,8 +418,22 @@ fn purge_roots(
     })
 }
 
-/// Whether `record` is in the trash.
-pub(super) fn is_trashed(tx: &Connection, record: Record) -> Result<bool> {
+/// Whether a row is in the trash: for an import, undone with something of
+/// it left there.
+pub(super) fn is_trashed(tx: &Connection, row: impl Into<TrashRow>) -> Result<bool> {
+    let record = match row.into() {
+        TrashRow::Record(r) => r,
+        TrashRow::Import(i) => {
+            return Ok(tx.query_row(
+                &format!(
+                    "SELECT EXISTS (SELECT 1 FROM {UNDONE} WHERE x.id = ?1 AND {})",
+                    any_in_batch("x.uuid")
+                ),
+                [i.0],
+                |r| r.get(0),
+            )?);
+        }
+    };
     let (table, id) = table_of(record);
     Ok(tx
         .query_row(

@@ -163,7 +163,10 @@ fn gone(s: &Store, record: Record) -> bool {
 
 fn rows(s: &Store) -> Vec<Record> {
     let page = s.trash(PageReq::first(PageReq::MAX_LIMIT)).unwrap();
-    page.items.into_iter().map(|i| i.record).collect()
+    page.items
+        .into_iter()
+        .filter_map(|i| i.record.record())
+        .collect()
 }
 
 // ---- 1 and 2: the dates ----
@@ -569,7 +572,10 @@ fn a_container_stays_while_something_live_is_under_it() {
     assert_eq!(run_daily(s, due).counts, []);
     // By hand too, and it says why.
     let report = s.trash_purge_all().unwrap();
-    assert_eq!(report.skipped, [(Record::Project(p), Skipped::HoldsLive)]);
+    assert_eq!(
+        report.skipped,
+        [(Record::Project(p).into(), Skipped::HoldsLive)]
+    );
     // Restore is the way out.
     s.restore(Record::Project(p), H).unwrap();
     assert!(all.iter().all(|r| !gone(s, *r)));
@@ -806,8 +812,8 @@ fn by_hand_what_changed_since_the_dialog_is_skipped_with_its_reason() {
     assert_eq!(
         report.skipped,
         [
-            (Record::Epic(e), Skipped::HoldsLive),
-            (back, Skipped::NotInTrash)
+            (Record::Epic(e).into(), Skipped::HoldsLive),
+            (back.into(), Skipped::NotInTrash)
         ]
     );
     assert!(gone(s, Record::Topic(lone)));
@@ -835,7 +841,7 @@ fn emptying_the_trash_leaves_a_container_of_live_records_and_takes_the_rest() {
     assert!(
         report
             .skipped
-            .contains(&(Record::Epic(e), Skipped::HoldsLive))
+            .contains(&(Record::Epic(e).into(), Skipped::HoldsLive))
     );
     assert!(gone(s, note) && !gone(s, Record::Epic(e)) && !gone(s, Record::Topic(t)));
 }
@@ -1097,9 +1103,9 @@ fn several_come_back_parents_first_and_the_refused_say_why() {
     assert_eq!(
         done.refused,
         [
-            (Record::Topic(held), Refused::ParentInTrash),
-            (Record::Contact(from), Refused::Merged),
-            (missing, Refused::Gone)
+            (Record::Topic(held).into(), Refused::ParentInTrash),
+            (Record::Contact(from).into(), Refused::Merged),
+            (missing.into(), Refused::Gone)
         ]
     );
     assert!(rows(s).contains(&Record::Topic(held)));

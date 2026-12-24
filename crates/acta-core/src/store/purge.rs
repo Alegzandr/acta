@@ -13,10 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::Connection;
 
 use super::Store;
-use super::trash::cascade;
-use super::trash_dates::{drop_stale, is_trashed};
+use super::trash::{TrashRow, cascade, table_of};
+use super::trash_dates::{CONTACT_UNNAMED, drop_stale, is_trashed};
 use crate::error::{Error, Result};
-use crate::model::{ContactId, ProjectId, Record};
+use crate::model::{ContactId, ImportId, ProjectId, Record};
 use crate::time::now_ms;
 
 /// What a purge removed.
@@ -27,8 +27,8 @@ pub struct PurgeReport {
     /// `vault_entry`), cascaded ones
     /// included; kinds with none are left out.
     pub counts: Vec<(&'static str, u64)>,
-    /// Chosen ids that were not purged, and why.
-    pub skipped: Vec<(Record, Skipped)>,
+    /// Chosen rows that were not purged, and why.
+    pub skipped: Vec<(TrashRow, Skipped)>,
     /// File contents removed, and their size.
     pub blobs: i64,
     pub bytes: i64,
@@ -43,6 +43,9 @@ pub enum Skipped {
     HoldsLive,
     /// A contact a record that stays still names.
     Named,
+    /// An undone import: a record under it was deleted on its own and was
+    /// not chosen, or stays.
+    HoldsSeparate,
 }
 
 impl PurgeReport {
@@ -104,7 +107,7 @@ fn set(rows: &Rows, table: &str) -> String {
 }
 
 /// The trashed rows at and under `ids`.
-pub(super) fn rows_under(tx: &Connection, ids: &[Record]) -> Result<Rows> {
+pub(super) fn rows_under(tx: &Connection, ids: &[TrashRow]) -> Result<Rows> {
     let mut rows = Rows::new();
     for &record in ids {
         for (t, cond) in cascade(record) {
@@ -142,8 +145,8 @@ pub(super) fn named_outside(tx: &Connection, contact: i64, rows: &Rows) -> Resul
     Ok(n as u64)
 }
 
-/// Whether anything live is under `record`.
-fn holds_live(tx: &Connection, record: Record) -> Result<bool> {
+/// Whether anything live is under a row.
+fn holds_live(tx: &Connection, record: TrashRow) -> Result<bool> {
     for (t, cond) in cascade(record) {
         let live: bool = tx.query_row(
             &format!("SELECT EXISTS (SELECT 1 FROM {t} WHERE ({cond}) AND deleted_at IS NULL)"),
@@ -157,13 +160,143 @@ fn holds_live(tx: &Connection, record: Record) -> Result<bool> {
     Ok(false)
 }
 
+/// What is in the trash under an undone import and did not go with it. A
+/// contact something still names cannot be chosen and holds nothing back.
+fn separate_under(tx: &Connection, id: ImportId) -> Result<Rows> {
+    let mut rows = Rows::new();
+    for (t, cond) in cascade(id) {
+        let extra = if t == "contacts" {
+            format!(" AND {CONTACT_UNNAMED}")
+        } else {
+            String::new()
+        };
+        let found: BTreeSet<i64> = tx
+            .prepare(&format!(
+                "SELECT x.id FROM (SELECT * FROM {t} WHERE {cond}) x
+                 WHERE x.deleted_at IS NOT NULL
+                   AND x.deleted_batch IS NOT (SELECT uuid FROM imports WHERE id = ?1){extra}"
+            ))?
+            .query_map([id.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        if !found.is_empty() {
+            rows.insert(t, found);
+        }
+    }
+    Ok(rows)
+}
+
+/// The same as rows of the trash: those of `all` that hold them.
+pub(super) fn separate_rows(
+    tx: &Connection,
+    id: ImportId,
+    all: impl Iterator<Item = TrashRow>,
+) -> Result<Vec<TrashRow>> {
+    let under = separate_under(tx, id)?;
+    if under.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut imports: BTreeSet<ImportId> = BTreeSet::new();
+    for (t, ids) in &under {
+        let found: Vec<i64> = tx
+            .prepare(&format!(
+                "SELECT DISTINCT i.id FROM {t} x JOIN imports i ON i.uuid = x.deleted_batch
+                 WHERE i.undone_at IS NOT NULL AND x.id IN ({})",
+                list(ids)
+            ))?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        imports.extend(found.into_iter().map(ImportId));
+    }
+    Ok(all
+        .filter(|row| match row {
+            TrashRow::Record(r) => {
+                let (table, id) = table_of(*r);
+                under.get(table).is_some_and(|ids| ids.contains(&id))
+            }
+            TrashRow::Import(i) => imports.contains(i),
+        })
+        .collect())
+}
+
+/// What went to the trash with an undone import.
+fn batch_of(tx: &Connection, id: ImportId) -> Result<Rows> {
+    let mut rows = Rows::new();
+    for (t, _) in KINDS {
+        let ids = tx
+            .prepare(&format!(
+                "SELECT id FROM {t} WHERE deleted_batch = (SELECT uuid FROM imports WHERE id = ?1)"
+            ))?
+            .query_map([id.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.insert(t, ids);
+    }
+    Ok(rows)
+}
+
+/// Takes out of `chosen` the undone imports that hold something deleted on
+/// its own which was not chosen: neither a record with all under it, nor
+/// what went with another import. Again until none is left.
+fn skip_incomplete(
+    tx: &Connection,
+    chosen: &mut Vec<TrashRow>,
+    skipped: &mut Vec<(TrashRow, Skipped)>,
+) -> Result<()> {
+    let mut waiting = Vec::new();
+    for &row in chosen.iter() {
+        if let TrashRow::Import(i) = row {
+            let under = separate_under(tx, i)?;
+            if !under.is_empty() {
+                waiting.push((row, under));
+            }
+        }
+    }
+    let mut at = 0;
+    while let Some((row, under)) = waiting.get(at) {
+        let others: Vec<TrashRow> = chosen.iter().copied().filter(|r| r != row).collect();
+        let mut taken = Rows::new();
+        for other in &others {
+            let more = match other {
+                TrashRow::Record(_) => rows_under(tx, &[*other])?,
+                TrashRow::Import(i) => batch_of(tx, *i)?,
+            };
+            for (t, ids) in more {
+                taken.entry(t).or_default().extend(ids);
+            }
+        }
+        let whole = under
+            .iter()
+            .all(|(t, ids)| taken.get(t).is_some_and(|all| ids.is_subset(all)));
+        if whole {
+            at += 1;
+        } else {
+            skipped.push((*row, Skipped::HoldsSeparate));
+            *chosen = others;
+            waiting.remove(at);
+            // One it held may have been what completed another.
+            at = 0;
+        }
+    }
+    Ok(())
+}
+
+/// Who asked for a purge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum By {
+    /// The person: an undone import does not take what was deleted on its
+    /// own under it unless that was chosen too.
+    Hand,
+    /// Its date, which waited for everything under it.
+    Date,
+}
+
 /// Removes `ids` and everything trashed under them, judged together, inside
 /// the caller's transaction (deferred keys). The file contents, the search
 /// index and the links are the caller's, once for all its records.
 pub(super) fn purge_rows(
     tx: &Connection,
-    ids: &[Record],
-) -> Result<(Counts, Vec<(Record, Skipped)>)> {
+    ids: &[TrashRow],
+    by: By,
+) -> Result<(Counts, Vec<(TrashRow, Skipped)>)> {
     let mut skipped = Vec::new();
     let mut chosen = Vec::new();
     for &record in ids {
@@ -175,6 +308,9 @@ pub(super) fn purge_rows(
             chosen.push(record);
         }
     }
+    if by == By::Hand {
+        skip_incomplete(tx, &mut chosen, &mut skipped)?;
+    }
     let mut rows = rows_under(tx, &chosen)?;
 
     // A contact still named by a row that stays is kept: skipped when
@@ -184,7 +320,7 @@ pub(super) fn purge_rows(
         .get("contacts")
         .map(|c| c.iter().copied().collect())
         .unwrap_or_default();
-    let mut lifted = BTreeSet::new();
+    let (mut lifted, mut stays) = (BTreeSet::new(), BTreeSet::new());
     for c in contacts {
         if named_outside(tx, c, &rows)? == 0 {
             continue;
@@ -204,8 +340,11 @@ pub(super) fn purge_rows(
         )?;
         if in_purged_level {
             lifted.insert(c);
-        } else if chosen.contains(&Record::Contact(ContactId(c))) {
-            skipped.push((Record::Contact(ContactId(c)), Skipped::Named));
+        } else if chosen.contains(&Record::Contact(ContactId(c)).into()) {
+            skipped.push((Record::Contact(ContactId(c)).into(), Skipped::Named));
+        } else {
+            // It went with an undone import; its level stays.
+            stays.insert(c);
         }
     }
     // From now on a contact deleted on its own: a delete of its own, so no
@@ -213,6 +352,12 @@ pub(super) fn purge_rows(
     for c in &lifted {
         tx.execute(
             "UPDATE contacts SET project_id = NULL, epic_id = NULL, deleted_batch = ?2 WHERE id = ?1",
+            rusqlite::params![c, super::new_uuid()],
+        )?;
+    }
+    for c in &stays {
+        tx.execute(
+            "UPDATE contacts SET deleted_batch = ?2 WHERE id = ?1",
             rusqlite::params![c, super::new_uuid()],
         )?;
     }
@@ -386,10 +531,10 @@ pub(super) fn check_references(tx: &Connection, before: &Broken) -> Result<()> {
 }
 
 impl Store {
-    /// Deletes the given trashed records and what is in the trash under
-    /// them, for good (data.md 11, requests 25 and 30).
-    pub fn trash_purge(&mut self, ids: &[Record]) -> Result<PurgeReport> {
-        self.purge_chosen(|_| Ok(ids.to_vec()))
+    /// Deletes the given rows and what is in the trash under them, for good
+    /// (data.md 11, requests 25 and 30).
+    pub fn trash_purge<R: Into<TrashRow> + Copy>(&mut self, ids: &[R]) -> Result<PurgeReport> {
+        self.purge_chosen(|_| Ok(ids.iter().map(|r| (*r).into()).collect()))
     }
 
     /// Empties the trash: [`Store::trash_purge`] of every row.
@@ -402,7 +547,7 @@ impl Store {
 
     fn purge_chosen(
         &mut self,
-        ids: impl FnOnce(&Connection) -> Result<Vec<Record>>,
+        ids: impl FnOnce(&Connection) -> Result<Vec<TrashRow>>,
     ) -> Result<PurgeReport> {
         let now = now_ms();
         let held = self.held.clone();
@@ -411,7 +556,7 @@ impl Store {
         tx.execute_batch("PRAGMA defer_foreign_keys = ON")?;
         let before = broken_references(&tx)?;
         let ids = ids(&tx)?;
-        let (counts, skipped) = purge_rows(&tx, &ids)?;
+        let (counts, skipped) = purge_rows(&tx, &ids, By::Hand)?;
         let (blobs, bytes) = super::attachments::sweep_blobs(&tx, now, &held)?;
         check_references(&tx, &before)?;
         drop_stale(&tx)?;
