@@ -2748,14 +2748,22 @@ impl RecordPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let body = self.state_body(data, locale, t, cx);
-        // A box holding prose: as wide as its prose plus its padding.
+        // A box holding prose: as wide as its prose plus its padding, which
+        // hangs into the side padding, and into the 32 above and below it,
+        // so its text keeps the column's edge and rhythm (typography.md
+        // 3.3, One text edge).
+        let hang = ui::DECISION_HANG;
         let el = div()
             .id("current-state")
             .flex()
             .flex_col()
-            .max_w(px(ui::prose_box()))
+            .max_w(px(ui::prose_measure() + 2. * hang))
+            .when(ui::decision_hangs(ui::side_space()), |this| {
+                this.mx(px(-hang))
+            })
             .gap(px(8.))
-            .mt(px(24.))
+            .mt(px(32. - hang))
+            .mb(px(-hang))
             .p(px(16.))
             .rounded(px(RADIUS_LG))
             .bg(t.bg_raised)
@@ -3231,7 +3239,7 @@ impl RecordPage {
                 }))
             })
             .collect::<Vec<_>>();
-        let mut list = div().flex().flex_col().gap(px(32.));
+        let mut list = div().flex().flex_col();
         let human = when::initial(&when::human_name(locale));
         let shown: Vec<Entry> = record::timeline_entries(&data.entries);
         // The empty state is about what is shown under the filter: the
@@ -3247,7 +3255,14 @@ impl RecordPage {
             );
         }
         for (i, entry) in shown.iter().enumerate() {
-            list = list.child(self.render_entry(entry, i, &human, locale, t, cx));
+            let above = i
+                .checked_sub(1)
+                .map_or(0., |before| entry_gap(shown[before].kind, entry.kind));
+            list = list.child(
+                div()
+                    .pt(px(above))
+                    .child(self.render_entry(entry, i, &human, locale, t, cx)),
+            );
         }
         let folded = self.folded(fold::Section::Timeline, cx);
         // Folded, the size of what is hidden follows the label.
@@ -3279,7 +3294,7 @@ impl RecordPage {
             Some(header.into_any_element()),
             (!folded).then(|| list.into_any_element()),
             32.,
-            16.,
+            8.,
         )
     }
 
@@ -3320,13 +3335,13 @@ impl RecordPage {
         let (glyph, key) = entry_kind_meta(entry.kind);
         let decision = entry.kind == EntryKind::Decision;
         let name = when::author(locale, entry.author);
+        // The body is the entry's only `text.primary`: a name steps back.
         let name_el = match entry.author {
-            Author::Claude => type_scale::CODE.el().text_color(t.text_primary).child(name),
-            Author::Human => type_scale::UI_STRONG
-                .el()
-                .text_color(t.text_primary)
-                .child(name),
-        };
+            Author::Claude => type_scale::CODE.el(),
+            Author::Human => type_scale::UI.el(),
+        }
+        .text_color(t.text_secondary)
+        .child(name);
         let entry_for_menu = entry.clone();
         let menu_open = self
             .entry_menu
@@ -4735,6 +4750,24 @@ impl RecordPage {
     }
 }
 
+/// The space between an entry's box and the next one's, so that their texts
+/// are 32 apart whatever is drawn around them: a decision's padding and
+/// border are inside the 32 (typography.md 3.3, One text edge). Two
+/// decisions keep 12 between their outlines.
+fn entry_gap(before: EntryKind, after: EntryKind) -> f32 {
+    let hang = |kind| {
+        if kind == EntryKind::Decision {
+            DECISION_HANG_Y
+        } else {
+            0.
+        }
+    };
+    (32. - hang(before) - hang(after)).max(12.)
+}
+
+/// A decision box's padding and border, above and below.
+const DECISION_HANG_Y: f32 = 12. + 1.;
+
 /// The entries a timeline shows, system lines excluded (its folded count).
 fn shown_count(shown: &[Entry]) -> u64 {
     shown.iter().filter(|e| e.kind != EntryKind::System).count() as u64
@@ -4809,7 +4842,7 @@ fn system_line(
                 &[("author", Arg::Text(&author))],
             ),
         };
-        return format!("{what} \u{2013} {when}");
+        return format!("{what} \u{b7} {when}");
     }
     let status = event_status(entry);
     let due = entry
@@ -4842,7 +4875,7 @@ fn system_line(
         },
         (None, None) => entry.text.clone(),
     };
-    format!("{what} \u{2013} {when}")
+    format!("{what} \u{b7} {when}")
 }
 
 /// A ghost control of the Overview: a row `height` high, padding 0 x 8,
@@ -5651,5 +5684,21 @@ mod tests {
             entry_kind_meta(EntryKind::Progress).0,
             Icon::GitCommitHorizontal
         );
+    }
+
+    #[test]
+    fn entries_are_32_apart_text_to_text_whatever_is_boxed() {
+        use EntryKind::{Decision, Progress, System};
+        // A decision's text is 13 inside its box.
+        let texts = |before, after| {
+            let hang = |k| if k == Decision { 13. } else { 0. };
+            hang(before) + entry_gap(before, after) + hang(after)
+        };
+        assert_eq!(texts(Progress, System), 32.);
+        assert_eq!(texts(Progress, Decision), 32.);
+        assert_eq!(texts(Decision, System), 32.);
+        // Two outlines in a row keep 12 between them.
+        assert_eq!(entry_gap(Decision, Decision), 12.);
+        assert_eq!(texts(Decision, Decision), 38.);
     }
 }
