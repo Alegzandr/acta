@@ -5,13 +5,16 @@
 //! (data.md 11, request 25; ADR 0006 amendment). The human's only: the
 //! purge is never offered to Claude Code.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use acta_core::model::{PageReq, ProjectId, Record};
-use acta_core::store::TrashItem;
+use acta_core::store::{Leaves, TrashItem};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div,
+    KeyDownEvent, ListAlignment, ListState, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Task, Window, div,
 };
 
 use crate::commands::Command;
@@ -25,16 +28,17 @@ use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
 use crate::type_scale;
 use crate::ui;
+use crate::ui::fitted::{Column, FitState, Item, Region, Shape};
+use crate::ui::page_grid::GridPage;
 use crate::when;
 use crate::workspace::Workspace;
 use crate::zoom::px;
 
 /// What a contact's trash row says instead of the days left
-/// (components-contacts.md 5): merged into another, or kept while named.
+/// (components-contacts.md 5): merged into another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ContactNote {
     MergedInto(String),
-    KeptNamed(usize),
     /// A removed file: the record it belonged to (its place).
     Owner(String),
 }
@@ -145,10 +149,26 @@ pub struct TrashPage {
     selection: Selection,
     focus: FocusHandle,
     load: PageLoad,
+    fit: Rc<RefCell<FitState>>,
+    /// Whether the last frame drew the fitted page.
+    fitted: bool,
+    /// The rows of this frame, the fitted page's lazy list of them, and
+    /// what it was measured for.
+    lines: Vec<Line>,
+    list: ListState,
+    measured: String,
     seen_revision: u64,
     _load: Task<()>,
     _purge: Task<()>,
     _sub: Subscription,
+}
+
+/// A row of the list, the same on the fitted and the stacked page.
+#[derive(Clone, Debug, PartialEq)]
+enum Line {
+    /// A day's header, as a moment of that day.
+    Day(i64),
+    Item(Box<TrashItem>),
 }
 
 impl EventEmitter<PageEvent> for TrashPage {}
@@ -167,10 +187,23 @@ pub fn by_day(items: &[TrashItem]) -> Vec<(i64, Vec<&TrashItem>)> {
     groups
 }
 
-/// Whole days left before the 30 days are over (never below zero).
-pub fn days_left(item: &TrashItem, now: i64) -> u64 {
-    let ms = (item.expires_at - now).max(0);
+/// Whole days left until `on` (never below zero).
+pub fn days_left(on: i64, now: i64) -> u64 {
+    let ms = (on - now).max(0);
     (ms as u64).div_ceil(acta_core::time::MS_PER_DAY as u64)
+}
+
+/// "28 days left", or why a row stays (data.md 11, request 30).
+fn leaves_text(locale: Locale, leaves: Leaves, now: i64) -> String {
+    match leaves {
+        Leaves::On(on) => tr(
+            locale,
+            Key::TrashDays,
+            &[("n", Arg::Count(days_left(on, now)))],
+        ),
+        Leaves::HoldsLive => text(locale, Key::TrashKeptLive),
+        Leaves::Named(n) => tr(locale, Key::TrashKeptNamed, &[("n", Arg::Count(n))]),
+    }
 }
 
 fn kind_icon(record: Record) -> Icon {
@@ -233,6 +266,11 @@ impl TrashPage {
             selection: Selection::default(),
             focus: cx.focus_handle(),
             load: PageLoad::new(),
+            fit: Rc::default(),
+            fitted: false,
+            lines: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(200.)),
+            measured: String::new(),
             seen_revision: 0,
             _load: Task::ready(()),
             _purge: Task::ready(()),
@@ -271,7 +309,7 @@ impl TrashPage {
     }
 
     fn selectable(&self, r: Record) -> bool {
-        !matches!(self.contacts.get(&r), Some(ContactNote::KeptNamed(_)))
+        self.items.iter().all(|i| i.record != r || i.named == 0)
     }
 
     /// For the palette: (anything selected, anything in the trash).
@@ -419,6 +457,7 @@ impl TrashPage {
         let handled = match k.key.as_str() {
             "up" | "down" if plain => {
                 self.selection.step(&rows, k.key == "down", m.shift);
+                self.reveal_cursor(&rows);
                 true
             }
             "space" if plain && !m.shift => {
@@ -486,20 +525,14 @@ impl TrashPage {
             Key::TrashBy,
             &[("author", Arg::Text(&when::author(locale, item.deleted_by)))],
         );
-        let left = match self.contacts.get(&record) {
+        let note = self.contacts.get(&record);
+        let left = match note {
             Some(ContactNote::MergedInto(name)) => {
                 tr(locale, Key::TrashMergedInto, &[("name", Arg::Text(name))])
             }
-            Some(ContactNote::KeptNamed(n)) => {
-                tr(locale, Key::TrashKeptNamed, &[("n", Arg::Count(*n as u64))])
-            }
-            Some(ContactNote::Owner(_)) | None => tr(
-                locale,
-                Key::TrashDays,
-                &[("n", Arg::Count(days_left(item, now)))],
-            ),
+            Some(ContactNote::Owner(_)) | None => leaves_text(locale, item.leaves, now),
         };
-        let place = match (self.contacts.get(&record), self.content.get(&record)) {
+        let place = match (note, self.content.get(&record)) {
             // A project row counts its content (components-app.md 5).
             (_, Some((topics, notes))) => content_text(locale, *topics, *notes),
             (Some(ContactNote::Owner(owner)), _) => {
@@ -572,21 +605,62 @@ impl TrashPage {
                     .text_color(t.text_primary)
                     .child(item.label.lines().next().unwrap_or_default().to_owned()),
             )
-            // "Acta · by Claude Code · 28 days left" (components-app.md 5).
-            .child(
-                type_scale::SMALL
-                    .el()
-                    .font_features(type_scale::tabular())
-                    .text_color(meta)
-                    .child(format!("{place} \u{b7} {by} \u{b7} {left}")),
-            )
+            .map(|this| {
+                let small = || {
+                    type_scale::SMALL
+                        .el()
+                        .font_features(type_scale::tabular())
+                        .text_color(meta)
+                };
+                if !self.fitted {
+                    // "Acta · by Claude Code · 28 days left"
+                    // (components-app.md 5).
+                    let meta = format!("{place} \u{b7} {by} \u{b7} {left}");
+                    let named = matches!(note, Some(ContactNote::MergedInto(_)));
+                    return this.child(
+                        small()
+                            .id("trash-meta")
+                            .debug_selector(|| "trash-left".into())
+                            .max_w(gpui::relative(0.6))
+                            .truncate()
+                            .when(named, |el| el.tooltip(ui::tip(meta.clone())))
+                            .child(meta),
+                    );
+                }
+                // The place 280, by 160, the days left 120, right-aligned
+                // (layout.md 4.2.2), the gaps before them included. A
+                // contact's note, longer than the days, takes what "by"
+                // leaves of its place, and truncates there.
+                this.child(small().w(px(272.)).flex_none().truncate().child(place))
+                    .child(
+                        div()
+                            .w(px(272.))
+                            .flex_none()
+                            .flex()
+                            .flex_row()
+                            .gap(px(8.))
+                            .child(small().flex_grow(1.).flex_shrink_0().child(by))
+                            .child(
+                                small()
+                                    .id("trash-left")
+                                    .debug_selector(|| "trash-left".into())
+                                    .min_w(px(112.))
+                                    .truncate()
+                                    .text_right()
+                                    .when(matches!(note, Some(ContactNote::MergedInto(_))), |el| {
+                                        el.tooltip(ui::tip(left.clone()))
+                                    })
+                                    .child(left),
+                            ),
+                    )
+            })
             .into_any_element()
     }
 
     /// The toolbar (28, always there so selecting moves nothing):
     /// "{n} selected", Restore and Delete permanently... at the left,
     /// Empty trash... at the right.
-    fn toolbar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn toolbar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
         let n = self.selection.selected.len();
         let none = n == 0;
         let (danger, hover) = (t.danger, t.fill_hover);
@@ -629,7 +703,6 @@ impl TrashPage {
             .items_center()
             .gap(px(8.))
             .h(px(28.))
-            .mt(px(24.))
             .when(!none, |this| {
                 this.child(
                     type_scale::SMALL
@@ -647,7 +720,129 @@ impl TrashPage {
             .child(delete)
             .child(div().flex_1())
             .child(empty_all)
-            .into_any_element()
+    }
+}
+
+impl TrashPage {
+    /// Take the rows of this frame, by day; the lazy list is measured
+    /// again when they moved.
+    fn set_lines(&mut self) {
+        let mut lines = Vec::new();
+        for (_, group) in by_day(&self.items) {
+            lines.push(Line::Day(group[0].deleted_at));
+            lines.extend(group.into_iter().map(|i| Line::Item(Box::new(i.clone()))));
+        }
+        let measured = format!("{}|{:?}", crate::zoom::factor(), type_scale::text_size());
+        if lines != self.lines || measured != self.measured {
+            let top = self.list.logical_scroll_top();
+            self.list.reset(lines.len());
+            let _ = self.list.clone().with_uniform_item_height(px(32.));
+            self.list.scroll_to(top);
+        }
+        self.measured = measured;
+        self.lines = lines;
+    }
+
+    /// The keyboard's row stays in view on a fitted page.
+    fn reveal_cursor(&self, rows: &[Record]) {
+        let Some(cursor) = self.selection.cursor.filter(|_| self.fitted) else {
+            return;
+        };
+        let line = self
+            .lines
+            .iter()
+            .position(|l| matches!(l, Line::Item(i) if i.record == cursor));
+        if let Some(line) = line {
+            ui::fitted::reveal_row(&self.list, line, rows.first() == Some(&cursor));
+        }
+    }
+
+    fn line(
+        &self,
+        at: usize,
+        focused: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match self.lines.get(at) {
+            None => div().into_any_element(),
+            // Fitted, the first day starts 16 under the toolbar: the
+            // region's 8 and 8 more.
+            Some(Line::Day(day)) => type_scale::SMALL
+                .el()
+                .pt(px(if self.fitted && at == 0 { 8. } else { 24. }))
+                .pb(px(4.))
+                .text_color(t.text_tertiary)
+                .child(when::date(locale, *day))
+                .into_any_element(),
+            Some(Line::Item(item)) => {
+                self.row(item, at, locale, acta_core::time::now_ms(), focused, t, cx)
+            }
+        }
+    }
+
+    /// The load's failure, "Opening...", or "Trash is empty.".
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        match self.load.body(self.items.is_empty()) {
+            Body::Failed => {
+                let me = cx.entity().downgrade();
+                let failed = page_state::load_failed("trash", locale, t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                });
+                Some(failed.into_any_element())
+            }
+            Body::Opening => Some(page_state::opening(locale, t).into_any_element()),
+            // Empty states are never in the reading role (typography.md 3.2).
+            Body::Empty => Some(
+                type_scale::UI
+                    .el()
+                    .text_color(t.text_tertiary)
+                    .child(text(locale, Key::TrashEmpty))
+                    .into_any_element(),
+            ),
+            _ => None,
+        }
+    }
+
+    /// One region, the list under its toolbar (layout.md 4.2.2); `None`
+    /// when the page is stacked.
+    fn render_fitted(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let widths = ui::fitted::columns(GridPage::List)?;
+        let head = ui::fitted::list_head(
+            text(locale, Key::TreeTrash),
+            Some(text(locale, Key::TrashHint)),
+            t,
+        );
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            return Some(ui::fitted::whole(head, state));
+        }
+        let list = ui::fitted::lazy_list(
+            &self.list,
+            cx.processor(|page, at: usize, window, cx| {
+                let t = cx.global::<Tokens>().clone();
+                let focused = page.focus.is_focused(window);
+                page.line(at, focused, settings::locale(cx), &t, cx)
+            }),
+        );
+        let columns = vec![Column {
+            width: widths[0],
+            items: vec![Item::Region(Region {
+                key: "trash.list",
+                header: Some(self.toolbar(locale, t, cx).into_any_element()),
+                body: Some(list),
+                shape: Shape::FLEX.lazy(),
+            })],
+        }];
+        ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, None, t)
     }
 }
 
@@ -655,75 +850,46 @@ impl Render for TrashPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let now = acta_core::time::now_ms();
-        let focused = self.focus.is_focused(window);
-        let toolbar = self.toolbar(locale, &t, cx);
-        let mut column = ui::column()
-            .child(
-                type_scale::TITLE
-                    .el()
-                    .text_color(t.text_primary)
-                    .child(text(locale, Key::TreeTrash)),
-            )
-            .child(
-                type_scale::SMALL
-                    .el()
-                    .mt(px(8.))
-                    .text_color(t.text_tertiary)
-                    .child(text(locale, Key::TrashHint)),
-            )
-            .child(toolbar);
-        let body = self.load.body(self.items.is_empty());
-        if body == Body::Failed {
-            let me = cx.entity().downgrade();
-            column = column.child(
-                page_state::load_failed("trash", locale, &t, move |_, cx| {
-                    let _ = me.update(cx, |page, cx| {
-                        page.load.retry(cx);
-                        page.reload(cx);
-                    });
-                })
-                .mt(px(24.)),
-            );
-        } else if body == Body::Opening {
-            column = column.child(page_state::opening(locale, &t).mt(px(24.)));
-        }
-        if body == Body::Empty {
-            // Empty states are never in the reading role (typography.md 3.2).
-            column = column.child(
-                type_scale::UI
-                    .el()
-                    .mt(px(24.))
-                    .text_color(t.text_tertiary)
-                    .child(text(locale, Key::TrashEmpty)),
-            );
-        }
-        let items = if body == Body::Failed {
-            Vec::new()
-        } else {
-            self.items.clone()
-        };
-        let mut index = 0;
-        for (_, group) in by_day(&items) {
-            let first = group[0].deleted_at;
-            column = column.child(
-                type_scale::SMALL
-                    .el()
-                    .mt(px(24.))
-                    .mb(px(4.))
-                    .text_color(t.text_tertiary)
-                    .child(when::date(locale, first)),
-            );
-            for item in group {
-                column = column.child(self.row(item, index, locale, now, focused, &t, cx));
-                index += 1;
+        self.set_lines();
+        let page = self.render_fitted(locale, &t, cx);
+        self.fitted = page.is_some();
+        let page = page.unwrap_or_else(|| {
+            let mut column = ui::column()
+                .child(
+                    type_scale::TITLE
+                        .el()
+                        .text_color(t.text_primary)
+                        .child(text(locale, Key::TreeTrash)),
+                )
+                .child(
+                    type_scale::SMALL
+                        .el()
+                        .mt(px(8.))
+                        .text_color(t.text_tertiary)
+                        .child(text(locale, Key::TrashHint)),
+                )
+                .child(self.toolbar(locale, &t, cx).mt(px(24.)));
+            if let Some(state) = self.stand_in(locale, &t, cx) {
+                column = column.child(div().mt(px(24.)).child(state));
+            } else {
+                let focused = self.focus.is_focused(window);
+                for at in 0..self.lines.len() {
+                    column = column.child(self.line(at, focused, locale, &t, cx));
+                }
             }
-        }
-        ui::page_scroll("trash-page")
+            ui::page_scroll("trash-page")
+                .child(column)
+                .into_any_element()
+        });
+        div()
+            .id("trash")
+            .size_full()
+            .flex()
+            .flex_col()
             .track_focus(&self.focus)
             .key_context("Trash")
             .on_key_down(cx.listener(Self::on_key))
-            .child(column)
+            .child(page)
     }
 }
 
@@ -751,16 +917,10 @@ fn query(db: &crate::db::Db, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> 
             }
             if let Record::Contact(id) = item.record {
                 let c = store.contact_any(id)?;
-                let note = match c.merged_into {
-                    Some(into) => store
-                        .contact_any(into)
-                        .ok()
-                        .map(|i| ContactNote::MergedInto(i.name)),
-                    None => {
-                        let n = store.contact_uses(id)?.len();
-                        (n > 0).then_some(ContactNote::KeptNamed(n))
-                    }
-                };
+                let note = c
+                    .merged_into
+                    .and_then(|into| store.contact_any(into).ok())
+                    .map(|i| ContactNote::MergedInto(i.name));
                 if let Some(note) = note {
                     notes.insert(item.record, note);
                 }
@@ -775,6 +935,7 @@ mod tests {
     use super::*;
     use crate::page_state::test_support::{check_failing_load, temp_db};
     use acta_core::model::{Author, TopicId};
+    use gpui::AppContext as _;
 
     /// A failed load shows the load error, never "Trash is empty."
     /// (components.md 5, Page states).
@@ -792,7 +953,91 @@ mod tests {
             label: format!("T{id}"),
             deleted_at,
             deleted_by: Author::Human,
-            expires_at: deleted_at + acta_core::store::TRASH_RETENTION_MS,
+            leaves: Leaves::On(deleted_at + acta_core::store::TRASH_RETENTION_MS),
+            named: 0,
+            above: Vec::new(),
+            parent_label: None,
+        }
+    }
+
+    /// One region with the days and their rows; the keyboard's row is
+    /// drawn, and the same list is stacked in a narrow group.
+    #[gpui::test]
+    fn the_list_takes_the_page(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            for i in 0..60 {
+                let t = store
+                    .create_topic(
+                        acta_core::store::NewTopic {
+                            project: p,
+                            title: format!("Topic {i}"),
+                            epic: None,
+                            description: String::new(),
+                            status: acta_core::model::Status::Active,
+                        },
+                        Author::Human,
+                    )
+                    .unwrap();
+                store.delete(Record::Topic(t), Author::Human).unwrap();
+            }
+        }
+        for (size, fitted) in [
+            ((1180., 840.), true),
+            ((1660., 1020.), true),
+            ((900., 840.), false),
+        ] {
+            let drawn = ui::fitted::test_support::draw(cx, size, |_, cx| {
+                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+                TrashPage::new(ws, cx)
+            });
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| {
+                assert_eq!(page.fitted, fitted);
+                assert_eq!(page.lines.len(), 61);
+                if fitted {
+                    assert_eq!(page.fit.borrow().shown(), [vec!["trash.list"]]);
+                }
+                window.focus(&page.focus, cx);
+            });
+            // `Up` from nowhere is the last row.
+            cx.simulate_keystrokes("up");
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.selection.cursor, page.rows().last().copied());
+                if fitted {
+                    assert!(page.list.logical_scroll_top().item_ix > 0);
+                }
+            });
+        }
+    }
+
+    /// A merged contact's note holds a name of any length: it stays in its
+    /// row.
+    #[gpui::test]
+    fn a_long_merged_name_stays_in_its_row(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        {
+            let mut store = db.lock();
+            let level = acta_core::model::ContactLevel::All;
+            let from = store.create_contact("Marie", level, Author::Human).unwrap();
+            let name = "Alexandre ".repeat(7);
+            let into = store
+                .create_contact(name.trim(), level, Author::Human)
+                .unwrap();
+            store.merge_contacts(from, into, Author::Human).unwrap();
+        }
+        for width in [1180., 700.] {
+            let drawn = ui::fitted::test_support::draw(cx, (width, 840.), |_, cx| {
+                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+                TrashPage::new(ws, cx)
+            });
+            let note = drawn.cx.debug_bounds("trash-left").expect("the note");
+            let right = crate::zoom::eff(note.right());
+            assert!(right <= width - 24., "{width}: {right}");
+            assert!(crate::zoom::eff(note.size.width) >= 100., "{width}");
         }
     }
 
@@ -814,10 +1059,10 @@ mod tests {
     #[test]
     fn days_left_round_up_and_stop_at_zero() {
         let day = acta_core::time::MS_PER_DAY;
-        let i = item(1, 0);
-        assert_eq!(days_left(&i, 0), 30);
-        assert_eq!(days_left(&i, 2 * day + 1), 28);
-        assert_eq!(days_left(&i, 40 * day), 0);
+        let on = 30 * day;
+        assert_eq!(days_left(on, 0), 30);
+        assert_eq!(days_left(on, 2 * day + 1), 28);
+        assert_eq!(days_left(on, 40 * day), 0);
     }
 
     fn rows() -> Vec<Record> {

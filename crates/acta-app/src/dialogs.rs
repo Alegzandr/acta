@@ -425,6 +425,7 @@ pub fn report_into_empty(file: &ExportFile) -> ImportReport {
         questions: created(file.questions.len()),
         contacts: created(file.contacts.len()),
         lifted: 0,
+        revived: 0,
         attachments: created(file.attachments.len()),
         transcripts: created(file.transcripts.len()),
         vault_entries: created(file.vault.as_ref().map_or(0, |v| v.entries.len())),
@@ -1427,6 +1428,19 @@ impl Dialog {
                             .child(meta),
                     )
                     .child(table)
+                    .when(report.revived > 0, |this| {
+                        this.child(
+                            type_scale::SMALL
+                                .el()
+                                .mt(px(8.))
+                                .text_color(t.text_secondary)
+                                .child(tr(
+                                    locale,
+                                    Key::ImportRevives,
+                                    &[("n", Arg::Count(report.revived as u64))],
+                                )),
+                        )
+                    })
                     .child(
                         type_scale::UI
                             .el()

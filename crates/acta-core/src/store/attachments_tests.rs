@@ -235,6 +235,22 @@ fn the_same_bytes_under_two_names_share_one_blob() {
     assert_eq!(totals.files, 2);
 }
 
+/// A trashed file whose date has come leaves the trash.
+fn expire(s: &mut Store, now: i64, files: &[&Attachment]) {
+    s.trash_maintenance(now).unwrap();
+    for a in files {
+        s.conn
+            .execute(
+                "UPDATE trash_dates SET purge_on = ?1 WHERE kind = 'attachment' AND record_id = ?2",
+                rusqlite::params![now - 1, a.id.0],
+            )
+            .unwrap();
+    }
+    let done = s.trash_maintenance(now).unwrap();
+    assert_eq!(done.counts, [("attachment", files.len() as u64)]);
+    assert!(done.failed.is_empty());
+}
+
 fn freelist(s: &Store) -> i64 {
     count(s, "PRAGMA freelist_count")
 }
@@ -263,30 +279,17 @@ fn purge_deletes_expired_rows_then_blobs_no_row_names_and_returns_the_pages() {
         .execute("UPDATE attachment_blobs SET created_at = 0", [])
         .unwrap();
     // `a` and `c` expire; `b` (same content as `a`) is still in the trash.
-    let old = now - TRASH_RETENTION_MS - 1;
-    s.conn
-        .execute(
-            "UPDATE attachments SET deleted_at = ?1 WHERE id IN (?2, ?3)",
-            rusqlite::params![old, a.id.0, c.id.0],
-        )
-        .unwrap();
     let pages_before = count(s, "PRAGMA page_count");
+    expire(s, now, &[&a, &c]);
     let purged = s.purge_attachments(now).unwrap();
-    assert_eq!(purged.rows, 2);
     assert_eq!(purged.blobs, 1, "the shared blob is still named by b");
     assert_eq!(purged.bytes, 2 * CHUNK_BYTES as i64);
     assert_eq!(count(s, "SELECT count(*) FROM attachment_blobs"), 2);
     assert_eq!(freelist(s), 0, "incremental_vacuum returned the free pages");
     assert!(count(s, "PRAGMA page_count") < pages_before);
     // b expires: its blob goes; the live file stays untouched.
-    s.conn
-        .execute(
-            "UPDATE attachments SET deleted_at = ?1 WHERE id = ?2",
-            rusqlite::params![old, b.id.0],
-        )
-        .unwrap();
-    let purged = s.purge_attachments(now).unwrap();
-    assert_eq!((purged.rows, purged.blobs), (1, 1));
+    expire(s, now, &[&b]);
+    assert_eq!(s.purge_attachments(now).unwrap().blobs, 1);
     assert_eq!(content(s, &live), b"live");
     assert_eq!(count(s, "SELECT count(*) FROM attachment_blobs"), 1);
     // A half-written blob (a crash) goes after an hour, not before.
@@ -982,14 +985,8 @@ fn purges_keep_the_versions_blobs_until_their_file_goes() {
 
     // `a` expires from the trash: its version and both its blobs go.
     s.delete(Record::Attachment(a.id), H).unwrap();
-    s.conn
-        .execute(
-            "UPDATE attachments SET deleted_at = ?1 WHERE id = ?2",
-            rusqlite::params![now - TRASH_RETENTION_MS - 1, a.id.0],
-        )
-        .unwrap();
-    let purged = s.purge_attachments(now).unwrap();
-    assert_eq!((purged.rows, purged.blobs), (1, 2));
+    expire(s, now, &[&a]);
+    assert_eq!(s.purge_attachments(now).unwrap().blobs, 2);
     assert_eq!(versions(s), 1);
 
     // `b` purged from the Trash page: the same.

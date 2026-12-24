@@ -5,6 +5,37 @@ GitHub release.
 
 ## Unreleased
 
+- Topic and epic pages fill the window as project pages do: the current state, the
+  description, the timeline, the questions, transcripts and knowledge each have their
+  own place and scroll on their own, in two columns or in three on a wide window. They
+  stayed one narrow column before.
+- The knowledge base shows the list and, beside it, the entry of the focused row to read
+  or edit; `Enter` opens it as a page.
+- A document or memory page shows its contents, its properties and its history beside its
+  text: a heading in Contents scrolls the text to it, a version in History shows in the
+  text's place.
+- Contacts shows the list and, beside it, who the focused contact is and what is open with
+  them. A contact's page fills the window the same way and lists the meeting transcripts
+  they took part in.
+- A meeting transcript shows its words on the left and its date, people and what Claude
+  Code made of it on the right.
+- The Questions page and the trash fill the window, with who was asked, the answer date
+  or the place and the days left in columns.
+- Settings shows its sections side by side, each with its own place, and the keyboard
+  shortcuts stand in columns, so most of them are in view at once.
+- The inbox shows the notes to file and the filed ones side by side, with the filed notes
+  as short rows that open on a click.
+- A long vault list stays fast to scroll, and the vault says when it could not be read
+  instead of looking empty.
+- The text shown before Claude Code is set up says exactly which permission rules setup
+  writes: three that allow Acta, its browser and its vault, and the ones that keep
+  Claude Code out of Acta's data files.
+- The trash now does what it says: after 30 days, deleted things are removed for good.
+  It happens once a day, right after the daily snapshot. After an update, a restored
+  snapshot or a few days away, you always have at least a week to look first. A project,
+  epic or topic waits for what it holds, and each row shows the days it really has left.
+- Importing a backup that adds to something in the trash brings that project, epic or
+  topic back, and the preview says how many.
 - Company networks: updates and dictation models now go through your system's proxy,
   a PAC file included (Windows and macOS), and accept the certificates your system
   accepts, so they work where a company inspects traffic. Claude Code in Acta's

@@ -1902,6 +1902,10 @@ catalogue! {
         en: t("To report"),
         fr: t("À rapporter"),
     }
+    ContactSectionTranscripts "contact.section.transcripts" {
+        en: t("In transcripts"),
+        fr: t("Dans les transcriptions"),
+    }
     PersonEmpty "person.empty" {
         en: t("Nothing open with {name}."),
         fr: t("Rien en cours avec : {name}."),
@@ -2169,6 +2173,10 @@ catalogue! {
     DocGoHeading "doc.go_heading" {
         en: t("Go to heading"),
         fr: t("Aller au titre"),
+    }
+    DocContents "doc.contents" {
+        en: t("Contents"),
+        fr: t("Sommaire"),
     }
     DocSectionLines "doc.section_lines" {
         en: p("{n} line", "{n} lines"),
@@ -4131,8 +4139,8 @@ catalogue! {
         fr: t("Plugin installé"),
     }
     SettingsCheckRule "settings.check.rule" {
-        en: t("Permission rule added"),
-        fr: t("Règle d\u{2019}autorisation ajoutée"),
+        en: t("Permission rules added"),
+        fr: t("Règles d\u{2019}autorisation ajoutées"),
     }
     SettingsCheckDone "settings.check.done" {
         en: t("Done"),
@@ -4179,16 +4187,16 @@ catalogue! {
         fr: t("Ce que change la configuration"),
     }
     SettingsSetupDetails "settings.setup.details" {
-        en: t("Setup installs Acta\u{2019}s plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta\u{2019}s status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code\u{2019}s own memory off in the open project\u{2019}s folders. Remove undoes all of it."),
-        fr: t("La configuration installe le plugin d\u{2019}Acta dans Claude Code, ajoute deux lignes d\u{2019}autorisation (Acta et son navigateur) et la ligne d\u{2019}état d\u{2019}Acta à ~/.claude/settings.json (après votre propre ligne d\u{2019}état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela."),
+        en: t("Setup installs Acta\u{2019}s plugin in Claude Code and writes to ~/.claude/settings.json: three permission rules that let Claude Code use Acta, its browser and its vault without asking, rules that stop it reading or editing Acta\u{2019}s own data files, and Acta\u{2019}s status line (after your own status line, if you have one). It also turns Claude Code\u{2019}s own memory off in the open project\u{2019}s folders. Remove undoes all of it."),
+        fr: t("La configuration installe le plugin d\u{2019}Acta dans Claude Code et écrit dans ~/.claude/settings.json\u{a0}: trois règles d\u{2019}autorisation qui permettent à Claude Code d\u{2019}utiliser Acta, son navigateur et ses accès sans demander, des règles qui l\u{2019}empêchent de lire ou de modifier les fichiers de données d\u{2019}Acta, et la ligne d\u{2019}état d\u{2019}Acta (après votre propre ligne d\u{2019}état, si vous en avez une). Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela."),
     }
     SettingsRemoveTitle "settings.remove.title" {
         en: t("Remove Acta from Claude Code?"),
         fr: t("Retirer Acta de Claude Code\u{202f}?"),
     }
     SettingsRemoveBody "settings.remove.body" {
-        en: t("Removes Acta\u{2019}s plugin, permissions and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta."),
-        fr: t("Retire de Claude Code le plugin, les autorisations et la ligne d\u{2019}état d\u{2019}Acta, et réactive sa propre mémoire. Vos projets restent dans Acta."),
+        en: t("Removes Acta\u{2019}s plugin, permission rules and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta."),
+        fr: t("Retire de Claude Code le plugin, les règles d\u{2019}autorisation et la ligne d\u{2019}état d\u{2019}Acta, et réactive sa propre mémoire. Vos projets restent dans Acta."),
     }
     SettingsRemoveConfirm "settings.remove.confirm" {
         en: t("Remove"),
@@ -4674,6 +4682,10 @@ catalogue! {
         en: t("Nothing will be deleted. Skipped records are the same as Acta\u{2019}s, or older."),
         fr: t("Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d\u{2019}Acta, ou plus anciens."),
     }
+    ImportRevives "import.revives" {
+        en: p("{n} record comes back from the trash: the file adds to it.", "{n} records come back from the trash: the file adds to them."),
+        fr: p("{n} élément revient de la corbeille\u{a0}: le fichier le complète.", "{n} éléments reviennent de la corbeille\u{a0}: le fichier les complète."),
+    }
     ImportShowChanges "import.show_changes" {
         en: t("Show what changes"),
         fr: t("Afficher ce qui change"),
@@ -4861,6 +4873,10 @@ catalogue! {
     TrashKeptTip "trash.kept_tip" {
         en: t("Still named in Acta, so it cannot be deleted."),
         fr: t("Encore cité dans Acta\u{a0}: il ne peut pas être supprimé."),
+    }
+    TrashKeptLive "trash.kept_live" {
+        en: t("Kept: holds live records"),
+        fr: t("Conservé\u{a0}: contient des éléments actifs"),
     }
     CmdTrashRestore "cmd.trash_restore" {
         en: t("Restore selected"),
@@ -5491,8 +5507,8 @@ catalogue! {
         fr: t("Configurer Claude Code\u{202f}?"),
     }
     SettingsSetupBody "settings.setup.body" {
-        en: t("Acta adds its plugin, two permissions and its status line to ~/.claude/settings.json. Your own status line still shows first."),
-        fr: t("Acta ajoute son plugin, deux autorisations et sa ligne d\u{2019}état à ~/.claude/settings.json. Votre propre ligne d\u{2019}état reste affichée en premier."),
+        en: t("Acta adds its plugin, its status line and permission rules to ~/.claude/settings.json: three let Claude Code use Acta, its browser and its vault without asking, the others stop it reading or editing Acta\u{2019}s own data files. Your own status line still shows first."),
+        fr: t("Acta ajoute son plugin, sa ligne d\u{2019}état et des règles d\u{2019}autorisation à ~/.claude/settings.json\u{a0}: trois permettent à Claude Code d\u{2019}utiliser Acta, son navigateur et ses accès sans demander, les autres l\u{2019}empêchent de lire ou de modifier les fichiers de données d\u{2019}Acta. Votre propre ligne d\u{2019}état reste affichée en premier."),
     }
     SettingsSetupFolders "settings.setup.folders" {
         en: p("It also turns Claude Code\u{2019}s own memory off in {n} folder of {project}.", "It also turns Claude Code\u{2019}s own memory off in {n} folders of {project}."),

@@ -30,6 +30,8 @@ pub struct RowLook {
     pub owner: Option<String>,
     /// The contact page names no contact: it is the page's.
     pub show_asked: bool,
+    /// The fields in columns: the Questions page's one region.
+    pub columns: bool,
     pub today: Date,
 }
 
@@ -112,65 +114,54 @@ pub fn row(
                     t,
                 )))
         });
-    let mut meta: Vec<AnyElement> = Vec::new();
-    let dot = || div().flex_shrink_0().child(" \u{b7} ").into_any_element();
-    if let Some(owner) = &look.owner {
-        meta.push(div().child(owner.clone()).into_any_element());
-    }
-    if look.show_asked
-        && let Some(c) = &q.asked_to
-    {
-        if !meta.is_empty() {
-            meta.push(dot());
-        }
+    // What the row says under its text, or in columns of its own.
+    let owner = look.owner.as_ref().map(|o| div().child(o.clone()));
+    let asked = q.asked_to.as_ref().filter(|_| look.show_asked).map(|c| {
         let (before, after) = around_name(locale, Key::QuestionAsked, &c.name);
         let id = c.id;
         let mut link = name_link(("q-asked", i), &c.name, c.in_trash, locale, t);
         if !c.in_trash {
             link = link.on_click(move |_, window, cx| on_contact(id, window, cx));
         }
-        meta.push(
+        div()
+            .flex()
+            .flex_row()
+            .min_w_0()
+            .child(div().flex_none().child(before))
+            .child(link.min_w_0().truncate())
+            .child(div().flex_none().child(after))
+    });
+    let logged = (q.decision_entry.is_some() && q.status == QuestionStatus::Answered).then(|| {
+        div()
+            .id(("q-logged", i))
+            .text_color(t.accent)
+            .cursor_pointer()
+            .hover(|s| s.underline())
+            .on_click(on_logged)
+            .child(crate::i18n::text(locale, Key::QuestionLogged))
+    });
+    let when = match q.status {
+        QuestionStatus::Open => q.expected_on.map(|day| {
+            let date = due::date(locale, day);
+            let state = due_state(Some(day), look.today, true);
+            let phrase = due::phrase(locale, state).map(|(words, tone)| {
+                div()
+                    .text_color(match tone {
+                        Tone::Warning => t.warning,
+                        Tone::Secondary => t.text_secondary,
+                        Tone::Tertiary => t.text_tertiary,
+                    })
+                    .child(words)
+            });
             div()
                 .flex()
                 .flex_row()
-                .child(before)
-                .child(link)
-                .child(after)
-                .into_any_element(),
-        );
-    }
-    match q.status {
-        QuestionStatus::Open => {
-            if let Some(day) = q.expected_on {
-                if !meta.is_empty() {
-                    meta.push(dot());
-                }
-                let date = due::date(locale, day);
-                let state = due_state(Some(day), look.today, true);
-                let phrase = due::phrase(locale, state).map(|(words, tone)| {
-                    div()
-                        .text_color(match tone {
-                            Tone::Warning => t.warning,
-                            Tone::Secondary => t.text_secondary,
-                            Tone::Tertiary => t.text_tertiary,
-                        })
-                        .child(words)
-                });
-                meta.push(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(px(8.))
-                        .child(tr(locale, Key::QuestionBy, &[("date", Arg::Text(&date))]))
-                        .children(phrase)
-                        .into_any_element(),
-                );
-            }
-        }
+                .flex_wrap()
+                .gap_x(px(8.))
+                .child(tr(locale, Key::QuestionBy, &[("date", Arg::Text(&date))]))
+                .children(phrase)
+        }),
         status => {
-            if !meta.is_empty() {
-                meta.push(dot());
-            }
             let at = q.resolved_at.unwrap_or(q.stamp.updated_at);
             let date = when::date(locale, at);
             let author = when::author(locale, q.resolved_by.unwrap_or(q.stamp.updated_by));
@@ -179,40 +170,75 @@ pub fn row(
             } else {
                 Key::QuestionDroppedBy
             };
-            meta.push(
-                div()
-                    .child(tr(
-                        locale,
-                        key,
-                        &[("date", Arg::Text(&date)), ("author", Arg::Text(&author))],
-                    ))
-                    .into_any_element(),
-            );
-            if q.decision_entry.is_some() && status == QuestionStatus::Answered {
-                meta.push(dot());
-                meta.push(
-                    div()
-                        .id(("q-logged", i))
-                        .text_color(t.accent)
-                        .cursor_pointer()
-                        .hover(|s| s.underline())
-                        .on_click(on_logged)
-                        .child(crate::i18n::text(locale, Key::QuestionLogged))
-                        .into_any_element(),
-                );
-            }
+            Some(div().child(tr(
+                locale,
+                key,
+                &[("date", Arg::Text(&date)), ("author", Arg::Text(&author))],
+            )))
         }
-    }
-    let meta = (!meta.is_empty()).then(|| {
-        type_scale::SMALL
-            .el()
-            .mt(px(if answer.is_some() { 4. } else { 2. }))
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .text_color(t.text_tertiary)
-            .children(meta)
-    });
+    };
+    let small = || type_scale::SMALL.el().text_color(t.text_tertiary);
+    let under = px(if answer.is_some() { 4. } else { 2. });
+    // The Questions page's columns (layout.md 4.2.2): Asked 200, Answer by
+    // 240, on the text's first line; the owner stays under the text.
+    let (meta, cells) = if look.columns {
+        let cell = |width: f32| {
+            small()
+                .w(px(width))
+                .flex_none()
+                .pr(px(16.))
+                .line_height(px(type_scale::UI.line()))
+        };
+        let cells = [
+            cell(200.).child(asked.map_or_else(
+                || ui::empty_cell(t).into_any_element(),
+                IntoElement::into_any_element,
+            )),
+            cell(240.)
+                .flex()
+                .flex_row()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(when.unwrap_or_else(|| div().child(ui::empty_cell(t))))
+                        .children(logged),
+                )
+                .when(look.unread, |this| {
+                    this.pr(px(8.)).child(
+                        div()
+                            .h(px(type_scale::UI.line()))
+                            .flex()
+                            .items_center()
+                            .child(ui::unread_dot(t)),
+                    )
+                }),
+        ];
+        (owner.map(|o| small().mt(under).child(o)), Some(cells))
+    } else {
+        let parts = [
+            owner.map(IntoElement::into_any_element),
+            asked.map(IntoElement::into_any_element),
+            when.map(IntoElement::into_any_element),
+            logged.map(IntoElement::into_any_element),
+        ];
+        let mut meta: Vec<AnyElement> = Vec::new();
+        for part in parts.into_iter().flatten() {
+            if !meta.is_empty() {
+                meta.push(div().flex_shrink_0().child(" \u{b7} ").into_any_element());
+            }
+            meta.push(part);
+        }
+        let meta = (!meta.is_empty()).then(|| {
+            small()
+                .mt(under)
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .children(meta)
+        });
+        (meta, None)
+    };
     let human = when::initial(&when::human_name(locale));
     let group: gpui::SharedString = format!("q-row-{i}").into();
     let hover = t.fill_hover;
@@ -242,12 +268,14 @@ pub fn row(
             div()
                 .flex_1()
                 .min_w_0()
+                .when(look.columns, |this| this.pr(px(8.)))
                 .flex()
                 .flex_col()
                 .child(text)
                 .children(answer)
                 .children(meta),
         )
+        .children(cells.into_iter().flatten())
         .child(
             div()
                 .flex_shrink_0()
@@ -261,7 +289,9 @@ pub fn row(
                         .group_hover(group.clone(), |s| s.visible())
                         .child(a)
                 }))
-                .when(look.unread, |this| this.child(ui::unread_dot(t)))
+                .when(look.unread && !look.columns, |this| {
+                    this.child(ui::unread_dot(t))
+                })
                 .child(ui::author_mark(q.created_by, &human, t)),
         )
 }

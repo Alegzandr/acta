@@ -2,7 +2,9 @@
 //! manual proxy's fields, "Test connection", and what a Claude Code outside
 //! Acta's terminal needs. Everything applies at once.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use acta_core::net::check::{self, NetError, Target};
@@ -191,6 +193,10 @@ pub struct NetworkSettings {
     outside: Vec<String>,
     /// One line per place, once tested.
     checks: Vec<(Target, Check)>,
+    /// What scrolls the section, and for how many frames more a test just
+    /// asked for brings its lines into view.
+    scroll: gpui::ScrollHandle,
+    show_checks: Rc<Cell<u8>>,
     copied: Option<usize>,
     /// When "Set password..." asked for the vault to be unlocked.
     unlocking: Option<Instant>,
@@ -238,6 +244,8 @@ impl NetworkSettings {
             route: None,
             outside: Vec::new(),
             checks: Vec::new(),
+            scroll: Default::default(),
+            show_checks: Default::default(),
             copied: None,
             unlocking: None,
             _resolve: Task::ready(()),
@@ -372,6 +380,8 @@ impl NetworkSettings {
 
     /// "Test connection": the three places.
     pub fn test(&mut self, cx: &mut Context<Self>) {
+        self.show_checks.set(crate::settings_page::REVEAL_FRAMES);
+        cx.notify();
         if self.testing() {
             return;
         }
@@ -459,6 +469,36 @@ impl NetworkSettings {
             });
         });
         cx.notify();
+    }
+
+    /// The page says what scrolls the section, at each frame.
+    pub fn scrolls_in(&mut self, scroll: gpui::ScrollHandle) {
+        self.scroll = scroll;
+    }
+
+    /// Keeps the lines of a new test in view while the page settles around
+    /// them.
+    fn show_checks(&self) -> impl IntoElement + use<> {
+        let (left, scroll) = (self.show_checks.clone(), self.scroll.clone());
+        ui::measure(move |bounds, window| {
+            if let Some(next) = left.get().checked_sub(1) {
+                ui::scroll_into_view(&scroll, bounds, ui::Reveal::Whole);
+                left.set(next);
+                window.refresh();
+            }
+        })
+    }
+
+    /// What adds and removes rows here, for the page's layout. The test's
+    /// answers are not in it: a long one scrolls.
+    pub fn act(&self) -> impl std::fmt::Debug + use<> {
+        (
+            self.seen.mode,
+            self.route.is_some(),
+            self.address_invalid,
+            self.checks.is_empty(),
+            self.outside.len(),
+        )
     }
 
     fn manual(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Div {
@@ -685,26 +725,38 @@ impl NetworkSettings {
                     .items_center()
                     .children(glyph),
             )
-            .child(
-                div()
-                    .w(px(96.))
-                    .flex_shrink_0()
-                    .text_color(t.text_primary)
-                    .child(text(locale, name)),
-            )
-            .child(
-                type_scale::CODE_SMALL
-                    .el()
-                    .w(px(136.))
-                    .flex_shrink_0()
-                    .text_color(t.text_tertiary)
-                    .child(target.host()),
-            )
+            // The answer goes under the place in a narrow region.
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .children(result.map(|(words, color)| div().text_color(color).child(words))),
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_x(px(8.))
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .flex_shrink_0()
+                            .text_color(t.text_primary)
+                            .child(text(locale, name)),
+                    )
+                    .child(
+                        type_scale::CODE_SMALL
+                            .el()
+                            .w(px(136.))
+                            .flex_shrink_0()
+                            .text_color(t.text_tertiary)
+                            .child(target.host()),
+                    )
+                    .children(result.map(|(words, color)| {
+                        div()
+                            .flex_grow(1.)
+                            .flex_basis(px(200.))
+                            .min_w_0()
+                            .text_color(color)
+                            .child(words)
+                    })),
             )
     }
 
@@ -816,14 +868,6 @@ impl Render for NetworkSettings {
         let manual = (mode == ProxyMode::Manual).then(|| self.manual(locale, &t, cx));
         let outside = self.outside(locale, &t, window, cx);
         div()
-            .child(
-                type_scale::SUBTITLE
-                    .el()
-                    .mt(px(32.))
-                    .mb(px(8.))
-                    .text_color(t.text_primary)
-                    .child(text(locale, Key::SettingsNetwork)),
-            )
             .child(setting_row(
                 text(locale, Key::SettingsProxy),
                 now,
@@ -840,11 +884,13 @@ impl Render for NetworkSettings {
             .when(!lines.is_empty(), |this| {
                 this.child(
                     div()
+                        .relative()
                         .flex()
                         .flex_col()
                         .gap(px(4.))
                         .pb(px(8.))
-                        .children(lines),
+                        .children(lines)
+                        .child(self.show_checks()),
                 )
             })
             .children(outside)

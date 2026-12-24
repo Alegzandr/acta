@@ -483,6 +483,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `count.person_report` | {n} thing to report · {n} things to report | {n} élément à rapporter · {n} éléments à rapporter |
 | `person.section.asked` | Questions asked | Questions posées |
 | `person.section.report` | To report | À rapporter |
+| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 | `person.empty` | Nothing open with {name}. | Rien en cours avec : {name}. |
 | `report.to` | Report to {name} | À rapporter à : {name} |
 | `report.pending` | Not reported yet | Pas encore rapporté |
@@ -550,6 +551,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `doc.needs` | A document needs a title and a summary. | Un document doit avoir un titre et un résumé. |
 | `doc.summary_too_long` | A summary holds at most 120 characters. | Un résumé contient au plus 120 caractères. |
 | `doc.go_heading` | Go to heading | Aller au titre |
+| `doc.contents` | Contents | Sommaire |
 | `doc.section_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
 | `history.version` | Version from {datetime} by {author} | Version du {datetime} par {author} |
 | `history.text` | Text | Texte |
@@ -1040,7 +1042,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.claude` | Claude Code | Claude Code |
 | `settings.check.files` | Plugin files written | Fichiers du plugin écrits |
 | `settings.check.plugin` | Plugin installed | Plugin installé |
-| `settings.check.rule` | Permission rule added | Règle d'autorisation ajoutée |
+| `settings.check.rule` | Permission rules added | Règles d'autorisation ajoutées |
 | `settings.check.done` | Done | Fait |
 | `settings.check.missing` | Missing | À faire |
 | `settings.check.unknown` | Could not check | Vérification impossible |
@@ -1052,9 +1054,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.setup_remove` | Remove from Claude Code | Retirer de Claude Code |
 | `settings.setup.hint` | Lets Claude Code read and update your projects in Acta. | Permet à Claude Code de lire et de mettre à jour vos projets dans Acta. |
 | `settings.setup.what` | What setup changes | Ce que change la configuration |
-| `settings.setup.details` | Setup installs Acta's plugin in Claude Code, adds two permission lines (Acta and its browser) and Acta's status line to ~/.claude/settings.json (after your own status line, if you have one), and turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code, ajoute deux lignes d'autorisation (Acta et son navigateur) et la ligne d'état d'Acta à ~/.claude/settings.json (après votre propre ligne d'état, si vous en avez une), et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
+| `settings.setup.details` | Setup installs Acta's plugin in Claude Code and writes to ~/.claude/settings.json: three permission rules that let Claude Code use Acta, its browser and its vault without asking, rules that stop it reading or editing Acta's own data files, and Acta's status line (after your own status line, if you have one). It also turns Claude Code's own memory off in the open project's folders. Remove undoes all of it. | La configuration installe le plugin d'Acta dans Claude Code et écrit dans ~/.claude/settings.json : trois règles d'autorisation qui permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, des règles qui l'empêchent de lire ou de modifier les fichiers de données d'Acta, et la ligne d'état d'Acta (après votre propre ligne d'état, si vous en avez une). Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert. Retirer annule tout cela. |
 | `settings.remove.title` | Remove Acta from Claude Code? | Retirer Acta de Claude Code ? |
-| `settings.remove.body` | Removes Acta's plugin, permissions and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les autorisations et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
+| `settings.remove.body` | Removes Acta's plugin, permission rules and status line from Claude Code, and turns its own memory back on. Your projects stay in Acta. | Retire de Claude Code le plugin, les règles d'autorisation et la ligne d'état d'Acta, et réactive sa propre mémoire. Vos projets restent dans Acta. |
 | `settings.remove.confirm` | Remove | Retirer |
 | `settings.data` | Data | Données |
 | `settings.export.last` | Last backup: {days} (`time.days` or `time.today_word`) | Dernière sauvegarde : {days} |
@@ -1176,6 +1178,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.kind.documents` | Documents | Documents |
 | `import.kind.memories` | Memories | Mémoires |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
+| `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
 | `import.show_changes` | Show what changes | Afficher ce qui change |
 | `import.confirm` | Import | Importer |
 | `import.done` | Imported: {created}, {updated}. A snapshot from before the import is kept. (`import.count.*`) | Import terminé : {created}, {updated}. Un instantané d'avant l'import est conservé. |
@@ -1223,6 +1226,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `trash.confirm_delete` | Delete permanently | Supprimer définitivement |
 | `trash.delete_failed` | Could not delete. The database is busy; try again. | Suppression impossible. La base de données est occupée ; réessayez. |
 | `trash.kept_tip` | Still named in Acta, so it cannot be deleted. | Encore cité dans Acta : il ne peut pas être supprimé. |
+| `trash.kept_live` | Kept: holds live records | Conservé : contient des éléments actifs |
 | `cmd.trash_restore` | Restore selected | Restaurer la sélection |
 | `cmd.trash_delete` | Delete selected permanently... | Supprimer définitivement la sélection... |
 | `cmd.trash_empty` | Empty trash... | Vider la corbeille... |
@@ -1380,7 +1384,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.usage_on` | Show plan usage in the status bar | Afficher l'utilisation du forfait dans la barre d'état |
 | `cmd.usage_off` | Hide plan usage | Masquer l'utilisation du forfait |
 | `settings.setup.title` | Set up Claude Code? | Configurer Claude Code ? |
-| `settings.setup.body` | Acta adds its plugin, two permissions and its status line to ~/.claude/settings.json. Your own status line still shows first. | Acta ajoute son plugin, deux autorisations et sa ligne d'état à ~/.claude/settings.json. Votre propre ligne d'état reste affichée en premier. |
+| `settings.setup.body` | Acta adds its plugin, its status line and permission rules to ~/.claude/settings.json: three let Claude Code use Acta, its browser and its vault without asking, the others stop it reading or editing Acta's own data files. Your own status line still shows first. | Acta ajoute son plugin, sa ligne d'état et des règles d'autorisation à ~/.claude/settings.json : trois permettent à Claude Code d'utiliser Acta, son navigateur et ses accès sans demander, les autres l'empêchent de lire ou de modifier les fichiers de données d'Acta. Votre propre ligne d'état reste affichée en premier. |
 | `settings.setup.folders` | It also turns Claude Code's own memory off in {n} folder of {project}. · It also turns Claude Code's own memory off in {n} folders of {project}. | Il désactive aussi la mémoire propre à Claude Code dans {n} dossier de {project}. · Il désactive aussi la mémoire propre à Claude Code dans {n} dossiers de {project}. |
 | `settings.setup.confirm` | Set up | Configurer |
 | `settings.plugin.hint` | Sessions started in Acta's terminal always load Acta's plugin. To stop that, set "acta@inline": false under enabledPlugins. | Les sessions lancées dans le terminal d'Acta chargent toujours le plugin d'Acta. Pour l'éviter, mettez "acta@inline": false sous enabledPlugins. |
@@ -2329,11 +2333,10 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 
 ### 10.4.25 Keys of the page grid
 
-From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). Pending implementation: move the new keys into 10.4 and `catalogue.rs`, after `doc.go_heading`, and delete the removed ones from both, in the branch that builds the grid.
+From the user's decision of 2026-12-15 (DESIGN, Direction, amendment "pages use their width"; layout.md 4.2.2; typography.md 3.3). `doc.contents` is built and in 10.4 (2026-12-24). Pending implementation: `page.new_section`, to move into 10.4 and `catalogue.rs` after it.
 
 | Key | English | French |
 |---|---|---|
-| `doc.contents` | Contents | Sommaire |
 | `page.new_section` | New: {section} | Nouveau : {section} |
 
 `doc.contents` heads the Contents region of a fitted document page (layout.md 4.2.2). `page.new_section` is the mark in the head's reserved slot that announces a section a remote write created (layout.md 4.2.2, Agent writes); `{section}` is the section's own header label (`transcript.section`, `section.*`), so French reads « Nouveau : Transcriptions »; it goes after `doc.contents` in 10.4.
@@ -2483,9 +2486,8 @@ The header text of the Table skeleton's cells, written into the user's text in t
 |---|---|---|
 | `cmd.transcript_find` | Find in transcript | Rechercher dans la transcription |
 | `transcript.searching` | Searching... | Recherche... |
-| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 
-The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`, `contact.section.transcripts` after `person.section.report`.
+The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`. `contact.section.transcripts` is built and in 10.4 (2026-12-24).
 
 #### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
 
@@ -2583,9 +2585,7 @@ Added 2026-12-24.
 | `trash.confirm_import` | {n} import with {content} · {n} imports with {content} | {n} import avec {content} · {n} imports avec {content} |
 | `trash.import_holds` | To delete it permanently, also select the {n} record deleted before the undo. · To delete it permanently, also select the {n} records deleted before the undo. | Pour le supprimer définitivement, sélectionnez aussi l'élément supprimé avant l'annulation ({n}). · Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l'annulation. |
 | `trash.confirm_separate` | This includes {n} record deleted separately. · This includes {n} records deleted separately. | Cela comprend {n} élément supprimé séparément. · Cela comprend {n} éléments supprimés séparément. |
-| `trash.kept_live` | Kept: holds live records | Conservé : contient des éléments actifs |
 | `trash.kept_live_tip` | Restore it: it holds records that are not in the trash. | À restaurer : il contient des éléments qui ne sont pas dans la corbeille. |
-| `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
 | `trash.parent_first` | Restore {what} first | Restaurez d'abord {what} |
 | `trash.not_restored` | {n} item not restored: what holds it is still in the trash. · {n} items not restored: what holds them is still in the trash. | {n} élément non restauré : ce qui le contient est encore dans la corbeille. · {n} éléments non restaurés : ce qui les contient est encore dans la corbeille. |
 | `event.import_created` | Created by import {id} ({source}) | Créé par l'import {id} ({source}) |
@@ -2599,4 +2599,4 @@ Added 2026-12-24.
 | `cmd.import_undo` | Undo import {id}... | Annuler l'import {id}... |
 | `cmd.fill` | Fill from this folder with Claude Code | Remplir depuis ce dossier avec Claude Code |
 
-`{id}` is the import's short id ("I-3"), a link where components-app.md 5 says so; `{records}` is `count.records`; `{counts}` and `{content}` are lists of counts joined by ", " (copy.md 10.3), from `count.projects`, `count.epics`, `count.topics`, `count.questions`, `count.notes`, `count.contacts`, `count.memories`, `count.documents` and `section.count.entries`; `{source}` is a source label exactly as Claude Code gave it, never translated; `{folder}` a folder's name; `{more}` a number; `{what}` an import's id ("I-3"), or a record's id and title ("E-5 Kitchen"). *Import* is masculine in French; « Annuler » is also the French of Cancel (`common.cancel`), so the undo dialog's safe button is `imports.undo.keep`, never `common.cancel`: « Annuler » beside « Annuler l'import » would leave the person guessing which one does nothing. French uses « élément » for "record", as `import.safe` does. `imports.undo.records_more` and `imports.restored.values` are phrased in French so that a count of 1 needs no second agreement. The events agree with *sujet* (masculine). No string holds a " · " of its own: segments are joined by the view, so the plural split of 10.4 stays unambiguous. Placement in 10.4: `count.*` with the other counts; `tree.import_unread` after `tree.unread`; `event.import_*` after `event.report_cleared`; `meta.from_import` after `meta.copy_id`; `overview.week.imports` after `overview.week.new`; `history.import` after `history.merged`; `imports.*` after `import.open`; `trash.import*`, `trash.confirm_import`, `trash.confirm_separate`, `trash.kept_live*`, `trash.parent_first` and `trash.not_restored` after `trash.kept_tip`; `import.revives` after `import.safe`; `trash.restored_with_epic`, which nothing uses, is removed (components-app.md 5, Trash page, Restore); `onboarding.fill_*` after `onboarding.triage`; `cmd.imports_go` before `cmd.go_trash`, `cmd.import_undo` after `cmd.import`, `cmd.fill` after `cmd.setup`.
+`{id}` is the import's short id ("I-3"), a link where components-app.md 5 says so; `{records}` is `count.records`; `{counts}` and `{content}` are lists of counts joined by ", " (copy.md 10.3), from `count.projects`, `count.epics`, `count.topics`, `count.questions`, `count.notes`, `count.contacts`, `count.memories`, `count.documents` and `section.count.entries`; `{source}` is a source label exactly as Claude Code gave it, never translated; `{folder}` a folder's name; `{more}` a number; `{what}` an import's id ("I-3"), or a record's id and title ("E-5 Kitchen"). *Import* is masculine in French; « Annuler » is also the French of Cancel (`common.cancel`), so the undo dialog's safe button is `imports.undo.keep`, never `common.cancel`: « Annuler » beside « Annuler l'import » would leave the person guessing which one does nothing. French uses « élément » for "record", as `import.safe` does. `imports.undo.records_more` and `imports.restored.values` are phrased in French so that a count of 1 needs no second agreement. The events agree with *sujet* (masculine). No string holds a " · " of its own: segments are joined by the view, so the plural split of 10.4 stays unambiguous. Placement in 10.4: `count.*` with the other counts; `tree.import_unread` after `tree.unread`; `event.import_*` after `event.report_cleared`; `meta.from_import` after `meta.copy_id`; `overview.week.imports` after `overview.week.new`; `history.import` after `history.merged`; `imports.*` after `import.open`; `trash.import*`, `trash.confirm_import`, `trash.confirm_separate`, `trash.kept_live_tip`, `trash.parent_first` and `trash.not_restored` after `trash.kept_live`; `trash.restored_with_epic`, which nothing uses, is removed (components-app.md 5, Trash page, Restore); `onboarding.fill_*` after `onboarding.triage`; `cmd.imports_go` before `cmd.go_trash`, `cmd.import_undo` after `cmd.import`, `cmd.fill` after `cmd.setup`.

@@ -147,7 +147,7 @@ pub fn opening(locale: Locale, t: &Tokens) -> Div {
 
 /// The load error of a page or list (components.md 5, Page states): the
 /// empty-state layout with "Could not open this page", what to do, then
-/// Try again and the ghost Show log. `id` names the page, for the buttons'
+/// Try again and the ghost Show the log. `id` names the page, for the buttons'
 /// element ids.
 pub fn load_failed(
     id: &str,
@@ -199,6 +199,31 @@ pub fn load_failed(
                     .on_click(move |_, _, cx| cx.reveal_path(log))
                 })),
         )
+}
+
+/// What stands in for a page's content until its load has answered: the
+/// load error, "Opening...", or nothing under 400 ms. `None` once it has
+/// (its content, or its own empty state, shows). `retry` starts the load
+/// again.
+pub fn stand_in<V: 'static>(
+    load: &PageLoad,
+    id: &'static str,
+    locale: Locale,
+    t: &Tokens,
+    cx: &Context<V>,
+    retry: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Option<Div> {
+    match load.body(false) {
+        Body::Failed => {
+            let page = cx.entity().downgrade();
+            Some(load_failed(id, locale, t, move |_, cx| {
+                let _ = page.update(cx, |page, cx| retry(page, cx));
+            }))
+        }
+        Body::Opening => Some(opening(locale, t)),
+        Body::Blank => Some(div()),
+        Body::Empty | Body::Content => None,
+    }
 }
 
 /// The shared check of each page's failure path: its own load, made to

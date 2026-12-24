@@ -76,6 +76,39 @@ fn add(f: &mut Fixture, on_epic: bool, title: &str) -> TranscriptId {
         .unwrap()
 }
 
+/// A contact's transcripts: the newest meeting first, the undated ones
+/// last, without what is in the trash, alone or with its owner.
+#[test]
+fn a_contacts_transcripts_are_the_live_ones_newest_meeting_first() {
+    let mut f = fixture();
+    let undated = add(&mut f, false, "No date");
+    let old = add(&mut f, false, "Kick-off");
+    let new = add(&mut f, true, "Review");
+    let trashed = add(&mut f, true, "Trashed");
+    for (id, day) in [
+        (undated, None),
+        (old, Date::parse_iso("2026-10-02")),
+        (new, Date::parse_iso("2026-12-01")),
+    ] {
+        let patch = TranscriptPatch {
+            met_on: Some(day),
+            ..TranscriptPatch::default()
+        };
+        f.t.store.edit_transcript(id, patch, H).unwrap();
+    }
+    let with = |f: &Fixture| -> Vec<TranscriptId> {
+        let all = f.t.store.transcripts_with(f.marie).unwrap();
+        all.into_iter().map(|t| t.id).collect()
+    };
+    assert_eq!(with(&f), [new, trashed, old, undated]);
+    f.t.store.delete(Record::Transcript(trashed), H).unwrap();
+    assert_eq!(with(&f), [new, old, undated]);
+    f.t.store.delete(Record::Topic(f.topic), H).unwrap();
+    assert_eq!(with(&f), [new]);
+    f.t.store.restore(Record::Topic(f.topic), H).unwrap();
+    assert_eq!(with(&f), [new, old, undated]);
+}
+
 #[test]
 fn add_read_list_and_edit() {
     let mut f = fixture();
@@ -108,6 +141,16 @@ fn add_read_list_and_edit() {
     );
     let under = ids(f.t.store.transcripts_under(Owner::Epic(f.epic)).unwrap());
     assert_eq!(under.len(), 2);
+    // Both name Marie; none names someone who was not there.
+    assert_eq!(
+        f.t.store.transcripts_with(f.marie).unwrap().len(),
+        under.len()
+    );
+    let paul =
+        f.t.store
+            .create_contact("Paul", ContactLevel::All, H)
+            .unwrap();
+    assert!(f.t.store.transcripts_with(paul).unwrap().is_empty());
 
     // Edit: title, day, participants (reordered, one dropped).
     f.t.store
@@ -322,7 +365,7 @@ fn trash_restore_cascade_and_purge() {
     assert_eq!(left, 0);
     s.delete(Record::Contact(f.marie), H).unwrap();
     let report = s.trash_purge(&[Record::Contact(f.marie)]).unwrap();
-    assert_eq!(report.skipped, [Record::Contact(f.marie)]);
+    assert_eq!(report.skipped, [(Record::Contact(f.marie), Skipped::Named)]);
 }
 
 #[test]

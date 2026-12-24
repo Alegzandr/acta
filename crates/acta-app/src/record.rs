@@ -688,27 +688,38 @@ pub enum Block {
     Entry(acta_core::model::EntryId),
 }
 
-/// The blocks of a page, in reading order: a topic has a current state and
-/// a timeline (`entries`: the entries shown, system lines excluded, newest
-/// first); the folder row is a block while it is drawn. `sections` are the
-/// foldable sections drawn, in order, with whether each is folded: its
-/// toggle is a stop, and a folded section's blocks are not, so `Down` on a
-/// folded header goes to the next header (components-records.md 5).
+/// The blocks of a page, in the reading order `order` of its parts (its
+/// regions column by column when fitted, layout.md 4.2.2): the title, then
+/// a topic's current state, the folder row while it is drawn (`folders`),
+/// and the sections. `sections` are the foldable sections drawn, with
+/// whether each is folded: its toggle is a stop, and a folded section's
+/// blocks are not, so `Down` on a folded header goes to the next header
+/// (components-records.md 5). `entries` are the timeline's entries shown,
+/// newest first; its system lines are no stops.
 pub fn blocks(
-    topic: bool,
+    order: &[crate::record_page::arrangement::Place],
     folders: bool,
     entries: &[Entry],
     sections: &[(crate::fold::Section, bool)],
 ) -> Vec<Block> {
     use crate::fold::Section as S;
+    use crate::record_page::arrangement::Place;
     let mut out = vec![Block::Title];
-    if folders {
-        out.push(Block::Folders);
-    }
-    if topic {
-        out.push(Block::State);
-    }
-    for (section, folded) in sections {
+    for place in order {
+        let section = match place {
+            Place::Properties => {
+                out.extend(folders.then_some(Block::Folders));
+                continue;
+            }
+            Place::State => {
+                out.push(Block::State);
+                continue;
+            }
+            Place::Section(section) => section,
+        };
+        let Some((_, folded)) = sections.iter().find(|(s, _)| s == section) else {
+            continue;
+        };
         out.push(Block::Fold(*section));
         if *folded {
             continue;
@@ -716,7 +727,7 @@ pub fn blocks(
         match section {
             S::Description => out.push(Block::Description),
             S::Questions => out.push(Block::Questions),
-            S::Timeline if topic => out.extend(
+            S::Timeline => out.extend(
                 entries
                     .iter()
                     .filter(|e| e.kind != EntryKind::System)
@@ -817,6 +828,8 @@ pub fn collapse_status_events(entries: Vec<Entry>) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fold::Kind;
+    use crate::record_page::arrangement::reading_order;
 
     fn entry_of(id: i64, kind: EntryKind) -> Entry {
         let mut e = status_event(id, 0, Status::Draft, Status::Done, Author::Human);
@@ -838,7 +851,7 @@ mod tests {
             (S::Knowledge, false),
             (S::Timeline, false),
         ];
-        let order = blocks(true, true, &entries, &open);
+        let order = blocks(&reading_order(Kind::Topic, 0), true, &entries, &open);
         assert_eq!(
             order,
             vec![
@@ -863,7 +876,7 @@ mod tests {
             (S::Topics, false),
         ];
         assert_eq!(
-            blocks(false, false, &entries, &epic),
+            blocks(&reading_order(Kind::Epic, 0), false, &entries, &epic),
             vec![
                 Block::Title,
                 Block::Fold(S::Description),
@@ -895,6 +908,51 @@ mod tests {
         );
     }
 
+    /// On a fitted page the walk goes column by column (layout.md 4.2.2,
+    /// Order): a topic's timeline comes before its properties.
+    #[test]
+    fn a_fitted_page_steps_its_regions_column_by_column() {
+        use crate::fold::Section as S;
+        let entries = [entry_of(1, EntryKind::Progress)];
+        let open = [
+            (S::Description, false),
+            (S::Questions, false),
+            (S::Knowledge, false),
+            (S::Timeline, false),
+        ];
+        let entry = Block::Entry(acta_core::model::EntryId(1));
+        assert_eq!(
+            blocks(&reading_order(Kind::Topic, 2), true, &entries, &open),
+            vec![
+                Block::Title,
+                Block::State,
+                Block::Fold(S::Description),
+                Block::Description,
+                Block::Fold(S::Timeline),
+                entry,
+                Block::Folders,
+                Block::Fold(S::Questions),
+                Block::Questions,
+                Block::Fold(S::Knowledge),
+            ]
+        );
+        assert_eq!(
+            blocks(&reading_order(Kind::Topic, 3), true, &entries, &open),
+            vec![
+                Block::Title,
+                Block::State,
+                Block::Fold(S::Description),
+                Block::Description,
+                Block::Fold(S::Questions),
+                Block::Questions,
+                Block::Fold(S::Timeline),
+                entry,
+                Block::Folders,
+                Block::Fold(S::Knowledge),
+            ]
+        );
+    }
+
     #[test]
     fn down_on_a_folded_header_goes_to_the_next_header() {
         use crate::fold::Section as S;
@@ -905,7 +963,7 @@ mod tests {
             (S::Knowledge, false),
             (S::Timeline, true),
         ];
-        let order = blocks(true, false, &entries, &folded);
+        let order = blocks(&reading_order(Kind::Topic, 0), false, &entries, &folded);
         assert_eq!(
             order,
             vec![
