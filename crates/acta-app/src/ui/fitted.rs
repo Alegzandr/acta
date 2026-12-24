@@ -98,9 +98,13 @@ pub struct Shape {
     /// `list`, which scroll themselves): it is never measured, since at
     /// its content height a lazy list would draw every row. It fills its
     /// place, given a definite height (the region's less its header), so
-    /// it should be its column's flexible region or capped, and its root
-    /// should fill its box (`size_full` or `flex_1`).
+    /// it should be its column's flexible region or capped. The list
+    /// carries the region's bottom padding itself, inside its scroll:
+    /// build the body with [`lazy_list`].
     pub lazy: bool,
+    /// The height of its rows, three of which it keeps at least (of a
+    /// list's 32 when its column cannot hold that many of its own).
+    pub row: f32,
 }
 
 impl Shape {
@@ -110,12 +114,11 @@ impl Shape {
         flex: false,
         prose: false,
         lazy: false,
+        row: LIST_ROW,
     };
     pub const FLEX: Shape = Shape {
-        cap: None,
         flex: true,
-        prose: false,
-        lazy: false,
+        ..Shape::CONTENT
     };
 
     pub fn capped(share: f32) -> Shape {
@@ -132,11 +135,14 @@ impl Shape {
         }
     }
 
-    /// See [`Shape::lazy`]. No page has a lazy region yet; the vault's
-    /// list is the first.
-    #[allow(dead_code)]
+    /// See [`Shape::lazy`].
     pub fn lazy(self) -> Shape {
         Shape { lazy: true, ..self }
+    }
+
+    /// Rows of `row` instead of a list's 32.
+    pub fn rows(self, row: f32) -> Shape {
+        Shape { row, ..self }
     }
 }
 
@@ -226,6 +232,9 @@ pub struct FitState {
     /// The regions could not keep their floors at this act: stacked
     /// until the next one.
     stacked: bool,
+    /// What the last act chose from the page's content, and that act (see
+    /// [`keep_choice`]).
+    choice: Option<(String, bool)>,
     /// The regions as they were at the last act: only these are drawn.
     plan: Option<Plan>,
     /// Regions whose own rows the person changed: their columns are split
@@ -270,9 +279,26 @@ impl FitState {
         }
     }
 
+    /// The page is drawn stacked: the next fitted frame chooses again (see
+    /// [`keep_choice`]).
+    pub fn forget_choice(&mut self) {
+        self.choice = None;
+    }
+
     /// The scroll handle of a region, the same across frames.
     pub fn scroll(&mut self, key: RegionKey) -> gpui::ScrollHandle {
         self.scrolls.entry(key).or_default().clone()
+    }
+
+    /// Let the region `key` scroll with `handle`, which the page also
+    /// tracks (its stacked scroll, an editor's caret).
+    pub fn share_scroll(&mut self, key: RegionKey, handle: &gpui::ScrollHandle) {
+        self.scrolls.insert(key, handle.clone());
+    }
+
+    /// Back to the top of a region: a reader showing another item.
+    pub fn scroll_to_top(&mut self, key: RegionKey) {
+        self.scroll(key).set_offset(point(px(0.), px(0.)));
     }
 
     /// Start a frame at the act `act` with the regions `now`: a new act
@@ -327,12 +353,24 @@ impl FitState {
             if !only.is_empty() && !only.iter().any(|key| column_holds(column, key)) {
                 continue;
             }
-            let needs: Vec<Need> = column
+            let mut needs: Vec<Need> = column
                 .iter()
                 .map(|item| self.need(item, r, group_h))
                 .collect();
             let room = r - lines(column.len());
-            let Some(split) = page_grid::split_column(room, &needs) else {
+            let split = page_grid::split_column(room, &needs).or_else(|| {
+                // Three of its own taller rows are too much for every region:
+                // three of a list's.
+                for (item, need) in column.iter().zip(&mut needs) {
+                    if let PlanItem::Region(region) = item
+                        && !region.folded
+                    {
+                        need.floor -= 3. * (region.shape.row - LIST_ROW).max(0.);
+                    }
+                }
+                page_grid::split_column(room, &needs)
+            });
+            let Some(split) = split else {
                 self.stacked = true;
                 return false;
             };
@@ -406,7 +444,7 @@ impl FitState {
         let line = if region.shape.prose {
             type_scale::READING.line()
         } else {
-            LIST_ROW
+            region.shape.row
         };
         let floor = if region.folded {
             header
@@ -448,13 +486,40 @@ fn column_holds(column: &[PlanItem], key: RegionKey) -> bool {
 /// the page's own `extra`). What a write does to content, including a
 /// region appearing or going, is not in it.
 fn act_key(group: (f32, f32), tab_act: u64, plan: &Plan, extra: &str) -> String {
+    format!("{}|{:?}", layout_key(group, tab_act, extra), plan.folds())
+}
+
+fn layout_key(group: (f32, f32), tab_act: u64, extra: &str) -> String {
     format!(
-        "{:?}|{}|{:?}|{:?}|{tab_act}|{extra}",
+        "{:?}|{}|{:?}|{tab_act}|{extra}",
         (group.0.round(), group.1.round()),
         zoom::factor(),
         type_scale::text_size(),
-        plan.folds(),
     )
+}
+
+/// A choice of arrangement that depends on the page's content (three
+/// columns or two): `now` at an act of the layout, what that act chose
+/// until the next one, so content that comes or goes re-arranges nothing.
+/// Ask only once the content is loaded, at every fitted frame, whatever its
+/// width: an act not asked about would leave the choice of the one before.
+/// [`FitState::forget_choice`] when the page is stacked. `extra` as for
+/// [`page`].
+pub fn keep_choice(state: &Rc<RefCell<FitState>>, extra: &str, now: bool) -> bool {
+    let group = super::page_group();
+    let act = layout_key(
+        group.map_or((0., 0.), |g| (g.width, g.height)),
+        group.map_or(0, |g| g.tab_act),
+        extra,
+    );
+    let choice = &mut state.borrow_mut().choice;
+    match choice {
+        Some((at, kept)) if *at == act => *kept,
+        _ => {
+            *choice = Some((act, now));
+            now
+        }
+    }
 }
 
 fn plan_of(columns: &[Column]) -> Plan {
@@ -485,6 +550,148 @@ fn plan_of(columns: &[Column]) -> Plan {
             })
             .collect(),
     }
+}
+
+/// The columns `page` takes in the page group being drawn, at the Text size
+/// in force; `None` when it is stacked there (or drawn in a side area).
+pub fn columns(page: page_grid::GridPage) -> Option<Vec<f32>> {
+    let group = super::page_group()?;
+    let grid = page_grid::decide(page, group.width, group.height, type_scale::text_size());
+    match grid.layout {
+        page_grid::Layout::Fitted { columns } => Some(columns),
+        page_grid::Layout::Stacked { .. } => None,
+    }
+}
+
+/// The body of a lazy region ([`Shape::lazy`]): the rows `row` draws from
+/// `state`, only those in view, with their scrollbar. The list hangs to the
+/// region's edges, so a row's own hang is not cut and the bar sits where
+/// every region's does, and the region's bottom padding is part of the last
+/// row, inside the scroll (GPUI's scrollbar does not count a list's own
+/// padding).
+pub fn lazy_list(
+    state: &gpui::ListState,
+    mut row: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+) -> AnyElement {
+    let count = state.item_count();
+    // GPUI forgets the height of the rows out of view when the list's
+    // width changes (its first frame included), and the scrollbar would
+    // read their total as what is in view: they count as list rows until
+    // they are drawn.
+    let forgot = Rc::new(std::cell::Cell::new(false));
+    let before = {
+        let (state, forgot) = (state.clone(), Rc::clone(&forgot));
+        move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            forgot.set(state.viewport_bounds().size.width != bounds.size.width)
+        }
+    };
+    let after = {
+        let state = state.clone();
+        move |_: Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            if forgot.get() {
+                let _ = state.with_uniform_item_height(px(LIST_ROW));
+            }
+        }
+    };
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .mx(px(-REGION_SIDE))
+        .child(gpui::canvas(before, |_, (), _, _| ()).absolute().inset_0())
+        .child(
+            gpui::list(state.clone(), move |at, window, cx| {
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .when(at + 1 == count, |last| last.pb(px(REGION_BOTTOM)))
+                    .child(row(at, window, cx))
+                    .into_any_element()
+            })
+            .size_full()
+            .px(px(REGION_SIDE)),
+        )
+        .child(gpui::canvas(after, |_, (), _, _| ()).absolute().inset_0())
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .child(acta_ui::base::Scrollbar::vertical(state)),
+        )
+        .into_any_element()
+}
+
+/// Scroll a lazy list so that its row `at` shows: the first entry with the
+/// headers above it (`first`), and before the list was ever drawn, which
+/// leaves nothing to measure against, the row at its top.
+pub fn reveal_row(state: &gpui::ListState, at: usize, first: bool) {
+    let top = |item_ix| gpui::ListOffset {
+        item_ix,
+        offset_in_item: px(0.),
+    };
+    if first {
+        state.scroll_to(top(0));
+    } else if state.viewport_bounds().size.height == px(0.) {
+        state.scroll_to(top(at));
+    } else {
+        state.scroll_to_reveal_item(at);
+    }
+}
+
+/// The head of a fitted page: `title` on one line of `type.title`, `line`
+/// under it (a list page's scope line), and the line across the group.
+pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyElement {
+    div()
+        .flex_none()
+        .pt(px(HEAD_TOP))
+        .pb(px(HEAD_BOTTOM))
+        .px(px(HEAD_SIDE))
+        .border_b(px(1.))
+        .border_color(t.border_subtle)
+        .child(div().h(px(type_scale::TITLE.line)).child(title))
+        .children(line.map(|line| div().pt(px(4.)).child(line)))
+        .into_any_element()
+}
+
+/// The head of a list page: its title and its scope line.
+pub fn list_head(title: String, scope: Option<String>, t: &Tokens) -> AnyElement {
+    head(
+        type_scale::TITLE
+            .el()
+            .text_color(t.text_primary)
+            .child(title)
+            .into_any_element(),
+        scope.map(|scope| {
+            type_scale::SMALL
+                .el()
+                .text_color(t.text_tertiary)
+                .truncate()
+                .child(scope)
+                .into_any_element()
+        }),
+        t,
+    )
+}
+
+/// A page with no regions to show (its load's state, or an empty state
+/// alone): `head`, then `body` at the top-left of the whole width.
+pub fn whole(head: AnyElement, body: impl IntoElement) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(head)
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .pt(px(REGION_TOP))
+                .pb(px(REGION_BOTTOM))
+                .px(px(REGION_SIDE))
+                .child(body),
+        )
+        .into_any_element()
 }
 
 /// The fitted page: `head` (built by the page, its line included), then
@@ -1004,7 +1211,6 @@ impl FitArea {
                     .flex()
                     .flex_col()
                     .pt(px(gap))
-                    .pb(px(REGION_BOTTOM))
                     .child(div().flex_1().min_h_0().flex().flex_col().child(el))
                     .into_any_element();
                 let body = window.with_element_namespace(key, |window| {
@@ -1290,6 +1496,112 @@ impl Flexible for Item {
     }
 }
 
+/// Drawing a whole page in a page group of a given size, for the test of
+/// its arrangement: which regions it draws, in which columns.
+#[cfg(test)]
+pub mod test_support {
+    use super::*;
+    use gpui::{AppContext as _, Context, Entity, Render, TestAppContext, VisualTestContext};
+
+    struct InGroup {
+        page: gpui::AnyView,
+        size: Rc<std::cell::Cell<(f32, f32)>>,
+    }
+
+    impl Render for InGroup {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (w, h) = self.size.get();
+            let page = self.page.clone().into_any_element();
+            div().w(px(w)).h(px(h)).flex().flex_col().child(
+                super::super::NarrowPage::new(page, false)
+                    .column(super::super::page_column_width(w, false))
+                    .side(32.)
+                    .group(w, h, 0),
+            )
+        }
+    }
+
+    /// A page drawn in a page group whose size a test sets.
+    pub struct Drawn<'a, V> {
+        pub page: Entity<V>,
+        pub cx: &'a mut VisualTestContext,
+        size: Rc<std::cell::Cell<(f32, f32)>>,
+    }
+
+    impl<V: Render> Drawn<'_, V> {
+        /// Draw the page in a group `w` wide and `h` high.
+        pub fn resize(&mut self, w: f32, h: f32) {
+            self.size.set((w, h));
+            self.cx.update(|window, _| window.refresh());
+            self.cx.run_until_parked();
+        }
+    }
+
+    /// Open `page` in a window, its page group `w` wide and `h` high.
+    pub fn draw<'a, V: Render>(
+        cx: &'a mut TestAppContext,
+        (w, h): (f32, f32),
+        page: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Drawn<'a, V> {
+        cx.update(|cx| {
+            acta_ui::init(cx);
+            crate::settings::init_for_test(cx);
+            crate::theme::apply(Default::default(), cx);
+        });
+        let size = Rc::new(std::cell::Cell::new((w, h)));
+        let group = Rc::clone(&size);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(|cx| page(window, cx));
+            made = Some(page.clone());
+            InGroup {
+                page: page.into(),
+                size: group,
+            }
+        });
+        let mut drawn = Drawn {
+            page: made.expect("the window built its page"),
+            cx,
+            size,
+        };
+        drawn.cx.run_until_parked();
+        drawn.resize(w, h);
+        drawn
+    }
+
+    impl FitState {
+        /// A region's height, and its header's and its content's.
+        pub fn heights_of(&self, key: RegionKey) -> (f32, f32, f32) {
+            (self.kept(key), self.header(key), self.body_h[key])
+        }
+
+        /// The regions drawn, column by column (a row's cells in order);
+        /// none when the page is stacked.
+        pub fn shown(&self) -> Vec<Vec<RegionKey>> {
+            if self.stacked {
+                return Vec::new();
+            }
+            let Some(plan) = &self.plan else {
+                return Vec::new();
+            };
+            plan.columns
+                .iter()
+                .map(|column| {
+                    column
+                        .iter()
+                        .flat_map(|item| match item {
+                            PlanItem::Region(r) => vec![r.key],
+                            PlanItem::Row { cells, .. } => {
+                                cells.iter().flatten().map(|r| r.key).collect()
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1361,6 +1673,32 @@ mod tests {
         close(h(&s, "project.knowledge"), row);
         close(h(&s, "project.topics"), 800. - row - 1.);
         assert!(!s.stacked);
+    }
+
+    /// A column too short for its sections: each capped one keeps its header
+    /// and three of its own rows, not three of a list's.
+    #[test]
+    fn a_shrunk_region_keeps_three_of_its_own_rows() {
+        let shape = Shape::capped(1.).rows(44.);
+        let mut s = measured(&[("a", 44., 500.), ("b", 44., 500.), ("c", 44., 500.)]);
+        s.plan = Some(one(["a", "b", "c"]
+            .map(|key| PlanItem::Region(region(key, shape)))
+            .to_vec()));
+        assert!(s.decide(600., 700., &[]));
+        let floor = 44. + HEADER_GAP + 3. * 44.;
+        for key in ["a", "b"] {
+            assert!(h(&s, key) >= floor, "{key}: {}", h(&s, key));
+        }
+        close(h(&s, "b"), floor);
+        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 600.);
+        // Not enough for that and 160: three of a list's, before stacking.
+        assert!(s.decide(500., 700., &[]));
+        let least = 44. + HEADER_GAP + 3. * LIST_ROW;
+        for key in ["a", "b"] {
+            assert!(h(&s, key) >= least, "{key}: {}", h(&s, key));
+        }
+        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 500.);
+        assert!(!s.decide(440., 700., &[]));
     }
 
     #[test]
@@ -1586,20 +1924,21 @@ mod tests {
     struct LazyPage {
         state: Rc<RefCell<FitState>>,
         drawn: Rc<std::cell::Cell<usize>>,
-        scroll: gpui::UniformListScrollHandle,
+        list: gpui::ListState,
     }
 
     impl gpui::Render for LazyPage {
-        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-            let rows = Rc::clone(&self.drawn);
-            let list = gpui::uniform_list("rows", 10_000, move |range, _, _| {
-                rows.set(rows.get() + range.len());
-                range.map(|_| div().h(gpui::px(20.))).collect::<Vec<_>>()
-            })
-            .track_scroll(&self.scroll)
-            .size_full()
-            .into_any_element();
-            let area = FitArea {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            let drawn = Rc::clone(&self.drawn);
+            let body = lazy_list(&self.list, move |_, _, _| {
+                drawn.set(drawn.get() + 1);
+                div().h(px(32.)).into_any_element()
+            });
+            div().w(px(800.)).h(px(600.)).relative().child(FitArea {
                 state: Rc::clone(&self.state),
                 page: cx.entity_id(),
                 act: "act".into(),
@@ -1609,44 +1948,60 @@ mod tests {
                     items: vec![Item::Region(Region {
                         key: "vault.list",
                         header: None,
-                        body: Some(list),
+                        body: Some(body),
                         shape: Shape::FLEX.lazy(),
                     })],
                 }],
                 bar: None,
-                border: gpui::black(),
-            };
-            div()
-                .w(gpui::px(800.))
-                .h(gpui::px(600.))
-                .relative()
-                .child(area)
+                border: Hsla::default(),
+            })
         }
     }
 
-    /// A lazy list in a region gets the region's place as its viewport
-    /// and draws the rows in it; measured at its content height it would
-    /// get no definite height at all.
+    /// A lazy list in a region gets the region's place as its viewport and
+    /// draws only the rows in view of its 10,000; the 24 of the region's
+    /// bottom padding are inside its scroll, after the last row.
     #[gpui::test]
-    fn a_lazy_body_draws_only_the_rows_in_view(cx: &mut gpui::TestAppContext) {
+    fn a_lazy_body_draws_only_the_rows_in_view_and_ends_with_the_padding(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(acta_ui::init);
         let drawn = Rc::new(std::cell::Cell::new(0usize));
         let state = Rc::new(RefCell::new(FitState::default()));
-        let scroll = gpui::UniformListScrollHandle::new();
+        let list = gpui::ListState::new(10_000, gpui::ListAlignment::Top, gpui::px(0.))
+            .with_uniform_item_height(gpui::px(32.));
         let (_, cx) = cx.add_window_view(|_, _| LazyPage {
             state: Rc::clone(&state),
             drawn: Rc::clone(&drawn),
-            scroll: scroll.clone(),
+            list: list.clone(),
         });
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-        // 560 high: 600 less the region's top (16) and bottom (24) padding.
-        let viewport = f32::from(scroll.0.borrow().base_handle.bounds().size.height);
-        assert!((viewport - 560.).abs() < 1., "{viewport}");
-        // About 30 rows a frame, never the 10,000.
+        // 584 high: the region's 600 less its top padding (16) alone, and
+        // its whole width, so a row's hang is not cut.
+        let viewport = list.viewport_bounds().size;
+        assert!(
+            (f32::from(viewport.height) - 584.).abs() < 1.,
+            "{viewport:?}"
+        );
+        assert!(
+            (f32::from(viewport.width) - 800.).abs() < 1.,
+            "{viewport:?}"
+        );
+        // About 20 rows a frame, never the 10,000.
         let n = drawn.get();
-        assert!((29..200).contains(&n), "{n} rows drawn");
+        assert!((19..200).contains(&n), "{n} rows drawn");
         let height = state.borrow().heights["vault.list"];
         assert!((height - 600.).abs() < 1., "{height}");
+        // The rows out of view count as list rows, for the scrollbar.
+        let end = f32::from(list.max_offset_for_scrollbar().y);
+        assert!((end - (10_000. * 32. - 584.)).abs() < 1., "{end}");
+        list.scroll_to_end();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let last = list.bounds_for_item(9_999).expect("the last row is drawn");
+        assert!((f32::from(last.size.height) - 56.).abs() < 1., "{last:?}");
+        assert!((f32::from(last.bottom()) - 600.).abs() < 1., "{last:?}");
     }
 
     struct R {

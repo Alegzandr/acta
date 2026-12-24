@@ -5,6 +5,7 @@
 //! read-only and drawn lazily (a list of up to 20,000 rows). Keyed by the
 //! transcript's id, so it comes back after a restart.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use acta_core::model::{
@@ -33,6 +34,8 @@ use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
 use crate::transcripts_model::{self as model, Row};
 use crate::type_scale;
+use crate::ui::fitted::{Column, FitState, Item, REGION_SIDE, Region, Shape};
+use crate::ui::page_grid::GridPage;
 use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{ToastKind, Workspace};
@@ -63,6 +66,8 @@ struct Loaded {
 /// The time column, the speaker column (components-transcripts.md 5).
 const TIME_W: f32 = 64.;
 const SPEAKER_W: f32 = 160.;
+/// The space between the columns of a line.
+const ROW_GAP: f32 = 8.;
 
 /// The page's menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +175,10 @@ pub struct TranscriptPage {
     gone: bool,
     load: PageLoad,
     list: ListState,
+    /// Fitted (layout.md 4.2.2): the text beside its properties; the list
+    /// then holds the text alone.
+    fit: Rc<RefCell<FitState>>,
+    fitted: bool,
     focus: FocusHandle,
     title_edit: Option<Entity<InputState>>,
     date_picker: Option<Entity<DuePicker>>,
@@ -217,6 +226,8 @@ impl TranscriptPage {
             gone: false,
             load: PageLoad::new(),
             list,
+            fit: Default::default(),
+            fitted: false,
             focus: cx.focus_handle(),
             title_edit: None,
             date_picker: None,
@@ -617,9 +628,9 @@ impl TranscriptPage {
     }
 
     /// The text scrolls from the keyboard: a line, a page, the ends.
-    fn scroll_key(&mut self, key: &str, window: &Window) {
+    fn scroll_key(&mut self, key: &str) {
         let line = px(type_scale::READING.line());
-        let page = (window.viewport_size().height - line * 4.).max(line);
+        let page = (self.list.viewport_bounds().size.height - line * 2.).max(line);
         match key {
             "up" => self.list.scroll_by(-line),
             "down" => self.list.scroll_by(line),
@@ -641,6 +652,13 @@ impl TranscriptPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = cx.global::<Tokens>().clone();
+        if self.fitted {
+            // What the header holds has its own region; the region pads.
+            return match ix.checked_sub(1).and_then(|at| self.rows.get(at)) {
+                Some(row) => render_row(ix, row, self.timed, &t),
+                None => div().into_any_element(),
+            };
+        }
         let inner = if ix == 0 {
             self.render_header(window, &t, cx)
         } else {
@@ -657,7 +675,7 @@ impl TranscriptPage {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(ui::prose_measure() + TIME_W + SPEAKER_W))
+                    .max_w(px(ui::prose_measure() + TIME_W + SPEAKER_W + 2. * ROW_GAP))
                     .child(inner),
             )
             .into_any_element()
@@ -671,85 +689,133 @@ impl TranscriptPage {
     ) -> AnyElement {
         let locale = settings::locale(cx);
         let mut column = div().w_full().pt(px(32.)).pb(px(16.)).flex().flex_col();
-        match self.load.body(self.data.is_none()) {
-            Body::Failed => {
-                let me = cx.entity().downgrade();
-                return column
-                    .child(page_state::load_failed(
-                        "transcript",
-                        locale,
-                        t,
-                        move |_, cx| {
-                            let _ = me.update(cx, |page, cx| {
-                                page.load.retry(cx);
-                                page.reload(cx);
-                            });
-                        },
-                    ))
-                    .into_any_element();
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            column = column.child(state);
+            if self.load.failed() {
+                return column.into_any_element();
             }
-            Body::Opening => column = column.child(page_state::opening(locale, t)),
-            _ => {}
         }
-        if self.gone {
-            column = column.child(
-                ui::notice(
-                    Some((Icon::Info, t.text_secondary)),
-                    text(locale, Key::DeletedNotice),
-                    t,
-                )
-                .mb(px(16.))
-                .when(self.data.is_some(), |n| {
-                    n.child(
-                        ui::button(
-                            "transcript-restore",
-                            text(locale, Key::DeletedRestore),
-                            Variant::Ghost,
-                            false,
-                            t,
-                        )
-                        .on_click(cx.listener(|page, _, _, cx| page.restore(cx))),
-                    )
-                }),
-            );
-        }
+        column = column.children(self.gone_el(locale, t, cx).map(|n| n.mb(px(16.))));
         let Some(data) = self.data.clone() else {
             return column.into_any_element();
         };
         let tr_ = &data.transcript;
         column = column.child(self.render_title(tr_, locale, t, cx));
-        column = column.child(self.render_properties(&data, locale, window, t, cx));
-        // The meta line: lines, the source, who added it and when.
-        let mut meta = vec![tr(
-            locale,
-            Key::TranscriptLines,
-            &[("n", Arg::Count(tr_.lines.max(0) as u64))],
-        )];
-        meta.push(if tr_.source.is_empty() {
-            text(locale, Key::TranscriptPasted)
-        } else {
-            tr(
-                locale,
-                Key::TranscriptFromFile,
-                &[("name", Arg::Text(&tr_.source))],
+        column = column
+            .child(
+                div()
+                    .mt(px(12.))
+                    .child(self.render_properties(&data, locale, window, t, cx)),
             )
-        });
-        meta.push(tr(
-            locale,
-            Key::TranscriptAdded,
-            &[("when", Arg::Text(&when::long(locale, tr_.stamp.created_at)))],
-        ));
-        column = column.child(
-            type_scale::SMALL
-                .el()
-                .mt(px(8.))
-                .text_color(t.text_tertiary)
-                .font_features(type_scale::tabular())
-                .child(meta.join(" \u{b7} ")),
-        );
-        column = column.child(self.render_processed(&data, locale, t, cx));
-        column = column.child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle));
+            .child(meta_line(tr_, locale, t))
+            .child(self.render_processed(&data, locale, t, cx))
+            .child(div().mt(px(24.)).h(px(1.)).bg(t.border_subtle));
         column.into_any_element()
+    }
+
+    /// The load's failure, or "Opening...".
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        match self.load.body(self.data.is_none()) {
+            Body::Failed => {
+                let me = cx.entity().downgrade();
+                Some(page_state::load_failed(
+                    "transcript",
+                    locale,
+                    t,
+                    move |_, cx| {
+                        let _ = me.update(cx, |page, cx| {
+                            page.load.retry(cx);
+                            page.reload(cx);
+                        });
+                    },
+                ))
+            }
+            Body::Opening => Some(page_state::opening(locale, t)),
+            _ => None,
+        }
+    }
+
+    /// The deleted notice, with Restore while its title is known.
+    fn gone_el(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        self.gone.then(|| {
+            ui::notice(
+                Some((Icon::Info, t.text_secondary)),
+                text(locale, Key::DeletedNotice),
+                t,
+            )
+            .when(self.data.is_some(), |n| {
+                n.child(
+                    ui::button(
+                        "transcript-restore",
+                        text(locale, Key::DeletedRestore),
+                        Variant::Ghost,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(|page, _, _, cx| page.restore(cx))),
+                )
+            })
+        })
+    }
+
+    /// The text beside the properties and what came out of it (layout.md
+    /// 4.2.2); `None` when the page is stacked.
+    fn render_fitted(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let widths = ui::fitted::columns(GridPage::Transcript)?;
+        let t = &cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let state = self.stand_in(locale, t, cx);
+        let gone = self.gone_el(locale, t, cx);
+        let Some(data) = self.data.clone().filter(|_| state.is_none()) else {
+            let head = ui::fitted::list_head(String::new(), None, t);
+            return Some(ui::fitted::whole(
+                head,
+                div().children(state).children(gone),
+            ));
+        };
+        self.fitted = true;
+        let head = ui::fitted::head(self.render_title(&data.transcript, locale, t, cx), None, t);
+        let text = ui::fitted::lazy_list(
+            &self.list,
+            cx.processor(|page, ix: usize, window, cx| page.render_item(ix, window, cx)),
+        );
+        let about = {
+            let _scope = ui::column_scope(widths[1] - 2. * REGION_SIDE, REGION_SIDE);
+            div()
+                .flex()
+                .flex_col()
+                .child(self.render_properties(&data, locale, window, t, cx))
+                .child(meta_line(&data.transcript, locale, t))
+                .child(self.render_processed(&data, locale, t, cx))
+        };
+        let column = |width, key, body, shape| Column {
+            width,
+            items: vec![Item::Region(Region {
+                key,
+                header: None,
+                body: Some(body),
+                shape,
+            })],
+        };
+        let columns = vec![
+            column(widths[0], "transcript.text", text, Shape::FLEX.lazy()),
+            column(
+                widths[1],
+                "transcript.properties",
+                about.into_any_element(),
+                Shape::FLEX,
+            ),
+        ];
+        let bar = gone.map(|notice| {
+            div()
+                .px(px(REGION_SIDE))
+                .py(px(8.))
+                .child(notice)
+                .into_any_element()
+        });
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, bar, t);
+        self.fitted = page.is_some();
+        page
     }
 
     fn render_title(
@@ -810,6 +876,10 @@ impl TranscriptPage {
                     .text_color(t.text_primary)
                     .cursor_text()
                     .on_click(cx.listener(|page, _, window, cx| page.edit_title(window, cx)))
+                    // In a fitted page's head the title keeps one line.
+                    .when(self.fitted, |el| {
+                        el.truncate().tooltip(ui::tip(tr_.title.clone()))
+                    })
                     .child(tr_.title.clone()),
             )
             .child(
@@ -915,7 +985,6 @@ impl TranscriptPage {
         }
         let _ = window;
         div()
-            .mt(px(12.))
             .flex()
             .flex_col()
             .child(ui::property(
@@ -1121,6 +1190,35 @@ pub fn person_chip(
     chip.into_any_element()
 }
 
+/// The meta line: lines, the source, who added it and when.
+fn meta_line(tr_: &Transcript, locale: Locale, t: &Tokens) -> gpui::Div {
+    let mut meta = vec![tr(
+        locale,
+        Key::TranscriptLines,
+        &[("n", Arg::Count(tr_.lines.max(0) as u64))],
+    )];
+    meta.push(if tr_.source.is_empty() {
+        text(locale, Key::TranscriptPasted)
+    } else {
+        tr(
+            locale,
+            Key::TranscriptFromFile,
+            &[("name", Arg::Text(&tr_.source))],
+        )
+    });
+    meta.push(tr(
+        locale,
+        Key::TranscriptAdded,
+        &[("when", Arg::Text(&when::long(locale, tr_.stamp.created_at)))],
+    ));
+    type_scale::SMALL
+        .el()
+        .mt(px(8.))
+        .text_color(t.text_tertiary)
+        .font_features(type_scale::tabular())
+        .child(meta.join(" \u{b7} "))
+}
+
 /// One line of the text: time, speaker when it changes, the words.
 fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
     let speaker = row.speaker.clone();
@@ -1128,7 +1226,7 @@ fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
         .flex()
         .flex_row()
         .items_start()
-        .gap(px(8.))
+        .gap(px(ROW_GAP))
         .when(speaker.is_some() && ix > 1, |d| d.pt(px(8.)))
         .when(timed, |d| {
             d.child(
@@ -1160,6 +1258,7 @@ fn render_row(ix: usize, row: &Row, timed: bool, t: &Tokens) -> AnyElement {
                 .el()
                 .flex_1()
                 .min_w_0()
+                .max_w(px(ui::prose_measure()))
                 .whitespace_normal()
                 .text_color(t.text_primary)
                 .child(row.words.clone()),
@@ -1171,7 +1270,8 @@ impl Render for TranscriptPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The header's height follows its editors and data.
         self.list.remeasure_items(0..1);
-        let _ = window;
+        self.fitted = false;
+        let fitted = self.render_fitted(window, cx);
         div()
             .id("transcript-page")
             .size_full()
@@ -1219,7 +1319,7 @@ impl Render for TranscriptPage {
                     key @ ("up" | "down" | "pageup" | "pagedown" | "home" | "end")
                         if !k.modifiers.modified() =>
                     {
-                        page.scroll_key(key, window)
+                        page.scroll_key(key)
                     }
                     "f10" if k.modifiers.shift => page.menu = Some(0),
                     "menu" => page.menu = Some(0),
@@ -1228,13 +1328,15 @@ impl Render for TranscriptPage {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .child(
-                list(
+            .child(match fitted {
+                Some(page) => page,
+                None => list(
                     self.list.clone(),
                     cx.processor(|page, ix: usize, window, cx| page.render_item(ix, window, cx)),
                 )
-                .size_full(),
-            )
+                .size_full()
+                .into_any_element(),
+            })
     }
 }
 
@@ -1275,5 +1377,54 @@ mod tests {
             .unwrap();
         let gone = cx.update(|cx| query(&db, id, cx)).await;
         assert!(matches!(gone, Err(acta_core::Error::NotFound(_))));
+    }
+
+    /// The text beside its properties when there is room, all of the page
+    /// in one list when there is not.
+    #[gpui::test]
+    fn the_text_takes_its_region(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let id = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let e = store.create_epic(p, "Meetings", "", Author::Human).unwrap();
+            store
+                .add_transcript(
+                    acta_core::store::NewTranscript {
+                        owner: Owner::Epic(e),
+                        title: "Weekly with Alexandre".into(),
+                        met_on: None,
+                        participants: Vec::new(),
+                        source: String::new(),
+                        text: "Alexandre: hello\n".repeat(400),
+                    },
+                    Author::Human,
+                )
+                .unwrap()
+        };
+        let mut drawn = ui::fitted::test_support::draw(cx, (1660., 1020.), |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            TranscriptPage::new(ws, id, cx)
+        });
+        let page = drawn.page.clone();
+        for (size, fitted) in [
+            ((1660., 1020.), true),
+            ((900., 840.), false),
+            ((1180., 840.), true),
+        ] {
+            drawn.resize(size.0, size.1);
+            page.read_with(drawn.cx, |page, _| {
+                assert_eq!(page.fitted, fitted, "{size:?}");
+                assert_eq!(page.list.item_count(), 401);
+                // Lazy: the last line is not drawn.
+                assert!(page.list.bounds_for_item(400).is_none());
+                if fitted {
+                    assert_eq!(
+                        page.fit.borrow().shown(),
+                        [vec!["transcript.text"], vec!["transcript.properties"]]
+                    );
+                }
+            });
+        }
     }
 }

@@ -523,14 +523,6 @@ impl Render for VoiceSettings {
 
         let engine = self.dropdown(Menu::Engine, 0, &self.engine_focus.clone(), locale, &t, cx);
         let mut out: Vec<AnyElement> = vec![
-            type_scale::SUBTITLE
-                .el()
-                .id("settings-voice")
-                .mt(px(32.))
-                .mb(px(8.))
-                .text_color(t.text_primary)
-                .child(text(locale, Key::VoiceSettingsTitle))
-                .into_any_element(),
             setting_row(
                 text(locale, Key::VoiceSettingsEngine),
                 text(locale, Key::VoiceSettingsEngineHint),

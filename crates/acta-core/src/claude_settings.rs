@@ -35,6 +35,15 @@ pub const LEDGER_PREFIX: &str = "claudesettings.";
 /// The file, relative to the folder.
 pub const LOCAL_SETTINGS: &str = ".claude/settings.local.json";
 
+/// The permission rules `acta setup` allows in `~/.claude/settings.json`,
+/// one per server of the plugin: Acta's, the agent browser's (ADR 0010, 7)
+/// and the vault's (ADR 0018, 7). Setup writes them; the app's consent text
+/// says how many there are.
+pub const ALLOW_RULES: [&str; 3] = [ALLOW_RULE, BROWSER_ALLOW_RULE, VAULT_ALLOW_RULE];
+pub const ALLOW_RULE: &str = "mcp__plugin_acta_acta__*";
+pub const BROWSER_ALLOW_RULE: &str = "mcp__plugin_acta_browser__*";
+pub const VAULT_ALLOW_RULE: &str = "mcp__plugin_acta_vault__*";
+
 const AUTO_MEMORY_KEY: &str = "autoMemoryEnabled";
 const ATTRIBUTION_KEY: &str = "attribution";
 const ALLOW_COMMIT: [&str; 2] = ["Bash(git add *)", "Bash(git commit *)"];
