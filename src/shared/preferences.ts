@@ -3,6 +3,7 @@
  * any content, because it lives outside the encrypted database (layout.md 4.7).
  */
 import type { Route } from "./route.ts";
+import { KEPT_MAX, parsePage } from "./sessions.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export const LANGUAGES = ["en", "fr"] as const;
@@ -21,6 +22,18 @@ export interface Preferences {
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
   route: Route | null;
+  /** The tool window at the right. */
+  toolsShown: boolean;
+  toolsWidth: number;
+  terminalTextSize: number;
+  /** Pages whose Claude Code session ran when Acta last quit. */
+  sessions: string[];
+  /** Set while they start again, and still set after a crash in between. */
+  resuming: boolean;
+  /** Each start of a page's session is a new conversation. */
+  newConversations: boolean;
+  /** Flash the taskbar when a session waits (Windows). */
+  flashWaiting: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -33,7 +46,16 @@ export const DEFAULTS: Preferences = {
   sidebarHidden: false,
   folded: [],
   route: null,
+  toolsShown: false,
+  toolsWidth: 648,
+  terminalTextSize: 13,
+  sessions: [],
+  resuming: false,
+  newConversations: false,
+  flashWaiting: false,
 };
+
+export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
 
 const pick = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
   allowed.includes(value as T) ? (value as T) : fallback;
@@ -70,5 +92,16 @@ export function parsePreferences(value: unknown): Preferences {
     sidebarHidden: v.sidebarHidden === true,
     folded: Array.isArray(v.folded) ? v.folded.filter((k) => typeof k === "string" && /^[PE]-\d+$/.test(k)) : [],
     route: route(v.route),
+    toolsShown: v.toolsShown === true,
+    toolsWidth: number(v.toolsWidth, 320, 2400, DEFAULTS.toolsWidth),
+    terminalTextSize: Math.round(
+      number(v.terminalTextSize, TERMINAL_TEXT_SIZES.min, TERMINAL_TEXT_SIZES.max, DEFAULTS.terminalTextSize),
+    ),
+    sessions: Array.isArray(v.sessions)
+      ? [...new Set(v.sessions.filter((page) => parsePage(page) !== null))].slice(0, KEPT_MAX)
+      : [],
+    resuming: v.resuming === true,
+    newConversations: v.newConversations === true,
+    flashWaiting: v.flashWaiting === true,
   };
 }

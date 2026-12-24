@@ -32,7 +32,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal
-- [ ] Follow-up: per-row shaping cache keyed by row content, skipping rows `Term::damage()` leaves untouched (ADR 0002)
+- [ ] Electron: commit rules of the page passed as `--settings`, "Restart in" when they change, and the plugin's files in `<data dir>/claude/plugins/acta` (sessions pass it as soon as it is there)
+- [ ] Electron: corporate network variables for sessions (ADR 0019), Settings rows for text size, new conversations and taskbar flash, palette and menu commands
 
 ## M6 - Notes
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
@@ -101,7 +102,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## By hand, with the user
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] v0.7.0 build: chat panel and agent browser placement, clipping, focus handback, a real page; typing and IME
-- [ ] Embedded terminal: rendering, input, resize, scrollback, copy and paste, links; live Claude Code there: hooks, presence, plan usage, `--resume` after relaunch, Mention in Claude Code (bracketed paste, a path with a space), `Ctrl+-`
+- [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)
 - [ ] Chat panel: a real sign-in, keyboard handoff while the page has focus
 - [ ] Agent browser: Stop/Resume/Done, a real sign-in, the blocked-sites setting, DevTools window
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection

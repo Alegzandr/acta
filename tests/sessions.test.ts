@@ -1,0 +1,260 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { currentOs } from "../src/core/paths.ts";
+import { Presence } from "../src/core/presence.ts";
+import { addFolder } from "../src/core/store/folders.ts";
+import { PreferencesFile } from "../src/main/preferences.ts";
+import { Pty } from "../src/main/pty.ts";
+import { SessionManager } from "../src/main/sessions.ts";
+import type { Instance } from "../src/shared/sessions.ts";
+import { levels, openStore, tempDir } from "./helpers.ts";
+
+vi.mock("electron", () => ({ app: { getVersion: () => "0.0.0", getPath: () => "", isPackaged: false } }));
+
+const size = { cols: 200, rows: 30 };
+const node = (script: string) => ({ program: process.execPath, args: ["-e", script], cwd: tempDir(), env: {} });
+const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true), { timeout: 15_000, interval: 20 });
+
+test("a program reads what is typed, knows its size and says how it ended", { timeout: 20_000 }, async () => {
+  let shown = "";
+  let ended: number | null | undefined;
+  const pty = new Pty(
+    node(`console.log("size " + process.stdout.columns + "x" + process.stdout.rows, process.env.TERM_PROGRAM);
+      process.stdin.once("data", (d) => { console.log("read " + String(d).trim()); process.exit(3) })`),
+    process.env.PATH ?? "",
+    size,
+    { data: (text) => (shown += text), exit: (code) => (ended = code) },
+  );
+  await until(() => shown.includes("size 200x30 Acta"));
+  pty.write("bonjour\r");
+  await until(() => ended !== undefined);
+  expect(shown).toContain("read bonjour");
+  expect(ended).toBe(3);
+});
+
+test("a flood waits for the page, and nothing of it is lost", { timeout: 20_000 }, async () => {
+  let received = 0;
+  let tail = "";
+  let ended = false;
+  const pty = new Pty(
+    node(`let n = 0; const go = () => { while (n < 40000) { n++; if (!process.stdout.write("x".repeat(49) + "\\n"))
+      return process.stdout.once("drain", go) } console.log("the end") }; go()`),
+    process.env.PATH ?? "",
+    size,
+    {
+      data: (text) => {
+        received += text.length;
+        tail = (tail + text).slice(-2_000);
+      },
+      exit: () => (ended = true),
+    },
+  );
+  await until(() => received > 400_000);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const held = received;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(received).toBe(held);
+  expect(ended).toBe(false);
+  let drawn = 0;
+  const drawing = setInterval(() => {
+    pty.drawn(received - drawn);
+    drawn = received;
+  }, 5);
+  await until(() => ended);
+  clearInterval(drawing);
+  expect(tail).toContain("the end");
+});
+
+// ---- the sessions of the app, with a `claude` of their own ----
+
+const FAKE = `const fs = require("node:fs");
+console.log("ready " + JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), launch: process.env.ACTA_LAUNCH }));
+process.stdin.on("data", (d) => { if (String(d).includes("q")) process.exit(0) });`;
+
+let env: NodeJS.ProcessEnv;
+beforeEach(() => {
+  env = { ...process.env };
+  const home = tempDir();
+  const bin = path.join(home, ".local", "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "claude.cjs"), FAKE);
+  fs.writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "%~dp0claude.cjs" %*\r\n`);
+  fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.cjs" "$@"\n`, {
+    mode: 0o755,
+  });
+  Object.assign(process.env, {
+    HOME: home,
+    USERPROFILE: home,
+    SHELL: "",
+    CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+  });
+});
+afterEach(() => {
+  for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
+  Object.assign(process.env, env);
+});
+
+function app(dir = tempDir()) {
+  const store = openStore(dir);
+  const preferences = new PreferencesFile(dir);
+  const output = new Map<string, string>();
+  const chosen: { dir: string | null; waited: number } = { dir: null, waited: 0 };
+  const start = () =>
+    new SessionManager({
+      store,
+      preferences,
+      changed: () => {},
+      dataChanged: () => {},
+      data: (key, run, text) => output.set(`${key}/${run}`, (output.get(`${key}/${run}`) ?? "") + text),
+      chooseFolder: async () => chosen.dir,
+      visible: () => true,
+      waiting: () => chosen.waited++,
+    });
+  let sessions = start();
+  const at = (key: string) => sessions.state.instances.find((i) => i.key === key) as Instance;
+  const phase = (key: string) => at(key)?.state.phase;
+  return {
+    store,
+    preferences,
+    chosen,
+    at,
+    phase,
+    get sessions() {
+      return sessions;
+    },
+    restartApp() {
+      sessions.dispose();
+      sessions = start();
+    },
+    /** Resolved, shown and running: what it was started with. */
+    async running(key: string) {
+      await until(() => phase(key) === "ready");
+      const { run } = at(key);
+      sessions.open(key, run, size);
+      await until(() => /ready .*\}/.test(output.get(`${key}/${run}`) ?? ""));
+      const said = /ready (\{.*\})/.exec(output.get(`${key}/${run}`) ?? "")?.[1] ?? "";
+      return JSON.parse(said) as { args: string[]; cwd: string; launch?: string };
+    },
+  };
+}
+
+test("a session of a page, from the folder question to its end", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const key = a.sessions.start("T-1", "/acta:triage") as string;
+  expect(key).toBe("T-1#1");
+  await until(() => a.phase(key) === "ask");
+  await a.sessions.chooseFolder(key, true);
+  expect(a.phase(key)).toBe("ask");
+
+  a.chosen.dir = fs.realpathSync.native(tempDir());
+  await a.sessions.chooseFolder(key, true);
+  const said = await a.running(key);
+  // What it was to start on survived the question.
+  expect(said.args).toEqual(["--session-id", expect.any(String), "/acta:triage"]);
+  expect(fs.realpathSync.native(said.cwd)).toBe(a.chosen.dir);
+  expect(said.launch).toBe(a.at(key).token);
+  expect(a.preferences.value.sessions).toEqual(["T-1"]);
+
+  // Its presence row, and the id `/clear` gives it, which the page resumes.
+  const presence = a.store.openBeside((dir, k) => new Presence(dir, k));
+  const cleared = "0a0a0a0a-1111-4222-8333-444444444444";
+  const row = { projectId: onProject.id, focus: "T-1", worksOn: "T-1", launch: said.launch ?? null, instance: 1 };
+  presence.register({ id: cleared, ...row }, Date.now());
+  presence.setState(cleared, "waiting", null, Date.now());
+  await until(() => a.sessions.state.live[0]?.state === "waiting");
+  expect(a.chosen.waited).toBe(0);
+  expect(a.store.localValue("terminal.conversation.T-1")).toBe(cleared);
+  presence.close();
+
+  a.sessions.input(key, "q\r");
+  await until(() => a.phase(key) === "ended");
+  expect(a.preferences.value.sessions).toEqual([]);
+  a.sessions.restart(key, null);
+  expect((await a.running(key)).args).toEqual(["--session-id", expect.any(String)]);
+  expect(a.at(key).run).toBe(3);
+  a.sessions.close(key);
+  expect(a.sessions.state.instances).toEqual([]);
+  a.sessions.dispose();
+});
+
+test("four a page, each in its own conversation, and none of Acta's without a project", {
+  timeout: 30_000,
+}, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const dir = fs.realpathSync.native(tempDir());
+  addFolder(a.store, { owner: onProject, path: dir }, "human");
+  const keys = [1, 2, 3, 4].map(() => a.sessions.start("P-1", null) as string);
+  expect(keys).toEqual(["P-1#1", "P-1#2", "P-1#3", "P-1#4"]);
+  expect(a.sessions.start("P-1", null)).toBeNull();
+  const said = await Promise.all(keys.slice(0, 2).map((key) => a.running(key)));
+  expect(new Set(said.map(({ args }) => args[1])).size).toBe(2);
+  expect(a.store.localValue("terminal.conversation.P-1")).toBe(said[0]?.args[1]);
+
+  const free = await a.running(a.sessions.start(null, null) as string);
+  expect(free.args).toEqual([]);
+  expect(free.launch).toBeUndefined();
+  a.sessions.dispose();
+});
+
+test("a folder that is gone is said, and what ran starts again once seen", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const dir = path.join(fs.realpathSync.native(tempDir()), "work");
+  fs.mkdirSync(dir);
+  addFolder(a.store, { owner: onProject, path: dir }, "human");
+  await a.running(a.sessions.start("P-1", null) as string);
+  a.restartApp();
+  expect(a.phase("P-1#1")).toBe("kept");
+  // The process that held it is gone before the folder is moved.
+  await vi.waitFor(() => fs.renameSync(dir, `${dir}-moved`), { timeout: 10_000 });
+  a.sessions.restart("P-1#1", null);
+  await until(() => a.phase("P-1#1") === "missing");
+  a.chosen.dir = `${dir}-moved`;
+  await a.sessions.locate("P-1#1");
+  expect(fs.realpathSync.native((await a.running("P-1#1")).cwd)).toBe(`${dir}-moved`);
+  a.sessions.dispose();
+});
+
+test("sessions that may have brought Acta down are not started again", () => {
+  const dir = tempDir();
+  new PreferencesFile(dir).flush();
+  const a = app(dir);
+  a.sessions.dispose();
+  a.preferences.update({ sessions: ["T-1"], resuming: true });
+  a.restartApp();
+  // `dispose` cleared the mark: a normal quit.
+  expect(a.sessions.state).toMatchObject({ skipped: false, instances: [{ page: "T-1" }] });
+  a.sessions.dispose();
+  a.preferences.update({ resuming: true });
+  const after = new SessionManager({
+    ...{ store: a.store, preferences: a.preferences, changed: () => {}, dataChanged: () => {}, data: () => {} },
+    ...{ chooseFolder: async () => null, visible: () => true, waiting: () => {} },
+  });
+  expect(after.state).toMatchObject({ skipped: true, instances: [] });
+  expect(a.preferences.value).toMatchObject({ resuming: false, sessions: [] });
+  after.dispose();
+});
+
+test.skipIf(currentOs === "windows")(
+  "a program that ignores the hang-up is ended all the same",
+  { timeout: 20_000 },
+  async () => {
+    let shown = "";
+    let ended = false;
+    const pty = new Pty(
+      node('process.on("SIGHUP", () => {}); setInterval(() => {}, 1000); console.log("up")'),
+      "",
+      size,
+      {
+        data: (text) => (shown += text),
+        exit: () => (ended = true),
+      },
+    );
+    await until(() => shown.includes("up"));
+    pty.kill();
+    await until(() => ended);
+  },
+);

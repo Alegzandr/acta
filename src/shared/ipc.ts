@@ -2,6 +2,7 @@
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { Preferences } from "./preferences.ts";
+import type { PageId, Sessions, Size } from "./sessions.ts";
 
 export interface AppInfo {
   version: string;
@@ -20,4 +21,30 @@ export interface Bridge {
   /** The data changed, here or in another process. Returns the unsubscribe. */
   onChanged(listener: () => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
+  sessions: SessionsBridge;
+  /** Pastes into what has the focus: the page never reads the clipboard itself. */
+  paste(): void;
+  copyText(text: string): void;
+  /** Opens a web address in the browser; anything else is refused. */
+  openLink(url: string): void;
+}
+
+/** Claude Code in Acta's terminal. `key` names an instance, `run` one of its starts. */
+export interface SessionsBridge {
+  state(): Promise<Sessions>;
+  onChanged(listener: (sessions: Sessions) => void): () => void;
+  onData(listener: (key: string, run: number, text: string) => void): () => void;
+  /** The new instance's key; null at the limit. */
+  start(page: PageId, prompt?: string): Promise<string | null>;
+  restart(key: string, prompt?: string): Promise<void>;
+  end(key: string): Promise<void>;
+  close(key: string): Promise<void>;
+  chooseFolder(key: string, save: boolean): Promise<void>;
+  locate(key: string): Promise<void>;
+  dismissSkipped(): Promise<void>;
+  open(key: string, run: number, size: Size): void;
+  resize(key: string, size: Size): void;
+  input(key: string, text: string): void;
+  /** `length` characters of its output were drawn. */
+  drawn(key: string, run: number, length: number): void;
 }
