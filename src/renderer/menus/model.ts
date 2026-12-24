@@ -118,8 +118,8 @@ const PAGE: Partial<Record<string, Item[]>> = {
 export interface MenuContext {
   t: Translate;
   mac: boolean;
-  /** What each command would do for what has the focus. */
-  handlers: ReadonlyMap<string, CommandHandler>;
+  /** What each command would do now; undefined when nothing answers it. */
+  handlerOf(id: string): CommandHandler | undefined;
   /** The keys as shown; "" for none. */
   keys(id: string): string;
   /** The page in front, and what it is called. */
@@ -155,7 +155,7 @@ export const tidy = <T>(items: (T | "line")[]): (T | "line")[] =>
 const nextIs = <T>(items: (T | "line")[], i: number) => items[i + 1] ?? "line";
 
 function draw(items: Item[], context: MenuContext): MenuEntry[] {
-  const { t, handlers, keys } = context;
+  const { t, handlerOf, keys } = context;
   const entries = items.flatMap((item): MenuEntry[] => {
     if (item === "line") return [item];
     if (typeof item === "object") {
@@ -169,9 +169,9 @@ function draw(items: Item[], context: MenuContext): MenuEntry[] {
       ];
     }
     const other = INSTEAD[item];
-    const id = other && handlers.get(other) ? other : item;
+    const id = other && handlerOf(other) ? other : item;
     const command = commandOf(id);
-    const handler = handlers.get(id);
+    const handler = handlerOf(id);
     if (!command || (!handler && ONLY_WHEN_THERE.has(id))) return [];
     return [
       {

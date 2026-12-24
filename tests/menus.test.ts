@@ -9,7 +9,7 @@ import { translator } from "../src/shared/i18n/index.ts";
 
 const PAGES = ["topic", "epic", "project", "kb", "knowledge", "questions", "contact", "transcript", "trash"] as const;
 const context = (more: Partial<MenuContext> = {}, handlers: Record<string, CommandHandler> = {}): MenuContext => ({
-  ...{ t: translator("en"), mac: false, handlers: new Map(Object.entries(handlers)), keys: () => "" },
+  ...{ t: translator("en"), mac: false, handlerOf: (id) => handlers[id], keys: () => "" },
   ...{ page: "topic", heading: { label: "Topic Alexandre" }, ...more },
 });
 type Item = Exclude<MenuEntry, "line">;

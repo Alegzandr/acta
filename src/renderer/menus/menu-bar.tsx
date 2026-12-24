@@ -16,7 +16,7 @@ import { accessKey, barMenus, menuItems, menuOfKey } from "./model.ts";
 import { nativeItems } from "./native.ts";
 
 interface Made {
-  handlers: Map<string, CommandHandler>;
+  handlerOf(id: string): CommandHandler | undefined;
   items(menu: MenuId): MenuEntry[];
 }
 
@@ -26,9 +26,12 @@ function makeMenus({ t, info, preferences, route }: AppContext, title: RouteTitl
   const look = { mac, language: preferences.language };
   const handlers = commandsAt(target);
   for (const [id, handler] of Object.entries(editingHandlers(target, mac))) if (handler) handlers.set(id, handler);
+  // The Page menu names the page: with the focus on a row, it still acts on the page.
+  const ofPage = commandsAt(null);
+  const handlerOf = (id: string) => (commandOf(id)?.home === "page" ? ofPage : handlers).get(id);
   const keys = (id: string) => {
     const command = commandOf(id);
-    const chord = handlers.get(id)?.keys ?? (command && keysOf(command, mac, info.platform === "linux")[0]);
+    const chord = handlerOf(id)?.keys ?? (command && keysOf(command, mac, info.platform === "linux")[0]);
     return chord ? shownKeys(chord, look) : "";
   };
   const { page = null } = route ?? {};
@@ -36,7 +39,7 @@ function makeMenus({ t, info, preferences, route }: AppContext, title: RouteTitl
   const { status, icon } = title;
   const lead = status ? <StatusGlyph status={status} /> : icon && <Icon of={icon} size={14} />;
   const label = levelled ? t(`level.${page}`, { name: title.title }) : title.title;
-  return { handlers, items: (menu) => menuItems(menu, { t, mac, handlers, keys, page, heading: { label, lead } }) };
+  return { handlerOf, items: (menu) => menuItems(menu, { t, mac, handlerOf, keys, page, heading: { label, lead } }) };
 }
 
 const inBarOrMenu = (element: Element | null) => element?.closest("[data-menu], .a-menu") != null;
@@ -103,7 +106,7 @@ export function useMenuBar(): MenuBar {
     first.focus();
   }
   function pick(id: string): void {
-    const handler = open?.made.handlers.get(id);
+    const handler = open?.made.handlerOf(id);
     leave();
     if (handler && !handler.disabled) handler.run();
   }
@@ -290,7 +293,7 @@ export function useNativeMenus(): void {
     const stop = window.acta.onMenu((id) => {
       // Read again: the item was drawn a moment ago.
       const { app, title } = latest.current;
-      const current = makeMenus(app, title, focused()).handlers.get(id) ?? made?.handlers.get(id);
+      const current = makeMenus(app, title, focused()).handlerOf(id) ?? made?.handlerOf(id);
       if (current && !current.disabled) current.run();
     });
     return () => {

@@ -333,6 +333,13 @@
   width: 3px;
   background: var(--accent);
 }
+.a-tree-row[data-dragging="source"] {
+  opacity: 0.6;
+}
+.a-tree-row[data-dragging="target"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
 .a-tree-row[data-gap="places"] {
   margin-top: var(--s1);
 }

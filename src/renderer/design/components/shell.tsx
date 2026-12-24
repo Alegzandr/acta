@@ -305,6 +305,10 @@ export type TreeRowProps = {
   /** Space above: after a project's places, between two projects. */
   gap?: "places" | "project";
   addLabel?: string;
+  /** Being renamed: the field, in place of the title. */
+  naming?: ReactNode;
+  /** While a row is dragged: that one, or the one that would take it. */
+  dragging?: "source" | "target";
   onOpen: (event: { newTab: boolean }) => void;
   onToggle?: () => void;
   onAdd?: () => void;
@@ -325,6 +329,7 @@ export function TreeRow(props: TreeRowProps) {
       data-path={props.onPath || undefined}
       data-closed={(props.status && isClosed(props.status)) || undefined}
       data-gap={props.gap}
+      data-dragging={props.dragging}
       style={props.depth ? ({ "--depth": props.depth } as CSSProperties) : undefined}
       onClick={(e) => props.onOpen({ newTab: e.ctrlKey || e.metaKey })}
       onAuxClick={(e) => e.button === 1 && props.onOpen({ newTab: true })}
@@ -348,8 +353,8 @@ export function TreeRow(props: TreeRowProps) {
           {props.icon && <Icon of={props.icon} size={props.kind === "ghost" ? 14 : 16} />}
         </span>
       )}
-      <span className="a-tree-title a-truncate">{props.title}</span>
-      {props.trailing && <span className="a-tree-trail a-num">{props.trailing}</span>}
+      <span className="a-tree-title a-truncate">{props.naming || props.title}</span>
+      {!props.naming && props.trailing && <span className="a-tree-trail a-num">{props.trailing}</span>}
       {props.onAdd && (
         <button
           type="button"

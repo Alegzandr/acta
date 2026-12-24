@@ -35,8 +35,7 @@
 .a-menu-item:active {
   background: var(--fill-pressed);
 }
-.a-menu-item[aria-disabled="true"],
-.a-menu-item[aria-disabled="true"] .a-menu-keys {
+.a-menu-item[aria-disabled="true"] {
   color: var(--text-disabled);
 }
 .a-menu-item[data-tone="danger"] {
@@ -58,6 +57,9 @@
 }
 .a-menu-item:focus .a-menu-keys {
   color: var(--text-muted);
+}
+.a-menu-item[aria-disabled="true"] .a-menu-keys {
+  color: var(--text-disabled);
 }
 .a-menu-heading {
   display: flex;

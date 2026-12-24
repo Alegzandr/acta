@@ -254,7 +254,7 @@ export const COMMANDS: readonly Command[] = [
   command("help", "about", "cmd.about"),
 
   command("row", "tree.collapse_all", "cmd.tree_collapse_all"),
-  command("row", "record.open_new_tab", "tab.open_new"),
+  command("row", "record.open_new_tab", "tab.open_new", { keys: "Mod+Enter" }),
   ...VIEWS.flatMap((view) => {
     const name = (t: Translate) => t(VIEW_NAMES[view]);
     return [

@@ -25,6 +25,12 @@ export function useNewRecords() {
     const id = await createTopic(app, { projectId, epicId, title });
     if (id !== null) go({ page: "topic", id });
   };
+  /** In that very place, wherever the page is. */
+  const newTopicIn = (place: { projectId: number; epicId: number | null }) =>
+    ask(
+      t("cmd.new_topic"),
+      (title) => void createTopic(app, { ...place, title }).then((id) => id !== null && go({ page: "topic", id })),
+    );
   const createEpic = async (title: string) => {
     if (projectId === null) return;
     const made = await act(
@@ -55,6 +61,7 @@ export function useNewRecords() {
     hasProject: projectId !== null,
     createTopicHere,
     newTopic: () => ask(t("cmd.new_topic"), (title) => void createTopicHere(title)),
+    newTopicIn,
     newEpic: () => ask(t("cmd.new_epic"), (title) => void createEpic(title)),
     newProject,
   };
