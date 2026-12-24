@@ -24,6 +24,7 @@ mod seen;
 mod timeline;
 mod transcripts;
 mod trash;
+mod trash_dates;
 pub(crate) mod vault;
 
 pub use attachments::{
@@ -59,7 +60,7 @@ pub use overview::{
 pub use people::{
     ADDRESS_MAX, ContactPatch, ContactSummary, DETAIL_MAX, MergeTrace, ReportTargets, level_name,
 };
-pub use purge::PurgeReport;
+pub use purge::{PurgeReport, Skipped};
 pub use questions::{ANSWER_MAX, NewQuestion, QUESTION_MAX, QuestionFilter, decision_body};
 pub use records::{EpicPatch, NewTopic, ProjectPatch, TopicFilter, TopicPatch};
 pub use search::{SNIPPET_CLOSE, SNIPPET_OPEN, SearchHit, SearchKind, SearchQuery};
@@ -69,7 +70,8 @@ pub use transcripts::{
     NewTranscript, TRANSCRIPT_OUTPUTS_MAX, TRANSCRIPT_PEOPLE_MAX, TRANSCRIPT_SOURCE_MAX,
     TRANSCRIPT_TITLE_MAX, TranscriptPatch,
 };
-pub use trash::{TRASH_RETENTION_MS, TrashItem};
+pub use trash::{Refused, RestoredMany, TRASH_RETENTION_MS, TrashItem};
+pub use trash_dates::{Leaves, TRASH_NOTICE_MS, TrashMaintenance};
 pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
 
 use crate::db::{self, ChangeWatcher, Mode, Opened};
@@ -100,6 +102,13 @@ impl StoreConfig {
         let keys = KeyStores::os_default(&data_dir);
         Some(StoreConfig { data_dir, keys })
     }
+}
+
+/// What [`Store::snapshot_if_due`] did.
+#[derive(Clone, Debug)]
+pub struct Daily {
+    pub snapshot: Snapshot,
+    pub trash: TrashMaintenance,
 }
 
 pub struct Store {
@@ -222,10 +231,12 @@ impl Store {
     }
 
     /// Takes the daily snapshot if none was taken today (UTC), then purges
-    /// attachments whose trash time is over (ADR 0012, 4). The app calls
-    /// this on a background thread after start and once a day; hooks and the
-    /// CLI do not, so they stay fast.
-    pub fn snapshot_if_due(&mut self) -> Result<Option<Snapshot>> {
+    /// what is due: the trash (data.md 11, request 30), old versions of files
+    /// and unnamed blobs (ADR 0012, 4). Without the snapshot nothing is
+    /// purged, so it still holds what went. The app calls this on a
+    /// background thread after start and once a day; hooks, the CLI and the
+    /// MCP server do not.
+    pub fn snapshot_if_due(&mut self) -> Result<Option<Daily>> {
         // The one-time switch to incremental auto-vacuum after the schema 6
         // upgrade: here, so only the app runs it (see
         // [`Store::enable_incremental_vacuum`]).
@@ -235,11 +246,13 @@ impl Store {
         let all = snapshots::list(&self.data_dir)?;
         let now = crate::time::now_ms();
         if snapshots::daily_due(&all, now) {
-            let snap = self.snapshot(SnapshotKind::Daily)?;
+            let snapshot = self.snapshot(SnapshotKind::Daily)?;
+            let mut trash = TrashMaintenance::default();
             if self.writable.get() {
+                trash = self.trash_maintenance(now)?;
                 self.purge_attachments(now)?;
             }
-            Ok(Some(snap))
+            Ok(Some(Daily { snapshot, trash }))
         } else {
             Ok(None)
         }
@@ -626,3 +639,5 @@ mod search_tests;
 mod tests;
 #[cfg(test)]
 mod transcripts_tests;
+#[cfg(test)]
+mod trash_dates_tests;

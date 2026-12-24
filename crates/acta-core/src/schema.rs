@@ -13,7 +13,7 @@
 //! `project_id` is always set so roll-up queries need no join.
 
 /// Step `i` takes `user_version` from `i` to `i + 1`.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 /// The version this build writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -984,4 +984,18 @@ INSERT INTO vault_keys_new (id, uuid, key_id, kind, wrap, created_at, imported_a
 DROP TABLE vault_keys;
 ALTER TABLE vault_keys_new RENAME TO vault_keys;
 CREATE INDEX vault_keys_key ON vault_keys(key_id);
+"#;
+
+/// When each trashed record leaves the trash (data.md 11, request 30).
+/// Local, never exported. `deleted_at` is the record's when the date was
+/// given: a line that differs is about an earlier delete.
+const V14: &str = r#"
+CREATE TABLE trash_dates (
+    kind TEXT NOT NULL,
+    record_id INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL,
+    purge_on INTEGER NOT NULL,
+    noticed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, record_id)
+) STRICT, WITHOUT ROWID;
 "#;

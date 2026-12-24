@@ -1213,11 +1213,18 @@ impl Workspace {
                     .background_executor()
                     .spawn(async move { db.lock().snapshot_if_due() })
                     .await;
-                if let Err(err) = taken {
-                    crate::log::line(&format!(
-                        "snapshot: daily snapshot failed: {}",
+                match taken {
+                    Err(err) => crate::log::line(&format!(
+                        "snapshot: daily maintenance failed: {}",
                         err_kind(&err)
-                    ));
+                    )),
+                    // Ids and table names only, never content.
+                    Ok(Some(done)) => {
+                        for (record, why) in done.trash.failed {
+                            crate::log::line(&format!("trash: {record} not purged: {why}"));
+                        }
+                    }
+                    Ok(None) => {}
                 }
                 cx.background_executor().timer(SNAPSHOT_CHECK).await;
             }

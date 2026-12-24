@@ -616,7 +616,10 @@ fn the_trash_takes_entries_with_their_project_and_purges_their_secrets() {
     assert!(s.restore(Record::VaultEntry(a), Author::Claude).is_err());
     s.restore(Record::VaultEntry(a), H).unwrap();
     let report = s.trash_purge(&[Record::VaultEntry(a)]).unwrap();
-    assert_eq!(report.skipped, vec![Record::VaultEntry(a)]);
+    assert_eq!(
+        report.skipped,
+        vec![(Record::VaultEntry(a), crate::store::Skipped::NotInTrash)]
+    );
     s.delete(Record::VaultEntry(a), H).unwrap();
     // It shows in the Trash under its project, and emptying it purges it.
     let trash = s.trash(PageReq::first(PageReq::MAX_LIMIT)).unwrap();
