@@ -6398,6 +6398,10 @@ catalogue! {
         en: t("Print\u{2026}"),
         fr: t("Imprimer\u{2026}"),
     }
+    VaultRecoveryPrintFailed "vault.recovery.print_failed" {
+        en: t("Could not print. Check the printer, then try again."),
+        fr: t("Impression impossible. Vérifiez l\u{2019}imprimante, puis réessayez."),
+    }
     VaultRecoverySave "vault.recovery.save" {
         en: t("Save as file\u{2026}"),
         fr: t("Enregistrer dans un fichier\u{2026}"),
@@ -6957,6 +6961,10 @@ catalogue! {
     VaultCopyUsername "vault.copy_username" {
         en: t("Copy username"),
         fr: t("Copier le nom d\u{2019}utilisateur"),
+    }
+    VaultUnlockAndCopy "vault.unlock_and_copy" {
+        en: t("Unlock and copy password"),
+        fr: t("Déverrouiller et copier le mot de passe"),
     }
     VaultCopyTotp "vault.copy_totp" {
         en: t("Copy one-time code"),

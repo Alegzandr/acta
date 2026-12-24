@@ -1074,8 +1074,10 @@ impl VaultPage {
             }
         }
         self.edit = None;
-        self.fresh = None;
         window.focus(&self.focus, cx);
+        if self.fresh.take() == Some(id) {
+            self.first_field(id, window, cx);
+        }
         cx.notify();
     }
 
@@ -1156,7 +1158,8 @@ impl VaultPage {
                 read,
                 source,
             });
-            // Enter and Esc answer it.
+            // Enter and Esc answer it: no editor keeps the keyboard.
+            self.close_editor(cx);
             window.focus(&self.focus, cx);
         }
         cx.notify();
@@ -2428,6 +2431,11 @@ impl VaultPage {
                     && e.has(&main)
                 {
                     any = true;
+                    // It unlocks, then copies.
+                    let key = match key {
+                        Key::VaultCopyMainLogin if !self.unlocked(cx) => Key::VaultUnlockAndCopy,
+                        key => key,
+                    };
                     panel = panel.child(
                         crate::menu::item(
                             "vault-entry-copy",
@@ -3982,10 +3990,19 @@ impl Render for VaultPage {
         };
         let keys = cx.listener(|page, event: &KeyDownEvent, window, cx| {
             let k = &event.keystroke;
+            // A dialog over the page takes every key: Enter and Esc answer
+            // it, unless one of its buttons has the keyboard.
+            if page.preview.is_some() || page.file.env.is_some() {
+                if page.focus.is_focused(window) || k.key == "escape" {
+                    page.answer_env(event, window, cx);
+                }
+                cx.stop_propagation();
+                return;
+            }
             if page.edit.is_some() || page.field_editor.is_some() {
                 return;
             }
-            if page.focus.is_focused(window) && page.entry_key(k, window, cx) {
+            if page.focus.is_focused(window) && page.entry_key(event, window, cx) {
                 cx.stop_propagation();
                 return;
             }
@@ -4455,6 +4472,21 @@ mod tests {
         assert_eq!(value.unwrap().expose(), "first");
     }
 
+    /// The title of a new entry leads to its kind's first field.
+    #[gpui::test]
+    fn a_new_entrys_title_leads_to_its_first_field(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(0);
+        let (page, id, cx) = entry_page(cx, &db, VaultKind::Login);
+        page.update_in(cx, |page, window, cx| {
+            page.fresh = Some(id);
+            page.open_editor(id, Target::Title, window, cx);
+            page.save_editor(window, cx);
+            assert!(page.edit.as_ref().unwrap().target == Target::Username);
+            page.save_editor(window, cx);
+            assert!(page.edit.is_none());
+        });
+    }
+
     /// The note editor opens on the note as it is, over several lines.
     #[gpui::test]
     fn a_note_is_edited_over_its_lines(cx: &mut gpui::TestAppContext) {
@@ -4492,6 +4524,8 @@ mod tests {
         let (page, id, cx) = entry_page(cx, &db, VaultKind::EnvVars);
         page.update_in(cx, |page, window, cx| {
             window.activate_window();
+            // A new entry's title is open: the dialog takes the keyboard.
+            page.open_editor(id, Target::Title, window, cx);
             page.take_env(id, path.clone(), window, cx)
         });
         cx.run_until_parked();
@@ -4504,6 +4538,14 @@ mod tests {
             assert!(page.preview.is_none() && page.file.env.is_some());
         });
         assert_eq!(db.lock().vault_entry(id).unwrap().fields.len(), 2);
+        // While the file is on its way to the trash, the dialog waits for
+        // what becomes of it; no other key reaches the page under it.
+        page.update(cx, |page, _| page.file.env.as_mut().unwrap().set_busy(true));
+        cx.simulate_keystrokes("escape down delete");
+        page.update(cx, |page, _| {
+            page.file.env.as_mut().unwrap().set_busy(false)
+        });
+        assert!(db.lock().vault_entry(id).is_ok());
         cx.simulate_keystrokes("escape");
         page.read_with(cx, |page, _| assert!(page.file.env.is_none()));
         assert!(path.exists());

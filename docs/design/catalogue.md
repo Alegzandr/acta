@@ -1608,6 +1608,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.recovery.body` | If Windows Hello is reset or you move to another computer, these 24 words open the vault. Acta shows them only now and does not keep them. Without them and without Windows Hello, the values in the vault are lost for good; titles, usernames and sites stay readable. | Si Windows Hello est réinitialisé ou si vous changez d'ordinateur, ces 24 mots ouvrent les accès. Acta ne les montre qu'ici et ne les garde pas. Sans eux et sans Windows Hello, les valeurs des accès sont perdues pour de bon ; les titres, noms d'utilisateur et sites restent lisibles. |
 | `vault.recovery.hint` | Keep it off this computer: anything running as you, Claude Code included, can read files here. | Gardez-la hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s'y trouvent. |
 | `vault.recovery.print` | Print... | Imprimer... |
+| `vault.recovery.print_failed` | Could not print. Check the printer, then try again. | Impression impossible. Vérifiez l'imprimante, puis réessayez. |
 | `vault.recovery.save` | Save as file... | Enregistrer dans un fichier... |
 | `vault.recovery.file_name` | Acta vault recovery key | Clé de récupération des accès Acta |
 | `vault.recovery.saved` | Saved as {file} | Enregistrée sous {file} |
@@ -1748,6 +1749,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.copy_main.secret` | Copy secret | Copier le secret |
 | `vault.copy_main.note` | Copy note | Copier la note |
 | `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
+| `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.delete` | Delete entry | Supprimer l'accès |
 | `vault.deleted` | Vault entry deleted. | Accès supprimé. |
@@ -2175,7 +2177,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.access.on` | On | Activé |
 | `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
 | `vault.access.foreign` | From a backup | D'une sauvegarde |
-| `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
 | `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
 | `vault.meta_used` | {id} · Added {date} · Last used {when} | {id} · Ajouté le {date} · Utilisé {when} |

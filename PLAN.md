@@ -91,7 +91,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
-- [ ] Stage 1 views, left: the access region and activity (with stage 2)
+- [ ] Stage 1 views, left: the access region and activity (with stage 2); on a new entry, `Tab` from field to field; `Mod+Enter` and `Shift+F10` on a row; the kind's glyph in the trash (all show a key)
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
 - [ ] Stage 4: `vault_run`, import from other managers

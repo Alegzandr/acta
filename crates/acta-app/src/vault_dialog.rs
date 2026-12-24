@@ -839,7 +839,7 @@ impl VaultDialog {
 
     /// "Print...": the system's print dialog, on a thread of its own (it
     /// blocks until it closes), with a page laid out in memory. Printed or
-    /// not, the next thing to answer is "I have kept it".
+    /// cancelled, the next thing to answer is "I have kept it".
     fn print_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.key.clone().filter(|_| !self.printing && !self.busy) else {
             return;
@@ -850,7 +850,9 @@ impl VaultDialog {
             &text(locale, Key::VaultRecoveryFileName),
             &crate::when::date(locale, acta_core::time::now_ms()),
         );
-        let (done, over) = async_channel::bounded::<()>(1);
+        self.error = None;
+        // Whether it failed.
+        let (done, over) = async_channel::bounded::<bool>(1);
         #[cfg(windows)]
         {
             use acta_webview::wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -859,18 +861,23 @@ impl VaultDialog {
                 _ => 0,
             };
             std::thread::spawn(move || {
-                crate::print::print(owner, &page);
-                let _ = done.try_send(());
+                let printed = crate::print::print(owner, &page);
+                let _ = done.try_send(printed == crate::print::Printed::Failed);
             });
         }
         // Drawn on Windows only.
         #[cfg(not(windows))]
         drop((page, done));
         cx.spawn_in(window, async move |d, cx| {
-            let _ = over.recv().await;
+            let failed = over.recv().await.unwrap_or(false);
             let _ = d.update_in(cx, |d, window, cx| {
                 d.printing = false;
-                d.focus_kept(window, cx);
+                if failed {
+                    d.error = Some(text(settings::locale(cx), Key::VaultRecoveryPrintFailed));
+                    cx.notify();
+                } else {
+                    d.focus_kept(window, cx);
+                }
             });
         })
         .detach();

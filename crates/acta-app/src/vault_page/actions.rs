@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{Keystroke, PathPromptOptions};
+use gpui::PathPromptOptions;
 use zeroize::Zeroizing;
 
 use super::file::{Unread, file_name, read_path, to_system_trash};
@@ -21,6 +21,13 @@ pub(super) struct EnvDone {
     /// The system's trash is at work.
     busy: bool,
     error: Option<String>,
+}
+
+#[cfg(test)]
+impl EnvDone {
+    pub(super) fn set_busy(&mut self, busy: bool) {
+        self.busy = busy;
+    }
 }
 
 /// The text of a `.env` file, without its byte order mark.
@@ -86,26 +93,27 @@ impl VaultPage {
             V::EnvPaste => self.paste_env(id, window, cx),
             V::EnvImport => self.import_env(id, window, cx),
             V::FileChoose => self.choose_file(id, SecretField::File, window, cx),
-            V::Rename => self.open_editor(id, Target::Title, window, cx),
+            V::Rename => {
+                self.show_row(id);
+                self.open_editor(id, Target::Title, window, cx)
+            }
             V::Move => self.move_to(id, cx),
             V::Delete => self.delete(id, cx),
         }
     }
 
     /// The keys of a row, or of the entry's page, while it has the
-    /// keyboard. Whether `k` was one.
+    /// keyboard. Whether `event` was one.
     pub(super) fn entry_key(
         &mut self,
-        k: &Keystroke,
+        event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         use VaultCommand as V;
+        let k = &event.keystroke;
         let m = k.modifiers;
         let plain = !m.modified();
-        if self.preview.is_some() || self.file.env.is_some() {
-            return plain && self.answer_env(k, window, cx);
-        }
         let Some(shown) = self.shown_entry() else {
             return false;
         };
@@ -118,7 +126,10 @@ impl VaultPage {
             "delete" if plain => V::Delete,
             _ => return false,
         };
-        self.run_entry(command, window, cx);
+        // A key held down does it once: never one row after another.
+        if !event.is_held {
+            self.run_entry(command, window, cx);
+        }
         true
     }
 
@@ -145,6 +156,25 @@ impl VaultPage {
             }
         })
         .detach();
+    }
+
+    /// The first field of an entry just named, by its kind (components-vault.md
+    /// 5, Creating an entry of each kind): a sealed one unlocks first.
+    pub(super) fn first_field(
+        &mut self,
+        id: VaultEntryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = match self.entry(id).map(|e| e.kind) {
+            Some(VaultKind::Login) => Target::Username,
+            Some(VaultKind::Server | VaultKind::Database) => Target::Prop(PROP_HOST),
+            Some(VaultKind::ApiToken) => Target::Secret(SecretField::Password),
+            Some(VaultKind::SecretNote) => Target::Secret(SecretField::Note),
+            // A button, not a field.
+            Some(VaultKind::EnvVars | VaultKind::Certificate) | None => return,
+        };
+        self.open_editor(id, target, window, cx);
     }
 
     // ---- kind and level ----
@@ -335,13 +365,18 @@ impl VaultPage {
         });
         let epoch = self.seen_epoch;
         self.file.task = Some(cx.spawn_in(window, async move |page, cx| {
-            let Ok(value) = read.await else { return };
+            let Some(value) = editable(read.await) else {
+                let _ = page.update(cx, |page, cx| {
+                    page.ws
+                        .update(cx, |ws, cx| ws.toast_error(Key::PageLoadFailed, cx))
+                });
+                return;
+            };
             let _ = page.update_in(cx, |page, window, cx| {
                 // Locked, or another entry, while it was read.
                 if page.seen_epoch != epoch || !page.unlocked(cx) || !page.shows(id) {
                     return;
                 }
-                let value = value.map(|v| v.expose().to_owned()).unwrap_or_default();
                 let input = cx.new(|cx| {
                     TextareaState::new(window, cx)
                         .auto_grow(4, 24)
@@ -533,6 +568,7 @@ impl VaultPage {
             }
             let _ = page.update_in(cx, |page, window, cx| {
                 if page.shows(id) {
+                    page.close_editor(cx);
                     page.file.env = Some(EnvDone {
                         entry: id,
                         count,
@@ -548,17 +584,33 @@ impl VaultPage {
         .detach();
     }
 
-    /// `Enter` and `Esc` on the preview or on what follows it.
-    fn answer_env(&mut self, k: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// `Enter` and `Esc` on the preview or on what follows it. Held down,
+    /// `Enter` answers the first alone.
+    pub(super) fn answer_env(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let k = &event.keystroke;
+        if event.is_held || k.modifiers.modified() {
+            return;
+        }
         match (k.key.as_str(), self.preview.is_some()) {
             ("enter", true) => self.add_env(window, cx),
             ("escape", true) => self.preview = None,
             ("enter", false) => self.trash_env(cx),
-            ("escape", false) => self.file.env = None,
-            _ => return false,
+            ("escape", false) => self.keep_env(cx),
+            _ => {}
         }
         cx.notify();
-        true
+    }
+
+    /// "Keep the file", unless it is on its way to the trash: what became
+    /// of it is said here.
+    fn keep_env(&mut self, cx: &mut Context<Self>) {
+        self.file.env.take_if(|done| !done.busy);
+        cx.notify();
     }
 
     fn trash_env(&mut self, cx: &mut Context<Self>) {
@@ -608,13 +660,10 @@ impl VaultPage {
                 "vault-env-keep",
                 text(locale, Key::VaultImportKeep),
                 Variant::Secondary,
-                false,
+                done.busy,
                 t,
             )
-            .on_click(cx.listener(|page, _, _, cx| {
-                page.file.env = None;
-                cx.notify();
-            }))
+            .on_click(cx.listener(|page, _, _, cx| page.keep_env(cx)))
             .into_any_element(),
             ui::button(
                 "vault-env-trash",
@@ -667,6 +716,17 @@ impl VaultPage {
     }
 }
 
+/// The text a note's editor opens on, from what was read of it. A damaged
+/// one opens empty: what is typed replaces it. None when it could not be
+/// read at all.
+fn editable(read: acta_core::Result<Option<SecretValue>>) -> Option<String> {
+    match read {
+        Ok(value) => Some(value.map(|v| v.expose().to_owned()).unwrap_or_default()),
+        Err(acta_core::Error::SecretDamaged(_)) => Some(String::new()),
+        Err(_) => None,
+    }
+}
+
 /// "Current", at the right of the choice in force.
 fn current(locale: Locale, on: bool) -> String {
     if on {
@@ -679,6 +739,17 @@ fn current(locale: Locale, on: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_note_can_be_written_again() {
+        use acta_core::Error;
+        let note = SecretValue::new("Office".into());
+        assert_eq!(editable(Ok(Some(note))).unwrap(), "Office");
+        assert_eq!(editable(Ok(None)).unwrap(), "");
+        let damaged = Err(Error::SecretDamaged("V-1".into()));
+        assert_eq!(editable(damaged).unwrap(), "");
+        assert!(editable(Err(Error::NotFound("V-1".into()))).is_none());
+    }
 
     #[test]
     fn a_byte_order_mark_is_not_part_of_the_first_name() {
