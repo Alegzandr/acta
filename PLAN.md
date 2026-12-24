@@ -22,9 +22,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] The part not merged yet: dictation
 - [ ] The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
 - [ ] Agent surface: the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
-- [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
 - [ ] Weekly checks (`weekly.yml`) to complete: dictation models (with dictation)
-- [ ] README screenshots of the new app
 - [ ] Parity check of dictation against 026e1aa, once merged (the rest is done)
 
 ## Release
