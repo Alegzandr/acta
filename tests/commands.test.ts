@@ -66,6 +66,9 @@ test("on macOS, Cmd is the key and Ctrl is another one", () => {
   expect(run(true, press("k", "KeyK", "c"))).toEqual([]);
   expect(run(true, press("Tab", "Tab", "c"))).toEqual(["tab.next"]);
   expect(run(true, press("[", "BracketLeft", "m"))).toEqual(["back"]);
+  expect(run(true, press("=", "Equal", "m"))).toEqual(["zoom.in"]);
+  expect(run(true, press("+", "Equal", "ms"))[0]).toBe("terminal.larger");
+  expect(run(true, press("_", "Minus", "ms"))[0]).toBe("terminal.smaller");
   // Option types a character: the letter is known by its place.
   expect(run(true, press("∆", "KeyJ", "ma"))).toEqual(["view.toggle.free_claude"]);
 });

@@ -3,6 +3,8 @@ import { type BrowserWindow, screen } from "electron";
 import { appliedZoom, grown, largestZoom, windowMin, type ZoomState } from "../shared/zoom.ts";
 import type { PreferencesFile } from "./preferences.ts";
 
+const MOVED_MS = 200;
+
 export interface WindowZoom {
   readonly state: ZoomState;
   /** Another step was chosen: a window too small for it grows. */
@@ -12,7 +14,8 @@ export interface WindowZoom {
 export function followZoom(window: BrowserWindow, preferences: PreferencesFile, applied: () => void): WindowZoom {
   let state: ZoomState = { applied: 100, limit: 100 };
   const apply = () => {
-    if (window.isDestroyed()) return;
+    // Minimized, it has no size of its own.
+    if (window.isDestroyed() || window.isMinimized()) return;
     const { workArea } = screen.getDisplayMatching(window.getBounds());
     const [width = 0, height = 0] = window.getContentSize();
     const limit = largestZoom(workArea);
@@ -41,7 +44,14 @@ export function followZoom(window: BrowserWindow, preferences: PreferencesFile, 
     });
   };
   window.on("resize", apply);
-  window.on("moved", apply);
+  // On another screen, or with the screen changed under it. Linux says only that it is moving.
+  let moving: NodeJS.Timeout | undefined;
+  window.on("move", () => {
+    clearTimeout(moving);
+    moving = setTimeout(apply, MOVED_MS);
+  });
+  window.on("restore", apply);
+  screen.on("display-metrics-changed", apply);
   window.webContents.on("dom-ready", apply);
   return {
     get state() {

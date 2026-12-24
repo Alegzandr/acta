@@ -14,6 +14,7 @@ import {
   isAreaSeen,
   isShown,
   lastLayoutChange,
+  move,
   moveViewTo,
   openBench,
   reopenTab,
@@ -184,4 +185,64 @@ test("a view moves, hides, and comes back where it was", () => {
   expect(bench.get().layout.bottom.groups[0]?.tabs).toEqual(["view:terminal"]);
   // The inbox is a page of its project until it is moved to a side.
   expect(bring("inbox")).toBe(false);
+});
+
+test("undo brings back the page that a move took out of its tab, and redo takes it again", () => {
+  go(topic(1));
+  go({ page: "inbox", id: 1 }, { newTab: true });
+  expect(move(tab(), { area: "right" }, 1)).toBe(true);
+  expect(shown()).toEqual([topic(1)]);
+  expect(isShown("inbox")).toBe(true);
+  go(topic(2), { newTab: true });
+  undo();
+  expect(shown()).toHaveLength(3);
+  expect(shown()).toContainEqual({ page: "inbox", id: 1 });
+  expect(isShown("inbox")).toBe(false);
+  redo();
+  expect(shown()).toEqual([topic(1), topic(2)]);
+  expect(isShown("inbox")).toBe(true);
+});
+
+test("a view that becomes a page takes the place of the tab that shows it already", () => {
+  go(topic(1));
+  go({ page: "inbox", id: 1 }, { newTab: true });
+  move(tab(), { area: "right" }, 1);
+  go({ page: "inbox", id: 1 }, { newTab: true });
+  expect(moveViewTo("inbox", "page", 1)).toBe(true);
+  expect(shown().filter((route) => route?.page === "inbox")).toHaveLength(1);
+  undo();
+  expect(shown().filter((route) => route?.page === "inbox")).toHaveLength(1);
+  expect(isShown("inbox")).toBe(true);
+});
+
+test("the group that covers the window gives way to what is opened elsewhere", () => {
+  const cover = (place: "page" | "right") => setWindowed({ maximized: { place, group: 0 } });
+  go(topic(1));
+  bring("terminal");
+  cover("page");
+  expect(isShown("terminal")).toBe(false);
+  go(topic(2));
+  expect(windowed.get().maximized).not.toBeNull();
+  bring("terminal");
+  expect(windowed.get().maximized).toBeNull();
+  expect(isShown("terminal")).toBe(true);
+  cover("right");
+  expect(isShown("terminal")).toBe(true);
+  go({ page: "contacts" });
+  expect(windowed.get().maximized).toBeNull();
+  cover("page");
+  toggleArea("right");
+  expect(isAreaSeen("right")).toBe(true);
+  // Closing its last tab leaves another group in its place.
+  go(topic(3), { newTab: true });
+  split("row");
+  cover("page");
+  closeTab(tab());
+  expect(windowed.get().maximized).toBeNull();
+});
+
+test("a resize that changes nothing is no step", () => {
+  resizeArea("left", bench.get().layout.left.size);
+  resized();
+  expect(steps).toHaveLength(0);
 });

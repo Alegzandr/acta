@@ -46,8 +46,11 @@ export function chordsOf(e: Press, mac: boolean): string[] {
   if (key === " ") out.push(`${held(e.shiftKey)}Space`);
   else if (key.length > 1) out.push(held(e.shiftKey) + key);
   else if (isLetter(key)) out.push(held(e.shiftKey) + key.toUpperCase());
-  // Shift is how the layout reaches the sign: "+" is on the key of "=".
-  else out.push(held(false) + (key === "+" ? "=" : key));
+  else {
+    // Shift is often how the layout reaches the sign: "+" is on the key of "=".
+    const sign = key === "+" ? "=" : mac && key === "_" ? "-" : key;
+    out.push(held(e.shiftKey) + sign, held(false) + sign);
+  }
   return [...new Set(out)];
 }
 

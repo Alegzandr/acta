@@ -3,6 +3,8 @@ import {
   canSplitActive,
   canSplitOff,
   focusedPage,
+  focusedTab,
+  isPageTab,
   isPageView,
   locate,
   type Place,
@@ -15,7 +17,7 @@ import {
   type ViewId,
   viewTab,
 } from "../../shared/layout.ts";
-import { LANGUAGES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
 import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
@@ -72,6 +74,8 @@ export function useAppCommands(): void {
   const { layout } = state;
   const { routes, at } = currentHistory(state);
   const tab = focusedPage(layout);
+  // A view in front of the page is what one closes.
+  const front = focusedTab(layout);
   const lonely = pageTabs(layout).length === 1;
   const page = pageOf(route);
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
@@ -81,7 +85,13 @@ export function useAppCommands(): void {
     "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
     "project.new": { run: records.newProject },
     capture: inProject(() => openCapture()),
-    "tab.close": tab && { run: () => closeTab(tab), disabled: lonely },
+    "tab.close": front && {
+      run() {
+        closeTab(front);
+        setTimeout(focusLeftover);
+      },
+      disabled: lonely && isPageTab(front),
+    },
     "tab.close_others": tab && { run: () => closeOthers(tab), disabled: lonely },
     "tab.reopen": { run: reopenTab, disabled: state.closed.length === 0 },
     "tab.next": { run: () => cycleTab(1) },
@@ -134,7 +144,9 @@ export function useAppCommands(): void {
     // From what is shown: a step the window has no room for is not counted twice.
     "zoom.in": zoomTo(zoomIn(applied, limit)),
     "zoom.out": zoomTo(zoomOut(applied)),
-    "zoom.reset": zoomTo(100),
+    "zoom.reset": zoomTo(preferences.zoom === 100 ? undefined : 100),
+    "terminal.larger": { run: () => sizeTerminal(1) },
+    "terminal.smaller": { run: () => sizeTerminal(-1) },
 
     palette: { run: () => openPalette() },
     "go.topic": { run: () => openPalette("topics") },
@@ -161,6 +173,10 @@ export function useAppCommands(): void {
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 
+  function sizeTerminal(by: number): void {
+    const { min, max } = TERMINAL_TEXT_SIZES;
+    setPreferences((p) => ({ terminalTextSize: Math.min(max, Math.max(min, p.terminalTextSize + by)) }));
+  }
   function zoomTo(next: number | undefined): CommandHandler {
     return { run: () => next !== undefined && setPreferences({ zoom: next }), disabled: next === undefined };
   }
@@ -176,6 +192,7 @@ const choice = <T extends string | number>(
     values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
   );
 
+const focusLeftover = () => document.activeElement === document.body && focusPage();
 const areaCommands = (): CommandHandlers =>
   Object.fromEntries(
     SIDES.map((side) => [
@@ -185,7 +202,7 @@ const areaCommands = (): CommandHandlers =>
         run() {
           toggleArea(side);
           // What had the focus may have gone with the area.
-          setTimeout(() => document.activeElement === document.body && focusPage());
+          setTimeout(focusLeftover);
         },
       },
     ]),

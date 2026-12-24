@@ -156,9 +156,10 @@ function pull(side: Side, delta: number, shown: number): void {
   resizing(setAreaShown({ ...layout, [side]: { ...layout[side], size } }, side, !hides));
 }
 
-function letGo(): void {
+function letGo({ byKey }: { byKey: boolean }): void {
+  const key = byKey ? `gutter ${pulled?.side}` : undefined;
   pulled = null;
-  resized();
+  resized(key);
 }
 
 /** What a sidebar over the page leaves on: Esc, or a press outside. */
@@ -207,9 +208,10 @@ function AreaView({ layout, place, folded }: AreaProps) {
   if (folded) return <GroupView layout={layout} place={place} index={layout.focused} />;
   return (
     <div className="w-groups" data-direction={area.direction}>
-      {area.groups.map((group, index) => (
-        // A group is what it holds: moving a tab out of it is another one.
-        <Fragment key={group.tabs[0]}>
+      {area.groups.map((_, index) => (
+        // By its place: closing or moving one of its tabs leaves the page in front as it is.
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group has nothing else of its own
+        <Fragment key={index}>
           {index > 0 && <GroupGutter area={area} place={place} before={index - 1} />}
           <div className="w-share" style={{ flexGrow: area.shares[index] }}>
             <GroupView layout={layout} place={place} index={index} />
@@ -233,7 +235,7 @@ function GroupGutter({ area, place, before }: { area: Area; place: Place; before
         const extent = (across ? box?.clientWidth : box?.clientHeight) ?? 0;
         if (extent > 0) shareOut(area, place, before, delta / extent, extent);
       }}
-      onEnd={resized}
+      onEnd={({ byKey }) => resized(byKey ? `group ${place} ${before}` : undefined)}
       onReset={() => {
         resizeGroups(
           place,

@@ -99,7 +99,7 @@ type GutterProps = {
   /** Pixels since the last call, along the axis that moves. */
   onDrag: (delta: number) => void;
   /** The drag, or one step by a key, is over. */
-  onEnd?: () => void;
+  onEnd?: (event: { byKey: boolean }) => void;
   /** Double click: back to the default size. */
   onReset: () => void;
 };
@@ -114,7 +114,7 @@ export function Gutter({ orientation, label, inner, onDrag, onEnd, onReset }: Gu
     if (last.current === null) return;
     last.current = null;
     setDragging(false);
-    onEnd?.();
+    onEnd?.({ byKey: false });
   }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the resize handle's own role
@@ -146,7 +146,7 @@ export function Gutter({ orientation, label, inner, onDrag, onEnd, onReset }: Gu
         if (e.key !== less && e.key !== more) return;
         e.preventDefault();
         onDrag(e.key === less ? -GUTTER_KEY_STEP : GUTTER_KEY_STEP);
-        onEnd?.();
+        onEnd?.({ byKey: true });
       }}
     />
   );

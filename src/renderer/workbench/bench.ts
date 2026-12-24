@@ -87,9 +87,17 @@ export function setWindowed(next: Partial<Window>): void {
     windowed.set({ ...now, ...next });
   }
 }
-/** Shown, and not left out for lack of room. */
-export const isAreaSeen = (side: Side): boolean =>
-  bench.get().layout[side].shown && (!windowed.get().over.includes(side) || windowed.get().overlay === side);
+/** Shown, neither left out for lack of room nor under the group that covers the rest. */
+export function isAreaSeen(side: Side): boolean {
+  const { over, overlay, maximized } = windowed.get();
+  if (maximized) return maximized.place === side;
+  return bench.get().layout[side].shown && (!over.includes(side) || overlay === side);
+}
+/** The group that covers the rest gives way to any other one. */
+function uncover(place: Place, group: number): void {
+  const { maximized } = windowed.get();
+  if (maximized && (maximized.place !== place || maximized.group !== group)) setWindowed({ maximized: null });
+}
 
 /** Drawn by this version, on this platform. */
 let has: (view: ViewId) => boolean = () => true;
@@ -174,7 +182,13 @@ function set(change: Partial<Bench>): void {
   if (route?.page === "topic" && next.recent[0] !== route.id) {
     next.recent = [route.id, ...next.recent.filter((id) => id !== route.id)].slice(0, RECENT_MAX);
   }
+  const { maximized } = windowed.get();
+  const before = bench.get().layout;
   bench.set(next);
+  // Its place may be another group's now.
+  if (maximized && next.layout[maximized.place].groups.length !== before[maximized.place].groups.length) {
+    setWindowed({ maximized: null });
+  }
   saveSoon();
 }
 
@@ -194,8 +208,11 @@ const tabShowing = (route: Route): PageTab | undefined =>
 /** On screen now. */
 export function isShown(view: ViewId): boolean {
   const { layout } = bench.get();
-  const place = locate(layout, viewTab(view))?.place;
-  return isVisible(layout, view) && (place === undefined || place === "page" || isAreaSeen(place));
+  const { maximized } = windowed.get();
+  const spot = locate(layout, viewTab(view));
+  if (!spot || !isVisible(layout, view)) return false;
+  if (maximized) return maximized.place === spot.place && maximized.group === spot.group;
+  return spot.place === "page" || isAreaSeen(spot.place);
 }
 
 // ---- pages ----
@@ -209,6 +226,7 @@ export function go(route: Route, { newTab: inNew = false } = {}): void {
   const { layout, histories } = bench.get();
   const tab = focusedPage(layout);
   if (!tab) return;
+  uncover("page", layout.focused);
   const { routes, at } = histories[tab] ?? EMPTY;
   const kept = [...routes.slice(0, at + 1), route].slice(-HISTORY_MAX);
   set({ layout: front(layout, tab), histories: { ...histories, [tab]: { routes: kept, at: kept.length - 1 } } });
@@ -223,6 +241,7 @@ function front(layout: Layout, tab: Tab): Layout {
 function openTab(history: History): void {
   const { layout, histories } = bench.get();
   const tab = newTab();
+  uncover("page", layout.focused);
   set({ layout: addPage(layout, tab), histories: { ...histories, [tab]: history } });
 }
 
@@ -232,13 +251,16 @@ export function step(by: -1 | 1): void {
   const tab = focusedPage(layout);
   const history = tab && histories[tab];
   if (!tab || !history?.routes[history.at + by]) return;
+  uncover("page", layout.focused);
   set({ layout: front(layout, tab), histories: { ...histories, [tab]: { ...history, at: history.at + by } } });
 }
 
 /** Makes a tab the active one of its group, and its group the focused one. */
 export function show(tab: Tab): void {
   const spot = locate(bench.get().layout, tab);
-  if (spot) set({ layout: activate(bench.get().layout, spot) });
+  if (!spot) return;
+  uncover(spot.place, spot.group);
+  set({ layout: activate(bench.get().layout, spot) });
 }
 
 /** The group under the keyboard or the pointer. */
@@ -286,10 +308,10 @@ export function cycleTab(by: -1 | 1): void {
 
 // ---- layout changes, each one step to undo ----
 
-/** Takes a new layout as one undo step. False when there was none to take. */
+/** Takes a new layout as one undo step. False when there was none to take, or nothing changes. */
 export function change(next: Layout | null, key?: string): boolean {
   const before = bench.get().layout;
-  if (!next) return false;
+  if (!next || JSON.stringify(next) === JSON.stringify(before)) return false;
   const last = done.at(-1)?.step;
   const at = performance.now();
   if (key && last?.key === key && last.after === before && at - last.at < COALESCE_MS) {
@@ -312,18 +334,27 @@ function changeOf(step: Step): LayoutChange {
     projectId: null,
     undo() {
       done = done.filter((one) => one.step !== step);
-      restore(step.before);
+      restore(step.before, step.after);
     },
     redo() {
       done = [...done, { step, change: made }].slice(-UNDO_MAX);
-      restore(step.after);
+      restore(step.after, step.before);
     },
   };
   return made;
 }
 
-/** Pages opened or closed since stay as they are now. */
-const restore = (layout: Layout) => set({ layout: repair(layout, pageTabs(bench.get().layout), has) });
+/**
+ * From `from` to `to`. Pages opened or closed since stay as they are now: only
+ * those the step itself took in or out of the page area go and come back.
+ */
+function restore(to: Layout, from: Layout): void {
+  const [wanted, left] = [pageTabs(to), pageTabs(from)];
+  const now = pageTabs(bench.get().layout);
+  const back = wanted.filter((tab) => !left.includes(tab) && !now.includes(tab));
+  const live = [...now.filter((tab) => wanted.includes(tab) || !left.includes(tab)), ...back];
+  set({ layout: repair(to, live.length > 0 ? live : now, has) });
+}
 
 /** The last change of the layout, for "Undo layout change" whatever else was done since. */
 export const lastLayoutChange = (): LayoutChange | null => done.at(-1)?.change ?? null;
@@ -332,7 +363,7 @@ export const lastLayoutChange = (): LayoutChange | null => done.at(-1)?.change ?
 export function toggleArea(side: Side): void {
   const { layout } = bench.get();
   const seen = isAreaSeen(side);
-  setWindowed({ overlay: seen ? null : side });
+  setWindowed({ overlay: seen ? null : side, maximized: null });
   if (!seen && !layout[side].shown) change(setAreaShown(layout, side, true));
   else if (seen && !windowed.get().over.includes(side)) change(setAreaShown(layout, side, false));
 }
@@ -347,8 +378,10 @@ export const resetLayout = () => change(reset(bench.get().layout, has));
 export function bring(view: ViewId): boolean {
   const { layout } = bench.get();
   if (!isVisible(layout, view) && !change(showView(layout, view))) return false;
-  const place = locate(bench.get().layout, viewTab(view))?.place;
-  if (place && place !== "page" && !isAreaSeen(place)) setWindowed({ overlay: place });
+  const spot = locate(bench.get().layout, viewTab(view));
+  if (!spot) return false;
+  uncover(spot.place, spot.group);
+  if (spot.place !== "page" && !isAreaSeen(spot.place)) setWindowed({ overlay: spot.place });
   return true;
 }
 
@@ -365,8 +398,11 @@ export function move(tab: Tab, target: Target, projectId: number | null): boolea
     const page = newTab();
     const next = viewToPage(layout, view, page, target);
     if (!next) return false;
-    set({ histories: { ...bench.get().histories, [page]: { routes: [{ page: view, id: projectId }], at: 0 } } });
-    return change(next);
+    const route: Route = { page: view, id: projectId };
+    // A page is open once: the tab that shows it already goes.
+    const open = tabShowing(route);
+    set({ histories: { ...bench.get().histories, [page]: { routes: [route], at: 0 } } });
+    return change((open && closePage(next, open)) ?? next);
   }
   if (isPageTab(tab) && !toPage) {
     const kind = pageViewOf(tab);
@@ -398,13 +434,14 @@ export function resizing(next: Layout): void {
   drag ??= bench.get().layout;
   bench.set({ ...bench.get(), layout: next });
 }
-export function resized(): void {
+/** `key`: steps with the same one in a row are one to undo. */
+export function resized(key?: string): void {
   const before = drag;
   drag = null;
   if (!before) return;
   const after = bench.get().layout;
   bench.set({ ...bench.get(), layout: before });
-  change(after);
+  change(after, key);
 }
 export const resizeArea = (side: Side, size: number) => resizing(setAreaSize(bench.get().layout, side, size));
 export const resizeGroups = (place: Side | "page", shares: number[]) =>
