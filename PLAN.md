@@ -19,7 +19,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] The parts not merged yet: store completion, knowledge and search, content and exchange, folders and git, agent surface, terminal and sessions, Claude Code's web panels, dictation, record pages, daily pages, shell
+- [ ] The parts not merged yet: folders and git, agent surface, Claude Code's web panels, dictation, record pages, daily pages, shell
+- [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process, `acta export` and `acta import`, and Claude Code's settings written again after an import
+- [ ] Attached files: open in another app and sync back (`<data dir>/open`), text of PDFs
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
 - [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`

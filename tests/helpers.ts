@@ -4,8 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
 import { ActaError } from "../src/core/error.ts";
+import { exportFile } from "../src/core/exchange/export.ts";
+import type { ExportFile } from "../src/core/exchange/format.ts";
 import { KeyFile, MemoryKeyStore } from "../src/core/keys.ts";
 import type { Owner } from "../src/core/model.ts";
+import { blobId, readBlob } from "../src/core/store/blobs.ts";
 import * as records from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
 import { entries } from "../src/core/store/timeline.ts";
@@ -120,3 +123,25 @@ export const events = (store: Store, topicId: number, ...kinds: string[]) =>
   entries(store, topicId, { includeSystem: true }, { limit: 200 })
     .items.toReversed()
     .flatMap(({ event }) => (event && kinds.includes(event.kind) ? [event] : []));
+
+/** The document with the contents of its files, as a backup read back has them. */
+export const withContents = (store: Store, file: ExportFile): ExportFile => ({
+  ...file,
+  blobs: file.blobs.map((b) => ({ ...b, content: readBlob(store, blobId(store, b.hash) as number) })),
+});
+
+export const exported = (store: Store, projectId: number | null = null): ExportFile =>
+  withContents(store, exportFile(store, projectId));
+
+/** A vault with a key record, as an import wants one: it is never opened, so no time goes to scrypt. */
+export function insertVault(store: Store): void {
+  const uuid = randomUUID();
+  insert(store, "vault", { id: 1, uuid, created_at: 1 });
+  insert(store, "vault_keys", {
+    uuid: randomUUID(),
+    key_id: uuid,
+    kind: "password",
+    wrap: Buffer.from("wrap"),
+    created_at: 1,
+  });
+}

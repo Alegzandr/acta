@@ -337,7 +337,8 @@ const OMIT = new Map<string, ReadonlySet<string>>(
 /** A record as it is written in the list called `list`. */
 export function documentRow(list: string, row: object): Record<string, unknown> {
   const omit = OMIT.get(list);
-  const out: Record<string, unknown> = {};
+  // The Rust app reads no folder without it.
+  const out: Record<string, unknown> = list === "folders" ? { local: true } : {};
   for (const [name, value] of Object.entries(row)) {
     if (value === null && omit?.has(name)) continue;
     const nested = Array.isArray(value) && OMIT.has(name) ? value.map((item) => documentRow(name, item)) : value;
