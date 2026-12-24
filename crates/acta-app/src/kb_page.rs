@@ -2285,9 +2285,7 @@ impl DocPage {
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
     }
 
-    /// The draft goes, if this editor owns it: Save and Cancel claim it when
-    /// they are asked for, as an editor reopened with a kept draft may never
-    /// have had the keyboard.
+    /// The draft goes, unless the entry's editor in another group typed it.
     fn discard_doc_draft(&self, cx: &mut Context<Self>) {
         let Some(key) = self.doc_draft_key() else {
             return;
@@ -2314,6 +2312,9 @@ impl DocPage {
             let Ok(Some(raw)) = task.await else { return };
             let _ = page.update(cx, |page, cx| {
                 if page.mode != Mode::Edit {
+                    if let Some(key) = page.doc_draft_key() {
+                        crate::drafts::reopened(&key);
+                    }
                     page.pending_doc_draft = crate::resume::decode_doc(&raw);
                     cx.notify();
                 }
@@ -2480,7 +2481,6 @@ impl DocPage {
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode == Mode::Edit {
-            self.claim_doc_draft(cx);
             self.discard_doc_draft(cx);
         }
         self.mode = Mode::Read;
@@ -2507,7 +2507,6 @@ impl DocPage {
         if !self.can_save(cx) || self.saving {
             return;
         }
-        self.claim_doc_draft(cx);
         let read = |s: &Option<Entity<InputState>>, cx: &Context<Self>| {
             s.as_ref()
                 .map(|s| s.read(cx).value().trim().to_owned())
@@ -4991,6 +4990,57 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(db.lock().local_value(&key).unwrap(), None);
+    }
+
+    /// The entry is edited in two groups: Cancel or Save in one keeps what
+    /// was typed in the other, closed or not.
+    #[gpui::test]
+    fn the_other_editor_keeps_the_draft_it_typed(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let ids: Vec<_> = (0..134)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let cases = [(false, false), (false, true), (true, false), (true, true)];
+        for ((save, closed), id) in cases.into_iter().zip(&ids[130..]) {
+            let drawn = draw_doc(cx, &db, *id, (1180., 840.));
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| page.start_edit(window, cx));
+            let ws = page.read_with(cx, |page, _| page.ws.clone());
+            let other = cx.update(|_, cx| cx.new(|cx| DocPage::open(ws, *id, cx)));
+            cx.run_until_parked();
+            other.update_in(cx, |other, window, cx| {
+                other.start_edit(window, cx);
+                other.claim_doc_draft(cx);
+                let body = other.body.clone().unwrap();
+                body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+            });
+            cx.run_until_parked();
+            let key = page.read_with(cx, |page, _| page.doc_draft_key().unwrap());
+            let other = (!closed).then_some(other);
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, cx| {
+                // Its editor had the keyboard last.
+                page.claim_doc_draft(cx);
+                if save {
+                    page.save(window, cx);
+                } else {
+                    page.cancel(window, cx);
+                }
+            });
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| assert!(!page.editing()));
+            let kept = db.lock().local_value(&key).unwrap();
+            let kept = kept.and_then(|raw| crate::resume::decode_doc(&raw));
+            assert_eq!(
+                kept.map(|d| d.body).as_deref(),
+                Some("Typed."),
+                "save: {save}, closed: {closed}"
+            );
+            drop(other);
+        }
     }
 
     /// The reader goes with the keyboard in it: the row now shown takes it,

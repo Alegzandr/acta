@@ -648,10 +648,9 @@ impl ContactPage {
         crate::drafts::claim(&self.address_key(), cx.entity_id().as_u64());
     }
 
-    /// The person saved or cancelled this editor: the draft is its own, even
-    /// reopened without the keyboard, and it goes.
+    /// The person saved or cancelled this editor: its draft goes, unless the
+    /// contact's page in another group typed it.
     fn discard_address_draft(&self, cx: &mut Context<Self>) {
-        self.claim_address_draft(cx);
         let db = self.ws.read(cx).db.clone();
         crate::drafts::discard(&db, self.address_key(), cx.entity_id().as_u64(), cx);
     }
@@ -678,6 +677,7 @@ impl ContactPage {
                 if page.address.is_some() || crate::resume::draft_value(&draft, &stored).is_none() {
                     return;
                 }
+                crate::drafts::reopened(&page.address_key());
                 let locale = settings::locale(cx);
                 let editor = cx.new(|cx| {
                     TextareaState::new(window, cx)
@@ -2420,6 +2420,57 @@ mod tests {
             page.save_address("Formal.".into(), window, cx);
             assert!(page.address.is_some());
         });
+    }
+
+    /// The contact is open in two groups: Esc or saving the address note in
+    /// one keeps what was typed in the other.
+    #[gpui::test]
+    fn the_other_page_keeps_the_address_it_typed(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        // Ids of their own: the drafts know their editors by record across
+        // the process.
+        let ids: Vec<_> = (0..82)
+            .map(|n| {
+                let mut store = db.lock();
+                let name = format!("Alexandre {n}");
+                store
+                    .create_contact(&name, ContactLevel::All, Author::Human)
+                    .unwrap()
+            })
+            .collect();
+        for (save, id) in [(false, ids[80]), (true, ids[81])] {
+            let drawn = draw(cx, &db, id, (1180., 840.));
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| page.start_address(window, cx));
+            let ws = page.read_with(cx, |page, _| page.ws.clone());
+            let other = cx.update(|_, cx| cx.new(|cx| ContactPage::new(ws, id, cx)));
+            cx.run_until_parked();
+            other.update_in(cx, |other, window, cx| {
+                other.start_address(window, cx);
+                other.type_address("Formal.", window, cx);
+            });
+            page.update_in(cx, |page, window, cx| {
+                page.claim_address_draft(cx);
+                if save {
+                    page.save_address("Short.".into(), window, cx);
+                } else {
+                    window.focus(&page.focus, cx);
+                }
+            });
+            if !save {
+                cx.simulate_keystrokes("escape");
+            }
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            let key = page.read_with(cx, |page, _| {
+                assert!(page.address.is_none());
+                page.address_key()
+            });
+            let kept = db.lock().local_value(&key).unwrap();
+            assert_eq!(kept.as_deref(), Some("Formal."), "save: {save}");
+        }
     }
 
     /// The keyboard stays on its row's record when others come before it, in

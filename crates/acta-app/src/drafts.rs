@@ -8,7 +8,8 @@
 //!   store is held, so a delayed write never lands after a clear;
 //! - one editor owns a key: the one that last had the keyboard. Another
 //!   view of the same record (the page open in two groups) does not write
-//!   it.
+//!   it. Saving or cancelling drops the draft, except one that another
+//!   editor typed: that text is nowhere else.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -25,6 +26,8 @@ pub const DELAY: Duration = Duration::from_millis(400);
 struct Keys {
     generation: HashMap<String, u64>,
     owner: HashMap<String, u64>,
+    /// The editor whose text the draft is, and whether it is still open.
+    typer: HashMap<String, (u64, bool)>,
 }
 
 static KEYS: Mutex<Option<Keys>> = Mutex::new(None);
@@ -54,7 +57,36 @@ pub fn release(key: &str, writer: u64) {
         if k.owner.get(key) == Some(&writer) {
             k.owner.remove(key);
         }
+        if let Some((typer, open)) = k.typer.get_mut(key)
+            && *typer == writer
+        {
+            *open = false;
+        }
     });
+}
+
+/// A kept draft is shown again: once the editor that typed it is closed, it
+/// belongs to whoever shows it.
+pub fn reopened(key: &str) {
+    with(|k| {
+        if matches!(k.typer.get(key), Some((_, false))) {
+            k.typer.remove(key);
+        }
+    });
+}
+
+/// `writer` is done with `key`, saved or cancelled. Whether the draft goes
+/// with it: not when another editor typed it.
+fn settle(key: &str, writer: u64) -> bool {
+    release(key, writer);
+    with(|k| {
+        let goes = k.typer.get(key).is_none_or(|(typer, _)| *typer == writer);
+        if goes {
+            k.typer.remove(key);
+            k.owner.remove(key);
+        }
+        goes
+    })
 }
 
 /// A new generation of `key`.
@@ -119,15 +151,15 @@ pub fn clear(db: &Db, key: String, cx: &App) -> Task<()> {
 /// `writer` owns the key (`None`: the text is the stored one, no draft).
 pub fn changed(db: &Db, key: String, writer: u64, value: Option<String>, cx: &App) {
     if may_write(&key, writer) {
+        with(|k| k.typer.insert(key.clone(), (writer, true)));
         write_later(db, key, value, cx).detach();
     }
 }
 
 /// The editor saved or was cancelled: its draft goes now, and the key is
-/// free again. Another view's editor of the same record keeps its own.
+/// free again. What another view's editor of the same record typed stays.
 pub fn discard(db: &Db, key: String, writer: u64, cx: &App) {
-    if may_write(&key, writer) {
-        release(&key, writer);
+    if settle(&key, writer) {
         clear(db, key, cx).detach();
     }
 }
@@ -141,6 +173,7 @@ pub fn read_kept(
 ) -> acta_core::Result<Vec<(String, String)>> {
     let kept = store.local_values(prefix)?;
     if exists {
+        kept.iter().for_each(|(key, _)| reopened(key));
         return Ok(kept);
     }
     for (key, _) in kept {
@@ -183,6 +216,30 @@ mod tests {
         assert!(!may_write(key, 1), "only the owner releases");
         release(key, 2);
         assert!(may_write(key, 1));
+    }
+
+    #[test]
+    fn a_draft_goes_with_the_editor_that_typed_it_or_shows_it() {
+        let key = "draft.T-3.description";
+        let typed = |writer| with(|k| k.typer.insert(key.to_owned(), (writer, true)));
+        // Nobody typed since the start: whoever shows it drops it.
+        claim(key, 2);
+        assert!(settle(key, 1));
+        // 2 typed it, open or closed since; its own late save drops it.
+        typed(2);
+        claim(key, 1);
+        assert!(!settle(key, 1));
+        assert!(may_write(key, 2), "1 no longer owns it");
+        reopened(key);
+        assert!(!settle(key, 1), "2 is still open");
+        release(key, 2);
+        assert!(!settle(key, 1));
+        assert!(settle(key, 2));
+        // Shown again once 2 is closed, it is anyone's.
+        typed(2);
+        release(key, 2);
+        reopened(key);
+        assert!(settle(key, 1));
     }
 
     #[test]
