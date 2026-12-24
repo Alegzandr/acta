@@ -5104,10 +5104,10 @@ mod tests {
     #[gpui::test]
     fn edit_opens_on_the_draft_left_since_the_load(cx: &mut gpui::TestAppContext) {
         let (db, _dir, p, _) = temp_kb();
-        let id = (0..150)
+        let ids: Vec<_> = (0..150)
             .map(|_| memory(&db, Owner::Project(p), "Sample data"))
-            .last()
-            .unwrap();
+            .collect();
+        let id = ids[149];
         let drawn = draw_doc(cx, &db, id, (1180., 840.));
         let page = drawn.page.clone();
         let cx = drawn.cx;

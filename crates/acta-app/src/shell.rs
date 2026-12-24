@@ -2799,12 +2799,22 @@ impl Shell {
         self.navigate(Route::Settings, true, window, cx);
     }
 
-    /// "Voice settings": Settings, scrolled to Voice.
-    fn open_voice_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Settings, scrolled to the section `key`.
+    pub(crate) fn open_settings_at(
+        &mut self,
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_settings(window, cx);
         if let Some(bench) = self.bench() {
-            bench.settings.update(cx, |page, cx| page.reveal_voice(cx));
+            bench.settings.update(cx, |page, cx| page.reveal(key, cx));
         }
+    }
+
+    /// "Voice settings": Settings, scrolled to Voice.
+    fn open_voice_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_at("settings.voice", window, cx);
     }
 
     /// The first-use dialog of dictation; a download that ended before is
@@ -4082,10 +4092,7 @@ impl Shell {
             | Command::VaultHelloSetup
             | Command::VaultChangeMaster => self.vault_recovery(command, window, cx),
             Command::VaultSettings => {
-                self.open_settings(window, cx);
-                if let Some(bench) = self.bench() {
-                    bench.settings.update(cx, |page, cx| page.reveal_vault(cx));
-                }
+                self.open_settings_at("settings.vault", window, cx);
             }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
@@ -4979,11 +4986,7 @@ impl Shell {
             }
             // Settings scrolled to the block, as the status bar opens it.
             "ready-reveal" => {
-                self.open_settings(window, cx);
-                if let Some(bench) = self.bench() {
-                    let page = bench.settings.clone();
-                    page.update(cx, |page, cx| page.reveal_ready(cx));
-                }
+                self.open_settings_at("settings.claude", window, cx);
             }
             "ready-quit" => {
                 self.open_dialog(DialogKind::QuitInstalling { tool: Tool::Git }, window, cx)
@@ -6507,15 +6510,8 @@ impl Shell {
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     match status {
                         claude_setup::Status::NoFolder => shell.set_project_folder(window, cx),
-                        // A required row is not ready: Settings, at the block.
-                        claude_setup::Status::NotInstalled | claude_setup::Status::SignedOut => {
-                            shell.open_settings(window, cx);
-                            if let Some(bench) = shell.bench() {
-                                let page = bench.settings.clone();
-                                page.update(cx, |page, cx| page.reveal_ready(cx));
-                            }
-                        }
-                        _ => shell.open_settings(window, cx),
+                        // Settings at Claude Code, headed by its Ready block.
+                        _ => shell.open_settings_at("settings.claude", window, cx),
                     }
                 })),
         };
@@ -6640,7 +6636,7 @@ impl Shell {
                                         .child(version),
                                 )
                                 .on_click(cx.listener(|shell, _, window, cx| {
-                                    shell.open_settings(window, cx)
+                                    shell.open_settings_at("settings.about", window, cx)
                                 })),
                         )
                     }),

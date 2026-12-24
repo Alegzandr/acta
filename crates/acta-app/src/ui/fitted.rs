@@ -102,9 +102,9 @@ pub struct Shape {
     /// carries the region's bottom padding itself, inside its scroll:
     /// build the body with [`lazy_list`].
     pub lazy: bool,
-    /// The height of its rows, three of which it keeps at least (of a
-    /// list's 32 when its column cannot hold that many of its own).
-    pub row: f32,
+    /// Its scrollbar shows at rest while there is more to see: its content
+    /// can be cut where nothing says so (a column of Settings).
+    pub bar_at_rest: bool,
 }
 
 impl Shape {
@@ -114,7 +114,7 @@ impl Shape {
         flex: false,
         prose: false,
         lazy: false,
-        row: LIST_ROW,
+        bar_at_rest: false,
     };
     pub const FLEX: Shape = Shape {
         flex: true,
@@ -135,14 +135,17 @@ impl Shape {
         }
     }
 
+    /// See [`Shape::bar_at_rest`].
+    pub fn bar_at_rest(self) -> Shape {
+        Shape {
+            bar_at_rest: true,
+            ..self
+        }
+    }
+
     /// See [`Shape::lazy`].
     pub fn lazy(self) -> Shape {
         Shape { lazy: true, ..self }
-    }
-
-    /// Rows of `row` instead of a list's 32.
-    pub fn rows(self, row: f32) -> Shape {
-        Shape { row, ..self }
     }
 }
 
@@ -353,23 +356,12 @@ impl FitState {
             if !only.is_empty() && !only.iter().any(|key| column_holds(column, key)) {
                 continue;
             }
-            let mut needs: Vec<Need> = column
+            let needs: Vec<Need> = column
                 .iter()
                 .map(|item| self.need(item, r, group_h))
                 .collect();
             let room = r - lines(column.len());
-            let split = page_grid::split_column(room, &needs).or_else(|| {
-                // Three of its own taller rows are too much for every region:
-                // three of a list's.
-                for (item, need) in column.iter().zip(&mut needs) {
-                    if let PlanItem::Region(region) = item
-                        && !region.folded
-                    {
-                        need.floor -= 3. * (region.shape.row - LIST_ROW).max(0.);
-                    }
-                }
-                page_grid::split_column(room, &needs)
-            });
+            let split = page_grid::split_column(room, &needs);
             let Some(split) = split else {
                 self.stacked = true;
                 return false;
@@ -444,7 +436,7 @@ impl FitState {
         let line = if region.shape.prose {
             type_scale::READING.line()
         } else {
-            region.shape.row
+            LIST_ROW
         };
         let floor = if region.folded {
             header
@@ -793,7 +785,10 @@ struct FitArea {
 struct Measured {
     key: RegionKey,
     flex: bool,
-    header: Prelaid,
+    bar_at_rest: bool,
+    /// The header row with the 16 above it. `None` when the content takes
+    /// the region's top: those 16 scroll with it.
+    header: Option<Prelaid>,
     body: Option<Body>,
 }
 
@@ -1017,15 +1012,18 @@ impl FitArea {
         }
         let inner = width - 2. * REGION_SIDE;
         let has_header = region.header.is_some();
-        let header = Prelaid::lay_out(
-            div()
-                .w(px(inner))
-                .children(region.header)
-                .into_any_element(),
-            inner,
-            window,
-            cx,
-        );
+        let top_scrolls = !has_header && !region.shape.lazy && region.body.is_some();
+        let header = (!top_scrolls).then(|| {
+            Prelaid::lay_out(
+                div()
+                    .w(px(inner))
+                    .children(region.header)
+                    .into_any_element(),
+                inner,
+                window,
+                cx,
+            )
+        });
         let prose = region.shape.prose;
         // The body is laid out under its scroll area's id, the one it is
         // drawn in, so its elements keep their ids and state.
@@ -1045,7 +1043,7 @@ impl FitArea {
                 .w(px(inner))
                 .flex()
                 .flex_col()
-                .when(has_header, |this| this.pt(px(HEADER_GAP)))
+                .pt(px(if has_header { HEADER_GAP } else { REGION_TOP }))
                 .pb(px(REGION_BOTTOM))
                 .child(
                     div()
@@ -1069,8 +1067,10 @@ impl FitArea {
         // A folded region (no body) ends 24 under its header, as an open
         // one ends 24 under its content.
         let bottom = if body.is_none() { REGION_BOTTOM } else { 0. };
-        s.header_h
-            .insert(key, REGION_TOP + eff(header.size.height) + bottom);
+        let header_h = header
+            .as_ref()
+            .map_or(0., |h| REGION_TOP + eff(h.size.height) + bottom);
+        s.header_h.insert(key, header_h);
         let body_h = match &body {
             Some(Body::Measured(b)) => eff(b.size.height),
             _ => 0.,
@@ -1079,6 +1079,7 @@ impl FitArea {
         Some(Measured {
             key,
             flex: region.shape.flex,
+            bar_at_rest: region.shape.bar_at_rest,
             header,
             body,
         })
@@ -1225,10 +1226,13 @@ impl FitArea {
             }
         });
         let bar = scrolled.then(|| {
-            div().absolute().inset_0().child(
-                acta_ui::base::Scrollbar::vertical(&scroll)
-                    .id(ElementId::Name(format!("{key}-bar").into())),
-            )
+            let bar = acta_ui::base::Scrollbar::vertical(&scroll)
+                .id(ElementId::Name(format!("{key}-bar").into()));
+            div().absolute().inset_0().child(if m.bar_at_rest {
+                bar.mode(acta_ui::base::ScrollbarMode::Always)
+            } else {
+                bar
+            })
         });
         div()
             .relative()
@@ -1238,14 +1242,14 @@ impl FitArea {
             .flex_none()
             .h(px(h))
             .overflow_hidden()
-            .child(
+            .children(m.header.map(|header| {
                 div()
                     .flex_none()
                     .pt(px(REGION_TOP))
                     .when(folded, |this| this.pb(px(REGION_BOTTOM)))
                     .px(px(REGION_SIDE))
-                    .child(m.header),
-            )
+                    .child(header)
+            }))
             .children(body)
             .children(bar)
     }
@@ -1570,11 +1574,6 @@ pub mod test_support {
     }
 
     impl FitState {
-        /// A region's height, and its header's and its content's.
-        pub fn heights_of(&self, key: RegionKey) -> (f32, f32, f32) {
-            (self.kept(key), self.header(key), self.body_h[key])
-        }
-
         /// The regions drawn, column by column (a row's cells in order);
         /// none when the page is stacked.
         pub fn shown(&self) -> Vec<Vec<RegionKey>> {
@@ -1673,32 +1672,6 @@ mod tests {
         close(h(&s, "project.knowledge"), row);
         close(h(&s, "project.topics"), 800. - row - 1.);
         assert!(!s.stacked);
-    }
-
-    /// A column too short for its sections: each capped one keeps its header
-    /// and three of its own rows, not three of a list's.
-    #[test]
-    fn a_shrunk_region_keeps_three_of_its_own_rows() {
-        let shape = Shape::capped(1.).rows(44.);
-        let mut s = measured(&[("a", 44., 500.), ("b", 44., 500.), ("c", 44., 500.)]);
-        s.plan = Some(one(["a", "b", "c"]
-            .map(|key| PlanItem::Region(region(key, shape)))
-            .to_vec()));
-        assert!(s.decide(600., 700., &[]));
-        let floor = 44. + HEADER_GAP + 3. * 44.;
-        for key in ["a", "b"] {
-            assert!(h(&s, key) >= floor, "{key}: {}", h(&s, key));
-        }
-        close(h(&s, "b"), floor);
-        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 600.);
-        // Not enough for that and 160: three of a list's, before stacking.
-        assert!(s.decide(500., 700., &[]));
-        let least = 44. + HEADER_GAP + 3. * LIST_ROW;
-        for key in ["a", "b"] {
-            assert!(h(&s, key) >= least, "{key}: {}", h(&s, key));
-        }
-        close(h(&s, "a") + h(&s, "b") + h(&s, "c") + 2., 500.);
-        assert!(!s.decide(440., 700., &[]));
     }
 
     #[test]

@@ -4147,7 +4147,7 @@ catalogue! {
         fr: t("Acta est configuré dans Claude Code"),
     }
     SettingsStatusPartial "settings.status.partial" {
-        en: p("Setup incomplete: {n} of 3 step done", "Setup incomplete: {n} of 3 steps done"),
+        en: p("Setup incomplete: {n} of 3 steps done", "Setup incomplete: {n} of 3 steps done"),
         fr: p("Configuration incomplète\u{a0}: {n} étape sur 3 faite", "Configuration incomplète\u{a0}: {n} étapes sur 3 faites"),
     }
     SettingsStatusUnknown "settings.status.unknown" {
