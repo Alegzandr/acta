@@ -932,7 +932,8 @@ impl Play {
     }
 }
 
-const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+/// Each fails without one of the rules this test was written for.
+const SEEDS: [u64; 7] = [10, 24, 25, 57, 73, 101, 1359];
 
 /// `ACTA_ORDER_SEEDS=100,900` runs those instead, for a longer search.
 #[test]

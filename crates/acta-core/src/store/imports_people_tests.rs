@@ -74,6 +74,18 @@ fn the_person_from_before_is_who_they_became() {
         // Back already, under the new name.
         assert_eq!(w.restore(id).values, 1);
         assert_eq!(w.undo(id).values, 0);
+
+        // Put back by hand under that name: nothing is left to do.
+        let (mut w, p) = mine();
+        let paul = person(&mut w, p, "Paul");
+        let line = person(&mut w, p, "Pauline");
+        person(&mut w, p, "Anna");
+        w.fill("topic \"Lights\" · report Paul [t:1]");
+        let id = w.fill("topic \"Lights\" · report Anna [t:1]");
+        merge(&mut w, paul, line, purged);
+        w.s().set_report_to(topic(1), Some(line), H).unwrap();
+        let u = w.undo(id);
+        assert_eq!((u.values, u.values_kept), (0, 0));
     }
 }
 
