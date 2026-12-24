@@ -89,8 +89,10 @@ async function bring({ url, expected, dir, fetch, freeSpace, signal, progress }:
     if (done < expected.size) {
       let response = await ask(done);
       const range = `bytes ${done}-${expected.size - 1}/${expected.size}`;
-      if (done > 0 && (response.status !== 206 || response.headers.get("content-range") !== range)) {
-        // The range was ignored or refused: from the start.
+      const { status, headers } = response;
+      const refused = status === 200 || status === 416 || (status === 206 && headers.get("content-range") !== range);
+      // From the start. A server that is only busy leaves what is there.
+      if (done > 0 && refused) {
         await response.body?.cancel();
         await file.truncate(0);
         hash = createHash("sha256");

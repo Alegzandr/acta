@@ -61,6 +61,11 @@ const ARCHIVES = {
     keep: (name) => (name === "whisper" ? "libwhisper.dylib" : null),
   },
 };
+/** GCC's OpenMP, which the Linux library needs: Ubuntu 22.04's, since a newer one refuses older systems. */
+const OPENMP = {
+  url: "http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-12/libgomp1_12-20220319-1ubuntu1_amd64.deb",
+  sha256: "8627999dd5f3d38473774ce7924a62af9a2840b2238bc52611e38257bc140b5d",
+};
 /** What the library needs that a user's computer may not have, beside it in a package. */
 const RUNTIME = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll"];
 
@@ -106,6 +111,17 @@ export async function whisperDir(channel = currentChannel()) {
   return to;
 }
 
+/** The oldest system that Acta runs on is Ubuntu 22.04's age: what needs a newer one loads here and not there. */
+function checkGlibc(dir) {
+  const OLDEST = 35;
+  for (const name of fs.readdirSync(dir, { recursive: true })) {
+    if (!/\.so(?:\.\d+)*$/.test(name)) continue;
+    const symbols = execFileSync("objdump", ["-T", path.join(dir, name)], { encoding: "utf8", maxBuffer: 1 << 28 });
+    const newest = Math.max(...[...symbols.matchAll(/GLIBC_2\.(\d+)/g)].map(([, minor]) => Number(minor)));
+    if (newest > OLDEST) throw new Error(`${name} needs glibc 2.${newest}: build it on Ubuntu 22.04`);
+  }
+}
+
 /** `<dir>/whisper`, with the runtime a package brings along. */
 export async function layOutWhisper(channel, dir) {
   const to = path.join(dir, "whisper");
@@ -114,10 +130,14 @@ export async function layOutWhisper(channel, dir) {
     filter: (file) => !/^(?:version|test-.*)$/.test(path.basename(file)),
   });
   if (process.platform === "linux") {
-    const listed = execFileSync("ldconfig", ["-p"], { encoding: "utf8", env: { PATH: `${process.env.PATH}:/sbin` } });
-    const openmp = /libgomp\.so\.1 \(.*x86-64\) => (\S+)/.exec(listed)?.[1];
-    if (!openmp) throw new Error("libgomp.so.1 is not installed");
-    fs.copyFileSync(fs.realpathSync(openmp), path.join(to, "libgomp.so.1"));
+    const unpacked = path.join(dir, "openmp");
+    fs.mkdirSync(unpacked);
+    const deb = path.join(unpacked, "libgomp1.deb");
+    await fetchPinned(OPENMP.url, OPENMP.sha256, deb);
+    execFileSync("dpkg-deb", ["-x", deb, unpacked]);
+    fs.copyFileSync(path.join(unpacked, "usr/lib/x86_64-linux-gnu/libgomp.so.1"), path.join(to, "libgomp.so.1"));
+    fs.rmSync(unpacked, { recursive: true });
+    checkGlibc(to);
   }
   if (process.platform === "win32") {
     // Visual Studio's, made to be given with an app.

@@ -98,6 +98,16 @@ test("from the start when the range is ignored, or is not the one asked", async 
   }
 });
 
+test("a server that is busy leaves the part to be resumed", async () => {
+  fs.mkdirSync(dir, { recursive: true });
+  const part = path.join(dir, "model.bin.part");
+  fs.writeFileSync(part, bytes.subarray(0, 1_000));
+  answer = (_req, res) => void res.writeHead(503).end();
+  expect(await why(start())).toBe("failed");
+  expect(fs.statSync(part).size).toBe(1_000);
+  expect(ranges).toEqual(["bytes=1000-"]);
+});
+
 test("a stale part is caught by the hash and deleted", async () => {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "model.bin.part"), Buffer.alloc(1_000, 1));

@@ -200,7 +200,9 @@ export class Network {
         if (refused) return fail(null);
         signal?.addEventListener("abort", () => body.destroy(signal.reason), { once: true });
         if (empty) body.resume();
-        const headers = Object.entries(message.headers).map(([name, value]): [string, string] => [name, String(value)]);
+        // The only one that is read: others may hold what a Response refuses.
+        const range = message.headers["content-range"];
+        const headers: Record<string, string> = range === undefined ? {} : { "content-range": String(range) };
         resolve(new Response(empty ? null : (Readable.toWeb(body) as ReadableStream), { status: statusCode, headers }));
       });
       request.end();

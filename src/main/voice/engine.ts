@@ -10,6 +10,12 @@ import type { Probe, Reply, Request } from "./worker.ts";
 const IDLE_MS = 5 * 60_000;
 /** A phrase nobody waits for any more may take this long, before its process is ended. */
 const LEFT_MS = 10_000;
+/** A graphics driver may hang instead of failing: past these, its process is taken for gone. */
+const PROBE_MS = 10_000;
+const LOAD_MS = 60_000;
+const HEAR_MS = 60_000;
+/** On a slow computer: times what was said. */
+const HEAR_TIMES = 10;
 const SLOW = 3;
 const SAMPLES_PER_MS = 16;
 
@@ -29,6 +35,7 @@ export interface EngineOptions {
 type Answer = Reply | "gone" | "stopped";
 interface Asked {
   request: Request;
+  timer: NodeJS.Timeout;
   since: number;
   answer(answer: Answer): void;
 }
@@ -36,6 +43,8 @@ interface Phrase {
   take: number;
   language: Spoken;
   samples: Float32Array;
+  /** Its take ended before it was given to the process. */
+  dropped?: true;
   heard(heard: Heard): void;
 }
 
@@ -50,7 +59,7 @@ export class Engine {
   /** The graphics card took the process down: not used again until Acta restarts. */
   #cardFailed = false;
   #queue: Phrase[] = [];
-  #working = false;
+  #working: Phrase | null = null;
   #idle: NodeJS.Timeout | undefined;
 
   constructor(options: EngineOptions) {
@@ -67,6 +76,10 @@ export class Engine {
         process.end();
       };
       process.post({ kind: "probe", nativeDir: this.#options.nativeDir, dir });
+      setTimeout(() => {
+        answer("gone");
+        process.end();
+      }, PROBE_MS).unref();
     });
     return typeof reply === "object" && "ok" in reply ? (reply.ok as Probe) : null;
   }
@@ -85,7 +98,7 @@ export class Engine {
   }
 
   async #start(options: WhisperOptions): Promise<"model" | "engine" | null> {
-    const reply = await this.#ask({ kind: "load", nativeDir: this.#options.nativeDir, options });
+    const reply = await this.#ask({ kind: "load", nativeDir: this.#options.nativeDir, options }, LOAD_MS);
     if (reply === "stopped") return "engine";
     if (reply !== "gone" && "ok" in reply) return null;
     if (options.gpu) {
@@ -93,7 +106,7 @@ export class Engine {
       return this.load(options);
     }
     this.stop();
-    return reply === "gone" ? "engine" : "model";
+    return reply !== "gone" && reply.error === "model" ? "model" : "engine";
   }
 
   /** In the order they come. */
@@ -107,38 +120,42 @@ export class Engine {
 
   async #work(): Promise<void> {
     if (this.#working) return;
-    this.#working = true;
     for (let phrase = this.#queue.shift(); phrase; phrase = this.#queue.shift()) {
+      this.#working = phrase;
       const heard = await this.#decode(phrase);
       phrase.samples.fill(0);
       phrase.heard(heard);
     }
-    this.#working = false;
+    this.#working = null;
     this.#touch();
   }
 
-  async #decode({ take, language, samples }: Phrase): Promise<Heard> {
+  async #decode(phrase: Phrase): Promise<Heard> {
+    const { take, language, samples } = phrase;
     const failed = await (this.#loaded ?? "engine");
+    if (phrase.dropped) return { text: "", slow: false };
     if (failed) return { error: failed };
     const card = this.#model?.gpu;
     const from = this.#now();
-    const reply = await this.#ask({ kind: "hear", take, language, samples });
+    const said = samples.length / SAMPLES_PER_MS;
+    const reply = await this.#ask({ kind: "hear", take, language, samples }, Math.max(HEAR_MS, HEAR_TIMES * said));
     if (reply === "stopped") return { error: "engine" };
     if (reply === "gone") {
       if (!card || !this.#model) return { error: "engine" };
       this.#cardFailed = true;
       const again = await this.load(this.#model);
-      return again ? { error: again } : this.#decode({ take, language, samples, heard: () => {} });
+      return again ? { error: again } : this.#decode(phrase);
     }
     if ("error" in reply) return { error: reply.error };
-    const slow = this.#now() - from > (SLOW * samples.length) / SAMPLES_PER_MS;
+    const slow = this.#now() - from > SLOW * said;
     return { text: reply.ok as string, slow };
   }
 
-  #ask(request: Request): Promise<Answer> {
+  #ask(request: Request, limit: number): Promise<Answer> {
     return new Promise((answer) => {
       this.#process ??= this.#spawn();
-      this.#asked = { request, since: this.#now(), answer };
+      const timer = setTimeout(() => this.#lost(), limit).unref();
+      this.#asked = { request, timer, since: this.#now(), answer };
       this.#process.post(request);
     });
   }
@@ -149,18 +166,25 @@ export class Engine {
         if (this.#process === process) this.#settle(reply);
       },
       exit: () => {
-        if (this.#process !== process) return;
-        this.#process = null;
-        this.#loaded = null;
-        this.#settle("gone");
+        if (this.#process === process) this.#lost();
       },
     });
     return process;
   }
 
+  /** It ended, or says nothing any more. */
+  #lost(): void {
+    const process = this.#process;
+    this.#process = null;
+    this.#loaded = null;
+    process?.end();
+    this.#settle("gone");
+  }
+
   #settle(answer: Answer): void {
     const asked = this.#asked;
     this.#asked = null;
+    clearTimeout(asked?.timer);
     asked?.answer(answer);
   }
 
@@ -172,6 +196,7 @@ export class Engine {
       samples.fill(0);
       heard({ text: "", slow: false });
     }
+    if (this.#working?.take === take) this.#working.dropped = true;
     const asked = this.#asked;
     if (asked) {
       if (asked.request.kind !== "hear" || asked.request.take !== take) return;
@@ -183,6 +208,7 @@ export class Engine {
 
   #again(): void {
     const model = this.#model;
+    if (model?.gpu) this.#cardFailed = true;
     this.stop();
     if (model) void this.load(model);
   }

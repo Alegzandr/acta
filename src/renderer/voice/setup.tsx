@@ -1,7 +1,14 @@
 /** The first use: what Acta would download for this computer, then the download itself. */
 import { useEffect, useRef } from "react";
 import { sizeText } from "../../shared/i18n/size.ts";
-import { FREE_SPACE_MARGIN, MODEL_BYTES, MODEL_NAMES, type ModelId, type VoiceState } from "../../shared/voice.ts";
+import {
+  FREE_SPACE_MARGIN,
+  MODEL_BYTES,
+  MODEL_NAMES,
+  MODELS,
+  type ModelId,
+  type VoiceState,
+} from "../../shared/voice.ts";
 import { useKeys } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -48,7 +55,10 @@ function VoiceSetup({ onClose }: { onClose(): void }) {
   /** The one brought while this is open. */
   const brought = useRef<ModelId | null>(null);
   if (download) brought.current = download.model;
-  const model = brought.current ?? chosen ?? recommendation?.model ?? null;
+  const recommended = recommendation?.model ?? null;
+  const there = MODELS.filter((id) => models?.[id] === "ready");
+  const onDisk = recommended && there.includes(recommended) ? recommended : (there.at(-1) ?? null);
+  const model = brought.current ?? chosen ?? onDisk ?? recommended;
   const fetch = (wanted: ModelId) => {
     setPreferences({ voice: { ...preferences.voice, engine: "whisper", model: wanted } });
     void window.acta.voice.download(wanted);
@@ -93,6 +103,23 @@ function VoiceSetup({ onClose }: { onClose(): void }) {
     return dialog(
       <FieldNote tone="warning">{t("voice.setup.unavailable", { memory: size(state?.memory ?? 0) })}</FieldNote>,
       close("common.close"),
+    );
+  }
+  if (model && models?.[model] === "ready") {
+    const use = () => {
+      brought.current = model;
+      setPreferences({ voice: { ...preferences.voice, engine: "whisper", model } });
+    };
+    return dialog(
+      <p className="a-voice-offer">
+        <strong>Whisper {MODEL_NAMES[model]}</strong>
+      </p>,
+      <>
+        {close("common.cancel")}
+        <Button variant="primary" onClick={use}>
+          {t("voice.model.use")}
+        </Button>
+      </>,
     );
   }
   const known = recommendation !== null && model !== null;

@@ -75,7 +75,12 @@ const bridge: Bridge = {
     setMicrophone: (id) => ipcRenderer.invoke("voice.setMicrophone", id),
     allowed: () => ipcRenderer.invoke("voice.allowed"),
     begin: (take) => ipcRenderer.invoke("voice.begin", take),
-    phrase: (take, samples) => ipcRenderer.invoke("voice.phrase", take, samples),
+    phrase(take, samples) {
+      const heard = ipcRenderer.invoke("voice.phrase", take, samples);
+      // A copy of the page's, already sent.
+      samples.fill(0);
+      return heard;
+    },
     end: (take) => ipcRenderer.send("voice.end", take),
     openPrivacy: () => ipcRenderer.invoke("voice.openPrivacy"),
     showModels: () => ipcRenderer.invoke("voice.showModels"),

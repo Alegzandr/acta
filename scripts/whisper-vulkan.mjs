@@ -23,7 +23,15 @@ fs.rmSync(source, { recursive: true, force: true });
 run("git", "init", "-q", source);
 run("git", "-C", source, "fetch", "-q", "--depth", "1", "https://github.com/ggml-org/whisper.cpp", COMMIT);
 run("git", "-C", source, "checkout", "-q", "FETCH_HEAD");
+// Vulkan's SDK has these headers, and not everywhere the file that says so to CMake.
+const headers = path.join(source, "spirv-headers");
+fs.mkdirSync(headers);
+fs.writeFileSync(
+  path.join(headers, "SPIRV-HeadersConfig.cmake"),
+  "add_library(SPIRV-Headers::SPIRV-Headers INTERFACE IMPORTED)\n",
+);
 const options = {
+  "SPIRV-Headers_DIR": headers,
   CMAKE_BUILD_TYPE: "Release",
   BUILD_SHARED_LIBS: "ON",
   GGML_BACKEND_DL: "ON",

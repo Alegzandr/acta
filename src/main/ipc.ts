@@ -314,6 +314,7 @@ export function handleIpc(context: Context): Running | null {
     },
     ...(!app.isPackaged && { dev: { model: process.env.ACTA_VOICE_MODEL, url: process.env.ACTA_VOICE_URL } }),
   });
+  window.webContents.on("did-navigate", () => voice.leave());
   handleVoice(voice, voiceAt.dir, handle, on, asked);
   const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
   handle("claude.setup", () => claude.state);

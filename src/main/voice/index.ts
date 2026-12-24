@@ -60,6 +60,8 @@ export class VoiceDesk {
   #download: { model: ModelId; done: number | null; cancel: AbortController } | null = null;
   #failed: VoiceState["failed"] = null;
   #take: number | null = null;
+  /** What the last take found when it began: phrases may come before. */
+  #begun: Promise<EngineFailure | null> = Promise.resolve(null);
 
   constructor(options: VoiceOptions) {
     this.#options = options;
@@ -117,8 +119,9 @@ export class VoiceDesk {
   }
 
   async download(model: ModelId): Promise<void> {
-    if (this.#download) return;
     if (this.#take !== null && this.#options.preferences.value.voice.model === model) return;
+    const there = !this.#download && (await checkModel(this.#options.dir, MODEL_FILES[model])) === "ready";
+    if (there || this.#download) return;
     const cancel = new AbortController();
     const running = { model, done: 0 as number | null, cancel };
     this.#download = running;
@@ -176,7 +179,12 @@ export class VoiceDesk {
     this.#changed();
   }
 
-  async begin(take: number): Promise<EngineFailure | null> {
+  begin(take: number): Promise<EngineFailure | null> {
+    this.#begun = this.#begin(take);
+    return this.#begun;
+  }
+
+  async #begin(take: number): Promise<EngineFailure | null> {
     const { model, gpu } = this.#options.preferences.value.voice;
     const { dir, dev, library } = this.#options;
     if (!this.on || !model) return "model";
@@ -191,7 +199,7 @@ export class VoiceDesk {
     const card = process.platform === "darwin" ? process.arch === "arm64" : gpuLibrary(library) !== null;
     const failed = await this.#engine.load({
       dir: library,
-      model: dev?.model ?? path.join(dir, MODEL_FILES[model].file),
+      model: dev?.model || path.join(dir, MODEL_FILES[model].file),
       threads: decodeThreads(physicalCores),
       gpu: gpu && card && this.#looked?.gpu !== null,
     });
@@ -200,6 +208,11 @@ export class VoiceDesk {
   }
 
   async phrase(take: number, samples: Float32Array): Promise<Heard> {
+    const failed = await this.#begun;
+    if (failed || this.#take !== take) {
+      samples.fill(0);
+      return failed ? { error: failed } : { text: "", slow: false };
+    }
     const heard = await this.#engine.hear(take, this.#options.preferences.value.voice.language, samples);
     if ("error" in heard) log(`voice: a phrase was not written (${heard.error})`);
     return heard;
@@ -208,6 +221,11 @@ export class VoiceDesk {
   end(take: number): void {
     if (this.#take === take) this.#take = null;
     this.#engine.end(take);
+  }
+
+  /** The page that was dictated in is gone. */
+  leave(): void {
+    if (this.#take !== null) this.end(this.#take);
   }
 
   dispose(): void {

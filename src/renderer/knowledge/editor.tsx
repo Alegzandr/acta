@@ -77,7 +77,7 @@ function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: 
     close();
   };
   const save = async () => {
-    if (!(await voice.finish())) return;
+    if (!(await voice.finish()) || !writing.current) return;
     // As they are now: words were awaited.
     const { title, summary, base } = latest.current;
     const text = { title: title.trim(), summary: summary.trim(), body: body.current?.value() ?? start.body };

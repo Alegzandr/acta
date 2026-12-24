@@ -52,7 +52,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
     onClose();
   };
   const save = async () => {
-    if (!(await voice.finish()) || saving.current) return;
+    if (!(await voice.finish()) || saving.current || !form.current) return;
     // With the last words said, which this drawing may not have.
     const wording = cleanText(words.current?.value ?? text);
     if (!wording) return;

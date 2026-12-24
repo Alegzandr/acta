@@ -4,7 +4,7 @@
  * this process down, not the app.
  */
 import { loadNative, setNativeDir } from "../../core/native.ts";
-import type { Spoken } from "../../shared/voice.ts";
+import type { EngineFailure, Spoken } from "../../shared/voice.ts";
 import { physicalCores } from "./machine.ts";
 import { cardMemory, Whisper, type WhisperOptions } from "./whisper.ts";
 
@@ -16,7 +16,7 @@ export type Request =
   | { kind: "end" };
 export type Probe = { cores: number; card: number };
 /** One for each request but `end`, in their order. */
-export type Reply = { ok: Probe | string | null } | { error: "model" | "failed" };
+export type Reply = { ok: Probe | string | null } | { error: EngineFailure };
 
 /** A crash leaves no image of the memory behind. */
 function harden(): void {
@@ -70,7 +70,9 @@ process.parentPort.on("message", ({ data }: { data: Request }) => {
     hardened = true;
     reply = { ok: answer(data) };
   } catch (error) {
-    reply = { error: (error as Error).message === "failed" ? "failed" : "model" };
+    const { message } = error as Error;
+    // The rest is a library that does not load.
+    reply = { error: message === "failed" || message === "model" ? message : "engine" };
   }
   if (data.kind !== "end") process.parentPort.postMessage(reply);
 });

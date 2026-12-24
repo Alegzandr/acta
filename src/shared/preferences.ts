@@ -124,7 +124,9 @@ const UNFOLDED_MAX = 200;
 export function parsePreferences(value: unknown): Preferences {
   const v = isObject(value) ? value : {};
   const w = isObject(v.window) ? v.window : {};
-  const voice = isObject(v.voice) ? v.voice : {};
+  // What 0.7 wrote.
+  const { voice_engine: engine, voice_model: model, voice_language: language, voice_no_gpu: noGpu } = v;
+  const voice = isObject(v.voice) ? v.voice : { engine, model, language, gpu: !noGpu };
   const position = Number.isSafeInteger(w.x) && Number.isSafeInteger(w.y) ? { x: w.x as number, y: w.y as number } : {};
   return {
     version: 1,

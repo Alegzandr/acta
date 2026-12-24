@@ -1,8 +1,8 @@
 libgomp, GCC's OpenMP runtime (libgomp.so.1, as built by Ubuntu, unmodified),
 beside whisper.cpp in the Linux packages. Source: gcc.gnu.org and
-packages.ubuntu.com/source/noble/gcc-14.
+packages.ubuntu.com/source/jammy/gcc-12.
 
-Copyright (C) 2005-2024 Free Software Foundation, Inc.
+Copyright (C) 2005-2022 Free Software Foundation, Inc.
 
 GNU General Public License, version 3 or later, with the GCC Runtime Library
 Exception, version 3.1. Both follow.

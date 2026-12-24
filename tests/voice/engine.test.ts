@@ -136,6 +136,41 @@ test("a process that hangs on a dropped phrase is replaced for the next take", a
   expect(processes[0]?.ended).toBe(true);
 });
 
+test("a graphics card that hangs is given up for the processor, with the words", async () => {
+  const engine = make();
+  script = (request, process) => (process === processes[0] && request.kind === "hear" ? null : say(request));
+  await engine.load({ ...options, gpu: true });
+  const heard = engine.hear(1, "en", second());
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await heard).toMatchObject({ text: "take 1" });
+  expect(processes[0]?.ended).toBe(true);
+  expect(processes[1]?.got[0]).toMatchObject({ options: { gpu: false } });
+
+  script = () => null;
+  const probed = engine.probe("/lib");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await probed).toBeNull();
+});
+
+test("a phrase whose take ends while the model loads is not decoded", async () => {
+  const engine = make();
+  script = () => null;
+  void engine.load(options);
+  const heard = engine.hear(1, "en", second());
+  await vi.advanceTimersByTimeAsync(0);
+  engine.end(1);
+  script = say;
+  processes[0]?.on.reply({ ok: null });
+  expect(await heard).toEqual({ text: "", slow: false });
+  expect(processes[0]?.got.map(({ kind }) => kind)).toEqual(["load"]);
+});
+
+test("a library that does not load is not a damaged model", async () => {
+  const engine = make();
+  script = () => ({ error: "engine" });
+  expect(await engine.load(options)).toBe("engine");
+});
+
 test("slow: more than three times what was said", async () => {
   const engine = make();
   await engine.load(options);
