@@ -745,7 +745,7 @@ enum ListRow {
     /// The row being added.
     New,
     /// A contact and its place among the contacts drawn.
-    Contact(usize, ContactSummary),
+    Contact(usize, Box<ContactSummary>),
     /// "No contact matches ...", or a project with none, which offers
     /// every contact.
     None { text: String, show_all: bool },
@@ -815,7 +815,7 @@ impl ContactsPage {
                 rows.push(ListRow::New);
             }
             for contact in std::mem::take(&mut group.contacts) {
-                rows.push(ListRow::Contact(at, contact));
+                rows.push(ListRow::Contact(at, Box::new(contact)));
                 at += 1;
             }
         }
