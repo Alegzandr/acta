@@ -266,8 +266,12 @@ export function revertState(store: Store, trace: KbStateTrace, author: Author): 
   return store.write(() => {
     const current = unchanged(store, trace);
     const { id, state, supersededBy, successor } = trace;
-    if ((state === "superseded") !== (supersededBy !== null) || supersededBy === id) {
-      throw invalid("a superseded entry names its successor");
+    // Superseded by nobody is what a purge or an import without the successor leaves.
+    if (supersededBy !== null) {
+      const home = store.value<number>("SELECT project_id FROM kb_entries WHERE id = ?", supersededBy);
+      if (state !== "superseded" || supersededBy === id || home !== current.projectId) {
+        throw invalid(`${name(supersededBy)} is not a successor of ${name(id)}`);
+      }
     }
     const note = state === "superseded" && supersededBy !== null ? name(supersededBy) : null;
     const rev = revise(store, id, current, { change: BACK_TO[state], note, author });

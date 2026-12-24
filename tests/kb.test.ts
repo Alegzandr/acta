@@ -314,6 +314,10 @@ describe("superseded and retired entries", () => {
     states.revertState(store, live, "human");
     expect(state(other)).toEqual(["superseded", id]);
     expect(kb.history(store, other).items[0]).toMatchObject({ change: "superseded", section: `K-${id}` });
+    // Its successor purged since: still superseded, by nobody.
+    sql("UPDATE kb_entries SET superseded_by = NULL WHERE id = ?", other);
+    states.revertState(store, states.makeLive(store, other, "human"), "human");
+    expect(state(other)).toEqual(["superseded", null]);
   });
 });
 
@@ -723,7 +727,8 @@ describe("what the page sends", () => {
     const nobody = "mallory" as "human";
     expect(() => api["kb.unverify"](store, { ...verified, verifiedBy: nobody })).toThrow("unknown author");
     const retired = api["kb.retire"](store, { id });
-    for (const supersededBy of [null, id]) {
+    const far: Owner = { level: "project", id: records.createProject(store, { title: "Other" }, "human") };
+    for (const supersededBy of [id, add(far, "Far"), 99]) {
       expect(() => api["kb.revertState"](store, { ...retired, state: "superseded", supersededBy })).toThrow(
         "successor",
       );
@@ -734,7 +739,6 @@ describe("what the page sends", () => {
     const merged = api["kb.merge"](store, { survivor: id, other });
     const forged = merged.pairs.map((pair) => ({ ...pair, createdBy: nobody }));
     expect(() => api["kb.unmerge"](store, { ...merged, pairs: forged })).toThrow("unknown author");
-    const far: Owner = { level: "project", id: records.createProject(store, { title: "Other" }, "human") };
     api["kb.unmerge"](store, { ...merged, owner: far });
     expect(entry(id).owner).toEqual(project);
   });
