@@ -91,7 +91,7 @@
 .a-reader {
   padding: var(--s4) var(--s5) var(--s6);
 }
-.a-reader-page > .a-reader {
+.a-reader-page .a-reader {
   width: min(1040px, 100% - 2 * var(--s5));
   margin: var(--s5) auto;
   border: 1px solid var(--border);

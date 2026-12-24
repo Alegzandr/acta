@@ -8,6 +8,7 @@
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
+import { kbAround } from "./kb-around.ts";
 import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
@@ -17,6 +18,7 @@ import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
+import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
@@ -136,14 +138,21 @@ export const queries = {
   "kb.revision": (s: Store, a: Id & { rev: number }) => kb.revision(s, a.id, a.rev),
   "kb.links": (s: Store, a: Id) => links(s, a.id),
   "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
+  "kb.pairState": (s: Store, a: { a: number; b: number; kind: KbPairKind }) =>
+    kbPairs.pairState(s, a.a, a.b, a.kind) ?? null,
   "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
   "vault.info": (s: Store, _: null) => vault.vaultInfo(s),
   "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
+  "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
+  "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
+  "kb.reading": (s: Store, a: Id) => kbPage.reading(s, a.id),
+  "kb.saysAsAt": (s: Store, a: Id & { rev: number }) => kbPage.saysAsAt(s, a),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
-  "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
+  "trash.list": (s: Store, { limit, ...at }: Offset & { limit?: number }) =>
+    trash.trash(s, { ...page(at), ...(limit !== undefined && { limit }) }),
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
@@ -241,6 +250,8 @@ const plainCommands = {
     ),
   "kb.update": (s: Store, a: Id & { patch: kb.KbPatch }) =>
     checked(s, a.id, () => kb.update(s, a.id, a.patch, "human")),
+  "kb.save": (s: Store, a: Id & kbPage.KbText & { base: number }) =>
+    checked(s, a.id, () => kbPage.saveText(s, a, "human")),
   "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
   "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
     checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
@@ -249,10 +260,13 @@ const plainCommands = {
   "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),
   "kb.retire": (s: Store, { id, expectedRev, reason }: Id & { expectedRev?: number; reason?: string }) =>
     kbStates.retire(s, id, "human", { expectedRev, reason }),
-  "kb.makeLive": humanId(kbStates.makeLive),
-  "kb.replaceWith": (s: Store, a: { by: number; olds: number[] }) => kbStates.replaceWith(s, a.by, a.olds, "human"),
+  "kb.makeLive": (s: Store, { id, expectedRev }: Id & { expectedRev?: number }) =>
+    kbStates.makeLive(s, id, "human", { expectedRev }),
+  "kb.replaceWith": (s: Store, a: { by: number; olds: number[]; expected?: kbStates.Revs }) =>
+    kbStates.replaceWith(s, a.by, a.olds, "human", a.expected),
   "kb.revertState": human(kbStates.revertState),
-  "kb.merge": (s: Store, a: { survivor: number; other: number }) => kbStates.merge(s, a.survivor, a.other, "human"),
+  "kb.merge": (s: Store, a: { survivor: number; other: number; expected?: kbStates.Revs }) =>
+    kbStates.merge(s, a.survivor, a.other, "human", a.expected),
   "kb.unmerge": human(kbStates.unmerge),
   "kb.clearBranch": humanId(kbStates.clearBranch),
   "kb.restoreBranch": human(kbStates.restoreBranch),
@@ -293,7 +307,7 @@ export const commands = {
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands, ...onDisk };
+export const api = { ...queries, ...commands, ...onDisk, ...kbAround };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

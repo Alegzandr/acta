@@ -1,8 +1,12 @@
 /** The changes that can be undone and redone, without the page. */
 import type { Step } from "../core/undo.ts";
 
-/** A change of the data, checked against what happened since, or one of the window alone. */
-type Way = Step | (() => void);
+/**
+ * A change of the data, checked against what happened since, or one of the
+ * window alone. One that needs what the last way wrote runs its own commands:
+ * false when something changed since, null when it failed and said so.
+ */
+type Way = Step | (() => void) | (() => Promise<boolean | null>);
 
 export interface Change {
   /** Undone from that project's pages; null from everywhere. */

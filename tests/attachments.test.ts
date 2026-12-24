@@ -234,7 +234,8 @@ it("remembers the working copies until they are gone", () => {
   const { id } = add(store, owner, "plan.txt", "plan");
   attachments.addOpenCopy(store, { dir: "a1", attachmentId: id, versionId: null, readOnly: false });
   attachments.addOpenCopy(store, { dir: "b2", attachmentId: id, versionId: 3, readOnly: true });
-  attachments.setOpenCopyRefused(store, "a1", true);
+  const [first] = attachments.openCopies(store);
+  attachments.updateOpenCopy(store, { ...(first as attachments.OpenCopy), refused: true });
   attachments.removeOpenCopy(store, "b2");
   expect(attachments.openCopies(store)).toEqual([
     { dir: "a1", attachmentId: id, versionId: null, readOnly: false, refused: true },

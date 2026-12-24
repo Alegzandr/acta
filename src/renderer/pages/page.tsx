@@ -3,6 +3,7 @@ import { ownerId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
 import { ContactPage, ContactsPage } from "./contacts.tsx";
 import { InboxPage } from "./inbox.tsx";
+import { KbPage, KnowledgePage } from "./knowledge.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
 import { QuestionsPage } from "./questions.tsx";
 import { SettingsPage } from "./settings.tsx";
@@ -36,6 +37,10 @@ export function Page({ route }: { route: Route | null }) {
       return <VaultPage key={route.id} projectId={route.id} />;
     case "vaultEntry":
       return <VaultEntryPage key={route.id} id={route.id} />;
+    case "knowledge":
+      return <KnowledgePage key={ownerId(route.owner)} owner={route.owner} />;
+    case "kb":
+      return <KbPage key={route.id} id={route.id} />;
     case "transcript":
       return <TranscriptPage key={route.id} id={route.id} />;
     case "trash":

@@ -18,6 +18,7 @@ import {
 import { type ComponentType, type LazyExoticComponent, lazy } from "react";
 import type { Has, ViewId } from "../../shared/layout.ts";
 import { InboxView } from "./inbox-view.tsx";
+import { KnowledgeView } from "./knowledge-view.tsx";
 import { ProjectsView } from "./projects-view.tsx";
 
 export const VIEW_ICONS: Record<ViewId, LucideIcon> = {
@@ -37,6 +38,7 @@ export const VIEW_ICONS: Record<ViewId, LucideIcon> = {
 export const VIEW_CONTENT: Partial<Record<ViewId, ComponentType | LazyExoticComponent<ComponentType>>> = {
   projects: ProjectsView,
   inbox: InboxView,
+  knowledge: KnowledgeView,
   terminal: lazy(() => import("../terminal/tools.tsx").then((module) => ({ default: module.TerminalView }))),
   free_claude: lazy(() => import("../terminal/tools.tsx").then((module) => ({ default: module.FreeClaudeView }))),
   chat: lazy(() => import("../web/chat.tsx").then((module) => ({ default: module.ChatView }))),

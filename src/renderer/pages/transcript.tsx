@@ -99,7 +99,7 @@ function View({ transcript }: { transcript: Transcript }) {
     "transcript.person": { run: () => showFrom("people") },
     "transcript.copy_command": { run: () => copyCommand(app, id), disabled: processed },
     "transcript.not_processed": { run: unmark, disabled: !processed },
-    "transcript.delete": { run: drop },
+    "transcript.delete": { run: drop, keyless: true },
   });
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [

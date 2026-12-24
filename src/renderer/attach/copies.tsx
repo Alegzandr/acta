@@ -35,8 +35,8 @@ export function useCopyNews(): void {
   latest.current = { t, toast, done, language: preferences.language };
   useEffect(() => {
     void atStart.then((kept) => {
-      const refused = kept.filter((copy) => copy.refused).length;
-      if (refused > 0) latest.current.toast(latest.current.t("attach.recover_kept", { n: refused }), "error");
+      const n = kept.filter(({ unsaved }) => unsaved).length;
+      if (n > 0) latest.current.toast(latest.current.t("attach.recover_kept", { n }), "error");
     });
     const stop = window.acta.files.onCopyEvent((event) => {
       const { t, toast, language } = latest.current;

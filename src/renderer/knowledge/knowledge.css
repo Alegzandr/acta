@@ -1,0 +1,114 @@
+/* What the knowledge pages add to the components of the design. */
+.r-link {
+  max-width: 100%;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+}
+.r-link:hover {
+  text-decoration: underline;
+}
+.r-aside {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.r-origin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s6);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+.r-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+.r-also {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.r-source {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+.r-revisions {
+  max-height: 264px;
+  overflow: hidden auto;
+}
+.r-revision {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s4);
+  margin-top: var(--s5);
+}
+.r-revision > :not(.a-segmented) {
+  width: 100%;
+}
+.r-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.r-summary > .a-field {
+  flex: 1;
+}
+.r-summary [data-over] {
+  color: var(--danger);
+}
+.r-theirs {
+  max-height: 40vh;
+  margin-bottom: var(--s5);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden auto;
+}
+.r-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.r-marks > svg,
+.r-marks > [data-tip] > svg {
+  color: var(--warning);
+}
+.a-reader-body > div,
+.r-revision {
+  min-width: 0;
+}
+/* Prose, not code: its lines are paragraphs. */
+.r-revision .a-code-lines {
+  width: auto;
+}
+.r-revision .a-code-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.r-revision .a-code-line {
+  height: auto;
+}
+.a-item-detail mark {
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A long list whole: only the rows near the view are drawn. */
+.r-rows[data-many] > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+/* It holds the keys only: the reader inside is laid out as if it were alone. */
+.r-form {
+  display: contents;
+}

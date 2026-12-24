@@ -39,7 +39,7 @@ const steps: Change[] = [];
 let kept: StoredLayout | null = null;
 const open = (stored: StoredLayout | null = null) =>
   openBench(stored, {
-    has: (view) => view !== "knowledge",
+    has: () => true,
     save: (layout) => {
       kept = layout;
     },
@@ -201,6 +201,19 @@ test("undo brings back the page that a move took out of its tab, and redo takes 
   redo();
   expect(shown()).toEqual([topic(1), topic(2)]);
   expect(isShown("inbox")).toBe(true);
+});
+
+test("the knowledge of a project goes to a side and comes back as its page", () => {
+  const knowledge = (level: "project" | "topic", id: number): Route => ({ page: "knowledge", owner: { level, id } });
+  go(topic(1));
+  go(knowledge("topic", 1), { newTab: true });
+  // The view follows a project: what a topic knows stays a page.
+  expect(move(tab(), { area: "right" }, 1)).toBe(false);
+  go(knowledge("project", 1), { newTab: true });
+  expect(move(tab(), { area: "right" }, 1)).toBe(true);
+  expect(isShown("knowledge")).toBe(true);
+  expect(moveViewTo("knowledge", "page", 2)).toBe(true);
+  expect(currentRoute()).toEqual(knowledge("project", 2));
 });
 
 test("a view that becomes a page takes the place of the tab that shows it already", () => {
