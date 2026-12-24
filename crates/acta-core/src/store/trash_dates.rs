@@ -142,14 +142,17 @@ fn assign(tx: &Connection, now: i64, last: Option<i64>, restored: bool) -> rusql
     let gap = restored || last.is_some_and(|last| last > now || now - last > GAP_MS);
     if gap {
         // A wrong clock may have cut a date short: never earlier than 30
-        // days after the delete.
+        // days after the delete. A delete in the future (another computer's
+        // clock) keeps its date, or it would move at every gap.
         tx.execute(
-            "UPDATE trash_dates SET purge_on = max(purge_on, deleted_at + ?1)",
-            [TRASH_RETENTION_MS],
+            "UPDATE trash_dates SET purge_on = max(purge_on, deleted_at + ?1) WHERE deleted_at <= ?2",
+            [TRASH_RETENTION_MS, now],
         )?;
     }
+    // A date cut short here (the clock was set back) is not the one that was
+    // announced: it gets its notice again.
     tx.execute(
-        "UPDATE trash_dates SET purge_on = ?1 WHERE purge_on > ?1",
+        "UPDATE trash_dates SET purge_on = ?1, noticed = 0 WHERE purge_on > ?1",
         [now + TRASH_RETENTION_MS],
     )?;
     if gap {
@@ -225,6 +228,23 @@ fn contact_leaves(tx: &Connection, c: ContactId, now: i64) -> Result<Leaves> {
     Ok(Leaves::Named(named))
 }
 
+/// Drops the dates under `container`, itself included, that leave less than
+/// the notice: they passed or came close unseen, while something held it.
+/// The next maintenance gives them new ones.
+pub(super) fn forget_near_dates(tx: &Connection, container: Record, now: i64) -> Result<()> {
+    for (table, cond) in cascade(container) {
+        tx.execute(
+            &format!(
+                "DELETE FROM trash_dates WHERE kind = '{kind}' AND purge_on < ?1
+                   AND record_id IN (SELECT id FROM {table} WHERE {cond})",
+                kind = kind_of(table)
+            ),
+            [now + TRASH_NOTICE_MS],
+        )?;
+    }
+    Ok(())
+}
+
 impl Store {
     /// Dates the trash, then deletes for good what is due. The app calls it
     /// through [`Store::snapshot_if_due`], once the daily snapshot is taken;
@@ -249,15 +269,25 @@ impl Store {
         let restored = last.is_some_and(|last| restores.iter().any(|at| *at > last));
         assign(&tx, now, last, restored)?;
 
-        let mut due = Vec::new();
+        let (mut due, mut held) = (Vec::new(), Vec::new());
         for (record, _) in super::trash::roots(&tx)? {
-            if matches!(leaves(&tx, record, now)?, Leaves::On(on) if on <= now) {
-                due.push(record);
+            match leaves(&tx, record, now)? {
+                Leaves::On(on) if on <= now => due.push(record),
+                // It shows no date: once nothing live holds it, it gets one.
+                Leaves::HoldsLive => held.push(record),
+                _ => {}
             }
         }
         // Contents first: one that cannot go does not hold the others.
         due.sort_by_key(|r| std::cmp::Reverse(rank(*r)));
         let done = purge_each(&tx, &due)?;
+        for record in held {
+            let (table, id) = table_of(record);
+            tx.execute(
+                "DELETE FROM trash_dates WHERE kind = ?1 AND record_id = ?2",
+                params![kind_of(table), id],
+            )?;
+        }
         if !done.counts.is_empty() {
             drop_stale(&tx)?;
         }
@@ -281,24 +311,30 @@ fn purge_each(tx: &Connection, due: &[Record]) -> Result<TrashMaintenance> {
     if due.is_empty() {
         return Ok(TrashMaintenance::default());
     }
+    // What is broken already is not this purge's.
+    let before = purge::broken_references(tx)?;
     tx.execute_batch("SAVEPOINT purge_all")?;
-    let done = purge_roots(tx, due, false)?;
-    if purge::blocking_tables(tx)?.is_empty() {
+    let done = purge_roots(tx, due, None)?;
+    if purge::check_references(tx, &before).is_ok() {
         tx.execute_batch("RELEASE purge_all")?;
         return Ok(done);
     }
     tx.execute_batch("ROLLBACK TO purge_all; RELEASE purge_all")?;
-    purge_roots(tx, due, true)
+    purge_roots(tx, due, Some(&before))
 }
 
-fn purge_roots(tx: &Connection, due: &[Record], check: bool) -> Result<TrashMaintenance> {
+fn purge_roots(
+    tx: &Connection,
+    due: &[Record],
+    check: Option<&purge::Broken>,
+) -> Result<TrashMaintenance> {
     let mut rows = purge::Counts::default();
     let mut failed = Vec::new();
     for &record in due {
         tx.execute_batch("SAVEPOINT purge_root")?;
         let one = purge::purge_rows(tx, &[record]).and_then(|(counts, _)| {
-            if check {
-                purge::check_references(tx)?;
+            if let Some(before) = check {
+                purge::check_references(tx, before)?;
             }
             Ok(counts)
         });

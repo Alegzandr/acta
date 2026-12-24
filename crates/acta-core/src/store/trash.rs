@@ -11,7 +11,7 @@
 //! amendments of 2026-11-22 and 2026-12-24).
 
 use super::Store;
-use super::trash_dates::{Leaves, drop_stale, is_trashed, leaves};
+use super::trash_dates::{Leaves, drop_stale, forget_near_dates, is_trashed, leaves};
 use crate::error::{Error, Result};
 use crate::model::{
     AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, KbId, NoteId, Page,
@@ -338,6 +338,13 @@ pub(super) fn revive_above(
     }
     // Also after the merge itself brought records back.
     drop_stale(tx)?;
+    // What went with a container is a row of its own once that container is
+    // back, and nobody saw its date until now.
+    for &container in trashed {
+        if !is_trashed(tx, container)? {
+            forget_near_dates(tx, container, now)?;
+        }
+    }
     Ok(revived)
 }
 

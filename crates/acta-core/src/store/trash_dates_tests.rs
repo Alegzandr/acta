@@ -320,6 +320,63 @@ fn a_restored_snapshot_leaves_a_week_whatever_it_had_announced() {
     assert_eq!(run_daily(s, now + 7 * DAY).counts, [("note", 3)]);
 }
 
+#[test]
+fn a_date_already_announced_survives_a_clock_set_back() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let t0 = now_ms();
+    let r = trashed_note(s, p, t0);
+    run(s, t0);
+    let away = t0 + 40 * DAY;
+    run(s, away);
+    assert_eq!(line(s, r), Some((away + 7 * DAY, true)));
+    run(s, t0 - 3000 * DAY);
+    let right = away + DAY;
+    assert_eq!(run(s, right).counts, []);
+    assert_eq!(line(s, r), Some((right + 7 * DAY, true)));
+}
+
+#[test]
+fn a_delete_in_the_future_goes_even_when_acta_is_opened_every_third_day() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let t0 = now_ms();
+    let far = trashed_note(s, p, t0 + 1000 * DAY);
+    let absurd = trashed_note(s, p, i64::MAX - 1);
+    for day in (0..45).step_by(3) {
+        run(s, t0 + day * DAY);
+    }
+    assert!(gone(s, far) && gone(s, absurd));
+}
+
+#[test]
+fn a_container_that_held_something_live_gets_a_date_before_it_goes() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let e = s.create_epic(p, "Launch", "", H).unwrap();
+    let c = s
+        .create_contact("Alexandre", ContactLevel::Epic(p, e), H)
+        .unwrap();
+    s.delete(Record::Epic(e), H).unwrap();
+    s.conn
+        .execute(
+            "UPDATE contacts SET deleted_at = NULL, deleted_batch = NULL WHERE id = ?1",
+            [c.0],
+        )
+        .unwrap();
+    let t0 = now_ms();
+    run(s, t0);
+    let day = t0 + 60 * DAY;
+    run_daily(s, day);
+    assert_eq!(at(s, Record::Epic(e), day), Leaves::HoldsLive);
+    s.move_contact(c, ContactLevel::All, H).unwrap();
+    assert_eq!(at(s, Record::Epic(e), day), Leaves::On(day + 30 * DAY));
+    assert_eq!(run_daily(s, day + DAY).counts, []);
+    assert!(!gone(s, Record::Epic(e)));
+    run_daily(s, day + 31 * DAY);
+    assert!(gone(s, Record::Epic(e)));
+}
+
 // ---- 4: only after the daily snapshot ----
 
 #[test]
@@ -375,7 +432,9 @@ fn nothing_the_agent_reaches_runs_the_maintenance() {
                 stack.push(path);
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
-                assert!(!text.contains("snapshot_if_due"), "{}", path.display());
+                for call in ["snapshot_if_due", "trash_maintenance", "trash_purge"] {
+                    assert!(!text.contains(call), "{} {call}", path.display());
+                }
                 checked += 1;
             }
         }
@@ -422,6 +481,36 @@ fn one_that_cannot_go_holds_no_other_and_goes_the_next_day() {
         run(s, due + DAY);
         assert!(gone(s, Record::Topic(t)) && gone(s, Record::Entry(e)));
     }
+}
+
+#[test]
+fn a_reference_broken_before_stops_no_purge_but_a_new_one_does() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let t0 = now_ms();
+    s.conn
+        .execute_batch(
+            "PRAGMA foreign_keys = OFF;
+             CREATE TABLE block (t INTEGER REFERENCES topics(id));
+             INSERT INTO block VALUES (9999);
+             PRAGMA foreign_keys = ON;",
+        )
+        .unwrap();
+    let note = trashed_note(s, p, t0);
+    let by_hand = trashed_note(s, p, t0);
+    let held = topic(s, p, None, "Hosting");
+    s.conn
+        .execute("INSERT INTO block VALUES (?1)", [held.0])
+        .unwrap();
+    s.delete(Record::Topic(held), H).unwrap();
+    assert_eq!(s.trash_purge(&[by_hand]).unwrap().total(), 1);
+    assert!(s.trash_purge(&[Record::Topic(held)]).is_err());
+    s.trash_maintenance(now_ms()).unwrap();
+    let due = t0 + 31 * DAY;
+    daily(s, due);
+    let done = s.trash_maintenance(due).unwrap();
+    assert!(gone(s, note) && !gone(s, Record::Topic(held)));
+    assert_eq!(done.failed.len(), 1);
 }
 
 // ---- 6 and 7: containers ----
@@ -757,6 +846,104 @@ fn a_parent_an_import_brings_back_sees_its_contact() {
     let rep = s.import(&other.store.export(None).unwrap(), false).unwrap();
     assert_eq!((rep.revived, rep.lifted), (1, 1));
     assert_eq!(s.contact(c).unwrap().level, ContactLevel::All);
+}
+
+#[test]
+fn every_kind_the_file_adds_brings_back_what_holds_it() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let (e, t, en, _) = nested(s, p);
+    let n = s.add_note(p, "Ask Alexandre", H).unwrap();
+    // Each adds one record on the other computer: ids are the same there.
+    type Add = fn(&mut Store, ProjectId, EpicId, EntryId, NoteId);
+    let adds: [(Add, i64); 5] = [
+        (|s, _, _, _, n| drop(file(s, AttachOwner::Note(n))), 2),
+        (|s, _, _, en, _| drop(file(s, AttachOwner::Entry(en))), 4),
+        (
+            |s, p, e, _, _| {
+                s.create_contact("Marie", ContactLevel::Epic(p, e), H)
+                    .unwrap();
+            },
+            2,
+        ),
+        (
+            |s, _, e, _, _| {
+                s.add_transcript(
+                    NewTranscript {
+                        owner: Owner::Epic(e),
+                        title: "Kick-off".into(),
+                        met_on: None,
+                        source: String::new(),
+                        text: "Alexandre: hello".into(),
+                        participants: vec![],
+                    },
+                    H,
+                )
+                .unwrap();
+            },
+            2,
+        ),
+        (
+            |s, p, e, _, _| {
+                let master = MasterPassword::new("correct horse Alexandre battery".to_owned());
+                UnlockedVault::create(s, &master).unwrap();
+                s.create_vault_entry("npm", VaultKind::ApiToken, ContactLevel::Epic(p, e), H)
+                    .unwrap();
+            },
+            2,
+        ),
+    ];
+    for (i, (add, revived)) in adds.into_iter().enumerate() {
+        let mut other = copy_of(s);
+        let ids = |s: &Store| {
+            [
+                "SELECT max(id) FROM epics",
+                "SELECT id FROM entries WHERE kind = 'progress' LIMIT 1",
+                "SELECT max(id) FROM notes",
+            ]
+            .map(|sql| count(s, sql))
+        };
+        let b = &mut other.store;
+        let [be, ben, bn] = ids(b);
+        let bp = b.projects().unwrap()[0].id;
+        add(b, bp, EpicId(be), EntryId(ben), NoteId(bn));
+        let file = b.export(None).unwrap();
+        s.delete(Record::Project(p), H).unwrap();
+        assert_eq!(s.import(&file, false).unwrap().revived, revived, "{i}");
+        assert!(s.project(p).is_ok());
+        for r in [
+            Record::Epic(e),
+            Record::Topic(t),
+            Record::Entry(en),
+            Record::Note(n),
+        ] {
+            if rows(s).contains(&r) {
+                s.restore(r, H).unwrap();
+            }
+        }
+        assert!(s.epic(e).is_ok() && s.topic(t).is_ok() && s.note(n).is_ok());
+    }
+}
+
+#[test]
+fn what_an_import_leaves_in_the_trash_gets_time_to_be_seen() {
+    let (mut ts, p) = setup();
+    let s = &mut ts.store;
+    let (e, t, ..) = nested(s, p);
+    let mut other = copy_of(s);
+    let bp = other.store.projects().unwrap()[0].id;
+    topic(&mut other.store, bp, Some(EpicId(1)), "Written elsewhere");
+    s.delete(Record::Epic(e), H).unwrap();
+    let now = now_ms();
+    run(s, now);
+    // Its epic waited for something else while its own date passed.
+    s.conn
+        .execute("UPDATE trash_dates SET purge_on = ?1", [now - DAY])
+        .unwrap();
+    s.import(&other.store.export(None).unwrap(), false).unwrap();
+    assert_eq!(rows(s), [Record::Topic(t)]);
+    assert_eq!(run_daily(s, now + DAY).counts, []);
+    assert!(!gone(s, Record::Topic(t)));
 }
 
 // ---- 13: the vault ----

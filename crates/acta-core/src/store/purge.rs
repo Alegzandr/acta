@@ -353,17 +353,33 @@ pub(super) fn purge_rows(
     Ok((counts, skipped))
 }
 
-/// Refuses a purge that would leave a reference to a missing row: the
-/// commit would fail with no name, this says which tables hold it (table
-/// names only, never values).
-pub(super) fn check_references(tx: &Connection) -> Result<()> {
-    let blocking = blocking_tables(tx)?;
-    if blocking.is_empty() {
+/// A reference to a missing row: its table, row id, target table and key.
+pub(super) type Broken = BTreeSet<(String, Option<i64>, String, i64)>;
+
+/// Every reference to a missing row, from `PRAGMA foreign_key_check`
+/// (deferred keys are not yet checked). Reads the whole database.
+pub(super) fn broken_references(tx: &Connection) -> Result<Broken> {
+    let mut stmt = tx.prepare("PRAGMA foreign_key_check")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Refuses a purge that would leave a reference to a missing row that was
+/// not in `before`: the commit would fail with no name, this says which
+/// tables hold it (table names only, never values).
+pub(super) fn check_references(tx: &Connection, before: &Broken) -> Result<()> {
+    let after = broken_references(tx)?;
+    let tables: BTreeSet<&str> = after
+        .difference(before)
+        .map(|(table, ..)| table.as_str())
+        .collect();
+    if tables.is_empty() {
         return Ok(());
     }
+    let tables: Vec<&str> = tables.into_iter().collect();
     Err(Error::Invalid(format!(
         "a purge would leave references in {}",
-        blocking.join(", ")
+        tables.join(", ")
     )))
 }
 
@@ -391,10 +407,11 @@ impl Store {
         let tx = self.write()?;
         // Deferred: rows go in any order; the keys are checked at commit.
         tx.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+        let before = broken_references(&tx)?;
         let ids = ids(&tx)?;
         let (counts, skipped) = purge_rows(&tx, &ids)?;
         let (blobs, bytes) = super::attachments::sweep_blobs(&tx, now, &held)?;
-        check_references(&tx)?;
+        check_references(&tx, &before)?;
         drop_stale(&tx)?;
         tx.commit()?;
         let counts = counts.by_kind();
@@ -434,16 +451,4 @@ impl Store {
             |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
         )?)
     }
-}
-
-/// The tables holding a reference to a missing row, from
-/// `PRAGMA foreign_key_check` (deferred keys are not yet checked).
-pub(super) fn blocking_tables(tx: &Connection) -> Result<Vec<String>> {
-    let mut stmt = tx.prepare("PRAGMA foreign_key_check")?;
-    let mut tables: Vec<String> = stmt
-        .query_map([], |r| r.get::<_, String>(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    tables.sort();
-    tables.dedup();
-    Ok(tables)
 }

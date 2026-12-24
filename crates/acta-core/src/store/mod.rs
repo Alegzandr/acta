@@ -249,8 +249,9 @@ impl Store {
             let snapshot = self.snapshot(SnapshotKind::Daily)?;
             let mut trash = TrashMaintenance::default();
             if self.writable.get() {
-                trash = self.trash_maintenance(now)?;
+                let done = self.trash_maintenance(now);
                 self.purge_attachments(now)?;
+                trash = done?;
             }
             Ok(Some(Daily { snapshot, trash }))
         } else {
