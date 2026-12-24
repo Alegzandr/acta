@@ -45,6 +45,16 @@ export function refusal(action: () => unknown): string {
   }
 }
 
+/** The same for a promise. */
+export const refused = (promise: Promise<unknown>): Promise<string> =>
+  promise.then(
+    () => "no error",
+    (error) =>
+      refusal(() => {
+        throw error;
+      }),
+  );
+
 /** Puts a record in the trash as far as reading goes. */
 export function trash(store: Store, table: string, id: number): void {
   store.write(() => store.run(`UPDATE ${table} SET deleted_at = 1, deleted_by = 'human' WHERE id = ?`, id));
