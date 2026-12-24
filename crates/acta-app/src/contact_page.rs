@@ -756,11 +756,45 @@ impl ContactPage {
             TextareaState::new(window, cx)
                 .auto_grow(3, 12)
                 .placeholder(text(locale, Key::ContactAddressPlaceholder))
-                .default_value(value)
+                .default_value(value.clone())
         });
         crate::editors::track(&editor, crate::editors::Class::Setting);
         editor.update(cx, |s, cx| s.focus(window, cx));
-        self.open_address_editor(editor, window, cx);
+        self.open_address_editor(editor.clone(), window, cx);
+        self.read_address_draft(editor, value, window, cx);
+    }
+
+    /// The address `editor` just opened on `value` takes the draft, as a
+    /// field does (`read_field_draft`).
+    fn read_address_draft(
+        &mut self,
+        editor: Entity<TextareaState>,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = self.address_key();
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.local_value(&key));
+        cx.spawn_in(window, async move |page, cx| {
+            let Ok(Some(draft)) = task.await else { return };
+            let _ = page.update_in(cx, |page, window, cx| {
+                if page.address.as_ref() != Some(&editor)
+                    || editor.read(cx).value().as_ref() as &str != value
+                    || crate::resume::draft_value(&draft, &value).is_none()
+                {
+                    return;
+                }
+                // Not heard as typed: `set_value` emits no `Change`.
+                editor.update(cx, |s, cx| s.set_value(draft, window, cx));
+                crate::drafts::reopened(&page.address_key(), cx.entity_id().as_u64());
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The address editor's events: save, the length cap, the draft.
@@ -2917,6 +2951,35 @@ mod tests {
             page.read_with(cx, |page, _| assert!(!page.editing()));
             assert_eq!(drafts_of(&db, id), []);
         }
+    }
+
+    /// An address draft another page left since this one loaded is shown
+    /// when the address opens, and Esc drops it.
+    #[gpui::test]
+    fn the_address_opens_with_a_draft_left_since(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let id = nth(&db, 99);
+        let drawn = draw(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let ws = page.read_with(cx, |page, _| page.ws.clone());
+        let other = cx.update(|_, cx| cx.new(|cx| ContactPage::new(ws, id, cx)));
+        cx.run_until_parked();
+        other.update_in(cx, |other, window, cx| {
+            other.start_address(window, cx);
+            other.type_address("Formal.", window, cx);
+        });
+        wait_for_drafts(cx);
+        drop(other);
+        page.update_in(cx, |page, window, cx| page.start_address(window, cx));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let address = page.address.as_ref().unwrap();
+            assert_eq!(address.read(cx).value(), "Formal.");
+        });
+        cx.simulate_keystrokes("escape");
+        wait_for_drafts(cx);
+        assert_eq!(drafts_of(&db, id), []);
     }
 
     /// A page still open on a contact gone for good leaves no draft of it,
