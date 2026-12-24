@@ -33,8 +33,7 @@ pub(crate) struct ViewBlock {
     /// How many lists hold it, past the first: its indent.
     pub depth: u8,
     pub quote: u8,
-    /// A list item right after another of its list, no blank line between.
-    pub tight: bool,
+    pub place: Place,
     /// A task item's `[`, in the whole text.
     pub task: Option<usize>,
     /// Its outline, for the source styles: the chunk and the block in it.
@@ -176,6 +175,8 @@ pub(crate) struct RenderJob {
     pub parse_text: String,
     /// The block's source, which the leaves are aligned on.
     pub source: String,
+    /// [`Place::loose`].
+    pub loose: bool,
 }
 
 /// What a [`RenderJob`] gives back.
@@ -189,7 +190,10 @@ pub(crate) struct RenderDone {
 impl RenderJob {
     /// Parses the block (on a background thread).
     pub fn run(self, parse: impl FnOnce(&str) -> Option<(Vec<BlockNode>, Facts)>) -> RenderDone {
-        let nodes = parse(&self.parse_text);
+        let mut nodes = parse(&self.parse_text);
+        if let Some((nodes, _)) = nodes.as_mut().filter(|_| self.loose) {
+            loosen(nodes);
+        }
         let leaves = match &nodes {
             Some((nodes, _)) => leaf_points(nodes, &self.source),
             None => Vec::new(),
@@ -384,6 +388,7 @@ impl View {
                     epoch: self.epoch,
                     parse_text,
                     source: source.to_string(),
+                    loose: b.place.loose,
                 });
             }
             return Rc::new(Rendered {
@@ -391,7 +396,10 @@ impl View {
                 leaves: Vec::new(),
             });
         }
-        let nodes = if b.plain { None } else { parse(&parse_text) };
+        let mut nodes = if b.plain { None } else { parse(&parse_text) };
+        if let Some((nodes, _)) = nodes.as_mut().filter(|_| b.place.loose) {
+            loosen(nodes);
+        }
         let leaves = match &nodes {
             Some((nodes, _)) => leaf_points(nodes, source),
             None => Vec::new(),
@@ -464,7 +472,7 @@ pub(crate) fn plain_block(text: &str, range: Range<usize>) -> ViewBlock {
         plain: true,
         depth: 0,
         quote: 0,
-        tight: false,
+        place: Place::default(),
         task: None,
         chunk: 0,
         local: None,
@@ -472,25 +480,72 @@ pub(crate) fn plain_block(text: &str, range: Range<usize>) -> ViewBlock {
     }
 }
 
-/// Whether the space above block `span` is that of a tight list's items, as
-/// in reading: the whole list is tight or loose. What opens a nested list
-/// follows the list around it, and the first item of an outer one is a
-/// block like any other.
-fn tight_above(outline: &Outline, span: usize) -> bool {
-    let list_of = |span| {
-        outline
-            .ancestors(span)
-            .find(|&a| matches!(outline.kind(a), Kind::List { .. }))
-    };
-    let mut span = span;
-    while let Some(list) = list_of(span) {
-        let opens = outline.range(list).start == outline.range(span).start;
-        if !opens {
-            return matches!(outline.kind(list), Kind::List { loose: false, .. });
-        }
-        span = list;
+/// Where a block stands in the text's containers, which reading's gaps
+/// follow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// The space above is that of a tight list's items: the whole list is
+    /// tight or loose. What opens a nested list follows the list around
+    /// it, and the first item of an outer one is a block like any other.
+    pub tight: bool,
+    /// An item of a loose list, whose own blocks are a paragraph apart.
+    pub loose: bool,
+    /// Without its own space above (a heading, a rule): it opens a quote
+    /// or is in a list item.
+    pub flush_above: bool,
+    /// Without its own space below: it closes a quote or is in an item.
+    pub flush_below: bool,
+}
+
+fn place(outline: &Outline, span: usize) -> Place {
+    let parent = |i: usize| outline.spans[i].parent;
+    // Preorder: a first child is right after its parent.
+    let opens = |i: usize, parent: usize| i == parent + 1;
+    let is_item = |i: usize| matches!(outline.kind(i), Kind::ListItem { .. });
+    let loose = |i: usize| matches!(outline.kind(i), Kind::List { loose: true, .. });
+    let mut place = Place::default();
+    if let Some(around) = parent(span) {
+        let in_quote = outline.kind(around) == Kind::Blockquote;
+        let last = outline.spans[span + 1..]
+            .iter()
+            .find(|s| s.depth <= outline.spans[span].depth)
+            .is_none_or(|next| next.parent != Some(around));
+        place.loose = is_item(span) && loose(around);
+        place.flush_above = in_quote && opens(span, around) || outline.ancestors(span).any(is_item);
+        place.flush_below = in_quote && last || is_item(around);
     }
-    false
+    let mut at = span;
+    while let Some(around) = parent(at) {
+        if !opens(at, around) {
+            let list = match outline.kind(around) {
+                Kind::List { .. } => Some(around),
+                Kind::ListItem { .. } => parent(around),
+                _ => None,
+            };
+            place.tight = list.is_some_and(|list| !loose(list));
+            break;
+        }
+        at = around;
+    }
+    place
+}
+
+/// Gives the item that `nodes` draws the spacing of the loose list it is
+/// cut from: parsed alone, it is a tight list of one.
+fn loosen(nodes: &mut [BlockNode]) {
+    for node in nodes {
+        match node {
+            BlockNode::Root { children, .. } => loosen(children),
+            BlockNode::List { children, .. } => {
+                for item in children {
+                    if let BlockNode::ListItem { spread, .. } = item {
+                        *spread = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The blocks of one chunk (`text` is the chunk's), offsets from its start.
@@ -542,7 +597,7 @@ fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
         } else {
             items
         };
-        let tight = tight_above(outline, b.span);
+        let place = place(outline, b.span);
         let task = match outline.kind(b.span) {
             Kind::ListItem { checked: Some(_) } => {
                 acta_editor::lex::marker_at(text, line_start(text, b.range.start))
@@ -557,11 +612,14 @@ fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
             plain: false,
             depth: depth.min(16) as u8,
             quote: outline.quote_depth(b.span).min(16) as u8,
-            tight,
+            place,
             task,
             chunk,
             local: Some(b.clone()),
-            hash: hash_of(src, kind_code(b.kind) * 131 + depth as u64),
+            hash: hash_of(
+                src,
+                kind_code(b.kind) * 131 + depth as u64 + (u64::from(place.loose) << 32),
+            ),
             lines: src.lines().count().max(1) as u32,
             height: Rc::default(),
         });
@@ -842,7 +900,7 @@ mod tests {
         let got: Vec<_> = view
             .list
             .iter()
-            .map(|b| (&text[b.range.clone()], b.depth, b.tight, b.quote))
+            .map(|b| (&text[b.range.clone()], b.depth, b.place.tight, b.quote))
             .collect();
         assert_eq!(
             got,
@@ -857,6 +915,31 @@ mod tests {
         // The caret on the blank line gets a block of its own.
         let active = view.active(text, 14..14);
         assert!(view.list[active.start].plain);
+    }
+
+    #[test]
+    fn an_item_of_a_loose_list_is_drawn_loose_and_kept_apart_from_a_tight_one() {
+        let item = "1. Step\n   ```\n   cmd\n   ```\n";
+        for (text, loose) in [(format!("{item}\n{item}"), true), (item.repeat(2), false)] {
+            let mut view = View::default();
+            view.sync(&text, &Chunks::build(&text), 0);
+            let b = view.list[0].clone();
+            let parse = |source: &str| {
+                let nodes =
+                    acta_ui::base::text::editor_host::parse_markdown(source, Default::default())
+                        .unwrap();
+                Some((nodes, Facts::default()))
+            };
+            let r = view.rendered(&text, &b, 1, parse);
+            let (nodes, _) = r.nodes.as_ref().unwrap();
+            let BlockNode::List { children, .. } = &nodes[0] else {
+                panic!("a list");
+            };
+            assert!(
+                matches!(children[0], BlockNode::ListItem { spread, .. } if spread == loose),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

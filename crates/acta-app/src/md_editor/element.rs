@@ -92,25 +92,28 @@ fn metrics(kit: &Kit, document: bool) -> Metrics {
 /// 3.3): a heading's own above it, less than a paragraph's gap under it.
 fn gap_above(list: &[ViewBlock], i: usize, m: &Metrics) -> Pixels {
     let heading = |b: &ViewBlock| match b.kind {
-        BlockKind::Heading(level) if !b.plain => Some((
-            markdown_view::heading_gap_at(i == 0, m.document, level),
-            markdown_view::heading_gaps(m.document, level).1,
-        )),
+        BlockKind::Heading(level) if !b.plain => Some(level),
         _ => None,
     };
     let b = &list[i];
-    let above = heading(b).map(|(above, _)| above);
+    // In a quote or a list item, the ends are flush with it.
+    let above = heading(b)
+        .filter(|_| !b.place.flush_above)
+        .map(|level| markdown_view::heading_gap_at(i == 0, m.document, level));
     let Some(before) = i.checked_sub(1).map(|p| &list[p]) else {
         return px(above.unwrap_or(0.));
     };
-    let gap = match (above, heading(before)) {
+    let below = heading(before)
+        .filter(|_| !before.place.flush_below)
+        .map(|level| markdown_view::heading_gaps(m.document, level).1);
+    let gap = match (above, below) {
         (Some(above), _) => px(above),
-        (None, Some((_, below))) => px(below),
-        (None, None) if b.tight => m.tight,
+        (None, Some(below)) => px(below),
+        (None, None) if b.place.tight => m.tight,
         (None, None) => m.gap,
     };
     let rule = |b: &ViewBlock| b.kind == BlockKind::ThematicBreak && !b.plain;
-    if rule(b) || rule(before) {
+    if (rule(b) && !b.place.flush_above) || (rule(before) && !before.place.flush_below) {
         gap.max(px(markdown_view::RULE_GAP))
     } else {
         gap
@@ -1005,6 +1008,20 @@ mod tests {
             // A rule keeps 16, also under a heading.
             ("a\n\n---\n\nb\n", &[0., 16., 16.], &[0., 16., 16.]),
             ("a\n\n### h\n\n---\n", &[0., 24., 16.], &[0., 24., 16.]),
+            // The ends of a quote and what is in an item are flush.
+            (
+                "a\n\n> ## h\n> t\n>\n> ## h\n\nb\n",
+                &[0., 12., 8., 24., 12.],
+                &[0., 16., 12., 32., 16.],
+            ),
+            ("> ## h\n", &[0.], &[0.]),
+            ("- a\n  - b\n\n  ## h\n", &[0., 12., 12.], &[0., 16., 16.]),
+            // The paragraphs of a quote in a tight item.
+            (
+                "- a\n  - b\n  > q\n  >\n  > r\n",
+                &[0., 4., 4., 12.],
+                &[0., 6., 6., 16.],
+            ),
         ] {
             assert_eq!(gaps(text, false), short, "{text:?}");
             assert_eq!(gaps(text, true), document, "{text:?} in a document");
