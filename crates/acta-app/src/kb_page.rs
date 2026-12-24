@@ -693,7 +693,7 @@ impl KnowledgePage {
         });
         if let Some(id) = first {
             if self.fitted {
-                self.select(id, true, cx);
+                self.select(id, cx);
                 return;
             }
             self.open_memory = Some(id);
@@ -1020,7 +1020,8 @@ impl ListRow {
 /// reader; the contacts' too): the focused row's; else the one it shows while it is still
 /// listed, or `held` (its editor is open, or nothing is listed); else the
 /// first row, or when its entry is gone (`known` false), the row that took
-/// its place at `was`.
+/// its place at `was`. An open editor is held even then: what is typed in
+/// it never goes without a word.
 pub(crate) fn reader_item<T: Copy + PartialEq>(
     listed: &[T],
     focused: Option<T>,
@@ -1035,7 +1036,7 @@ pub(crate) fn reader_item<T: Copy + PartialEq>(
     let Some(id) = selected else {
         return listed.first().copied();
     };
-    if known && (held || listed.is_empty() || listed.contains(&id)) {
+    if held || known && (listed.is_empty() || listed.contains(&id)) {
         return Some(id);
     }
     let at = if known { 0 } else { was };
@@ -1049,11 +1050,23 @@ impl KnowledgePage {
         self.reader.as_ref().filter(|_| self.fitted)
     }
 
-    /// The page has the keyboard, on `group`: its row takes it once the
-    /// list is there (the page opens with the first row focused).
-    pub fn focus_list(&mut self, group: FocusHandle, cx: &mut Context<Self>) {
-        self.take_focus = Some(group);
+    /// The page is given the keyboard, the focus returned: the reader's
+    /// open editor, else `group`, from which its row takes it once the list
+    /// is there (the page opens with the first row focused). On a row with
+    /// an editor open, keys would act on the list.
+    pub fn take_keyboard(
+        &mut self,
+        group: FocusHandle,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> FocusHandle {
+        let reader = self.reader().map(|r| r.read(cx));
+        if let Some(editor) = reader.and_then(|r| r.editor_focus(window, cx)) {
+            return editor;
+        }
+        self.take_focus = Some(group.clone());
         cx.notify();
+        group
     }
 
     /// The row of `id` takes the keyboard, scrolled into view.
@@ -1074,9 +1087,8 @@ impl KnowledgePage {
     }
 
     /// Show `id` in the reader, at its top: a new reader, so nothing of
-    /// the previous entry stays. `focused`: its row took the keyboard, so
-    /// its unread dot goes.
-    fn select(&mut self, id: KbId, focused: bool, cx: &mut Context<Self>) {
+    /// the previous entry stays.
+    fn select(&mut self, id: KbId, cx: &mut Context<Self>) {
         let Some(entry) = self.summary_of(id).cloned() else {
             return;
         };
@@ -1098,10 +1110,6 @@ impl KnowledgePage {
             }),
         ];
         self.reader = Some(reader);
-        if focused {
-            self.ws
-                .update(cx, |ws, cx| ws.mark_seen(Record::Kb(id), cx));
-        }
         cx.notify();
     }
 
@@ -1319,16 +1327,8 @@ impl KnowledgePage {
             self.row_focus.push(cx.focus_handle());
         }
         let focused = self.row_focus.iter().position(|h| h.is_focused(window));
-        if let Some(i) = focused
-            && let Some(was) = self.row_ids.get(i)
-            && ids.get(i) != Some(was)
-        {
-            let to = ids.iter().position(|id| id == was);
-            let last = ids.len().checked_sub(1).filter(|last| i > *last);
-            let to = to.or(last);
-            if let Some(handle) = to.and_then(|i| self.row_focus.get(i)) {
-                window.focus(handle, cx);
-            }
+        if let Some(to) = focused.and_then(|at| ui::row_after(&self.row_ids, &ids, at)) {
+            window.focus(&self.row_focus[to], cx);
         }
         self.row_ids = ids;
         let measured = format!(
@@ -1622,11 +1622,13 @@ impl KnowledgePage {
         let widths = ui::fitted::columns(ui::page_grid::GridPage::Knowledge)?;
         self.fitted = true;
         let head = ui::fitted::list_head(text(locale, Key::TreeKnowledge), Some(scope), t);
-        if let Some(state) = self.stand_in(locale, t, cx) {
+        // An open editor outlives a failed reload and the last entry.
+        let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
+        if let Some(state) = self.stand_in(locale, t, cx).filter(|_| !editing) {
             return Some(ui::fitted::whole(head, state));
         }
         let unfiltered = self.hits.is_none() && self.chip.is_none() && self.filters.is_default();
-        if unfiltered && self.entries.is_empty() {
+        if unfiltered && self.entries.is_empty() && !editing {
             // Nothing to search or read: the empty state stands alone.
             self.selected = None;
             self.reader = None;
@@ -1652,7 +1654,6 @@ impl KnowledgePage {
             .iter()
             .position(|h| h.is_focused(window))
             .and_then(|i| self.row_ids.get(i).copied());
-        let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
         let next = reader_item(
             &self.row_ids,
             focused,
@@ -1663,12 +1664,19 @@ impl KnowledgePage {
             self.selected_at,
         );
         match next {
-            Some(id) if self.selected != Some(id) => self.select(id, focused.is_some(), cx),
+            Some(id) if self.selected != Some(id) => self.select(id, cx),
             Some(_) => {}
             None => {
                 self.selected = None;
                 self.reader = None;
             }
+        }
+        // Shown before its row had the keyboard, or written since: seen now.
+        if let Some(id) = focused.filter(|id| self.selected == Some(*id))
+            && self.ws.read(cx).is_unread(Record::Kb(id))
+        {
+            self.ws
+                .update(cx, |ws, cx| ws.mark_seen(Record::Kb(id), cx));
         }
         if let Some(at) = self
             .selected
@@ -1826,6 +1834,11 @@ pub struct DocPage {
     /// shown beside the editor.
     conflict: Option<KbEntry>,
     show_theirs: bool,
+    /// The revision the open editor's text was typed over: what Save
+    /// expects, whatever was loaded or written since.
+    edit_base: Option<i64>,
+    /// The entry went to the trash while it was open.
+    gone: bool,
     /// The page is the reader of the knowledge base's list: what the list
     /// knows of the entry, shown until it has loaded. No scroll, tab or
     /// place kept of its own.
@@ -1846,6 +1859,12 @@ pub struct DocPage {
     /// scroll it led to: it stays selected until the body scrolls away.
     contents_focus: Vec<FocusHandle>,
     picked: Option<(usize, gpui::Pixels)>,
+    /// The heading to show once the reading body is laid out.
+    pending_heading: Option<usize>,
+    /// Whether the last frame drew the fitted page, and where its text was
+    /// being read when a revision took its place.
+    fitted: bool,
+    read_at: Option<gpui::Point<gpui::Pixels>>,
     /// The reading view's focus: where the keyboard goes when the editor
     /// closes, so `Mod+Z` reaches the window (interaction.md 6.4).
     focus: FocusHandle,
@@ -1862,11 +1881,12 @@ pub struct DocPage {
     /// editor's kept draft: read once, opened at the next frame.
     keep: Option<crate::page_keep::Keep>,
     doc_draft_read: bool,
-    pending_doc_draft: Option<(String, String, String)>,
+    pending_doc_draft: Option<crate::resume::DocDraft>,
     loading: bool,
     load: PageLoad,
     seen_revision: u64,
     _load: Task<()>,
+    _gone: Task<()>,
     _git: Task<()>,
     _copied: Task<()>,
     _subs: Vec<Subscription>,
@@ -1937,6 +1957,8 @@ impl DocPage {
                 // Never under an open editor (interaction.md 6.5 rule 4).
                 if page.mode != Mode::Edit {
                     page.reload(cx);
+                } else {
+                    page.check_gone(cx);
                 }
             }
         });
@@ -1964,8 +1986,13 @@ impl DocPage {
             drawn_at: Default::default(),
             contents_focus: Vec::new(),
             picked: None,
+            pending_heading: None,
+            fitted: false,
+            read_at: None,
             focus: cx.focus_handle(),
             show_theirs: false,
+            edit_base: None,
+            gone: false,
             quality: None,
             flags: Default::default(),
             defaults: Vec::new(),
@@ -1980,10 +2007,44 @@ impl DocPage {
             load: PageLoad::new(),
             seen_revision: 0,
             _load: Task::ready(()),
+            _gone: Task::ready(()),
             _git: Task::ready(()),
             _copied: Task::ready(()),
             _subs: vec![sub],
         }
+    }
+
+    /// Whether the entry under the open editor is still there: nothing else
+    /// of it is loaded then.
+    fn check_gone(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.id else { return };
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.kb_entry(id).map(|_| ()));
+        self._gone = cx.spawn(async move |page, cx| {
+            let gone = match task.await {
+                Ok(()) => false,
+                Err(acta_core::Error::NotFound(_)) => true,
+                Err(_) => return,
+            };
+            let _ = page.update(cx, |page, cx| {
+                if page.gone != gone {
+                    page.gone = gone;
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    /// Put the entry back from the trash (the deleted notice's Restore).
+    fn restore_entry(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.id else { return };
+        let project = self.project;
+        self.ws.update(cx, |ws, cx| {
+            ws.restore(Record::Kb(id), project, None, cx).detach()
+        });
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -1996,14 +2057,16 @@ impl DocPage {
             let _ = page.update(cx, |page, cx| {
                 page.loading = false;
                 let loaded = match loaded {
-                    // Gone: nothing to read, as before.
+                    // Gone: what was read stays, under the deleted notice.
                     Err(acta_core::Error::NotFound(_)) => {
                         page.load.answer("document", Ok(()));
+                        page.gone = true;
                         None
                     }
                     loaded => page.load.answer("document", loaded),
                 };
                 if let Some(q) = loaded {
+                    page.gone = false;
                     page.read_doc_draft(cx);
                     cx.emit(PageEvent::Located(q.entry.project));
                     page.project = Some(q.entry.project);
@@ -2084,7 +2147,7 @@ impl DocPage {
     #[cfg(debug_assertions)]
     /// Captures: the history, its newest revision selected.
     pub fn dev_history(&mut self, cx: &mut Context<Self>) {
-        self.mode = Mode::History;
+        self.open_history();
         if let Some(rev) = self.history.first().map(|h| h.rev) {
             self.select_revision(rev, cx);
         }
@@ -2170,7 +2233,15 @@ impl DocPage {
         let same = title.trim() == entry.title.trim()
             && summary.trim() == entry.summary.trim()
             && body.trim_end() == entry.body.trim_end();
-        let value = (!same).then(|| crate::resume::encode_doc(&title, &summary, &body));
+        let base = self.edit_base;
+        let value = (!same).then(|| {
+            crate::resume::encode_doc(&crate::resume::DocDraft {
+                title,
+                summary,
+                body,
+                base,
+            })
+        });
         let db = self.ws.read(cx).db.clone();
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
     }
@@ -2211,17 +2282,24 @@ impl DocPage {
 
     /// In render: the kept draft's editor, then the kept scroll and focus.
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((title, summary, body)) = self.pending_doc_draft.take() {
-            self.start_edit(window, cx);
-            for (state, value) in [(&self.title, title), (&self.summary, summary)] {
+        if let Some(draft) = self.pending_doc_draft.take() {
+            self.open_editor(window, cx);
+            if draft.base.is_some() {
+                self.edit_base = draft.base;
+            }
+            for (state, value) in [(&self.title, draft.title), (&self.summary, draft.summary)] {
                 if let Some(state) = state {
                     state.update(cx, |s, cx| s.set_value(value, window, cx));
                 }
             }
             if let Some(b) = &self.body {
-                b.update(cx, |s, cx| s.set_value(body, window, cx));
+                b.update(cx, |s, cx| s.set_value(draft.body, window, cx));
             }
-            window.focus(&self.focus, cx);
+            // A reader opens under the list or the search, which keep the
+            // keyboard.
+            if self.reader.is_none() {
+                window.focus(&self.focus, cx);
+            }
         }
         if self.entry.is_none() || !self.doc_draft_read {
             return;
@@ -2245,12 +2323,37 @@ impl DocPage {
     /// The editor on the loaded entry (components-records.md 5, Who writes
     /// what: only existing text is edited; no blank document or memory).
     pub fn start_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let locale = settings::locale(cx);
         // Already open (a fitted page keeps its properties beside it).
         if self.mode == Mode::Edit {
             return;
         }
+        self.open_editor(window, cx);
+        if let Some(body) = self.body.clone() {
+            body.update(cx, |s, cx| s.focus(window, cx));
+        }
+    }
+
+    /// The field of the open editor that has the keyboard, else its body.
+    pub fn editor_focus(&self, window: &Window, cx: &App) -> Option<FocusHandle> {
+        let fields = [&self.title, &self.summary];
+        let body = self.body.as_ref()?.read(cx).focus_handle(cx);
+        let field = fields
+            .into_iter()
+            .flatten()
+            .map(|f| f.read(cx).focus_handle(cx))
+            .find(|h| h.contains_focused(window, cx));
+        Some(field.unwrap_or(body))
+    }
+
+    /// The editor, the keyboard staying where it is.
+    fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let locale = settings::locale(cx);
+        if self.mode == Mode::Edit {
+            return;
+        }
+        self.leave_history();
         let Some(entry) = &self.entry else { return };
+        self.edit_base = Some(entry.rev);
         let (title, summary, body) = (
             entry.title.clone(),
             entry.summary.clone(),
@@ -2277,12 +2380,6 @@ impl DocPage {
         let ws = self.ws.clone();
         body_state.update(cx, |e, _| e.set_workspace(&ws));
         crate::voice::attach(&body_state, window, cx);
-        // Editing an entry starts in its body; a new one needs a title first.
-        if self.entry.is_some() {
-            body_state.update(cx, |s, cx| s.focus(window, cx));
-        } else {
-            title_state.update(cx, |s, cx| s.focus(window, cx));
-        }
         for state in [&title_state, &summary_state] {
             self._subs.push(cx.subscribe_in(
                 state,
@@ -2320,7 +2417,7 @@ impl DocPage {
     }
 
     fn can_save(&self, cx: &Context<Self>) -> bool {
-        self.save_blocked(cx).is_none()
+        !self.gone && self.save_blocked(cx).is_none()
     }
 
     /// Why Save is disabled, as its hint.
@@ -2347,6 +2444,9 @@ impl DocPage {
         self.title = None;
         self.summary = None;
         self.body = None;
+        // The next edit starts over, not from this one's conflict.
+        self.conflict = None;
+        self.show_theirs = false;
         // Changes made while the editor was open (an undo, Claude Code)
         // were not loaded under it (interaction.md 6.5 rule 4).
         self.reload(cx);
@@ -2384,7 +2484,7 @@ impl DocPage {
                 .conflict
                 .as_ref()
                 .map(|theirs| theirs.rev)
-                .or(self.entry.as_ref().map(|e| e.rev));
+                .or(self.edit_base);
             let task = self.ws.update(cx, |ws, cx| {
                 ws.write_undoable(cx, project, None, move |store| {
                     let back = store.kb_entry(id)?.rev;
@@ -2453,19 +2553,19 @@ impl DocPage {
                 .map(|b| b.read(cx).value().to_string())
                 .unwrap_or_default(),
         );
-        let base = self
-            .entry
-            .as_ref()
-            .map(|e| (e.title.clone(), e.summary.clone(), e.body.clone()));
-        let task = self.ws.read(cx).db.run(cx, move |store| store.kb_entry(id));
+        let base = self.edit_base;
+        let task = self.ws.read(cx).db.run(cx, move |store| {
+            let base = base.and_then(|rev| store.kb_revision(id, rev).ok());
+            Ok((store.kb_entry(id)?, base))
+        });
         cx.spawn_in(window, async move |page, cx| {
-            let Ok(theirs) = task.await else {
+            let Ok((theirs, base)) = task.await else {
                 return;
             };
             let _ = page.update_in(cx, |page, window, cx| {
                 let merged = base.as_ref().and_then(|b| {
                     crate::kbq_model::merge_over(
-                        (&b.0, &b.1, &b.2),
+                        (&b.title, &b.summary, &b.body),
                         (&mine.0, &mine.1, &mine.2),
                         (&theirs.title, &theirs.summary, &theirs.body),
                     )
@@ -2534,6 +2634,30 @@ impl DocPage {
         .detach();
     }
 
+    /// A revision takes the body's place, from its top, where its notice and
+    /// Restore are. Where the text was being read comes back with it
+    /// ([`Self::leave_history`]). Only on a fitted page: elsewhere the
+    /// history is under the actions, in the page's one scroll.
+    fn open_history(&mut self) {
+        if self.fitted {
+            if self.mode == Mode::Read {
+                self.read_at = Some(self.scroll.offset());
+            }
+            self.scroll.set_offset(Default::default());
+        }
+        self.mode = Mode::History;
+    }
+
+    fn leave_history(&mut self) {
+        if self.mode != Mode::History {
+            return;
+        }
+        self.mode = Mode::Read;
+        if let Some(at) = self.read_at.take().filter(|_| self.fitted) {
+            self.scroll.set_offset(at);
+        }
+    }
+
     fn select_revision(&mut self, rev: i64, cx: &mut Context<Self>) {
         let Some(id) = self.id else { return };
         let task = self.ws.read(cx).db.run(cx, move |store| {
@@ -2576,7 +2700,7 @@ impl DocPage {
             Key::HistoryRestored,
             &[("datetime", Arg::Text(&when::datetime(locale, at)))],
         );
-        self.mode = Mode::Read;
+        self.leave_history();
         let project = self.project;
         self.ws.update(cx, |ws, cx| {
             ws.undoable(cx, project, Some(message), move |store| {
@@ -2936,7 +3060,7 @@ impl DocPage {
                     if page.mode == Mode::Edit {
                         return;
                     }
-                    page.mode = Mode::History;
+                    page.open_history();
                     page.select_revision(rev, cx);
                 }))
                 .child(ui::author_mark(h.author, &human, t))
@@ -3206,21 +3330,58 @@ impl DocPage {
         )
     }
 
-    /// What a fitted page docks at the bottom while the editor is open: the
-    /// save bar, the edit-conflict notice above it (layout.md 4.2.2, Bars
+    /// What a fitted page docks at the bottom: the open editor's save bar,
+    /// under the notices of the whole page, deleted and edit conflict (layout.md 4.2.2, Bars
     /// and Notices).
     fn docked_bar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let bar = self.render_save_bar(locale, t, cx)?;
-        let notice = self.conflict_notice(locale, t, cx);
+        let bar = self.render_save_bar(locale, t, cx);
+        // A reader with no editor open goes on to another entry.
+        let gone = self
+            .gone_notice(locale, t, cx)
+            .filter(|_| self.reader.is_none() || bar.is_some());
+        let notices: Vec<_> = gone
+            .into_iter()
+            .chain(self.conflict_notice(locale, t, cx))
+            .collect();
+        if bar.is_none() && notices.is_empty() {
+            return None;
+        }
         Some(
             div()
                 .flex()
                 .flex_col()
                 .bg(t.bg_base)
-                .children(notice.map(|n| div().px(px(16.)).pt(px(12.)).child(n)))
-                .child(bar)
+                .when(bar.is_none(), |d| d.pb(px(12.)))
+                .children(
+                    notices
+                        .into_iter()
+                        .map(|n| div().px(px(16.)).pt(px(12.)).child(n)),
+                )
+                .children(bar)
                 .into_any_element(),
         )
+    }
+
+    /// The entry went to the trash while it was open, with Restore: what is
+    /// typed over it stays, and can be saved once it is back.
+    fn gone_notice(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        self.gone.then(|| {
+            ui::notice(
+                Some((Icon::Info, t.text_secondary)),
+                text(locale, Key::DeletedNotice),
+                t,
+            )
+            .child(
+                ui::button(
+                    "doc-restore",
+                    text(locale, Key::DeletedRestore),
+                    Variant::Ghost,
+                    false,
+                    t,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.restore_entry(cx))),
+            )
+        })
     }
 
     /// The open editor's title.
@@ -3444,11 +3605,11 @@ impl DocPage {
                     if page.mode == Mode::Edit {
                         return;
                     }
-                    page.mode = if page.mode == Mode::History {
-                        Mode::Read
+                    if page.mode == Mode::History {
+                        page.leave_history();
                     } else {
-                        Mode::History
-                    };
+                        page.open_history();
+                    }
                     if page.selected.is_none()
                         && let Some(rev) = page.history.first().map(|h| h.rev)
                     {
@@ -3703,7 +3864,7 @@ impl DocPage {
             }))
             .on_action(cx.listener(|page, _: &Escape, window, cx| {
                 if page.mode == Mode::History {
-                    page.mode = Mode::Read;
+                    page.leave_history();
                     cx.notify();
                 } else {
                     page.cancel(window, cx);
@@ -3790,9 +3951,10 @@ impl DocPage {
         )
     }
 
-    /// What stands in for the entry: its failed load, or "Opening...".
+    /// What stands in for the entry: its failed load, or "Opening...";
+    /// never for an open editor, which holds typed text.
     fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        if !self.load.failed() && self.entry.is_some() {
+        if self.entry.is_some() && (self.mode == Mode::Edit || !self.load.failed()) {
             return None;
         }
         page_state::stand_in(
@@ -3823,14 +3985,26 @@ impl Render for DocPage {
             return self.with_keys(body, cx).into_any_element();
         }
         let locale = settings::locale(cx);
-        if let Some(page) = self.render_fitted(locale, &t, window, cx) {
+        let page = self.render_fitted(locale, &t, window, cx);
+        self.fitted = page.is_some();
+        if self.mode == Mode::Read
+            && let Some(heading) = self.pending_heading.take()
+        {
+            // After this frame's draw, which lays the text out: GPUI runs
+            // its next-frame callbacks before the draw.
+            cx.defer_in(window, move |page, _, cx| {
+                page.scroll_to_heading(heading, cx)
+            });
+        }
+        if let Some(page) = page {
             return self
                 .with_keys(div().size_full().flex().flex_col(), cx)
                 .child(page)
                 .into_any_element();
         }
         let entry = self.entry.clone();
-        let mut column = ui::column();
+        let gone = self.gone_notice(locale, &t, cx);
+        let mut column = ui::column().children(gone.map(|n| div().mb(px(16.)).child(n)));
         if self.mode == Mode::Edit {
             column = self.render_editor(column, locale, &t, cx);
         } else if let Some(state) = self.stand_in(locale, &t, cx) {
@@ -4005,9 +4179,9 @@ impl DocPage {
         }
         if self.mode == Mode::History {
             // The headings are the text's, not the old revision's: back to
-            // reading, there once it is laid out.
-            self.mode = Mode::Read;
-            cx.on_next_frame(window, move |page, _, cx| page.scroll_to_heading(index, cx));
+            // reading, there once it is laid out (Render).
+            self.leave_history();
+            self.pending_heading = Some(index);
             cx.notify();
             return;
         }
@@ -4037,7 +4211,7 @@ impl DocPage {
         self.fit
             .borrow_mut()
             .share_scroll("document.body", &self.scroll);
-        if self.scroll.offset() != self.drawn_at {
+        if self.mode != Mode::History && self.scroll.offset() != self.drawn_at {
             self.drawn_at = self.scroll.offset();
             if let Some(keep) = self.keep.as_mut() {
                 keep.scrolled(cx);
@@ -4051,11 +4225,12 @@ impl DocPage {
         };
         // The three-column arrangement needs contents for its first column.
         let p: f32 = widths.iter().sum();
-        let widths = if widths.len() == 3 && sections.is_empty() {
-            ui::page_grid::two_columns(GridPage::Document, p)
-        } else {
-            widths
-        };
+        let widths =
+            if widths.len() == 3 && !ui::fitted::keep_choice(&self.fit, "", !sections.is_empty()) {
+                ui::page_grid::two_columns(GridPage::Document, p)
+            } else {
+                widths
+            };
         let three = widths.len() == 3;
         let (body_w, side_w) = if three {
             (widths[1], widths[2])
@@ -4391,6 +4566,143 @@ mod tests {
         }
     }
 
+    /// A kept draft of `id`, typed over its revision `base`.
+    fn keep_draft(db: &crate::db::Db, id: KbId, body: &str, base: Option<i64>) {
+        let key = crate::resume::draft_key_of(&id.to_string(), crate::resume::DraftField::Doc);
+        let draft = crate::resume::encode_doc(&crate::resume::DocDraft {
+            title: "Alexandre's notes".into(),
+            summary: "How the store is laid out.".into(),
+            body: body.into(),
+            base,
+        });
+        db.lock().set_local_value(&key, Some(&draft)).unwrap();
+    }
+
+    /// Another process saves `body` as the next revision of `id`.
+    fn written_elsewhere(db: &crate::db::Db, id: KbId, body: &str) {
+        db.lock()
+            .kb_update(
+                id,
+                KbUpdate {
+                    expected_rev: None,
+                    title: None,
+                    summary: None,
+                    edit: KbEdit::Body(body.into()),
+                },
+                Author::Claude,
+            )
+            .unwrap();
+    }
+
+    /// A draft kept on the first match opens in the reader; the search goes
+    /// on typing.
+    #[gpui::test]
+    fn a_kept_draft_in_the_reader_leaves_the_keyboard_alone(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, id) = temp_kb();
+        keep_draft(&db, id, "Text, more of it.", Some(1));
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            let page = KnowledgePage::new(ws, p, Filters::default(), window, cx);
+            page.search.update(cx, |s, cx| s.focus(window, cx));
+            page
+        });
+        let page = drawn.page.clone();
+        page.update_in(drawn.cx, |page, window, cx| {
+            let reader = page.reader().unwrap().clone();
+            assert!(reader.read(cx).editing());
+            assert!(page.search.read(cx).focus_handle(cx).is_focused(window));
+            // The page given the keyboard gives it to the open editor.
+            let group = cx.focus_handle();
+            let editor = page.take_keyboard(group, window, cx);
+            window.focus(&editor, cx);
+            assert!(page.take_focus.is_none());
+            assert!(reader.read(cx).focus.contains_focused(window, cx));
+            let body = reader.read(cx).body.clone().unwrap();
+            assert!(body.read(cx).focus_handle(cx).is_focused(window));
+        });
+    }
+
+    /// An entry on show before its row had the keyboard keeps its dot, and
+    /// loses it when the row gets it.
+    #[gpui::test]
+    fn the_unread_dot_goes_when_the_row_shown_gets_the_keyboard(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            KnowledgePage::new(ws, p, Filters::default(), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let first = page.read_with(cx, |page, _| page.selected.unwrap());
+        written_elsewhere(&db, first, "Written by Claude Code.");
+        page.update(cx, |page, cx| page.ws.update(cx, |ws, cx| ws.reload(cx)));
+        cx.run_until_parked();
+        let unread = |page: &KnowledgePage, cx: &App| page.ws.read(cx).is_unread(Record::Kb(first));
+        page.read_with(cx, |page, cx| assert!(unread(page, cx)));
+        page.update_in(cx, |page, window, cx| page.focus_entry(first, window, cx));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert_eq!(page.selected, Some(first));
+            assert!(!unread(page, cx));
+        });
+    }
+
+    /// The entry under an open editor is deleted: the editor stays with its
+    /// text and the deleted notice, the last entry's too; closing it goes
+    /// on to the next.
+    #[gpui::test]
+    fn an_open_editor_outlives_its_entry(cx: &mut gpui::TestAppContext) {
+        for others in [0, 1] {
+            let (db, _dir, p, id) = temp_kb();
+            for _ in 0..others {
+                memory(&db, Owner::Project(p), "Sample data");
+            }
+            let drawn = draw(cx, &db, p, (1180., 840.));
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| page.focus_entry(id, window, cx));
+            cx.run_until_parked();
+            let reader = page.read_with(cx, |page, _| page.reader().cloned().unwrap());
+            reader.update_in(cx, |reader, window, cx| {
+                reader.start_edit(window, cx);
+                let body = reader.body.clone().unwrap();
+                body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+                let ws = reader.ws.clone();
+                ws.update(cx, |ws, cx| ws.delete(Record::Kb(id), Some(p), cx));
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, cx| {
+                assert_eq!(page.row_ids.len(), others);
+                assert_eq!(page.selected, Some(id));
+                assert_eq!(page.reader(), Some(&reader));
+                assert_eq!(page.fit.borrow().shown().len(), 2);
+                let reader = reader.read(cx);
+                assert!(reader.editing() && reader.gone);
+                assert_eq!(reader.body.as_ref().unwrap().read(cx).value(), "Typed.");
+            });
+            reader.update_in(cx, |reader, window, cx| {
+                let t = cx.global::<Tokens>().clone();
+                assert!(reader.gone_notice(Locale::En, &t, cx).is_some());
+                assert!(!reader.can_save(cx));
+                reader.restore_entry(cx);
+                let _ = window;
+            });
+            cx.run_until_parked();
+            reader.update_in(cx, |reader, window, cx| {
+                assert!(!reader.gone && reader.can_save(cx));
+                let ws = reader.ws.clone();
+                ws.update(cx, |ws, cx| ws.delete(Record::Kb(id), Some(p), cx));
+                reader.cancel(window, cx);
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.selected, page.row_ids.first().copied());
+                assert_ne!(page.selected, Some(id));
+            });
+        }
+    }
+
     /// Under 520 of list, a row is two lines and 52 high (its region's
     /// width, not the page's).
     #[gpui::test]
@@ -4435,7 +4747,10 @@ mod tests {
         // Filtered out: the first row. Deleted: the row in its place.
         assert_eq!(reader_item(&ids, None, gone, true, false, 2), Some(ids[0]));
         assert_eq!(reader_item(&ids, None, gone, false, false, 2), Some(ids[2]));
-        assert_eq!(reader_item(&ids, None, gone, false, true, 7), Some(ids[2]));
+        assert_eq!(reader_item(&ids, None, gone, false, false, 7), Some(ids[2]));
+        // Deleted under its open editor: it stays, with what was typed.
+        assert_eq!(reader_item(&ids, None, gone, false, true, 2), gone);
+        assert_eq!(reader_item(&[], None, gone, false, true, 0), gone);
         assert_eq!(reader_item(&[], None, gone, false, false, 0), None);
     }
 
@@ -4502,6 +4817,185 @@ mod tests {
             ]
         );
         assert!(doc_regions(cx, &db, id, (700., 840.)).is_empty());
+    }
+
+    /// The page of `id`, fitted in a group of `size`.
+    fn draw_doc<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        id: KbId,
+        size: (f32, f32),
+    ) -> ui::fitted::test_support::Drawn<'a, DocPage> {
+        ui::fitted::test_support::draw(cx, size, |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            DocPage::open(ws, id, cx)
+        })
+    }
+
+    /// A draft typed over revision 1, taken up again when revision 2 is
+    /// there: Save meets the conflict and writes over nothing.
+    #[gpui::test]
+    fn a_kept_draft_never_overwrites_a_newer_revision(cx: &mut gpui::TestAppContext) {
+        for (base, conflict) in [(Some(1), true), (None, false)] {
+            let (db, _dir, _, id) = temp_kb();
+            keep_draft(&db, id, "Typed by Alexandre.", base);
+            written_elsewhere(&db, id, "Written by Claude Code.");
+            let drawn = draw_doc(cx, &db, id, (1180., 840.));
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update_in(cx, |page, window, cx| {
+                assert!(page.editing());
+                assert_eq!(page.edit_base, base.or(Some(2)));
+                page.save(window, cx);
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.conflict.as_ref().map(|c| c.rev), conflict.then_some(2));
+                assert_eq!(page.editing(), conflict);
+            });
+            let stored = db.lock().kb_entry(id).unwrap();
+            // A draft that did not say saves as it did before.
+            assert_eq!(stored.rev, if conflict { 2 } else { 3 });
+        }
+    }
+
+    /// What the editor writes as its draft says what it was typed over.
+    #[gpui::test]
+    fn the_draft_written_holds_its_base(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        // An id of its own: every test's store counts from 1, and the drafts
+        // know their editors by record across the process.
+        let ids: Vec<_> = (0..90)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let id = ids[89];
+        written_elsewhere(&db, id, "Second.");
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| {
+            page.start_edit(window, cx);
+            page.body
+                .clone()
+                .unwrap()
+                .update(cx, |b, cx| b.set_value("Typed.", window, cx));
+            page.write_doc_draft(cx);
+        });
+        cx.executor()
+            .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+        cx.run_until_parked();
+        let key = page.read_with(cx, |page, _| page.doc_draft_key().unwrap());
+        let kept = db.lock().local_value(&key).unwrap().unwrap();
+        let kept = crate::resume::decode_doc(&kept).unwrap();
+        assert_eq!((kept.body.as_str(), kept.base), ("Typed.", Some(2)));
+    }
+
+    /// A first heading typed, or written elsewhere, moves nothing until the
+    /// next act of the layout.
+    #[gpui::test]
+    fn a_first_heading_waits_for_an_act_to_take_its_column(cx: &mut gpui::TestAppContext) {
+        let two = [
+            vec!["document.body"],
+            vec!["document.properties", "document.history"],
+        ];
+        let (db, _dir, _, id) = temp_kb();
+        let mut drawn = draw_doc(cx, &db, id, (1660., 1020.));
+        let page = drawn.page.clone();
+        let shown = |cx: &mut gpui::VisualTestContext| {
+            page.read_with(cx, |page, _| page.fit.borrow().shown())
+        };
+        page.update_in(drawn.cx, |page, window, cx| {
+            page.start_edit(window, cx);
+            let body = page.body.clone().unwrap();
+            body.update(cx, |b, cx| b.set_value("## First\n\nText.", window, cx));
+            cx.notify();
+        });
+        drawn.cx.run_until_parked();
+        assert_eq!(shown(drawn.cx), two);
+        page.update_in(drawn.cx, |page, window, cx| page.cancel(window, cx));
+        written_elsewhere(&db, id, "## First\n\nText.");
+        page.update(drawn.cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| ws.reload(cx))
+        });
+        drawn.cx.run_until_parked();
+        assert_eq!(shown(drawn.cx), two);
+        drawn.resize(1700., 1020.);
+        assert_eq!(shown(drawn.cx)[0], ["document.contents"]);
+        assert_eq!(shown(drawn.cx).len(), 3);
+    }
+
+    /// A failed reload never takes the place of an open editor.
+    #[gpui::test]
+    fn a_failed_reload_leaves_an_open_editor(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, _, id) = temp_kb();
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        page.update_in(drawn.cx, |page, window, cx| {
+            let t = cx.global::<Tokens>().clone();
+            let failed: acta_core::Result<()> = Err(acta_core::Error::NotFound("test".into()));
+            page.load.answer("document", failed);
+            assert!(page.stand_in(Locale::En, &t, cx).is_some());
+            page.start_edit(window, cx);
+            assert!(page.stand_in(Locale::En, &t, cx).is_none());
+        });
+    }
+
+    /// A revision opens at its top, with its notice and Restore; the text
+    /// comes back where it was being read; a heading chosen meanwhile is
+    /// reached in the text laid out again.
+    #[gpui::test]
+    fn a_revision_opens_at_its_top_and_the_text_keeps_its_place(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, _, id) = temp_kb();
+        let section = |i: usize| format!("## Part {i}\n\n{}", "Line.\n\n".repeat(20));
+        written_elsewhere(&db, id, &(0..8).map(section).collect::<String>());
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let read = gpui::point(px(0.), px(-900.));
+        let offset =
+            |cx: &mut gpui::VisualTestContext| page.read_with(cx, |page, _| page.scroll.offset().y);
+        page.update(cx, |page, cx| {
+            page.scroll.set_offset(read);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(offset(cx), read.y);
+        // Again once revision 2 is there: loading it clamps the scroll too.
+        for rev in [2, 2, 1] {
+            page.update(cx, |page, cx| {
+                page.scroll.set_offset(read);
+                page.open_history();
+                page.select_revision(rev, cx);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(offset(cx), px(0.), "revision {rev}");
+        }
+        page.update(cx, |page, cx| {
+            page.leave_history();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(offset(cx), read.y);
+
+        // From a short revision, whose layout says nothing of the text's.
+        page.update(cx, |page, cx| {
+            page.open_history();
+            page.select_revision(1, cx);
+            page.headings.borrow_mut().fill(None);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| page.show_heading(4, 0, window, cx));
+        cx.run_until_parked();
+        page.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        page.read_with(cx, |page, _| {
+            assert_eq!(page.mode, Mode::Read);
+            let top = page.headings.borrow()[4].unwrap().top() - page.scroll.bounds().top();
+            assert_eq!(crate::zoom::eff(top), ui::REVEAL_MARGIN);
+            assert_eq!(page.current_heading(), Some(4));
+        });
     }
 
     /// Nothing to list in Contents: no region, and two columns at any width.

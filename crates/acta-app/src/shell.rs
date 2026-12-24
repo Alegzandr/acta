@@ -3134,7 +3134,8 @@ impl Shell {
 
     /// Focus the focused group: its view, or its page's own handle, else
     /// the group. Pages that focus their own editor on open (inbox, editor)
-    /// keep it.
+    /// keep it. A list whose reader has an editor open gives it to that
+    /// editor: from a row, keys would act on the list.
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bench) = self.bench() else { return };
         let group = bench.layout.focused.min(2);
@@ -3150,11 +3151,12 @@ impl Shell {
             // list is there (components-knowledge.md 5).
             PageView::Knowledge(page) => {
                 let group = bench.group_focus[group].clone();
-                page.update(cx, |page, cx| page.focus_list(group.clone(), cx));
-                group
+                page.update(cx, |page, cx| page.take_keyboard(group, window, cx))
             }
             PageView::Viewer(viewer) => viewer.read(cx).focus_handle(cx),
             PageView::Transcript(page) => page.read(cx).focus_handle(cx),
+            PageView::Contacts(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
+            PageView::Vault(page) if let Some(editor) = page.read(cx).editor_focus(cx) => editor,
             _ => bench.group_focus[group].clone(),
         };
         window.focus(&handle, cx);
