@@ -1280,3 +1280,17 @@ fn an_import_keeps_a_notes_question_links() {
     let linked = other.store.question(note.answers.unwrap()).unwrap();
     assert_eq!(linked.text, "Which cipher?");
 }
+
+/// A write that names a record deleted for good is told from a database
+/// that is busy: it would never succeed.
+#[test]
+fn a_missing_record_is_a_broken_reference() {
+    let mut f = fixture();
+    let s = &mut f.t.store;
+    let q = ask(s, Owner::Topic(f.other), "Sign?", None, None);
+    let mut before = s.question(q).unwrap();
+    before.decision_entry = Some(EntryId(9999));
+    let err = s.put_question(&before, H).unwrap_err();
+    assert!(err.is_broken_reference(), "{err}");
+    assert!(!Error::ReadOnly.is_broken_reference());
+}

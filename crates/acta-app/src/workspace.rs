@@ -957,7 +957,8 @@ impl Undo {
 
     /// Check and take back in one transaction. `Ok(None)`: something else
     /// changed it since (its record, or what held it, may be gone for
-    /// good), nothing was written; otherwise the inverse step.
+    /// good), nothing was written; otherwise the inverse step. Never inside
+    /// another transaction: a refusal would leave its writes.
     pub fn apply(&self, store: &mut Store) -> acta_core::Result<Option<Undo>> {
         let done = store.atomically(|store| {
             if !self.matches(store)? {
@@ -975,6 +976,7 @@ impl Undo {
                 | acta_core::Error::ContactInUse { .. }
                 | acta_core::Error::OutOfScope { .. },
             ) => Ok(None),
+            Err(err) if err.is_broken_reference() => Ok(None),
             done => done,
         }
     }
