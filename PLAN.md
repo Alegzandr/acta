@@ -17,15 +17,14 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
-- [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages and the core of the trash purge are merged
-- [ ] Order: the trash page and refused restores said (block 0.8.0: the Guide already promises them); reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
+- [ ] In progress since 2026-12-24 in cloud sessions (CLAUDE.md, Cloud sessions); the fitted pages, the trash purge and the Trash page are merged
+- [ ] Order: reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Trash page, after the fitted pages: a container that holds live records cannot be deleted permanently and says why, the dialog counts what was deleted separately (components-app.md 5, When things leave the trash; catalogue 10.4.28). The purge itself is built; its rules for an undone import (data.md 11, request 30, tests 6, 7 and 10) come with the first fill
-- [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it, with the store's `restore_many` and `TrashItem::above` (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
+- [ ] Trash: the purge's rules for an undone import (data.md 11, request 30, tests 6, 7 and 10), with the first fill
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
@@ -84,6 +83,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Design system audit (2026-12-16)
 - [ ] Four-states, left from the error fixes: the updater window's `update.failed` before it opens the app; the terminal dock's loading line after 400 ms; a preferences save failure (`preferences.rs`) toasts instead of a log line; the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
+- [ ] The Trash page's toolbar in French is wider than a page group under about 700: "Vider la corbeille..." is cut
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 
 ## Vault (ADR 0018)
@@ -91,9 +91,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
 - [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
-- [ ] Stage 1b, left: the backup-passphrase wrap of the vault key (the core has none yet)
-- [ ] "Make a recovery key..." enrols Windows Hello in a separate step after the words, and a cancelled Hello prompt there closes silently; components-vault.md line 327 wants the enrolment with the creation flow and its failed form
-- [ ] `session_locked` treats a persistent `OpenInputDesktop` failure as a locked session: over RDP or in some VMs the vault may lock again every second; tell a locked desktop from a denied call
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Corporate networks (ADR 0019)
@@ -118,6 +115,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
+- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
 - [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation: French and English with Small, blocked microphone, focus loss, Large turbo on the GPU, 5 s phrase timing

@@ -17,7 +17,8 @@
 //! never make one (ADR 0018, 3 and 4): no store method returns a sealed
 //! value, and backups copy sealed fields as they are stored.
 
-mod crypto;
+mod backup;
+pub(crate) mod crypto;
 mod env;
 mod generator;
 mod recovery;
@@ -25,6 +26,7 @@ mod site;
 mod totp;
 mod unlocked;
 
+pub use backup::{BackupKey, VaultImported};
 pub use env::{ENV_MAX, EnvRead, parse_env};
 pub use generator::{
     CharSets, GenStrength, Generator, LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, Separator,
@@ -55,7 +57,9 @@ pub const USERNAME_MAX: usize = 200;
 pub const FIELD_NAME_MAX: usize = 40;
 /// The longest public custom field value, in characters.
 pub const FIELD_VALUE_MAX: usize = 500;
-/// The most custom fields an entry holds.
+/// The most custom fields an entry holds; an Environment variables entry
+/// holds [`ENV_MAX`] variables, and a template's own public rows do not
+/// count.
 pub const FIELDS_MAX: usize = 20;
 /// The largest sealed value, in bytes (a long note or a key file).
 pub const SECRET_MAX_BYTES: usize = 64 * 1024;
@@ -540,6 +544,12 @@ pub struct ForeignKey {
     pub imported_at: i64,
     /// Entries (live or trashed) with a secret sealed under it.
     pub entries: i64,
+    /// What opens it: the passphrase of the backup it came with (made
+    /// while that vault was unlocked), that vault's recovery key, its
+    /// master password.
+    pub passphrase: bool,
+    pub recovery: bool,
+    pub password: bool,
 }
 
 #[cfg(test)]
@@ -579,8 +589,10 @@ mod tests {
         // Nor change who may use an entry or where (ADR 0018, 4 and 5):
         // the access policy and the sites (only a patch changes them) are
         // the person's, set in the app.
-        const BANNED: [&str; 4] = [
+        const BANNED: [&str; 6] = [
             "UnlockedVault",
+            "BackupKey",
+            "import_backup",
             "set_vault_access",
             "update_vault_entry",
             "VaultEntryPatch",

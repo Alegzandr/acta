@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use acta_core::model::{Author, ProjectId, VaultEntryId};
-use acta_core::vault::{SecretField, SecretValue, UnlockedVault, VaultInfo};
+use acta_core::vault::{BackupKey, SecretField, SecretValue, UnlockedVault, VaultInfo};
 use gpui::{Context, EntityId};
 
 use crate::i18n::{Key, text};
@@ -157,22 +157,43 @@ pub fn decide(
     }
 }
 
-/// Whether the system session is locked (Windows: the input desktop is
-/// the secure one, which a process cannot open). Elsewhere `false`: sleep
-/// and idle still lock.
+/// Whether the system session is locked, as Windows records it for this
+/// session. An answer Windows cannot give reads as not locked: the vault
+/// would otherwise lock every second on a computer that refuses the call;
+/// sleep and idle still lock it. Elsewhere `false`, for the same reason.
+///
+/// It is not read from the input desktop (`OpenInputDesktop` failing while
+/// the secure desktop shows): that fails the same way when a policy or a
+/// restricted token denies the call, and during a UAC prompt.
 #[cfg(windows)]
 pub fn session_locked() -> bool {
-    use windows_sys::Win32::System::StationsAndDesktops::{
-        CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop,
+    use windows_sys::Win32::System::RemoteDesktop::{
+        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory,
+        WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
     };
-    // SAFETY: a plain call; the handle is closed at once.
+    let mut buffer: *mut u16 = std::ptr::null_mut();
+    let mut bytes = 0u32;
+    // SAFETY: Windows allocates `buffer` and says its size; it is read only
+    // when it holds a whole `WTSINFOEXW` of level 1 (the only member of the
+    // union), and freed once.
     unsafe {
-        let desk = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
-        if desk.is_null() {
-            return true;
+        let ok = WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        );
+        if ok == 0 || buffer.is_null() {
+            return false;
         }
-        CloseDesktop(desk);
-        false
+        let locked = bytes as usize >= std::mem::size_of::<WTSINFOEXW>() && {
+            let info = std::ptr::read_unaligned(buffer.cast::<WTSINFOEXW>());
+            info.Level == 1
+                && info.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK
+        };
+        WTSFreeMemory(buffer.cast());
+        locked
     }
 }
 
@@ -198,6 +219,18 @@ pub struct VaultSide {
     pub copied: Option<Copied>,
     /// The reveal being read: a hide, a lock or a second click drops it.
     pub reading: RevealGate,
+    /// What an import leaves to do, taken at once by the workbench.
+    pub imported: Option<Imported>,
+}
+
+/// What an import leaves to do with the vault.
+pub enum Imported {
+    /// The vault came with the backup and is unlocked: this computer's own
+    /// way to unlock it is set up next.
+    Adopted,
+    /// Another vault's entries wait for this vault's unlock; the backup's
+    /// key re-seals them then.
+    Waiting(BackupKey),
 }
 
 /// Which read of a value to reveal is still wanted: each start, hide or
@@ -316,6 +349,25 @@ impl Workspace {
     pub fn vault_unlocked(&mut self, vault: UnlockedVault, cx: &mut Context<Self>) {
         self.vault.lock.unlock(vault);
         cx.notify();
+    }
+
+    /// An import is done: a vault it brought is held unlocked, and the
+    /// workbench goes on with what is left.
+    pub fn vault_imported(
+        &mut self,
+        unlocked: Option<UnlockedVault>,
+        waiting: Option<BackupKey>,
+        cx: &mut Context<Self>,
+    ) {
+        self.vault.imported = match (unlocked, waiting) {
+            (Some(vault), _) => {
+                self.vault_unlocked(vault, cx);
+                Some(Imported::Adopted)
+            }
+            (None, Some(key)) => Some(Imported::Waiting(key)),
+            (None, None) => return,
+        };
+        cx.emit(crate::workspace::WorkspaceEvent::VaultImported);
     }
 
     /// Locks the vault: a revealed value masks, a copied value still

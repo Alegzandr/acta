@@ -188,11 +188,20 @@ pub enum Error {
     /// was altered or damaged.
     SecretDamaged(String),
     /// This entry's secrets are sealed under a backup's key and wait for
-    /// that backup's master password (ADR 0018, 9).
+    /// that backup's passphrase or its vault's own key (ADR 0018, 9).
     FromBackup(String),
     Io(std::io::Error),
     Json(serde_json::Error),
     Db(rusqlite::Error),
+}
+
+impl Error {
+    /// The write named a record that is no longer there: it would fail the
+    /// same way each time, unlike a busy database.
+    pub fn is_broken_reference(&self) -> bool {
+        matches!(self, Error::Db(rusqlite::Error::SqliteFailure(e, _))
+            if e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY)
+    }
 }
 
 impl fmt::Display for Error {
@@ -307,7 +316,7 @@ impl fmt::Display for Error {
             }
             Error::FromBackup(entry) => write!(
                 f,
-                "{entry} came from another vault's backup; its secrets open with that backup's master password"
+                "{entry} came from another vault's backup; its secrets open with that backup's passphrase or that vault's own key"
             ),
             Error::Io(e) => write!(f, "{e}"),
             Error::Json(e) => write!(f, "{e}"),

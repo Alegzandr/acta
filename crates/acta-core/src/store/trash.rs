@@ -541,12 +541,15 @@ impl Store {
         let now = now_ms();
         let all = roots(&self.conn)?;
         let total = all.len() as i64;
+        let rows: HashSet<Record> = all.iter().map(|(record, _)| *record).collect();
         let items = all
             .into_iter()
             .skip(offset as usize)
             .take(limit as usize)
             .map(|(record, root)| {
-                let above = trashed_above(&self.conn, record)?;
+                // What went with a project has no row: it comes back with it.
+                let mut above = trashed_above(&self.conn, record)?;
+                above.retain(|r| rows.contains(r));
                 Ok(TrashItem {
                     record,
                     project: root.project,
