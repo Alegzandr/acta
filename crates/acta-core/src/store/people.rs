@@ -902,6 +902,11 @@ impl Store {
     ) -> Result<()> {
         let tx = self.write()?;
         let now = now_ms();
+        // A level may be in the trash now (an import undone since takes the
+        // project or epic it created): a live contact there would be out of
+        // reach.
+        check_level(&tx, read_contact(&tx, from, true)?.level)?;
+        check_level(&tx, before.level)?;
         tx.execute(
             "UPDATE contacts SET merged_into = NULL, deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL,
                     updated_at = ?2, updated_by = ?3 WHERE id = ?1",

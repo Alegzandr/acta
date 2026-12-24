@@ -2818,6 +2818,54 @@ mod tests {
         assert_eq!(db.lock().topic(t).unwrap().status, Status::Draft);
     }
 
+    /// A contact merged away, then its epic undone with the import that made
+    /// it: undoing the merge would bring the contact back out of reach. The
+    /// step is dropped, and works once the import is back.
+    #[gpui::test]
+    async fn a_merge_is_not_undone_under_an_undone_import(cx: &mut gpui::TestAppContext) {
+        use crate::page_state::test_support as support;
+        let (ws, db, _dir, p, _, _) = retry_ws(cx);
+        let (import, epic) = {
+            let mut store = db.lock();
+            let import = support::import(&mut store, p, "epic \"Docks\"");
+            (import, store.epics(p).unwrap()[0].id)
+        };
+        let me = Author::Human;
+        let (from, into) = {
+            let mut store = db.lock();
+            let level = ContactLevel::Epic(p, epic);
+            let from = store.create_contact("Alex", level, me).unwrap();
+            let into = store
+                .create_contact("Alexandre", ContactLevel::All, me)
+                .unwrap();
+            (from, into)
+        };
+        for back in [false, true] {
+            cx.update(|cx| crate::contacts_page::merge(&ws, from, into, "Alexandre", cx));
+            cx.run_until_parked();
+            assert!(db.lock().contact(from).is_err());
+            support::undo_import(&mut db.lock(), import);
+            if back {
+                let done = db.lock().restore_many(&[import], me).unwrap();
+                assert_eq!(done.refused, []);
+            }
+            ws.update(cx, |ws, cx| ws.undo_active(Some(p), cx).detach());
+            cx.run_until_parked();
+            assert_eq!(db.lock().contact(from).is_ok(), back);
+            assert_eq!(ws.read_with(cx, |ws, _| ws.newest_undo(Some(p))), None);
+            if !back {
+                // As it was, for the second round.
+                let mut store = db.lock();
+                store.restore_many(&[import], me).unwrap();
+                let before = store.contact(into).unwrap();
+                let trace = acta_core::store::MergeTrace::default();
+                store
+                    .unmerge_contacts(from, &before, &[], &trace, me)
+                    .unwrap();
+            }
+        }
+    }
+
     /// Writes are once-only by default: a failed plain write (the vault's
     /// writes are plain writes) and a failed undo toast without Try again,
     /// and the undo step stays for the next `Mod+Z`.

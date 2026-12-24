@@ -869,6 +869,31 @@ fn above_an_import_are_rows_only() {
     assert!(w.trash().is_empty());
 }
 
+/// Undoing a merge never leaves a live contact under what went with an
+/// import.
+#[test]
+fn a_merge_is_not_undone_under_an_undone_import() {
+    let (mut w, p) = mine();
+    let id = w.fill("epic \"Docks\"");
+    let level = ContactLevel::Epic(p, EpicId(1));
+    let from = w.s().create_contact("Alex", level, H).unwrap();
+    let into = w
+        .s()
+        .create_contact("Alexandre", ContactLevel::All, H)
+        .unwrap();
+    let before = w.s().contact(into).unwrap();
+    let trace = w.s().merge_contacts(from, into, H).unwrap();
+    w.undo(id);
+    let refused = w.s().unmerge_contacts(from, &before, &[], &trace, H);
+    assert!(matches!(refused, Err(Error::NotFound(_))));
+    assert_eq!(w.s().contact_any(from).unwrap().merged_into, Some(into));
+    w.restore(id);
+    w.s()
+        .unmerge_contacts(from, &before, &[], &trace, H)
+        .unwrap();
+    assert!(w.s().contact(from).is_ok());
+}
+
 /// Tests 7 and 10, by date.
 #[test]
 fn by_date_an_import_waits_for_what_was_deleted_before() {
