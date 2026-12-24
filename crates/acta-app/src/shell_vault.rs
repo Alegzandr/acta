@@ -204,7 +204,12 @@ impl Shell {
                 }
                 // The person said no: nothing.
                 HelloUnlock::Cancelled => {}
-                HelloUnlock::Ask(step) => shell.open_unlock(step, backup, window, cx),
+                HelloUnlock::Ask(step) => {
+                    let over = shell.bench().is_some_and(|b| b.overlay.is_some());
+                    if backup.is_none() || !over {
+                        shell.open_unlock(step, backup, window, cx);
+                    }
+                }
             });
         })
         .detach();

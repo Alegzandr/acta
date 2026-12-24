@@ -1253,7 +1253,9 @@ fn ensure_foreign(
         .get(key_id)
         .filter(|all| !all.is_empty())
         .ok_or_else(|| Error::Invalid("the file's vault names a key it does not hold".into()))?;
-    for (k, wrap) in all {
+    // A backup holds two or three; more is not one of Acta's, and each costs
+    // the unlock a scrypt.
+    for (k, wrap) in all.iter().take(8) {
         let known: i64 = tx.query_row(
             "SELECT count(*) FROM vault_keys WHERE key_id = ?1 AND wrap = ?2",
             params![key_id, wrap],

@@ -350,6 +350,8 @@ pub struct VaultDialog {
     after: Option<AfterUnlock>,
     /// Which backup of `after` the step is on.
     foreign_at: usize,
+    /// Its key was right, and some of its values are damaged.
+    foreign_damaged: bool,
     /// The key of the backup just imported, for this unlock only.
     backup: Option<BackupKey>,
     /// The recovery-key form's multi-line input.
@@ -403,6 +405,7 @@ impl VaultDialog {
             inputs: Vec::new(),
             after: None,
             foreign_at: 0,
+            foreign_damaged: false,
             backup: None,
             words_input: None,
             _subs: vec![activation],
@@ -463,14 +466,41 @@ impl VaultDialog {
 
     /// The set-up step is done or left for later: the backups' steps when
     /// this is an unlock, else the dialog closes.
+    /// Not while the step is at work: a disabled button still gets its
+    /// clicks.
     fn set_up_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
         self.key = None;
         self.next_foreign(0, window, cx);
+    }
+
+    /// A button that leads to another step, unless this one is at work.
+    fn go(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.busy {
+            self.enter(step, window, cx);
+        }
+    }
+
+    /// "Skip" of the backup step: closes, or goes on to the next backup
+    /// when this one gave all it could (it would hide the next ones at
+    /// every unlock).
+    fn skip_foreign(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        if self.foreign_damaged {
+            self.next_foreign(self.foreign_at + 1, window, cx);
+        } else {
+            self.close(cx);
+        }
     }
 
     /// The step of the backup at `at`, or the dialog closes after the last.
     fn next_foreign(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.foreign_at = at;
+        self.foreign_damaged = false;
         match self.foreign().map(foreign_with) {
             Some(with) => self.enter(Step::Foreign(with), window, cx),
             None => self.close(cx),
@@ -1127,6 +1157,7 @@ impl VaultDialog {
                             return;
                         }
                         // The step stays, with what is left of it.
+                        d.foreign_damaged = true;
                         let left = damaged.len();
                         let at = d.foreign_at;
                         if let Some(k) = d.after.as_mut().and_then(|a| a.foreign.get_mut(at)) {
@@ -1508,7 +1539,7 @@ impl VaultDialog {
                     .child(
                         button("vault-foreign-other", label, Variant::Ghost, self.busy).on_click(
                             cx.listener(move |d, _, window, cx| {
-                                d.enter(Step::Foreign(other), window, cx)
+                                d.go(Step::Foreign(other), window, cx)
                             }),
                         ),
                     )
@@ -1526,9 +1557,11 @@ impl VaultDialog {
                     Variant::Ghost,
                     self.busy,
                 )
-                .on_click(cx.listener(move |d, _, window, cx| {
-                    d.enter(Step::ForeignDelete(with), window, cx)
-                }))
+                .on_click(
+                    cx.listener(move |d, _, window, cx| {
+                        d.go(Step::ForeignDelete(with), window, cx)
+                    }),
+                )
                 .into_any_element(),
             ],
             vec![
@@ -1538,7 +1571,7 @@ impl VaultDialog {
                     Variant::Secondary,
                     self.busy,
                 )
-                .on_click(cx.listener(|d, _, _, cx| d.close(cx)))
+                .on_click(cx.listener(|d, _, window, cx| d.skip_foreign(window, cx)))
                 .into_any_element(),
                 button(
                     "vault-unlock",
@@ -1756,7 +1789,7 @@ impl VaultDialog {
                     vec![
                         btn("vault-cancel", Key::CommonCancel, Variant::Secondary, busy)
                             .on_click(cx.listener(move |d, _, window, cx| {
-                                d.enter(Step::Foreign(with), window, cx)
+                                d.go(Step::Foreign(with), window, cx)
                             }))
                             .into_any_element(),
                         btn(
@@ -1813,9 +1846,11 @@ impl VaultDialog {
                     vec![],
                     vec![
                         btn("vault-back", Key::VaultCreateBack, Variant::Secondary, busy)
-                            .on_click(cx.listener(|d, _, window, cx| {
-                                d.enter(Step::MasterCreate, window, cx)
-                            }))
+                            .on_click(
+                                cx.listener(|d, _, window, cx| {
+                                    d.go(Step::MasterCreate, window, cx)
+                                }),
+                            )
                             .into_any_element(),
                         btn(
                             "vault-create",

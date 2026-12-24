@@ -1923,3 +1923,17 @@ fn a_failure_after_the_merge_leaves_nothing_of_the_import() {
     assert!(matches!(failed, Err(Error::NoVault)));
     assert!(ts.store.vault_info().unwrap().is_none());
 }
+
+#[test]
+fn importing_the_backup_again_opens_what_was_left_waiting() {
+    let (theirs, their_vault, _) = with_vault();
+    let file = unlocked_payload(&theirs, &their_vault);
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    ts.store.import(&file, false).unwrap();
+    assert_eq!(ts.store.vault_foreign_keys().unwrap().len(), 1);
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let again = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    assert_eq!(again.report.vault, VaultImport::Other { waiting: 0 });
+    assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
+}
