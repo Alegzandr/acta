@@ -308,8 +308,7 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// "Settings › Network" in a failure, "Test connection": Network, once
-    /// it is laid out.
+    /// "Settings › Network" in a failure: Network, once it is laid out.
     pub fn reveal_network(&mut self, cx: &mut Context<Self>) {
         self.reveal_network.set(REVEAL_FRAMES);
         cx.notify();
@@ -596,10 +595,11 @@ fn reveal_on(left: Rc<Cell<u8>>, scroll: gpui::ScrollHandle) -> impl IntoElement
         if f32::from(scroll.max_offset().y) > 0. || frames == 1 {
             ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
             left.set(0);
+            // Shown by the next frame; a refresh asked for now is dropped.
+            window.on_next_frame(|window, _| window.refresh());
         } else {
             left.set(frames - 1);
         }
-        window.refresh();
     })
 }
 

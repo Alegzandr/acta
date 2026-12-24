@@ -484,7 +484,8 @@ impl NetworkSettings {
             if let Some(next) = left.get().checked_sub(1) {
                 ui::scroll_into_view(&scroll, bounds, ui::Reveal::Whole);
                 left.set(next);
-                window.refresh();
+                // A refresh asked for while drawing is dropped.
+                window.on_next_frame(|window, _| window.refresh());
             }
         })
     }
