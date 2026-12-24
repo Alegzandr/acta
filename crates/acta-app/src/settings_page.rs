@@ -1059,6 +1059,13 @@ impl SettingsPage {
                 .bg(t.bg_raised)
                 .border(px(1.))
                 .border_color(t.border_default)
+                .relative()
+                .child(ui::typing_ring(
+                    input.read(cx).focus_handle(cx),
+                    RADIUS_SM,
+                    false,
+                    t,
+                ))
                 .child(
                     Input::new(input)
                         .appearance(false)

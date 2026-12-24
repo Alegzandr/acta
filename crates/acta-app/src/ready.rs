@@ -824,7 +824,11 @@ fn row_element<T: EventEmitter<E> + 'static, E: From<Request> + 'static>(
         .items_center()
         .gap(px(8.))
         .min_h(px(28.))
-        .child(icon(glyph(view.glyph), 14., tone(view.tone, t)))
+        .child(ui::glyph_column(icon(
+            glyph(view.glyph),
+            14.,
+            tone(view.tone, t),
+        )))
         .child(
             type_scale::UI
                 .el()
@@ -844,7 +848,7 @@ fn row_element<T: EventEmitter<E> + 'static, E: From<Request> + 'static>(
                 .is_some_and(|b| b.variant == model::Variant::Ghost);
             this.child(buttons.when(ghost_last, |this| this.mr(px(-12.))))
         });
-    let mut under = div().flex().flex_col().pl(px(22.)).child(
+    let mut under = div().flex().flex_col().pl(px(24.)).child(
         type_scale::SMALL
             .el()
             .max_w(px(520.))

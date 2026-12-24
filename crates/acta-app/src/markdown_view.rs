@@ -601,7 +601,7 @@ fn warning_popover(state: &Entity<ViewState>, tokens: &Tokens, cx: &App) -> Opti
             anchored()
                 .position(w.at)
                 .snap_to_window_with_margin(px(8.))
-                .child(panel),
+                .child(crate::fade::fade_in("link-warning-fade", panel)),
         )
         .with_priority(1)
         .into_any_element(),
@@ -642,7 +642,7 @@ impl Render for DestinationTip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>();
         let code = type_scale::CODE_SMALL;
-        type_scale::SMALL
+        let tip = type_scale::SMALL
             .el()
             .flex()
             .flex_col()
@@ -663,7 +663,8 @@ impl Render for DestinationTip {
                     .line_height(px(code.line))
                     .whitespace_nowrap()
                     .child(self.destination.clone()),
-            )
+            );
+        crate::fade::fade_in("tip-fade", tip)
     }
 }
 
@@ -919,7 +920,7 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(8.))
                         .pb(px(4.))
                         .text_color(tokens.text_secondary)
                         .child(icon(glyph, 14., color))

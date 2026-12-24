@@ -85,8 +85,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
 ## Design system audit (2026-12-16)
-- [ ] Four-states, left from the error fixes: the updater window's `update.failed` before it opens the app; the terminal dock's loading line after 400 ms; a preferences save failure (`preferences.rs`) toasts instead of a log line; the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
-- [ ] The Trash page's toolbar in French is wider than a page group under about 700: "Vider la corbeille..." is cut
+- [ ] Four-states, left from the error fixes: the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
 - [ ] Polish build after the menu bar build (gpui-engineer): overlay fades by opacity, text field focus halo, empty-cell dash, filter dropdowns, overdue and waiting words in `text.secondary`, pressed rows, off-scale gaps (review, section 2)
 - [ ] Inline code, left from the reading pass: in a heading it takes the heading size minus 3; a path chip wider than its line breaks instead of running past it (components-editor.md 5)
 

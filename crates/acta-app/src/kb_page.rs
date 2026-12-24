@@ -883,19 +883,29 @@ impl KnowledgePage {
             ),
         };
         let label = tr(locale, key, &[("value", Arg::Text(&value))]);
-        let button = ui::button(
+        let page = cx.weak_entity();
+        let button = ui::filter_dropdown(
             match which {
                 FilterMenu::Level => "kb-filter-level",
                 FilterMenu::Kind => "kb-filter-kind",
                 FilterMenu::Author => "kb-filter-author",
             },
             label,
-            Variant::Secondary,
-            false,
+            set,
+            text(locale, Key::FilterClear),
+            move |_, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    match which {
+                        FilterMenu::Level => page.filters.level = None,
+                        FilterMenu::Kind => page.filters.kind = None,
+                        FilterMenu::Author => page.filters.author = None,
+                    }
+                    page.menu = None;
+                    cx.notify();
+                });
+            },
             t,
         )
-        .when(set, |this| this.font_weight(gpui::FontWeight::SEMIBOLD))
-        .child(icon(Icon::ChevronDown, 12., t.text_tertiary))
         .on_click(cx.listener(move |page, _, _, cx| {
             page.menu = if page.menu == Some(which) {
                 None
@@ -954,8 +964,27 @@ impl KnowledgePage {
                     ),
                 ],
             };
+            let current = match which {
+                FilterMenu::Level => match self.filters.level {
+                    None => 0,
+                    Some(Level::Project) => 1,
+                    Some(Level::Epic) => 2,
+                    Some(Level::Topic) => 3,
+                },
+                FilterMenu::Kind => match self.filters.kind {
+                    None => 0,
+                    Some(KbKind::Document) => 1,
+                    Some(KbKind::Memory) => 2,
+                },
+                FilterMenu::Author => match self.filters.author {
+                    None => 0,
+                    Some(Author::Human) => 1,
+                    Some(Author::Claude) => 2,
+                },
+            };
             let items = choices.into_iter().enumerate().map(|(i, (label, apply))| {
-                menu::item(("kb-filter-item", i), None, label, None, false, t).on_click(
+                let check = (i == current).then(|| menu::check(t));
+                menu::item(("kb-filter-item", i), None, label, check, false, t).on_click(
                     cx.listener(move |page, _, _, cx| {
                         apply(&mut page.filters);
                         page.menu = None;
@@ -1571,6 +1600,13 @@ impl KnowledgePage {
                     .bg(t.bg_raised)
                     .border(px(1.))
                     .border_color(t.border_strong)
+                    .relative()
+                    .child(ui::typing_ring(
+                        self.search.read(cx).focus_handle(cx),
+                        RADIUS_SM,
+                        false,
+                        t,
+                    ))
                     .child(icon(Icon::Search, 16., t.text_tertiary))
                     .child(
                         div().flex_1().child(
@@ -1594,21 +1630,27 @@ impl KnowledgePage {
                     .child(self.filter_button(FilterMenu::Kind, locale, t, cx))
                     .child(self.filter_button(FilterMenu::Author, locale, t, cx))
                     .children(self.chip.map(|chip| self.render_chip(chip, locale, t, cx)))
-                    .when(!self.filters.is_default() || self.chip.is_some(), |this| {
-                        this.child(
-                            ui::button(
-                                "kb-clear",
-                                text(locale, Key::CommonClear),
-                                Variant::Ghost,
-                                false,
-                                t,
+                    // One filter clears with its own `x`.
+                    .when(
+                        self.filters.count() + usize::from(self.chip.is_some()) >= 2,
+                        |this| {
+                            this.child(
+                                ui::button(
+                                    "kb-clear",
+                                    text(locale, Key::CommonClear),
+                                    Variant::Ghost,
+                                    false,
+                                    t,
+                                )
+                                .on_click(cx.listener(
+                                    |page, _, _, cx| {
+                                        page.filters = Filters::default();
+                                        page.set_chip(None, cx);
+                                    },
+                                )),
                             )
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.filters = Filters::default();
-                                page.set_chip(None, cx);
-                            })),
-                        )
-                    }),
+                        },
+                    ),
             )
     }
 

@@ -732,7 +732,7 @@ impl Render for VoiceSettings {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(6.))
+                            .gap(px(8.))
                             .child(
                                 type_scale::UI
                                     .el()

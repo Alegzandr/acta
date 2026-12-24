@@ -1011,7 +1011,8 @@ impl ChatPanel {
                     .position_mode(AnchoredPositionMode::Local)
                     .anchor(Anchor::BottomRight)
                     .position(point(px(24.), px(-6.)))
-                    .child(
+                    .child(crate::fade::fade_in(
+                        ("chat-tip-fade", tip as usize),
                         type_scale::SMALL
                             .el()
                             .flex()
@@ -1029,7 +1030,7 @@ impl ChatPanel {
                             .text_color(t.text_primary)
                             .child(label)
                             .children(keys.map(|keys| ui::kbd(&keys, t))),
-                    ),
+                    )),
             )
             .with_priority(2)
             .into_any_element(),

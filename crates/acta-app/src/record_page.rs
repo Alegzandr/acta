@@ -29,7 +29,7 @@ use gpui::{
 };
 
 use crate::drafts;
-use crate::due::{self, Outcome, Tone};
+use crate::due::{self, Outcome};
 use crate::due_picker::{AnchorBounds, DuePicker, DuePickerEvent};
 use crate::fold;
 use crate::fold_ui;
@@ -2563,7 +2563,7 @@ impl RecordPage {
                 .into_any_element(),
             Some(day) => {
                 let phrase = due::phrase(locale, state)
-                    .map(|(words, tone)| div().text_color(tone_color(tone, t)).child(words));
+                    .map(|(words, tone)| due::phrase_line(words, tone, 14., t));
                 div()
                     .flex()
                     .flex_row()
@@ -3809,11 +3809,12 @@ impl RecordPage {
                     .items_center()
                     .justify_end()
                     .gap(px(4.))
+                    .when(cell.is_none(), |this| this.child(ui::empty_cell(t)))
                     .when_some(cell, |this, cell| {
-                        let color = tone_color(cell.tone, t);
+                        let color = due::words_color(cell.tone, t);
                         this.tooltip(ui::tip(cell.tip))
                             .when(cell.alert, |this| {
-                                this.child(icon(Icon::ClockAlert, 12., color))
+                                this.child(icon(Icon::ClockAlert, 12., t.warning))
                             })
                             .child(
                                 type_scale::SMALL
@@ -3854,8 +3855,12 @@ impl RecordPage {
                     } else {
                         t.text_tertiary
                     })
-                    .when(n > 0, |this| {
-                        this.tooltip(ui::tip(tip)).child(number(locale, n as u64))
+                    .map(|this| {
+                        if n > 0 {
+                            this.tooltip(ui::tip(tip)).child(number(locale, n as u64))
+                        } else {
+                            this.child(ui::empty_cell(t))
+                        }
                     })
             });
             let report_cell = r_col.then(|| {
@@ -3872,8 +3877,9 @@ impl RecordPage {
                     } else {
                         t.text_secondary
                     })
-                    .when_some(name, |this, name| {
-                        this.tooltip(ui::tip(name.clone())).child(name)
+                    .map(|this| match name {
+                        Some(name) => this.tooltip(ui::tip(name.clone())).child(name),
+                        None => this.child(ui::empty_cell(t)),
                     })
             });
             let r = ui::focusable(div().id(("table-row", row_index)), t, false)
@@ -3891,6 +3897,10 @@ impl RecordPage {
                 .hover({
                     let hover = t.fill_hover;
                     move |s| s.bg(hover)
+                })
+                .active({
+                    let pressed = t.fill_pressed;
+                    move |s| s.bg(pressed)
                 })
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Topic(id)))),
@@ -4437,9 +4447,9 @@ impl RecordPage {
                                     .justify_end()
                                     .gap(px(4.))
                                     .when_some(cell, |this, cell| {
-                                        let color = tone_color(cell.tone, t);
+                                        let color = due::words_color(cell.tone, t);
                                         this.when(cell.alert, |this| {
-                                            this.child(icon(Icon::ClockAlert, 12., color))
+                                            this.child(icon(Icon::ClockAlert, 12., t.warning))
                                         })
                                         .child(
                                             type_scale::SMALL
@@ -4905,15 +4915,6 @@ fn overview_control(
         .active(move |s| s.bg(pressed))
 }
 
-/// The colour of a due phrase or cell.
-fn tone_color(tone: Tone, t: &Tokens) -> gpui::Hsla {
-    match tone {
-        Tone::Warning => t.warning,
-        Tone::Secondary => t.text_secondary,
-        Tone::Tertiary => t.text_tertiary,
-    }
-}
-
 fn progress(data: &Loaded, locale: Locale, t: &Tokens) -> AnyElement {
     let (done, total) = data.progress();
     if total == 0 {
@@ -5008,10 +5009,19 @@ fn editor_box_with(
         .flex_col()
         .rounded(px(RADIUS_LG))
         .bg(t.bg_raised)
-        .border(px(2.))
-        .border_color(t.focus_ring)
-        .px(px(16.))
-        .py(px(12.))
+        .border(px(1.))
+        .border_color(t.border_strong)
+        .relative()
+        .child(ui::typing_ring(
+            editor.read(cx).focus_handle(cx),
+            RADIUS_LG,
+            false,
+            t,
+        ))
+        // A 1px border and 1 more of padding: 2 from the text to the edge,
+        // the ring's width.
+        .px(px(17.))
+        .py(px(13.))
         .on_action(cx.listener(|page, _: &Escape, window, cx| page.cancel_editors(window, cx)))
         .child(type_scale::READING.el().child(editor.clone()))
         .children(strip.map(|s| div().mt(px(16.)).child(s)))
@@ -5315,7 +5325,7 @@ pub(crate) fn transcript_row(
                 Key::TranscriptChipToProcess
             },
         ));
-    let hover = t.fill_hover;
+    let (hover, pressed) = (t.fill_hover, t.fill_pressed);
     ui::focusable(
         div()
             .id(("transcript-row", index))
@@ -5328,7 +5338,8 @@ pub(crate) fn transcript_row(
             .gap(px(8.))
             .rounded(px(crate::theme::RADIUS_SM))
             .cursor_pointer()
-            .hover(move |s| s.bg(hover)),
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed)),
         t,
         false,
     )

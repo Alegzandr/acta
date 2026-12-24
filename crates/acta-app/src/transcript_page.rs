@@ -1073,12 +1073,12 @@ impl TranscriptPage {
                         .items_center()
                         .gap(px(8.))
                         .text_color(t.text_secondary)
-                        .child(icon(Icon::Circle, 14., t.text_tertiary))
+                        .child(ui::glyph_column(icon(Icon::Circle, 14., t.text_tertiary)))
                         .child(text(locale, Key::TranscriptNotProcessed)),
                 )
                 .child(
                     div()
-                        .pl(px(22.))
+                        .pl(px(24.))
                         .flex()
                         .flex_row()
                         .items_center()
@@ -1117,7 +1117,7 @@ impl TranscriptPage {
                 .items_center()
                 .gap(px(8.))
                 .text_color(t.text_secondary)
-                .child(icon(Icon::Check, 14., t.success))
+                .child(ui::glyph_column(icon(Icon::Check, 14., t.success)))
                 .child(tr(
                     locale,
                     key,
@@ -1129,7 +1129,7 @@ impl TranscriptPage {
                 .child(
                     type_scale::SMALL
                         .el()
-                        .pl(px(22.))
+                        .pl(px(24.))
                         .text_color(t.text_tertiary)
                         .child(text(locale, Key::TranscriptNothingFiled)),
                 )
@@ -1188,7 +1188,7 @@ impl TranscriptPage {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .child(glyph),
+                    .child(ui::glyph_column(glyph)),
             )
             .child(
                 type_scale::UI
@@ -1218,13 +1218,14 @@ impl TranscriptPage {
         let Some(target) = out.open.clone() else {
             return row.into_any_element();
         };
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         ui::focusable(row, t, false)
             .when_some(self.output_focus.get(i), |row, focus| {
                 row.track_focus(focus)
             })
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
             .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
                 if k.modifiers.modified() || !matches!(k.key.as_str(), "up" | "down") {

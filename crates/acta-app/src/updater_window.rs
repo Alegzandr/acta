@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use crate::i18n::{Key, percent, text};
-use crate::icons::APP_MARK;
+use crate::icons::{APP_MARK, Icon, icon};
 use crate::settings;
 use crate::theme::{self, RADIUS_XL, RADIUS_XS, Tokens};
 use crate::type_scale;
@@ -78,6 +78,7 @@ impl Render for UpdaterWindow {
                 (Key::UpdaterDownloading, Some(f32::from(percent) / 100.))
             }
             Status::Restarting => (Key::UpdaterRestarting, Some(1.)),
+            Status::Failed => (Key::UpdateFailed, None),
         };
         let percent_text = fraction.map(|f| percent(locale, (f * 100.).round() as u64));
 
@@ -107,7 +108,19 @@ impl Render for UpdaterWindow {
                     .child(img(APP_MARK).size(px(24.)))
                     .child(type_scale::UI_STRONG.el().child(acta_core::APP_NAME)),
             )
-            .child(type_scale::UI.el().mt(px(16.)).child(text(locale, line)))
+            .child(
+                type_scale::UI
+                    .el()
+                    .mt(px(16.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.))
+                    .when(status == Status::Failed, |this| {
+                        this.child(icon(Icon::TriangleAlert, 14., t.warning))
+                    })
+                    .child(text(locale, line)),
+            )
             .when_some(fraction, |this, fraction| {
                 this.child(
                     div()

@@ -5,10 +5,12 @@ pub mod page_grid;
 
 use crate::zoom::px;
 use acta_core::model::{Author, Status};
+use acta_ui::component::input::{Input, InputState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    BoxShadow, Div, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, div, transparent_black,
+    BoxShadow, Div, ElementId, FocusHandle, Focusable as _, Hsla, InteractiveElement, IntoElement,
+    ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, div,
+    transparent_black,
 };
 
 use crate::i18n::Key;
@@ -32,6 +34,58 @@ pub fn ring_shadow(t: &Tokens, gap: bool) -> Vec<BoxShadow> {
     } else {
         vec![ring]
     }
+}
+
+/// Where typing goes (docs/design/components.md 5, Text input): while
+/// `focus` holds the caret, the 2px `focus.ring` inside the edge of the
+/// box this is a child of, and a flat 3px `accent.subtle` halo outside
+/// it, for pointer focus too. The box is `relative` with a 1px border;
+/// nothing here takes layout space. An `invalid` box keeps its own border.
+pub fn typing_ring(
+    focus: FocusHandle,
+    radius: f32,
+    invalid: bool,
+    t: &Tokens,
+) -> impl IntoElement + use<> {
+    const HALO: f32 = 3.;
+    let (ring, halo) = (t.focus_ring, t.accent_subtle);
+    let band = |bounds, radius: f32, width: f32, color| {
+        gpui::quad(
+            bounds,
+            px(radius),
+            transparent_black(),
+            px(width),
+            color,
+            gpui::BorderStyle::Solid,
+        )
+    };
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            if !focus.is_focused(window) {
+                return;
+            }
+            window.paint_quad(band(bounds.dilate(px(HALO)), radius + HALO, HALO, halo));
+            if !invalid {
+                window.paint_quad(band(bounds, radius, 2., ring));
+            }
+        },
+    )
+    .absolute()
+    .inset(px(-1.))
+}
+
+/// An input in its own box, with the ring and the halo of [`typing_ring`].
+pub fn boxed_input(state: &gpui::Entity<InputState>, t: &Tokens, cx: &gpui::App) -> Div {
+    // The ring stands on the box's edge: 1px in for `typing_ring`'s border.
+    div().relative().child(Input::new(state)).child(
+        div().absolute().inset(px(1.)).child(typing_ring(
+            state.focus_handle(cx),
+            RADIUS_SM,
+            false,
+            t,
+        )),
+    )
 }
 
 /// Where the keyboard goes when the rows of a list, one focus handle each,
@@ -85,7 +139,7 @@ pub struct Tip(SharedString);
 impl gpui::Render for Tip {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>();
-        type_scale::SMALL
+        let tip = type_scale::SMALL
             .el()
             .px(px(8.))
             .py(px(4.))
@@ -95,7 +149,8 @@ impl gpui::Render for Tip {
             .rounded(px(RADIUS_MD))
             .shadow(vec![t.shadow_overlay()])
             .text_color(t.text_primary)
-            .child(self.0.clone())
+            .child(self.0.clone());
+        crate::fade::fade_in("tip-fade", tip)
     }
 }
 
@@ -129,7 +184,7 @@ pub struct TipKeys(SharedString, Vec<SharedString>);
 impl gpui::Render for TipKeys {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>();
-        type_scale::SMALL
+        let tip = type_scale::SMALL
             .el()
             .flex()
             .flex_row()
@@ -148,7 +203,8 @@ impl gpui::Render for TipKeys {
             .child(kbd(
                 &self.1.iter().map(|k| k.as_ref()).collect::<Vec<&str>>(),
                 t,
-            ))
+            ));
+        crate::fade::fade_in("tip-fade", tip)
     }
 }
 
@@ -495,6 +551,78 @@ pub fn author_mark(author: Author, human_initial: &str, tokens: &Tokens) -> Div 
             .border_color(tokens.border_strong)
             .child(icon(Icon::ChevronRight, 12., tokens.text_secondary)),
     }
+}
+
+/// A filter dropdown (docs/design/components.md 5): a compact ghost at rest,
+/// "Kind: All" and its chevron; the filter chip's look once `set`, with an
+/// `x` that resets this filter alone, as `Backspace` does. The caller opens
+/// the menu.
+pub fn filter_dropdown(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    set: bool,
+    clear_tip: String,
+    clear: impl Fn(&mut gpui::Window, &mut gpui::App) + Clone + 'static,
+    t: &Tokens,
+) -> Stateful<Div> {
+    let (hover, pressed, primary) = (t.fill_hover, t.fill_pressed, t.text_primary);
+    let el = focusable(type_scale::UI.el().id(id), t, false)
+        .debug_selector(move || id.into())
+        .relative()
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .gap(px(4.))
+        .h(px(24.))
+        .px(px(8.))
+        .rounded(px(RADIUS_SM))
+        .child(label.into())
+        .child(icon(
+            Icon::ChevronDown,
+            14.,
+            // On the chip's fill, tertiary is too faint (color.md 2.2).
+            if set {
+                t.text_secondary
+            } else {
+                t.text_tertiary
+            },
+        ));
+    if !set {
+        return el
+            .text_color(t.text_secondary)
+            .hover(move |s| s.bg(hover).text_color(primary))
+            .active(move |s| s.bg(pressed));
+    }
+    let on_x = clear.clone();
+    el.pr(px(4.))
+        .bg(t.fill_selected)
+        .text_color(t.text_primary)
+        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+            if event.keystroke.key == "backspace" && !event.keystroke.modifiers.modified() {
+                clear(window, cx);
+                cx.stop_propagation();
+            }
+        })
+        .child(
+            ghost_icon_button(format!("{id}-clear"), Icon::X, 16., false, false, true, t)
+                .tooltip(tip(clear_tip))
+                .on_click(move |_, window, cx| {
+                    on_x(window, cx);
+                    cx.stop_propagation();
+                }),
+        )
+}
+
+/// A 14 glyph in the 16 its text stands 8 after, so that the lines under
+/// it start on the 24 of the grid (layout.md 4.1).
+pub fn glyph_column(glyph: impl IntoElement) -> Div {
+    div()
+        .w(px(16.))
+        .flex_none()
+        .flex()
+        .justify_center()
+        .child(glyph)
 }
 
 /// A shown column with nothing for this row (components.md 5, Empty table

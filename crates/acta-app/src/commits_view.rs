@@ -741,6 +741,13 @@ impl CommitsView {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_strong)
+            .relative()
+            .child(ui::typing_ring(
+                self.search.read(cx).focus_handle(cx),
+                RADIUS_SM,
+                false,
+                t,
+            ))
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     if view.search.read(cx).value().is_empty() {
@@ -1075,7 +1082,7 @@ impl CommitsView {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(8.))
                 .child(icon(Icon::TriangleAlert, 14., t.danger))
                 .child(
                     type_scale::SMALL
@@ -1190,7 +1197,7 @@ impl CommitsView {
                 ),
         );
         if !d.parents.is_empty() {
-            let mut parents = div().flex().flex_row().gap(px(6.)).child(
+            let mut parents = div().flex().flex_row().gap(px(8.)).child(
                 type_scale::SMALL
                     .el()
                     .text_color(t.text_tertiary)
@@ -1437,7 +1444,7 @@ impl CommitsView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(panel),
+                    .child(crate::fade::fade_in("commits-menu-fade", panel)),
             )
             .with_priority(1)
             .into_any_element(),
@@ -1468,7 +1475,7 @@ impl CommitsView {
                 anchored()
                     .position(at)
                     .snap_to_window_with_margin(px(8.))
-                    .child(panel),
+                    .child(crate::fade::fade_in("commits-chooser-fade", panel)),
             )
             .with_priority(1)
             .into_any_element(),
