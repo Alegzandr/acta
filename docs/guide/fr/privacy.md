@@ -8,9 +8,9 @@ Tous vos éléments sont dans une seule base de données chiffrée : projets, n
 
 | Système | Dossier |
 |---|---|
-| Windows | `%LOCALAPPDATA%\ActaData` |
-| macOS | `~/Library/Application Support/Acta/data` |
-| Linux | `~/.local/share/acta/data` |
+| Windows | `%LOCALAPPDATA%\ActaStore` |
+| macOS | `~/Library/Application Support/Acta/store` |
+| Linux | `~/.local/share/acta/store` |
 
 L’endroit où se trouve la clé de la base de données dépend du système :
 
