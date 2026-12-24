@@ -24,6 +24,7 @@ export type ErrorCode =
   | "too_large"
   | "too_many_files"
   | "file_gone"
+  | "runs_as_program"
   | VaultErrorCode;
 
 export type VaultErrorCode =
