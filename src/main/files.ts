@@ -37,9 +37,13 @@ export class FileDesk {
   constructor(options: Options) {
     this.#options = options;
     this.#copies = new OpenCopies({ store: options.store, root: options.root, holders });
-    const { saved, removed, kept } = this.#copies.recover();
-    if (saved + removed + kept > 0) {
-      log(`files: copies left by the last run: ${saved} saved back, ${removed} removed, ${kept} kept`);
+    try {
+      const { saved, removed, kept } = this.#copies.recover();
+      if (saved + removed + kept > 0) {
+        log(`files: copies left by the last run: ${saved} saved back, ${removed} removed, ${kept} kept`);
+      }
+    } catch (error) {
+      log(`files: copies of the last run not looked at: ${errorKind(error)}`);
     }
     void this.#look();
   }
@@ -68,8 +72,9 @@ export class FileDesk {
     while (!this.#closed && this.#copies.list.length > 0) {
       await new Promise((done) => setTimeout(done, POLL_MS));
       if (this.#closed) break;
+      const before = JSON.stringify(this.copies);
       const events = await this.#copies.poll();
-      if (events.length === 0) continue;
+      if (events.length === 0 && JSON.stringify(this.copies) === before) continue;
       if (events.some(({ kind }) => kind === "saved")) this.#options.dataChanged();
       this.#told();
       for (const event of events) this.#options.event(event);

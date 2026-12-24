@@ -368,6 +368,7 @@
   "attach.edit_busy": "{file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé.",
   "attach.editing_show": "Afficher {file} (non enregistré)",
   "attach.editing_discard": "Supprimer la copie de {file}",
+  "attach.copy_missing": "Son fichier a disparu. Ce que l’autre application a laissé est toujours dans son dossier.",
   "attach.recover_kept": {
     "one": "Un fichier modifié dans une autre application n’a pas été enregistré dans Acta. Il figure dans la barre d’état.",
     "other": "{n} fichiers modifiés dans une autre application n’ont pas été enregistrés dans Acta. Ils figurent dans la barre d’état."
