@@ -3023,87 +3023,16 @@ impl RecordPage {
         let mut section = div().flex().flex_col();
         for (i, (tr_, topic)) in rows.iter().enumerate() {
             let id = tr_.id;
-            let processed = tr_.is_processed();
-            let chip = type_scale::SMALL
-                .el()
-                .flex_shrink_0()
-                .h(px(20.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .rounded(px(crate::theme::RADIUS_SM))
-                .when(!processed, |c| {
-                    c.bg(t.accent_subtle).text_color(t.text_primary)
-                })
-                .when(processed, |c| c.text_color(t.text_tertiary))
-                .child(text(
-                    locale,
-                    if processed {
-                        Key::TranscriptChipProcessed
-                    } else {
-                        Key::TranscriptChipToProcess
-                    },
-                ));
-            let hover = t.fill_hover;
-            let row = ui::focusable(
-                div()
-                    .id(("transcript-row", i))
-                    .h(px(32.))
-                    .px(px(8.))
-                    .mx(px(-8.))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(crate::theme::RADIUS_SM))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover)),
-                t,
-                false,
-            )
-            .on_click(
-                cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Transcript(id)))),
-            )
-            .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
-                    cx.emit(PageEvent::Open(Route::Transcript(id)));
-                    cx.stop_propagation();
-                }
-            }))
-            .child(icon(Icon::FileText, 16., t.text_secondary))
-            .child(
-                type_scale::UI
-                    .el()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_row()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(t.text_primary)
-                            .child(tr_.title.clone()),
-                    )
-                    .children(topic.clone().map(|name| {
-                        div()
-                            .min_w_0()
-                            .flex_shrink_1()
-                            .truncate()
-                            .text_color(t.text_tertiary)
-                            .child(name)
-                    })),
-            )
-            .children(tr_.met_on.map(|day| {
-                type_scale::SMALL
-                    .el()
-                    .flex_shrink_0()
-                    .text_color(t.text_tertiary)
-                    .font_features(type_scale::tabular())
-                    .child(crate::due::date(locale, day))
-            }))
-            .child(chip);
+            let row = transcript_row(tr_, topic.as_deref(), i, locale, t)
+                .on_click(
+                    cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Transcript(id)))),
+                )
+                .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
+                        cx.emit(PageEvent::Open(Route::Transcript(id)));
+                        cx.stop_propagation();
+                    }
+                }));
             section = section.child(row);
         }
         Some(Part::new(
@@ -5308,6 +5237,94 @@ pub fn add_band(chips: Option<AnyElement>, label_width: f32) -> gpui::Div {
         .flex_row()
         .items_center()
         .children(chips)
+}
+
+/// A transcript's row (components-transcripts.md 5, Section): its title,
+/// then `owner` in `text.tertiary` where the list holds several owners'
+/// (an epic's, a contact's), the day and the state chip.
+pub(crate) fn transcript_row(
+    transcript: &acta_core::model::Transcript,
+    owner: Option<&str>,
+    index: usize,
+    locale: Locale,
+    t: &Tokens,
+) -> gpui::Stateful<gpui::Div> {
+    let processed = transcript.is_processed();
+    let chip = type_scale::SMALL
+        .el()
+        .flex_shrink_0()
+        .h(px(20.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(crate::theme::RADIUS_SM))
+        .when(!processed, |c| {
+            c.bg(t.accent_subtle).text_color(t.text_primary)
+        })
+        .when(processed, |c| c.text_color(t.text_tertiary))
+        .child(text(
+            locale,
+            if processed {
+                Key::TranscriptChipProcessed
+            } else {
+                Key::TranscriptChipToProcess
+            },
+        ));
+    let hover = t.fill_hover;
+    ui::focusable(
+        div()
+            .id(("transcript-row", index))
+            .h(px(32.))
+            .px(px(8.))
+            .mx(px(-8.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(crate::theme::RADIUS_SM))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover)),
+        t,
+        false,
+    )
+    .child(icon(Icon::FileText, 16., t.text_secondary))
+    .child(
+        type_scale::UI
+            .el()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_row()
+            .gap(px(8.))
+            .child(
+                // The owner gives way first.
+                div()
+                    .map(|title| match owner {
+                        Some(_) => title.flex_none().max_w(gpui::relative(0.7)),
+                        None => title.min_w_0(),
+                    })
+                    .truncate()
+                    .text_color(t.text_primary)
+                    .child(transcript.title.clone()),
+            )
+            .children(owner.map(|name| {
+                div()
+                    .min_w_0()
+                    .flex_shrink_1()
+                    .truncate()
+                    .text_color(t.text_tertiary)
+                    .child(name.to_owned())
+            })),
+    )
+    .children(transcript.met_on.map(|day| {
+        type_scale::SMALL
+            .el()
+            .flex_shrink_0()
+            .text_color(t.text_tertiary)
+            .font_features(type_scale::tabular())
+            .child(crate::due::date(locale, day))
+    }))
+    .child(chip)
 }
 
 /// The height of the add chips' band.

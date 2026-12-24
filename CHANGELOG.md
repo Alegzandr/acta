@@ -14,6 +14,9 @@ GitHub release.
 - A document or memory page shows its contents, its properties and its history beside its
   text: a heading in Contents scrolls the text to it, a version in History shows in the
   text's place.
+- Contacts shows the list and, beside it, who the focused contact is and what is open with
+  them. A contact's page fills the window the same way and lists the meeting transcripts
+  they took part in.
 - The inbox shows the notes to file and the filed ones side by side, with the filed notes
   as short rows that open on a click.
 - A long vault list stays fast to scroll, and the vault says when it could not be read

@@ -54,6 +54,12 @@ pub enum GridPage {
     /// The knowledge base: the list, then its reader (two columns at every
     /// fitted width).
     Knowledge,
+    /// The contact page: who they are, then what is open with them; in
+    /// three columns the questions and the things to report each have one.
+    Contact,
+    /// The contacts: the list, then its reader; in three columns the
+    /// reader takes the contact page's regions in two of them.
+    Contacts,
     /// A document or memory: its body beside its properties, contents and
     /// history; in three columns the contents are the first.
     Document,
@@ -158,6 +164,30 @@ fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
             } else {
                 let b = clamp_share(p, 0.32, 320., 440.);
                 vec![p - b, b]
+            }
+        }
+        // A clamp(40% of P, 360, 520), B the rest; in three, A clamp(28%
+        // of P, 360, 480), then B and C halves.
+        GridPage::Contact => {
+            if three {
+                let a = clamp_share(p, 0.28, 360., 480.);
+                let b = ((p - a) / 2.).floor();
+                vec![a, b, p - a - b]
+            } else {
+                let a = clamp_share(p, 0.40, 360., 520.);
+                vec![a, p - a]
+            }
+        }
+        // A clamp(34% of P, 320, 440), B the rest; in three, A clamp(24%
+        // of P, 320, 440), B clamp(26% of P, 360, 440), C the rest.
+        GridPage::Contacts => {
+            if three {
+                let a = clamp_share(p, 0.24, 320., 440.);
+                let b = clamp_share(p, 0.26, 360., 440.);
+                vec![a, b, p - a - b]
+            } else {
+                let a = clamp_share(p, 0.34, 320., 440.);
+                vec![a, p - a]
             }
         }
         // A the rest, B clamp(45% of P, 480, 720).
@@ -341,6 +371,15 @@ mod tests {
         assert_eq!(widths(GridPage::Knowledge, 1180.), vec![649., 531.]);
         assert_eq!(widths(GridPage::Knowledge, 1660.), vec![940., 720.]);
         assert_eq!(widths(GridPage::Knowledge, 960.), vec![480., 480.]);
+    }
+
+    #[test]
+    fn contacts_and_a_contact_take_the_columns_of_the_wireframes() {
+        // screens.md 8.37: 401 and 779 at 1440; 398, 432 and 830 at 1920.
+        assert_eq!(widths(GridPage::Contacts, 1180.), vec![401., 779.]);
+        assert_eq!(widths(GridPage::Contacts, 1660.), vec![398., 432., 830.]);
+        assert_eq!(widths(GridPage::Contact, 1180.), vec![472., 708.]);
+        assert_eq!(widths(GridPage::Contact, 1660.), vec![465., 597., 598.]);
     }
 
     #[test]

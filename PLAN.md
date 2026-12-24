@@ -67,11 +67,11 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
 
 ## Meeting transcripts (ADR 0016)
-- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups) and the contact page's "In transcripts" (components-contacts.md 5)
+- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups)
 
 ## Fitted page layout
 - [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
-- [ ] Fitted regions for the remaining pages, one build each in the order of layout.md 4.2.2 (Build order, where the build stands): contacts, transcript, questions and trash, settings and shortcuts
+- [ ] Fitted regions for the remaining pages, one build each in the order of layout.md 4.2.2 (Build order, where the build stands): transcript, questions and trash, settings and shortcuts
 - [ ] Reading pass: spec merged (docs/design/reviews/2026-12-16-reading.md, measure 34 em and quote rule decided by the user 2026-12-16); build its eight steps after 0.7.0
 - [ ] README screenshots (`docs/images/screenshot-dark.png`, `-light.png`): recapture on the topic page once it is fitted, both themes, questions sample
 

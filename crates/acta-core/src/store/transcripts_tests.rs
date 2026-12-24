@@ -108,6 +108,16 @@ fn add_read_list_and_edit() {
     );
     let under = ids(f.t.store.transcripts_under(Owner::Epic(f.epic)).unwrap());
     assert_eq!(under.len(), 2);
+    // Both name Marie; none names someone who was not there.
+    assert_eq!(
+        f.t.store.transcripts_with(f.marie).unwrap().len(),
+        under.len()
+    );
+    let paul =
+        f.t.store
+            .create_contact("Paul", ContactLevel::All, H)
+            .unwrap();
+    assert!(f.t.store.transcripts_with(paul).unwrap().is_empty());
 
     // Edit: title, day, participants (reordered, one dropped).
     f.t.store

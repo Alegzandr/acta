@@ -47,7 +47,7 @@ impl Kind {
             Kind::Topic => &[Description, Questions, Transcripts, Knowledge, Timeline],
             Kind::Epic => &[Description, Questions, Transcripts, Knowledge, Topics],
             Kind::Project => &[Overview, Description, Questions, Knowledge, Topics],
-            Kind::Contact => &[Address, Asked, Report],
+            Kind::Contact => &[Address, Asked, Report, Transcripts],
             Kind::Inbox => &[Filed],
         }
     }
@@ -234,9 +234,9 @@ mod tests {
         assert_eq!(key(Kind::Epic, Section::Overview), None);
         assert_eq!(key(Kind::Epic, Section::Timeline), None);
         // The sixteen keys of components-records.md 5, Memory, and the
-        // Transcripts section of topics and epics (components-transcripts.md 5).
+        // Transcripts section of topics, epics and contacts, and the inbox's.
         let all: Vec<String> = known().collect();
-        assert_eq!(all.len(), 19);
+        assert_eq!(all.len(), 20);
         for k in [
             "topic.description",
             "topic.questions",
@@ -256,6 +256,7 @@ mod tests {
             "contact.address",
             "contact.asked",
             "contact.report",
+            "contact.transcripts",
         ] {
             assert!(all.contains(&k.to_string()), "{k}");
         }

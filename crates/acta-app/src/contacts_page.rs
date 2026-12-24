@@ -4,7 +4,9 @@
 //! merge and delete. The actions shared with the contact page (moving,
 //! merging, deleting, renaming) are here too.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use crate::zoom::px;
 use acta_core::model::{Author, Contact, ContactId, ContactLevel, Record};
@@ -13,10 +15,11 @@ use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
+use crate::contact_page::ContactPage;
 use crate::contacts_model::{self as cm, PageFilter};
 use crate::i18n::{Arg, Key, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
@@ -28,6 +31,8 @@ use crate::route::Route;
 use crate::settings;
 use crate::theme::{RADIUS_SM, Tokens};
 use crate::type_scale;
+use crate::ui::fitted::{Column, FitState, Item, Region, Shape};
+use crate::ui::page_grid::GridPage;
 use crate::ui::{self, Variant};
 use crate::workspace::{Undo, Workspace, contact_fields};
 
@@ -248,7 +253,7 @@ pub fn create(ws: &Entity<Workspace>, name: String, level: ContactLevel, cx: &mu
 
 /// The items of a row's menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Item {
+enum RowAct {
     Open,
     Rename,
     Move,
@@ -256,12 +261,12 @@ enum Item {
     Delete,
 }
 
-const ITEMS: [Item; 5] = [
-    Item::Open,
-    Item::Rename,
-    Item::Move,
-    Item::Merge,
-    Item::Delete,
+const ITEMS: [RowAct; 5] = [
+    RowAct::Open,
+    RowAct::Rename,
+    RowAct::Move,
+    RowAct::Merge,
+    RowAct::Delete,
 ];
 
 pub struct ContactsPage {
@@ -279,7 +284,23 @@ pub struct ContactsPage {
     menu: Option<(ContactId, usize)>,
     menu_anchor: AnchorBounds,
     row_focus: Vec<FocusHandle>,
-    row_ids: std::cell::RefCell<Vec<ContactId>>,
+    /// The contact of each row drawn, in order.
+    row_ids: Vec<ContactId>,
+    /// Fitted (layout.md 4.2.2): the list beside its reader.
+    fit: Rc<RefCell<FitState>>,
+    fitted: bool,
+    /// The list's rows as last drawn, its lazy list (fitted), and what the
+    /// rows were measured at and answer.
+    rows: Vec<ListRow>,
+    list: ListState,
+    rows_key: (String, String),
+    /// The row being added comes into view.
+    reveal_new: bool,
+    /// The contact the reader shows, and where its row was.
+    selected: Option<ContactId>,
+    selected_at: usize,
+    reader: Option<Entity<ContactPage>>,
+    _reader: Vec<Subscription>,
     /// Scroll and focus across launches (interaction.md 6.6).
     keep: Option<crate::page_keep::Keep>,
     focus: FocusHandle,
@@ -381,7 +402,17 @@ impl ContactsPage {
             menu: None,
             menu_anchor: AnchorBounds::default(),
             row_focus: Vec::new(),
-            row_ids: Default::default(),
+            row_ids: Vec::new(),
+            fit: Default::default(),
+            fitted: false,
+            rows: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(600.)),
+            rows_key: Default::default(),
+            reveal_new: false,
+            selected: None,
+            selected_at: 0,
+            reader: None,
+            _reader: Vec::new(),
             keep: Some(crate::page_keep::Keep::new("contacts".into(), cx)),
             focus: cx.focus_handle(),
             seen_revision: 0,
@@ -457,6 +488,7 @@ impl ContactsPage {
         );
         self._subs.push(sub);
         self.new_row = Some((level, input));
+        self.reveal_new = true;
         cx.notify();
     }
 
@@ -499,15 +531,15 @@ impl ContactsPage {
         cx.notify();
     }
 
-    fn choose(&mut self, id: ContactId, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose(&mut self, id: ContactId, item: RowAct, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         let ws = self.ws.clone();
         match item {
-            Item::Open => cx.emit(PageEvent::Open(Route::Contact(id))),
-            Item::Rename => self.start_rename(id, window, cx),
-            Item::Move => pick_level(&ws, id, cx),
-            Item::Merge => pick_merge(&ws, id, cx),
-            Item::Delete => delete(&ws, id, cx),
+            RowAct::Open => cx.emit(PageEvent::Open(Route::Contact(id))),
+            RowAct::Rename => self.start_rename(id, window, cx),
+            RowAct::Move => pick_level(&ws, id, cx),
+            RowAct::Merge => pick_merge(&ws, id, cx),
+            RowAct::Delete => delete(&ws, id, cx),
         }
         cx.notify();
     }
@@ -547,8 +579,8 @@ impl ContactsPage {
                 } else {
                     Some(index + 1)
                 };
-                match to.and_then(|i| self.row_focus.get(i)) {
-                    Some(h) => window.focus(h, cx),
+                match to.and_then(|i| self.row_ids.get(i)).copied() {
+                    Some(id) => self.focus_contact(id, window, cx),
                     None if k.key == "up" => self.search.update(cx, |s, cx| s.focus(window, cx)),
                     None => {}
                 }
@@ -579,6 +611,13 @@ impl ContactsPage {
                 .into_any_element();
         }
         let details = cm::details(&c.contact);
+        let selected = self.fitted && self.selected == Some(id);
+        // `text.tertiary` does not read on `fill.selected` (color.md 2.2).
+        let quiet = if selected {
+            t.text_secondary
+        } else {
+            t.text_tertiary
+        };
         let hover = t.fill_hover;
         let mut row = ui::focusable(div().id(("contact-row", index)), t, false)
             .relative()
@@ -591,7 +630,19 @@ impl ContactsPage {
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
             .hover(move |s| s.bg(hover))
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Contact(id)))))
+            .when(selected, |r| r.bg(t.fill_selected))
+            // Fitted, a click shows the contact in the reader; `Enter`
+            // opens its page.
+            .on_click(
+                cx.listener(move |page, event: &gpui::ClickEvent, window, cx| {
+                    if page.fitted && !event.is_keyboard() {
+                        page.focus_contact(id, window, cx);
+                        cx.notify();
+                    } else {
+                        cx.emit(PageEvent::Open(Route::Contact(id)));
+                    }
+                }),
+            )
             .on_mouse_down(
                 gpui::MouseButton::Right,
                 cx.listener(move |page, _, _, cx| {
@@ -617,7 +668,7 @@ impl ContactsPage {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(t.text_tertiary)
+                    .text_color(quiet)
                     .child(details),
             )
             .when(c.open > 0, |this| {
@@ -626,7 +677,7 @@ impl ContactsPage {
                         .el()
                         .flex_shrink_0()
                         .font_features(type_scale::tabular())
-                        .text_color(t.text_tertiary)
+                        .text_color(quiet)
                         .child(tr(
                             locale,
                             Key::ContactOpenCount,
@@ -653,13 +704,13 @@ impl ContactsPage {
             ));
             for (i, item) in ITEMS.iter().enumerate() {
                 let (label, hint) = match item {
-                    Item::Open => (text(locale, Key::CommonOpen), None),
-                    Item::Rename => (text(locale, Key::ContactRename), Some("F2")),
-                    Item::Move => (text(locale, Key::ContactMove), Some("M")),
-                    Item::Merge => (text(locale, Key::ContactMerge), None),
-                    Item::Delete => (text(locale, Key::CommonDelete), Some("Delete")),
+                    RowAct::Open => (text(locale, Key::CommonOpen), None),
+                    RowAct::Rename => (text(locale, Key::ContactRename), Some("F2")),
+                    RowAct::Move => (text(locale, Key::ContactMove), Some("M")),
+                    RowAct::Merge => (text(locale, Key::ContactMerge), None),
+                    RowAct::Delete => (text(locale, Key::CommonDelete), Some("Delete")),
                 };
-                if *item == Item::Delete {
+                if *item == RowAct::Delete {
                     panel = panel.child(crate::menu::separator(t));
                 }
                 let item = *item;
@@ -685,29 +736,304 @@ impl ContactsPage {
     }
 }
 
-impl Render for ContactsPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.global::<Tokens>().clone();
-        let locale = settings::locale(cx);
-        let projects = self.ws.read(cx).projects.clone();
+/// A row of the list, as drawn: lazily on a fitted page, all of them on a
+/// stacked one.
+#[derive(Clone, Debug, PartialEq)]
+enum ListRow {
+    /// A level's header, with how many contacts it lists.
+    Group(ContactLevel, usize),
+    /// The row being added.
+    New,
+    /// A contact and its place among the contacts drawn.
+    Contact(usize, ContactSummary),
+    /// "No contact matches ...", or a project with none, which offers
+    /// every contact.
+    None { text: String, show_all: bool },
+}
+
+impl ListRow {
+    /// Whether both take the same place: the list need not be measured
+    /// again.
+    fn same_place(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Group(a, _), Self::Group(b, _)) => a == b,
+            (Self::Contact(a, x), Self::Contact(b, y)) => a == b && x.contact.id == y.contact.id,
+            (Self::New, Self::New) | (Self::None { .. }, Self::None { .. }) => true,
+            _ => false,
+        }
+    }
+}
+
+impl ContactsPage {
+    /// The level a new contact is added at from the toolbar.
+    fn default_level(&self, cx: &App) -> ContactLevel {
+        match self.filter {
+            PageFilter::ThisProject => self
+                .active_project(cx)
+                .map_or(ContactLevel::All, ContactLevel::Project),
+            PageFilter::All => ContactLevel::All,
+        }
+    }
+
+    /// The list's rows under the search and the filter.
+    fn list_rows(&self, locale: Locale, cx: &App) -> Vec<ListRow> {
+        let projects = &self.ws.read(cx).projects;
         let active = self.active_project(cx);
         let query = self.search.read(cx).value().to_string();
-        let groups = cm::page_groups(&self.all, &projects, self.filter, active, &query);
-        let shown: usize = groups.iter().map(|g| g.contacts.len()).sum();
-        while self.row_focus.len() < shown {
+        let mut groups = cm::page_groups(&self.all, projects, self.filter, active, &query);
+        if groups.is_empty() && self.new_row.is_none() {
+            let query = query.trim();
+            let text = if query.is_empty() {
+                let project = active
+                    .map(|p| cm::project_title(projects, p))
+                    .unwrap_or_default();
+                tr(
+                    locale,
+                    Key::ContactsNoneHere,
+                    &[("project", Arg::Text(&project))],
+                )
+            } else {
+                tr(locale, Key::ContactsNoMatch, &[("query", Arg::Text(query))])
+            };
+            return vec![ListRow::None {
+                text,
+                show_all: query.is_empty() && self.filter == PageFilter::ThisProject,
+            }];
+        }
+        let new_at = self.new_row.as_ref().map(|(level, _)| *level);
+        let mut rows = Vec::new();
+        // A new row whose group has no contact yet still shows its header.
+        if let Some(level) = new_at
+            && !groups.iter().any(|g| g.level == level)
+        {
+            rows.extend([ListRow::Group(level, 0), ListRow::New]);
+        }
+        let mut at = 0;
+        for group in &mut groups {
+            rows.push(ListRow::Group(group.level, group.contacts.len()));
+            if new_at == Some(group.level) {
+                rows.push(ListRow::New);
+            }
+            for contact in std::mem::take(&mut group.contacts) {
+                rows.push(ListRow::Contact(at, contact));
+                at += 1;
+            }
+        }
+        rows
+    }
+
+    /// Take the rows of this frame: a focus handle each, the focus staying
+    /// on its contact, and the lazy list measured again when they moved.
+    fn set_rows(&mut self, rows: Vec<ListRow>, window: &mut Window, cx: &mut Context<Self>) {
+        let ids: Vec<ContactId> = rows
+            .iter()
+            .filter_map(|r| match r {
+                ListRow::Contact(_, c) => Some(c.contact.id),
+                _ => None,
+            })
+            .collect();
+        while self.row_focus.len() < ids.len() {
             self.row_focus.push(cx.focus_handle());
         }
-        *self.row_ids.borrow_mut() = groups
-            .iter()
-            .flat_map(|g| g.contacts.iter().map(|c| c.contact.id))
-            .collect();
-        let default_level = match self.filter {
-            PageFilter::ThisProject => active
-                .map(ContactLevel::Project)
-                .unwrap_or(ContactLevel::All),
-            PageFilter::All => ContactLevel::All,
+        let focused = self.row_focus.iter().position(|h| h.is_focused(window));
+        if let Some(i) = focused
+            && let Some(was) = self.row_ids.get(i)
+            && ids.get(i) != Some(was)
+        {
+            let last = ids.len().checked_sub(1).filter(|last| i > *last);
+            let to = ids.iter().position(|id| id == was).or(last);
+            if let Some(handle) = to.and_then(|i| self.row_focus.get(i)) {
+                window.focus(handle, cx);
+            }
+        }
+        self.row_ids = ids;
+        let measured = format!("{}|{:?}", crate::zoom::factor(), type_scale::text_size());
+        let answers = format!("{}|{:?}", self.search.read(cx).value(), self.filter);
+        let same = rows.len() == self.rows.len()
+            && rows.iter().zip(&self.rows).all(|(a, b)| a.same_place(b));
+        if !same || self.rows_key.0 != measured {
+            // A row holding the keyboard is drawn out of view too, so its
+            // keys go on.
+            let top = self.list.logical_scroll_top();
+            self.list.reset(0);
+            self.list.splice_focusable(
+                0..0,
+                rows.iter().map(|r| match r {
+                    ListRow::Contact(at, _) => self.row_focus.get(*at).cloned(),
+                    _ => None,
+                }),
+            );
+            let _ = self.list.clone().with_uniform_item_height(px(32.));
+            self.list.scroll_to(top);
+        }
+        if self.rows_key.1 != answers {
+            self.list.scroll_to(gpui::ListOffset::default());
+        }
+        if std::mem::take(&mut self.reveal_new)
+            && let Some(at) = rows.iter().position(|r| *r == ListRow::New)
+        {
+            ui::fitted::reveal_row(&self.list, at, at == 1);
+        }
+        self.rows_key = (measured, answers);
+        self.rows = rows;
+    }
+
+    fn list_row(
+        &self,
+        row: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // Fitted, the first row starts 16 under the toolbar: the region's
+        // 8 and 8 more.
+        let top = px(if self.fitted && row == 0 { 8. } else { 16. });
+        match self.rows.get(row) {
+            None => div().into_any_element(),
+            Some(ListRow::Group(level, count)) => div()
+                .pt(top)
+                .child(self.group_header(*level, *count, locale, t, cx))
+                .into_any_element(),
+            Some(ListRow::New) => div()
+                .h(px(32.))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.))
+                .child(icon(Icon::User, 16., t.text_secondary))
+                .children(
+                    self.new_row
+                        .as_ref()
+                        .map(|(_, input)| div().flex_1().child(Input::new(input))),
+                )
+                .into_any_element(),
+            Some(ListRow::Contact(at, contact)) => self.render_row(contact, *at, locale, t, cx),
+            Some(ListRow::None {
+                text: empty,
+                show_all,
+            }) => div()
+                .pt(top)
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    type_scale::UI
+                        .el()
+                        .text_color(t.text_tertiary)
+                        .child(empty.clone()),
+                )
+                .when(*show_all, |this| {
+                    this.child(
+                        ui::button(
+                            "contacts-show-all",
+                            text(locale, Key::ContactsFilterAll),
+                            Variant::Ghost,
+                            false,
+                            t,
+                        )
+                        .on_click(cx.listener(|page, _, _, cx| {
+                            page.filter = PageFilter::All;
+                            cx.notify();
+                        })),
+                    )
+                })
+                .into_any_element(),
+        }
+    }
+
+    /// A level's header: its name, a link to its page, "New contact here"
+    /// on hover, and its count.
+    fn group_header(
+        &self,
+        level: ContactLevel,
+        count: usize,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let link = match level {
+            ContactLevel::All => None,
+            ContactLevel::Project(p) => Some(Route::Project(p)),
+            ContactLevel::Epic(_, e) => Some(Route::Epic(e)),
         };
-        let mut seg = ui::segmented(&t);
+        let name = cm::level_name(locale, level, &self.ws.read(cx).projects);
+        let group_id: gpui::SharedString = format!("contacts-group-{level}").into();
+        let hover = t.fill_hover;
+        div()
+            .id(gpui::ElementId::Name(group_id.clone()))
+            .group(group_id.clone())
+            .h(px(28.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id(gpui::ElementId::Name(format!("{group_id}-name").into()))
+                    .min_w_0()
+                    .truncate()
+                    .px(px(4.))
+                    .mx(px(-4.))
+                    .rounded(px(RADIUS_SM))
+                    .when(link.is_some(), |this| {
+                        this.cursor_pointer().hover(move |s| s.bg(hover))
+                    })
+                    .when_some(link, |this, route| {
+                        this.on_click(
+                            cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
+                        )
+                    })
+                    .child(
+                        type_scale::LABEL
+                            .el()
+                            .truncate()
+                            .text_color(t.text_secondary)
+                            .child(name),
+                    ),
+            )
+            .child(
+                div()
+                    .invisible()
+                    .group_hover(group_id.clone(), |s| s.visible())
+                    .child(
+                        ui::ghost_icon_button(
+                            format!("{group_id}-plus"),
+                            Icon::Plus,
+                            24.,
+                            false,
+                            false,
+                            true,
+                            t,
+                        )
+                        .tooltip(ui::tip(text(locale, Key::ContactsNewHere)))
+                        .on_click(
+                            cx.listener(move |page, _, window, cx| {
+                                page.start_new(level, window, cx)
+                            }),
+                        ),
+                    ),
+            )
+            .child(div().flex_1())
+            .child(
+                type_scale::SMALL
+                    .el()
+                    .flex_none()
+                    .text_color(t.text_tertiary)
+                    .font_features(type_scale::tabular())
+                    .child(number(locale, count as u64)),
+            )
+    }
+
+    /// The search input, "This project" / "All" and "New contact".
+    fn toolbar(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> (gpui::Div, gpui::Div, gpui::Stateful<gpui::Div>) {
+        let mut seg = ui::segmented(t);
         for (f, key) in [
             (PageFilter::ThisProject, Key::ContactsFilterProject),
             (PageFilter::All, Key::ContactsFilterAll),
@@ -717,7 +1043,7 @@ impl Render for ContactsPage {
                     ("contacts-seg", f as usize),
                     text(locale, key),
                     self.filter == f,
-                    &t,
+                    t,
                 )
                 .on_click(cx.listener(move |page, _, _, cx| {
                     page.filter = f;
@@ -726,8 +1052,6 @@ impl Render for ContactsPage {
             );
         }
         let search = div()
-            .flex_1()
-            .min_w(px(160.))
             .h(px(28.))
             .px(px(8.))
             .flex()
@@ -742,6 +1066,287 @@ impl Render for ContactsPage {
                     .px(px(0.))
                     .text_size(px(type_scale::UI.size())),
             );
+        (search, seg, self.new_button(locale, t, cx))
+    }
+
+    fn new_button(
+        &self,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let level = self.default_level(cx);
+        ui::button(
+            "contacts-new",
+            text(locale, Key::ContactsNew),
+            Variant::Secondary,
+            false,
+            t,
+        )
+        .on_click(cx.listener(move |page, _, window, cx| page.start_new(level, window, cx)))
+    }
+
+    /// The load's failure, or "Opening...".
+    fn stand_in(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        match self.load.body(self.all.is_empty()) {
+            Body::Failed => {
+                let me = cx.entity().downgrade();
+                Some(page_state::load_failed(
+                    "contacts",
+                    locale,
+                    t,
+                    move |_, cx| {
+                        let _ = me.update(cx, |page, cx| page.retry(cx));
+                    },
+                ))
+            }
+            Body::Opening => Some(page_state::opening(locale, t)),
+            _ => (!self.load.answered()).then(div),
+        }
+    }
+
+    /// The count line, once the load has answered: never "0 contacts"
+    /// before it, or after a failure.
+    fn count_line(&self, locale: Locale) -> Option<String> {
+        self.load.answered().then(|| {
+            tr(
+                locale,
+                Key::ContactsCount,
+                &[("n", Arg::Count(self.all.len() as u64))],
+            )
+        })
+    }
+
+    /// The row of `id` takes the keyboard, scrolled into view.
+    fn focus_contact(&self, id: ContactId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.row_ids.iter().position(|x| *x == id) else {
+            return;
+        };
+        if let Some(handle) = self.row_focus.get(at) {
+            window.focus(handle, cx);
+        }
+        let row = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, ListRow::Contact(_, c) if c.contact.id == id));
+        if let Some(row) = row.filter(|_| self.fitted) {
+            ui::fitted::reveal_row(&self.list, row, at == 0);
+        }
+    }
+
+    /// Show `id` in the reader, at its top: a new reader, so nothing of
+    /// the previous contact stays.
+    fn select(&mut self, id: ContactId, cx: &mut Context<Self>) {
+        let Some(contact) = self
+            .all
+            .iter()
+            .find(|c| c.contact.id == id)
+            .map(|c| c.contact.clone())
+        else {
+            return;
+        };
+        self.selected = Some(id);
+        for key in [
+            "contacts.reader",
+            "contact.properties",
+            "contact.address",
+            "contact.transcripts",
+            "contact.asked",
+            "contact.report",
+        ] {
+            self.fit.borrow_mut().scroll_to_top(key);
+        }
+        let ws = self.ws.clone();
+        let reader = cx.new(|cx| ContactPage::reader(ws, contact, cx));
+        self._reader = vec![
+            cx.observe(&reader, |_, _, cx| cx.notify()),
+            cx.subscribe(&reader, |_, _, event: &PageEvent, cx| {
+                cx.emit(event.clone())
+            }),
+        ];
+        self.reader = Some(reader);
+    }
+
+    /// The contact the reader shows follows the focused row.
+    fn follow(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let focused = self
+            .row_focus
+            .iter()
+            .position(|h| h.is_focused(window))
+            .and_then(|i| self.row_ids.get(i).copied());
+        let known = self
+            .selected
+            .is_some_and(|id| self.all.iter().any(|c| c.contact.id == id));
+        let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
+        let next = crate::kb_page::reader_item(
+            &self.row_ids,
+            focused,
+            self.selected,
+            known,
+            editing,
+            self.selected_at,
+        );
+        match next {
+            Some(id) if self.selected != Some(id) => self.select(id, cx),
+            Some(_) => {}
+            None => {
+                self.selected = None;
+                self.reader = None;
+            }
+        }
+        if let Some(at) = self
+            .selected
+            .and_then(|id| self.row_ids.iter().position(|x| *x == id))
+        {
+            self.selected_at = at;
+        }
+    }
+
+    /// The list beside its reader (layout.md 4.2.2, 8.37); `None` when the
+    /// page is stacked.
+    fn render_fitted(
+        &mut self,
+        locale: Locale,
+        t: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let widths = ui::fitted::columns(GridPage::Contacts)?;
+        self.fitted = true;
+        let head = ui::fitted::list_head(
+            text(locale, Key::ContactsTitle),
+            Some(self.count_line(locale).unwrap_or_default()),
+            t,
+        );
+        if let Some(state) = self.stand_in(locale, t, cx) {
+            return Some(ui::fitted::whole(head, state));
+        }
+        if self.all.is_empty() && self.new_row.is_none() {
+            // Nothing to search or read: the empty state stands alone.
+            self.selected = None;
+            self.reader = None;
+            let body = div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(16.))
+                .child(
+                    ui::prose().child(
+                        type_scale::READING
+                            .el()
+                            .text_color(t.text_secondary)
+                            .child(text(locale, Key::ContactsEmpty)),
+                    ),
+                )
+                .child(self.new_button(locale, t, cx));
+            return Some(ui::fitted::whole(head, body));
+        }
+        self.follow(window, cx);
+
+        let (search, seg, new) = self.toolbar(locale, t, cx);
+        let toolbar = div().flex().flex_col().gap(px(12.)).child(search).child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(seg)
+                .child(new),
+        );
+        let list = ui::fitted::lazy_list(
+            &self.list,
+            cx.processor(|page, row: usize, _, cx| {
+                let t = cx.global::<Tokens>().clone();
+                page.list_row(row, settings::locale(cx), &t, cx)
+            }),
+        );
+        let column = |width, regions: Vec<Region>| Column {
+            width,
+            items: regions.into_iter().map(Item::Region).collect(),
+        };
+        let p: f32 = widths.iter().sum();
+        let a = if self.reader.is_some() { widths[0] } else { p };
+        let mut columns = vec![column(
+            a,
+            vec![Region {
+                key: "contacts.list",
+                header: Some(toolbar.into_any_element()),
+                body: Some(list),
+                shape: Shape::FLEX.lazy(),
+            }],
+        )];
+        // What the reader's own changes ask of the layout.
+        let mut act = String::new();
+        if let Some(reader) = self.reader.clone() {
+            act = reader.read(cx).act();
+            if let [_, about, open] = widths[..] {
+                let regions =
+                    reader.update(cx, |reader, cx| reader.regions(about, open, window, cx));
+                columns.push(column(about, regions.about));
+                columns.push(column(open, regions.open));
+            } else {
+                columns.push(column(
+                    widths[1],
+                    vec![Region {
+                        key: "contacts.reader",
+                        header: None,
+                        body: Some(reader.into_any_element()),
+                        shape: Shape::FLEX,
+                    }],
+                ));
+            }
+        }
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), &act, head, columns, None, t);
+        self.fitted = page.is_some();
+        page
+    }
+
+    /// `Down` from the search goes to the list (the reader's contact on a
+    /// fitted page); `Esc` cancels a new or renamed row.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &event.keystroke;
+        if k.key == "escape" && (self.new_row.is_some() || self.rename.is_some()) {
+            self.new_row = None;
+            self.rename = None;
+            window.focus(&self.focus, cx);
+            cx.stop_propagation();
+            cx.notify();
+        } else if k.key == "down" && self.search.read(cx).focus_handle(cx).is_focused(window) {
+            let shown = self
+                .selected
+                .filter(|id| self.fitted && self.row_ids.contains(id));
+            if let Some(id) = shown.or(self.row_ids.first().copied()) {
+                self.focus_contact(id, window, cx);
+                cx.stop_propagation();
+            }
+        }
+    }
+}
+
+impl Render for ContactsPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Tokens>().clone();
+        let locale = settings::locale(cx);
+        let rows = if self.load.answered() && !(self.all.is_empty() && self.new_row.is_none()) {
+            self.list_rows(locale, cx)
+        } else {
+            Vec::new()
+        };
+        self.set_rows(rows, window, cx);
+        self.restore_kept(window, cx);
+        self.fitted = false;
+        if let Some(page) = self.render_fitted(locale, &t, window, cx) {
+            return div()
+                .size_full()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(Self::on_key))
+                .child(page)
+                .into_any_element();
+        }
+
+        let (search, seg, new) = self.toolbar(locale, &t, cx);
         let mut column = ui::column()
             .child(
                 type_scale::TITLE
@@ -755,15 +1360,7 @@ impl Render for ContactsPage {
                     .mt(px(8.))
                     .text_color(t.text_tertiary)
                     .font_features(type_scale::tabular())
-                    // The count once the load has answered: never "0
-                    // contacts" before it, or after a failure.
-                    .when(self.load.answered(), |el| {
-                        el.child(tr(
-                            locale,
-                            Key::ContactsCount,
-                            &[("n", Arg::Count(self.all.len() as u64))],
-                        ))
-                    }),
+                    .children(self.count_line(locale)),
             )
             .child(
                 div()
@@ -773,35 +1370,13 @@ impl Render for ContactsPage {
                     .flex_wrap()
                     .items_center()
                     .gap(px(8.))
-                    .child(search)
+                    .child(search.flex_1().min_w(px(160.)))
                     .child(seg)
-                    .child(
-                        ui::button(
-                            "contacts-new",
-                            text(locale, Key::ContactsNew),
-                            Variant::Secondary,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(
-                            move |page, _, window, cx| page.start_new(default_level, window, cx),
-                        )),
-                    ),
+                    .child(new),
             );
-        let body = self.load.body(self.all.is_empty());
-        if body == Body::Failed {
-            let me = cx.entity().downgrade();
-            column = column.child(
-                page_state::load_failed("contacts", locale, &t, move |_, cx| {
-                    let _ = me.update(cx, |page, cx| page.retry(cx));
-                })
-                .mt(px(32.)),
-            );
-        }
-        if body == Body::Opening {
-            column = column.child(page_state::opening(locale, &t).mt(px(16.)));
-        }
-        if body == Body::Empty && self.new_row.is_none() {
+        if let Some(state) = self.stand_in(locale, &t, cx) {
+            column = column.child(state.mt(px(24.)));
+        } else if self.rows.is_empty() {
             column = column.child(
                 type_scale::UI
                     .el()
@@ -809,153 +1384,10 @@ impl Render for ContactsPage {
                     .text_color(t.text_tertiary)
                     .child(text(locale, Key::ContactsEmpty)),
             );
-        } else if self.load.answered() && groups.is_empty() && self.new_row.is_none() {
-            let empty = if !query.trim().is_empty() {
-                tr(
-                    locale,
-                    Key::ContactsNoMatch,
-                    &[("query", Arg::Text(query.trim()))],
-                )
-            } else {
-                let project = active
-                    .map(|p| cm::project_title(&projects, p))
-                    .unwrap_or_default();
-                tr(
-                    locale,
-                    Key::ContactsNoneHere,
-                    &[("project", Arg::Text(&project))],
-                )
-            };
-            let show_all = query.trim().is_empty() && self.filter == PageFilter::ThisProject;
-            column = column.child(
-                div()
-                    .mt(px(16.))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(type_scale::UI.el().text_color(t.text_tertiary).child(empty))
-                    .when(show_all, |this| {
-                        this.child(
-                            ui::button(
-                                "contacts-show-all",
-                                text(locale, Key::ContactsFilterAll),
-                                Variant::Ghost,
-                                false,
-                                &t,
-                            )
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.filter = PageFilter::All;
-                                cx.notify();
-                            })),
-                        )
-                    }),
-            );
         }
-        // A new row whose group has no contact yet still shows its header.
-        let mut levels: Vec<ContactLevel> = groups.iter().map(|g| g.level).collect();
-        if let Some((level, _)) = &self.new_row
-            && !levels.contains(level)
-        {
-            levels.insert(0, *level);
+        for row in 0..self.rows.len() {
+            column = column.child(self.list_row(row, locale, &t, cx));
         }
-        if body == Body::Failed {
-            levels.clear();
-        }
-        let mut index = 0;
-        for level in levels {
-            let contacts: Vec<ContactSummary> = groups
-                .iter()
-                .find(|g| g.level == level)
-                .map(|g| g.contacts.clone())
-                .unwrap_or_default();
-            let link = match level {
-                ContactLevel::All => None,
-                ContactLevel::Project(p) => Some(Route::Project(p)),
-                ContactLevel::Epic(_, e) => Some(Route::Epic(e)),
-            };
-            let group_id: gpui::SharedString = format!("contacts-group-{level}").into();
-            let hover = t.fill_hover;
-            column = column.child(
-                div()
-                    .id(gpui::ElementId::Name(group_id.clone()))
-                    .group(group_id.clone())
-                    .mt(px(16.))
-                    .h(px(28.))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .id(gpui::ElementId::Name(format!("{group_id}-name").into()))
-                            .px(px(4.))
-                            .mx(px(-4.))
-                            .rounded(px(RADIUS_SM))
-                            .when(link.is_some(), |this| {
-                                this.cursor_pointer().hover(move |s| s.bg(hover))
-                            })
-                            .when_some(link, |this, route| {
-                                this.on_click(
-                                    cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
-                                )
-                            })
-                            .child(
-                                type_scale::LABEL
-                                    .el()
-                                    .text_color(t.text_secondary)
-                                    .child(cm::level_name(locale, level, &projects)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .invisible()
-                            .group_hover(group_id.clone(), |s| s.visible())
-                            .child(
-                                ui::ghost_icon_button(
-                                    format!("{group_id}-plus"),
-                                    Icon::Plus,
-                                    24.,
-                                    false,
-                                    false,
-                                    true,
-                                    &t,
-                                )
-                                .tooltip(ui::tip(text(locale, Key::ContactsNewHere)))
-                                .on_click(cx.listener(
-                                    move |page, _, window, cx| page.start_new(level, window, cx),
-                                )),
-                            ),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        type_scale::SMALL
-                            .el()
-                            .text_color(t.text_tertiary)
-                            .font_features(type_scale::tabular())
-                            .child(number(locale, contacts.len() as u64)),
-                    ),
-            );
-            if let Some((l, input)) = &self.new_row
-                && *l == level
-            {
-                column = column.child(
-                    div()
-                        .h(px(32.))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(icon(Icon::User, 16., t.text_secondary))
-                        .child(div().flex_1().child(Input::new(input))),
-                );
-            }
-            for c in &contacts {
-                column = column.child(self.render_row(c, index, locale, &t, cx));
-                index += 1;
-            }
-        }
-        self.restore_kept(window, cx);
         ui::page_scroll("contacts-page")
             .when_some(
                 self.keep.as_ref().map(|k| k.scroll().clone()),
@@ -969,25 +1401,9 @@ impl Render for ContactsPage {
                 },
             )
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
-                // Down from the search goes to the first row; Esc cancels a
-                // new or renamed row.
-                let k = &event.keystroke;
-                if k.key == "escape" && (page.new_row.is_some() || page.rename.is_some()) {
-                    page.new_row = None;
-                    page.rename = None;
-                    window.focus(&page.focus, cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                } else if k.key == "down"
-                    && page.search.read(cx).focus_handle(cx).is_focused(window)
-                    && let Some(h) = page.row_focus.first()
-                {
-                    window.focus(h, cx);
-                    cx.stop_propagation();
-                }
-            }))
+            .on_key_down(cx.listener(Self::on_key))
             .child(column)
+            .into_any_element()
     }
 }
 
@@ -1003,5 +1419,91 @@ mod tests {
         let (db, _dir) = temp_db();
         let (all, unread) = check_failing_load(cx, &db, |cx| query(&db, cx)).await;
         assert!(all.is_empty() && unread.is_empty());
+    }
+
+    fn draw<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        size: (f32, f32),
+    ) -> ui::fitted::test_support::Drawn<'a, ContactsPage> {
+        ui::fitted::test_support::draw(cx, size, |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ContactsPage::new(ws, None, window, cx)
+        })
+    }
+
+    /// The list, then its reader: one region at 1440, the contact page's
+    /// own in two columns at 1920, and the list alone when stacked.
+    #[gpui::test]
+    fn the_reader_follows_the_focused_contact(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        for name in ["Alexandre", "Marie"] {
+            db.lock()
+                .create_contact(name, ContactLevel::All, Author::Human)
+                .unwrap();
+        }
+        let cases = [
+            (
+                (1180., 840.),
+                vec![vec!["contacts.list"], vec!["contacts.reader"]],
+            ),
+            (
+                (1660., 1020.),
+                vec![
+                    vec!["contacts.list"],
+                    vec!["contact.properties"],
+                    vec!["contact.asked"],
+                ],
+            ),
+        ];
+        for (size, regions) in cases {
+            let drawn = draw(cx, &db, size);
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            page.update(cx, |page, cx| {
+                page.filter = PageFilter::All;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let ids = page.read_with(cx, |page, _| {
+                assert_eq!(page.fit.borrow().shown(), regions);
+                assert_eq!(page.selected, page.row_ids.first().copied());
+                page.row_ids.clone()
+            });
+            assert_eq!(ids.len(), 2);
+            page.update_in(cx, |page, window, cx| {
+                page.focus_contact(ids[1], window, cx)
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, cx| {
+                assert_eq!(page.selected, Some(ids[1]));
+                assert_eq!(page.reader.as_ref().unwrap().read(cx).id, ids[1]);
+            });
+        }
+        let drawn = draw(cx, &db, (900., 840.));
+        drawn.page.read_with(drawn.cx, |page, _| {
+            assert!(!page.fitted && page.reader.is_none());
+        });
+    }
+
+    /// "New contact" on a page with none shows the row to type in.
+    #[gpui::test]
+    fn the_first_contact_is_typed_in_the_list(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let drawn = draw(cx, &db, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.read_with(cx, |page, _| assert!(page.rows.is_empty()));
+        page.update_in(cx, |page, window, cx| {
+            page.start_new(ContactLevel::All, window, cx)
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, _| {
+            assert_eq!(page.fit.borrow().shown(), [vec!["contacts.list"]]);
+            assert_eq!(
+                page.rows,
+                [ListRow::Group(ContactLevel::All, 0), ListRow::New]
+            );
+        });
     }
 }

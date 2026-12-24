@@ -1016,19 +1016,19 @@ impl ListRow {
     }
 }
 
-/// The entry the reader shows (components-knowledge.md 5, List and
-/// reader): the focused row's; else the one it shows while it is still
+/// The item a list's reader shows (components-knowledge.md 5, List and
+/// reader; the contacts' too): the focused row's; else the one it shows while it is still
 /// listed, or `held` (its editor is open, or nothing is listed); else the
 /// first row, or when its entry is gone (`known` false), the row that took
 /// its place at `was`.
-fn reader_entry(
-    listed: &[KbId],
-    focused: Option<KbId>,
-    selected: Option<KbId>,
+pub(crate) fn reader_item<T: Copy + PartialEq>(
+    listed: &[T],
+    focused: Option<T>,
+    selected: Option<T>,
     known: bool,
     held: bool,
     was: usize,
-) -> Option<KbId> {
+) -> Option<T> {
     if focused.is_some() {
         return focused;
     }
@@ -1653,7 +1653,7 @@ impl KnowledgePage {
             .position(|h| h.is_focused(window))
             .and_then(|i| self.row_ids.get(i).copied());
         let editing = self.reader.as_ref().is_some_and(|r| r.read(cx).editing());
-        let next = reader_entry(
+        let next = reader_item(
             &self.row_ids,
             focused,
             self.selected,
@@ -4420,29 +4420,23 @@ mod tests {
         let ids: Vec<KbId> = [1, 2, 3].map(KbId).to_vec();
         let gone = Some(KbId(9));
         // Nothing yet: the first row; a focused row wins.
+        assert_eq!(reader_item(&ids, None, None, false, false, 0), Some(ids[0]));
         assert_eq!(
-            reader_entry(&ids, None, None, false, false, 0),
-            Some(ids[0])
-        );
-        assert_eq!(
-            reader_entry(&ids, Some(ids[2]), Some(ids[1]), true, true, 0),
+            reader_item(&ids, Some(ids[2]), Some(ids[1]), true, true, 0),
             Some(ids[2])
         );
         // Still listed, or its editor open, or nothing listed: it stays.
         assert_eq!(
-            reader_entry(&ids, None, Some(ids[1]), true, false, 0),
+            reader_item(&ids, None, Some(ids[1]), true, false, 0),
             Some(ids[1])
         );
-        assert_eq!(reader_entry(&ids, None, gone, true, true, 2), gone);
-        assert_eq!(reader_entry(&[], None, gone, true, false, 2), gone);
+        assert_eq!(reader_item(&ids, None, gone, true, true, 2), gone);
+        assert_eq!(reader_item(&[], None, gone, true, false, 2), gone);
         // Filtered out: the first row. Deleted: the row in its place.
-        assert_eq!(reader_entry(&ids, None, gone, true, false, 2), Some(ids[0]));
-        assert_eq!(
-            reader_entry(&ids, None, gone, false, false, 2),
-            Some(ids[2])
-        );
-        assert_eq!(reader_entry(&ids, None, gone, false, true, 7), Some(ids[2]));
-        assert_eq!(reader_entry(&[], None, gone, false, false, 0), None);
+        assert_eq!(reader_item(&ids, None, gone, true, false, 2), Some(ids[0]));
+        assert_eq!(reader_item(&ids, None, gone, false, false, 2), Some(ids[2]));
+        assert_eq!(reader_item(&ids, None, gone, false, true, 7), Some(ids[2]));
+        assert_eq!(reader_item(&[], None, gone, false, false, 0), None);
     }
 
     #[test]

@@ -483,6 +483,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `count.person_report` | {n} thing to report · {n} things to report | {n} élément à rapporter · {n} éléments à rapporter |
 | `person.section.asked` | Questions asked | Questions posées |
 | `person.section.report` | To report | À rapporter |
+| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 | `person.empty` | Nothing open with {name}. | Rien en cours avec : {name}. |
 | `report.to` | Report to {name} | À rapporter à : {name} |
 | `report.pending` | Not reported yet | Pas encore rapporté |
@@ -2440,9 +2441,8 @@ The header text of the Table skeleton's cells, written into the user's text in t
 |---|---|---|
 | `cmd.transcript_find` | Find in transcript | Rechercher dans la transcription |
 | `transcript.searching` | Searching... | Recherche... |
-| `contact.section.transcripts` | In transcripts | Dans les transcriptions |
 
-The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`, `contact.section.transcripts` after `person.section.report`.
+The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; the copy item `md.copy`. Placement in 10.4: `cmd.transcript_find` after the transcript page's commands, `transcript.searching` after `transcript.section`. `contact.section.transcripts` is built and in 10.4 (2026-12-24).
 
 #### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
 

@@ -1902,6 +1902,10 @@ catalogue! {
         en: t("To report"),
         fr: t("À rapporter"),
     }
+    ContactSectionTranscripts "contact.section.transcripts" {
+        en: t("In transcripts"),
+        fr: t("Dans les transcriptions"),
+    }
     PersonEmpty "person.empty" {
         en: t("Nothing open with {name}."),
         fr: t("Rien en cours avec : {name}."),
