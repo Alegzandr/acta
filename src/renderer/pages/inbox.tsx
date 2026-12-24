@@ -32,9 +32,10 @@ import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
 import { editNote, file, removeNote, reportNote, unfile } from "../inbox/actions.ts";
 import { destinations, outcome, reportPeople } from "../inbox/model.ts";
-import { readerShown, useChoice } from "../list-keys.ts";
+import { useChoice } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import { found } from "../pickers/choose.tsx";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
@@ -44,6 +45,7 @@ import { TextEdit } from "../record/text-edit.tsx";
 import { useView } from "../record/views.ts";
 import { sendToPage } from "../sessions.ts";
 import { useMenu } from "../vault/use-menu.tsx";
+import { bring } from "../workbench/bench.ts";
 import { Loaded } from "./loaded.tsx";
 
 /** Destinations drawn at once: typing finds the others. */
@@ -81,6 +83,7 @@ interface View {
 
 function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const app = useApp();
+  const pane = usePane();
   const { t, preferences, go } = app;
   const { language } = preferences;
   const place = shortId("project", projectId);
@@ -111,7 +114,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: () => {
-      if (readerShown()) focusFiling();
+      if (pane.hasReader()) pane.find("[data-file-field]")?.focus();
       else setReading(true);
     },
   });
@@ -137,15 +140,15 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const edit = (one: Note) => {
     choose(one.id);
     editing.set(one.id, true);
-    if (!readerShown()) setReading(true);
+    if (!pane.hasReader()) setReading(true);
   };
   const fileFrom = (one: Note) => {
     choose(one.id);
-    if (!readerShown()) setReading(true);
-    requestAnimationFrame(focusFiling);
+    if (!pane.hasReader()) setReading(true);
+    requestAnimationFrame(() => pane.find("[data-file-field]")?.focus());
   };
   const report = (one: Note, from: Parameters<MenuOpener>[0]) => setPicking({ note: one, at: anchorOf(from) });
-  const row = () => document.querySelector<HTMLElement>(".a-list-scroll [aria-current]") ?? document.body;
+  const row = () => pane.find(".a-list-scroll [aria-current]") ?? document.body;
   useCommands(
     note
       ? {
@@ -160,6 +163,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
             : { "note.unfile": { run: () => unfile(app, note) } }),
         }
       : {},
+    pane.scope,
   );
 
   const noteMenu = (id: string, from: Parameters<MenuOpener>[0]) => {
@@ -189,7 +193,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
 
   const triage = async () => {
     if ((await sendToPage(place, "/acta:triage")) === "busy") app.toast(t("inbox.file_busy"));
-    app.setPreferences({ toolsShown: true });
+    bring("terminal");
   };
 
   const where = note && isOpen ? found(destinations(t, tree, answers), query).slice(0, PLACES) : [];
@@ -245,7 +249,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
         selected={String(at)}
         onSelect={(id) => {
           choose(Number(id));
-          if (!readerShown()) setReading(true);
+          if (!pane.hasReader()) setReading(true);
         }}
         onMenu={noteMenu}
         more={
@@ -353,7 +357,6 @@ function NoteText({ note: { id, text }, open }: { note: Note; open: boolean }) {
   );
 }
 
-const focusFiling = () => document.querySelector<HTMLElement>("[data-file-field]")?.focus();
 const anchorOf = (at: Parameters<MenuOpener>[0]): Anchor =>
   at instanceof HTMLElement ? at.getBoundingClientRect() : { left: at.x, top: at.y, bottom: at.y };
 

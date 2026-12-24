@@ -21,8 +21,9 @@ import {
   UnreadDot,
 } from "../design/index.ts";
 import { today } from "../format.ts";
-import { readerShown, useChoice } from "../list-keys.ts";
+import { useChoice } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
 import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/model.ts";
 import { type QuestionsView, questionsView } from "../questions/open.ts";
@@ -74,6 +75,7 @@ interface Props {
 
 function Questions({ owner, projectId, places, all }: Props) {
   const { t, go } = useApp();
+  const pane = usePane();
   const [view, setView] = useView<QuestionsView>(questionsView(owner), { filter: "open", chosen: null });
   const [reading, setReading] = useState(false);
   const editing = useEditing();
@@ -91,7 +93,7 @@ function Questions({ owner, projectId, places, all }: Props) {
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: (id) => {
-      if (!readerShown()) return setReading(true);
+      if (!pane.hasReader()) return setReading(true);
       const question = shown.find((one) => one.id === id);
       if (question) go(ownerRoute(question.owner));
     },
@@ -173,7 +175,7 @@ function Questions({ owner, projectId, places, all }: Props) {
                 selected={question.id === at}
                 onOpen={() => {
                   choose(question.id);
-                  if (!readerShown()) setReading(true);
+                  if (!pane.hasReader()) setReading(true);
                 }}
               />
             ))}

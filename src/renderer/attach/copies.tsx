@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { OpenCopyState } from "../../shared/files.ts";
 import { useApp } from "../context.ts";
 import { StatusItem } from "../design/index.ts";
-import { store } from "../sessions.ts";
+import { store } from "../store.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { reasonText } from "./actions.ts";
 

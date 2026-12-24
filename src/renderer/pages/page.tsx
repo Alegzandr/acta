@@ -6,6 +6,7 @@ import { InboxPage } from "./inbox.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
 import { QuestionsPage } from "./questions.tsx";
 import { SettingsPage } from "./settings.tsx";
+import { ShortcutsPage } from "./shortcuts.tsx";
 import { TopicPage } from "./topic.tsx";
 import { TranscriptPage } from "./transcript.tsx";
 import { TrashPage } from "./trash.tsx";
@@ -41,6 +42,8 @@ export function Page({ route }: { route: Route | null }) {
       return <TrashPage />;
     case "settings":
       return <SettingsPage />;
+    case "shortcuts":
+      return <ShortcutsPage />;
     case "file":
       return (
         <Suspense>

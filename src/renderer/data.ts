@@ -25,6 +25,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Counts the changes of the data: an effect that reads it runs again. */
+export const useRevision = () => useSyncExternalStore(subscribe, () => revision);
+
 export const call = <N extends ApiName>(name: N, args: Parameters<Api[N]>[1]) => window.acta.call(name, args);
 
 export interface Query<T> {

@@ -131,9 +131,9 @@ export function ContactReader({ contact, onGone }: Props) {
   useCommands(
     live
       ? {
-          "record.rename": { run: () => edit("name") },
-          "record.move": { run: () => void chooseLevel() },
-          "record.delete": { run: () => void remove() },
+          "contact.rename": { run: () => edit("name") },
+          "contact.move": { run: () => void chooseLevel() },
+          "contact.delete": { run: () => void remove() },
           "contact.job_title": { run: () => edit("jobTitle") },
           "contact.company": { run: () => edit("company") },
           "contact.address": { run: () => edit("addressNote") },
@@ -192,7 +192,7 @@ export function ContactReader({ contact, onGone }: Props) {
                   { label: t("contact.move"), keys: "M", run: () => void chooseLevel() },
                   { label: t("contact.merge"), run: () => void chooseMerge() },
                   "line",
-                  { label: t("contact.delete"), keys: "Del", danger: true, run: () => void remove() },
+                  { label: t("contact.delete"), danger: true, run: () => void remove() },
                 ])
               }
             />

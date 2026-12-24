@@ -1,0 +1,254 @@
+/** The commands of the app itself, which apply wherever the focus is. */
+import {
+  canSplitActive,
+  canSplitOff,
+  focusedPage,
+  focusedTab,
+  isPageTab,
+  isPageView,
+  locate,
+  type Place,
+  pageTabs,
+  SIDES,
+  type Side,
+  setAreaSize,
+  setShares,
+  VIEWS,
+  type ViewId,
+  viewTab,
+} from "../../shared/layout.ts";
+import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { pageOf } from "../../shared/sessions.ts";
+import { zoomIn, zoomOut } from "../../shared/zoom.ts";
+import { openCapture } from "../capture/open.ts";
+import { useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
+import { openPalette } from "../palette/open.ts";
+import { useActiveProject } from "../places.ts";
+import { startSession } from "../sessions.ts";
+import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
+import { useVaultDoor } from "../vault/provider.tsx";
+import { useVault, vaultCall } from "../vault/state.ts";
+import {
+  bench,
+  change,
+  closeOthers,
+  closeTab,
+  currentHistory,
+  cycleTab,
+  isAreaSeen,
+  isShown,
+  join,
+  lastLayoutChange,
+  moveToGroup,
+  reopenTab,
+  setWindowed,
+  split,
+  splitOffView,
+  step,
+  toggleArea,
+  windowed,
+} from "../workbench/bench.ts";
+import { focusArea, focusGroupAt, focusPage, focusView, groupInFocus, toggleView } from "../workbench/focus.ts";
+import { useMoves } from "../workbench/moves.ts";
+import { useNewRecords } from "../workbench/new-records.ts";
+import { hasView } from "../workbench/views.ts";
+import { zoom } from "../zoom.ts";
+import { type CommandHandler, type CommandHandlers, useCommands } from "./use-commands.ts";
+
+/** What one press of "Grow area" adds, in the page's pixels. */
+const GROW = 40;
+const RELEASES = "https://github.com/Alegzandr/acta/releases";
+
+export function useAppCommands(): void {
+  const { preferences, setPreferences, go, route } = useApp();
+  const projectId = useActiveProject();
+  const records = useNewRecords();
+  const moves = useMoves();
+  const door = useVaultDoor();
+  const { unlocked } = useVault();
+  const hasVault = Boolean(useQuery("vault.info", null).data);
+  const state = bench.use();
+  windowed.use();
+  const { applied, limit } = zoom.use();
+  const { layout } = state;
+  const { routes, at } = currentHistory(state);
+  const tab = focusedPage(layout);
+  // A view in front of the page is what one closes.
+  const front = focusedTab(layout);
+  const lonely = pageTabs(layout).length === 1;
+  const page = pageOf(route);
+  const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
+
+  useCommands({
+    "topic.new": { run: records.newTopic },
+    "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
+    "project.new": { run: records.newProject },
+    capture: inProject(() => openCapture()),
+    "tab.close": front && {
+      run() {
+        closeTab(front);
+        setTimeout(focusLeftover);
+      },
+      disabled: lonely && isPageTab(front),
+    },
+    "tab.close_others": tab && { run: () => closeOthers(tab), disabled: lonely },
+    "tab.reopen": { run: reopenTab, disabled: state.closed.length === 0 },
+    "tab.next": { run: () => cycleTab(1) },
+    "tab.previous": { run: () => cycleTab(-1) },
+    settings: { run: () => go({ page: "settings" }) },
+    quit: { run: () => window.close() },
+    undo: {
+      run: undo,
+      // Asked when it is read: a change made elsewhere draws nothing here.
+      get disabled() {
+        return !canUndo();
+      },
+    },
+    redo: {
+      run: redo,
+      get disabled() {
+        return !canRedo();
+      },
+    },
+
+    ...areaCommands(),
+    ...viewCommands(moves, () => projectId !== null && go({ page: "inbox", id: projectId })),
+    "layout.split_right": { run: () => void split("row"), disabled: !canSplitActive(layout, "row") },
+    "layout.split_down": { run: () => void split("column"), disabled: !canSplitActive(layout, "column") },
+    "layout.join": { run: () => void join(), disabled: layout.page.groups.length < 2 },
+    "layout.tab_next_group": { run: () => void moveToGroup(1), disabled: layout.page.groups.length < 2 },
+    "layout.tab_prev_group": { run: () => void moveToGroup(-1), disabled: layout.page.groups.length < 2 },
+    "layout.maximize": { run: maximize },
+    "layout.grow": { run: () => grow(GROW) },
+    "layout.shrink": { run: () => grow(-GROW) },
+    "layout.undo": {
+      run() {
+        const last = lastLayoutChange();
+        if (last) undoThis(last);
+      },
+      get disabled() {
+        return lastLayoutChange() === null;
+      },
+    },
+    "layout.reset": { run: moves.reset },
+
+    ...choice("theme", THEMES, preferences.theme, (theme) => setPreferences({ theme })),
+    ...choice("language", LANGUAGES, preferences.language, (language) => setPreferences({ language })),
+    ...choice(
+      "zoom",
+      ZOOMS.filter((value) => value <= limit),
+      applied,
+      (chosen) => setPreferences({ zoom: chosen }),
+    ),
+    // From what is shown: a step the window has no room for is not counted twice.
+    "zoom.in": zoomTo(zoomIn(applied, limit)),
+    "zoom.out": zoomTo(zoomOut(applied)),
+    "zoom.reset": zoomTo(preferences.zoom === 100 ? undefined : 100),
+    "terminal.larger": { run: () => sizeTerminal(1) },
+    "terminal.smaller": { run: () => sizeTerminal(-1) },
+
+    palette: { run: () => openPalette() },
+    "go.topic": { run: () => openPalette("topics") },
+    "go.project": { run: () => openPalette("projects") },
+    "go.inbox": inProject((id) => go({ page: "inbox", id })),
+    "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
+    "go.contacts": { run: () => go({ page: "contacts" }) },
+    "go.vault": { run: () => go({ page: "vault", id: null }) },
+    back: { run: () => step(-1), disabled: at === 0 },
+    forward: { run: () => step(1), disabled: at >= routes.length - 1 },
+    "focus.projects": { run: () => void focusView("projects") },
+    "focus.page": { run: focusPage },
+    "focus.terminal": { run: () => void focusView("terminal") },
+    "area.next": { run: () => focusArea(1) },
+    "area.previous": { run: () => focusArea(-1) },
+
+    "claude.start": page === null ? undefined : { run: () => void startSession(page) },
+    "claude.free_new": { run: () => void startSession(null) },
+    "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
+    "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,
+    "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
+
+    shortcuts: { run: () => go({ page: "shortcuts" }) },
+    release_notes: { run: () => void window.acta.openLink(RELEASES) },
+  });
+
+  function sizeTerminal(by: number): void {
+    const { min, max } = TERMINAL_TEXT_SIZES;
+    setPreferences((p) => ({ terminalTextSize: Math.min(max, Math.max(min, p.terminalTextSize + by)) }));
+  }
+  function zoomTo(next: number | undefined): CommandHandler {
+    return { run: () => next !== undefined && setPreferences({ zoom: next }), disabled: next === undefined };
+  }
+}
+
+const choice = <T extends string | number>(
+  name: string,
+  values: readonly T[],
+  current: T,
+  choose: (value: T) => void,
+): CommandHandlers =>
+  Object.fromEntries(
+    values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
+  );
+
+const focusLeftover = () => document.activeElement === document.body && focusPage();
+const areaCommands = (): CommandHandlers =>
+  Object.fromEntries(
+    SIDES.map((side) => [
+      `area.${side}`,
+      {
+        checked: isAreaSeen(side),
+        run() {
+          toggleArea(side);
+          // What had the focus may have gone with the area.
+          setTimeout(focusLeftover);
+        },
+      },
+    ]),
+  );
+
+function viewCommands(moves: ReturnType<typeof useMoves>, openInbox: () => void): CommandHandlers {
+  const { layout } = bench.get();
+  const handlers: CommandHandlers = {};
+  for (const view of VIEWS.filter(hasView)) {
+    const placed = locate(layout, viewTab(view))?.place;
+    const place = placed ?? (isPageView(view) ? "page" : null);
+    handlers[`view.toggle.${view}`] = {
+      checked: isShown(view),
+      // While it is a page, it is shown as one.
+      run: () => void (toggleView(view) || (view === "inbox" && openInbox())),
+    };
+    for (const to of [...SIDES, "page" as const]) handlers[`view.${to}.${view}`] = moving(moves, view, to, place);
+    handlers[`view.split.${view}`] = { run: () => void splitOffView(view), disabled: !canSplitOff(layout, view) };
+  }
+  return handlers;
+}
+const moving = (moves: ReturnType<typeof useMoves>, view: ViewId, to: Side | "page", at: Place | null) => ({
+  run: () => moves.moveView(view, to),
+  disabled: at === to,
+});
+
+/** The group that has the focus covers the rest of the window, or lets it be seen again. */
+function maximize(): void {
+  const { place, index } = groupInFocus();
+  setWindowed({ maximized: windowed.get().maximized ? null : { place, group: index } });
+  // It is drawn anew, in another place.
+  setTimeout(focusGroupAt, 0, place, index);
+}
+
+/** The side area that has the focus, or a page group among its neighbours. */
+function grow(by: number): void {
+  const { layout } = bench.get();
+  const { place, index, element } = groupInFocus();
+  if (place !== "page") return void change(setAreaSize(layout, place, layout[place].size + by), "grow");
+  const { shares, direction, groups } = layout.page;
+  const box = element?.closest(".w-groups");
+  const extent = (direction === "row" ? box?.clientWidth : box?.clientHeight) ?? 0;
+  const own = shares[index];
+  if (groups.length < 2 || extent === 0 || own === undefined) return;
+  const next = Math.min(0.8, Math.max(0.2, own + by / extent));
+  const rest = (1 - next) / (1 - own);
+  const shared = shares.map((share, i) => (i === index ? next : share * rest));
+  change(setShares(layout, "page", shared), "grow");
+}

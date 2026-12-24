@@ -20,7 +20,8 @@ import {
   TextField,
   ToolLine,
 } from "../design/index.ts";
-import { readerShown, useChoice } from "../list-keys.ts";
+import { useChoice } from "../list-keys.ts";
+import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
 import { useActiveProject, usePlaces } from "../places.ts";
 import { useView } from "../record/views.ts";
@@ -53,6 +54,7 @@ interface View {
 
 function Contacts({ all }: { all: ContactSummary[] }) {
   const app = useApp();
+  const pane = usePane();
   const { t, go } = app;
   const places = usePlaces();
   const project = useActiveProject();
@@ -80,7 +82,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     setNaming(false);
     setQuery("");
     setView({ chosen: id });
-    if (!readerShown()) openPage(id);
+    if (!pane.hasReader()) openPage(id);
   };
   const head = (
     <PageHead
@@ -165,7 +167,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
                 end={open > 0 && t("contact.open_count", { n: open })}
                 onOpen={() => {
                   setView({ chosen: contact.id });
-                  if (!readerShown()) openPage(contact.id);
+                  if (!pane.hasReader()) openPage(contact.id);
                 }}
               />
             ))}

@@ -5,7 +5,7 @@ import type { Translate } from "../shared/i18n/index.ts";
 import type { Route } from "../shared/route.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
-import { store } from "./sessions.ts";
+import { store } from "./store.ts";
 
 interface Found {
   title: string;

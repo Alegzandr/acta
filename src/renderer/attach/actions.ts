@@ -9,8 +9,8 @@ import { sizeText } from "../../shared/i18n/size.ts";
 import type { Language } from "../../shared/preferences.ts";
 import { act } from "../act.ts";
 import { type AppContext, useApp } from "../context.ts";
-import { store } from "../sessions.ts";
 import { deleted } from "../steps.ts";
+import { store } from "../store.ts";
 import type { MenuAction } from "../vault/use-menu.tsx";
 import { openable, stripOrder, viewable } from "./model.ts";
 

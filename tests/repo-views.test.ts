@@ -7,7 +7,7 @@ import { type Dirs, namedPath, openDirs, visibleRows } from "../src/renderer/rep
 import { translator } from "../src/shared/i18n/index.ts";
 import { sizeText } from "../src/shared/i18n/size.ts";
 import { parsePreferences } from "../src/shared/preferences.ts";
-import { isKept, type Route } from "../src/shared/route.ts";
+import { isKept, type Route, routeKey } from "../src/shared/route.ts";
 import { pageOf } from "../src/shared/sessions.ts";
 
 const dir = (name: string) => ({ name, kind: "dir" as const });
@@ -119,10 +119,7 @@ test("an open file is never kept in the preferences, and the tool windows follow
   const route: Route = { page: "file", folder: 1, path: "Alexandre.md", from: "T-2" };
   expect(isKept(route)).toBe(false);
   expect(pageOf(route)).toBe("T-2");
-  expect(parsePreferences({ route }).route).toBeNull();
+  expect(routeKey(route)).toBeNull();
   expect(parsePreferences({ commitsDetails: 0 }).commitsDetails).toBe(0);
-  expect(parsePreferences({ commitsDetails: 9999, filesWidth: 1 })).toMatchObject({
-    commitsDetails: 520,
-    filesWidth: 200,
-  });
+  expect(parsePreferences({ commitsDetails: 9999 }).commitsDetails).toBe(520);
 });

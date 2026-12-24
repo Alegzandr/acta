@@ -16,7 +16,8 @@ import {
   ReaderPage,
   TextField,
 } from "../design/index.ts";
-import { readerShown, useChoice } from "../list-keys.ts";
+import { useChoice } from "../list-keys.ts";
+import { usePane } from "../pane.ts";
 import { EntryReader, openWithTitle } from "../vault/entry.tsx";
 import { KIND_ICONS } from "../vault/kind-icons.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
@@ -60,6 +61,7 @@ interface VaultProps {
 
 function Vault({ projectId, info, all }: VaultProps) {
   const { t, go, toast } = useApp();
+  const pane = usePane();
   const { unlocked } = useVault();
   const door = useVaultDoor();
   const trees = useQuery("records.trees", null).data ?? [];
@@ -73,7 +75,7 @@ function Vault({ projectId, info, all }: VaultProps) {
   const choose = (id: number) => {
     touch();
     setChosenId(id);
-    if (!readerShown()) openPage(id);
+    if (!pane.hasReader()) openPage(id);
   };
   const create = async (kind: VaultKind) => {
     const result = await call("vault.create", {

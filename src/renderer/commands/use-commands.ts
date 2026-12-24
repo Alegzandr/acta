@@ -1,76 +1,135 @@
 /**
- * What the page in view can do, by the ids of the commands. The keys are read
- * here until the registry of commands takes them over, with the menus and the
- * palette: a focused row of a list answers before its page.
+ * What the commands do where the keyboard is. Each page, view or row says which
+ * commands it answers and how, while it is on screen. The closest to the focus
+ * answers first: a row before its page, a page before the app.
  */
-import { type RefObject, useEffect, useRef } from "react";
+import { createContext, type RefObject, use, useEffect, useRef } from "react";
+import type { PageTab } from "../../shared/layout.ts";
+import { chordsOf } from "./keys.ts";
+import { COMMANDS, type Command, keymap, type Shown } from "./registry.ts";
 
-export interface CommandHandler {
+export interface CommandHandler extends Shown {
   run(): void;
   disabled?: boolean;
-  checked?: boolean;
 }
 export type CommandHandlers = Record<string, CommandHandler | undefined>;
-
-const mac = navigator.platform.startsWith("Mac");
-
-/** Without a modifier but Alt, never in a field. */
-const KEYS: Record<string, string[]> = {
-  F2: ["record.rename", "transcript.rename"],
-  e: ["record.rename", "question.edit", "note.edit", "transcript.rename"],
-  s: ["record.status"],
-  d: ["record.due", "question.date", "transcript.date"],
-  r: ["record.report"],
-  p: ["transcript.person"],
-  c: ["transcript.copy_command"],
-  m: ["record.move", "question.move"],
-  a: ["question.answer"],
-  f: ["note.file"],
-  t: ["note.make_topic"],
-  Delete: ["record.delete", "question.delete", "note.delete", "transcript.delete"],
-  "Alt+ArrowUp": ["record.reorder_up"],
-  "Alt+ArrowDown": ["record.reorder_down"],
-  "Mod+t": ["topic.new"],
-};
 
 interface Scope {
   handlers: CommandHandlers;
   inside: RefObject<HTMLElement | null> | undefined;
+  tab: PageTab | null;
 }
-const scopes: { current: Scope }[] = [];
+type Held = { readonly current: Scope };
+const scopes: Held[] = [];
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+/** The page tab a component is drawn in; none for the app's own and for views. */
+export const TabContext = createContext<PageTab | null>(null);
 
-function onKey(e: KeyboardEvent): void {
-  if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
-  const mod = mac ? e.metaKey : e.ctrlKey;
-  if (e.shiftKey || (e.ctrlKey && mac) || (e.metaKey && !mac)) return;
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const ids = KEYS[`${mod ? "Mod+" : ""}${e.altKey ? "Alt+" : ""}${key}`];
-  if (!ids || (!mod && typing(e.target)) || (e.target as HTMLElement).closest?.("[data-keys=own]")) return;
-  const inside = scopes.filter(({ current }) => current.inside?.current?.contains(e.target as Node));
-  const page = scopes.filter(({ current }) => !current.inside);
-  for (const { current } of [...inside.toReversed(), ...page.toReversed()]) {
-    const handler = ids.map((id) => current.handlers[id]).find(Boolean);
-    if (!handler) continue;
-    e.preventDefault();
-    if (!handler.disabled) handler.run();
-    return;
-  }
-}
-
-/** While mounted. With `ref`, only while the focus is inside it, and before the page's own. */
+/** While mounted. With `ref`, only while the focus is inside it. */
 export function useCommands(handlers: CommandHandlers, ref?: RefObject<HTMLElement | null>): void {
-  const scope = useRef<Scope>({ handlers, inside: ref });
-  scope.current = { handlers, inside: ref };
+  const tab = use(TabContext);
+  const scope = useRef<Scope>({ handlers, inside: ref, tab });
+  scope.current = { handlers, inside: ref, tab };
   useEffect(() => {
-    if (scopes.length === 0) window.addEventListener("keydown", onKey);
     scopes.push(scope);
-    return () => {
-      scopes.splice(scopes.indexOf(scope), 1);
-      if (scopes.length === 0) window.removeEventListener("keydown", onKey);
-    };
+    return () => void scopes.splice(scopes.indexOf(scope), 1);
   }, []);
+}
+
+/** The scopes that answer now, the closest to `focus` first. */
+function answering(focus: Element | null, shown: PageTab | undefined): Held[] {
+  const around = (element: Element | null | undefined) => {
+    let depth = 0;
+    for (let at = element?.parentElement; at; at = at.parentElement) depth++;
+    return depth;
+  };
+  const inside = scopes
+    .filter(({ current }) => focus !== null && current.inside?.current?.contains(focus))
+    .map((held) => ({ held, depth: around(held.current.inside?.current) }))
+    .toSorted((a, b) => b.depth - a.depth)
+    .map(({ held }) => held);
+  // The last mounted first: what a page opened over itself.
+  const others = scopes.filter(({ current }) => !current.inside).toReversed();
+  return [
+    ...inside,
+    ...others.filter(({ current }) => current.tab !== null && current.tab === shown),
+    ...others.filter(({ current }) => current.tab === null),
+  ];
+}
+
+/** The page in front, told by the workbench. */
+let shownTab: () => PageTab | undefined = () => undefined;
+export const followShownTab = (get: () => PageTab | undefined) => {
+  shownTab = get;
+};
+
+export interface Answer {
+  command: Command;
+  handler: CommandHandler;
+}
+
+/** What every command would do for the element that has, or had, the focus. */
+export function commandsAt(focus: Element | null): Map<string, CommandHandler> {
+  const found = new Map<string, CommandHandler>();
+  for (const { current } of answering(focus, shownTab())) {
+    for (const [id, handler] of Object.entries(current.handlers)) {
+      if (handler && !found.has(id)) found.set(id, handler);
+    }
+  }
+  return found;
+}
+
+/** Those that apply now, in the order of the registry. */
+export function available(focus: Element | null): Answer[] {
+  const handlers = commandsAt(focus);
+  return COMMANDS.flatMap((command) => {
+    const handler = handlers.get(command.id);
+    return handler && !handler.disabled ? [{ command, handler }] : [];
+  });
+}
+
+export function runCommand(id: string, focus: Element | null = document.activeElement): void {
+  const handler = commandsAt(focus).get(id);
+  if (handler && !handler.disabled) handler.run();
+}
+
+export const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || (/^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !isTick(target)));
+const isTick = (element: HTMLElement) =>
+  element instanceof HTMLInputElement && ["checkbox", "radio", "button"].includes(element.type);
+
+/** Without Ctrl or Cmd: they would be typed in a field. */
+const isBare = (chord: string) => !/^(?:Mod|Ctrl|Meta)\+/.test(chord) && !/^(?:Shift\+)?F\d+$/.test(chord);
+
+interface KeyOptions {
+  mac: boolean;
+  /** The terminal has the focus and the key is Claude Code's. */
+  passes: (e: KeyboardEvent) => boolean;
+}
+
+/** The one listener of the app's keys. Returns what removes it. */
+export function listenToKeys({ mac, passes }: KeyOptions): () => void {
+  const map = keymap(mac);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open], .a-menu")) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (passes(e)) return;
+    const typing = isTyping(target);
+    for (const chord of chordsOf(e, mac)) {
+      const named = map.get(chord)?.filter(({ fields }) => !(typing && fields)) ?? [];
+      if (named.length === 0) continue;
+      if (isBare(chord) && (typing || target?.closest("[data-keys=own]"))) return;
+      const scope = answering(target, shownTab()).find(({ current }) =>
+        named.some(({ id }) => current.handlers[id] !== undefined),
+      );
+      const handler = named.map(({ id }) => scope?.current.handlers[id]).find(Boolean);
+      if (!handler) continue;
+      e.preventDefault();
+      if (!handler.disabled) handler.run();
+      return;
+    }
+  };
+  window.addEventListener("keydown", onKey);
+  return () => window.removeEventListener("keydown", onKey);
 }

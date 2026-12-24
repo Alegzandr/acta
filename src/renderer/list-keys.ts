@@ -1,16 +1,13 @@
 /** The keys of lists: a list with its reader beside it, and the rows of a page. */
 import { useEffect, useRef } from "react";
-
-/** Whether the page has room for its reader, as list.css decides it. An empty list has no reader to measure. */
-export function readerShown(): boolean {
-  const page = document.querySelector(".a-page");
-  return page !== null && page.clientWidth >= 960 && page.clientHeight >= 560;
-}
+import { type Pane, usePane } from "./pane.ts";
 
 /** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
-export function keyMove(e: KeyboardEvent): 1 | -1 | "open" | null {
+export function keyMove(e: KeyboardEvent, pane: Pick<Pane, "find" | "isFront">): 1 | -1 | "open" | null {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return null;
   const from = e.target instanceof Element ? e.target : null;
+  // Two lists can be side by side.
+  if (from === document.body ? !pane.isFront() : !from || !pane.find(".a-page")?.contains(from)) return null;
   const searching = from?.closest(".a-list-tools") != null;
   if (from !== document.body && !searching && !from?.closest(".a-item, .a-list-scroll")) return null;
   // What is typed in there is not a search.
@@ -32,6 +29,7 @@ interface Choosing {
 
 /** The row chosen in a list with a reader: moved by the keys, and replaced by its neighbour when it goes. */
 export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number | null {
+  const pane = usePane();
   const place = useRef(0);
   const found = chosenId === null ? -1 : ids.indexOf(chosenId);
   const at = found >= 0 ? found : Math.max(0, Math.min(place.current, ids.length - 1));
@@ -41,7 +39,7 @@ export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number
   // Each render's keys see that render's list.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const move = keyMove(e);
+      const move = keyMove(e, pane);
       const id = ids[at];
       if (move === null || id === undefined) return;
       e.preventDefault();
@@ -51,7 +49,7 @@ export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number
       onChoose(next);
       const typing = e.target instanceof HTMLInputElement;
       requestAnimationFrame(() => {
-        const row = document.querySelector<HTMLElement>(".a-list-scroll [aria-current]");
+        const row = pane.find(".a-list-scroll [aria-current]");
         row?.scrollIntoView({ block: "nearest" });
         if (!typing) row?.focus({ preventScroll: true });
       });

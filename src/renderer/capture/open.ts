@@ -1,5 +1,5 @@
 /** Quick capture, opened from anywhere: the keys, the sidebar, a question just answered. */
-import { store } from "../sessions.ts";
+import { store } from "../store.ts";
 
 export interface Capture {
   /** The question the note answers, and its project. */

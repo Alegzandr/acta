@@ -9,7 +9,8 @@ import type { Folder } from "../../core/model.ts";
 import { type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { store } from "../sessions.ts";
+import { store } from "../store.ts";
+import { focusView } from "../workbench/focus.ts";
 
 export type RepoView = "files" | "commits";
 
@@ -65,11 +66,10 @@ export const filtersOf = perFolder(() => NO_FILTERS);
 
 /** Shows the view, on `folder` when there is one: a folder's row, a file's history. */
 export function useShowRepo() {
-  const { setPreferences } = useApp();
   return {
     files(page: PageId, folder?: Folder["id"]) {
       if (folder !== undefined) choose("files", page, folder);
-      setPreferences({ filesShown: true });
+      focusView("files");
     },
     /** `path`: the history of a file or a folder in it alone. */
     commits(page: PageId, folder?: Folder["id"], path?: string) {
@@ -77,7 +77,7 @@ export function useShowRepo() {
         choose("commits", page, folder);
         if (path !== undefined) filtersOf(folder).set({ ...NO_FILTERS, path });
       }
-      setPreferences({ commitsShown: true });
+      focusView("commits");
     },
   };
 }

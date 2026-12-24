@@ -214,7 +214,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
     "record.copy_id": { run: copyId },
     ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
-    "folders.show": { run: () => setFolders(true) },
+    "folder.show_all": { run: () => setFolders(true) },
     "record.delete": { run: () => remove(app, record, onDeleted) },
     ...(report &&
       level !== "project" && {
@@ -224,6 +224,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
           disabled: !person,
         },
         "record.reported": {
+          args: { done: Number(report.at !== null) },
           run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
           disabled: !person,
           checked: report.at !== null,

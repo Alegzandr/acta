@@ -85,8 +85,8 @@ async function start(): Promise<void> {
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
-  const window: BrowserWindow = createWindow(preferences);
-  const running = handleIpc({ window, preferences, store, openError, openDir: path.join(dir, "open") });
+  const { window, zoom } = createWindow(preferences);
+  const running = handleIpc({ window, zoom, preferences, store, openError, openDir: path.join(dir, "open") });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
