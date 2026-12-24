@@ -1,28 +1,19 @@
 # Building Acta from source
 
-Install Rust with [rustup](https://rustup.rs); the toolchain is pinned in
-`rust-toolchain.toml` and installed on first use. Then, per system:
-
-- **Windows:** Visual Studio Build Tools with the Windows SDK, and LLVM (libclang, for
-  the Whisper bindings; set `LIBCLANG_PATH` if it is not in `C:\Program Files\LLVM\bin`).
-  The encrypted storage builds a vendored OpenSSL, which needs a native Perl such as
-  [Strawberry Perl](https://strawberryperl.com); Git's Perl does not work. Point
-  `OPENSSL_SRC_PERL` at its `perl.exe` if it is not first on your PATH. Dictation's
-  Vulkan backend needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) (free; set
-  `VULKAN_SDK`, which its installer does). Keep the target directory on a short path:
-  OpenSSL's Configure and the shader generator's nested CMake build fail on long paths
-  (beyond 260 characters).
-- **macOS:** Xcode command line tools and CMake.
-- **Linux:** the packages listed in `scripts/ci/linux-deps.sh` (Ubuntu names), and the
-  Vulkan SDK's headers and `glslc`: `scripts/ci/vulkan-sdk.sh <folder>` fetches them,
-  then set `VULKAN_SDK` to that folder (a distribution's `glslc` package works too).
-
-Run the app:
+You need [Node.js](https://nodejs.org) 24 or later and git, on Windows, macOS or Linux.
+No compiler: the native modules come prebuilt.
 
 ```sh
-cargo run -p acta-app
+npm ci
+npm start          # builds and opens the app
+npm run dev        # the same, rebuilt on every change
+npm run check      # types, lint and tests
 ```
 
-`cargo build --release --locked` produces `target/release/Acta` (the app) and
-`target/release/acta-cli` (the command line, installed as `acta`). Packaging and
-releases are described in [releasing.md](releasing.md).
+A development build uses the same data as an installed Acta. To keep them apart, set
+`ACTA_DEV_KEY_FILE=1` (the key goes to a file, not to your keychain) and point
+`XDG_DATA_HOME` (Linux) or `LOCALAPPDATA` (Windows) at an empty folder.
+
+`npm run cli` builds the command line, `dist/cli/acta`, as one executable around Node's
+official binary, which it downloads and checks. `npm run memory` measures the running app.
+Packages and releases are described in [releasing.md](releasing.md).

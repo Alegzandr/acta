@@ -34,9 +34,9 @@ Linux Acta links it as `~/.local/bin/acta` the first time it starts; add `~/.loc
 to your PATH if it is not there. An `acta` that is already in `~/.local/bin` and is not
 Acta's is left alone.
 
-On Linux the AppImage uses the system's fontconfig, xkbcommon, X11 or Wayland libraries
-and a Vulkan driver, which desktop distributions normally provide. It is built on
-Ubuntu 22.04 and so needs glibc 2.35 or later.
+On Linux the AppImage needs FUSE (`fusermount3`) and the GTK 3 and NSS libraries of any
+desktop distribution, with glibc 2.35 or later. Where the system forbids unprivileged
+user namespaces (Ubuntu 23.10 and later), Acta runs without Chromium's sandbox.
 
 The files of each release, if you prefer to download by hand:
 
@@ -99,11 +99,11 @@ Updating uses [Velopack](https://velopack.io) and needs no administrator rights.
 proven from GitHub Releases on Windows, macOS (Apple silicon) and Linux for every
 release since 0.3.0 (see [what has been verified](#what-has-been-verified)).
 
-Updating to 0.6.0 is one way: once 0.6.0 has opened your data, going back to 0.5.0
-leaves the database read-only, and an export made by 0.6.0 cannot be imported into 0.5.0.
-There is no supported way back: restoring the `migration` snapshot with 0.6.0 upgrades it
-again at once, and 0.5.0 cannot restore anything into a database it opens read-only. An
-installed 0.5.0 updates itself at its next start anyway.
+From 0.7.0 or earlier, 0.8.0 arrives as any update. Acta is a new program from that
+version on: at its first start it copies your data into a folder and under a key of its
+own. The earlier folder (`%LOCALAPPDATA%\ActaData`, `~/Library/Application
+Support/Acta/data`, `~/.local/share/acta/data`) is only read, never changed or deleted:
+it stays as it was that day, readable by 0.7.0. Delete it once you are happy with 0.8.0.
 
 A version with a pre-release suffix (`0.2.0-rc.1`) is published as a GitHub
 pre-release, which installed apps and the install scripts ignore.
@@ -120,15 +120,15 @@ yet, and there is no uninstaller on those systems.
 - **Windows.** Settings > Apps > Installed apps > Acta > Uninstall, or
   `& "$env:LOCALAPPDATA\Acta\Update.exe" --uninstall --silent`. This removes the app,
   the `acta` command (`%LOCALAPPDATA%\ActaCli`) and its PATH entry. Your data stays in
-  `%LOCALAPPDATA%\ActaData`, which also holds the log (`logs\acta.log`).
+  `%LOCALAPPDATA%\ActaStore`, which also holds the log (`logs\acta.log`).
 - **macOS.** Quit Acta and delete `~/Applications/Acta.app`, the link
   `~/.local/bin/acta`, `~/Library/Application Support/ActaCli` (the `acta` command) and
-  `~/Library/Logs/Acta`. Your data stays in `~/Library/Application Support/Acta/data`.
+  `~/Library/Logs/Acta`. Your data stays in `~/Library/Application Support/Acta/store`.
 - **Linux.** Quit Acta and delete the file `~/.local/share/acta/Acta.AppImage` (not
   the directory), the link `~/.local/bin/acta`, `~/.local/share/acta-cli` (the `acta`
   command), `~/.local/share/applications/acta.desktop`,
   `~/.local/share/icons/hicolor/512x512/apps/acta.png` and `~/.local/state/acta` (the
-  log). Your data stays in `~/.local/share/acta/data`. If `XDG_DATA_HOME` or
+  log). Your data stays in `~/.local/share/acta/store`. If `XDG_DATA_HOME` or
   `XDG_STATE_HOME` is set, they replace `~/.local/share` and `~/.local/state` for
   everything but the AppImage, which the install script always puts in
   `~/.local/share/acta`.
@@ -146,7 +146,7 @@ release since 0.3.0 (details in [releasing.md](releasing.md#update-end-to-end)):
 - An installed version updates itself from GitHub Releases at launch and restarts as
   the new version; on macOS the updated bundle passes `codesign --verify`.
 - On Windows, uninstalling with Acta open removes the app, the `acta` command, its PATH
-  entry and the Start menu shortcut, and keeps `%LOCALAPPDATA%\ActaData` and its log.
+  entry and the Start menu shortcut, and keeps `%LOCALAPPDATA%\ActaStore` and its log.
 
 Not verified yet:
 
@@ -163,7 +163,7 @@ This list shrinks as the releases confirm each point; the working checklist is i
 ## Licences
 
 Acta is released under the MIT licence. It is built from open-source components: the
-Rust crates it links, its fonts, the Lucide icons and the Velopack updater. Their licence
+npm packages it contains, its fonts, the Lucide icons and the Velopack updater. Their licence
 texts ship inside every package, in a `licenses` directory
 (`Acta.app/Contents/Resources/licenses` on macOS), together with Acta's own as
 `Acta-LICENSE.txt`.

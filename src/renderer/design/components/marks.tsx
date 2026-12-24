@@ -1,5 +1,14 @@
 import type { LucideIcon } from "lucide-react";
-import { ChevronRight, Circle, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleSlash } from "lucide-react";
+import {
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  CirclePause,
+  CircleSlash,
+  User,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon, tip } from "./controls";
 
@@ -53,11 +62,12 @@ export function StatusBadge({ status, label }: { status: Status; label: string }
   return <Badge tone={STATUS_TONE[status]}>{label}</Badge>;
 }
 
-/** Round and lettered for a person, square with a prompt for Claude Code. */
+/** Round for a person, square with a prompt for Claude Code. */
 export function AuthorMark({ author }: { author: Author }) {
+  const Glyph = author.kind === "human" ? User : ChevronRight;
   return (
     <span className="a-author" data-author={author.kind} aria-hidden>
-      {author.kind === "human" ? author.name.slice(0, 1).toUpperCase() : <ChevronRight size={12} strokeWidth={1.5} />}
+      <Glyph size={12} strokeWidth={1.5} />
     </span>
   );
 }

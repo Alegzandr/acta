@@ -3,6 +3,8 @@
  * database of the tests: `npm run memory -- [--app <executable>] [--max <MB>]`.
  * Private memory: what closing Acta would give back. Pages shared between its
  * processes, or with other programs, are counted once or not at all.
+ *
+ * It also fails if Chromium asked the network for anything: Acta alone does.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -82,8 +84,9 @@ async function measure(hardwareAcceleration) {
   fs.cpSync(path.join(root, "tests/fixtures/acta-0.7.0"), path.join(home, ...(old ?? ["acta", "data"])), {
     recursive: true,
   });
-  const args = process.platform === "linux" ? ["--no-sandbox"] : [];
-  const app = spawn(options.app ?? electron, options.app ? args : [...args, root], {
+  const netLog = path.join(home, "net.json");
+  const args = [`--log-net-log=${netLog}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
+  const app = spawn(options.app ?? electron, [...args, ...(options.app ? [] : [root])], {
     stdio: "ignore",
     env: {
       ...process.env,
@@ -103,6 +106,11 @@ async function measure(hardwareAcceleration) {
     const gone = new Promise((resolve) => app.once("exit", resolve));
     app.kill();
     await Promise.race([gone, sleep(5_000)]);
+    const asked = fs.readFileSync(netLog, "utf8").match(/"url":"https?:[^"]*"/g);
+    if (asked) {
+      console.error(`Chromium contacted the network: ${[...new Set(asked)].join(", ")}`);
+      process.exitCode = 1;
+    }
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }

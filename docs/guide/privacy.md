@@ -8,9 +8,9 @@ All your records are in one encrypted database: projects, notes, attached files,
 
 | System | Folder |
 |---|---|
-| Windows | `%LOCALAPPDATA%\ActaData` |
-| macOS | `~/Library/Application Support/Acta/data` |
-| Linux | `~/.local/share/acta/data` |
+| Windows | `%LOCALAPPDATA%\ActaStore` |
+| macOS | `~/Library/Application Support/Acta/store` |
+| Linux | `~/.local/share/acta/store` |
 
 Where the key of the database is depends on the system:
 
