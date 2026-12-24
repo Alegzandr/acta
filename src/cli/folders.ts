@@ -1,25 +1,17 @@
 /** `acta link` (ADR 0005, 0008) and `acta folders` (ADR 0011). */
-import fs from "node:fs";
 import path from "node:path";
 import { type Agent, ifThere, projectOf } from "../core/agent/agent.ts";
 import { Fence, plural, Text } from "../core/agent/render.ts";
 import { parseOwner } from "../core/agent/session.ts";
+import { autoMemoryOff, autoMemoryOffWhereAttached } from "../core/claude/auto-memory.ts";
 import { effectiveRules, foldersAt, isAutomatic, rulesOf, samePath } from "../core/claude/commit-rules.ts";
 import { type FolderPlan, planFolders } from "../core/claude/launch.ts";
-import { applySettings, LOCAL_SETTINGS, removeSettings, syncFolder } from "../core/claude/settings.ts";
+import { LOCAL_SETTINGS, removeSettings, syncFolder } from "../core/claude/settings.ts";
 import { invalid, notFound, oneOf } from "../core/error.ts";
 import { canonical } from "../core/folder-path.ts";
 import { inspect } from "../core/git/info.ts";
 import { COMMIT_MODES, type CommitMode, folderName, type Owner, ownerId, parseShortId } from "../core/model.ts";
-import {
-  addFolder,
-  allFolders,
-  folders,
-  refreshLinkIndex,
-  setActiveFolder,
-  setCommitSettings,
-  visibleFolders,
-} from "../core/store/folders.ts";
+import { addFolder, folders, setActiveFolder, setCommitSettings, visibleFolders } from "../core/store/folders.ts";
 import { placeOfOwner } from "../core/store/owners.ts";
 import { createProject, projects, reorder } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
@@ -102,13 +94,6 @@ async function link(cli: Cli, folder: string, options: LinkOptions): Promise<voi
   }
 }
 
-/** Acta is the one memory (ADR 0005, section 1). True when that changed the settings file. */
-async function autoMemoryOff(store: Store, folder: string): Promise<boolean> {
-  const { added, tracked } = await applySettings(store, folder, { autoMemoryOff: true });
-  if (tracked) throw invalid(`${LOCAL_SETTINGS} is tracked by git`);
-  return added.includes("autoMemoryEnabled");
-}
-
 async function unlink(cli: Cli, folder: string, options: OwnerOptions): Promise<void> {
   const store = cli.store();
   const [wanted] = ownersGiven(options);
@@ -132,30 +117,14 @@ async function linkAttached(cli: Cli, options: OwnerOptions, keepAutoMemory: boo
   const store = cli.store();
   const [project] = ownersGiven({ project: options.project });
   if (project) placeOfOwner(store, project);
-  const paths: string[] = [];
-  for (const f of allFolders(store)) {
-    if (project && f.projectId !== project.id) continue;
-    if (!paths.some((p) => samePath(p, f.path))) paths.push(f.path);
-  }
-  const done = { off: 0, missing: 0, failed: 0 };
-  for (const folder of paths) {
-    if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) done.missing++;
-    else if (!keepAutoMemory) {
-      try {
-        if (await autoMemoryOff(store, folder)) done.off++;
-      } catch {
-        done.failed++;
-      }
-    }
-  }
+  const done = await autoMemoryOffWhereAttached(store, project?.id ?? null, { keep: keepAutoMemory });
   const parts = [
-    `ok ${paths.length} attached folder(s)`,
+    `ok ${done.folders} attached folder(s)`,
     ...(done.off > 0 ? [`auto memory turned off in ${done.off}`] : []),
     ...(done.missing > 0 ? [`${done.missing} not on this computer`] : []),
     ...(done.failed > 0 ? [`${done.failed} left as is (settings not readable)`] : []),
   ];
   cli.print(parts.join(" · "));
-  refreshLinkIndex(store);
 }
 
 // ---- acta folders ----

@@ -21,7 +21,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Electron rewrite
 - [ ] The part not merged yet: dictation
 - [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process. The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
-- [ ] Agent surface: screens for Set up Claude Code (`src/core/claude/setup.ts`), the "Automatic commits" default (`commits` in the api), "Show plan usage"; the prerequisites in `acta setup --check`; the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
+- [ ] Agent surface: the prerequisites in `acta setup --check`; the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
 - [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
@@ -42,7 +42,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal
-- [ ] Electron: corporate network variables for sessions (ADR 0019), Settings rows for text size, new conversations and taskbar flash, palette and menu commands
 
 ## M6 - Notes
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
@@ -110,6 +109,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
+- [ ] Window in Electron, on Windows and macOS: zoom, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)
@@ -117,6 +117,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
+- [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)

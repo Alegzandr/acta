@@ -57,7 +57,7 @@ import { useMoves } from "../workbench/moves.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
 import { hasView } from "../workbench/views.ts";
 import { zoom } from "../zoom.ts";
-import { type CommandHandler, type CommandHandlers, useCommands } from "./use-commands.ts";
+import { type CommandHandler, type CommandHandlers, choice, useCommands } from "./use-commands.ts";
 
 /** What one press of "Grow area" adds, in the page's pixels. */
 const GROW = 40;
@@ -180,7 +180,6 @@ export function useAppCommands(): void {
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
     shortcuts: { run: () => go({ page: "shortcuts" }) },
-    about: { run: () => go({ page: "settings" }) },
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 
@@ -192,16 +191,6 @@ export function useAppCommands(): void {
     return { run: () => next !== undefined && setPreferences({ zoom: next }), disabled: next === undefined };
   }
 }
-
-const choice = <T extends string | number>(
-  name: string,
-  values: readonly T[],
-  current: T,
-  choose: (value: T) => void,
-): CommandHandlers =>
-  Object.fromEntries(
-    values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
-  );
 
 const focusLeftover = () => document.activeElement === document.body && focusPage();
 const areaCommands = (): CommandHandlers =>

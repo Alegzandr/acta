@@ -15,6 +15,7 @@ import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } fro
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
+import { SetupDialog } from "./settings/setup-dialog.tsx";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
@@ -50,12 +51,13 @@ export function App({ info }: { info: AppInfo }) {
     const apply = () => {
       document.documentElement.dataset.theme = dark.matches ? "dark" : "light";
       document.documentElement.lang = preferences.language;
+      document.documentElement.dataset.textSize = preferences.textSize;
       document.documentElement.dataset.platform = info.platform;
     };
     apply();
     dark.addEventListener("change", apply);
     return () => dark.removeEventListener("change", apply);
-  }, [preferences.language, info.platform]);
+  }, [preferences.language, preferences.textSize, info.platform]);
 
   useEffect(() => {
     followShownTab(() => focusedPage(bench.get().layout));
@@ -98,6 +100,7 @@ export function App({ info }: { info: AppInfo }) {
             <CaptureLayer />
             <FilesLayer />
             <AddTranscriptLayer />
+            <SetupDialog />
           </VaultProvider>
         )}
         <Toasts

@@ -16,6 +16,7 @@ export function UsageStatus() {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const now = Date.now();
   const windows = (["five_hour", "seven_day"] as const).flatMap((name) => {
+    if (preferences.hideUsage) return [];
     const window: UsageWindow | null | undefined = usage?.[name];
     const resetsAt = (window?.resets_at ?? 0) * 1000;
     return window && resetsAt > now ? [{ name, used: Math.round(window.used), resetsAt }] : [];

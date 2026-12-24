@@ -98,7 +98,8 @@
   background: var(--fill-selected);
   color: var(--text);
 }
-.a-icon-button:disabled {
+.a-icon-button:disabled,
+.a-icon-button[aria-disabled="true"] {
   color: var(--text-disabled);
   pointer-events: none;
 }

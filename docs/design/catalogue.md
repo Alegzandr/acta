@@ -354,6 +354,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `kb.more_epic` | {n} more in the topics of this epic | {n} de plus dans les sujets de cet epic |
 | `kb.more_project` | {n} more in this project's epics and topics | {n} de plus dans les epics et sujets de ce projet |
 | `kb.empty` | No documents or memories yet. | Aucun document ni mémoire pour l'instant. |
+| `kb.empty_body` | Claude Code writes them as it works, and reads them in the next sessions. | Claude Code les écrit en travaillant, et les relit aux sessions suivantes. |
 | `kb.summary.memory` | One line: the fact, in short | Une ligne : le fait, en bref |
 | `kb.summary.document` | One line: what this is and when to read it | Une ligne : ce que c'est et quand le lire |
 | `kb.show_history` | Show history | Afficher l'historique |

@@ -132,6 +132,7 @@ function app(dir = tempDir()) {
       data: (key, run, text) => output.set(`${key}/${run}`, (output.get(`${key}/${run}`) ?? "") + text),
       chooseFolder: async () => chosen.dir,
       visible: () => true,
+      environment: async () => ({}),
       waiting: () => chosen.waited++,
     });
   let sessions = start();
@@ -335,7 +336,7 @@ test("sessions that may have brought Acta down are not started again", () => {
   a.preferences.update({ resuming: true });
   const after = new SessionManager({
     ...{ store: a.store, preferences: a.preferences, changed: () => {}, dataChanged: () => {}, data: () => {} },
-    ...{ chooseFolder: async () => null, visible: () => true, waiting: () => {} },
+    ...{ chooseFolder: async () => null, visible: () => true, environment: async () => ({}), waiting: () => {} },
   });
   expect(after.state).toMatchObject({ skipped: true, instances: [] });
   expect(a.preferences.value).toMatchObject({ resuming: false, sessions: [] });

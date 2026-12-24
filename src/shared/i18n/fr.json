@@ -468,6 +468,7 @@
   "kb.more_epic": "{n} de plus dans les sujets de cet epic",
   "kb.more_project": "{n} de plus dans les epics et sujets de ce projet",
   "kb.empty": "Aucun document ni mémoire pour l’instant.",
+  "kb.empty_body": "Claude Code les écrit en travaillant, et les relit aux sessions suivantes.",
   "kb.summary.memory": "Une ligne : le fait, en bref",
   "kb.summary.document": "Une ligne : ce que c’est et quand le lire",
   "kb.show_history": "Afficher l’historique",
@@ -1244,6 +1245,7 @@
     "other": "Configuration incomplète : {n} étapes sur 3 faites"
   },
   "settings.status.unknown": "Impossible de vérifier la configuration",
+  "settings.setup.cli": "La commande acta",
   "settings.setup": "Configurer Claude Code",
   "settings.setup_again": "Relancer la configuration",
   "settings.setup_remove": "Retirer de Claude Code",
