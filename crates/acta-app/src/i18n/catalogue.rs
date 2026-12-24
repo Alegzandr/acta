@@ -2142,10 +2142,6 @@ catalogue! {
         en: t("Merged into {name}."),
         fr: t("Fusionné avec : {name}."),
     }
-    ContactRestoredMerged "contact.restored_merged" {
-        en: t("Contact restored. Its uses stayed with {name}."),
-        fr: t("Contact restauré. Ses usages restent à : {name}."),
-    }
     ContactDeleted "contact.deleted" {
         en: t("Contact deleted."),
         fr: t("Contact supprimé."),

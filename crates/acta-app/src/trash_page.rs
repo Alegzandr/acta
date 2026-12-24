@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use acta_core::model::{PageReq, ProjectId, Record};
-use acta_core::store::{Leaves, Refused, RestoredMany, TrashItem};
+use acta_core::store::{Leaves, PurgePreview, Refused, RestoredMany, TrashItem};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
@@ -159,6 +159,7 @@ pub struct TrashPage {
     measured: String,
     seen_revision: u64,
     _load: Task<()>,
+    _ask: Task<()>,
     _purge: Task<()>,
     _sub: Subscription,
 }
@@ -266,20 +267,49 @@ fn restore_first(item: &TrashItem, items: &[TrashItem], selected: &[Record]) -> 
     Some(format!("{parent} {label}").trim_end().to_owned())
 }
 
-/// Whether a row can be deleted permanently: not a contact still named, nor
-/// a container of live records (data.md 11, request 30).
+/// Whether Delete permanently is offered for a row: not for a contact still
+/// named, nor for a container of live records (data.md 11, request 30). What
+/// really goes is the store's to say ([`PurgePreview`]).
 fn deletable(item: &TrashItem) -> bool {
-    item.named == 0 && !matches!(item.leaves, Leaves::HoldsLive | Leaves::Named(_))
+    !matches!(item.leaves, Leaves::HoldsLive | Leaves::Named(_))
 }
 
-/// How many rows go with `records` without being among them: what was
-/// deleted separately under a chosen container.
-fn separately_deleted(items: &[TrashItem], records: &[Record]) -> usize {
-    items
-        .iter()
-        .filter(|i| deletable(i) && !records.contains(&i.record))
-        .filter(|i| i.above.iter().any(|a| records.contains(a)))
-        .count()
+/// The confirmation's body: the counts, what goes with them, and what a
+/// permanent delete means.
+fn confirm_body(locale: Locale, goes: &PurgePreview, all: bool) -> String {
+    let mut counts = Vec::new();
+    if all {
+        counts.push(tr(
+            locale,
+            Key::CountItems,
+            &[("n", Arg::Count(goes.chosen.len() as u64))],
+        ));
+    }
+    if goes.projects > 0 {
+        let content = content_text(locale, goes.topics, goes.notes);
+        counts.push(tr(
+            locale,
+            Key::TrashConfirmProject,
+            &[
+                ("n", Arg::Count(goes.projects)),
+                ("content", Arg::Text(&content)),
+            ],
+        ));
+    }
+    let counts: Vec<String> = counts.into_iter().map(|c| format!("{c}.")).collect();
+    let end = text(locale, Key::TrashConfirmBody);
+    if goes.separate == 0 {
+        return [counts, vec![end]].concat().join(" ");
+    }
+    // A line of its own, under the counts.
+    let separate = tr(
+        locale,
+        Key::TrashConfirmSeparate,
+        &[("n", Arg::Count(goes.separate))],
+    );
+    let mut lines = vec![counts.join(" "), separate, end];
+    lines.retain(|l| !l.is_empty());
+    lines.join("\n")
 }
 
 /// The toast of a restore: what came back, then what did not because its
@@ -336,6 +366,7 @@ impl TrashPage {
             measured: String::new(),
             seen_revision: 0,
             _load: Task::ready(()),
+            _ask: Task::ready(()),
             _purge: Task::ready(()),
             _sub: sub,
         };
@@ -443,106 +474,66 @@ impl TrashPage {
             return;
         };
         let locale = settings::locale(cx);
-        let project = self
-            .items
-            .iter()
-            .find(|i| i.record == first)
-            .map(|i| i.project);
         let one = (records.len() == 1).then_some(match first {
             Record::Topic(_) => Key::TopicRestored,
             Record::Attachment(_) => Key::AttachRestored,
             _ => Key::TrashRestoredItem,
         });
         self.ws.update(cx, |ws, cx| {
-            ws.restore_many(
-                records,
-                project,
-                move |done| restored_text(locale, done, one),
-                cx,
-            )
-            .detach()
+            ws.restore_many(records, move |done| restored_text(locale, done, one), cx)
+                .detach()
         });
     }
 
     /// "Delete permanently..." on the selection, or "Empty trash...":
-    /// the dialog names the count, without the rows that stay; nothing
-    /// happens until confirmed.
+    /// the dialog says what the store would take, the rows that stay left
+    /// out; nothing happens until confirmed.
     fn confirm_purge(&mut self, all: bool, cx: &mut Context<Self>) {
-        let records: Vec<Record> = self
-            .items
-            .iter()
-            .filter(|i| deletable(i) && (all || self.selection.contains(i.record)))
-            .map(|i| i.record)
-            .collect();
-        if records.is_empty() {
+        let can = self.command_state();
+        if !(if all { can.empty } else { can.delete }) {
             return;
         }
+        let selected = self.selection.selected.clone();
+        let task = self.ws.read(cx).db.load(cx, move |store| {
+            store.trash_purge_preview((!all).then_some(selected.as_slice()))
+        });
+        self._ask = cx.spawn(async move |page, cx| {
+            let goes = task.await;
+            let _ = page.update(cx, |page, cx| match goes {
+                Ok(goes) if !goes.chosen.is_empty() => page.ask_purge(goes, all, cx),
+                // Restored or deleted elsewhere meanwhile: the list is stale.
+                Ok(_) => page.reload(cx),
+                Err(err) => {
+                    crate::log::line(&format!("trash: preview failed: {err}"));
+                    page.ws
+                        .update(cx, |ws, cx| ws.toast_error(Key::TrashDeleteFailed, cx));
+                }
+            });
+        });
+    }
+
+    fn ask_purge(&mut self, goes: PurgePreview, all: bool, cx: &mut Context<Self>) {
         let locale = settings::locale(cx);
-        let mut body = String::new();
-        if all {
-            body.push_str(&tr(
-                locale,
-                Key::CountItems,
-                &[("n", Arg::Count(records.len() as u64))],
-            ));
-            body.push_str(". ");
-        }
-        let projects: Vec<(u64, u64)> = records
-            .iter()
-            .filter_map(|r| self.content.get(r).copied())
-            .collect();
-        if !projects.is_empty() {
-            let (topics, notes) = projects
-                .iter()
-                .fold((0, 0), |(t, n), (a, b)| (t + a, n + b));
-            let content = content_text(locale, topics, notes);
-            body.push_str(&tr(
-                locale,
-                Key::TrashConfirmProject,
-                &[
-                    ("n", Arg::Count(projects.len() as u64)),
-                    ("content", Arg::Text(&content)),
-                ],
-            ));
-            body.push_str(". ");
-        }
-        let separate = separately_deleted(&self.items, &records);
-        if separate > 0 {
-            // A line of its own, under the counts.
-            body.truncate(body.trim_end().len());
-            if !body.is_empty() {
-                body.push('\n');
-            }
-            body.push_str(&tr(
-                locale,
-                Key::TrashConfirmSeparate,
-                &[("n", Arg::Count(separate as u64))],
-            ));
-            body.push('\n');
-        }
-        body.push_str(&text(locale, Key::TrashConfirmBody));
         let page = cx.entity().downgrade();
         cx.emit(PageEvent::Confirm(Confirm {
-            title: confirm_title(locale, records.len(), all),
-            body,
+            title: confirm_title(locale, goes.chosen.len(), all),
+            body: confirm_body(locale, &goes, all),
             confirm: text(locale, Key::TrashConfirmDelete),
             on_confirm: OnPick::new(move |_, _, cx| {
-                let records = records.clone();
-                let _ = page.update(cx, |page, cx| page.purge(records, all, cx));
+                let records = goes.chosen.clone();
+                let _ = page.update(cx, |page, cx| page.purge(records, cx));
             }),
         }));
     }
 
     /// The purge itself, off the UI thread. No undo and no toast: the rows
     /// disappear; a failure keeps them and says so.
-    fn purge(&mut self, records: Vec<Record>, all: bool, cx: &mut Context<Self>) {
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            if all {
-                store.trash_purge_all()
-            } else {
-                store.trash_purge(&records)
-            }
-        });
+    fn purge(&mut self, records: Vec<Record>, cx: &mut Context<Self>) {
+        let task = self
+            .ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.trash_purge(&records));
         self._purge = cx.spawn(async move |page, cx| {
             let done = task.await;
             let _ = page.update(cx, |page, cx| {
@@ -1292,6 +1283,18 @@ mod tests {
         assert!(h.look().0.is_empty());
         let last = h.toasts.borrow().last().cloned();
         assert_eq!(last, Some(("2 items restored.".into(), ToastKind::Undo)));
+
+        // Undo takes that restore whatever project the last page was of,
+        // then the one before it.
+        for back in [vec![inside, epic], vec![inside, epic, free]] {
+            h.ws.update(h.drawn.cx, |ws, cx| {
+                ws.undo_active(Some(ProjectId(9)), cx).detach()
+            });
+            h.drawn.cx.run_until_parked();
+            let listed = h.look().0;
+            assert_eq!(listed.len(), back.len());
+            assert!(back.iter().all(|r| listed.contains(r)));
+        }
     }
 
     /// The parent went to the trash after the row was selected: the row
@@ -1317,6 +1320,42 @@ mod tests {
         let undo =
             h.ws.read_with(h.drawn.cx, |ws, _| ws.newest_undo(Some(ProjectId(1))));
         assert_eq!(undo, None);
+        // Read again, the page says why.
+        let page = h.drawn.page.clone();
+        page.update(h.drawn.cx, |page, cx| page.reload(cx));
+        h.drawn.cx.run_until_parked();
+        let first = format!("Restore {} Kitchen first", h.epic);
+        assert_eq!(h.look().3, Some(first));
+    }
+
+    /// A contact merged into another does not come back: Restore is
+    /// disabled for it alone, with the reason.
+    #[gpui::test]
+    fn a_merged_contact_is_not_restored(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let from = {
+            let mut store = db.lock();
+            let level = acta_core::model::ContactLevel::All;
+            let from = store.create_contact("Alex", level, Author::Human).unwrap();
+            let into = store
+                .create_contact("Alexandre", level, Author::Human)
+                .unwrap();
+            store.merge_contacts(from, into, Author::Human).unwrap();
+            Record::Contact(from)
+        };
+        let mut h = held(cx, &db, (1180., 840.));
+        let free = h.free;
+        h.select(&[from]);
+        let (_, _, can, reason) = h.look();
+        assert!(!can.restore && can.delete);
+        assert_eq!(reason, Some("Merged into Alexandre".into()));
+        h.select(&[from, free]);
+        h.restore();
+        let (rows, selected, ..) = h.look();
+        assert!(rows.contains(&from) && !rows.contains(&free));
+        assert_eq!(selected, [from]);
+        let said = ("1 item restored.".to_owned(), ToastKind::Undo);
+        assert_eq!(*h.toasts.borrow(), [said]);
     }
 
     /// The reason gives way to the toolbar's buttons, in French and stacked
@@ -1366,23 +1405,27 @@ mod tests {
         assert_eq!(restore_first(&item(9, 0), &items, &[t(9)]), None);
     }
 
-    /// What stays is left out of the dialog's numbers, and what goes with a
-    /// chosen container is counted once, when it is not chosen itself.
     #[test]
-    fn the_dialog_counts_what_goes() {
-        let mut live = item(1, 0);
-        live.leaves = Leaves::HoldsLive;
-        let mut named = item(2, 0);
-        (named.leaves, named.named) = (Leaves::Named(4), 4);
-        named.above = vec![t(3)];
-        let parent = item(3, 0);
-        let mut inside = item(4, 0);
-        inside.above = vec![t(3)];
-        assert!(!deletable(&live) && !deletable(&named) && deletable(&parent));
-        let items = [live, named, parent, inside];
-        assert_eq!(separately_deleted(&items, &[t(3)]), 1);
-        assert_eq!(separately_deleted(&items, &[t(3), t(4)]), 0);
-        assert_eq!(separately_deleted(&items, &[t(4)]), 0);
+    fn the_confirmation_counts_what_goes_on_its_own_line() {
+        let end = text(Locale::En, Key::TrashConfirmBody);
+        let mut goes = PurgePreview {
+            chosen: vec![t(1), t(2)],
+            ..PurgePreview::default()
+        };
+        assert_eq!(confirm_body(Locale::En, &goes, false), end);
+        assert_eq!(
+            confirm_body(Locale::En, &goes, true),
+            format!("2 items. {end}")
+        );
+        (goes.projects, goes.topics, goes.notes) = (1, 31, 12);
+        goes.separate = 3;
+        assert_eq!(
+            confirm_body(Locale::En, &goes, true),
+            format!(
+                "2 items. 1 project with 31 topics, 12 notes.\n\
+                 This includes 3 records deleted separately.\n{end}"
+            )
+        );
     }
 
     /// A container of live records can be restored, not deleted, and says
@@ -1426,11 +1469,10 @@ mod tests {
         assert!(can.restore && !can.delete);
         assert_eq!(reason, Some(text(Locale::En, Key::TrashKeptLiveTip)));
         page.update(h.drawn.cx, |page, cx| page.confirm_purge(false, cx));
-        h.select(&[epic, free]);
-        page.update(h.drawn.cx, |page, cx| page.confirm_purge(false, cx));
         h.drawn.cx.run_until_parked();
-        let titles: Vec<_> = bodies.borrow().iter().map(|b| b.0.clone()).collect();
-        assert_eq!(titles, ["Delete 1 item permanently?"]);
+        assert!(bodies.borrow().is_empty(), "nothing is asked");
+        h.select(&[epic, free]);
+        assert!(h.look().2.delete, "the other one goes");
     }
 
     #[test]

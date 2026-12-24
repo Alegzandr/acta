@@ -543,7 +543,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `contact.merge` | Merge into... | Fusionner avec... |
 | `contact.delete` | Delete contact | Supprimer le contact |
 | `contact.merged` | Merged into {name}. | Fusionné avec : {name}. |
-| `contact.restored_merged` | Contact restored. Its uses stayed with {name}. | Contact restauré. Ses usages restent à : {name}. |
 | `contact.deleted` | Contact deleted. | Contact supprimé. |
 | `contact.restored` | Contact restored. | Contact restauré. |
 | `contact.in_trash` | In the trash | Dans la corbeille |

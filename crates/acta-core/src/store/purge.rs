@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::Connection;
 
 use super::Store;
-use super::trash::cascade;
+use super::trash::{cascade, table_of};
 use super::trash_dates::{drop_stale, is_trashed};
 use crate::error::{Error, Result};
 use crate::model::{ContactId, ProjectId, Record};
@@ -43,6 +43,20 @@ pub enum Skipped {
     HoldsLive,
     /// A contact a record that stays still names.
     Named,
+}
+
+/// What a purge would take, for its confirmation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PurgePreview {
+    /// The chosen rows that would go, those that stay left out.
+    pub chosen: Vec<Record>,
+    /// Other rows of the trash that would go with them: deleted separately
+    /// under one of them.
+    pub separate: u64,
+    /// Chosen projects, and the topics and notes in the trash under them.
+    pub projects: u64,
+    pub topics: u64,
+    pub notes: u64,
 }
 
 impl PurgeReport {
@@ -157,13 +171,17 @@ fn holds_live(tx: &Connection, record: Record) -> Result<bool> {
     Ok(false)
 }
 
-/// Removes `ids` and everything trashed under them, judged together, inside
-/// the caller's transaction (deferred keys). The file contents, the search
-/// index and the links are the caller's, once for all its records.
-pub(super) fn purge_rows(
-    tx: &Connection,
-    ids: &[Record],
-) -> Result<(Counts, Vec<(Record, Skipped)>)> {
+/// What a purge of some records takes, and what it leaves.
+struct Taken {
+    rows: Rows,
+    skipped: Vec<(Record, Skipped)>,
+    /// Contacts of a purged project or epic that a record that stays names:
+    /// they go to all projects instead.
+    lifted: BTreeSet<i64>,
+}
+
+/// What purging `ids` takes, judged together. Changes nothing.
+fn taken(tx: &Connection, ids: &[Record]) -> Result<Taken> {
     let mut skipped = Vec::new();
     let mut chosen = Vec::new();
     for &record in ids {
@@ -208,6 +226,25 @@ pub(super) fn purge_rows(
             skipped.push((Record::Contact(ContactId(c)), Skipped::Named));
         }
     }
+    Ok(Taken {
+        rows,
+        skipped,
+        lifted,
+    })
+}
+
+/// Removes `ids` and everything trashed under them, judged together, inside
+/// the caller's transaction (deferred keys). The file contents, the search
+/// index and the links are the caller's, once for all its records.
+pub(super) fn purge_rows(
+    tx: &Connection,
+    ids: &[Record],
+) -> Result<(Counts, Vec<(Record, Skipped)>)> {
+    let Taken {
+        rows,
+        skipped,
+        lifted,
+    } = taken(tx, ids)?;
     // From now on a contact deleted on its own: a delete of its own, so no
     // other record's restore brings it back.
     for c in &lifted {
@@ -396,6 +433,38 @@ impl Store {
             let roots = super::trash::roots(tx)?;
             Ok(roots.into_iter().map(|(record, _)| record).collect())
         })
+    }
+
+    /// What [`Store::trash_purge`] of `ids`, or of every row of the trash,
+    /// would take. Changes nothing.
+    pub fn trash_purge_preview(&self, ids: Option<&[Record]>) -> Result<PurgePreview> {
+        let roots: Vec<Record> = super::trash::roots(&self.conn)?
+            .into_iter()
+            .map(|(record, _)| record)
+            .collect();
+        let ids = ids.unwrap_or(&roots);
+        let rows = taken(&self.conn, ids)?.rows;
+        let goes = |record: &Record| {
+            let (table, id) = table_of(*record);
+            rows.get(table).is_some_and(|ids| ids.contains(&id))
+        };
+        let mut preview = PurgePreview {
+            chosen: ids.iter().copied().filter(goes).collect(),
+            ..PurgePreview::default()
+        };
+        preview.separate = roots
+            .iter()
+            .filter(|r| goes(r) && !preview.chosen.contains(r))
+            .count() as u64;
+        for record in &preview.chosen {
+            if let Record::Project(id) = record {
+                let (topics, notes) = self.trash_project_content(*id)?;
+                preview.projects += 1;
+                preview.topics += topics;
+                preview.notes += notes;
+            }
+        }
+        Ok(preview)
     }
 
     fn purge_chosen(

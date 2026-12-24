@@ -1937,15 +1937,15 @@ impl Workspace {
     /// Several trashed records put back in one undo step (components-app.md
     /// 5, Trash page), containers first. What cannot come back is told
     /// apart, never dropped: `message` words both, with Undo when anything
-    /// came back.
+    /// came back. The step belongs to no project: the trash is every
+    /// project's, and Undo takes it from any page.
     pub fn restore_many(
         &mut self,
         records: Vec<Record>,
-        project: Option<ProjectId>,
         message: impl FnOnce(&RestoredMany) -> Option<String> + Send + 'static,
         cx: &mut Context<Self>,
     ) -> Task<Result<RestoredMany, WriteError>> {
-        let task = self.write_folders(cx, project, None, move |store| {
+        let task = self.write_folders(cx, None, None, move |store| {
             let done = store.restore_many(&records, Author::Human)?;
             // Undone contents first, then what held them.
             let steps = done.restored.iter().rev().map(|r| Undo::Delete(*r));
@@ -2157,7 +2157,13 @@ impl Workspace {
             if let Ok(n) = task.await {
                 let _ = ws.update(cx, |ws, cx| {
                     let message = tr(locale, Key::FoldersBulkDone, &[("n", Arg::Count(n as u64))]);
-                    ws.toast(message, ToastKind::Undo, cx);
+                    // Nothing matched any more: nothing to undo.
+                    let kind = if n > 0 {
+                        ToastKind::Undo
+                    } else {
+                        ToastKind::Done
+                    };
+                    ws.toast(message, kind, cx);
                 });
             }
         })
@@ -2248,14 +2254,18 @@ impl Workspace {
     }
 
     /// The stack `Mod+Z` (or `Mod+Shift+Z`) takes on a page of `active`:
-    /// its project's, or, when that is empty, the steps that belong to no
-    /// project (a new project).
+    /// its project's or the one of steps that belong to no project (a new
+    /// project, a restore from the trash), whichever was done last.
     fn stack_key(
         stacks: &HashMap<Option<ProjectId>, UndoStack>,
         active: Option<ProjectId>,
     ) -> Option<ProjectId> {
-        let has = |key| stacks.get(&key).is_some_and(|s| s.last().is_some());
-        if has(active) { active } else { None }
+        let newest = |key| stacks.get(&key).and_then(UndoStack::newest);
+        if newest(active) > newest(None) {
+            active
+        } else {
+            None
+        }
     }
 
     /// `Mod+Z` on a page of `active`.
@@ -3465,6 +3475,21 @@ mod tests {
             "a newer write cleared the redo"
         );
         assert!(keeps_inverse(true, 3, 4), "a redo is undoable again");
+    }
+
+    #[test]
+    fn undo_takes_the_newest_of_the_project_and_of_no_project() {
+        let step = || Undo::Many(Vec::new());
+        let active = Some(ProjectId(1));
+        let mut stacks: HashMap<Option<ProjectId>, UndoStack> = HashMap::new();
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
+        stacks.entry(None).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        stacks.entry(Some(ProjectId(2))).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
     }
 
     #[test]
