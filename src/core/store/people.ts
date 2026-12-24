@@ -680,7 +680,7 @@ export function setReported(
 }
 
 /** A topic or an epic without a contact takes that of the first note filed into it that has one. */
-export function carryPerson(store: Store, notes: number[], target: RecordRef, author: Author): void {
+export function carryPerson(store: Store, notes: readonly number[], target: RecordRef, author: Author): void {
   if (reporting(store, target).contactId !== null) return;
   const contactId = notes.map((id) => note(store, id).reportTo?.id).find((id) => id !== undefined);
   if (contactId !== undefined) setReportTo(store, { record: target, contactId }, author);

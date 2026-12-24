@@ -23,7 +23,7 @@ import { type OwnerRow, ownedBy, ownerIds, ownerOf, placeOfOwner, sameOwner, tou
 import { checkRef, liftFor } from "./people.ts";
 import { epic, moveTo, project, writeOrder } from "./records.ts";
 import { contactRef, STAMP_COLS } from "./rows.ts";
-import type { SqlValue, Store } from "./store.ts";
+import { required, type SqlValue, type Store } from "./store.ts";
 import { entry, log } from "./timeline.ts";
 
 export const QUESTION_MAX = 300;
@@ -341,9 +341,9 @@ export function moveQuestion(store: Store, { id, to }: { id: number; to: Owner }
   });
 }
 
-/** Writes a question back exactly as `before` held it: the app's undo and redo. */
+/** Writes a question back exactly as `before` held it: the app's undo and redo. An imported one may pass the limits. */
 export function putQuestion(store: Store, before: Question, author: Author): void {
-  const text = questionText(before.text);
+  const text = required("text", before.text);
   store.write(() => {
     const cur = question(store, before.id);
     const { epicId, topicId } = ownerFor(store, cur, before.owner);
@@ -364,7 +364,7 @@ export function putQuestion(store: Store, before: Question, author: Author): voi
         askedTo,
         answerDay(before.expectedOn),
         oneOf("status", before.status, STATUSES),
-        answerText(before.answer),
+        before.answer,
         before.resolvedAt,
         before.resolvedBy,
         before.decisionEntryId,

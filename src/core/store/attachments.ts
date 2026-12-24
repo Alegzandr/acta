@@ -52,7 +52,7 @@ const liveIds = (store: Store, column: "note_id" | "moved_from_note_id", noteId:
     .map((row) => row.id);
 
 /** Filing: the files of each note go to `to`, which remembers the note. Only inside a `write`. */
-export function carryFromNotes(store: Store, notes: number[], to: AttachOwner, author: Author): void {
+export function carryFromNotes(store: Store, notes: readonly number[], to: AttachOwner, author: Author): void {
   for (const note of notes) move(store, liveIds(store, "note_id", note), to, note, author);
 }
 

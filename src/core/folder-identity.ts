@@ -185,8 +185,15 @@ export class FolderMonitor {
       if (!identity || (searched !== undefined && (!thorough || now - searched < SEARCH_AGAIN_MS))) continue;
       this.searches++;
       const to = await findMoved(folder.path, identity, budget);
-      if (to) pass.followed.push({ id, from: folder.path, to: canonical(to), identity: encodeIdentity(identity) });
-      else this.#searched.set(key, now);
+      if (to === null) {
+        this.#searched.set(key, now);
+        continue;
+      }
+      try {
+        pass.followed.push({ id, from: folder.path, to: canonical(to), identity: encodeIdentity(identity) });
+      } catch {
+        // Moved again since it was found: the next pass looks for it.
+      }
     }
     if (this.#present.size > 0 && this.#present.size !== present.size) pass.changed = true;
     this.#present = present;
