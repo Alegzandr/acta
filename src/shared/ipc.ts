@@ -112,6 +112,6 @@ export interface WebBridge {
   /** What Claude Code asked is done. */
   done(key: string): void;
   /** Opens the address that a chat wants outside (`leaving`), or forgets it. */
-  answer(key: string, opens: boolean): void;
+  answer(key: string, url: string, opens: boolean): void;
   toggleDevTools(key: string): void;
 }

@@ -130,15 +130,28 @@ test("a chat opens when it is shown, and stays on claude.ai", async () => {
   // Nothing shows that the user did it: Acta asks.
   events.popup("javascript:alert(1)", false);
   expect(shown(key).leaving).toBe(null);
-  for (const opens of [false, true]) {
-    events.popup("https://example.com/2", false);
-    expect(shown(key).leaving).toBe("https://example.com/2");
-    expect(outside).toHaveLength(2);
-    manager.answer(key ?? "", opens);
+  events.popup("https://example.com/2", false);
+  expect(shown(key).leaving).toBe("https://example.com/2");
+  expect(outside).toHaveLength(2);
+  // Another address came between what the user read and their answer.
+  manager.answer(key ?? "", "https://example.com/1", true);
+  expect(outside).toHaveLength(2);
+  manager.answer(key ?? "", "https://example.com/2", true);
+  manager.answer(key ?? "", "https://example.com/2", true);
+  expect(outside.slice(2)).toEqual(["https://example.com/2"]);
+  expect(shown(key).leaving).toBe(null);
+  // A site that the user said no to asks no more, nor does anyone after a few.
+  events.popup(`https://example.com/${"a".repeat(9_000)}`, false);
+  expect(shown(key).leaving).toBe(null);
+  for (const n of [1, 2, 3, 4, 5]) {
+    events.popup(`https://${n}.example.com/`, false);
+    manager.answer(key ?? "", `https://${n}.example.com/`, false);
+    events.popup(`https://${n}.example.com/again`, false);
     expect(shown(key).leaving).toBe(null);
   }
-  manager.answer(key ?? "", true);
-  expect(outside.slice(2)).toEqual(["https://example.com/2"]);
+  events.popup("https://6.example.com/", false);
+  expect(shown(key).leaving).toBe(null);
+  expect(outside).toHaveLength(3);
   manager.toggleDevTools(key ?? "");
   expect(view.did).not.toContain("devtools");
 });
@@ -331,6 +344,7 @@ test("a page that closes itself gives way to the one before it, whatever opens i
   view.events.closedItself();
   await settle();
   expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
+  await vi.advanceTimersByTimeAsync(20_000);
   manager.go(key, "http://localhost/closes");
   await settle();
   expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
@@ -344,6 +358,28 @@ test("a page that closes itself gives way to the one before it, whatever opens i
   await settle();
   expect(shown(alone)).toMatchObject({ phase: "closed", address: "" });
 });
+
+test.each(["browser", "chat"] as const)(
+  "a %s whose page closes itself each time is not opened for ever",
+  async (kind) => {
+    const { create } = host;
+    // It moves, or opens a window here, before it closes: there is always something to go back to.
+    let n = 0;
+    host.create = (made, events) => {
+      const view = create(made, events) as FakeView;
+      view.load = (url) => {
+        events.moved({ address: url, canBack: false, canForward: false });
+        events.moved({ address: `${url}#${n++}`, canBack: false, canForward: false });
+        setTimeout(() => events.closedItself(), 100);
+      };
+      return view;
+    };
+    const { key } = await opened(kind);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(views).toHaveLength(2);
+    expect(shown(key).phase).toBe(kind === "chat" ? "failed" : "closed");
+  },
+);
 
 test("a call does not wait for a page that closed itself", async () => {
   const { view } = await opened("browser");

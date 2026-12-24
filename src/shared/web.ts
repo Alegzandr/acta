@@ -78,6 +78,8 @@ export function nextNumber(used: readonly number[]): number | null {
 
 // ---- the chat ----
 
+/** The longest address that is passed on. */
+export const URL_MAX = 8_192;
 export const CHAT_HOME = "https://claude.ai/new";
 
 /**

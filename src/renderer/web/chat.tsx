@@ -139,10 +139,14 @@ export function ChatView() {
           icon={ExternalLink}
           actions={
             <>
-              <Button compact onClick={() => window.acta.web.answer(shown.key, true)}>
+              <Button compact onClick={() => window.acta.web.answer(shown.key, shown.leaving ?? "", true)}>
                 {t("chat.open_browser")}
               </Button>
-              <Button compact variant="ghost" onClick={() => window.acta.web.answer(shown.key, false)}>
+              <Button
+                compact
+                variant="ghost"
+                onClick={() => window.acta.web.answer(shown.key, shown.leaving ?? "", false)}
+              >
                 {t("common.dismiss")}
               </Button>
             </>

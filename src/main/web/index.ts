@@ -7,7 +7,7 @@ import { endpoint, KEY_LABEL } from "../../core/browser/wire.ts";
 import type { Store } from "../../core/store/store.ts";
 import { type Translate, translate } from "../../shared/i18n/index.ts";
 import { parsePage } from "../../shared/sessions.ts";
-import { chatTarget, type Rect, WEB_KINDS, type WebKind, type WebState } from "../../shared/web.ts";
+import { chatTarget, type Rect, URL_MAX, WEB_KINDS, type WebKind, type WebState } from "../../shared/web.ts";
 import type { Register } from "../ipc.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import type { WindowZoom } from "../zoom.ts";
@@ -16,7 +16,6 @@ import { WebManager } from "./manager.ts";
 import { listen } from "./pipe.ts";
 import { ProfileFolder } from "./profiles.ts";
 
-const URL_MAX = 8_192;
 const SIDE_MAX = 32_768;
 
 export interface WebOptions {
@@ -90,8 +89,10 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
     manager.leave();
     window.webContents.focus();
   });
-  on("web.answer", (key, opens) => {
-    if (isText(key) && typeof opens === "boolean" && options.asked()) manager.answer(key, opens);
+  on("web.answer", (key, url, opens) => {
+    if (isText(key) && isText(url, URL_MAX) && typeof opens === "boolean" && options.asked()) {
+      manager.answer(key, url, opens);
+    }
   });
   handle("web.outside", (key) => {
     const chat = manager.state.instances.find((i) => i.key === key && i.kind === "chat");

@@ -23,6 +23,7 @@ import {
   type Rect,
   readKept,
   typedAddress,
+  URL_MAX,
   WEB_IDLE_MS,
   WEB_KINDS,
   WEB_PER_PAGE_MAX,
@@ -37,6 +38,10 @@ import { AgentHost, within } from "./agent-host.ts";
 import type { View, ViewEvents } from "./view.ts";
 
 const START_MS = 10_000;
+/** A page that closes itself again this soon is not opened again: it could go on for ever. */
+const CLOSES_AGAIN_MS = 10_000;
+/** A chat whose user said no to this many sites asks no more. */
+const REFUSED_MAX = 5;
 
 export interface WebHost {
   store: Store;
@@ -70,6 +75,10 @@ interface Entry {
   /** Where a page that closes itself leaves the user: what opened it, else what came before it. */
   before: string;
   popup: boolean;
+  /** When its page last closed itself. */
+  closedAt: number;
+  /** The sites that the user did not want in their browser. */
+  unwanted: Set<string>;
   /** The session that opened it, as the server names it. */
   opener: string | null;
   /** The browsers' side of Claude Code. */
@@ -181,10 +190,12 @@ export class WebManager implements Pages {
   }
 
   /** To the address that the chat asked for, or not. */
-  answer(key: string, opens: boolean): void {
+  answer(key: string, url: string, opens: boolean): void {
     const entry = this.#entries.get(key);
-    if (!entry?.shown.leaving) return;
-    if (opens) this.#host.outside(entry.shown.leaving);
+    // The page may have asked for another one since the user read this one.
+    if (!entry || !url || entry.shown.leaving !== url) return;
+    if (opens) this.#host.outside(url);
+    else entry.unwanted.add(new URL(url).host);
     this.#set(entry, { leaving: null });
   }
 
@@ -353,7 +364,10 @@ export class WebManager implements Pages {
       if (!live() || !/^https?:/i.test(url) || chatTarget(url) === "nowhere") return;
       // A click in a frame of another site does not reach us: then the user says so in Acta.
       if (byUser) this.#host.outside(url);
-      this.#set(entry, { leaving: byUser ? null : url });
+      const { unwanted } = entry;
+      const asks = !byUser && url.length <= URL_MAX && unwanted.size < REFUSED_MAX && !unwanted.has(new URL(url).host);
+      const leaving = asks ? url : byUser ? null : entry.shown.leaving;
+      if (leaving !== entry.shown.leaving) this.#set(entry, { leaving });
     };
     return {
       allows: (url, inFrame) => {
@@ -386,6 +400,7 @@ export class WebManager implements Pages {
       },
       failed: (address, error) => {
         if (!live()) return;
+        entry.popup = false;
         log(`web: ${kind} could not load ${originOf(address)} (${error})`);
         this.#set(entry, { address, error });
         // Chromium shows nothing for it: Acta says it in its place.
@@ -399,13 +414,16 @@ export class WebManager implements Pages {
       },
       closedItself: () => {
         if (!live()) return;
-        const { before, place } = entry;
+        const again = Date.now() - entry.closedAt < CLOSES_AGAIN_MS;
+        const before = again ? "" : entry.before;
+        const { place } = entry;
+        entry.closedAt = Date.now();
         this.#closeView(entry, "the page closed itself; call again to go on");
         ({ before: entry.at, popup: entry.popup } = { before, popup: false });
         entry.before = "";
         this.#set(entry, { phase: "closed", address: before, error: null, canBack: false, canForward: false });
         this.#save(kind, entry.shown.page);
-        // The chat's own page closing itself again and again would be a loop.
+        // A browser without an address stays closed. A chat would open claude.ai again.
         if (chat && !before) this.#set(entry, { phase: "failed" });
         else this.place(key, place);
       },
@@ -418,6 +436,8 @@ export class WebManager implements Pages {
   #closeView(entry: Entry, why?: string): void {
     const { view } = entry;
     entry.view = null;
+    entry.unwanted.clear();
+    if (entry.shown.leaving) this.#set(entry, { leaving: null });
     entry.agent?.closed(why);
     view?.close();
   }
@@ -492,6 +512,8 @@ export class WebManager implements Pages {
         at: "",
         before: "",
         popup: false,
+        closedAt: Number.NEGATIVE_INFINITY,
+        unwanted: new Set(),
         usedAt: Date.now(),
         opener: null,
         agent: null,
@@ -503,7 +525,10 @@ export class WebManager implements Pages {
         open: () => this.#open(entry),
         view: () => entry.view,
         address: () => entry.shown.address,
-        changed: (patch) => this.#set(entry, patch),
+        changed: (patch) => {
+          if (patch.activity?.kind === "opened") entry.popup = false;
+          this.#set(entry, patch);
+        },
       });
     }
     this.#entries.set(key, entry);
