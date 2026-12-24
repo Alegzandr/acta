@@ -30,6 +30,12 @@ GitHub release.
 - The text shown before Claude Code is set up says exactly which permission rules setup
   writes: three that allow Acta, its browser and its vault, and the ones that keep
   Claude Code out of Acta's data files.
+- The trash now does what it says: after 30 days, deleted things are removed for good.
+  It happens once a day, right after the daily snapshot. After an update, a restored
+  snapshot or a few days away, you always have at least a week to look first. A project,
+  epic or topic waits for what it holds, and each row shows the days it really has left.
+- Importing a backup that adds to something in the trash brings that project, epic or
+  topic back, and the preview says how many.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files

@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use acta_core::model::{PageReq, ProjectId, Record};
-use acta_core::store::TrashItem;
+use acta_core::store::{Leaves, TrashItem};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
@@ -35,11 +35,10 @@ use crate::workspace::Workspace;
 use crate::zoom::px;
 
 /// What a contact's trash row says instead of the days left
-/// (components-contacts.md 5): merged into another, or kept while named.
+/// (components-contacts.md 5): merged into another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ContactNote {
     MergedInto(String),
-    KeptNamed(usize),
     /// A removed file: the record it belonged to (its place).
     Owner(String),
 }
@@ -188,10 +187,23 @@ pub fn by_day(items: &[TrashItem]) -> Vec<(i64, Vec<&TrashItem>)> {
     groups
 }
 
-/// Whole days left before the 30 days are over (never below zero).
-pub fn days_left(item: &TrashItem, now: i64) -> u64 {
-    let ms = (item.expires_at - now).max(0);
+/// Whole days left until `on` (never below zero).
+pub fn days_left(on: i64, now: i64) -> u64 {
+    let ms = (on - now).max(0);
     (ms as u64).div_ceil(acta_core::time::MS_PER_DAY as u64)
+}
+
+/// "28 days left", or why a row stays (data.md 11, request 30).
+fn leaves_text(locale: Locale, leaves: Leaves, now: i64) -> String {
+    match leaves {
+        Leaves::On(on) => tr(
+            locale,
+            Key::TrashDays,
+            &[("n", Arg::Count(days_left(on, now)))],
+        ),
+        Leaves::HoldsLive => text(locale, Key::TrashKeptLive),
+        Leaves::Named(n) => tr(locale, Key::TrashKeptNamed, &[("n", Arg::Count(n))]),
+    }
 }
 
 fn kind_icon(record: Record) -> Icon {
@@ -297,7 +309,7 @@ impl TrashPage {
     }
 
     fn selectable(&self, r: Record) -> bool {
-        !matches!(self.contacts.get(&r), Some(ContactNote::KeptNamed(_)))
+        self.items.iter().all(|i| i.record != r || i.named == 0)
     }
 
     /// For the palette: (anything selected, anything in the trash).
@@ -518,14 +530,7 @@ impl TrashPage {
             Some(ContactNote::MergedInto(name)) => {
                 tr(locale, Key::TrashMergedInto, &[("name", Arg::Text(name))])
             }
-            Some(ContactNote::KeptNamed(n)) => {
-                tr(locale, Key::TrashKeptNamed, &[("n", Arg::Count(*n as u64))])
-            }
-            Some(ContactNote::Owner(_)) | None => tr(
-                locale,
-                Key::TrashDays,
-                &[("n", Arg::Count(days_left(item, now)))],
-            ),
+            Some(ContactNote::Owner(_)) | None => leaves_text(locale, item.leaves, now),
         };
         let place = match (note, self.content.get(&record)) {
             // A project row counts its content (components-app.md 5).
@@ -912,16 +917,10 @@ fn query(db: &crate::db::Db, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> 
             }
             if let Record::Contact(id) = item.record {
                 let c = store.contact_any(id)?;
-                let note = match c.merged_into {
-                    Some(into) => store
-                        .contact_any(into)
-                        .ok()
-                        .map(|i| ContactNote::MergedInto(i.name)),
-                    None => {
-                        let n = store.contact_uses(id)?.len();
-                        (n > 0).then_some(ContactNote::KeptNamed(n))
-                    }
-                };
+                let note = c
+                    .merged_into
+                    .and_then(|into| store.contact_any(into).ok())
+                    .map(|i| ContactNote::MergedInto(i.name));
                 if let Some(note) = note {
                     notes.insert(item.record, note);
                 }
@@ -954,7 +953,10 @@ mod tests {
             label: format!("T{id}"),
             deleted_at,
             deleted_by: Author::Human,
-            expires_at: deleted_at + acta_core::store::TRASH_RETENTION_MS,
+            leaves: Leaves::On(deleted_at + acta_core::store::TRASH_RETENTION_MS),
+            named: 0,
+            above: Vec::new(),
+            parent_label: None,
         }
     }
 
@@ -1057,10 +1059,10 @@ mod tests {
     #[test]
     fn days_left_round_up_and_stop_at_zero() {
         let day = acta_core::time::MS_PER_DAY;
-        let i = item(1, 0);
-        assert_eq!(days_left(&i, 0), 30);
-        assert_eq!(days_left(&i, 2 * day + 1), 28);
-        assert_eq!(days_left(&i, 40 * day), 0);
+        let on = 30 * day;
+        assert_eq!(days_left(on, 0), 30);
+        assert_eq!(days_left(on, 2 * day + 1), 28);
+        assert_eq!(days_left(on, 40 * day), 0);
     }
 
     fn rows() -> Vec<Record> {

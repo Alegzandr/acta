@@ -365,7 +365,7 @@ fn trash_restore_cascade_and_purge() {
     assert_eq!(left, 0);
     s.delete(Record::Contact(f.marie), H).unwrap();
     let report = s.trash_purge(&[Record::Contact(f.marie)]).unwrap();
-    assert_eq!(report.skipped, [Record::Contact(f.marie)]);
+    assert_eq!(report.skipped, [(Record::Contact(f.marie), Skipped::Named)]);
 }
 
 #[test]

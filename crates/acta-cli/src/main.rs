@@ -1480,6 +1480,10 @@ fn import(
         0 => String::new(),
         1 => "; 1 file not in the backup".to_owned(),
         n => format!("; {n} files not in the backup"),
+    } + &match report.revived {
+        0 => String::new(),
+        1 => "; 1 record back from the trash: the file adds to it".to_owned(),
+        n => format!("; {n} records back from the trash: the file adds to them"),
     } + &vault_clause(report.vault))
 }
 

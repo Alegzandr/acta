@@ -5,12 +5,13 @@
 //! parent and position, so a restore puts them back where they were, with
 //! everything that was deleted together with them. The trash lists what was
 //! deleted on its own, not the descendants that went with it. Records stay
-//! restorable for 30 days. The human may delete them for good before that,
-//! a selection or the whole trash ([`Store::trash_purge`], purge.rs; ADR
-//! 0006, amendment of 2026-11-22). Attachments' rows and content are purged
-//! when the 30 days are over (ADR 0012, 4; [`Store::purge_attachments`]).
+//! restorable for 30 days, then the app's daily maintenance deletes them for
+//! good (trash_dates.rs). The human may do it before that, for a selection
+//! or the whole trash ([`Store::trash_purge`], purge.rs; ADR 0006,
+//! amendments of 2026-11-22 and 2026-12-24).
 
 use super::Store;
+use super::trash_dates::{Leaves, drop_stale, forget_near_dates, is_trashed, leaves};
 use crate::error::{Error, Result};
 use crate::model::{
     AttachmentId, Author, ContactId, EntryId, EpicId, EventKind, FolderId, KbId, NoteId, Page,
@@ -18,12 +19,13 @@ use crate::model::{
 };
 use crate::time::{MS_PER_DAY, now_ms};
 use rusqlite::{OptionalExtension, params};
+use std::collections::{HashMap, HashSet};
 
 /// What identifies one delete: its batch id, or for records trashed
 /// before batches existed (or imported trashed) their deletion time.
-const BATCH: &str = "coalesce(deleted_batch, CAST(deleted_at AS TEXT))";
+pub(super) const BATCH: &str = "coalesce(deleted_batch, CAST(deleted_at AS TEXT))";
 
-/// How long a record stays in the trash before a future purge may erase it.
+/// How long a record stays in the trash.
 pub const TRASH_RETENTION_MS: i64 = 30 * MS_PER_DAY;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,8 +36,51 @@ pub struct TrashItem {
     pub label: String,
     pub deleted_at: i64,
     pub deleted_by: Author,
-    /// When the 30 days are over.
-    pub expires_at: i64,
+    /// When it goes for good.
+    pub leaves: Leaves,
+    /// A contact: how many records name it, live or trashed.
+    pub named: u64,
+    /// The rows of the trash it is under, the nearest first: it cannot be
+    /// restored before the last one, and goes with any of them.
+    pub above: Vec<Record>,
+    /// The title of the last one of `above`.
+    pub parent_label: Option<String>,
+}
+
+/// What [`Store::restore_many`] did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RestoredMany {
+    /// In the order they came back: what holds a record before it.
+    pub restored: Vec<Record>,
+    pub refused: Vec<(Record, Refused)>,
+}
+
+/// Why a record did not come back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// What holds it is still in the trash.
+    ParentInTrash,
+    /// A contact merged into another, which has its uses.
+    Merged,
+    /// Deleted for good meanwhile.
+    Gone,
+}
+
+/// Containers before what they hold.
+pub(super) fn rank(record: Record) -> u8 {
+    match record {
+        Record::Project(_) => 0,
+        Record::Epic(_) => 1,
+        Record::Topic(_) => 2,
+        Record::Note(_) | Record::Contact(_) => 3,
+        Record::Entry(_)
+        | Record::Kb(_)
+        | Record::Folder(_)
+        | Record::Question(_)
+        | Record::Transcript(_)
+        | Record::VaultEntry(_) => 4,
+        Record::Attachment(_) => 5,
+    }
 }
 
 /// The tables under a record, as `(table, condition)` pairs on its local id.
@@ -148,12 +193,26 @@ pub(super) fn table_of(record: Record) -> (&'static str, i64) {
     }
 }
 
-/// The parent that must be live for `record` to be restored, as
-/// `(table, id)`, read from the record's row.
-fn parent_of(
-    tx: &rusqlite::Connection,
-    record: Record,
-) -> Result<Option<(&'static str, i64, String)>> {
+/// The record of a row, the inverse of [`table_of`].
+pub(super) fn record_in(table: &str, id: i64) -> Record {
+    match table {
+        "projects" => Record::Project(ProjectId(id)),
+        "epics" => Record::Epic(EpicId(id)),
+        "topics" => Record::Topic(TopicId(id)),
+        "entries" => Record::Entry(EntryId(id)),
+        "notes" => Record::Note(NoteId(id)),
+        "kb_entries" => Record::Kb(KbId(id)),
+        "questions" => Record::Question(QuestionId(id)),
+        "contacts" => Record::Contact(ContactId(id)),
+        "attachments" => Record::Attachment(AttachmentId(id)),
+        "transcripts" => Record::Transcript(TranscriptId(id)),
+        "vault_entries" => Record::VaultEntry(VaultEntryId(id)),
+        _ => Record::Folder(FolderId(id)),
+    }
+}
+
+/// The record `record` is directly under, read from its row.
+fn parent_of(tx: &rusqlite::Connection, record: Record) -> Result<Option<Record>> {
     let one = |sql: &str, id: i64| -> rusqlite::Result<(Option<i64>, Option<i64>, Option<i64>)> {
         tx.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
     };
@@ -169,10 +228,10 @@ fn parent_of(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )?;
             return Ok(match (n, en, t, e) {
-                (Some(n), ..) => Some(("notes", n, NoteId(n).to_string())),
-                (_, Some(en), ..) => Some(("entries", en, EntryId(en).to_string())),
-                (_, _, Some(t), _) => Some(("topics", t, TopicId(t).to_string())),
-                (_, _, _, Some(e)) => Some(("epics", e, EpicId(e).to_string())),
+                (Some(n), ..) => Some(Record::Note(NoteId(n))),
+                (_, Some(en), ..) => Some(Record::Entry(EntryId(en))),
+                (_, _, Some(t), _) => Some(Record::Topic(TopicId(t))),
+                (_, _, _, Some(e)) => Some(Record::Epic(EpicId(e))),
                 _ => None,
             });
         }
@@ -218,11 +277,105 @@ fn parent_of(
         )?,
     };
     Ok(match (p, e, t) {
-        (_, _, Some(t)) => Some(("topics", t, TopicId(t).to_string())),
-        (_, Some(e), None) => Some(("epics", e, EpicId(e).to_string())),
-        (Some(p), None, None) => Some(("projects", p, ProjectId(p).to_string())),
+        (_, _, Some(t)) => Some(Record::Topic(TopicId(t))),
+        (_, Some(e), None) => Some(Record::Epic(EpicId(e))),
+        (Some(p), None, None) => Some(Record::Project(ProjectId(p))),
         _ => None,
     })
+}
+
+/// Everything `record` is under that is in the trash, the nearest first.
+pub(super) fn trashed_above(tx: &rusqlite::Connection, record: Record) -> Result<Vec<Record>> {
+    let mut above = Vec::new();
+    let mut at = record;
+    while let Some(parent) = parent_of(tx, at)? {
+        if is_trashed(tx, parent)? {
+            above.push(parent);
+        }
+        at = parent;
+    }
+    Ok(above)
+}
+
+/// Brings back what holds the records an import left live, at every depth
+/// (data.md 11, request 30): those containers alone, stamped as written
+/// now. What was deleted with them stays in the trash. Returns how many of
+/// `trashed`, the containers in the trash before the import, came back
+/// this way or with their own newer version from the file.
+pub(super) fn revive_above(
+    tx: &rusqlite::Connection,
+    live: &[Record],
+    trashed: &HashMap<Record, String>,
+    author: Author,
+    now: i64,
+) -> Result<i64> {
+    let mut seen = HashSet::new();
+    let mut revived = 0;
+    for &record in live {
+        let mut at = record;
+        while let Some(above) = parent_of(tx, at)? {
+            at = above;
+            if !seen.insert(above) {
+                // What is above it was seen too.
+                break;
+            }
+            revived += i64::from(trashed.contains_key(&above));
+            if !is_trashed(tx, above)? {
+                continue;
+            }
+            let (table, id) = table_of(above);
+            tx.execute(
+                &format!(
+                    "UPDATE {table} SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL,
+                            updated_at = ?2, updated_by = ?3 WHERE id = ?1"
+                ),
+                params![id, now, author],
+            )?;
+            if let Record::Topic(t) = above {
+                super::timeline::system_event(tx, t, EventKind::Restored, None, None, author, now)?;
+            }
+        }
+    }
+    // Also after the merge itself brought records back.
+    drop_stale(tx)?;
+    // What went with a container is a row of its own once that container is
+    // back, or deleted anew by the file, and nobody saw its date until now.
+    let now_trashed = trashed_containers(tx)?;
+    for (&container, batch) in trashed {
+        if now_trashed.get(&container) != Some(batch) {
+            forget_near_dates(tx, container, now)?;
+        }
+    }
+    Ok(revived)
+}
+
+/// Every record in the trash that can hold others, with its delete batch.
+pub(super) fn trashed_containers(tx: &rusqlite::Connection) -> Result<HashMap<Record, String>> {
+    let mut all = HashMap::new();
+    for table in ["projects", "epics", "topics", "notes", "entries"] {
+        let mut stmt = tx.prepare(&format!(
+            "SELECT id, {BATCH} FROM {table} WHERE deleted_at IS NOT NULL"
+        ))?;
+        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            let (id, batch) = row?;
+            all.insert(record_in(table, id), batch);
+        }
+    }
+    Ok(all)
+}
+
+/// The name a trash row shows for a record that can hold others.
+fn label_of(tx: &rusqlite::Connection, record: Record) -> Result<String> {
+    let (table, id) = table_of(record);
+    let col = match record {
+        Record::Note(_) | Record::Entry(_) => "substr(text, 1, 80)",
+        _ => "title",
+    };
+    Ok(tx.query_row(
+        &format!("SELECT {col} FROM {table} WHERE id = ?1"),
+        [id],
+        |r| r.get(0),
+    )?)
 }
 
 impl Store {
@@ -301,15 +454,10 @@ impl Store {
                 )));
             }
         }
-        if let Some((ptable, pid, name)) = parent_of(&tx, record)? {
-            let parent_deleted: Option<i64> = tx.query_row(
-                &format!("SELECT deleted_at FROM {ptable} WHERE id = ?1"),
-                [pid],
-                |r| r.get(0),
-            )?;
-            if parent_deleted.is_some() {
-                return Err(Error::ParentDeleted(name));
-            }
+        // Restoring under something trashed would leave it out of reach:
+        // named from the outside in, the way it can be brought back.
+        if let Some(outermost) = trashed_above(&tx, record)?.last() {
+            return Err(Error::ParentDeleted(outermost.to_string()));
         }
         let now = now_ms();
         for (t, cond) in cascade(record) {
@@ -322,6 +470,7 @@ impl Store {
                 params![batch, now, author],
             )?;
         }
+        drop_stale(&tx)?;
         if let Record::Topic(t) = record {
             super::timeline::system_event(&tx, t, EventKind::Restored, None, None, author, now)?;
         }
@@ -346,55 +495,144 @@ impl Store {
         Ok(())
     }
 
+    /// Restores several records in one transaction, containers first, so a
+    /// topic comes back after the epic chosen with it. What cannot come back
+    /// is left in the trash and returned with the reason; one that is
+    /// already back is neither. Any other error restores nothing.
+    pub fn restore_many(&mut self, records: &[Record], author: Author) -> Result<RestoredMany> {
+        let mut records = records.to_vec();
+        records.sort_by_key(|r| rank(*r));
+        self.atomically(|store| {
+            let mut done = RestoredMany::default();
+            for record in records {
+                if !is_trashed(&store.conn, record)? {
+                    let (table, id) = table_of(record);
+                    let exists: bool = store.conn.query_row(
+                        &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
+                        [id],
+                        |r| r.get(0),
+                    )?;
+                    if !exists {
+                        done.refused.push((record, Refused::Gone));
+                    }
+                    continue;
+                }
+                if let Record::Contact(c) = record
+                    && store.contact_any(c)?.merged_into.is_some()
+                {
+                    done.refused.push((record, Refused::Merged));
+                    continue;
+                }
+                match store.restore(record, author) {
+                    Ok(()) => done.restored.push(record),
+                    Err(Error::ParentDeleted(_)) => {
+                        done.refused.push((record, Refused::ParentInTrash));
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(done)
+        })
+    }
+
     /// What was deleted on its own, newest first.
     pub fn trash(&self, page: PageReq) -> Result<Page<TrashItem>> {
         let (offset, limit) = page.clamped();
-        let sql = "
-            SELECT 'project', x.id, x.id, x.title, x.deleted_at, x.deleted_by FROM projects x
+        let now = now_ms();
+        let all = roots(&self.conn)?;
+        let total = all.len() as i64;
+        let items = all
+            .into_iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .map(|(record, root)| {
+                let above = trashed_above(&self.conn, record)?;
+                Ok(TrashItem {
+                    record,
+                    project: root.project,
+                    label: root.label,
+                    deleted_at: root.deleted_at,
+                    deleted_by: root.deleted_by,
+                    leaves: leaves(&self.conn, record, now)?,
+                    named: match record {
+                        Record::Contact(c) => {
+                            super::purge::named_outside(&self.conn, c.0, &Default::default())?
+                        }
+                        _ => 0,
+                    },
+                    parent_label: match above.last() {
+                        Some(last) => Some(label_of(&self.conn, *last)?),
+                        None => None,
+                    },
+                    above,
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(Page {
+            items,
+            total,
+            offset,
+            capped: false,
+        })
+    }
+}
+
+/// A row of the trash: what was deleted on its own.
+pub(super) struct Root {
+    project: ProjectId,
+    label: String,
+    deleted_at: i64,
+    deleted_by: Author,
+}
+
+/// Every row of the trash, newest first.
+pub(super) fn roots(conn: &rusqlite::Connection) -> Result<Vec<(Record, Root)>> {
+    let sql = "
+            SELECT 'projects', x.id, x.id, x.title, x.deleted_at, x.deleted_by FROM projects x
              WHERE x.deleted_at IS NOT NULL
             UNION ALL
-            SELECT 'epic', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM epics x
+            SELECT 'epics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM epics x
              JOIN projects p ON p.id = x.project_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'topic', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM topics x
+            SELECT 'topics', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM topics x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
                AND coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'entry', x.id, t.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM entries x
+            SELECT 'entries', x.id, t.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM entries x
              JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'note', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM notes x
+            SELECT 'notes', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM notes x
              JOIN projects p ON p.id = x.project_id
              WHERE x.deleted_at IS NOT NULL AND coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'kb', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM kb_entries x
+            SELECT 'kb_entries', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM kb_entries x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'folder', x.id, x.project_id, x.path, x.deleted_at, x.deleted_by FROM folders x
+            SELECT 'folders', x.id, x.project_id, x.path, x.deleted_at, x.deleted_by FROM folders x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'question', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM questions x
+            SELECT 'questions', x.id, x.project_id, substr(x.text, 1, 80), x.deleted_at, x.deleted_by FROM questions x
              JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              LEFT JOIN topics t ON t.id = x.topic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) ELSE coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END) IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'contact', x.id, coalesce(x.project_id, 0), x.name, x.deleted_at, x.deleted_by FROM contacts x
+            SELECT 'contacts', x.id, coalesce(x.project_id, 0), x.name, x.deleted_at, x.deleted_by FROM contacts x
              LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT))
                    WHEN x.project_id IS NOT NULL THEN coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'attachment', x.id, x.project_id, x.name, x.deleted_at, x.deleted_by FROM attachments x
+            SELECT 'attachments', x.id, x.project_id, x.name, x.deleted_at, x.deleted_by FROM attachments x
              LEFT JOIN notes n ON n.id = x.note_id LEFT JOIN entries en ON en.id = x.entry_id
              LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.note_id IS NOT NULL THEN coalesce(n.deleted_batch, CAST(n.deleted_at AS TEXT))
@@ -403,59 +641,33 @@ impl Store {
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'transcript', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM transcripts x
+            SELECT 'transcripts', x.id, x.project_id, x.title, x.deleted_at, x.deleted_by FROM transcripts x
              LEFT JOIN topics t ON t.id = x.topic_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.topic_id IS NOT NULL THEN coalesce(t.deleted_batch, CAST(t.deleted_at AS TEXT))
                    ELSE coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             UNION ALL
-            SELECT 'vault_entry', x.id, coalesce(x.project_id, 0), x.title, x.deleted_at, x.deleted_by FROM vault_entries x
+            SELECT 'vault_entries', x.id, coalesce(x.project_id, 0), x.title, x.deleted_at, x.deleted_by FROM vault_entries x
              LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN epics e ON e.id = x.epic_id
              WHERE x.deleted_at IS NOT NULL AND (CASE WHEN x.epic_id IS NOT NULL THEN coalesce(e.deleted_batch, CAST(e.deleted_at AS TEXT))
                    WHEN x.project_id IS NOT NULL THEN coalesce(p.deleted_batch, CAST(p.deleted_at AS TEXT)) END)
                    IS NOT coalesce(x.deleted_batch, CAST(x.deleted_at AS TEXT))
             ORDER BY 5 DESC, 1, 2 DESC";
-        let mut stmt = self.conn.prepare(sql)?;
-        let all: Vec<TrashItem> = stmt
-            .query_map([], |r| {
-                let kind: String = r.get(0)?;
-                let id: i64 = r.get(1)?;
-                let record = match kind.as_str() {
-                    "project" => Record::Project(ProjectId(id)),
-                    "epic" => Record::Epic(EpicId(id)),
-                    "topic" => Record::Topic(TopicId(id)),
-                    "entry" => Record::Entry(EntryId(id)),
-                    "note" => Record::Note(NoteId(id)),
-                    "kb" => Record::Kb(KbId(id)),
-                    "question" => Record::Question(QuestionId(id)),
-                    "contact" => Record::Contact(ContactId(id)),
-                    "attachment" => Record::Attachment(AttachmentId(id)),
-                    "transcript" => Record::Transcript(TranscriptId(id)),
-                    "vault_entry" => Record::VaultEntry(VaultEntryId(id)),
-                    _ => Record::Folder(FolderId(id)),
-                };
-                let deleted_at: i64 = r.get(4)?;
-                Ok(TrashItem {
-                    record,
+    let mut stmt = conn.prepare(sql)?;
+    let all = stmt
+        .query_map([], |r| {
+            let table: String = r.get(0)?;
+            let record = record_in(&table, r.get(1)?);
+            Ok((
+                record,
+                Root {
                     project: ProjectId(r.get(2)?),
                     label: r.get(3)?,
-                    deleted_at,
+                    deleted_at: r.get(4)?,
                     deleted_by: r.get::<_, Option<Author>>(5)?.unwrap_or(Author::Human),
-                    expires_at: deleted_at + TRASH_RETENTION_MS,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        let total = all.len() as i64;
-        let items = all
-            .into_iter()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .collect();
-        Ok(Page {
-            items,
-            total,
-            offset,
-            capped: false,
-        })
-    }
+                },
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(all)
 }

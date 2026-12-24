@@ -310,7 +310,12 @@ fn the_watcher_sees_commits_from_any_connection() {
 fn snapshots_are_daily_encrypted_and_restorable() {
     let mut t = open();
     let p = t.store.create_project("Before", "", H).unwrap();
-    let snap = t.store.snapshot_if_due().unwrap().expect("first daily");
+    let snap = t
+        .store
+        .snapshot_if_due()
+        .unwrap()
+        .expect("first daily")
+        .snapshot;
     assert!(t.store.snapshot_if_due().unwrap().is_none());
     let bytes = std::fs::read(&snap.path).unwrap();
     assert!(!bytes.windows(6).any(|w| w == b"Before"));
@@ -783,7 +788,10 @@ fn delete_cascades_and_restore_brings_everything_back() {
     assert_eq!(records, [Record::Epic(e), Record::Topic(earlier)]);
     let first = &trash.items[0];
     assert_eq!(first.deleted_by, C);
-    assert_eq!(first.expires_at - first.deleted_at, TRASH_RETENTION_MS);
+    assert_eq!(
+        first.leaves,
+        Leaves::On(first.deleted_at + TRASH_RETENTION_MS)
+    );
 
     // A topic cannot come back while its epic is in the trash.
     assert!(matches!(
@@ -1339,7 +1347,7 @@ fn search_reports_whether_the_total_is_capped() {
 #[test]
 fn a_fresh_database_has_entry_numbers_unique_and_trash_batches() {
     let t = open();
-    assert_eq!(crate::schema::SCHEMA_VERSION, 13);
+    assert_eq!(crate::schema::SCHEMA_VERSION, 14);
     let count = |sql: &str| -> i64 { t.store.conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(
         count("SELECT count(*) FROM sqlite_master WHERE name = 'entries_topic_seq'"),

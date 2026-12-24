@@ -52,7 +52,7 @@ use crate::date::Date;
 use crate::error::{Error, Result};
 use crate::model::{
     Author, ChangeKind, CommitMode, EntryKind, EventKind, KbId, KbKind, KbLinkKind, KbPairKind,
-    KbPairState, KbState, ProjectId, QuestionStatus, Status,
+    KbPairState, KbState, ProjectId, QuestionStatus, Record, Status,
 };
 use crate::snapshots::SnapshotKind;
 use rusqlite::{OptionalExtension, params};
@@ -541,6 +541,9 @@ pub struct ImportReport {
     pub contacts: ImportCounts,
     /// Contacts widened so every imported reference stays in scope.
     pub lifted: i64,
+    /// Trashed projects, epics, topics, notes and entries brought back
+    /// because the file left something live under them.
+    pub revived: i64,
     pub attachments: ImportCounts,
     pub transcripts: ImportCounts,
     pub vault_entries: ImportCounts,
@@ -1391,8 +1394,61 @@ pub(super) fn count(c: &mut ImportCounts, action: &Action) {
     }
 }
 
+/// The file's records the merge will create or update, by table: what
+/// [`decide`] answers before anything is written.
+fn to_write<'a>(
+    tx: &rusqlite::Connection,
+    f: &'a ExportFile,
+) -> Result<Vec<(&'static str, &'a XStamp)>> {
+    let vault = f.vault.iter().flat_map(|v| &v.entries);
+    let all = (f.projects.iter().map(|x| ("projects", &x.stamp)))
+        .chain(f.epics.iter().map(|x| ("epics", &x.stamp)))
+        .chain(f.topics.iter().map(|x| ("topics", &x.stamp)))
+        .chain(f.entries.iter().map(|x| ("entries", &x.stamp)))
+        .chain(f.notes.iter().map(|x| ("notes", &x.stamp)))
+        .chain(f.knowledge.iter().map(|x| ("kb_entries", &x.stamp)))
+        .chain(f.folders.iter().map(|x| ("folders", &x.stamp)))
+        .chain(f.questions.iter().map(|x| ("questions", &x.stamp)))
+        .chain(f.contacts.iter().map(|x| ("contacts", &x.stamp)))
+        .chain(f.attachments.iter().map(|x| ("attachments", &x.stamp)))
+        .chain(f.transcripts.iter().map(|x| ("transcripts", &x.stamp)))
+        .chain(vault.map(|x| ("vault_entries", &x.stamp)));
+    let mut out = Vec::new();
+    for (table, stamp) in all {
+        if !matches!(decide(tx, table, stamp)?, Action::Skip) {
+            out.push((table, stamp));
+        }
+    }
+    Ok(out)
+}
+
+/// Those of `written` that are live now. One the merge left out after all
+/// (a folder on a network path, a file without its content) does not have
+/// the file's time.
+fn left_live(
+    tx: &rusqlite::Connection,
+    written: &[(&'static str, &XStamp)],
+) -> Result<Vec<Record>> {
+    let mut live = Vec::new();
+    for (table, stamp) in written {
+        let id: Option<i64> = tx
+            .query_row(
+                &format!(
+                    "SELECT id FROM {table} WHERE uuid = ?1 AND updated_at = ?2 AND deleted_at IS NULL"
+                ),
+                params![stamp.uuid, stamp.updated_at],
+                |r| r.get(0),
+            )
+            .optional()?;
+        live.extend(id.map(|id| super::trash::record_in(table, id)));
+    }
+    Ok(live)
+}
+
 fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<ImportReport> {
     let mut rep = ImportReport::default();
+    let written = to_write(tx, f)?;
+    let trashed = super::trash::trashed_containers(tx)?;
     // Epics name contacts, and contacts live in epics: an epic's Report to
     // is written once the contacts exist.
     let mut epic_reports: Vec<(i64, &XReport)> = Vec::new();
@@ -1935,6 +1991,14 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
     merge_attachments(tx, f, &mut rep)?;
     merge_transcripts(tx, f, &mut rep)?;
 
+    if let Some(vault) = &f.vault {
+        super::vault::merge_vault(tx, vault, author, &mut rep)?;
+    }
+    // Before the contacts' scopes are checked: what comes back here names
+    // contacts too.
+    let live = left_live(tx, &written)?;
+    rep.revived = super::trash::revive_above(tx, &live, &trashed, author, crate::time::now_ms())?;
+
     // Records of this database that still name a contact the file merged
     // away now name the one that holds its uses; and every reference the
     // merge left out of its contact's scope lifts that contact.
@@ -1969,9 +2033,6 @@ fn merge(tx: &rusqlite::Connection, f: &ExportFile, author: Author) -> Result<Im
         pointers.clear();
     }
     merge_kb_quality(tx, f, &applied)?;
-    if let Some(vault) = &f.vault {
-        super::vault::merge_vault(tx, vault, author, &mut rep)?;
-    }
     for (table, id, folder) in pointers {
         let folder: Option<i64> = match folder {
             Some(uuid) => tx

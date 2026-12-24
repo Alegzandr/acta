@@ -11,9 +11,10 @@
 //! whole once for their pixel size and thumbnail (at most 25 MB).
 //!
 //! Removing an attachment, or deleting its owner, trashes the row (ADR 0006
-//! batches). [`Store::purge_attachments`] deletes rows whose 30 days are
-//! over, then every blob no row names, and returns the pages to the file
-//! system with `PRAGMA incremental_vacuum`.
+//! batches), and it leaves the trash as every record does (data.md 11,
+//! request 30). [`Store::purge_attachments`] deletes every blob no row
+//! names, and returns the pages to the file system with `PRAGMA
+//! incremental_vacuum`.
 //!
 //! A change of content ([`Store::replace_attachment_content`], a save in
 //! another app) keeps the content the attachment had as a version: its
@@ -86,10 +87,9 @@ pub struct FileTotals {
     pub files: i64,
 }
 
-/// What a purge removed.
+/// The file contents a purge removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Purged {
-    pub rows: i64,
     pub blobs: i64,
     pub bytes: i64,
 }
@@ -1355,19 +1355,14 @@ impl Store {
         Ok(list)
     }
 
-    /// Deletes trashed attachment rows older than the trash retention,
-    /// then every blob no row names (live or in the trash) and blobs left
-    /// half-written for over an hour, in one transaction; then returns the
-    /// freed pages with `PRAGMA incremental_vacuum` (ADR 0012, 4).
+    /// Deletes old versions of files, then every blob no row names (live or
+    /// in the trash) and blobs left half-written for over an hour, in one
+    /// transaction; then returns the freed pages with `PRAGMA
+    /// incremental_vacuum` (ADR 0012, 4). Trashed files themselves go with
+    /// the rest of the trash (data.md 11, request 30).
     pub fn purge_attachments(&mut self, now: i64) -> Result<Purged> {
-        let cutoff = now - super::TRASH_RETENTION_MS;
         let held = self.held.clone();
         let tx = self.write()?;
-        tx.execute(
-            "DELETE FROM attachment_versions WHERE attachment_id IN
-                (SELECT id FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at <= ?1)",
-            [cutoff],
-        )?;
         // Versions are local history: the last ten of each file, and every
         // one younger than 30 days.
         tx.execute(
@@ -1379,23 +1374,14 @@ impl Store {
                 WHERE rank > ?2 AND replaced_at < ?1)",
             params![now - VERSIONS_KEPT_MS, VERSIONS_KEPT],
         )?;
-        let rows = tx.execute(
-            "DELETE FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at <= ?1",
-            [cutoff],
-        )? as i64;
         let (blobs, bytes) = sweep_blobs(&tx, now, &held)?;
-        if rows > 0 {
-            // The search index of files keeps deleted rows' segments until
-            // merged: merge them, so a purge gives the space back.
-            tx.execute_batch("INSERT INTO attachments_fts(attachments_fts) VALUES ('optimize');")?;
-        }
         tx.commit()?;
-        if self.conn.is_autocommit() && (rows > 0 || blobs > 0) {
+        if self.conn.is_autocommit() && blobs > 0 {
             // Returns every free page; nothing to undo if it fails. Each
             // step of the statement frees one page: run it to the end.
             let _ = incremental_vacuum(&self.conn);
         }
-        Ok(Purged { rows, blobs, bytes })
+        Ok(Purged { blobs, bytes })
     }
 }
 

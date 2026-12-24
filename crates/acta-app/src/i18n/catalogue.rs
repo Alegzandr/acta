@@ -4510,6 +4510,10 @@ catalogue! {
         en: t("Nothing will be deleted. Skipped records are the same as Acta\u{2019}s, or older."),
         fr: t("Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d\u{2019}Acta, ou plus anciens."),
     }
+    ImportRevives "import.revives" {
+        en: p("{n} record comes back from the trash: the file adds to it.", "{n} records come back from the trash: the file adds to them."),
+        fr: p("{n} élément revient de la corbeille\u{a0}: le fichier le complète.", "{n} éléments reviennent de la corbeille\u{a0}: le fichier les complète."),
+    }
     ImportShowChanges "import.show_changes" {
         en: t("Show what changes"),
         fr: t("Afficher ce qui change"),
@@ -4697,6 +4701,10 @@ catalogue! {
     TrashKeptTip "trash.kept_tip" {
         en: t("Still named in Acta, so it cannot be deleted."),
         fr: t("Encore cité dans Acta\u{a0}: il ne peut pas être supprimé."),
+    }
+    TrashKeptLive "trash.kept_live" {
+        en: t("Kept: holds live records"),
+        fr: t("Conservé\u{a0}: contient des éléments actifs"),
     }
     CmdTrashRestore "cmd.trash_restore" {
         en: t("Restore selected"),
