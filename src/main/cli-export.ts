@@ -32,13 +32,12 @@ function files(dir: string, prefix = ""): string[] {
     .flatMap((e) => (e.isDirectory() ? files(dir, path.join(prefix, e.name)) : [path.join(prefix, e.name)]));
 }
 
-/** Copy beside, move the old file aside (it may be running), then rename. */
-function replaceFile(from: string, to: string): void {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  const incoming = `${to}.new-${process.pid}`;
-  fs.copyFileSync(from, incoming);
+const incoming = (to: string) => `${to}.new-${process.pid}`;
+
+/** Moves the old file aside (it may be running) and the copy beside it into place. */
+function replaceFile(to: string): void {
   if (windows && fs.existsSync(to)) fs.renameSync(to, `${to}.old-${process.pid}-${Date.now()}`);
-  fs.renameSync(incoming, to);
+  fs.renameSync(incoming(to), to);
 }
 
 /** Leftovers of earlier exports; one still in use stays for a later start. */
@@ -50,28 +49,50 @@ function sweep(bin: string): void {
   }
 }
 
-export function exportCli(): void {
-  const { source, bin } = layout();
+/** The files to copy, or none when this version is already there. */
+function pending({ source, bin }: Layout): string[] {
   const packaged = files(source);
   const marker = path.join(bin, MARKER);
+  const size = (file: string) => fs.statSync(file, { throwIfNoEntry: false })?.size;
   const upToDate =
     fs.existsSync(marker) &&
     fs.readFileSync(marker, "utf8") === app.getVersion() &&
-    packaged.every(
-      (name) =>
-        fs.statSync(path.join(bin, name), { throwIfNoEntry: false })?.size ===
-        fs.statSync(path.join(source, name)).size,
-    );
-  if (!upToDate) {
-    fs.mkdirSync(bin, { recursive: true });
+    packaged.every((name) => size(path.join(bin, name)) === size(path.join(source, name)));
+  if (upToDate) return [];
+  for (const name of packaged) fs.mkdirSync(path.dirname(path.join(bin, name)), { recursive: true });
+  return packaged;
+}
+
+function finish({ bin }: Layout, copied: string[]): void {
+  if (copied.length > 0) {
+    const marker = path.join(bin, MARKER);
     fs.rmSync(marker, { force: true });
-    for (const name of packaged) replaceFile(path.join(source, name), path.join(bin, name));
+    for (const name of copied) replaceFile(path.join(bin, name));
+    if (windows) editUserPath(bin, true);
+    // Last: without it the next start does all of this again.
     fs.writeFileSync(marker, app.getVersion());
     log("cli: exported");
   }
   sweep(bin);
-  if (windows) editUserPath(bin, true);
-  else link(path.join(bin, EXE));
+  if (!windows) link(path.join(bin, EXE));
+}
+
+/** For the installer's hooks, which end when this returns. */
+export function exportCli(): void {
+  const to = layout();
+  const names = pending(to);
+  for (const name of names) fs.copyFileSync(path.join(to.source, name), incoming(path.join(to.bin, name)));
+  finish(to, names);
+}
+
+/** For a start: the copy, over 100 MB, does not hold the window. */
+export async function exportCliInBackground(): Promise<void> {
+  const to = layout();
+  const names = pending(to);
+  for (const name of names) {
+    await fs.promises.copyFile(path.join(to.source, name), incoming(path.join(to.bin, name)));
+  }
+  finish(to, names);
 }
 
 /** `~/.local/bin/acta`; an `acta` there that is not ours is left alone. */
