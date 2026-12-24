@@ -51,6 +51,7 @@ const bridge: Bridge = {
     reload: (key) => ipcRenderer.send("web.reload", key),
     stop: (key, stopped) => ipcRenderer.send("web.stop", key, stopped),
     done: (key) => ipcRenderer.send("web.done", key),
+    answer: (key, opens) => ipcRenderer.send("web.answer", key, opens),
     toggleDevTools: (key) => ipcRenderer.send("web.toggleDevTools", key),
   },
   files: {

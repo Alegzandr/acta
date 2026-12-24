@@ -57,6 +57,8 @@ export interface WebInstance {
   activity: Activity | null;
   /** What Claude Code asks the user to do there. */
   handoff: string | null;
+  /** An address that the chat wants in the user's browser, and nothing shows that the user asked for it. */
+  leaving: string | null;
 }
 
 export interface WebState {

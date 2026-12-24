@@ -67,6 +67,9 @@ interface Entry {
   usedAt: number;
   /** What its view shows. */
   at: string;
+  /** Where a page that closes itself leaves the user: what opened it, else what came before it. */
+  before: string;
+  popup: boolean;
   /** The session that opened it, as the server names it. */
   opener: string | null;
   /** The browsers' side of Claude Code. */
@@ -168,12 +171,21 @@ export class WebManager implements Pages {
     if (entry?.shown.kind !== "browser") return false;
     const checked = check(BROWSER_POLICY, typedAddress(typed));
     if ("refusal" in checked) return false;
+    entry.popup = false;
     this.#set(entry, { address: checked.url.href, error: null });
     if (entry.view && !entry.opening) {
       entry.view.place(entry.place);
       entry.view.load(checked.url.href);
     } else this.#open(entry).catch(() => {});
     return true;
+  }
+
+  /** To the address that the chat asked for, or not. */
+  answer(key: string, opens: boolean): void {
+    const entry = this.#entries.get(key);
+    if (!entry?.shown.leaving) return;
+    if (opens) this.#host.outside(entry.shown.leaving);
+    this.#set(entry, { leaving: null });
   }
 
   back(key: string): void {
@@ -337,30 +349,36 @@ export class WebManager implements Pages {
     const notice = (what: Notice["kind"], about: string) => entry.agent?.events.notice(what, about);
     /** A view that was closed says nothing more. */
     const live = () => this.#entries.get(key) === entry && entry.view !== null;
-    const outside = (url: string) => {
-      if (/^https?:/i.test(url) && chatTarget(url) !== "nowhere") this.#host.outside(url);
+    const outside = (url: string, byUser: boolean) => {
+      if (!live() || !/^https?:/i.test(url) || chatTarget(url) === "nowhere") return;
+      // A click in a frame of another site does not reach us: then the user says so in Acta.
+      if (byUser) this.#host.outside(url);
+      this.#set(entry, { leaving: byUser ? null : url });
     };
     return {
       allows: (url, inFrame) => {
         if (chat) return inFrame ? frameInChat(url) : chatTarget(url) === "panel";
         return inFrame ? allowsFrame(BROWSER_POLICY, url) : allows(BROWSER_POLICY, url);
       },
-      refused: (url, inFrame) => {
+      refused: (url, inFrame, byUser) => {
         log(`web: ${kind} did not open ${originOf(url)}`);
-        if (chat) return inFrame ? undefined : outside(url);
+        if (chat) return inFrame ? undefined : outside(url, byUser);
         // It stays where it was.
         if (!inFrame && live() && entry.at) this.#set(entry, { address: entry.at });
         notice(...refusal(url));
       },
-      popup: (url) => {
-        if (chat) return outside(url);
+      popup: (url, byUser) => {
+        if (chat) return outside(url, byUser);
         if (url === "about:blank" || !allows(BROWSER_POLICY, url)) return notice("popup", originOf(url));
         notice("popup_here", originOf(url));
+        entry.before = entry.at;
+        entry.popup = true;
         entry.view?.load(url);
       },
       notice,
       moved: (at) => {
         if (!live() || (at.address === "about:blank" && entry.opening)) return;
+        if (at.address !== entry.at && !entry.popup) entry.before = entry.at;
         entry.at = at.address;
         this.#set(entry, { ...at, error: null });
         entry.view?.place(entry.place);
@@ -379,16 +397,28 @@ export class WebManager implements Pages {
         this.#closeView(entry);
         this.#set(entry, { phase: "failed" });
       },
+      closedItself: () => {
+        if (!live()) return;
+        const { before, place } = entry;
+        this.#closeView(entry, "the page closed itself; call again to go on");
+        ({ before: entry.at, popup: entry.popup } = { before, popup: false });
+        entry.before = "";
+        this.#set(entry, { phase: "closed", address: before, error: null, canBack: false, canForward: false });
+        this.#save(kind, entry.shown.page);
+        // The chat's own page closing itself again and again would be a loop.
+        if (chat && !before) this.#set(entry, { phase: "failed" });
+        else this.place(key, place);
+      },
       focused: () => this.#host.focused(key),
       command: (id) => this.#host.command(id),
       devtools: (method, params) => entry.agent?.events.on(method, params),
     };
   }
 
-  #closeView(entry: Entry): void {
+  #closeView(entry: Entry, why?: string): void {
     const { view } = entry;
     entry.view = null;
-    entry.agent?.closed();
+    entry.agent?.closed(why);
     view?.close();
   }
 
@@ -450,7 +480,7 @@ export class WebManager implements Pages {
     const key = keyOf(kind, page, n);
     const shown: WebInstance = {
       ...{ key, kind, page, n, phase: "closed", error: null, address, canBack: false, canForward: false },
-      ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null },
+      ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null, leaving: null },
     };
     const entry: Entry = {
       ...{
@@ -460,6 +490,8 @@ export class WebManager implements Pages {
         place: null,
         awaited: false,
         at: "",
+        before: "",
+        popup: false,
         usedAt: Date.now(),
         opener: null,
         agent: null,

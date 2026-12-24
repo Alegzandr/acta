@@ -62,6 +62,8 @@ export interface Host {
   readonly policy: Policy;
   /** The user pressed Stop and has not resumed. */
   readonly stopped: boolean;
+  /** Aborted by Stop and when the browser is closed. Another one stands for what comes after. */
+  readonly signal: AbortSignal;
   /** Makes the page if there is none, ready for the operations. Throws the line that says why there is none. */
   ensure(): Promise<void>;
   /** One command of the DevTools protocol, on the page. */
@@ -112,9 +114,9 @@ export async function run(host: Host, { op, args }: Request): Promise<Reply> {
   } catch (error) {
     return failed(host.stopped ? STOPPED : clip(messageOf(error), BUDGET.error));
   }
-  if (host.stopped) return failed(STOPPED);
   let reply: Reply;
   try {
+    if (host.stopped) return failed(STOPPED);
     reply = await (OPS[op] as (host: Host, args: unknown) => Promise<Reply>)(host, args);
   } catch (error) {
     reply = failed(
@@ -254,7 +256,7 @@ async function location(host: Host): Promise<string> {
 
 async function open(host: Host, { url: raw, go }: Args<"open">): Promise<Reply> {
   if ((raw === undefined) === (go === undefined)) return failed("give url, or go: back, forward or reload");
-  const { events } = host;
+  const { events, signal } = host;
   const since = events.loads;
   if (raw !== undefined) {
     const checked = check(host.policy, raw);
@@ -280,23 +282,24 @@ async function open(host: Host, { url: raw, go }: Args<"open">): Promise<Reply> 
   const loaded = await events.until(
     () => events.loads > since,
     LOAD_MS,
-    () => host.stopped,
+    () => signal.aborted,
   );
-  if (host.stopped) return failed(STOPPED);
+  signal.throwIfAborted();
   return done(`${loaded ? "ok loaded" : "ok still loading after 15 s"}\n${await location(host)}`);
 }
 
 /** What to say of the page that an action opened, if it did. Called before the action, answers after it. */
 function watchNavigation(host: Host): () => Promise<string> {
-  const { events } = host;
+  const { events, signal } = host;
   const { navigations, loads, stops } = events;
-  const stopped = () => host.stopped;
+  const stopped = () => signal.aborted;
   return async () => {
     if (!(await events.until(() => events.navigations !== navigations || events.loads !== loads, 300, stopped))) {
       return "";
     }
     const settled = await events.until(() => events.loads > loads || events.stops > stops, LOAD_MS, stopped);
     if (events.loads > loads) return " · a new page loaded";
+    if (signal.aborted) return " · then the browser was closed or stopped";
     // It was refused or failed: the `blocked:` line says why when it was us.
     return settled ? "" : " · a new page is still loading";
   };
@@ -309,17 +312,18 @@ const snapshotMax = ({ max }: Args<"snapshot">) =>
 
 async function snapshot(host: Host, args: Args<"snapshot">): Promise<Reply> {
   const { filter, within: ref, wait_for: awaited } = args;
+  const { signal } = host;
   let tree = await readTree(host);
   let missing = false;
   if (awaited?.trim()) {
     const needle = awaited.toLowerCase();
     const found = () => tree.nodes.some((node) => nameOf(node).toLowerCase().includes(needle));
     const end = performance.now() + WAIT_FOR_MS;
-    while (!found() && performance.now() < end && !host.stopped) {
+    while (!found() && performance.now() < end && !signal.aborted) {
       await sleep(250);
       tree = await readTree(host);
     }
-    if (host.stopped) return failed(STOPPED);
+    signal.throwIfAborted();
     missing = !found();
   }
   const interactive = filter === "interactive";
@@ -418,6 +422,7 @@ async function network(host: Host, { pattern, failed: failedOnly, limit }: Args<
 async function click(host: Host, { ref: given, double = false }: Args<"click">): Promise<Reply> {
   const ref = given.trim();
   const node = nodeOf(ref);
+  const { signal } = host;
   const box = await boxOf(host, ref);
   if (!box) return failed(`${ref} has no box on screen (hidden or removed); take a new snapshot`);
   const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
@@ -429,9 +434,11 @@ async function click(host: Host, { ref: given, double = false }: Args<"click">):
     .catch(() => null);
   const hit = under?.backendNodeId;
   const note = hit && !(await within(host, node)).has(hit) ? ` (the point was covered by e${hit})` : "";
+  signal.throwIfAborted();
   host.highlight(node);
-  host.activity({ kind: "clicked", target: await labelled(host, ref) });
-  if (host.stopped) return failed(STOPPED);
+  const target = await labelled(host, ref);
+  signal.throwIfAborted();
+  host.activity({ kind: "clicked", target });
   const opened = watchNavigation(host);
   const mouse = (type: string, more = {}) => host.cdp("Input.dispatchMouseEvent", { type, x, y, ...more });
   await mouse("mouseMoved");
@@ -476,6 +483,7 @@ async function focusedNode(host: Host): Promise<number | null> {
 async function type(host: Host, { ref: given, text = "", clear = false, key }: Args<"type">): Promise<Reply> {
   const ref = given.trim();
   const node = nodeOf(ref);
+  const { signal } = host;
   if (!text && !clear && !key) return failed("nothing to do: give text, clear or key");
   if (isSecret(await onNode<{ node: DomNode }>(host, ref, "DOM.describeNode"))) {
     return failed(
@@ -483,7 +491,9 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
     );
   }
   host.highlight(node);
-  host.activity({ kind: "typed", target: await labelled(host, ref) });
+  const target = await labelled(host, ref);
+  signal.throwIfAborted();
+  host.activity({ kind: "typed", target });
   const opened = watchNavigation(host);
   await onNode(host, ref, "DOM.focus");
   // The page can move the focus when it gets it, to a password field for one: what really
@@ -501,7 +511,7 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
   if (elsewhere === "unknown" || (elsewhere && isSecret(elsewhere as { node: DomNode }))) {
     return failed(`refused: focus moved from ${ref} to a password, one-time code or card field. Call handoff.`);
   }
-  if (host.stopped) return failed(STOPPED);
+  signal.throwIfAborted();
   if (clear) await empty(host);
   if (text) await host.cdp("Input.insertText", { text });
   if (key) await press(host, key);

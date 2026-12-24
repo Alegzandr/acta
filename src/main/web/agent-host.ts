@@ -42,6 +42,10 @@ export class AgentHost implements Host {
     return this.#stopped;
   }
 
+  get signal(): AbortSignal {
+    return this.#calls.signal;
+  }
+
   // ---- the user ----
 
   stop(stopped: boolean): void {
@@ -67,9 +71,9 @@ export class AgentHost implements Host {
   }
 
   /** Its view is gone, for now. */
-  closed(): void {
+  closed(why = "the browser was closed"): void {
     clearTimeout(this.#highlight);
-    this.#abort("the browser was closed");
+    this.#abort(why);
     this.events.reset();
   }
 
@@ -114,6 +118,7 @@ export class AgentHost implements Host {
   }
 
   highlight(node: number): void {
+    if (this.#stopped) return;
     const view = this.#options.view();
     view?.cdp("Overlay.highlightNode", { highlightConfig: HIGHLIGHT, backendNodeId: node }).catch(() => {});
     clearTimeout(this.#highlight);

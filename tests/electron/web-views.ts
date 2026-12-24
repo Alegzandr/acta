@@ -63,12 +63,14 @@ async function opened(kind: WebKind, address: string) {
     ...{ window, kind, profile, t: (key, args) => translate("en", key, args) },
     events: {
       allows: (url) => url.startsWith(`${site}/`) || url === "about:blank",
-      refused: (url, inFrame) => void said.push(`refused ${inFrame ? "frame " : ""}${url}`),
-      popup: (url) => void said.push(`popup ${url}`),
+      refused: (url, inFrame, byUser) =>
+        void said.push(`refused ${inFrame ? "frame " : ""}${byUser ? "by the user " : ""}${url}`),
+      popup: (url, byUser) => void said.push(`popup${byUser ? " by the user" : ""} ${url}`),
       notice: (what, about) => void said.push(`${what} ${about}`),
       moved: ({ address: at }) => void (at !== "about:blank" && moves++),
       failed: (_url, error) => void said.push(`failed ${error}`),
       gone: () => void said.push("gone"),
+      closedItself: () => void said.push("closed itself"),
       ...{ focused() {}, command() {}, devtools() {} },
     },
   });
@@ -93,7 +95,7 @@ const checks: Record<string, () => Promise<void>> = {
 
   async "a page that closes itself says so once, and nothing throws after"() {
     const { view, contents, said } = await opened("browser", `${site}/closes`);
-    await until(() => said.includes("gone"), "the end of the page");
+    await until(() => said.includes("closed itself"), "the end of the page");
     assert.ok(contents.isDestroyed());
     for (const act of ["back", "forward", "reload", "stopLoading", "focus", "toggleDevTools"] as const) view[act]();
     view.awake(false);
@@ -102,7 +104,7 @@ const checks: Record<string, () => Promise<void>> = {
     await assert.rejects(view.cdp("Page.reload"), /closed itself/);
     await assert.rejects(view.capture(null, 100), /closed itself/);
     view.close();
-    assert.deepEqual(said, ["gone"]);
+    assert.deepEqual(said, ["closed itself"]);
   },
 
   async "blocked addresses are never asked for, redirects and frames included"() {
@@ -140,7 +142,7 @@ const checks: Record<string, () => Promise<void>> = {
     view.close();
   },
 
-  async "the chat opens the user's browser only for what the user did, once each time"() {
+  async "what leaves the chat is the user's doing once for each click, never for hovering"() {
     const { view, contents, said, loaded } = await opened("chat", `${site}/`);
     await loaded();
     const leave = () => run(contents, `window.open("${blocked}/a"); location.href = "${blocked}/b"; 0`);
@@ -149,13 +151,13 @@ const checks: Record<string, () => Promise<void>> = {
     await sleep(100);
     await leave();
     await sleep(200);
-    assert.deepEqual(said, []);
+    assert.deepEqual(said.splice(0), [`popup ${blocked}/a`, `refused ${blocked}/b`]);
     contents.sendInputEvent({ type: "mouseDown", x: 5, y: 5, button: "left", clickCount: 1 });
     contents.sendInputEvent({ type: "mouseUp", x: 5, y: 5, button: "left", clickCount: 1 });
     await sleep(100);
     await leave();
     await sleep(200);
-    assert.deepEqual(said, [`popup ${blocked}/a`]);
+    assert.deepEqual(said, [`popup by the user ${blocked}/a`, `refused ${blocked}/b`]);
     view.close();
   },
 };

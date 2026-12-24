@@ -9,16 +9,18 @@ import type { Rect } from "../../shared/web.ts";
 export interface ViewEvents {
   /** Of every address before anything is loaded from it, in the page and in its frames. */
   allows(url: string, inFrame: boolean): boolean;
-  /** `allows` said no. */
-  refused(url: string, inFrame: boolean): void;
+  /** `allows` said no. `byUser`: just after the user did something in the page. */
+  refused(url: string, inFrame: boolean, byUser: boolean): void;
   /** It asked for a window of its own, and never gets one. */
-  popup(url: string): void;
+  popup(url: string, byUser: boolean): void;
   notice(kind: Notice["kind"], what: string): void;
   moved(at: { address: string; canBack: boolean; canForward: boolean }): void;
   /** `error` is Chromium's name for it: `ERR_NAME_NOT_RESOLVED`. */
   failed(url: string, error: string): void;
   /** Its process ended. */
   gone(): void;
+  /** The page closed its window: `window.close()`. */
+  closedItself(): void;
   /** The user went into it. */
   focused(): void;
   /** One of the keys that Acta keeps (`src/shared/web-keys.ts`). */

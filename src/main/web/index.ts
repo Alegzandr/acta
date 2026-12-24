@@ -51,13 +51,14 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
     create: (kind, events) => new ElectronView({ window, kind, profile: profile(kind), events, t }),
     clear: async (kind) => {
       const opened = profile(kind);
-      profiles.delete(kind);
+      const { path: before } = folders[kind];
       let left: unknown;
       try {
         folders[kind].renew();
       } catch (error) {
         left = error;
       }
+      if (folders[kind].path !== before) profiles.delete(kind);
       // Its files go at the next start. What they hold goes now.
       await Promise.all([
         opened.clearStorageData(),
@@ -88,6 +89,9 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
   on("web.leave", () => {
     manager.leave();
     window.webContents.focus();
+  });
+  on("web.answer", (key, opens) => {
+    if (isText(key) && typeof opens === "boolean" && options.asked()) manager.answer(key, opens);
   });
   handle("web.outside", (key) => {
     const chat = manager.state.instances.find((i) => i.key === key && i.kind === "chat");

@@ -924,6 +924,7 @@
   "chat.start.browser": "Ouvrir dans votre navigateur",
   "chat.starting": "Ouverture de claude.ai…",
   "chat.signin": "Connectez-vous par e-mail : ouvrez le lien, puis saisissez ici le code affiché. La connexion Google ou Apple peut être refusée.",
+  "chat.leaving": "Cette page veut ouvrir {site}.",
   "chat.hidden": "Le chat est masqué tant que ceci est ouvert.",
   "chat.no_owner": "Un chat appartient à un projet, un epic ou un sujet. Ouvrez-en un pour en discuter.",
   "chat.browser": "Ouvrir claude.ai dans votre navigateur",

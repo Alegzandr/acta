@@ -44,7 +44,17 @@ export function bigTree(links: number): AxTree {
 export class FakeHost implements Host {
   readonly events = new Events();
   readonly policy = { blocked: [] };
-  stopped = false;
+  #stopping = new AbortController();
+  get stopped() {
+    return this.signal.aborted;
+  }
+  set stopped(stopped: boolean) {
+    if (stopped) this.#stopping.abort(new Error("stopped by the user"));
+    else this.#stopping = new AbortController();
+  }
+  get signal() {
+    return this.#stopping.signal;
+  }
   readonly calls: string[] = [];
   readonly activities: Activity[] = [];
   tree: AxTree;

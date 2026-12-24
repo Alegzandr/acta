@@ -878,6 +878,7 @@
   "chat.start.browser": "Open in your browser",
   "chat.starting": "Opening claude.ai…",
   "chat.signin": "Sign in by email: open the link, then type the code it shows here. Google or Apple sign-in may be refused.",
+  "chat.leaving": "This page wants to open {site}.",
   "chat.hidden": "The chat is hidden while this is open.",
   "chat.no_owner": "A chat belongs to a project, an epic or a topic. Open one to chat about it.",
   "chat.browser": "Open claude.ai in your browser",

@@ -134,6 +134,23 @@ export function ChatView() {
           {t("chat.signin")}
         </Notice>
       )}
+      {shown?.leaving && (
+        <Notice
+          icon={ExternalLink}
+          actions={
+            <>
+              <Button compact onClick={() => window.acta.web.answer(shown.key, true)}>
+                {t("chat.open_browser")}
+              </Button>
+              <Button compact variant="ghost" onClick={() => window.acta.web.answer(shown.key, false)}>
+                {t("common.dismiss")}
+              </Button>
+            </>
+          }
+        >
+          {t("chat.leaving", { site: new URL(shown.leaving).host })}
+        </Notice>
+      )}
       {page === null ? (
         <PageState title={t("chat.title")} text={t("chat.no_owner")} />
       ) : shown ? (

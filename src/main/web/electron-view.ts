@@ -38,7 +38,13 @@ const PDF_VIEWER = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/";
 const DEVTOOLS = "devtools://devtools/";
 
 /** Its views by page of Chromium: what its session asks about one of them. */
-const views = new Map<number, ViewEvents>();
+const views = new Map<number, Told>();
+
+/** What the view itself says: whether the user asked for it is added here. */
+type Told = Omit<ViewEvents, "refused" | "popup"> & {
+  refused(url: string, inFrame: boolean): void;
+  popup(url: string): void;
+};
 
 /** The cookies and the data of one kind of page, in `dir` and nowhere else. */
 export function openProfile(dir: string): Session {
@@ -100,7 +106,7 @@ export class ElectronView implements View {
   readonly #window: BaseWindow;
   readonly #view: WebContentsView;
   readonly #contents: WebContents;
-  readonly #events: ViewEvents;
+  readonly #events: Told;
   readonly #id: number;
   readonly #agent: boolean;
   /** When the user last did something in the page. */
@@ -113,13 +119,8 @@ export class ElectronView implements View {
     this.#events = {
       ...events,
       allows: (url, inFrame) => (inFrame && url.startsWith(PDF_VIEWER)) || events.allows(url, inFrame),
-      // The chat's go to the user's browser: once for each time that the user did something there.
-      refused: (url, inFrame) => {
-        if (this.#agent || inFrame || this.#asked()) events.refused(url, inFrame);
-      },
-      popup: (url) => {
-        if (this.#agent || this.#asked()) events.popup(url);
-      },
+      refused: (url, inFrame) => events.refused(url, inFrame, !inFrame && this.#asked()),
+      popup: (url) => events.popup(url, this.#asked()),
     };
     this.#view = new WebContentsView({
       webPreferences: {
@@ -194,7 +195,7 @@ export class ElectronView implements View {
     contents.on("render-process-gone", () => events.gone());
     // A page may close itself, as those that end a sign-in do.
     contents.once("destroyed", () => {
-      if (!this.#closed) events.gone();
+      if (!this.#closed) events.closedItself();
     });
     contents.on("focus", () => events.focused());
     contents.on("before-input-event", (event, { type, key, code, control, shift, alt, meta, isAutoRepeat }) => {

@@ -120,12 +120,25 @@ test("a chat opens when it is shown, and stays on claude.ai", async () => {
   expect(events.allows("https://example.com/", false)).toBe(false);
   expect(events.allows("https://example.com/", true)).toBe(true);
   expect(events.allows("file:///etc/passwd", true)).toBe(false);
-  events.refused("https://example.com/", false);
-  events.refused("https://example.com/frame", true);
-  events.refused("file:///etc/passwd", false);
-  events.popup("https://claude.ai/share/1");
-  events.popup("javascript:alert(1)");
+  events.refused("https://example.com/", false, true);
+  events.refused("https://example.com/frame", true, false);
+  events.refused("file:///etc/passwd", false, true);
+  events.popup("https://claude.ai/share/1", true);
+  events.popup("javascript:alert(1)", true);
   expect(outside).toEqual(["https://example.com/", "https://claude.ai/share/1"]);
+  expect(shown(key).leaving).toBe(null);
+  // Nothing shows that the user did it: Acta asks.
+  events.popup("javascript:alert(1)", false);
+  expect(shown(key).leaving).toBe(null);
+  for (const opens of [false, true]) {
+    events.popup("https://example.com/2", false);
+    expect(shown(key).leaving).toBe("https://example.com/2");
+    expect(outside).toHaveLength(2);
+    manager.answer(key ?? "", opens);
+    expect(shown(key).leaving).toBe(null);
+  }
+  manager.answer(key ?? "", true);
+  expect(outside.slice(2)).toEqual(["https://example.com/2"]);
   manager.toggleDevTools(key ?? "");
   expect(view.did).not.toContain("devtools");
 });
@@ -139,7 +152,7 @@ test("a browser without an address takes no memory", async () => {
 test("a browser stays where it was when a page sends it where it may not go", async () => {
   const { key, view } = await opened("browser");
   view.events.failed("http://localhost/", "ERR_CONNECTION_REFUSED");
-  view.load = () => view.events.refused("https://claude.ai/x", false);
+  view.load = () => view.events.refused("https://claude.ai/x", false, false);
   manager.go(key, "http://localhost/redirect");
   expect(shown(key)).toMatchObject({ address: "http://localhost/", error: null });
 });
@@ -150,11 +163,11 @@ test("a browser opens nothing that Acta blocks, and says so once", async () => {
   expect(manager.go(key, "file:///etc/passwd")).toBe(false);
   expect(manager.go(key, "localhost:5173")).toBe(true);
   expect(view.did.at(-1)).toBe("load http://localhost:5173/");
-  view.events.popup("https://example.com/a");
+  view.events.popup("https://example.com/a", false);
   expect(view.did.at(-1)).toBe("load https://example.com/a");
-  view.events.popup("https://claude.ai/");
-  view.events.refused("mailto:alexandre@example.com", false);
-  view.events.refused("https://sub.anthropic.com/x?token=1", true);
+  view.events.popup("https://claude.ai/", false);
+  view.events.refused("mailto:alexandre@example.com", false, false);
+  view.events.refused("https://sub.anthropic.com/x?token=1", true, false);
   expect(outside).toEqual([]);
   const { text } = await call(1, { op: "network", args: {} });
   expect(text).toMatch(/new window opened here instead: https:\/\/example.com; pop-up to https:\/\/claude.ai;/);
@@ -299,6 +312,51 @@ test("a page that closes itself leaves a browser that can open again", async () 
   expect(shown(key)).toMatchObject({ phase: "failed", busy: false });
   expect((await call(1, { op: "read", args: {} })).ok).toBe(true);
   expect(views).toHaveLength(2);
+});
+
+test("a page that closes itself gives way to the one before it, whatever opens it", async () => {
+  const { key, view } = await opened("browser");
+  const { create } = host;
+  host.create = (kind, events) => {
+    const made = create(kind, events) as FakeView;
+    const load = made.load.bind(made);
+    made.load = (url) => {
+      load(url);
+      if (url.endsWith("/closes")) events.closedItself();
+    };
+    return made;
+  };
+  // Opened by a page, and by the address field after a page.
+  view.events.popup("http://localhost/closes", false);
+  view.events.closedItself();
+  await settle();
+  expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
+  manager.go(key, "http://localhost/closes");
+  await settle();
+  expect(shown(key)).toMatchObject({ phase: "open", address: "http://localhost/" });
+  const reply = call(1, { op: "open", args: { url: "http://localhost/two" } });
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect((await reply).ok).toBe(true);
+  // One that comes after nothing.
+  const alone = manager.add("browser", page) ?? "";
+  manager.place(alone, HERE);
+  manager.go(alone, "http://localhost/closes");
+  await settle();
+  expect(shown(alone)).toMatchObject({ phase: "closed", address: "" });
+});
+
+test("a call does not wait for a page that closed itself", async () => {
+  const { view } = await opened("browser");
+  const { cdp } = view;
+  view.cdp = async (method, params) => {
+    const answer = await cdp.call(view, method, params);
+    if (method !== "Page.navigate") return answer;
+    setTimeout(() => view.events.closedItself(), 100);
+    return { loaderId: "1" };
+  };
+  const reply = call(1, { op: "open", args: { url: "http://localhost/closes" } });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await reply).toMatchObject({ ok: false, text: expect.stringContaining("the page closed itself") });
 });
 
 test("a view that never starts is given up, and tried again", async () => {
