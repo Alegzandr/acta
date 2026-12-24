@@ -19,36 +19,44 @@ Without a connection, everything else works: your projects, notes, knowledge, se
 
 ## Behind a proxy
 
-Acta has no proxy setting. Each part finds the proxy its own way:
+Most of the time there is nothing to do. Each part finds the proxy its own way:
 
 | Part | How |
 |---|---|
-| Updates and dictation models | The environment variables `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` |
+| Updates and dictation models | Settings › Network. By default, the system's proxy. |
+| Claude Code in Acta's terminal | The same proxy, which Acta gives it |
 | Chat and agent browser (Windows) | The system's proxy settings |
-| Claude Code | The variables of its environment. See [its documentation](https://code.claude.com/docs/en/network-config). |
 | Pull, fetch and push | Git's own settings |
 
-So if your proxy is set only in the system's settings, Acta's updates and model downloads do not see it. On Windows, set the variable for your account in PowerShell, then restart Acta:
+Settings › Network has three choices:
 
-```powershell
-[Environment]::SetEnvironmentVariable("HTTPS_PROXY", "http://proxy.example.com:8080", "User")
-```
+- **System**: the proxy in the variables `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` if they are set, or else the one in your system's settings. A PAC file works on Windows and macOS. On Linux, Acta reads GNOME's manual proxy, not its PAC file.
+- **None**: Acta connects directly.
+- **Manual**: the address you type, the hosts to reach without it, and a user name if your proxy asks for one.
 
-On macOS and Linux, the variable must be set in the environment Acta starts from.
+The line under the choice says what applies now. A change applies at once, without a restart.
 
-> [!CAUTION]
-> Do not put a password in this address. Environment variables can be read by every program you run.
+The password of a manual proxy is kept in [the vault](vault.md), in an entry named "Proxy" that Claude Code cannot use. While the vault is locked, Acta does not sign in to the proxy. Acta looks for updates when it starts, before you can unlock the vault: behind a proxy that always asks for a password, update from the [releases page](https://github.com/Alegzandr/acta/releases).
 
-A proxy that asks for a Windows sign-in (NTLM or Kerberos) does not work for updates and models.
+Claude Code in the terminal never receives this user name or password. Behind a proxy that asks for one, it works only if your IT department lets it through. See [its documentation](https://code.claude.com/docs/en/network-config).
+
+A proxy that takes only a Windows sign-in (NTLM or Kerberos) does not work for updates and models yet.
 
 ## When your company inspects traffic
 
-Some companies open encrypted traffic with their own certificate. Acta's updates and model downloads accept only public certificates, so they fail there. The rest of Acta works.
+Some companies open encrypted traffic with their own certificate. Acta accepts the certificates your system accepts, so updates and models work once your IT department has installed that certificate on your computer.
 
-To update by hand, download the installer from the [releases page](https://github.com/Alegzandr/acta/releases) with your browser and run it.
+Claude Code in Acta's terminal accepts them too. For the sessions you start in another terminal, Settings › Network shows the lines to add to your environment.
+
+> [!CAUTION]
+> Do not add a password to these lines. Environment variables can be read by every program you run.
+
+## Test the connection
+
+In Settings › Network, "Test connection" tries the three places Acta needs: updates, dictation models and Claude. Each line says "Connected", or why it failed. When a certificate is not trusted, the line names who issued it, which is what your IT department will ask.
 
 ## When something fails
 
-- **An update does not arrive.** Acta opens as usual and tries again at the next start. Your version is in Settings › About: compare it with the latest one on the releases page.
-- **A model does not download.** Try again: the download continues where it stopped.
+- **An update does not arrive.** Acta opens as usual and tries again at the next start. Your version is in Settings › About: compare it with the latest one on the [releases page](https://github.com/Alegzandr/acta/releases). You can download the installer there and run it.
+- **A model does not download.** Try again: the download continues where it stopped. If the message is about the network, test the connection.
 - **Claude Code does not answer.** Its own message is in the terminal.

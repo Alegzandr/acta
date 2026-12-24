@@ -270,7 +270,7 @@ pub fn percent_of(done: u64, total: u64) -> u8 {
 // ---- the first-use dialog ----
 
 /// What the first-use dialog shows (components-voice.md 5, First use).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setup {
     /// The recommendation, with the free space; `enough` false disables
     /// Download and shows the warning.
@@ -360,13 +360,14 @@ pub fn model_hint(m: ModelId) -> Key {
 }
 
 /// The reason line of a failed download: the key and its `{reason}` key.
-pub fn download_failure(e: DownloadError) -> (Key, Option<Key>) {
+pub fn download_failure(e: &DownloadError) -> (Key, Option<Key>) {
     match e {
         DownloadError::Mismatch => (Key::VoiceDownloadFailed, Some(Key::VoiceDownloadMismatch)),
         DownloadError::Network | DownloadError::Status(_) => {
             (Key::VoiceDownloadFailed, Some(Key::VoiceDownloadOffline))
         }
         DownloadError::NoSpace { .. } => (Key::VoiceSetupNoSpace, None),
+        // Its own sentence follows, from Settings > Network's.
         _ => (Key::VoiceDownloadFailed, None),
     }
 }
@@ -673,19 +674,19 @@ mod tests {
     #[test]
     fn failed_downloads_say_why() {
         assert_eq!(
-            download_failure(DownloadError::Mismatch),
+            download_failure(&DownloadError::Mismatch),
             (Key::VoiceDownloadFailed, Some(Key::VoiceDownloadMismatch))
         );
         assert_eq!(
-            download_failure(DownloadError::Network),
+            download_failure(&DownloadError::Network),
             (Key::VoiceDownloadFailed, Some(Key::VoiceDownloadOffline))
         );
         assert_eq!(
-            download_failure(DownloadError::NoSpace { needed: 1, free: 0 }).0,
+            download_failure(&DownloadError::NoSpace { needed: 1, free: 0 }).0,
             Key::VoiceSetupNoSpace
         );
         assert_eq!(
-            download_failure(DownloadError::Cancelled),
+            download_failure(&DownloadError::Cancelled),
             (Key::VoiceDownloadFailed, None)
         );
     }

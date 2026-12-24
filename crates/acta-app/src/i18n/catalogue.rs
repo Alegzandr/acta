@@ -3378,6 +3378,14 @@ catalogue! {
         en: t("Zoom: {value}"),
         fr: t("Zoom\u{a0}: {value}"),
     }
+    CmdNetworkTest "cmd.network_test" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    CmdProxy "cmd.proxy" {
+        en: t("Proxy: {value}"),
+        fr: t("Proxy\u{a0}: {value}"),
+    }
     CmdLanguage "cmd.language" {
         en: t("Language: {value}"),
         fr: t("Langue\u{a0}: {value}"),
@@ -4245,6 +4253,170 @@ catalogue! {
     SettingsChatData "settings.chat_data" {
         en: t("Chat data"),
         fr: t("Données du chat"),
+    }
+    SettingsNetwork "settings.network" {
+        en: t("Network"),
+        fr: t("Réseau"),
+    }
+    SettingsProxy "settings.proxy" {
+        en: t("Proxy"),
+        fr: t("Proxy"),
+    }
+    SettingsProxySystem "settings.proxy.system" {
+        en: t("System"),
+        fr: t("Système"),
+    }
+    SettingsProxyNone "settings.proxy.none" {
+        en: t("None"),
+        fr: t("Aucun"),
+    }
+    SettingsProxyManual "settings.proxy.manual" {
+        en: t("Manual"),
+        fr: t("Manuel"),
+    }
+    SettingsProxyDirect "settings.proxy.direct" {
+        en: t("Acta connects directly."),
+        fr: t("Acta se connecte directement."),
+    }
+    SettingsProxyThrough "settings.proxy.through" {
+        en: t("Acta goes through {proxy}, {source}."),
+        fr: t("Acta passe par {proxy}, {source}."),
+    }
+    SettingsProxyFromPac "settings.proxy.from_pac" {
+        en: t("from a PAC file"),
+        fr: t("d’après un fichier PAC"),
+    }
+    SettingsProxyFromEnv "settings.proxy.from_env" {
+        en: t("from {variable}"),
+        fr: t("d’après {variable}"),
+    }
+    SettingsProxyFromSystem "settings.proxy.from_system" {
+        en: t("from this computer’s settings"),
+        fr: t("d’après les réglages de cet ordinateur"),
+    }
+    SettingsProxyFromHere "settings.proxy.from_here" {
+        en: t("set here"),
+        fr: t("réglé ici"),
+    }
+    SettingsProxyNoAddress "settings.proxy.no_address" {
+        en: t("No address yet: Acta connects directly."),
+        fr: t("Pas encore d’adresse\u{a0}: Acta se connecte directement."),
+    }
+    SettingsProxyAddress "settings.proxy.address" {
+        en: t("Address"),
+        fr: t("Adresse"),
+    }
+    SettingsProxyAddressInvalid "settings.proxy.address_invalid" {
+        en: t("Type an address like proxy.example.com:8080."),
+        fr: t("Saisissez une adresse comme proxy.example.com:8080."),
+    }
+    SettingsProxyBypass "settings.proxy.bypass" {
+        en: t("Bypass"),
+        fr: t("Exceptions"),
+    }
+    SettingsProxyUsername "settings.proxy.username" {
+        en: t("Username"),
+        fr: t("Nom d’utilisateur"),
+    }
+    SettingsProxyPassword "settings.proxy.password" {
+        en: t("Password"),
+        fr: t("Mot de passe"),
+    }
+    SettingsProxyEntryTitle "settings.proxy.entry_title" {
+        en: t("Proxy"),
+        fr: t("Proxy"),
+    }
+    SettingsProxyInVault "settings.proxy.in_vault" {
+        en: t("In the vault: {entry}"),
+        fr: t("Dans les accès\u{a0}: {entry}"),
+    }
+    SettingsProxySetPassword "settings.proxy.set_password" {
+        en: t("Set password…"),
+        fr: t("Définir le mot de passe…"),
+    }
+    SettingsProxyChangePassword "settings.proxy.change_password" {
+        en: t("Change password…"),
+        fr: t("Changer le mot de passe…"),
+    }
+    SettingsProxyVaultLocked "settings.proxy.vault_locked" {
+        en: t("In the vault, which is locked."),
+        fr: t("Dans les accès, qui sont verrouillés."),
+    }
+    SettingsProxyNeedsVault "settings.proxy.needs_vault" {
+        en: t("A proxy password is kept in the vault."),
+        fr: t("Le mot de passe d’un proxy est gardé dans les accès."),
+    }
+    SettingsNetworkTestLabel "settings.network.test_label" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    SettingsNetworkTestHint "settings.network.test_hint" {
+        en: t("Checks the three places Acta reaches."),
+        fr: t("Vérifie les trois adresses que joint Acta."),
+    }
+    SettingsNetworkTest "settings.network.test" {
+        en: t("Test connection"),
+        fr: t("Tester la connexion"),
+    }
+    SettingsNetworkOutside "settings.network.outside" {
+        en: t("Claude Code in other terminals"),
+        fr: t("Claude Code dans d’autres terminaux"),
+    }
+    SettingsNetworkOutsideHint "settings.network.outside_hint" {
+        en: t("Acta’s terminal sets these itself. Add them to your environment for sessions started elsewhere."),
+        fr: t("Le terminal d’Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs."),
+    }
+    SettingsNetworkLink "settings.network.link" {
+        en: t("Settings › Network"),
+        fr: t("Paramètres › Réseau"),
+    }
+    NetTargetUpdates "net.target.updates" {
+        en: t("Updates"),
+        fr: t("Mises à jour"),
+    }
+    NetTargetModels "net.target.models" {
+        en: t("Voice models"),
+        fr: t("Modèles vocaux"),
+    }
+    NetTargetClaude "net.target.claude" {
+        en: t("Claude"),
+        fr: t("Claude"),
+    }
+    NetOk "net.ok" {
+        en: t("Connected"),
+        fr: t("Connecté"),
+    }
+    NetErrProxyRefused "net.err.proxy_refused" {
+        en: t("The proxy refused the connection."),
+        fr: t("Le proxy a refusé la connexion."),
+    }
+    NetErrProxyAuth "net.err.proxy_auth" {
+        en: t("The proxy asks for a username and password."),
+        fr: t("Le proxy demande un nom d’utilisateur et un mot de passe."),
+    }
+    NetErrNtlm "net.err.ntlm" {
+        en: t("The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above."),
+        fr: t("Le proxy demande la connexion Windows, qu’Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus."),
+    }
+    NetErrNtlmElsewhere "net.err.ntlm_elsewhere" {
+        en: t("The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}."),
+        fr: t("Le proxy demande la connexion Windows, qu’Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}."),
+    }
+    NetErrCert "net.err.cert" {
+        en: t("The certificate is not trusted (issued by {issuer})."),
+        fr: t("Le certificat n’est pas reconnu (émis par {issuer})."),
+    }
+    NetErrDns "net.err.dns" {
+        en: t("{host} could not be found."),
+        fr: t("{host} est introuvable."),
+    }
+    NetErrTimeout "net.err.timeout" {
+        en: t("No answer after {s} s."),
+        fr: t("Pas de réponse après {s} s."),
+    }
+    NetErrOther "net.err.other" {
+        en: t("{reason}"),
+        fr: t("{reason}"),
     }
     SettingsAbout "settings.about" {
         en: t("About"),

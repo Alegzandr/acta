@@ -1,0 +1,1 @@
+Certificates for the tests of `net`, made with `openssl` for this folder only: `root.pem` is the root of a made-up company, `leaf.pem` the certificate it issued for `localhost`, and `leaf.key` that certificate's key. The root's own key was not kept. Nothing trusts them.

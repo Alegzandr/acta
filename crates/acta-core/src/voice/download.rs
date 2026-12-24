@@ -30,6 +30,7 @@ use sha2::{Digest, Sha256};
 
 use super::models::{FREE_SPACE_MARGIN, ModelFile};
 use crate::fsutil;
+use crate::net::{self, NetError};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 5;
@@ -87,7 +88,7 @@ pub enum Progress {
 }
 
 /// Why a download failed. Messages carry no URL and no path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DownloadError {
     /// Another download runs into the same folder.
     Busy,
@@ -101,8 +102,10 @@ pub enum DownloadError {
     TooManyRedirects,
     /// The server answered with this status.
     Status(u16),
-    /// The connection failed or was cut; the part is kept for a resume.
+    /// The connection was cut; the part is kept for a resume.
     Network,
+    /// The connection was not made; the part is kept for a resume.
+    Net(NetError),
     /// The file did not match its size or hash; the part was deleted.
     Mismatch,
     /// Cancelled; the part was deleted.
@@ -125,6 +128,7 @@ impl std::fmt::Display for DownloadError {
             DownloadError::TooManyRedirects => f.write_str("too many redirects"),
             DownloadError::Status(s) => write!(f, "the server answered {s}"),
             DownloadError::Network => f.write_str("the connection failed"),
+            DownloadError::Net(e) => e.fmt(f),
             DownloadError::Mismatch => f.write_str("the file did not match"),
             DownloadError::Cancelled => f.write_str("cancelled"),
             DownloadError::Disk(kind) => write!(f, "disk error: {kind:?}"),
@@ -223,25 +227,25 @@ fn fetch(req: &mut Request<'_>, part: &Path) -> Result<(), DownloadError> {
         return Err(DownloadError::NoSpace { needed, free });
     }
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(TIMEOUT))
-        .timeout_per_read(Some(TIMEOUT))
-        .user_agent(format!("Acta/{}", crate::VERSION))
-        .build()
-        .into();
+    let limits = net::Limits {
+        connect: Some(TIMEOUT),
+        per_read: Some(TIMEOUT),
+        whole: None,
+    };
 
     let mut restarted = false;
     let response = 'request: loop {
         let mut url = req.url.clone();
         allowed(&url, req.policy.start)?;
         for _ in 0..=MAX_REDIRECTS {
-            let mut call = agent.get(&url);
+            // Each address through its own proxy (ADR 0019).
+            let route = net::route_for(&url);
+            let failed = |e| DownloadError::Net(net::check::explain(&e, &url, &route, TIMEOUT));
+            let mut call = net::agent(&route, limits).map_err(failed)?.get(&url);
             if have > 0 {
                 call = call.header("Range", format!("bytes={have}-"));
             }
-            let response = call.call().map_err(|_| DownloadError::Network)?;
+            let response = call.call().map_err(failed)?;
             let status = response.status().as_u16();
             match status {
                 301 | 302 | 303 | 307 | 308 => {
@@ -855,6 +859,20 @@ mod tests {
         delete_model(&s.dir(), "ggml-test.bin").unwrap();
         assert_eq!(check_model(&s.dir(), s.expected()), ModelState::Missing);
         assert_eq!(s.files(), vec!["models"]);
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_says_why() {
+        let s = Setup::new(1_000);
+        let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model.bin", gone.local_addr().unwrap());
+        drop(gone);
+        let failed = s.simple(&url).unwrap_err();
+        assert!(matches!(
+            failed,
+            DownloadError::Net(NetError::Other(ref reason)) if !reason.is_empty()
+        ));
+        assert!(!failed.to_string().contains("127.0.0.1"));
     }
 
     #[test]

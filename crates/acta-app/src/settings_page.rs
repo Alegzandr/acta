@@ -65,16 +65,17 @@ fn after_key<T: Copy + PartialEq>(all: &[T], current: T, key: &str, modified: bo
 
 /// A segmented control over `options` (components.md 5) with its own focus
 /// ring and arrow keys; `set` applies a value.
-fn choice_control<T: Copy + PartialEq + 'static>(
+pub(crate) fn choice_control<T: Copy + PartialEq + 'static>(
     id: &'static str,
     focus: &FocusHandle,
     options: Vec<(T, &'static str, String)>,
     current: T,
-    set: fn(T, &mut gpui::App),
+    set: impl Fn(T, &mut gpui::App) + Clone + 'static,
     t: &Tokens,
 ) -> impl IntoElement {
     let all: Vec<T> = options.iter().map(|(value, _, _)| *value).collect();
-    let segments = options.into_iter().map(|(value, segment_id, label)| {
+    let set_by_key = set.clone();
+    let segments = options.into_iter().map(move |(value, segment_id, label)| {
         let selected = value == current;
         let hover = t.fill_hover;
         let role = if selected {
@@ -95,7 +96,10 @@ fn choice_control<T: Copy + PartialEq + 'static>(
             })
             .when(selected, |this| this.bg(t.fill_selected))
             .when(!selected, |this| this.hover(move |style| style.bg(hover)))
-            .on_click(move |_, _, cx| set(value, cx))
+            .on_click({
+                let set = set.clone();
+                move |_, _, cx| set(value, cx)
+            })
             .child(label)
     });
     focus_ring(id, focus, RADIUS_SM, t)
@@ -106,7 +110,7 @@ fn choice_control<T: Copy + PartialEq + 'static>(
                 &event.keystroke.key,
                 event.keystroke.modifiers.modified(),
             ) {
-                set(next, cx);
+                set_by_key(next, cx);
                 cx.stop_propagation();
             }
         })
@@ -196,6 +200,10 @@ pub struct SettingsPage {
     /// Settings > Voice (components-voice.md 5), and a pending scroll to
     /// it ("Voice settings").
     voice: Option<Entity<crate::voice::settings_view::VoiceSettings>>,
+    /// Settings > Network (ADR 0019), once the database is there, and a
+    /// pending scroll to it.
+    network: Option<Entity<crate::settings_network::NetworkSettings>>,
+    reveal_network: Rc<Cell<u8>>,
     reveal_voice: Rc<Cell<u8>>,
     /// Settings > Vault (components-vault.md 5), once the store is open.
     vault: Option<Entity<crate::vault_settings::VaultSettings>>,
@@ -208,7 +216,7 @@ pub struct SettingsPage {
 impl EventEmitter<crate::ready::Request> for SettingsPage {}
 
 /// How many frames a scroll to the Ready block waits for the page layout.
-const REVEAL_FRAMES: u8 = 10;
+pub(crate) const REVEAL_FRAMES: u8 = 10;
 
 impl SettingsPage {
     #[cfg(windows)]
@@ -284,6 +292,8 @@ impl SettingsPage {
             reveal_voice: Default::default(),
             vault: None,
             reveal_vault: Default::default(),
+            network: None,
+            reveal_network: Default::default(),
             fit: Rc::default(),
             fitted: false,
         }
@@ -307,6 +317,16 @@ impl SettingsPage {
     pub fn reveal_vault(&mut self, cx: &mut Context<Self>) {
         self.reveal_vault.set(REVEAL_FRAMES);
         cx.notify();
+    }
+
+    /// "Settings › Network" in a failure: Network, once it is laid out.
+    pub fn reveal_network(&mut self, cx: &mut Context<Self>) {
+        self.reveal_network.set(REVEAL_FRAMES);
+        cx.notify();
+    }
+
+    pub fn network(&self) -> Option<Entity<crate::settings_network::NetworkSettings>> {
+        self.network.clone()
     }
 
     /// Debug builds: the page scrolled to its end (the Data section), for
@@ -547,8 +567,7 @@ struct Section {
 }
 
 /// The sections of each column, in two and in three columns (layout.md
-/// 4.2.2). `settings.vault` and `settings.network` take their places here
-/// when they are built: after Claude Code, and before Data.
+/// 4.2.2).
 const TWO: [&[RegionKey]; 2] = [
     &[
         "settings.profile",
@@ -561,13 +580,19 @@ const TWO: [&[RegionKey]; 2] = [
         "settings.claude",
         "settings.vault",
         "settings.folders",
+        "settings.network",
         "settings.data",
     ],
 ];
 const THREE: [&[RegionKey]; 3] = [
     &["settings.profile", "settings.appearance", "settings.about"],
     &["settings.claude", "settings.vault", "settings.folders"],
-    &["settings.voice", "settings.chat", "settings.data"],
+    &[
+        "settings.voice",
+        "settings.chat",
+        "settings.network",
+        "settings.data",
+    ],
 ];
 
 /// Scrolls `scroll` to the element it measures, once, when `left` asks:
@@ -581,11 +606,25 @@ fn reveal_on(left: Rc<Cell<u8>>, scroll: gpui::ScrollHandle) -> impl IntoElement
         if f32::from(scroll.max_offset().y) > 0. || frames == 1 {
             ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
             left.set(0);
+            // Shown by the next frame; a refresh asked for now is dropped.
+            window.on_next_frame(|window, _| window.refresh());
         } else {
             left.set(frames - 1);
         }
-        window.refresh();
     })
+}
+
+/// A section that a link elsewhere scrolls to (see [`reveal_on`]).
+fn revealed(
+    section: impl IntoElement,
+    left: &Rc<Cell<u8>>,
+    scroll: gpui::ScrollHandle,
+) -> AnyElement {
+    div()
+        .relative()
+        .child(section)
+        .child(reveal_on(left.clone(), scroll))
+        .into_any_element()
 }
 
 impl SettingsPage {
@@ -608,20 +647,17 @@ impl SettingsPage {
     ) -> Vec<Section> {
         // Voice, after Claude Code and before Data (components-voice.md 5).
         let voice = self.voice.clone().map(|voice| {
-            let reveal = self.reveal_voice.clone();
-            div()
-                .relative()
-                .child(voice)
-                .child(reveal_on(reveal, self.scroll_of("settings.voice")))
-                .into_any_element()
+            let scroll = self.scroll_of("settings.voice");
+            revealed(voice, &self.reveal_voice, scroll)
+        });
+        let network = self.network.clone().map(|network| {
+            let scroll = self.scroll_of("settings.network");
+            network.update(cx, |network, _| network.scrolls_in(scroll.clone()));
+            revealed(network, &self.reveal_network, scroll)
         });
         let vault = self.vault.clone().map(|vault| {
-            let reveal = self.reveal_vault.clone();
-            div()
-                .relative()
-                .child(vault)
-                .child(reveal_on(reveal, self.scroll_of("settings.vault")))
-                .into_any_element()
+            let scroll = self.scroll_of("settings.vault");
+            revealed(vault, &self.reveal_vault, scroll)
         });
         // A failure shows its error where the profile goes (components.md
         // 5, Page states).
@@ -682,6 +718,11 @@ impl SettingsPage {
             section("settings.folders", Key::SettingsFolders, folders),
             section("settings.data", Key::SettingsData, data),
             section("settings.chat", Key::SettingsChat, chat_section(locale, t)),
+            section(
+                "settings.network",
+                Key::SettingsNetwork,
+                network.into_iter().collect(),
+            ),
             section(
                 "settings.about",
                 Key::SettingsAbout,
@@ -761,18 +802,19 @@ impl SettingsPage {
 
     /// What asks a new layout of the regions beside the window's own acts:
     /// the answers a page that opens waits for, and the person's choice of
-    /// engine, which adds and removes the rows under it.
+    /// engine or of proxy, which adds and removes the rows under it.
     fn act(&self, cx: &App) -> String {
         let setup = crate::claude_setup::state(cx);
         let voice = crate::voice::get(cx);
         format!(
-            "{:?}|{}|{}|{:?}|{}|{:?}",
+            "{:?}|{}|{}|{:?}|{}|{:?}|{:?}",
             stored_part(&self.load),
             self.facts.is_some(),
             setup.is_some_and(|s| s.checked),
             crate::ready::readiness(cx),
             voice.is_some_and(|d| d.read(cx).machine.is_some()),
             settings::current(cx).voice.engine,
+            self.network.as_ref().map(|n| n.read(cx).act()),
         )
     }
 
@@ -983,7 +1025,10 @@ pub fn load_facts(store: &acta_core::Store) -> acta_core::Result<DataFacts> {
 
 impl SettingsPage {
     /// Give the page the open store; the data sections appear.
-    pub fn attach(&mut self, ws: Entity<Workspace>, cx: &mut Context<Self>) {
+    pub fn attach(&mut self, ws: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) {
+        self.network = Some(
+            cx.new(|cx| crate::settings_network::NetworkSettings::new(ws.clone(), window, cx)),
+        );
         self._ws_sub = Some(cx.observe(&ws, |page, ws, cx| {
             let revision = ws.read(cx).revision;
             if revision != page.seen_revision {
@@ -2106,12 +2151,22 @@ mod tests {
                 "settings.chat",
                 "settings.about",
             ],
-            vec!["settings.claude", "settings.vault", "settings.data"],
+            vec![
+                "settings.claude",
+                "settings.vault",
+                "settings.network",
+                "settings.data",
+            ],
         ];
         let three = vec![
             vec!["settings.profile", "settings.appearance", "settings.about"],
             vec!["settings.claude", "settings.vault"],
-            vec!["settings.voice", "settings.chat", "settings.data"],
+            vec![
+                "settings.voice",
+                "settings.chat",
+                "settings.network",
+                "settings.data",
+            ],
         ];
         for (size, regions) in [
             ((1180., 840.), Some(two)),
@@ -2122,7 +2177,7 @@ mod tests {
                 crate::voice::init(cx);
                 let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
                 let mut page = SettingsPage::new(window, cx);
-                page.attach(ws, cx);
+                page.attach(ws, window, cx);
                 page
             });
             drawn.page.read_with(drawn.cx, |page, _| {

@@ -15,12 +15,19 @@ rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-
 [target.'cfg(target_os = "macos")'.dependencies]
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-sqlcipher", "backup"] }
 
+# The system proxy's dictionaries (net/system.rs). Already in the tree.
+[target.'cfg(target_os = "macos")'.dependencies.core-foundation]
+version = "0.10"
+optional = true
+
 # Folder identity and handle-free presence checks (folder_identity.rs); the
 # job object that ends a timed-out process tree (process.rs); the registry
 # PATH (prereqs/locate.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    # The system proxy and its PAC file (net/system.rs).
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
@@ -85,10 +92,20 @@ zeroize = "1"
 # The dictation model downloader (voice/download.rs, ADR 0014): the HTTP client
 # the app already has through Velopack, rustls. Only the GUI turns it on, so the
 # CLI does not link an HTTP client.
-ureq = { version = "3.6", default-features = false, features = ["rustls"], optional = true }
+# `platform-verifier` checks servers against the system's certificates (ADR 0019).
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "socks-proxy"], optional = true }
+# Settings > Network (net/, ADR 0019), all already in the tree or brought by the
+# platform verifier: who issued a certificate that is not trusted, and the system's
+# roots Mozilla's list (webpki-roots) lacks, for Claude Code in the terminal.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"], optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, optional = true }
+webpki-roots = { version = "1", optional = true }
 
 [features]
-voice-download = ["dep:ureq"]
+# Acta's own requests: certificates, proxy, reasons for a failure (ADR 0019).
+net = ["dep:ureq", "dep:rustls", "dep:rustls-native-certs", "dep:webpki", "dep:webpki-roots", "dep:core-foundation"]
+voice-download = ["net"]
 
 [dev-dependencies]
 tempfile = "3"
