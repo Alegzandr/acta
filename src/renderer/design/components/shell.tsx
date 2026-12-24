@@ -4,7 +4,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "reac
 import { useRef, useState } from "react";
 import { useStrings } from "../strings";
 import { Icon, IconButton, Kbd, tip } from "./controls";
-import { isClosed, type Status, StatusGlyph } from "./marks";
+import { isClosed, type Status, StatusGlyph, UnreadDot } from "./marks";
 
 type ShellProps = { titlebar: ReactNode; sidebar?: ReactNode; children: ReactNode; status: ReactNode };
 
@@ -98,19 +98,23 @@ type GutterProps = {
   inner?: boolean;
   /** Pixels since the last call, along the axis that moves. */
   onDrag: (delta: number) => void;
+  /** The drag, or one step by a key, is over. */
+  onEnd?: () => void;
   /** Double click: back to the default size. */
   onReset: () => void;
 };
 
 const GUTTER_KEY_STEP = 16;
 
-export function Gutter({ orientation, label, inner, onDrag, onReset }: GutterProps) {
+export function Gutter({ orientation, label, inner, onDrag, onEnd, onReset }: GutterProps) {
   const last = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const along = (e: PointerEvent) => (orientation === "vertical" ? e.clientX : e.clientY);
   function end() {
+    if (last.current === null) return;
     last.current = null;
     setDragging(false);
+    onEnd?.();
   }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the resize handle's own role
@@ -142,12 +146,22 @@ export function Gutter({ orientation, label, inner, onDrag, onReset }: GutterPro
         if (e.key !== less && e.key !== more) return;
         e.preventDefault();
         onDrag(e.key === less ? -GUTTER_KEY_STEP : GUTTER_KEY_STEP);
+        onEnd?.();
       }}
     />
   );
 }
 
-export type TabItem = { id: string; title: string; icon?: LucideIcon; status?: Status };
+export type TabItem = {
+  id: string;
+  title: string;
+  icon?: LucideIcon;
+  status?: Status;
+  /** False for the page that has to stay. */
+  closable?: boolean;
+  /** Claude Code wrote there since it was last seen. */
+  unread?: boolean;
+};
 
 type TabStripProps = {
   label: string;
@@ -173,16 +187,23 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             aria-selected={tab.id === active}
             tabIndex={tab.id === active ? 0 : -1}
             className="a-tab"
+            data-tab={tab.id}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") onSelect(tab.id);
+              else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                const beside = e.key === "ArrowLeft" ? "previousElementSibling" : "nextElementSibling";
+                (e.currentTarget[beside] as HTMLElement | null)?.focus();
+              } else return;
+              e.preventDefault();
             }}
-            onAuxClick={(e) => e.button === 1 && onClose?.(tab.id)}
+            onAuxClick={(e) => e.button === 1 && tab.closable !== false && onClose?.(tab.id)}
           >
             {tab.status && <StatusGlyph status={tab.status} />}
             {tab.icon && <Icon of={tab.icon} size={14} />}
             <span className="a-truncate">{tab.title}</span>
-            {onClose && (
+            {tab.unread && <UnreadDot label={t("tree.unread")} />}
+            {onClose && tab.closable !== false && (
               <button
                 type="button"
                 className="a-tab-close"

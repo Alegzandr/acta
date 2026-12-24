@@ -15,6 +15,8 @@ const bridge: Bridge = {
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),
+  zoom: () => ipcRenderer.invoke("zoom"),
+  onZoom: (listener) => subscribe("zoom", listener),
   sessions: {
     state: () => ipcRenderer.invoke("sessions.state"),
     onChanged: (listener) => subscribe("sessions", listener),

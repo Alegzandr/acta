@@ -1,9 +1,18 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
 import "./design/index.css";
+import { pushUndo } from "./undo.ts";
+import { openBench, saveNow } from "./workbench/bench.ts";
+import { hasView } from "./workbench/views.ts";
 
 const root = document.getElementById("root");
 if (root) {
   const info = await window.acta.info();
+  openBench(info.preferences.layout, {
+    has: hasView,
+    save: (layout) => void window.acta.setPreferences({ layout }),
+    onStep: pushUndo,
+  });
+  window.addEventListener("beforeunload", saveNow);
   createRoot(root).render(<App info={info} />);
 }

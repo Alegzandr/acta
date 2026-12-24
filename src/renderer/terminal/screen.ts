@@ -35,6 +35,8 @@ function theme(): ITheme {
     foreground: token("terminal-fg"),
     cursor: token("terminal-fg"),
     cursorAccent: token("terminal-bg"),
+    // Else a line down the side of the scroll bar.
+    overviewRulerBorder: token("terminal-bg"),
     selectionBackground: withCommas(token("selection")),
     scrollbarSliderBackground: withCommas(token("fill-selected")),
     scrollbarSliderHoverBackground: withCommas(token("fill-pressed")),

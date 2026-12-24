@@ -322,6 +322,10 @@ type PaletteProps = {
   hints: { keys: string; label: string }[];
   onQuery: (query: string) => void;
   onClearScope?: () => void;
+  /** Tab: narrows the list to the kind of the current row. */
+  onNarrow?: (id: string) => void;
+  /** Enter with no row to pick. */
+  onNothing?: () => void;
   onPick: (id: string, event: { newTab: boolean }) => void;
   onClose: () => void;
 };
@@ -346,8 +350,14 @@ export function Palette(props: PaletteProps) {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       setPicked(rows[(at + step + rows.length) % rows.length]?.id);
-    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && current) {
-      props.onPick(current.id, { newTab: e.ctrlKey || e.metaKey });
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      // What opens next must not take this same key.
+      e.preventDefault();
+      if (current) props.onPick(current.id, { newTab: e.ctrlKey || e.metaKey });
+      else props.onNothing?.();
+    } else if (e.key === "Tab" && !e.shiftKey && props.onNarrow) {
+      e.preventDefault();
+      if (current) props.onNarrow(current.id);
     } else if (e.key === "Backspace" && props.query === "") {
       props.onClearScope?.();
     }

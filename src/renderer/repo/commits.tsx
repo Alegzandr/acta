@@ -1,5 +1,5 @@
 /** The Commits view (docs/design/components-repo.md 5.R.5): the history of the working folder's repository. */
-import { ChevronDown, GitBranch, GitGraph, Search, X } from "lucide-react";
+import { ChevronDown, GitBranch, Search, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import { type GraphRow, lanesOf } from "../../core/git/graph.ts";
@@ -44,11 +44,7 @@ export function CommitsView() {
   const { t } = useApp();
   const refresh = useRef<(() => void) | null>(null);
   return (
-    <Frame
-      view="commits"
-      icon={GitGraph}
-      items={() => [{ entry: { id: "refresh", label: t("files.refresh") }, run: () => refresh.current?.() }]}
-    >
+    <Frame view="commits" items={() => [{ label: t("files.refresh"), run: () => refresh.current?.() }]}>
       {(folder, page) => <FolderCommits folder={folder} page={page} refresh={refresh} />}
     </Frame>
   );

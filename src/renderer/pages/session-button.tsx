@@ -1,11 +1,10 @@
 import { here, instancesOf, isRunning } from "../../shared/sessions.ts";
-import { useApp } from "../context.ts";
 import { SessionButton } from "../design/index.ts";
-import { askFocus, showView, startSession, useSessions } from "../sessions.ts";
+import { startSession, useSessions } from "../sessions.ts";
+import { focusView } from "../workbench/focus.ts";
 
 /** Starts Claude Code on this page, or brings back the terminal of the one that is. */
 export function PageSessionButton({ page }: { page: string }) {
-  const { setPreferences } = useApp();
   const { live, instances } = useSessions();
   const session = here(live, page);
   const own = instancesOf(instances, page);
@@ -16,10 +15,8 @@ export function PageSessionButton({ page }: { page: string }) {
     <SessionButton
       state={state}
       onClick={() => {
-        setPreferences({ toolsShown: true });
-        askFocus();
         // A session of another terminal is listed, and left alone.
-        showView(session && !inActa ? "sessions" : "page");
+        focusView(session && !inActa ? "sessions" : "terminal");
         if (!session && !inActa) void startSession(page);
       }}
     />

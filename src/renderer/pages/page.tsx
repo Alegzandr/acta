@@ -3,6 +3,7 @@ import type { Route } from "../../shared/route.ts";
 import { InboxPage } from "./inbox.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
 import { SettingsPage } from "./settings.tsx";
+import { ShortcutsPage } from "./shortcuts.tsx";
 import { TopicPage } from "./topic.tsx";
 import { VaultEntryPage, VaultPage } from "./vault.tsx";
 
@@ -26,6 +27,8 @@ export function Page({ route }: { route: Route | null }) {
       return <VaultEntryPage key={route.id} id={route.id} />;
     case "settings":
       return <SettingsPage />;
+    case "shortcuts":
+      return <ShortcutsPage />;
     case "file":
       return (
         <Suspense>

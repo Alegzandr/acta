@@ -1,0 +1,187 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { type Change, pushUndo, redo, undo, undoFrom } from "../src/renderer/undo.ts";
+import {
+  bench,
+  bring,
+  change,
+  closeOthers,
+  closeTab,
+  currentHistory,
+  currentRoute,
+  cycleTab,
+  go,
+  hide,
+  isAreaSeen,
+  isShown,
+  lastLayoutChange,
+  moveViewTo,
+  openBench,
+  reopenTab,
+  resizeArea,
+  resized,
+  saveNow,
+  setWindowed,
+  split,
+  step,
+  toggleArea,
+  windowed,
+} from "../src/renderer/workbench/bench.ts";
+import { focusedPage, pageTabs, type StoredLayout, setAreaSize } from "../src/shared/layout.ts";
+import type { Route } from "../src/shared/route.ts";
+
+vi.mock("../src/renderer/data.ts", () => ({ call: () => Promise.reject(new Error("no data here")) }));
+vi.stubGlobal("window", globalThis);
+undoFrom({ t: (key: string) => key, toast: () => {} } as Parameters<typeof undoFrom>[0], null);
+
+const topic = (id: number): Route => ({ page: "topic", id });
+const steps: Change[] = [];
+let kept: StoredLayout | null = null;
+const open = (stored: StoredLayout | null = null) =>
+  openBench(stored, {
+    has: (view) => view !== "knowledge",
+    save: (layout) => {
+      kept = layout;
+    },
+    onStep: (one) => {
+      steps.push(one);
+      pushUndo(one);
+    },
+  });
+const shown = () => pageTabs(bench.get().layout).map((tab) => bench.get().histories[tab]?.routes.at(-1));
+const tab = () => focusedPage(bench.get().layout) ?? "tab:0";
+
+beforeEach(() => {
+  steps.length = 0;
+  kept = null;
+  setWindowed({ over: [], overlay: null, maximized: null });
+  open();
+});
+
+test("pages follow each other in a tab, back and forward", () => {
+  go(topic(1));
+  go(topic(2));
+  go(topic(2));
+  expect(currentHistory()).toEqual({ routes: [topic(1), topic(2)], at: 1 });
+  step(-1);
+  expect(currentRoute()).toEqual(topic(1));
+  step(-1);
+  expect(currentRoute()).toEqual(topic(1));
+  step(1);
+  expect(currentRoute()).toEqual(topic(2));
+  step(-1);
+  go(topic(3));
+  expect(currentHistory().routes).toEqual([topic(1), topic(3)]);
+});
+
+test("a page open in a tab is shown there, not twice", () => {
+  go(topic(1));
+  go(topic(2), { newTab: true });
+  expect(shown()).toEqual([topic(1), topic(2)]);
+  go(topic(1), { newTab: true });
+  expect(shown()).toEqual([topic(1), topic(2)]);
+  expect(currentRoute()).toEqual(topic(1));
+  cycleTab(1);
+  expect(currentRoute()).toEqual(topic(2));
+  cycleTab(1);
+  expect(currentRoute()).toEqual(topic(1));
+});
+
+test("closed tabs come back with where they had been, the last one stays", () => {
+  go(topic(1));
+  go(topic(2), { newTab: true });
+  go(topic(3));
+  closeTab(tab());
+  expect(shown()).toEqual([topic(1)]);
+  closeTab(tab());
+  expect(shown()).toEqual([topic(1)]);
+  reopenTab();
+  expect(currentHistory()).toEqual({ routes: [topic(2), topic(3)], at: 1 });
+  go(topic(4), { newTab: true });
+  closeOthers(tab());
+  expect(shown()).toEqual([topic(4)]);
+  // Reopened while its page is open elsewhere, a tab only shows it.
+  go(topic(3));
+  reopenTab();
+  expect(shown()).toEqual([topic(3)]);
+});
+
+test("the topics seen last come first, five at most", () => {
+  for (const id of [1, 2, 3, 4, 5, 6, 2]) go(topic(id));
+  go({ page: "settings" });
+  expect(bench.get().recent).toEqual([2, 6, 5, 4, 3]);
+});
+
+test("what is saved opens again, without the pages that name a path", () => {
+  go(topic(1));
+  go({ page: "contacts" }, { newTab: true });
+  go({ page: "file", folder: 1, path: "Alexandre.md", from: null });
+  go(topic(7), { newTab: true });
+  split("row");
+  bring("files");
+  saveNow();
+  expect(JSON.stringify(kept)).not.toContain("Alexandre");
+  open(kept);
+  expect(shown()).toEqual([topic(1), { page: "contacts" }, topic(7)]);
+  expect(bench.get().layout.page.groups).toHaveLength(2);
+  expect(currentRoute()).toEqual(topic(7));
+  expect(isShown("files")).toBe(true);
+});
+
+test("a layout change is undone and done again, the pages opened since stay", () => {
+  go(topic(1));
+  bring("commits");
+  expect(isShown("commits")).toBe(true);
+  go(topic(2), { newTab: true });
+  expect(steps).toHaveLength(1);
+  expect(lastLayoutChange()).toBe(steps[0]);
+  undo();
+  expect(isShown("commits")).toBe(false);
+  expect(shown()).toEqual([topic(1), topic(2)]);
+  expect(lastLayoutChange()).toBeNull();
+  redo();
+  expect(isShown("commits")).toBe(true);
+  expect(lastLayoutChange()).toBe(steps[0]);
+});
+
+test("one drag is one step, and so are resizes by keys in a row", () => {
+  const size = () => bench.get().layout.left.size;
+  resizeArea("left", 300);
+  resizeArea("left", 320);
+  expect(steps).toHaveLength(0);
+  resized();
+  expect(steps).toHaveLength(1);
+  expect(size()).toBe(320);
+  change(setAreaSize(bench.get().layout, "left", 360), "grow");
+  change(setAreaSize(bench.get().layout, "left", 400), "grow");
+  expect(steps).toHaveLength(2);
+  undo();
+  expect(size()).toBe(320);
+});
+
+test("without room beside the page, a sidebar comes over it and the layout stays as it is", () => {
+  setWindowed({ over: ["left"] });
+  expect(isAreaSeen("left")).toBe(false);
+  expect(isShown("projects")).toBe(false);
+  toggleArea("left");
+  expect(windowed.get().overlay).toBe("left");
+  expect(isShown("projects")).toBe(true);
+  expect(steps).toHaveLength(0);
+  // Opening a page from it puts it away.
+  go(topic(1));
+  expect(windowed.get().overlay).toBeNull();
+  bring("projects");
+  expect(isShown("projects")).toBe(true);
+  expect(bench.get().layout.left.shown).toBe(true);
+});
+
+test("a view moves, hides, and comes back where it was", () => {
+  go(topic(1));
+  expect(moveViewTo("terminal", "bottom", 1)).toBe(true);
+  expect(isShown("terminal")).toBe(true);
+  hide("terminal");
+  expect(isShown("terminal")).toBe(false);
+  bring("terminal");
+  expect(bench.get().layout.bottom.groups[0]?.tabs).toEqual(["view:terminal"]);
+  // The inbox is a page of its project until it is moved to a side.
+  expect(bring("inbox")).toBe(false);
+});
