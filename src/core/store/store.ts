@@ -1,0 +1,177 @@
+/**
+ * The open database shared by the app, the CLI and the MCP server.
+ *
+ * Each domain is a module of functions that take the `Store` first (records,
+ * timeline, ...). A command is one `BEGIN IMMEDIATE` transaction: `write`
+ * opens it, or a savepoint when a command runs inside another one's `write`.
+ */
+import type { Database, Statement } from "better-sqlite3";
+import { copyFrom } from "../copy.ts";
+import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
+import { ActaError, invalid } from "../error.ts";
+import type { Key } from "../keys.ts";
+import { SCHEMA_VERSION } from "../schema.ts";
+import { dailyDue, listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+
+export type SqlValue = string | number | bigint | Buffer | null;
+
+export class Store {
+  readonly dir: string;
+  readonly outcome: Opened["outcome"];
+  readonly #db: Database;
+  readonly #key: Key;
+  readonly #statements = new Map<string, Statement>();
+  /** Cleared for good once a newer Acta raised the minimum schema. */
+  #writable: boolean;
+  #dataVersion: number;
+
+  static open(config: OpenConfig): Store {
+    return new Store(openDatabase(config));
+  }
+
+  private constructor(opened: Opened) {
+    this.#db = opened.db;
+    this.#key = opened.key;
+    this.dir = opened.dir;
+    this.outcome = opened.outcome;
+    this.#dataVersion = this.dataVersion();
+    this.#writable = this.#compatible();
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  // ---- SQL, for the domain modules ----
+
+  #prepare(sql: string): Statement {
+    let statement = this.#statements.get(sql);
+    if (!statement) {
+      statement = this.#db.prepare(sql);
+      this.#statements.set(sql, statement);
+    }
+    return statement;
+  }
+
+  all<Row>(sql: string, ...params: SqlValue[]): Row[] {
+    return this.#prepare(sql).all(...params) as Row[];
+  }
+
+  get<Row>(sql: string, ...params: SqlValue[]): Row | undefined {
+    return this.#prepare(sql).get(...params) as Row | undefined;
+  }
+
+  /** The first column of the first row. */
+  value<T extends SqlValue>(sql: string, ...params: SqlValue[]): T | undefined {
+    const row = this.get<Record<string, T>>(sql, ...params);
+    return row && Object.values(row)[0];
+  }
+
+  /** Only inside `write`. Returns the new row's id and the rows changed. */
+  run(sql: string, ...params: SqlValue[]): { id: number; changes: number } {
+    if (!this.#db.inTransaction) throw new Error("a write outside a transaction");
+    const result = this.#prepare(sql).run(...params);
+    return { id: Number(result.lastInsertRowid), changes: result.changes };
+  }
+
+  /** Runs `action` in one write transaction; an error rolls all of it back. */
+  write<T>(action: () => T): T {
+    this.#checkWritable();
+    return this.#db
+      .transaction(() => {
+        // Again under the lock: a newer Acta may have committed meanwhile.
+        this.#checkWritable();
+        return action();
+      })
+      .immediate();
+  }
+
+  // ---- compatibility and changes (ADR 0003, 0004) ----
+
+  get writable(): boolean {
+    return this.#writable;
+  }
+
+  /** Changes when another connection, in any process, commits. */
+  dataVersion(): number {
+    return this.#db.pragma("data_version", { simple: true }) as number;
+  }
+
+  #compatible(): boolean {
+    const min = this.value<string>("SELECT value FROM meta WHERE key = 'min_compatible_version'");
+    return min === undefined || Number(min) <= SCHEMA_VERSION;
+  }
+
+  #checkWritable(): void {
+    const version = this.dataVersion();
+    if (this.#writable && version !== this.#dataVersion) {
+      this.#dataVersion = version;
+      this.#writable = this.#compatible();
+    }
+    if (!this.#writable) {
+      throw new ActaError(
+        "read_only",
+        "the database was upgraded by a newer Acta; restart Acta, or the Claude Code session, to finish the update",
+      );
+    }
+  }
+
+  // ---- values of this installation, never exported ----
+
+  localValue(key: string): string | null {
+    return this.value<string>("SELECT value FROM meta WHERE key = ?", `local.${key}`) ?? null;
+  }
+
+  setLocalValue(key: string, value: string | null): void {
+    this.write(() => {
+      if (value === null) this.run("DELETE FROM meta WHERE key = ?", `local.${key}`);
+      else {
+        this.run(
+          "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          `local.${key}`,
+          value,
+        );
+      }
+    });
+  }
+
+  /** `HMAC-SHA256(database key, label)`, the same in every process. */
+  deriveSecret(label: string): Buffer {
+    return this.#key.derive(label);
+  }
+
+  // ---- snapshots (ADR 0006) ----
+
+  snapshot(kind: SnapshotKind): Snapshot {
+    return takeSnapshot(this.#db, this.dir, kind);
+  }
+
+  snapshots(): Snapshot[] {
+    return listSnapshots(this.dir);
+  }
+
+  /** The day's snapshot, unless there is one. */
+  snapshotIfDue(): Snapshot | null {
+    return dailyDue(this.snapshots()) ? this.snapshot("daily") : null;
+  }
+
+  /** Replaces the content with a snapshot's; the current one is kept first. */
+  restoreSnapshot(file: string): void {
+    this.#checkWritable();
+    withInitLock(this.dir, () => {
+      // A file that is not one of ours stops here, before anything changes.
+      connect(file, this.#key, { readonly: true }).close();
+      takeSnapshot(this.#db, this.dir, "restore", file);
+      this.#statements.clear();
+      copyFrom(this.#db, file, this.#key);
+      migrate(this.#db, this.dir, this.#key);
+    });
+  }
+}
+
+/** A title or a text that must not be blank. */
+export function required(field: string, value: string): string {
+  const text = value.trim();
+  if (!text) throw invalid(`${field} must not be empty`);
+  return text;
+}
