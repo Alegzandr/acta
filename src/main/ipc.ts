@@ -7,6 +7,8 @@ import type { Preferences } from "../shared/preferences.ts";
 import { errorKind, log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { startVault } from "./vault/index.ts";
+import type { VaultSession } from "./vault/session.ts";
 
 /** How often another process's commits are looked for, window visible. */
 const POLL_MS = 100;
@@ -19,7 +21,12 @@ export interface Context {
   openError: WireError | null;
 }
 
-export function handleIpc(context: Context): void {
+const NO_SUCH_CALL: Result<never> = {
+  error: { code: "internal", message: "internal error (no such call)", data: {} },
+};
+
+/** Returns the vault, for the end of the app. */
+export function handleIpc(context: Context): VaultSession | null {
   const { window, preferences, store, openError } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
@@ -46,9 +53,7 @@ export function handleIpc(context: Context): void {
   );
 
   handle("call", (name, args): Result<unknown> => {
-    if (!isApiName(name) || !store) {
-      return { error: { code: "internal", message: "internal error (no such call)", data: {} } };
-    }
+    if (!isApiName(name) || !store) return NO_SUCH_CALL;
     try {
       const ok = (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
@@ -65,10 +70,30 @@ export function handleIpc(context: Context): void {
     const next = preferences.update(patch as Partial<Preferences>);
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
+    if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
     return next;
   });
 
-  if (store) watch(window, store, () => send("changed"));
+  const vault = store && startVault({ window, store, preferences, send });
+  handle("vault", async (name, args): Promise<Result<unknown>> => {
+    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
+    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+    try {
+      return { ok: await action(args) };
+    } catch (error) {
+      const wire = toWire(error);
+      if (wire.code === "internal") log(`vault ${name}: ${errorKind(error)}`);
+      return { error: wire };
+    }
+  });
+
+  if (store) {
+    watch(window, store, () => {
+      vault?.session.checkVault();
+      send("changed");
+    });
+  }
+  return vault?.session ?? null;
 }
 
 /** Tells the page when another process (an agent, the CLI) committed. */

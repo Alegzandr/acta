@@ -41,23 +41,23 @@ function copy(name, to, keep) {
 }
 
 /** npm installs the build of this machine only: for another one, its published package. */
-function keyring(target, to) {
-  const name = `@napi-rs/keyring-${target.keyring}`;
-  if (fs.existsSync(path.join(from, name))) return copy(name, to, (file) => file.endsWith(".node"));
-  const { version } = JSON.parse(fs.readFileSync(path.join(from, "@napi-rs/keyring/package.json"), "utf8"));
-  const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages[
+function copyBuild(name, to) {
+  const isBuild = (file) => file.endsWith(".node");
+  if (fs.existsSync(path.join(from, name))) return copy(name, to, isBuild);
+  const { version, integrity } = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages[
     `node_modules/${name}`
   ];
   const [packed] = JSON.parse(
     execFileSync("npm", ["pack", "--json", `${name}@${version}`], { cwd: to, shell: process.platform === "win32" }),
   );
-  if (packed.integrity !== lock.integrity) throw new Error(`${name} is not the package of package-lock.json`);
+  if (packed.integrity !== integrity) throw new Error(`${name} is not the package of package-lock.json`);
   fs.mkdirSync(path.join(to, name), { recursive: true });
   execFileSync("tar", ["-xzf", packed.filename, "-C", name, "--strip-components=1"], { cwd: to });
   fs.rmSync(path.join(to, packed.filename));
 }
 
-export function layOutNative(channel, dir, { updater }) {
+/** `app`: also what only the app uses, and not the CLI. */
+export function layOutNative(channel, dir, { app }) {
   const target = TARGETS[channel];
   const to = path.join(dir, "native", "node_modules");
   fs.rmSync(path.join(dir, "native"), { recursive: true, force: true });
@@ -65,11 +65,16 @@ export function layOutNative(channel, dir, { updater }) {
   const prebuild = `prebuilds/${target.platform}-${target.arch}.node`;
   copy("better-sqlite3-multiple-ciphers", to, (file) => file.startsWith("lib/") || file === prebuild);
   copy("@napi-rs/keyring", to, (file) => file.endsWith(".js"));
-  keyring(target, to);
-  if (updater) {
+  copyBuild(`@napi-rs/keyring-${target.keyring}`, to);
+  if (app) {
     const build = `lib/native/velopack_nodeffi_${target.velopack}.node`;
     copy("velopack", to, (file) => (file.endsWith(".js") && !file.includes("test")) || file === build);
     copy("@neon-rs/load", to, (file) => file.endsWith(".js"));
+    // Calls Windows itself, for the vault (main/vault).
+    if (target.platform === "win32") {
+      copy("koffi", to, (file) => file === "index.cjs" || (file.startsWith("src/koffi/") && file.endsWith(".cjs")));
+      copyBuild(`@koromix/koffi-${target.platform}-${target.arch}`, to);
+    }
   }
   removeEmpty(to);
 }

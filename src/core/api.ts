@@ -20,6 +20,7 @@ import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
+import * as vault from "./store/vault.ts";
 
 type Id = { id: number };
 type Ids = { ids: number[] };
@@ -92,6 +93,11 @@ export const queries = {
   "kb.links": (s: Store, a: Id) => links(s, a.id),
   "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
   "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
+  "vault.info": (s: Store, _: null) => vault.vaultInfo(s),
+  "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
+  "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
+  "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
 };
 
@@ -176,6 +182,14 @@ export const commands = {
     kbPairs.setPairState(s, a.a, a.b, a.kind, a.state, "human"),
   "kb.scanDuplicates": (s: Store, a: { projectId: number; offset?: number }) =>
     kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
+  // What the vault seals goes through main/vault, never here.
+  "vault.create": human(vault.createEntry),
+  "vault.update": humanPatch(vault.updateVaultEntry),
+  "vault.move": human(vault.moveEntry),
+  "vault.addField": human(vault.addField),
+  "vault.updateField": human(vault.updateField),
+  "vault.deleteField": human(vault.deleteField),
+  "vault.setProp": human(vault.setProp),
 };
 
 export const api = { ...queries, ...commands };

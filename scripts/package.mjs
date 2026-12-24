@@ -75,7 +75,7 @@ async function stage() {
   const resources = path.join(work, "resources");
   await build();
   layOutApp(app);
-  layOutNative(channel, resources, { updater: true });
+  layOutNative(channel, resources, { app: true });
   await buildCli(channel, path.join(resources, "cli"));
   writeLicenses(path.join(resources, "licenses"));
 

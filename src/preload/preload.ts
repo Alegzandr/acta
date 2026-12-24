@@ -10,6 +10,8 @@ function subscribe<T>(channel: string, listener: (value: T) => void): () => void
 const bridge: Bridge = {
   info: () => ipcRenderer.invoke("info"),
   call: (name, args) => ipcRenderer.invoke("call", name, args),
+  vault: (name, args) => ipcRenderer.invoke("vault", name, args),
+  onVault: (listener) => subscribe("vault", listener),
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),
