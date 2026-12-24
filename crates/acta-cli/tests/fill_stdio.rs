@@ -411,6 +411,14 @@ fn the_user_fills_from_a_file() {
         "{out}"
     );
     assert!(p.cli(&["brief"], "").contains("Harbour"));
+
+    // A line to settle first: an error, for the script that ran it.
+    std::fs::write(&file, "topic \"Dock gates\" · report Nobody\n").unwrap();
+    let (ok, out, err) = p.cli_env(&yes, "", &[]);
+    assert!(!ok && err.contains("no code: settle line 1"), "{out}{err}");
+    // Nothing to write is not one.
+    std::fs::write(&file, "topic \"Dock lights\"\n").unwrap();
+    assert!(p.cli(&yes, "").contains("nothing to write"));
 }
 
 #[test]

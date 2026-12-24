@@ -51,6 +51,8 @@ pub struct Filled {
     pub reply: Reply,
     /// The code the answer offers, for a transport that confirms itself.
     pub code: Option<String>,
+    /// There is something to write and a line to settle first.
+    pub blocked: bool,
     /// The call created and linked a project: the session must resolve
     /// again (ADR 0020, 3, Rebinding).
     pub rebind: bool,
@@ -61,6 +63,7 @@ impl Filled {
         Filled {
             reply,
             code: None,
+            blocked: false,
             rebind: false,
         }
     }
@@ -171,6 +174,7 @@ impl Desk {
             // an answer.
             reply: if head.is_empty() { Ok(text) } else { Err(text) },
             code,
+            blocked: p.blocked(),
             rebind: false,
         }
     }
@@ -258,6 +262,7 @@ impl Desk {
         Filled {
             reply: Ok(render_ack(&done, memory)),
             code: None,
+            blocked: false,
             rebind: done.folder.is_some(),
         }
     }

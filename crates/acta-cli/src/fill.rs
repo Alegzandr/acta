@@ -40,7 +40,12 @@ pub fn run(
         ..
     } = dry
     else {
-        return dry.reply;
+        // What must be settled first is a failure, for a script too;
+        // nothing to write is not.
+        return match dry.reply {
+            Ok(text) if dry.blocked => Err(text),
+            reply => reply,
+        };
     };
     println!("{text}");
     if !yes {
