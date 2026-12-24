@@ -24,6 +24,7 @@ use gpui::{
 
 use crate::i18n::{Key, Locale, text};
 use crate::icons::{Icon, icon};
+use crate::page_state::{self, PageLoad};
 use crate::settings;
 use crate::theme::{RADIUS_SM, ThemeSetting, Tokens};
 use crate::type_scale;
@@ -182,7 +183,7 @@ pub struct SettingsPage {
     /// A profile was read: the fields show it at the next frame.
     profile_fresh: bool,
     _profile: Vec<Subscription>,
-    _profile_load: Task<()>,
+    load: PageLoad,
     /// The page scroll, and a pending scroll to the Ready block (the
     /// status bar opens Settings there).
     scroll: gpui::ScrollHandle,
@@ -247,7 +248,7 @@ impl SettingsPage {
             profile: acta_core::model::Profile::default(),
             profile_fresh: false,
             _profile: profile_subs,
-            _profile_load: Task::ready(()),
+            load: PageLoad::new(),
             theme_focus: cx.focus_handle(),
             text_size_focus: cx.focus_handle(),
             language_focus,
@@ -565,9 +566,30 @@ impl Render for SettingsPage {
                     window.refresh();
                 }))
         });
-        let data = self.data_sections(locale, &t, cx);
+        // The profile fields only once the load has answered: before it,
+        // or after a failure, they would save empty values over the stored
+        // ones. A failure shows its error where the profile goes
+        // (components.md 5, Page states).
+        let (profile, data) = if self.load.failed() {
+            let me = cx.entity().downgrade();
+            let failed = page_state::load_failed("settings", locale, &t, move |_, cx| {
+                let _ = me.update(cx, |page, cx| {
+                    page.load.retry(cx);
+                    page.reload(cx);
+                });
+            })
+            .mt(px(32.))
+            .into_any_element();
+            (vec![failed], Vec::new())
+        } else if self.load.answered() {
+            (
+                self.profile_section(locale, &t, cx),
+                self.data_sections(locale, &t, cx),
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let about = about_section(locale, &t);
-        let profile = self.profile_section(locale, &t, cx);
 
         div()
             .id("settings")
@@ -717,6 +739,14 @@ pub struct DataFacts {
     pub missing: Vec<(acta_core::model::FolderId, String, String)>,
     /// "Commit in my name" by default (Settings > Claude Code, ADR 0011).
     pub as_user_default: bool,
+}
+
+/// The page's load: the profile and the facts of its Data sections.
+fn query(
+    db: &crate::db::Db,
+    cx: &App,
+) -> Task<acta_core::Result<(acta_core::model::Profile, DataFacts)>> {
+    db.load(cx, |store| Ok((store.profile()?, load_facts(store)?)))
 }
 
 /// Read the facts off the UI thread (existence checks touch the disk).
@@ -870,21 +900,24 @@ impl SettingsPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let Some(ws) = &self.ws else { return };
-        let profile = ws.read(cx).db.run(cx, |store| store.profile());
-        let loading = cx.spawn(async move |page, cx| {
-            if let Ok(profile) = profile.await {
-                let _ = page.update(cx, |page, cx| {
-                    page.profile = profile;
-                    page.profile_fresh = true;
-                    cx.notify();
-                });
-            }
-        });
-        self._profile_load = loading;
-        let task = ws.read(cx).db.run(cx, |store| load_facts(store));
+        let Some(ws) = self.ws.clone() else { return };
+        self.load.begin(cx);
+        let task = query(&ws.read(cx).db, cx);
         self._load = cx.spawn(async move |page, cx| {
-            if let Ok(mut facts) = task.await {
+            let loaded = task.await;
+            let Ok(Some((profile, mut facts))) = page.update(cx, |page, cx| {
+                let loaded = page.load.answer("settings", loaded);
+                cx.notify();
+                loaded
+            }) else {
+                return;
+            };
+            let _ = page.update(cx, |page, cx| {
+                page.profile = profile;
+                page.profile_fresh = true;
+                cx.notify();
+            });
+            {
                 let all = std::mem::take(&mut facts.missing);
                 facts.missing = cx
                     .background_executor()
@@ -1841,6 +1874,16 @@ fn about_section(locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed load shows the load error, never an empty profile or no
+    /// Data sections (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let (profile, _) =
+            crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, cx)).await;
+        assert_eq!(profile, acta_core::model::Profile::default());
+    }
 
     #[test]
     fn a_check_that_could_not_run_claims_nothing_missing() {

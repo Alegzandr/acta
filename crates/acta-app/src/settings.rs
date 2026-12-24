@@ -70,6 +70,17 @@ pub fn init(cx: &mut App) {
     .detach();
 }
 
+/// Default preferences that are never written, for tests that draw or
+/// toast.
+#[cfg(test)]
+pub fn init_for_test(cx: &mut App) {
+    cx.set_global(Settings {
+        current: Preferences::default(),
+        writer: Writer::new(None),
+        just_updated: false,
+    });
+}
+
 /// Write any change not yet on disk, now, on the calling thread. Used at
 /// quit and before an update restarts the app.
 pub fn flush(cx: &mut App) {

@@ -26,6 +26,7 @@ use crate::kb_model::{self, Chip, Filters};
 use crate::kbq_model::by_kind;
 use crate::markdown_view;
 use crate::menu;
+use crate::page_state::{self, Body, PageLoad};
 use crate::record_page::PageEvent;
 use crate::route::Route;
 use crate::settings;
@@ -366,6 +367,7 @@ pub struct KnowledgePage {
     listed: Vec<KbId>,
     /// The chip's list arrived (its empty line may show).
     listed_ready: bool,
+    load: PageLoad,
     flags: crate::kbq_model::FlagSet,
     /// One focus handle per row in the order drawn: `Up` / `Down` move
     /// between them; opened from the Overview, the first takes the focus
@@ -402,7 +404,7 @@ impl KnowledgePage {
     /// Once the content is there: the kept scroll, and the kept row when
     /// the page has the keyboard, on the next frame (after layout).
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !(self.listed_ready) {
+        if !(self.listed_ready && self.load.answered()) {
             return;
         }
         let Some(kept) = self.keep.as_mut().and_then(crate::page_keep::Keep::take) else {
@@ -515,6 +517,7 @@ impl KnowledgePage {
             chip: None,
             listed: Vec::new(),
             listed_ready: false,
+            load: PageLoad::new(),
             flags: Default::default(),
             row_focus: Vec::new(),
             row_ids: Vec::new(),
@@ -534,36 +537,13 @@ impl KnowledgePage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let project = self.project;
+        self.load.begin(cx);
         let today = crate::due::today(cx);
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            let entries = store
-                .kb_rollup(
-                    Owner::Project(project),
-                    &KbFilter::default(),
-                    PageReq::first(PageReq::MAX_LIMIT),
-                )?
-                .items;
-            let mut inactive = store
-                .kb_rollup(
-                    Owner::Project(project),
-                    &KbFilter {
-                        states: KbStates::Inactive,
-                        ..KbFilter::default()
-                    },
-                    PageReq::first(PageReq::MAX_LIMIT),
-                )?
-                .items;
-            // A state change is a revision: the newest one first.
-            inactive.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
-            let ids: Vec<KbId> = entries.iter().map(|e| e.id).collect();
-            let flags = crate::kbq_ui::store_flags_of(store, &ids, today)?;
-            Ok((entries, inactive, flags))
-        });
+        let task = query(&self.ws.read(cx).db, self.project, today, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok((entries, inactive, flags)) = loaded {
+                if let Some((entries, inactive, flags)) = page.load.answer("knowledge", loaded) {
                     let ids: Vec<KbId> = entries.iter().map(|e| e.id).collect();
                     page.entries = entries;
                     page.inactive = inactive;
@@ -595,7 +575,7 @@ impl KnowledgePage {
 
     /// The unfolded memory's notice and body.
     fn load_open(&mut self, id: KbId, cx: &mut Context<Self>) {
-        let task = crate::kbq_ui::load_entry(&self.ws, id, cx);
+        let task = crate::kbq_ui::load_entry(&self.ws.read(cx).db, id, cx);
         self._open = cx.spawn(async move |page, cx| {
             if let Ok(q) = task.await {
                 let _ = page.update(cx, |page, cx| {
@@ -1024,29 +1004,35 @@ impl Render for KnowledgePage {
             .filter(|e| e.kind == KbKind::Document)
             .count();
         let memories = counted.len() - documents;
-        let scope = tr(
-            locale,
-            Key::KbScope,
-            &[
-                ("project", Arg::Text(&project_title)),
-                (
-                    "documents",
-                    Arg::Text(&tr(
-                        locale,
-                        Key::CountDocuments,
-                        &[("n", Arg::Count(documents as u64))],
-                    )),
-                ),
-                (
-                    "memories",
-                    Arg::Text(&tr(
-                        locale,
-                        Key::CountMemories,
-                        &[("n", Arg::Count(memories as u64))],
-                    )),
-                ),
-            ],
-        );
+        // The counts once the load has answered (components.md 5, Page
+        // states): the project's name alone before.
+        let scope = if !self.load.answered() {
+            project_title.clone()
+        } else {
+            tr(
+                locale,
+                Key::KbScope,
+                &[
+                    ("project", Arg::Text(&project_title)),
+                    (
+                        "documents",
+                        Arg::Text(&tr(
+                            locale,
+                            Key::CountDocuments,
+                            &[("n", Arg::Count(documents as u64))],
+                        )),
+                    ),
+                    (
+                        "memories",
+                        Arg::Text(&tr(
+                            locale,
+                            Key::CountMemories,
+                            &[("n", Arg::Count(memories as u64))],
+                        )),
+                    ),
+                ],
+            )
+        };
         let names: Vec<(Owner, String)> = {
             let ws = self.ws.read(cx);
             shown
@@ -1125,7 +1111,32 @@ impl Render for KnowledgePage {
                     )
                 }),
         );
-        if searching {
+        let unfiltered = !searching && self.chip.is_none() && self.filters.is_default();
+        let body = self.load.body(unfiltered && self.entries.is_empty());
+        if body == Body::Failed {
+            let me = cx.entity().downgrade();
+            column = column.child(
+                page_state::load_failed("kb", locale, &t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                })
+                .mt(px(24.)),
+            );
+        } else if body == Body::Opening {
+            column = column.child(page_state::opening(locale, &t).mt(px(24.)));
+        } else if body == Body::Empty {
+            // Unfiltered and empty: the list's one line (components.md 5,
+            // Page states).
+            column = column.child(
+                type_scale::UI
+                    .el()
+                    .mt(px(24.))
+                    .text_color(t.text_tertiary)
+                    .child(text(locale, Key::KbEmpty)),
+            );
+        } else if searching {
             let line = if shown.is_empty() {
                 tr(
                     locale,
@@ -1151,6 +1162,7 @@ impl Render for KnowledgePage {
             );
         } else if let Some(chip) = self.chip
             && self.listed_ready
+            && self.load.answered()
             && shown.is_empty()
         {
             let empty = match chip {
@@ -1165,6 +1177,11 @@ impl Render for KnowledgePage {
                     .child(text(locale, empty)),
             );
         }
+        let shown = if body == Body::Failed {
+            Vec::new()
+        } else {
+            shown
+        };
         type Group = (Option<Owner>, Vec<(KbSummary, Option<String>)>);
         let mut groups: Vec<Group> = Vec::new();
         if self.chip.is_some() {
@@ -1402,6 +1419,7 @@ pub struct DocPage {
     doc_draft_read: bool,
     pending_doc_draft: Option<(String, String, String)>,
     loading: bool,
+    load: PageLoad,
     seen_revision: u64,
     _load: Task<()>,
     _git: Task<()>,
@@ -1491,6 +1509,7 @@ impl DocPage {
             doc_draft_read: false,
             pending_doc_draft: None,
             loading: false,
+            load: PageLoad::new(),
             seen_revision: 0,
             _load: Task::ready(()),
             _git: Task::ready(()),
@@ -1501,13 +1520,22 @@ impl DocPage {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.id else { return };
-        let task = crate::kbq_ui::load_entry(&self.ws, id, cx);
+        let task = crate::kbq_ui::load_entry(&self.ws.read(cx).db, id, cx);
         self.loading = true;
+        self.load.begin(cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 page.loading = false;
-                if let Ok(q) = loaded {
+                let loaded = match loaded {
+                    // Gone: nothing to read, as before.
+                    Err(acta_core::Error::NotFound(_)) => {
+                        page.load.answer("document", Ok(()));
+                        None
+                    }
+                    loaded => page.load.answer("document", loaded),
+                };
+                if let Some(q) = loaded {
                     page.read_doc_draft(cx);
                     cx.emit(PageEvent::Located(q.entry.project));
                     page.project = Some(q.entry.project);
@@ -2721,6 +2749,21 @@ impl Render for DocPage {
                                 .child(body.clone()),
                         );
             }
+        } else if self.load.failed() {
+            let me = cx.entity().downgrade();
+            column = column.child(page_state::load_failed(
+                "kb-doc",
+                locale,
+                &t,
+                move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                },
+            ));
+        } else if entry.is_none() && self.load.body(true) == Body::Opening {
+            column = column.child(page_state::opening(locale, &t));
         } else if let Some(entry) = &entry {
             let owner_name = owner_name(self.ws.read(cx), entry.owner);
             let level = level_label(locale, entry.owner, &owner_name);
@@ -3152,9 +3195,98 @@ fn save_blocked(title: &str, summary: &str) -> Option<Key> {
     }
 }
 
+type Listed = (
+    Vec<KbSummary>,
+    Vec<KbSummary>,
+    Vec<(KbId, Vec<acta_core::agent::kbq::Flag>)>,
+);
+
+/// The list's load: live and inactive entries of the project, with the
+/// store's reasons to check.
+fn query(
+    db: &crate::db::Db,
+    project: ProjectId,
+    today: acta_core::date::Date,
+    cx: &App,
+) -> Task<acta_core::Result<Listed>> {
+    db.load(cx, move |store| {
+        let entries = store
+            .kb_rollup(
+                Owner::Project(project),
+                &KbFilter::default(),
+                PageReq::first(PageReq::MAX_LIMIT),
+            )?
+            .items;
+        let mut inactive = store
+            .kb_rollup(
+                Owner::Project(project),
+                &KbFilter {
+                    states: KbStates::Inactive,
+                    ..KbFilter::default()
+                },
+                PageReq::first(PageReq::MAX_LIMIT),
+            )?
+            .items;
+        // A state change is a revision: the newest one first.
+        inactive.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
+        let ids: Vec<KbId> = entries.iter().map(|e| e.id).collect();
+        let flags = crate::kbq_ui::store_flags_of(store, &ids, today)?;
+        Ok((entries, inactive, flags))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_kb() -> (crate::db::Db, tempfile::TempDir, ProjectId, KbId) {
+        let (db, dir) = crate::page_state::test_support::temp_db();
+        let (p, id) = {
+            let mut store = db.lock();
+            let p = store
+                .create_project("Acta", "", acta_core::model::Author::Human)
+                .unwrap();
+            let id = store
+                .kb_create(
+                    acta_core::store::NewKb {
+                        owner: Owner::Project(p),
+                        kind: KbKind::Document,
+                        title: "Alexandre's notes".into(),
+                        summary: "How the store is laid out.".into(),
+                        body: "Text.".into(),
+                        from_file: false,
+                    },
+                    acta_core::model::Author::Human,
+                )
+                .unwrap();
+            (p, id)
+        };
+        (db, dir, p, id)
+    }
+
+    /// A failed load shows the load error, never "No documents or memories
+    /// yet." (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_list_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let today = acta_core::date::Date::from_ymd(2026, 12, 16).unwrap();
+        let (entries, ..) = crate::page_state::test_support::check_failing_load(cx, &db, |cx| {
+            query(&db, p, today, cx)
+        })
+        .await;
+        assert_eq!(entries.len(), 1);
+    }
+
+    /// A document whose load fails shows the load error, not a blank page.
+    #[gpui::test]
+    async fn a_failed_document_load_is_the_load_error(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, _, id) = temp_kb();
+        let q = crate::page_state::test_support::check_failing_load(cx, &db, |cx| {
+            crate::kbq_ui::load_entry(&db, id, cx)
+        })
+        .await;
+        assert_eq!(q.entry.title, "Alexandre's notes");
+    }
 
     #[test]
     fn a_summary_over_120_characters_blocks_save() {

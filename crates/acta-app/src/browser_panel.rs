@@ -261,6 +261,9 @@ enum Tip {
 
 pub struct BrowserPanel {
     phase: Phase,
+    /// When the web view started: "Starting..." shows after 400 ms
+    /// (interaction.md 6.3).
+    starting_since: Instant,
     focus: FocusHandle,
     /// On screen (visible in the layout, not folded away).
     shown: bool,
@@ -338,6 +341,7 @@ impl BrowserPanel {
         });
         Self {
             phase: Phase::Idle,
+            starting_since: Instant::now(),
             focus: cx.focus_handle(),
             shown: false,
             overlay: false,
@@ -583,6 +587,14 @@ impl BrowserPanel {
             return;
         }
         self.phase = Phase::Starting;
+        self.starting_since = Instant::now();
+        cx.spawn(async move |panel, cx| {
+            cx.background_executor()
+                .timer(crate::page_state::OPENING_DELAY)
+                .await;
+            let _ = panel.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
         if let Err(e) = self.build(window, cx) {
             self.answer_waiting(Err(e), window, cx);
         }
@@ -1339,7 +1351,10 @@ impl BrowserPanel {
                 .child(reading(Key::BrowserIdleBody))
                 .into_any_element(),
             Phase::Starting => empty()
-                .child(small(Key::BrowserStarting))
+                .when(
+                    self.starting_since.elapsed() >= crate::page_state::OPENING_DELAY,
+                    |this| this.child(small(Key::BrowserStarting)),
+                )
                 .into_any_element(),
             Phase::RuntimeMissing => empty()
                 .child(heading(Key::BrowserRuntimeTitle))

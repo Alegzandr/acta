@@ -1089,6 +1089,17 @@ impl Shell {
     ) {
         match event {
             WorkspaceEvent::Toast(toast) => self.show_toast(toast.clone(), cx),
+            WorkspaceEvent::RetryGone(id) => {
+                let id = *id;
+                if let Some(bench) = self.bench()
+                    && bench.toast.as_ref().is_some_and(|t| {
+                        t.action == Some(crate::workspace::ToastAction::RetryWrite(id))
+                    })
+                {
+                    bench.toast = None;
+                    cx.notify();
+                }
+            }
             WorkspaceEvent::Reloaded => {
                 self.after_reload(window, cx);
                 self.sync_followed(true, cx);
@@ -7182,6 +7193,22 @@ impl Shell {
                                 window,
                                 cx,
                             );
+                        }))
+                        .into_any_element(),
+                        crate::workspace::ToastAction::RetryWrite(id) => ui::button(
+                            "toast-retry-write",
+                            text(locale, Key::CommonTryAgain),
+                            Variant::Ghost,
+                            false,
+                            &t,
+                        )
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            if let Some(bench) = shell.bench() {
+                                bench.toast = None;
+                                let ws = bench.ws.clone();
+                                ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+                            }
+                            cx.notify();
                         }))
                         .into_any_element(),
                         crate::workspace::ToastAction::RetrySave(file, path) => ui::button(

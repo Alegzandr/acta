@@ -22,6 +22,7 @@ use gpui::{
 
 use crate::contact_picker::{ContactPicker, Mode, PickerEvent, Value};
 use crate::due_picker::{AnchorBounds, DuePicker, DuePickerEvent};
+use crate::page_state::{self, Body, PageLoad};
 
 use crate::due;
 use crate::i18n::{Arg, Key, Locale, number, text, tr};
@@ -52,6 +53,7 @@ pub struct QuestionsPage {
     pub scope: Owner,
     filter: Filter,
     data: Option<Loaded>,
+    load: PageLoad,
     focus: FocusHandle,
     row_focus: Vec<FocusHandle>,
     /// Scroll and focus across launches (interaction.md 6.6).
@@ -95,6 +97,11 @@ impl Focusable for QuestionsPage {
     fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// The page's load.
+fn query(db: &crate::db::Db, scope: Owner, cx: &gpui::App) -> Task<acta_core::Result<Loaded>> {
+    db.load(cx, move |store| load(store, scope))
 }
 
 fn load(store: &acta_core::Store, scope: Owner) -> acta_core::Result<Loaded> {
@@ -188,6 +195,7 @@ impl QuestionsPage {
             scope,
             filter,
             data: None,
+            load: PageLoad::new(),
             focus: cx.focus_handle(),
             row_focus: Vec::new(),
             keep: Some(crate::page_keep::Keep::new(
@@ -239,12 +247,12 @@ impl QuestionsPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let scope = self.scope;
-        let task = self.ws.read(cx).db.run(cx, move |store| load(store, scope));
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, self.scope, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok(data) = loaded {
+                if let Some(data) = page.load.answer("questions", loaded) {
                     page.data = Some(data);
                 }
                 cx.notify();
@@ -757,7 +765,27 @@ impl Render for QuestionsPage {
                 .text_color(t.text_primary)
                 .child(text(locale, Key::SectionQuestions)),
         );
-        let Some(data) = self.data.clone() else {
+        let data = match self.data.clone() {
+            Some(data) if !self.load.failed() => Some(data),
+            _ => None,
+        };
+        let Some(data) = data else {
+            match self.load.body(true) {
+                Body::Failed => {
+                    let me = cx.entity().downgrade();
+                    column = column.child(
+                        page_state::load_failed("questions", locale, &t, move |_, cx| {
+                            let _ = me.update(cx, |page, cx| {
+                                page.load.retry(cx);
+                                page.reload(cx);
+                            });
+                        })
+                        .mt(px(32.)),
+                    );
+                }
+                Body::Opening => column = column.child(page_state::opening(locale, &t).mt(px(16.))),
+                _ => {}
+            }
             return ui::page_scroll("questions-page")
                 .track_focus(&self.focus)
                 .child(column);
@@ -948,6 +976,22 @@ impl Render for QuestionsPage {
 mod tests {
     use super::*;
     use acta_core::model::{EntryId, EpicId, QuestionStatus, Stamp, TopicId};
+
+    /// A failed load shows the load error, never "No open questions"
+    /// (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let p = db
+            .lock()
+            .create_project("Acta", "", acta_core::model::Author::Human)
+            .unwrap();
+        let loaded = crate::page_state::test_support::check_failing_load(cx, &db, |cx| {
+            query(&db, Owner::Project(p), cx)
+        })
+        .await;
+        assert!(loaded.questions.is_empty());
+    }
 
     fn sample() -> Question {
         Question {

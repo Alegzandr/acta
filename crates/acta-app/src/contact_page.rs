@@ -28,6 +28,7 @@ use crate::fold;
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::menu::{Align, AnchorBounds};
+use crate::page_state::{self, Body, PageLoad};
 use crate::question_view::{self, RowLook};
 use crate::questions_page::{owner_label, owner_route};
 use crate::record_page::PageEvent;
@@ -59,6 +60,16 @@ struct Loaded {
     reported: Vec<ReportItem>,
     /// Projects with something open with them.
     projects_used: usize,
+}
+
+/// The page's load; the contact counts as seen (its unread dot goes on the
+/// Contacts page).
+fn query(db: &crate::db::Db, id: ContactId, cx: &App) -> Task<acta_core::Result<Loaded>> {
+    db.load(cx, move |store| {
+        let loaded = load(store, id)?;
+        store.mark_seen(Record::Contact(id))?;
+        Ok(loaded)
+    })
 }
 
 fn load(store: &acta_core::Store, id: ContactId) -> acta_core::Result<Loaded> {
@@ -158,6 +169,7 @@ pub struct ContactPage {
     ws: Entity<Workspace>,
     pub id: ContactId,
     data: Loaded,
+    load: PageLoad,
     gone: bool,
     edit: Option<(Field, Entity<InputState>)>,
     address: Option<Entity<TextareaState>>,
@@ -253,6 +265,7 @@ impl ContactPage {
             ws,
             id,
             data: Loaded::default(),
+            load: PageLoad::new(),
             gone: false,
             edit: None,
             address: None,
@@ -420,25 +433,26 @@ impl ContactPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let id = self.id;
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            let loaded = load(store, id)?;
-            // Shown: its unread dot goes on the Contacts page.
-            store.mark_seen(Record::Contact(id))?;
-            Ok(loaded)
-        });
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, self.id, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 match loaded {
-                    Ok(data) => {
-                        page.gone = data
-                            .contact
-                            .as_ref()
-                            .is_some_and(|c| c.stamp.deleted_at.is_some());
-                        page.data = data;
+                    // Purged: nothing left to show.
+                    Err(acta_core::Error::NotFound(_)) => {
+                        page.load.answer("contact", Ok(()));
+                        page.gone = true;
                     }
-                    Err(_) => page.gone = true,
+                    loaded => {
+                        if let Some(data) = page.load.answer("contact", loaded) {
+                            page.gone = data
+                                .contact
+                                .as_ref()
+                                .is_some_and(|c| c.stamp.deleted_at.is_some());
+                            page.data = data;
+                        }
+                    }
                 }
                 cx.notify();
             });
@@ -1119,10 +1133,30 @@ impl Render for ContactPage {
         let locale = settings::locale(cx);
         let today = due::today(cx);
         let mut column = ui::column();
-        let Some(c) = self.data.contact.clone() else {
-            return ui::page_scroll("contact-page")
-                .track_focus(&self.focus)
-                .child(column);
+        let body = self.load.body(self.data.contact.is_none());
+        let c = match self.data.contact.clone() {
+            Some(c) if body != Body::Failed => c,
+            _ => {
+                if body == Body::Failed {
+                    let me = cx.entity().downgrade();
+                    column = column.child(page_state::load_failed(
+                        "contact",
+                        locale,
+                        &t,
+                        move |_, cx| {
+                            let _ = me.update(cx, |page, cx| {
+                                page.load.retry(cx);
+                                page.reload(cx);
+                            });
+                        },
+                    ));
+                } else if body == Body::Opening {
+                    column = column.child(page_state::opening(locale, &t));
+                }
+                return ui::page_scroll("contact-page")
+                    .track_focus(&self.focus)
+                    .child(column);
+            }
         };
         let projects = self.ws.read(cx).projects.clone();
         if self.gone {
@@ -1593,5 +1627,25 @@ impl ContactPage {
             C::Merge => contacts_page::pick_merge(&ws, self.id, cx),
             C::Delete => contacts_page::delete(&ws, self.id, cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page_state::test_support::{check_failing_load, temp_db};
+    use acta_core::model::Author;
+
+    /// A failed load shows the load error, never a blank page or the
+    /// trash notice (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_blank(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        let id = db
+            .lock()
+            .create_contact("Alexandre", ContactLevel::All, Author::Human)
+            .unwrap();
+        let loaded = check_failing_load(cx, &db, |cx| query(&db, id, cx)).await;
+        assert_eq!(loaded.contact.map(|c| c.name).as_deref(), Some("Alexandre"));
     }
 }

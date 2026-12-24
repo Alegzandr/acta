@@ -30,6 +30,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `common.search` | Search | Rechercher |
 | `common.clear` | Clear | Effacer |
 | `common.opening` | Opening... | Ouverture... |
+| `page.load_failed` | Could not open this page | Impossible d'ouvrir cette page |
+| `page.load_failed_body` | Acta could not read it from its database. Try again; if it keeps failing, Show the log says why. | Acta n'a pas pu la lire dans sa base de données. Réessayez ; si l'échec persiste, Afficher le journal en donne la raison. |
 | `common.checking` | Checking... | Vérification... |
 | `common.show_all` | Show all | Tout afficher |
 | `common.show_all_n` | Show all {n} | Tout afficher ({n}) |
@@ -791,6 +793,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `palette.hint.choose` | {keys} choose | {keys} choisir |
 | `palette.hint.close` | {keys} close | {keys} fermer |
 | `palette.none` | Nothing matches "{query}". {keys} creates a topic with this title. | Aucun résultat pour « {query} ». {keys} crée un sujet avec ce titre. |
+| `palette.search_failed` | Search failed. Try again. | La recherche a échoué. Réessayez. |
 | `palette.no_choice` | Nothing matches "{query}". | Aucun résultat pour « {query} ». |
 | `cmd.go_topic` | Go to topic... | Aller au sujet... |
 | `cmd.capture` | Capture a note | Saisir une note |

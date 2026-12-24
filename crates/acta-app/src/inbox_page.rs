@@ -30,6 +30,7 @@ use crate::attach_ui::{self, StripStyle, Tray};
 use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
 use crate::markdown_view;
+use crate::page_state::{self, Body, PageLoad};
 use crate::palette::{Choice, Lead, OnPick, Picker};
 use crate::record_page::PageEvent;
 use crate::route::Route;
@@ -330,7 +331,7 @@ pub struct InboxPage {
     /// Scroll across launches, as a page (interaction.md 6.6), once the
     /// notes are loaded.
     keep: Option<crate::page_keep::Keep>,
-    loaded: bool,
+    load: PageLoad,
     capture: Entity<crate::md_editor::MdEditor>,
     /// The capture's files (components-attachments.md 5).
     capture_tray: Entity<Tray>,
@@ -379,7 +380,7 @@ impl InboxPage {
     /// Once the content is there: the kept scroll, and the kept row when
     /// the page has the keyboard, on the next frame (after layout).
     fn restore_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !(self.loaded) {
+        if !self.load.answered() {
             return;
         }
         let Some(kept) = self.keep.as_mut().and_then(crate::page_keep::Keep::take) else {
@@ -522,7 +523,7 @@ impl InboxPage {
             keep: (!as_view).then(|| {
                 crate::page_keep::Keep::new(crate::route::Route::Inbox(project).key(), cx)
             }),
-            loaded: false,
+            load: PageLoad::new(),
             seen_revision: 0,
             _load: Task::ready(()),
             _subs: subs,
@@ -532,66 +533,15 @@ impl InboxPage {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let project = self.project;
-        let task = self.ws.read(cx).db.run(cx, move |store| {
-            let open = store.inbox(project, PageReq::first(PageReq::MAX_LIMIT))?;
-            let filed = store.filed_notes(project, PageReq::first(PageReq::MAX_LIMIT))?;
-            // A target in the trash shows its id alone.
-            let filed = filed
-                .items
-                .into_iter()
-                .map(|n| {
-                    let title = match n.fate() {
-                        NoteFate::Topic(t) => store.topic(t).ok().map(|t| t.title),
-                        NoteFate::Epic(e) => store.epic(e).ok().map(|e| e.title),
-                        NoteFate::Open
-                        | NoteFate::Dismissed
-                        | NoteFate::Answered(_)
-                        | NoteFate::Asked(_) => None,
-                    };
-                    (n, title)
-                })
-                .collect::<Vec<_>>();
-            // A note's own files (open and dismissed notes keep theirs),
-            // and the files filing moved away from each filed note.
-            let owners: Vec<AttachOwner> = open
-                .items
-                .iter()
-                .chain(filed.iter().map(|(n, _)| n))
-                .map(|n| AttachOwner::Note(n.id))
-                .collect();
-            let files: HashMap<NoteId, Vec<Attachment>> = store
-                .attachments_of(&owners)?
-                .into_iter()
-                .filter_map(|(owner, list)| match owner {
-                    AttachOwner::Note(n) => Some((n, list)),
-                    _ => None,
-                })
-                .collect();
-            let mut moved = HashMap::new();
-            for (n, _) in &filed {
-                let list = store.attachments_moved_from(n.id)?;
-                if !list.is_empty() {
-                    moved.insert(n.id, list);
-                }
-            }
-            let answered: HashMap<QuestionId, String> = open
-                .items
-                .iter()
-                .filter_map(|n| n.answers)
-                .filter_map(|q| store.question(q).ok())
-                // Only a question of this project is ever offered.
-                .filter(|x| x.project == project)
-                .map(|x| (x.id, x.text))
-                .collect();
-            Ok((open, filed, files, moved, answered))
-        });
+        self.load.begin(cx);
+        let task = query(&self.ws.read(cx).db, self.project, cx);
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Ok((open, filed, files, moved, answered)) = loaded {
+                if let Some((open, filed, files, moved, answered)) =
+                    page.load.answer("inbox", loaded)
+                {
                     page.answered = answered;
-                    page.loaded = true;
                     page.total_open = open.total;
                     page.notes = open.items;
                     page.filed = filed;
@@ -1593,7 +1543,27 @@ impl Render for InboxPage {
         let report_filter =
             (!people.is_empty()).then(|| self.render_report_filter(&people, locale, &t, cx));
         let mut list = div().flex().flex_col().gap(px(8.)).mt(px(12.));
-        if shown.is_empty() {
+        let body = self.load.body(shown.is_empty());
+        if body == Body::Failed {
+            let me = cx.entity().downgrade();
+            list = list.child(
+                page_state::load_failed("inbox", locale, &t, move |_, cx| {
+                    let _ = me.update(cx, |page, cx| {
+                        page.load.retry(cx);
+                        page.reload(cx);
+                    });
+                })
+                .mt(px(12.)),
+            );
+        } else if body == Body::Opening {
+            list = list.child(page_state::opening(locale, &t));
+        }
+        let shown = if body == Body::Failed {
+            Vec::new()
+        } else {
+            shown
+        };
+        if body == Body::Empty {
             list = list.child(
                 type_scale::UI
                     .el()
@@ -1628,7 +1598,11 @@ impl Render for InboxPage {
                         .el()
                         .mt(px(8.))
                         .text_color(t.text_tertiary)
-                        .child(format!("{count} \u{b7} {}", self.project_title)),
+                        .child(if self.load.answered() {
+                            format!("{count} \u{b7} {}", self.project_title)
+                        } else {
+                            self.project_title.clone()
+                        }),
                 )
                 .child(capture)
         }
@@ -1693,11 +1667,93 @@ impl Render for InboxPage {
     }
 }
 
+type Loaded = (
+    acta_core::model::Page<Note>,
+    Vec<(Note, Option<String>)>,
+    HashMap<NoteId, Vec<Attachment>>,
+    HashMap<NoteId, Vec<Attachment>>,
+    HashMap<QuestionId, String>,
+);
+
+/// The page's load: open and filed notes, their files, and the questions
+/// the open ones answer.
+fn query(
+    db: &crate::db::Db,
+    project: ProjectId,
+    cx: &gpui::App,
+) -> Task<acta_core::Result<Loaded>> {
+    db.load(cx, move |store| {
+        let open = store.inbox(project, PageReq::first(PageReq::MAX_LIMIT))?;
+        let filed = store.filed_notes(project, PageReq::first(PageReq::MAX_LIMIT))?;
+        // A target in the trash shows its id alone.
+        let filed = filed
+            .items
+            .into_iter()
+            .map(|n| {
+                let title = match n.fate() {
+                    NoteFate::Topic(t) => store.topic(t).ok().map(|t| t.title),
+                    NoteFate::Epic(e) => store.epic(e).ok().map(|e| e.title),
+                    NoteFate::Open
+                    | NoteFate::Dismissed
+                    | NoteFate::Answered(_)
+                    | NoteFate::Asked(_) => None,
+                };
+                (n, title)
+            })
+            .collect::<Vec<_>>();
+        // A note's own files (open and dismissed notes keep theirs),
+        // and the files filing moved away from each filed note.
+        let owners: Vec<AttachOwner> = open
+            .items
+            .iter()
+            .chain(filed.iter().map(|(n, _)| n))
+            .map(|n| AttachOwner::Note(n.id))
+            .collect();
+        let files: HashMap<NoteId, Vec<Attachment>> = store
+            .attachments_of(&owners)?
+            .into_iter()
+            .filter_map(|(owner, list)| match owner {
+                AttachOwner::Note(n) => Some((n, list)),
+                _ => None,
+            })
+            .collect();
+        let mut moved = HashMap::new();
+        for (n, _) in &filed {
+            let list = store.attachments_moved_from(n.id)?;
+            if !list.is_empty() {
+                moved.insert(n.id, list);
+            }
+        }
+        let answered: HashMap<QuestionId, String> = open
+            .items
+            .iter()
+            .filter_map(|n| n.answers)
+            .filter_map(|q| store.question(q).ok())
+            // Only a question of this project is ever offered.
+            .filter(|x| x.project == project)
+            .map(|x| (x.id, x.text))
+            .collect();
+        Ok((open, filed, files, moved, answered))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::db::test_support::temp_store;
     use acta_core::model::EntryKind;
+
+    /// A failed load shows the load error, never "No notes" (components.md
+    /// 5, Page states).
+    #[gpui::test]
+    async fn a_failed_load_is_the_load_error_not_empty(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let p = db.lock().create_project("Acta", "", Author::Human).unwrap();
+        let (open, ..) =
+            crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, p, cx))
+                .await;
+        assert!(open.items.is_empty());
+    }
 
     fn inbox() -> (
         crate::db::test_support::TempStore,

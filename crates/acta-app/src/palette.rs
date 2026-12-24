@@ -121,6 +121,8 @@ pub struct Palette {
     db: Db,
     items: Vec<Item>,
     knowledge: Vec<Item>,
+    /// The last content search failed.
+    search_failed: bool,
     /// The query the items were computed for.
     query_text: String,
     selected: usize,
@@ -181,6 +183,7 @@ impl Palette {
             db: setup.db,
             items: Vec::new(),
             knowledge: Vec::new(),
+            search_failed: false,
             query_text: String::new(),
             selected: 0,
             _search: Task::ready(()),
@@ -223,34 +226,26 @@ impl Palette {
                 .scope
                 .is_none_or(|s| s == Group::Knowledge || s == Group::Content)
         {
-            let db = self.db.clone();
-            // Titles and content of every kind (the user's report of
-            // 2026-11-22): knowledge rows keep their group, the rest form
-            // "In content", each with its excerpt in place of the path.
-            let task = db.run(cx, move |store| {
-                let page = store.search(
-                    &SearchQuery {
-                        text: query,
-                        ..SearchQuery::default()
-                    },
-                    PageReq::first(20),
-                )?;
-                Ok::<_, acta_core::Error>(
-                    page.items
-                        .into_iter()
-                        .filter_map(|hit| found_item(store, hit))
-                        .collect::<Vec<Item>>(),
-                )
-            });
+            let task = search(&self.db, query, cx);
             self._search = cx.spawn(async move |palette, cx| {
                 let hits = task.await;
                 let _ = palette.update(cx, |palette, cx| {
+                    // A failed search says so (components.md 5, Page
+                    // states), never "Nothing matches".
+                    palette.search_failed = hits.is_err();
+                    if let Err(err) = &hits {
+                        crate::log::line(&format!(
+                            "palette: search failed: {}",
+                            crate::workspace::err_kind(err)
+                        ));
+                    }
                     palette.knowledge = hits.unwrap_or_default();
                     cx.notify();
                 });
             });
         } else {
             self.knowledge.clear();
+            self.search_failed = false;
         }
         cx.notify();
     }
@@ -609,7 +604,16 @@ impl Render for Palette {
             }
             results = results.child(self.row(item, i, &t, cx));
         }
-        if shown.is_empty() && !query.is_empty() && self.picker.is_some() {
+        if self.search_failed && !query.is_empty() && self.picker.is_none() {
+            results = results.child(
+                type_scale::UI
+                    .el()
+                    .px(px(12.))
+                    .py(px(8.))
+                    .text_color(t.text_secondary)
+                    .child(text(locale, Key::PaletteSearchFailed)),
+            );
+        } else if shown.is_empty() && !query.is_empty() && self.picker.is_some() {
             results = results.child(
                 type_scale::UI
                     .el()
@@ -772,6 +776,26 @@ impl Render for Palette {
     }
 }
 
+/// The content search: titles and content of every kind (the user's report
+/// of 2026-11-22): knowledge rows keep their group, the rest form "In
+/// content", each with its excerpt in place of the path.
+fn search(db: &Db, query: String, cx: &gpui::App) -> Task<acta_core::Result<Vec<Item>>> {
+    db.load(cx, move |store| {
+        let page = store.search(
+            &SearchQuery {
+                text: query,
+                ..SearchQuery::default()
+            },
+            PageReq::first(20),
+        )?;
+        Ok(page
+            .items
+            .into_iter()
+            .filter_map(|hit| found_item(store, hit))
+            .collect())
+    })
+}
+
 /// A search hit as a palette row: knowledge under Knowledge (its title
 /// and excerpt), every other kind under "In content", opening where the
 /// record lives. Titled records show the excerpt in place of the path;
@@ -867,4 +891,25 @@ fn found_item(store: &acta_core::Store, hit: acta_core::store::SearchHit) -> Opt
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A failed content search is an error the palette says, not an
+    /// empty result (components.md 5, Page states).
+    #[gpui::test]
+    async fn a_failed_search_is_an_error_not_nothing_found(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        db.lock()
+            .create_project("Alexandre's garden", "", acta_core::model::Author::Human)
+            .unwrap();
+        db.fail_loads(true);
+        let failed = cx.update(|cx| search(&db, "garden".into(), cx)).await;
+        assert!(failed.is_err());
+        db.fail_loads(false);
+        let hits = cx.update(|cx| search(&db, "garden".into(), cx)).await;
+        assert_eq!(hits.map(|h| h.len()).ok(), Some(1));
+    }
 }

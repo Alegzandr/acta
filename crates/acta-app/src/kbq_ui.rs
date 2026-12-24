@@ -174,13 +174,9 @@ pub fn list_git(ws: &Entity<Workspace>, ids: Vec<KbId>, cx: &App) -> Task<Vec<(K
 }
 
 /// What an entry page shows beyond the text, read in one storage task.
-pub fn load_entry(
-    ws: &Entity<Workspace>,
-    id: KbId,
-    cx: &App,
-) -> Task<acta_core::Result<EntryQuality>> {
+pub fn load_entry(db: &crate::db::Db, id: KbId, cx: &App) -> Task<acta_core::Result<EntryQuality>> {
     let today = crate::due::today(cx);
-    ws.read(cx).db.run(cx, move |store| {
+    db.load(cx, move |store| {
         let entry = store.kb_entry(id)?;
         let history = store
             .kb_history(id, PageReq::first(PageReq::MAX_LIMIT))?
