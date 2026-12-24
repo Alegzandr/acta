@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, Minus, TriangleAlert, X } from "lucide-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { useStrings } from "../strings";
 
 /** Every icon of the app: Lucide, 16 (14 for glyphs), a 1px stroke at 16. */
 export function Icon({ of: Glyph, size = 16 }: { of: LucideIcon; size?: 14 | 16 }) {
@@ -19,11 +20,13 @@ export function tip(text: string, keys?: string) {
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   icon?: LucideIcon;
+  /** In a bar, a card header or a row. */
+  compact?: boolean;
 };
 
-export function Button({ variant = "secondary", icon, children, ...rest }: ButtonProps) {
+export function Button({ variant = "secondary", icon, compact, children, ...rest }: ButtonProps) {
   return (
-    <button type="button" className="a-button" data-variant={variant} {...rest}>
+    <button type="button" className="a-button" data-variant={variant} data-compact={compact || undefined} {...rest}>
       {icon && <Icon of={icon} />}
       {children}
     </button>
@@ -154,6 +157,99 @@ export function TextField({ icon, invalid, ...rest }: FieldProps) {
       {icon && <Icon of={icon} />}
       <input type="text" spellCheck={false} aria-invalid={invalid || undefined} {...rest} />
     </label>
+  );
+}
+
+/** The name of a field, above it. The field keeps its own aria-label. */
+export function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="a-labelled">
+      <span aria-hidden>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** A password or a passphrase: masked, with one button to read it back. */
+export function SecretField({ label, invalid, ...rest }: Omit<FieldProps, "icon" | "type"> & { label: string }) {
+  const t = useStrings();
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="a-field" data-invalid={invalid || undefined}>
+      <input
+        aria-label={label}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={invalid || undefined}
+        {...rest}
+        type={shown ? "text" : "password"}
+      />
+      <IconButton
+        icon={shown ? EyeOff : Eye}
+        compact
+        label={t(shown ? "vault.hide" : "vault.reveal")}
+        onClick={() => setShown(!shown)}
+      />
+    </span>
+  );
+}
+
+/** The line under a field: a hint, or what is wrong with it. */
+export function FieldNote({ tone, children }: { tone?: "warning" | "danger"; children: ReactNode }) {
+  return (
+    <p className="a-field-note" data-tone={tone} role={tone === "danger" ? "alert" : undefined}>
+      {tone === "danger" && <Icon of={TriangleAlert} size={14} />}
+      <span>{children}</span>
+    </p>
+  );
+}
+
+type CheckboxProps = {
+  /** `mixed`: some of what it stands for is ticked. */
+  checked: boolean | "mixed";
+  children: ReactNode;
+  onChange: (checked: boolean) => void;
+};
+
+export function Checkbox({ checked, children, onChange, ...rest }: CheckboxProps) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a native box cannot be drawn as the design's without hiding it
+    <button
+      type="button"
+      role="checkbox"
+      className="a-checkbox"
+      aria-checked={checked}
+      onClick={() => onChange(checked !== true)}
+      {...rest}
+    >
+      <CheckMark checked={checked} />
+      <span>{children}</span>
+    </button>
+  );
+}
+
+/** The box alone, for a row that is itself the control. */
+export function CheckMark({ checked }: { checked: boolean | "mixed" }) {
+  return (
+    <span className="a-checkmark" data-on={checked !== false || undefined} aria-hidden>
+      {checked !== false && <Icon of={checked === "mixed" ? Minus : Check} size={14} />}
+    </span>
+  );
+}
+
+/** A value picked from a menu the caller opens. */
+export function Select({ label, value, onOpen }: { label: string; value: string; onOpen: (at: HTMLElement) => void }) {
+  return (
+    <button
+      type="button"
+      className="a-field a-select"
+      aria-haspopup="menu"
+      aria-label={`${label}: ${value}`}
+      onClick={(e) => onOpen(e.currentTarget)}
+    >
+      <span className="a-truncate">{value}</span>
+      <Icon of={ChevronDown} />
+    </button>
   );
 }
 

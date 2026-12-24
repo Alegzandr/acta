@@ -1,6 +1,6 @@
 /*
- * Acta design tokens. The only file of the app that holds a colour, a size
- * or a duration: everything else reads these properties.
+ * Acta design tokens: the table of DESIGN.md, and the few Acta adds. The only
+ * file that holds a colour, a size or a duration.
  *
  * Themes: `data-theme="dark" | "light"` on <html>, always set by the app
  * (System is resolved before the first paint). Text size: `data-text-size`
@@ -11,196 +11,124 @@
  */
 :root {
   /* Space. Nothing else is a gap, a padding or a margin. */
-  --space-1: 2px;
-  --space-2: 4px;
-  --space-3: 8px;
-  --space-4: 12px;
-  --space-5: 16px;
-  --space-6: 24px;
-  --space-7: 32px;
-  --space-8: 48px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
 
-  /* Radii. A sheet is the largest docked thing, an overlay the largest floating one. */
+  /* Radii: a checkbox; rows, badges and tags; buttons, inputs and cards; what floats. */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius: 8px;
+  --radius-lg: 12px;
 
   /* Fixed heights. Rows are virtualised by the app: they never grow. */
   --height-titlebar: 40px;
   --height-tabbar: 36px;
-  --height-toolbar: 36px;
   --height-status: 26px;
-  --height-control: 28px;
-  --height-control-compact: 24px;
+  --height-control: 36px;
+  /* Controls inside a bar, a card header or a row. */
+  --height-control-compact: 28px;
   --height-row: 28px;
-  --height-row-table: 36px;
-  --height-row-palette: 36px;
+  --height-row-tree: 30px;
+  --height-row-table: 40px;
+  --height-row-palette: 40px;
 
-  /* The gap between two sheets, and the handle that resizes them. */
+  /* The gap between two panes, and the handle that resizes them. */
   --gutter: 8px;
 
-  /* Families. The platform's own sans; Inter is bundled on Linux only. */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono NL", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
 
-  /* Type: size / line. Two weights, 400 and 600. */
-  --type-title: 600 22px / 28px var(--font-sans);
-  --type-heading: 600 16px / 24px var(--font-sans);
+  /* Type: size / line. */
+  --type-title: 600 20px / 28px var(--font-sans);
+  --type-heading: 600 15px / 22px var(--font-sans);
   --type-ui: 400 13px / 20px var(--font-sans);
+  --type-ui-medium: 500 13px / 20px var(--font-sans);
   --type-ui-strong: 600 13px / 20px var(--font-sans);
   --type-small: 400 12px / 16px var(--font-sans);
-  --type-label: 600 12px / 16px var(--font-sans);
+  --type-label: 500 12px / 16px var(--font-sans);
+  --type-badge: 500 11px / 16px var(--font-sans);
+  --type-figure: 700 24px / 32px var(--font-sans);
   --type-code: 400 12.5px / 20px var(--font-mono);
   --type-code-small: 400 11.5px / 16px var(--font-mono);
-  --tracking-title: -0.012em;
 
   /* Reading roles: the only ones the Text size setting moves. */
-  --reading-size: 15px;
-  --reading-line: 24px;
-  --lead-size: 17px;
-  --lead-line: 27px;
-  --document-size: 16px;
-  --document-line: 26px;
+  --reading-size: 14px;
+  --reading-line: 22px;
+  --lead-size: 16px;
+  --lead-line: 26px;
+  --document-size: 15px;
+  --document-line: 25px;
   /* Running prose never runs wider than this, in em of its own size. */
-  --measure: 36em;
+  --measure: 38em;
 
-  /* Motion: opacity only, and only for what appears from nowhere. */
+  /* Motion: colour and opacity only. */
   --motion-in: 120ms ease-out;
   --motion-out: 60ms ease-out;
   --motion-fade: 1600ms ease-out;
 
-  /* Aliases that hold in both themes. */
   --focus-ring: var(--accent);
   --caption-close-hover: #c42b1c;
 }
 
 :root[data-text-size="small"] {
-  --reading-size: 14px;
-  --reading-line: 22px;
-  --lead-size: 16px;
-  --lead-line: 25px;
-  --document-size: 15px;
-  --document-line: 24px;
+  --reading-size: 13px;
+  --reading-line: 20px;
+  --lead-size: 15px;
+  --lead-line: 24px;
+  --document-size: 14px;
+  --document-line: 23px;
 }
 
 :root[data-text-size="large"] {
-  --reading-size: 17px;
-  --reading-line: 28px;
-  --lead-size: 19px;
-  --lead-line: 30px;
-  --document-size: 18px;
+  --reading-size: 16px;
+  --reading-line: 26px;
+  --lead-size: 18px;
+  --lead-line: 29px;
+  --document-size: 17px;
   --document-line: 28px;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  /* Surfaces: the desk, the sheet on it, what sits on a sheet, what floats. */
-  --bg-canvas: #151716;
-  --bg-sheet: #1e201f;
-  --bg-raised: #272a28;
-  --bg-overlay: #2a2d2b;
-
-  --fill-hover: rgb(231 233 230 / 6%);
-  --fill-selected: rgb(231 233 230 / 10%);
-  --fill-pressed: rgb(231 233 230 / 13%);
-
-  --border-subtle: #2c2f2d;
-  --border-default: #3b3f3c;
-  --border-strong: #7f8580;
-
-  --text-primary: #e7e9e6;
-  --text-secondary: #b5bab5;
-  --text-tertiary: #989e98;
-  --text-disabled: #626862;
-
-  /* Verdigris, the one accent. */
-  --accent: #74c0a9;
-  --accent-hover: #8acfba;
-  --accent-pressed: #5ea690;
-  --accent-subtle: rgb(116 192 169 / 15%);
-  --text-on-accent: #0c1f19;
-
-  --danger: #e68378;
-  --warning: #dba84f;
-  --success: #9dba6c;
-
-  --selection: rgb(116 192 169 / 30%);
-  --scrim: rgb(0 0 0 / 50%);
-  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 45%);
-  --shadow-sheet: none;
-
-  --code-bg: #272822;
-  --code-fg: #f8f8f2;
-  --code-keyword: #f92672;
-  --code-string: #e6db74;
-  --code-constant: #ae81ff;
-  --code-function: #a6e22e;
-  --code-type: #66d9ef;
-  --code-parameter: #fd971f;
-  --code-comment: #8b8772;
-  --code-line-number: #90908a;
-
-  --diff-added: rgb(157 186 108 / 12%);
-  --diff-removed: rgb(230 131 120 / 12%);
-
-  --terminal-bg: var(--bg-sheet);
-  --terminal-fg: #dcdedb;
-  --terminal-black: #3b3f3c;
-  --terminal-red: var(--danger);
-  --terminal-green: var(--success);
-  --terminal-yellow: var(--warning);
-  --terminal-blue: #82abd3;
-  --terminal-magenta: #c19bc1;
-  --terminal-cyan: var(--accent);
-  --terminal-white: #b5bab5;
-  --terminal-bright-black: #989e98;
-  --terminal-bright-red: #f0a197;
-  --terminal-bright-green: #b8cf8b;
-  --terminal-bright-yellow: #e9c177;
-  --terminal-bright-blue: #a1c2e2;
-  --terminal-bright-magenta: #d4b5d6;
-  --terminal-bright-cyan: #97d6c3;
-  --terminal-bright-white: #f2f4f1;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg-canvas: #eff1ee;
-  --bg-sheet: #fcfdfb;
-  --bg-raised: #f5f7f4;
-  --bg-overlay: #fefffd;
-
-  --fill-hover: rgb(36 40 37 / 5%);
-  --fill-selected: rgb(36 40 37 / 9%);
-  --fill-pressed: rgb(36 40 37 / 12%);
-
-  --border-subtle: #e3e6e2;
-  --border-default: #d2d6d1;
-  --border-strong: #858b86;
-
-  --text-primary: #242825;
-  --text-secondary: #4e554f;
-  --text-tertiary: #626963;
-  --text-disabled: #a3a9a3;
-
+  /* The one accent: verdigris. */
   --accent: #1f6f5c;
   --accent-hover: #185c4c;
-  --accent-pressed: #124a3d;
-  --accent-subtle: rgb(31 111 92 / 12%);
-  --text-on-accent: #fbfdfb;
+  --accent-soft: #e5f2ee;
+  --on-accent: #ffffff;
 
-  --danger: #b23a2f;
-  --warning: #8a5a05;
-  --success: #4a6b20;
+  --canvas: #f7f8fa;
+  --surface: #ffffff;
+  --surface-muted: #f3f4f6;
+  --border: #e6e8ec;
+  --border-strong: #d3d7de;
+
+  --text: #14161a;
+  --text-muted: #5e6470;
+  --text-subtle: #646b77;
+  --text-disabled: #a4aab5;
+
+  /* States of a row or a control, over any surface. */
+  --fill-hover: rgb(20 22 26 / 5%);
+  --fill-selected: rgb(20 22 26 / 8%);
+  --fill-pressed: rgb(20 22 26 / 11%);
+
+  --success: #147543;
+  --success-soft: #e7f6ee;
+  --danger: #c8322b;
+  --danger-soft: #fdecea;
+  --on-danger: #ffffff;
+  --warning: #925700;
+  --warning-soft: #fdf3e1;
 
   --selection: rgb(31 111 92 / 24%);
-  --scrim: rgb(36 40 37 / 28%);
-  --shadow-overlay: 0 8px 24px rgb(36 40 37 / 14%);
-  --shadow-sheet: none;
+  --scrim: rgb(20 22 26 / 28%);
+  --shadow-pop: 0 8px 24px rgb(20 22 26 / 10%);
 
   --code-bg: #f1f3f0;
   --code-fg: #242825;
@@ -213,25 +141,94 @@
   --code-comment: #6b6857;
   --code-line-number: #696b66;
 
-  --diff-added: rgb(74 107 32 / 12%);
-  --diff-removed: rgb(178 58 47 / 10%);
+  --diff-added: rgb(23 128 74 / 10%);
+  --diff-removed: rgb(200 50 43 / 8%);
 
-  --terminal-bg: var(--bg-sheet);
-  --terminal-fg: #242825;
-  --terminal-black: #242825;
+  --terminal-bg: var(--surface);
+  --terminal-fg: #14161a;
+  --terminal-black: #14161a;
   --terminal-red: var(--danger);
   --terminal-green: var(--success);
   --terminal-yellow: var(--warning);
   --terminal-blue: #2b5d90;
   --terminal-magenta: #824a85;
   --terminal-cyan: var(--accent);
-  --terminal-white: #626963;
-  --terminal-bright-black: #626963;
+  --terminal-white: #5e6470;
+  --terminal-bright-black: #5e6470;
   --terminal-bright-red: #963127;
   --terminal-bright-green: #3d5a19;
   --terminal-bright-yellow: #714a04;
   --terminal-bright-blue: #234c77;
   --terminal-bright-magenta: #6d3c70;
   --terminal-bright-cyan: #185c4c;
-  --terminal-bright-white: #4e554f;
+  --terminal-bright-white: #3f444e;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --accent: #6cc3aa;
+  --accent-hover: #84d1bb;
+  --accent-soft: rgb(108 195 170 / 16%);
+  --on-accent: #0c1f19;
+
+  --canvas: #0e0f12;
+  --surface: #16181d;
+  --surface-muted: #1d2026;
+  --border: #272a31;
+  --border-strong: #353942;
+
+  --text: #eceef1;
+  --text-muted: #a0a6b1;
+  --text-subtle: #878d99;
+  --text-disabled: #5a606b;
+
+  --fill-hover: rgb(236 238 241 / 5%);
+  --fill-selected: rgb(236 238 241 / 9%);
+  --fill-pressed: rgb(236 238 241 / 12%);
+
+  --success: #56b985;
+  --success-soft: rgb(23 128 74 / 18%);
+  --danger: #ee7d75;
+  --danger-soft: rgb(200 50 43 / 18%);
+  --on-danger: #250806;
+  --warning: #dca24a;
+  --warning-soft: rgb(168 100 0 / 20%);
+
+  --selection: rgb(108 195 170 / 30%);
+  --scrim: rgb(0 0 0 / 50%);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
+
+  --code-bg: #272822;
+  --code-fg: #f8f8f2;
+  --code-keyword: #f92672;
+  --code-string: #e6db74;
+  --code-constant: #ae81ff;
+  --code-function: #a6e22e;
+  --code-type: #66d9ef;
+  --code-parameter: #fd971f;
+  --code-comment: #8b8772;
+  --code-line-number: #90908a;
+
+  --diff-added: rgb(86 185 133 / 12%);
+  --diff-removed: rgb(238 125 117 / 12%);
+
+  --terminal-bg: var(--surface);
+  --terminal-fg: #dcdfe4;
+  --terminal-black: #353942;
+  --terminal-red: var(--danger);
+  --terminal-green: var(--success);
+  --terminal-yellow: var(--warning);
+  --terminal-blue: #82abd3;
+  --terminal-magenta: #c19bc1;
+  --terminal-cyan: var(--accent);
+  --terminal-white: #a0a6b1;
+  --terminal-bright-black: #878d99;
+  --terminal-bright-red: #f0a197;
+  --terminal-bright-green: #b8cf8b;
+  --terminal-bright-yellow: #e9c177;
+  --terminal-bright-blue: #a1c2e2;
+  --terminal-bright-magenta: #d4b5d6;
+  --terminal-bright-cyan: #97d6c3;
+  --terminal-bright-white: #f5f6f8;
 }

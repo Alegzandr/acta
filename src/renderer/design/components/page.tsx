@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
 import { Button, Icon, tip } from "./controls";
+import { Badge, type Tone } from "./marks";
 
 /** Fills a sheet and measures itself; everything under it can ask its size. */
 export function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
@@ -154,7 +155,7 @@ export function Region({ title, count, end, fold, className, children }: RegionP
             title
           )}
         </h2>
-        {count !== undefined && <span className="a-region-count a-num">{count}</span>}
+        {count !== undefined && <Badge>{count}</Badge>}
         {end && !folded && <div className="a-region-end">{end}</div>}
       </div>
       {!folded && children}
@@ -165,7 +166,6 @@ export function Region({ title, count, end, fold, className, children }: RegionP
 type ItemProps = {
   icon?: LucideIcon;
   lead?: ReactNode;
-  tone?: "warning";
   text: string;
   /** Up to three lines instead of one. */
   wrap?: boolean;
@@ -179,7 +179,7 @@ type ItemProps = {
 
 /** A row that opens something, with a line of detail and hover actions. */
 export function Item(props: ItemProps) {
-  const { icon, lead, tone, text, wrap, detail, detailWraps, end, actions, selected, onOpen } = props;
+  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, onOpen } = props;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -193,11 +193,7 @@ export function Item(props: ItemProps) {
         if (e.target === e.currentTarget && e.key === "Enter") onOpen();
       }}
     >
-      {(lead || icon) && (
-        <span className="a-item-lead" data-tone={tone}>
-          {lead ?? (icon && <Icon of={icon} />)}
-        </span>
-      )}
+      {(lead || icon) && <span className="a-item-lead">{lead ?? (icon && <Icon of={icon} />)}</span>}
       <div className="a-item-body">
         <div className={wrap ? "a-item-text" : "a-item-text a-truncate"} data-clamp={wrap || undefined}>
           {text}
@@ -225,6 +221,48 @@ export function Notice({ icon = TriangleAlert, tone, actions, children }: Notice
       <Icon of={icon} />
       <div className="a-notice-text">{children}</div>
       {actions && <div className="a-notice-actions">{actions}</div>}
+    </div>
+  );
+}
+
+export type Figure = {
+  id: string;
+  label: string;
+  value: string | number;
+  /** "of 13". */
+  of?: string;
+  /** What the figure asks for: "2 days late". */
+  badge?: { tone: Tone; text: string };
+  /** The figure is the filter now applied under it. */
+  pressed?: boolean;
+  onOpen?: () => void;
+};
+
+/** At most four, between the head of a page and its cards. */
+export function Figures({ items }: { items: Figure[] }) {
+  return (
+    <div className="a-figures">
+      {items.map(({ id, label, value, of, badge, pressed, onOpen }) => {
+        const inside = (
+          <>
+            {label}
+            <span className="a-figure-value a-num">
+              {value}
+              {of && <span className="a-figure-of">{of}</span>}
+              {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
+            </span>
+          </>
+        );
+        return onOpen ? (
+          <button key={id} type="button" className="a-figure" aria-pressed={pressed} onClick={onOpen}>
+            {inside}
+          </button>
+        ) : (
+          <div key={id} className="a-figure">
+            {inside}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -276,9 +314,8 @@ export function SessionButton({ state, keys, onClick }: SessionButtonProps) {
     );
   }
   return (
-    <button type="button" className="a-button a-session" data-variant="secondary" data-state={state} onClick={onClick}>
-      <Icon of={Bot} />
+    <Button icon={Bot} onClick={onClick}>
       {t(`sessions.here.${state}`)}
-    </button>
+    </Button>
   );
 }

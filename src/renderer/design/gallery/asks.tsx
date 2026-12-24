@@ -78,18 +78,18 @@ export function SampleQuestions() {
         <Item
           selected
           icon={CircleHelp}
-          tone="warning"
           text="Can we keep the v1 export format until March?"
           wrap
-          detail="Marie, 3 days late"
+          detail="Marie"
+          end={<DueText due={{ state: "late", text: t("due.overdue", { n: 3 }) }} />}
           onOpen={nothing}
         />
         <Item
           icon={CircleHelp}
-          tone="warning"
           text="May the export file leave the EU when a colleague works from abroad?"
           wrap
-          detail="Legal team, 1 day late"
+          detail="Legal team"
+          end={<DueText due={{ state: "late", text: t("due.overdue", { n: 1 }) }} />}
           onOpen={nothing}
         />
       </div>

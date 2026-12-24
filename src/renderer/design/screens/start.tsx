@@ -42,6 +42,40 @@ export function FirstRun({ then, keys, onChoose, other }: FirstRunProps) {
   );
 }
 
+type KeyLossProps = {
+  /** Why it cannot be read, in the words of this system. */
+  body: string;
+  file: string;
+  /** The name the file keeps if one starts empty. */
+  keptAs: string;
+  onImport: () => void;
+  onStartEmpty: () => void;
+};
+
+/** The database is there and its key is not. Nothing has been changed. */
+export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty }: KeyLossProps) {
+  const t = useStrings();
+  return (
+    <main className="a-first">
+      <div className="a-first-column">
+        <h1 className="a-title">{t("keyloss.title")}</h1>
+        <p className="a-first-text">{body}</p>
+        <p className="a-first-file">
+          {t("keyloss.untouched")}
+          <code>{file}</code>
+        </p>
+        <div className="a-first-actions">
+          <Button variant="primary" onClick={onImport} autoFocus>
+            {t("keyloss.import")}
+          </Button>
+          <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
+        </div>
+        <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
+      </div>
+    </main>
+  );
+}
+
 export type StartStep = { id: string; title: string; hint?: string; keys?: string; done: boolean; onOpen: () => void };
 
 /** The Overview's place while the project has no topic. A step is the row itself. */

@@ -1,9 +1,8 @@
-import type { LucideIcon } from "lucide-react";
-import { Ellipsis, MessageSquare, Signpost } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import type { ReactNode } from "react";
 import { useStrings } from "../strings";
-import { Icon, IconButton, tip } from "./controls";
-import { type Author, AuthorMark, type Status, StatusGlyph, UnreadDot } from "./marks";
+import { IconButton, tip } from "./controls";
+import { type Author, AuthorMark, Badge, type Status, StatusGlyph, UnreadDot } from "./marks";
 
 type EntryBase = {
   id: string;
@@ -26,11 +25,6 @@ export type TimelineDay = { label: string; entries: TimelineEntry[] };
 type TimelineProps = {
   days: TimelineDay[];
   onMenu: (id: string, anchor: HTMLElement) => void;
-};
-
-const KIND_ICON: Partial<Record<TimelineEntry["kind"], LucideIcon>> = {
-  decision: Signpost,
-  discussion: MessageSquare,
 };
 
 export function Timeline({ days, onMenu }: TimelineProps) {
@@ -60,12 +54,11 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
     return (
       <div className="a-entry" data-kind="event">
         {time}
-        <span className="a-entry-glyph">{entry.status && <StatusGlyph status={entry.status} quiet />}</span>
+        <span className="a-entry-glyph">{entry.status && <StatusGlyph status={entry.status} />}</span>
         <div className="a-entry-label">{entry.text}</div>
       </div>
     );
   }
-  const icon = KIND_ICON[entry.kind];
   const word = t(`entry.${entry.kind}`);
   // Said in words only when it is not Claude Code logging its progress.
   const ordinary = entry.kind === "progress" && entry.author.kind === "claude";
@@ -82,9 +75,8 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
       <div className="a-entry-content">
         {!ordinary && (
           <div className="a-entry-label">
-            {icon && <Icon of={icon} size={14} />}
-            {entry.kind === "decision" ? <strong>{word}</strong> : word}
-            <span>· {entry.author.name}</span>
+            <Badge tone={entry.kind === "decision" ? "accent" : "neutral"}>{word}</Badge>
+            {entry.author.name}
           </div>
         )}
         <div className="a-prose">{entry.body}</div>

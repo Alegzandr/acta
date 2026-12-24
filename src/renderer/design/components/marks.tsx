@@ -1,15 +1,6 @@
 import type { LucideIcon } from "lucide-react";
-import {
-  ChevronRight,
-  Circle,
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  CirclePause,
-  CircleSlash,
-  Clock,
-  ClockAlert,
-} from "lucide-react";
+import { ChevronRight, Circle, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleSlash } from "lucide-react";
+import type { ReactNode } from "react";
 import { Icon, tip } from "./controls";
 
 export type Status = "draft" | "planned" | "active" | "blocked" | "done" | "dropped";
@@ -28,14 +19,38 @@ export function isClosed(status: Status): boolean {
   return status === "done" || status === "dropped";
 }
 
-/** `quiet` in lists: colour is kept for Active and Blocked. */
-export function StatusGlyph({ status, label, quiet }: { status: Status; label?: string; quiet?: boolean }) {
+export function StatusGlyph({ status, label }: { status: Status; label?: string }) {
   return (
-    <span className="a-status" data-status={status} data-quiet={quiet || undefined} {...(label ? tip(label) : {})}>
+    <span className="a-status" data-status={status} {...(label ? tip(label) : {})}>
       <Icon of={STATUS_GLYPH[status]} size={14} />
       {label && <span className="a-visually-hidden">{label}</span>}
     </span>
   );
+}
+
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+/** A word that carries a state, or a count beside a title. */
+export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+  return (
+    <span className="a-badge a-num" data-tone={tone}>
+      <span className="a-truncate">{children}</span>
+    </span>
+  );
+}
+
+const STATUS_TONE: Record<Status, Tone> = {
+  draft: "neutral",
+  planned: "neutral",
+  active: "accent",
+  blocked: "warning",
+  done: "success",
+  dropped: "neutral",
+};
+
+/** A status in words: on the record's page and in the table. */
+export function StatusBadge({ status, label }: { status: Status; label: string }) {
+  return <Badge tone={STATUS_TONE[status]}>{label}</Badge>;
 }
 
 /** Round and lettered for a person, square with a prompt for Claude Code. */
@@ -57,16 +72,14 @@ export function UnreadDot({ label }: { label: string }) {
 
 export type Due = { text: string; tooltip?: string; state: "late" | "today" | "later" };
 
-/** The colour is on the glyph, never on the words. */
+const DUE_TONE: Record<Due["state"], Tone | undefined> = { late: "danger", today: "warning", later: undefined };
+
+/** A date to come is plain text; one that asks for something is a badge. */
 export function DueText({ due }: { due: Due }) {
+  const tone = DUE_TONE[due.state];
   return (
-    <span
-      className="a-due a-num"
-      data-late={due.state === "late" || undefined}
-      {...(due.tooltip ? tip(due.tooltip) : {})}
-    >
-      {due.state !== "later" && <Icon of={due.state === "late" ? ClockAlert : Clock} size={14} />}
-      {due.text}
+    <span className="a-num" {...(due.tooltip ? tip(due.tooltip) : {})}>
+      {tone ? <Badge tone={tone}>{due.text}</Badge> : due.text}
     </span>
   );
 }

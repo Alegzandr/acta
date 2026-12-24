@@ -8,64 +8,64 @@
   }
   .a-settings-nav {
     display: flex;
-    flex-direction: column;
-    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+    gap: var(--s1);
   }
 }
 .a-settings-nav button {
-  height: var(--height-row);
-  padding: 0 var(--space-3);
+  height: var(--height-control);
+  padding: 0 var(--s2);
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 .a-settings-nav button:hover {
   background: var(--fill-hover);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-settings-nav button[aria-current] {
-  background: var(--fill-selected);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
 }
 .a-settings-list {
   container: settings / inline-size;
 }
 .a-settings-section {
-  padding: var(--space-6);
-  scroll-margin-top: 0;
-}
-.a-settings-section + .a-settings-section {
-  border-top: 1px solid var(--border-subtle);
+  flex: none;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 .a-settings-about {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--s2);
 }
 .a-settings-about h2 {
   font: var(--type-heading);
 }
 .a-settings-about p,
 .a-setting-hint {
-  color: var(--text-tertiary);
+  color: var(--text-subtle);
   font: var(--type-small);
 }
 @container settings (width >= 760px) {
   .a-settings-section {
     display: grid;
     grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
-    column-gap: var(--space-7);
+    column-gap: var(--s6);
   }
   .a-settings-about {
-    padding-top: var(--space-3);
+    padding-top: var(--s2);
   }
 }
 .a-setting {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--s5);
   min-height: 48px;
-  padding: var(--space-3) 0;
+  padding: var(--s2) 0;
 }
 .a-setting + .a-setting {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border);
 }
 .a-setting > :first-child {
   flex: 1;
@@ -74,23 +74,17 @@
 .a-setting-control {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  color: var(--text-secondary);
+  gap: var(--s2);
+  color: var(--text-muted);
 }
 .a-setting-control .a-field {
   width: 240px;
 }
 .a-setting-lead {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--s3);
 }
 .a-setting-lead > svg {
   margin-top: 2px;
-  color: var(--text-secondary);
-}
-.a-setting-lead[data-state="done"] > svg {
-  color: var(--success);
-}
-.a-setting-lead[data-state="missing"] > svg {
-  color: var(--warning);
+  color: var(--text-muted);
 }

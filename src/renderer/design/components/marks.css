@@ -6,25 +6,46 @@
   height: 16px;
   flex: none;
 }
+/* The shape says the status, so in a list of topics it needs no colour. */
+.a-status {
+  color: var(--text-muted);
+}
 .a-status[data-status="draft"],
-.a-status[data-status="dropped"] {
-  color: var(--text-tertiary);
+.a-status[data-status="dropped"],
+.a-status[data-status="done"] {
+  color: var(--text-subtle);
 }
-.a-status[data-status="planned"] {
-  color: var(--text-secondary);
+
+/* A word that carries a state: soft background, text of the same hue. */
+.a-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: var(--type-badge);
+  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
 }
-.a-status[data-status="active"] {
+.a-badge[data-tone="accent"] {
+  background: var(--accent-soft);
   color: var(--accent);
 }
-.a-status[data-status="blocked"] {
-  color: var(--warning);
-}
-.a-status[data-status="done"] {
+.a-badge[data-tone="success"] {
+  background: var(--success-soft);
   color: var(--success);
 }
-/* In a list, a closed topic asks nothing: it gives its colour back. */
-.a-status[data-quiet][data-status="done"] {
-  color: var(--text-tertiary);
+.a-badge[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.a-badge[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .a-author {
@@ -38,12 +59,12 @@
 .a-author[data-author="human"] {
   border-radius: 10px;
   background: var(--fill-selected);
-  color: var(--text-primary);
+  color: var(--text);
 }
 .a-author[data-author="claude"] {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .a-unread {
@@ -56,22 +77,11 @@
   flex: none;
 }
 
-.a-due {
-  display: inline-flex;
-  vertical-align: top;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-.a-due[data-late] svg {
-  color: var(--warning);
-}
-
 .a-progress {
   display: inline-flex;
   vertical-align: top;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--s2);
   white-space: nowrap;
 }
 .a-progress-track {
@@ -86,5 +96,5 @@
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--text-secondary);
+  background: var(--accent);
 }
