@@ -103,6 +103,7 @@ impl FileViewer {
         let mut facts = 0;
         if self.find.open {
             self.find_field(&mut middle, t, locale, cx);
+            facts = middle.len();
         } else if !narrow {
             for label in self.facts(locale) {
                 let width = ui::text_width(type_scale::SMALL, &label, cx);
@@ -118,12 +119,13 @@ impl FileViewer {
         right.push((24., self.menu_button(t, cx)));
         let widths = |of: &[(f32, AnyElement)]| of.iter().map(|(w, _)| w + GAP).collect::<Vec<_>>();
         let room = self.group_width() - 16. - widths(&right).iter().sum::<f32>();
-        let kept = if self.find.open {
-            0
-        } else {
-            first_kept(room, &widths(&middle), facts)
-        };
-        middle.drain(..kept);
+        let kept = first_kept(room, &widths(&middle), facts);
+        if !self.find.open {
+            middle.drain(..kept);
+        } else if kept > 0 {
+            // The field stays, "Show changes" goes.
+            middle.truncate(facts);
+        }
         let free = room - widths(&middle).iter().sum::<f32>();
         let name = ui::text_width(type_scale::SMALL, &folder, cx);
         let (chars, named) = path_room(free, name);
