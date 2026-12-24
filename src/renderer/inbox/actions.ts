@@ -13,10 +13,10 @@ import { pushUndo } from "../undo.ts";
 export async function file(app: AppContext, note: Note, to: FilingPlace): Promise<void> {
   const result = await act(app, "notes.fileAt", { id: note.id, to });
   if (!("ok" in result)) return;
-  const { created, answered: before, note: filed } = result.ok;
+  const { created, answered: before, carried, note: filed } = result.ok;
   const after = before && (await call("questions.question", { id: before.id }));
   const answered = before && after && "ok" in after ? { before, after: after.ok } : null;
-  pushUndo(filingChange(filed, { created, answered }));
+  pushUndo(filingChange(filed, { created, answered, carried }));
   if (created?.kind === "topic" || created?.kind === "epic") {
     app.go({ page: created.kind, id: created.id } satisfies Route);
   }

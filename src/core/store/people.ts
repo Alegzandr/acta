@@ -628,6 +628,29 @@ export const distinctFrom = (store: Store, id: number): number[] =>
     )
     .map((row) => row.id);
 
+/** All that says a contact: two merged again after an undo must be tied as they were, or the next undo would forget. */
+export interface ContactTies {
+  uses: Pick<ContactUse, "record" | "field">[];
+  distinct: number[];
+  /** The timeline events that name them, by id. */
+  events: number[];
+}
+
+export function contactTies(store: Store, id: number): ContactTies {
+  const { uuid } = contactAny(store, id);
+  const events = store.all<{ id: number }>(
+    `SELECT id FROM entries WHERE kind = 'system' AND event IN ('report', 'reported')
+       AND (old_value = ? OR new_value = ?) ORDER BY id`,
+    uuid,
+    uuid,
+  );
+  return {
+    uses: contactUses(store, id).map(({ record, field }) => ({ record, field })),
+    distinct: distinctFrom(store, id),
+    events: events.map((event) => event.id),
+  };
+}
+
 // ---- Report to (request 19) ----
 
 /** The table of a record that may have a Report to, and its contact now. */

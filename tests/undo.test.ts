@@ -121,7 +121,7 @@ describe("undo and redo", () => {
     );
     people.setReportTo(store, { record, contactId: id }, H);
     people.setReported(store, { record, reported: true }, H);
-    const reported = steps.reportedChange(project, record, true);
+    const reported = steps.reportedChange(project, record, id, true);
     expect(both(reported, () => report().at !== null)).toEqual(twice(false, true));
   });
 
@@ -175,9 +175,9 @@ describe("undo and redo", () => {
 
     people.setReportTo(store, { record: { kind: "topic", id: topic }, contactId: a }, H);
     const into = people.contactAny(store, b);
-    const uses = people.contactUses(store, a).map(({ record }) => record);
+    const ties = { from: people.contactTies(store, a), into: people.contactTies(store, b) };
     const trace = people.mergeContacts(store, { from: a, into: b }, H);
-    const change = steps.merged(a, into, uses, trace);
+    const change = steps.merged({ from: a, before: into, after: people.contactAny(store, b), ties, trace });
     expect(both(change, () => records.topic(store, topic).report.to?.id)).toEqual(twice(a, b));
   });
 
@@ -191,10 +191,10 @@ describe("undo and redo", () => {
     ];
     for (const to of places) {
       const id = notes.addNote(store, { projectId: project, text: "## Ship it\n\nSoon" }, H);
-      const { created, note } = filing.fileNoteAt(store, { id, to }, H);
+      const { created, carried, note } = filing.fileNoteAt(store, { id, to }, H);
       const fate = noteFate(note);
       expect(fate.kind).not.toBe("open");
-      const change = steps.filingChange(note, { created, answered: null });
+      const change = steps.filingChange(note, { created, carried, answered: null });
       expect(go(change.undo)).toBe(true);
       expect(noteFate(notes.note(store, id)).kind).toBe("open");
       expect(go(change.redo)).toBe(true);
@@ -212,7 +212,7 @@ describe("undo and redo", () => {
     const { answered: before, note } = filing.fileNoteAt(store, { id, to: { kind: "answer" } }, H);
     if (!before) throw new Error("the question as it was");
     const answered = { before, after: questions.question(store, q) };
-    const change = steps.filingChange(note, { created: null, answered });
+    const change = steps.filingChange(note, { created: null, carried: null, answered });
     expect(answered.after.answer).toBe("Friday");
     expect(go(change.undo)).toBe(true);
     expect(questions.question(store, q)).toMatchObject({ status: "open", answer: null });
@@ -269,6 +269,99 @@ describe("undo and redo", () => {
     commands["commits.setPageRules"](store, { ...at, rules });
     const mode = () => queries["commits.modes"](store, { owner: onTopic })[folderId];
     expect(both(steps.pageCommits(project, at, null, rules), mode)).toEqual(twice("manual", "push"));
+  });
+});
+
+describe("what someone else did since", () => {
+  const people3 = (store: ReturnType<typeof openStore>, projectId: number) =>
+    ["Alexandre", "Alexandre D", "Alexandre M"].map((name) =>
+      people.createContact(store, { name, level: { projectId, epicId: null } }, H),
+    ) as [number, number, number];
+
+  it("is not undone with a merge", () => {
+    const { store, go, project, topic } = setup();
+    const [a, b] = people3(store, project);
+    people.setReportTo(store, { record: { kind: "topic", id: topic }, contactId: a }, H);
+    const merge = () => {
+      const before = people.contact(store, b);
+      const ties = { from: people.contactTies(store, a), into: people.contactTies(store, b) };
+      const trace = people.mergeContacts(store, { from: a, into: b }, H);
+      return steps.merged({ from: a, before, after: people.contact(store, b), ties, trace });
+    };
+    const first = merge();
+    people.updateContact(store, b, { jobTitle: "Legal" }, H);
+    expect(go(first.undo)).toBe(false);
+    expect(people.contact(store, b).jobTitle).toBe("Legal");
+    people.updateContact(store, b, { jobTitle: null }, H);
+    expect(go(first.undo)).toBe(true);
+    // Named somewhere more: merging again would forget it at the next undo.
+    const owner = { level: "topic", id: topic } as const;
+    const q = questions.ask(store, { owner, text: "When?", askedTo: a }, H);
+    expect(go(first.redo)).toBe(false);
+    // The other as much as the first.
+    questions.editQuestion(store, { id: q, askedTo: b }, H);
+    expect(go(first.redo)).toBe(false);
+    questions.editQuestion(store, { id: q, askedTo: null }, H);
+    people.markDistinct(store, { a, b });
+    expect(go(first.redo)).toBe(false);
+    people.clearDistinct(store, { a, b });
+    expect([go(first.redo), go(first.undo)]).toEqual([true, true]);
+  });
+
+  it("is not undone with a report", () => {
+    const { store, go, project, topic } = setup();
+    const [a, b] = people3(store, project);
+    const record = { kind: "topic", id: topic } as const;
+    const report = () => records.topic(store, topic).report;
+    const none = report();
+    people.setReportTo(store, { record, contactId: a }, H);
+    const given = steps.reportChange(project, record, none, a);
+    people.setReported(store, { record, reported: true }, H);
+    const told = steps.reportedChange(project, record, a, true);
+    // Reported since: taking the person away would forget it.
+    expect(go(given.undo)).toBe(false);
+    people.setReportTo(store, { record, contactId: b }, H);
+    people.setReported(store, { record, reported: true }, H);
+    expect(go(told.undo)).toBe(false);
+    expect(report()).toMatchObject({ to: { id: b } });
+    // Back to someone it had been reported to.
+    const was = report();
+    people.setReportTo(store, { record, contactId: null }, H);
+    const cleared = steps.reportChange(project, record, was, null);
+    expect(go(cleared.undo)).toBe(true);
+    expect(report().at).not.toBeNull();
+    expect(go(cleared.redo)).toBe(true);
+  });
+
+  it("is not undone with a question: its place in the list", () => {
+    const { store, go, project, onTopic } = setup();
+    const [a, b, c] = ["A?", "B?", "C?"].map((text) => questions.ask(store, { owner: onTopic, text }, H)) as [
+      number,
+      number,
+      number,
+    ];
+    const order = () => questions.questionsOf(store, onTopic).map(({ id }) => id);
+    const before = questions.question(store, a);
+    questions.editQuestion(store, { id: a, text: "A, really?" }, H);
+    const edited = steps.questionChange(before, questions.question(store, a));
+    questions.reorderQuestion(store, { id: a, index: 2 }, H);
+    const moved = steps.questionOrder(project, a, 0, 2);
+    expect(go(edited.undo)).toBe(true);
+    expect(order()).toEqual([b, c, a]);
+    questions.reorderQuestion(store, { id: a, index: 1 }, H);
+    expect(go(moved.undo)).toBe(false);
+    expect(order()).toEqual([b, a, c]);
+  });
+
+  it("leaves a topic without the person a filed note gave it", () => {
+    const { store, go, project, topic } = setup();
+    const [a] = people3(store, project);
+    const id = filing.captureNote(store, { projectId: project, text: "Tell them", reportTo: a }, H);
+    const { created, carried, note } = filing.fileNoteAt(store, { id, to: { kind: "entry", topicId: topic } }, H);
+    const change = steps.filingChange(note, { created, carried, answered: null });
+    const to = () => records.topic(store, topic).report.to?.id ?? null;
+    expect(to()).toBe(a);
+    expect([go(change.undo), to(), go(change.redo), to()]).toEqual([true, null, true, a]);
   });
 });
 

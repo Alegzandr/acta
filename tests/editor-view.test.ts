@@ -264,6 +264,8 @@ test("undo then redo from the Edit menu bring the text back", () => {
   const next = type(e, "one", 0);
   move(e, 0);
   type(e, "A", next + 5000);
+  // jsdom does not know it.
+  Object.defineProperty(e.view.contentDOM, "isContentEditable", { value: true });
   const menu = editingHandlers(e.view.contentDOM, false);
   menu.undo?.run();
   expect(text(e)).toBe("one");

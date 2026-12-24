@@ -92,6 +92,11 @@
 .w-strip .a-tab {
   flex: 0 1 auto;
 }
+/* Of two groups of pages, the one the keys act on. */
+.w-group[data-behind] .a-tab[aria-selected="true"] {
+  background: var(--fill-hover);
+  color: var(--text-muted);
+}
 
 /* --- Dragging a tab --- */
 [data-dragged] {
@@ -129,7 +134,7 @@ body[data-dragging="nowhere"] * {
   position: absolute;
   border: 2px solid var(--accent);
   border-radius: var(--radius);
-  background: var(--fill-hover);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .w-preview[data-line] {
   border: 0;

@@ -46,7 +46,7 @@ test("a side not on screen is reached along its edge, by a view only", () => {
   expect(zoneAt(scene(terminal), at(900, 930))?.target).toEqual({ area: "bottom" });
   expect(zoneAt(scene(terminal), at(900, 930))?.preview).toEqual(rect(256, 620, 1344, 320));
   // A topic stays among the pages.
-  expect(zoneAt(scene("tab:1"), at(900, 930))?.target).not.toEqual({ area: "bottom" });
+  expect(zoneAt(scene("tab:1"), at(900, 930))?.target).toEqual({ place: "page", group: 0, edge: "bottom" });
   expect(zoneAt(scene("tab:1"), at(100, 500))).toBeNull();
   // The inbox may leave them.
   expect(zoneAt(scene("tab:1", { as: "inbox" }), at(100, 500))).not.toBeNull();

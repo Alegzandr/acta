@@ -4,9 +4,9 @@ import type { Place } from "../../core/model.ts";
 import { NAME_MAX } from "../../shared/limits.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { FieldNote, Icon, IconButton, TextField } from "../design/index.ts";
+import { Button, FieldNote, Icon, IconButton, TextField } from "../design/index.ts";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
-import { details, matchedRange, type Person, pickerList } from "../people.ts";
+import { details, matchedRange, type Person, pickerList, samePerson } from "../people.ts";
 import { usePlaces } from "../places.ts";
 
 interface Props {
@@ -201,23 +201,22 @@ export function PersonPicker({ label, place, at, current, onPick, onClose }: Pop
         value={null}
         onChange={(person) => {
           onClose();
-          if (person && person.id !== current?.id) onPick(person);
+          if (person && !samePerson(person, current)) onPick(person);
         }}
       />
       {current && (
-        <button
-          type="button"
-          className="a-button"
-          data-variant="ghost"
-          data-compact
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => {
-            onClose();
-            onPick(null);
-          }}
-        >
-          {t("common.clear")}
-        </button>
+        <div>
+          <Button
+            variant="ghost"
+            compact
+            onClick={() => {
+              onClose();
+              onPick(null);
+            }}
+          >
+            {t("common.clear")}
+          </Button>
+        </div>
       )}
     </Popover>
   );

@@ -14,7 +14,7 @@ import {
 } from "./notes.ts";
 import { type Picked, pickContact, setReportTo } from "./people.ts";
 import { findQuestions, question } from "./questions.ts";
-import { createEpic } from "./records.ts";
+import { createEpic, topic } from "./records.ts";
 import type { Store } from "./store.ts";
 
 export interface Captured {
@@ -53,6 +53,8 @@ export interface Filed {
   created: RecordRef | null;
   /** The question as it was before the note answered it. */
   answered: Question | null;
+  /** The topic it was logged in, when it took the person of the note. */
+  carried: { kind: "topic"; id: number } | null;
   /** The note as it is now. */
   note: Note;
 }
@@ -62,6 +64,7 @@ export function fileNoteAt(store: Store, { id, to }: { id: number; to: FilingPla
     const { text, projectId, answersId } = note(store, id);
     let created: RecordRef | null = null;
     let answered: Question | null = null;
+    let carried: Filed["carried"] = null;
     switch (to.kind) {
       case "answer":
         if (answersId !== null) answered = question(store, answersId);
@@ -79,13 +82,17 @@ export function fileNoteAt(store: Store, { id, to }: { id: number; to: FilingPla
         };
         fileNotes(store, { notes: [id], to: { level: "epic", id: created.id } }, author);
         break;
-      case "entry":
+      case "entry": {
+        const reportsTo = () => topic(store, to.topicId).report.to;
+        const before = reportsTo();
         created = { kind: "entry", id: noteToEntry(store, { id, topicId: to.topicId }, author).id };
+        if (before === null && reportsTo() !== null) carried = { kind: "topic", id: to.topicId };
         break;
+      }
       case "question":
         created = { kind: "question", id: noteToQuestion(store, { id, owner: to.owner }, author) };
         break;
     }
-    return { created, answered, note: note(store, id) };
+    return { created, answered, carried, note: note(store, id) };
   });
 }

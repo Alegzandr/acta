@@ -101,7 +101,8 @@ export function InboxPage(props: InboxPageProps) {
                   onChange={(e) => filing.onQuery(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") filing.onQuery("");
-                    if (e.key === "Enter" && filing.destinations[0]) filing.onFile(filing.destinations[0].id);
+                    if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing && filing.destinations[0])
+                      filing.onFile(filing.destinations[0].id);
                   }}
                 />
                 <div className="a-items">

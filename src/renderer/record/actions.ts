@@ -4,6 +4,7 @@ import type { Entry, EntryKind, Owner, Report, Status, Topic } from "../../core/
 import { act, liftText } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { passRowOn } from "../list-keys.ts";
 import { type Person, pickedOf } from "../people.ts";
 import {
   created,
@@ -26,12 +27,21 @@ export interface OwnerIn {
   projectId: number;
 }
 
-export function rename(app: AppContext, { owner, projectId }: OwnerIn, from: string, title: string): void {
+export async function rename(
+  app: AppContext,
+  { owner, projectId }: OwnerIn,
+  from: string,
+  title: string,
+): Promise<boolean> {
   const change = () => titleChange(projectId, owner, from, title);
   const args = { id: owner.id, patch: { title } };
-  if (owner.level === "topic") void act(app, "records.updateTopic", args, { change });
-  else if (owner.level === "epic") void act(app, "records.updateEpic", args, { change });
-  else void act(app, "records.updateProject", args, { change });
+  const written =
+    owner.level === "topic"
+      ? await act(app, "records.updateTopic", args, { change })
+      : owner.level === "epic"
+        ? await act(app, "records.updateEpic", args, { change })
+        : await act(app, "records.updateProject", args, { change });
+  return "ok" in written;
 }
 
 export async function saveText(
@@ -90,13 +100,20 @@ export function setReportTo(
   );
 }
 
-export function setReported(app: AppContext, projectId: number, record: Reporting, reported: boolean): void {
+/** Marked as reported to the person of the record, or no longer. */
+export function setReported(
+  app: AppContext,
+  projectId: number,
+  record: Reporting,
+  to: number,
+  reported: boolean,
+): void {
   void act(
     app,
     "people.setReported",
     { record, reported },
     {
-      change: () => reportedChange(projectId, record, reported),
+      change: () => reportedChange(projectId, record, to, reported),
     },
   );
 }
@@ -129,6 +146,7 @@ export async function moveTopic(
 export function remove(app: AppContext, { owner, projectId }: OwnerIn, leave: () => void): void {
   const { level, id } = owner;
   const record = { kind: level, id };
+  passRowOn();
   void act(app, "trash.delete", record, {
     // A project's own pages go with it.
     change: () => deleted(level === "project" ? null : projectId, record),
@@ -185,6 +203,7 @@ export async function editEntry(
 
 export function deleteEntry(app: AppContext, projectId: number, id: number): void {
   const record = { kind: "entry" as const, id };
+  passRowOn();
   void act(app, "trash.delete", record, {
     change: () => deleted(projectId, record),
     done: () => app.t("entry.deleted"),

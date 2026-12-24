@@ -31,6 +31,7 @@ function makeMenus({ t, info, preferences, route }: AppContext, title: RouteTitl
   const handlerOf = (id: string) => (commandOf(id)?.home === "page" ? ofPage : handlers).get(id);
   const keys = (id: string) => {
     const command = commandOf(id);
+    if (handlerOf(id)?.keyless) return "";
     const chord = handlerOf(id)?.keys ?? (command && keysOf(command, mac, info.platform === "linux")[0]);
     return chord ? shownKeys(chord, look) : "";
   };

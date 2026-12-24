@@ -1,5 +1,5 @@
 /** The keys of lists: a list with its reader beside it, and the rows of a page. */
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { type Pane, usePane } from "./pane.ts";
 
 /** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
@@ -15,7 +15,9 @@ export function keyMove(e: KeyboardEvent, pane: Pick<Pane, "find" | "isFront">):
   if (document.querySelector("dialog[open], .a-menu")) return null;
   if (e.key === "ArrowDown" || (e.key === "j" && !searching)) return 1;
   if (e.key === "ArrowUp" || (e.key === "k" && !searching)) return -1;
-  return e.key === "Enter" ? "open" : null;
+  if (e.key !== "Enter") return null;
+  // A button in the list does its own.
+  return from?.closest("button, a, [role=button]")?.matches(":not(.a-item)") ? null : "open";
 }
 
 interface Choosing {
@@ -58,6 +60,70 @@ export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number
     return () => window.removeEventListener("keydown", onKey);
   });
   return ids[at] ?? null;
+}
+
+/** The row with the focus, when `within` holds it: from elsewhere on the page, the keys are the page's. */
+export function focusedRow(prefix: string, within: () => HTMLElement | null): RefObject<HTMLElement | null> {
+  return {
+    get current() {
+      const row = document.activeElement?.closest<HTMLElement>(`[data-focus^="${prefix}:"]`) ?? null;
+      return row && within()?.contains(row) ? row : null;
+    },
+  };
+}
+
+const ROW = "[data-focus]";
+const nothingFocused = () => document.activeElement === document.body || document.activeElement === null;
+
+/** Before the row with the focus goes: its neighbour takes the focus once it is gone. */
+export function passRowOn(): void {
+  const row = document.activeElement?.closest<HTMLElement>(ROW);
+  if (!row) return;
+  const rows = [...(row.closest(".a-region, .a-page")?.querySelectorAll<HTMLElement>(ROW) ?? [])];
+  const at = rows.indexOf(row);
+  const near = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
+  const look = (tries: number) => {
+    if (row.isConnected) {
+      if (tries > 0) setTimeout(() => look(tries - 1), 50);
+    } else if (nothingFocused()) near.find((one) => one.isConnected)?.focus();
+  };
+  look(20);
+}
+
+/** On a page just opened, once its rows are read. */
+export function focusWhenThere(selector: string, tries = 20): void {
+  setTimeout(() => {
+    const row = document.querySelector<HTMLElement>(selector);
+    if (row) {
+      row.focus();
+      row.scrollIntoView({ block: "center" });
+    } else if (tries > 0) focusWhenThere(selector, tries - 1);
+  }, 50);
+}
+
+/** Before an editor closes: the row it was in, or the pencil that opened it, takes the focus. */
+export function returnFocus(
+  from: Element | null | undefined,
+  /** What to focus instead, first of these in the reader that is there. */
+  inReader?: string[],
+): void {
+  if (!from?.contains(document.activeElement)) return;
+  const reader = from.closest(".a-reader");
+  const around: Element[] = [];
+  for (let at = from.parentElement; at && !at.matches(".a-page"); at = at.parentElement) around.push(at);
+  setTimeout(() => {
+    if (!nothingFocused()) return;
+    if (inReader) {
+      const found = inReader.map((selector) => reader?.querySelector<HTMLElement>(selector)).find(Boolean);
+      return found?.focus();
+    }
+    for (const at of around) {
+      if (!at.isConnected) continue;
+      const to = at.matches(ROW) ? at : at.querySelector(`${ROW}, .a-region-end button`);
+      if (to instanceof HTMLElement) return to.focus();
+      if (at.matches(".a-region")) return;
+    }
+  }, 50);
 }
 
 /** The arrows go from one row of a page to the next, once one has the focus. */

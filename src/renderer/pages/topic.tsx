@@ -1,5 +1,5 @@
 import { ClipboardCopy, Ellipsis, Pencil } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
@@ -17,12 +17,14 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline, namedIn, timelineDays } from "../format.ts";
+import { focusedRow } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { deleteEntry, editEntry, rename, saveText } from "../record/actions.ts";
 import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
-import { Folds } from "../record/folds.tsx";
+import { Folds, useUnfold } from "../record/folds.tsx";
 import { leftOpen, RecordPage, useKnowledge, useSeen } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { TranscriptsSection } from "../transcripts/section.tsx";
@@ -52,6 +54,7 @@ function useTimeline(topic: Topic) {
   const [filter, setFilter] = useState<EntryFilter>("all");
   const [pages, setPages] = useState(1);
   const editing = useEditing();
+  const pane = usePane();
   const [menu, openMenu] = useMenu();
   const kinds: EntryKind[] = filter === "all" ? [] : [filter];
   const { data } = usePaged("timeline.entries", { id: topic.id, filter: { kinds, includeSystem: true } }, pages);
@@ -91,7 +94,7 @@ function useTimeline(topic: Topic) {
       if (kind !== entry.kind) void editEntry(app, projectId, entry, { kind, text: entry.text });
     };
     openMenu(at, t("common.more"), [
-      { label: t("common.edit"), icon: Pencil, run: () => editing.set(entry.id, true) },
+      { label: t("common.edit"), icon: Pencil, keys: "E", run: () => editing.set(entry.id, true) },
       {
         label: t("entry.copy_markdown"),
         icon: ClipboardCopy,
@@ -114,9 +117,25 @@ function useTimeline(topic: Topic) {
           ),
       },
       "line",
-      { label: t("common.delete"), danger: true, run: () => deleteEntry(app, projectId, entry.id) },
+      { label: t("common.delete"), danger: true, keys: "Del", run: () => deleteEntry(app, projectId, entry.id) },
     ]);
   };
+
+  // With the focus on an entry, the keys are for it.
+  const row = useMemo(() => focusedRow("entry", () => pane.find(".a-page")), [pane]);
+  const onEntry = (run: (id: number) => void) => ({
+    run: () => {
+      const id = Number(row.current?.dataset.focus?.slice("entry:".length));
+      if (entries.some((entry) => entry.id === id)) run(id);
+    },
+  });
+  useCommands(
+    {
+      "note.edit": onEntry((id) => editing.set(id, true)),
+      "note.delete": onEntry((id) => deleteEntry(app, projectId, id)),
+    },
+    row,
+  );
 
   const days = timelineDays(t, preferences.language, entries, { body, names, seenAt });
   const more = data !== undefined && data.items.length < data.total;
@@ -155,6 +174,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   const places = usePlaces();
   const [naming, setNaming] = useState(false);
   const [open, setOpen] = useState<Partial<Record<Field, "typed" | "restored">>>({});
+  const unfold = useUnfold("topic");
   const questions = useEditing();
   const timeline = useTimeline(topic);
   const knowledge = useKnowledge(owner);
@@ -208,7 +228,10 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         icon={Pencil}
         compact
         label={`${t("common.edit")}: ${label}`}
-        onClick={() => setOpen((now) => ({ ...now, [field]: "typed" }))}
+        onClick={() => {
+          unfold(field);
+          setOpen((now) => ({ ...now, [field]: "typed" }));
+        }}
       />
     );
 

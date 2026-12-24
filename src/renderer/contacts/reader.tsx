@@ -53,11 +53,13 @@ interface Props {
   contact: Contact;
   /** Where to go once it is deleted, or merged into another. */
   onGone(into: number | null): void;
+  /** Beside a list only: whether the reader has no room there, and the contact was opened on its page instead. */
+  onHidden?: () => boolean;
 }
 
 const FIELDS = Object.keys(DRAFT_FIELDS) as ContactField[];
 
-export function ContactReader({ contact, onGone }: Props) {
+export function ContactReader({ contact, onGone, onHidden }: Props) {
   const app = useApp();
   const { t, preferences } = app;
   const { language } = preferences;
@@ -128,16 +130,18 @@ export function ContactReader({ contact, onGone }: Props) {
     if (await removeContact(app, id)) onGone(null);
   };
 
+  /** A narrow list hides its reader: the contact opens on its page, where the same can be done. */
+  const there = (run: () => void) => ({ run: () => (onHidden?.() ? undefined : run()) });
   useCommands(
     live
       ? {
-          "contact.rename": { run: () => edit("name") },
-          "contact.move": { run: () => void chooseLevel() },
-          "contact.delete": { run: () => void remove() },
-          "contact.job_title": { run: () => edit("jobTitle") },
-          "contact.company": { run: () => edit("company") },
-          "contact.address": { run: () => edit("addressNote") },
-          "contact.merge": { run: () => void chooseMerge() },
+          "contact.rename": there(() => edit("name")),
+          "contact.move": there(() => void chooseLevel()),
+          "contact.delete": { run: () => void remove(), keyless: !onHidden },
+          "contact.job_title": there(() => edit("jobTitle")),
+          "contact.company": there(() => edit("company")),
+          "contact.address": there(() => edit("addressNote")),
+          "contact.merge": there(() => void chooseMerge()),
         }
       : {},
   );
@@ -151,7 +155,7 @@ export function ContactReader({ contact, onGone }: Props) {
       contact[which] && (
         <FieldRow label={label}>
           {live ? (
-            <button type="button" className="a-field-edit" onClick={() => edit(which)}>
+            <button type="button" className="a-field-edit" data-field={which} onClick={() => edit(which)}>
               {contact[which]}
             </button>
           ) : (
@@ -359,7 +363,7 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
               compact
               tabIndex={-1}
               label={t(done ? "report.unmark" : "report.mark")}
-              onClick={() => setReported(app, place.projectId, { kind, id: record.id }, !done)}
+              onClick={() => setReported(app, place.projectId, { kind, id: record.id }, id, !done)}
             />
           )
         }

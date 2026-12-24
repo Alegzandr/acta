@@ -3,11 +3,13 @@
  * that no crash, quit or closed page loses it. The keys start with a record
  * (`T-42.description`), and go with it when it is purged.
  */
-import { invalid } from "../error.ts";
-import type { Author } from "../model.ts";
+import { invalid, notFound } from "../error.ts";
+import { type Author, ID_PREFIX, type RecordKind } from "../model.ts";
+import { BASE } from "./draft-keys.ts";
 import { addNote } from "./notes.ts";
 import { project } from "./records.ts";
 import type { Store } from "./store.ts";
+import { KINDS } from "./trash-rows.ts";
 
 const PLACE = /^(?:[A-Z]{1,2}-\d{1,15}|capture)$/;
 const FIELD = /^[a-z_]{1,20}(?:_\d{1,15})?$/;
@@ -32,19 +34,46 @@ export function drafts(store: Store, place: string): Record<string, string> {
   for (const field of ["entry", "question"]) {
     const item = legacyItem(found[field]);
     delete found[field];
-    if (item) found[`${field}_${item[0]}`] ??= item[1];
+    if (item) found[itemField(store, field, item[0])] ??= item[1];
   }
-  // And a contact's field with what it was typed over, as `[text, before]`.
-  if (place.startsWith("C-")) {
-    for (const [field, value] of Object.entries(found)) {
-      const pair = parsed(value);
-      if (!Array.isArray(pair) || pair.length !== 2) continue;
-      const [text, before]: unknown[] = pair;
-      if (typeof text === "string" && typeof before === "string") found[field] = text;
-    }
+  for (const field of Object.keys(found)) {
+    if (field.endsWith(BASE)) delete found[field];
+    else if (place.startsWith("C-") && !(field + BASE in found)) found[field] = contactDraft(found[field] ?? "").text;
   }
   return found;
 }
+
+export interface Draft {
+  text: string;
+  /** The version it was typed over; null when the draft does not say. */
+  base: string | null;
+}
+
+export function draft(store: Store, key: string): Draft | null {
+  const name = draftKey(key);
+  const [place = "", field = ""] = key.split(".");
+  const text = drafts(store, place)[field];
+  if (text === undefined) return null;
+  const base = store.localValue(name + BASE);
+  if (base !== null || !place.startsWith("C-")) return { text, base };
+  return contactDraft(store.localValue(name) ?? "");
+}
+
+/** The Rust app kept a contact's field with what it was typed over, as `[text, before]`. */
+function contactDraft(raw: string): Draft {
+  const pair = parsed(raw);
+  if (Array.isArray(pair) && pair.length === 2) {
+    const [text, base]: unknown[] = pair;
+    if (typeof text === "string" && typeof base === "string") return { text, base };
+  }
+  return { text: raw, base: null };
+}
+
+/** It had one draft for a question, of its words or of its answer. */
+const itemField = (store: Store, field: string, id: number) =>
+  field === "question" && store.value("SELECT 1 FROM questions WHERE id = ? AND status = 'answered'", id) !== undefined
+    ? `answer_${id}`
+    : `${field}_${id}`;
 
 const parsed = (raw: string): unknown => {
   try {
@@ -62,27 +91,54 @@ function legacyItem(raw: string | undefined): [number, string] | null {
     : null;
 }
 
-/** Null drops it. Always false: nothing on screen reads the drafts again. */
-export function setDraft(store: Store, { key, value }: { key: string; value: string | null }): false {
+export interface DraftWrite {
+  key: string;
+  /** Null drops it. */
+  value: string | null;
+  /** The version it is typed over. */
+  base?: string | null;
+}
+
+/** Always false: nothing on screen reads the drafts again. */
+export function setDraft(store: Store, { key, value, base = null }: DraftWrite): false {
   const name = draftKey(key);
+  for (const text of [value, base]) if (text !== null && typeof text !== "string") throw invalid("a draft is a text");
   store.write(() => {
-    if (store.localValue(name) !== value) store.setLocalValue(name, value);
-    // What the Rust app left of the same page gives way.
-    const legacy = /^(.+\.(?:entry|question))_\d+$/.exec(name)?.[1];
-    if (legacy && store.localValue(legacy) !== null) store.setLocalValue(legacy, null);
+    if (value !== null) checkPlace(store, key.split(".")[0] ?? "");
+    const put = (to: string, text: string | null) => {
+      if (store.localValue(to) !== text) store.setLocalValue(to, text);
+    };
+    put(name, value);
+    put(name + BASE, value === null ? null : base);
+    // What the Rust app left of the same item gives way.
+    const [, page, field, id] = /^(.+\.)(entry|question|answer)_(\d+)$/.exec(name) ?? [];
+    if (!page) return;
+    const legacy = page + (field === "entry" ? "entry" : "question");
+    if (legacyItem(store.localValue(legacy) ?? undefined)?.[0] === Number(id)) store.setLocalValue(legacy, null);
   });
   return false;
 }
 
-/** Where the item of a draft can still be corrected: a note, only in the inbox. */
+/** Ids are used again: what is typed on a page purged meanwhile must not wait for the next one. */
+function checkPlace(store: Store, place: string): void {
+  const [prefix, id] = place.split("-");
+  if (id === undefined) return;
+  const kind = (Object.keys(ID_PREFIX) as RecordKind[]).find((one) => ID_PREFIX[one] === prefix);
+  if (!kind) throw invalid("not the place of a draft");
+  if (store.value(`SELECT 1 FROM ${KINDS[kind].table} WHERE id = ?`, Number(id)) === undefined) throw notFound(place);
+}
+
+/** Where the item of a draft can still be corrected, and the page it is on: a note, only in the inbox. */
+const QUESTION_PAGE = "coalesce('T-' || topic_id, 'E-' || epic_id, 'P-' || project_id)";
 const ITEMS: Record<string, string> = {
-  entry: "entries WHERE deleted_at IS NULL",
-  question: "questions WHERE deleted_at IS NULL",
-  note: "notes WHERE deleted_at IS NULL AND filed_at IS NULL",
+  entry: "entries WHERE deleted_at IS NULL AND 'T-' || topic_id",
+  question: `questions WHERE deleted_at IS NULL AND status = 'open' AND ${QUESTION_PAGE}`,
+  answer: `questions WHERE deleted_at IS NULL AND status = 'answered' AND ${QUESTION_PAGE}`,
+  note: "notes WHERE deleted_at IS NULL AND filed_at IS NULL AND 'P-' || project_id",
 };
 
 /**
- * The drafts of a page whose entry, question or note is gone, or a note filed, become notes of
+ * The drafts of a page whose entry, question or note is gone, closed or elsewhere become notes of
  * the inbox: what was typed is never lost. Returns how many.
  */
 export function settleDrafts(
@@ -92,8 +148,8 @@ export function settleDrafts(
 ): number | false {
   const orphans = Object.entries(drafts(store, place)).filter(([field]) => {
     const [, kind = "", id] = /^([a-z]+)_(\d+)$/.exec(field) ?? [];
-    const live = ITEMS[kind];
-    return live !== undefined && store.value(`SELECT 1 FROM ${live} AND id = ?`, Number(id)) === undefined;
+    const live = Object.hasOwn(ITEMS, kind) ? ITEMS[kind] : undefined;
+    return live !== undefined && store.value(`SELECT 1 FROM ${live} = ? AND id = ?`, place, Number(id)) === undefined;
   });
   if (orphans.length === 0) return false;
   store.write(() => {
@@ -105,12 +161,15 @@ export function settleDrafts(
   return orphans.length;
 }
 
-/** A text no editor may keep: its draft is that of another editor. */
+/** A text no editor may keep: its draft is that of another editor. A contact of every project has none: the first. */
 export function draftToNote(
   store: Store,
-  { projectId, text }: { projectId: number; text: string },
+  { projectId, text }: { projectId: number | null; text: string },
   author: Author,
 ): number | false {
   if (!text.trim()) return false;
-  return addNote(store, { projectId: project(store, projectId).id, text }, author);
+  const id =
+    projectId ?? store.value<number>("SELECT id FROM projects WHERE deleted_at IS NULL ORDER BY position, id LIMIT 1");
+  if (id === undefined) throw invalid("there is no project to keep the text in");
+  return addNote(store, { projectId: project(store, id).id, text }, author);
 }

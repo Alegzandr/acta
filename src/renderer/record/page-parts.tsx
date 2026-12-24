@@ -1,5 +1,5 @@
 /** What the pages of a topic, an epic and a project share. */
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { Owner, RecordRef } from "../../core/model.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
@@ -50,7 +50,12 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
  * Marks a record read while its page is in front of someone. Returns when it
  * was last read before that: what Claude Code wrote after is new.
  */
-export function useSeen({ kind, id }: RecordRef, updatedAt: number): number | null {
+export function useSeen(
+  { kind, id }: RecordRef,
+  updatedAt: number,
+  /** Read once this is on screen: a narrow list hides its reader. */
+  box?: RefObject<HTMLElement | null>,
+): number | null {
   const [before, setBefore] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     let gone = false;
@@ -67,9 +72,17 @@ export function useSeen({ kind, id }: RecordRef, updatedAt: number): number | nu
     const mark = () => {
       if (document.hasFocus()) void call("seen.mark", { kind, id });
     };
-    mark();
-    window.addEventListener("focus", mark);
-    return () => window.removeEventListener("focus", mark);
+    const shown = new IntersectionObserver(([entry]) => entry?.isIntersecting && mark());
+    if (box?.current) shown.observe(box.current);
+    else mark();
+    const onFocus = () => {
+      if (!box?.current || box.current.getClientRects().length > 0) mark();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      shown.disconnect();
+      window.removeEventListener("focus", onFocus);
+    };
   }, [before, kind, id, updatedAt]);
   return before ?? null;
 }
@@ -108,6 +121,9 @@ export function useKnowledge(owner: Owner): { items: KnowledgeItem[]; more: Reac
 
 /** The items a page was left with a draft of, by id. */
 export function leftOpen(fields: string[], kind: "entry" | "question" | "note"): number[] {
-  const start = `${kind}_`;
-  return fields.filter((field) => field.startsWith(start)).map((field) => Number(field.slice(start.length)));
+  // One is open: a question is corrected, or once answered its answer.
+  const starts = kind === "question" ? ["question_", "answer_"] : [`${kind}_`];
+  return starts.flatMap((start) =>
+    fields.filter((field) => field.startsWith(start)).map((field) => Number(field.slice(start.length))),
+  );
 }

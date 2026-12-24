@@ -41,6 +41,15 @@ export function Folds({
   return <FoldsProvider value={value}>{children}</FoldsProvider>;
 }
 
+/** Opens a section of the pages of a kind, for what is about to be shown in it. */
+export function useUnfold(kind: Kind): (fold: string) => void {
+  const { setPreferences } = useApp();
+  return (fold) =>
+    setPreferences((p) =>
+      p.folds.includes(`${kind}.${fold}`) ? { folds: p.folds.filter((key) => key !== `${kind}.${fold}`) } : {},
+    );
+}
+
 /** A group folded until someone unfolds it on that page: `T-42.closed`. */
 export function useUnfolded(key: string): [boolean, () => void] {
   const { preferences, setPreferences } = useApp();

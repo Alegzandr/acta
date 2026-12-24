@@ -148,7 +148,9 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     requestAnimationFrame(() => pane.find("[data-file-field]")?.focus());
   };
   const report = (one: Note, from: Parameters<MenuOpener>[0]) => setPicking({ note: one, at: anchorOf(from) });
-  const row = () => pane.find(".a-list-scroll [aria-current]") ?? document.body;
+  /** The reader, where it took the place of the list. */
+  const row = () =>
+    pane.find(reading && !pane.hasReader() ? ".a-reader" : ".a-list-scroll [aria-current]") ?? document.body;
   useCommands(
     note
       ? {
