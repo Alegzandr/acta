@@ -275,6 +275,8 @@ function WorkLine({ contact: { id } }: { contact: Contact }) {
     asked: t("count.person_asked", { n: openQuestions(work.questions) }),
     report: t("count.person_report", { n: work.report.length }),
   };
+  const one = work.report.length === 0 ? parts.asked : openQuestions(work.questions) === 0 ? parts.report : null;
+  if (one && work.projects <= 1) return <Fact>{one}</Fact>;
   return (
     <Fact>
       {work.projects > 1 ? t("contact.scope_projects", { ...parts, n: work.projects }) : t("contact.scope", parts)}
@@ -338,6 +340,7 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
     <QuestionRow
       key={one.id}
       question={one}
+      known
       where={t("question.in", { level: places.label(t, one.owner) })}
       editing={editing.has(one.id)}
       quiet={editing.quiet(one.id)}

@@ -1,4 +1,4 @@
-import { lazy, type Ref, Suspense } from "react";
+import { lazy, type Ref, type RefObject, Suspense, useRef } from "react";
 import type { Format } from "./editor/view.ts";
 import "./editor/editor.css";
 
@@ -36,11 +36,37 @@ export interface EditorProps {
 
 const Loaded = lazy(() => import("./editor/editor.tsx"));
 
+/** What is typed while the editor loads: it would act on the page as keys, and be missing from the text. */
+export type Early = RefObject<string>;
+
+function Loading({ role, label, autoFocus, onCancel, early }: EditorProps & { early: Early }) {
+  return (
+    <div className="ed ed-loading a-prose" data-role={role}>
+      {autoFocus && (
+        <textarea
+          ref={(field) => field?.focus()}
+          className="ed-early"
+          aria-label={label}
+          onChange={(e) => {
+            early.current = e.target.value;
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !onCancel) return;
+            e.stopPropagation();
+            onCancel();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Where Markdown is written: the block under the caret shows its source, the others read as elsewhere. */
 export function Editor(props: EditorProps) {
+  const early = useRef("");
   return (
-    <Suspense fallback={<div className="ed ed-loading a-prose" data-role={props.role} />}>
-      <Loaded {...props} />
+    <Suspense fallback={<Loading {...props} early={early} />}>
+      <Loaded {...props} early={early} />
     </Suspense>
   );
 }

@@ -18,7 +18,7 @@ import { type CSSProperties, useEffect, useImperativeHandle, useLayoutEffect, us
 import { useApp } from "../context.ts";
 import { Button, Icon, IconButton, TextField } from "../design/components/controls";
 import { Menu, type MenuEntry } from "../design/components/overlay";
-import { type EditorHandle, type EditorProps, editorFocused, editorGone } from "../editor.tsx";
+import { type Early, type EditorHandle, type EditorProps, editorFocused, editorGone } from "../editor.tsx";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
 import { useLinks } from "../markdown.tsx";
 import { completeAddress, linkAt, removeLink, setLink } from "./commands.ts";
@@ -47,7 +47,7 @@ const KEYS: Partial<Record<Action, string>> = {
   tasks: "Shift 9",
 };
 
-export default function MarkdownEditor(props: EditorProps) {
+export default function MarkdownEditor({ early, ...props }: EditorProps & { early: Early }) {
   const { t, info, preferences, setPreferences } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -145,6 +145,11 @@ export default function MarkdownEditor(props: EditorProps) {
   runs.current = run;
   useImperativeHandle(props.ref, () => handle, [handle]);
   useEffect(() => () => editorGone(handle), [handle]);
+  useEffect(() => {
+    if (!editor || !early.current) return;
+    editor.insert(early.current);
+    early.current = "";
+  }, [editor, early]);
 
   const mac = info.platform === "darwin";
   const labels: Record<Action, string> = {
