@@ -35,6 +35,7 @@
     "@biomejs/biome": "2.6.12",
     "@electron/fuses": "2.1.3",
     "@electron/packager": "20.3.1",
+    "@noble/ciphers": "2.5.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
@@ -45,13 +46,16 @@
     "lucide-react": "^1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tldts": "7.6.10",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"
   },
   "bundled": [
+    "@noble/ciphers",
     "lucide-react",
     "react",
-    "react-dom"
+    "react-dom",
+    "tldts"
   ]
 }
