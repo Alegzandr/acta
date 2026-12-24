@@ -3,13 +3,15 @@
  * folder's entries, and the search by name. Nothing is written, no program is
  * run, nothing stays open, and a link is never followed out of the folder.
  */
+
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isProgramName } from "../../shared/programs.ts";
 import { ActaError, invalid } from "../error.ts";
 import { contains, isProbeSafe } from "../folder-path.ts";
 import { inspect } from "../git/info.ts";
-import { currentOs, type Os } from "../paths.ts";
+import { currentOs } from "../paths.ts";
 import { IgnoreRules, type KnownRules } from "./ignore.ts";
 import { leadsHere } from "./links.ts";
 
@@ -210,37 +212,9 @@ export async function searchFiles(
 
 // ---- opening in another app ----
 
-/** Besides what PATHEXT lists: what installs, mounts, links or runs when it is opened. */
-const PROGRAMS: Record<Os, Set<string>> = {
-  windows: new Set(
-    `msi lnk scr ps1 vbs wsf hta reg url jar cpl pif chm msp appref-ms application settingcontent-ms library-ms
-    search-ms scf website xll diagcab appx msix appinstaller iso img vhd vhdx
-    py pyw pyz wsc sct inf rb pl`.split(/\s+/),
-  ),
-  macos: new Set(
-    `app command pkg terminal tool fileloc inetloc webloc ftploc jar mpkg workflow scpt prefpane dmg
-    mobileconfig`.split(/\s+/),
-  ),
-  linux: new Set("desktop appimage jar".split(" ")),
-};
-const PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
-
 /** Whether opening a file of this name would run it. Acta never does that. */
-export function runsAsProgram(
-  name: string,
-  executable = false,
-  os = currentOs,
-  pathext = process.env.PATHEXT || PATHEXT,
-) {
-  // Windows drops trailing dots and spaces.
-  const clean = os === "windows" ? name.replace(/[. ]+$/, "") : name;
-  const dot = clean.lastIndexOf(".");
-  const extension = dot === -1 ? null : clean.slice(dot + 1).toLowerCase();
-  if (executable && os !== "windows") return true;
-  if (extension === null) return false;
-  if (PROGRAMS[os].has(extension)) return true;
-  return os === "windows" && pathext.toLowerCase().split(";").includes(`.${extension}`);
-}
+export const runsAsProgram = (name: string, executable = false, os = currentOs, pathext = process.env.PATHEXT) =>
+  isProgramName(name, os, { executable, pathext });
 
 /** The same for a file on this computer; one that cannot be read counts as a program. */
 export async function isProgram(file: string): Promise<boolean> {

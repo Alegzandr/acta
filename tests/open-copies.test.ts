@@ -97,7 +97,7 @@ describe("a file opened in another app", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("first");
     expect(fs.statSync(file).mode & 0o222).toBe(0);
     expect(rows()[0]?.readOnly).toBe(true);
-    fs.chmodSync(file, 0o600);
+    if (process.platform === "win32") {
       expect(fs.readFileSync(`${file}:Zone.Identifier`, "utf8")).toContain("ZoneId=3");
     }
     save(file, "edited anyway");

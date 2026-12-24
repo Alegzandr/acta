@@ -108,8 +108,8 @@ export function stage(store: Store, bytes: Uint8Array): Staged {
   return { hash: hashOf(bytes), size: bytes.length, kind: kindOf(mediaType), pixels };
 }
 
-/** Keeps the contents an open editor still holds for another hour. */
-export function touchStaged(store: Store, hashes: readonly string[]): void {
+/** Keeps the contents an open editor still holds for another hour. Always false: nothing on screen shows it. */
+export function touchStaged(store: Store, hashes: readonly string[]): false {
   store.write(() =>
     store.run(
       "UPDATE attachment_blobs SET created_at = ? WHERE hash IN (SELECT value FROM json_each(?))",
@@ -117,6 +117,7 @@ export function touchStaged(store: Store, hashes: readonly string[]): void {
       JSON.stringify(hashes),
     ),
   );
+  return false;
 }
 
 function stagedBlob(store: Store, hash: string): number {
@@ -281,8 +282,8 @@ export function thumbnail(store: Store, hash: string): Buffer | null {
   return store.value<Buffer | null>("SELECT thumbnail FROM attachment_blobs WHERE hash = ?", hash) ?? null;
 }
 
-/** Keeps a thumbnail the page drew, for a content that is an image. */
-export function setThumbnail(store: Store, { hash, png }: { hash: string; png: Uint8Array }): void {
+/** Keeps a thumbnail the page drew, for a content that is an image. Always false: the page has it already. */
+export function setThumbnail(store: Store, { hash, png }: { hash: string; png: Uint8Array }): false {
   const { mediaType, pixels } = describe(png);
   const small = pixels && Math.max(pixels.width, pixels.height) <= MAX_THUMBNAIL_SIDE;
   if (mediaType !== "image/png" || !small || png.length > MAX_THUMBNAIL_BYTES) {
@@ -295,6 +296,7 @@ export function setThumbnail(store: Store, { hash, png }: { hash: string; png: U
       hash,
     ),
   );
+  return false;
 }
 
 export interface FileTotals {

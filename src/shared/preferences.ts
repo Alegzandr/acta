@@ -54,6 +54,8 @@ export interface Preferences {
   flashWaiting: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
+  /** What opening a file in another app does was said once. */
+  openNoticeSeen: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -84,6 +86,7 @@ export const DEFAULTS: Preferences = {
   newConversations: false,
   flashWaiting: false,
   editorSource: false,
+  openNoticeSeen: false,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -156,5 +159,6 @@ export function parsePreferences(value: unknown): Preferences {
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
     editorSource: v.editorSource === true,
+    openNoticeSeen: v.openNoticeSeen === true,
   };
 }

@@ -6,6 +6,7 @@ import { isOpen } from "../core/model.ts";
 import { DEFAULTS, type Preferences } from "../shared/preferences.ts";
 import { type Route, sameRoute } from "../shared/route.ts";
 import { here, instancesOf, pageOf, stateCounts } from "../shared/sessions.ts";
+import { CopiesStatus } from "./attach/copies.tsx";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
 import {
@@ -132,6 +133,7 @@ export function Shell({ back, forward, children }: Props) {
         <StatusBar end={<StatusItem>{`Acta ${info.version}`}</StatusItem>}>
           <SessionsStatus />
           <VaultStatus />
+          <CopiesStatus />
         </StatusBar>
       }
     >
