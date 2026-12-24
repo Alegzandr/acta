@@ -442,6 +442,7 @@
   "voice.model.delete_body": "It will be downloaded again ({size}) if you choose it later.",
   "voice.model.busy": "Stop dictating before deleting the model in use.",
   "voice.models.where": "Models are kept in {path}. Free on this disk: {free}.",
+  "voice.models.none": "No model downloaded yet.",
   "voice.models.used": "Downloaded models: {size}.",
   "kb.written.document": "Written by {author} {when}",
   "kb.written.memory": "Written by {author} {when}",

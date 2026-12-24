@@ -7,6 +7,7 @@ import { useDraft } from "../drafts.ts";
 import { Editor, type EditorHandle } from "../editor.tsx";
 import { returnFocus } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { useDictation } from "../voice/use-dictation.tsx";
 
 interface Props {
   label: string;
@@ -41,12 +42,18 @@ export function TextEdit(props: Props) {
   const saving = useRef(false);
 
   const box = useRef<HTMLDivElement>(null);
+  const voice = useDictation({
+    box,
+    place: () => editor.current?.dictate(draft.late) ?? null,
+    focus: () => editor.current?.focus(),
+  });
   const close = () => {
     draft.done();
     returnFocus(box.current);
     onClose();
   };
   const giveUp = () => {
+    voice.drop();
     tray.discard();
     close();
   };
@@ -55,6 +62,7 @@ export function TextEdit(props: Props) {
     close();
   };
   const save = async () => {
+    if (!(await voice.finish())) return;
     const text = editor.current?.value();
     if (text === undefined || saving.current) return;
     if (required && !text.trim()) return setEmpty(true);
@@ -89,7 +97,12 @@ export function TextEdit(props: Props) {
           {filesTo && <TrayFiles tray={tray} files={files(filesTo)} />}
         </>
       }
-      tools={filesTo && <AttachButton tray={tray} />}
+      tools={
+        <>
+          {filesTo && <AttachButton tray={tray} />}
+          {voice.button}
+        </>
+      }
       submit={
         <>
           <Button variant="ghost" compact onClick={giveUp}>
@@ -104,8 +117,9 @@ export function TextEdit(props: Props) {
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
-    <div ref={box} className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
+    <div ref={box} className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()} {...voice.box}>
       {filesTo ? <TrayDrop tray={tray}>{composer}</TrayDrop> : composer}
+      {voice.line}
       {changed && (
         <Notice
           tone="warning"

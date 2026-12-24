@@ -10,6 +10,7 @@ import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
+import { modelsDir } from "../core/voice/models.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { followFolders } from "./folders.ts";
@@ -20,7 +21,7 @@ import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
 import { installed, runHooks } from "./velopack.ts";
-import { createWindow, denyPermissions } from "./window.ts";
+import { createWindow, guardPermissions } from "./window.ts";
 
 /** 8 GB machines report a little less than 8 GiB, or a little more. */
 const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
@@ -82,11 +83,19 @@ async function start(): Promise<void> {
   await app.whenReady();
   if (await updating()) return;
   Menu.setApplicationMenu(null);
-  denyPermissions();
+  guardPermissions(() => preferences.value.voice.engine === "whisper");
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const { window, zoom } = createWindow(preferences);
-  const running = handleIpc({ window, zoom, preferences, store, openError, openDir: path.join(dir, "open") });
+  const running = handleIpc({
+    ...{ window, zoom, preferences, store, openError },
+    openDir: path.join(dir, "open"),
+    voice: {
+      dir: modelsDir(dir),
+      library: app.isPackaged ? path.join(process.resourcesPath, "whisper") : devWhisper(),
+      nativeDir: app.isPackaged ? process.resourcesPath : null,
+    },
+  });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
@@ -110,6 +119,7 @@ async function start(): Promise<void> {
     running?.vault?.lock();
     running?.settings.dispose();
     running?.sessions.dispose();
+    running?.voice.dispose();
     preferences.flush();
     store?.close();
   });
@@ -119,6 +129,12 @@ async function start(): Promise<void> {
     afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
 }
+
+/** Where `node scripts/whisper.mjs` put it. */
+const devWhisper = () => {
+  const channel = { windows: "win-x64", macos: `osx-${process.arch}`, linux: "linux-x64" }[currentOs];
+  return path.join(__dirname, "../../.cache/whisper", channel);
+};
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {

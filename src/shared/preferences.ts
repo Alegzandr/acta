@@ -6,6 +6,7 @@ import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../cor
 import { type StoredLayout, tidyStored } from "./layout.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
+import { MODELS, SPOKEN, VOICE_DEFAULTS, type VoicePreferences } from "./voice.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
@@ -50,6 +51,7 @@ export interface Preferences {
   editorSource: boolean;
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
+  voice: VoicePreferences;
 }
 
 export const DEFAULTS: Preferences = {
@@ -74,6 +76,7 @@ export const DEFAULTS: Preferences = {
   flashWaiting: false,
   editorSource: false,
   openNoticeSeen: false,
+  voice: VOICE_DEFAULTS,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -94,6 +97,7 @@ const UNFOLDED_MAX = 200;
 export function parsePreferences(value: unknown): Preferences {
   const v = isObject(value) ? value : {};
   const w = isObject(v.window) ? v.window : {};
+  const voice = isObject(v.voice) ? v.voice : {};
   const position = Number.isSafeInteger(w.x) && Number.isSafeInteger(w.y) ? { x: w.x as number, y: w.y as number } : {};
   return {
     version: 1,
@@ -126,5 +130,11 @@ export function parsePreferences(value: unknown): Preferences {
     flashWaiting: v.flashWaiting === true,
     editorSource: v.editorSource === true,
     openNoticeSeen: v.openNoticeSeen === true,
+    voice: {
+      engine: voice.engine === "whisper" || voice.engine === "off" ? voice.engine : null,
+      model: MODELS.find((model) => model === voice.model) ?? null,
+      language: pick(SPOKEN, voice.language, VOICE_DEFAULTS.language),
+      gpu: voice.gpu !== false,
+    },
   };
 }

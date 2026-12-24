@@ -12,6 +12,8 @@ import type { Person } from "../people.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { PersonField } from "../pickers/person-field.tsx";
 import { usePlaces } from "../places.ts";
+import { placeInField } from "../voice/field-place.ts";
+import { useDictation } from "../voice/use-dictation.tsx";
 import { revise } from "./actions.ts";
 import { cleanText, counter } from "./model.ts";
 
@@ -35,6 +37,12 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
   const [refused, setRefused] = useState<string | null>(null);
   const saving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
+  const words = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation({
+    box: form,
+    place: () => words.current && placeInField(words.current, draft.late),
+    focus: () => words.current?.focus(),
+  });
   if (draft.initial === undefined) return null;
   const text = typed ?? draft.initial;
   const day = picked === undefined ? question.expectedOn : picked;
@@ -44,11 +52,13 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
     onClose();
   };
   const save = async () => {
-    if (saving.current || !text.trim()) return;
+    if (!(await voice.finish()) || saving.current) return;
+    // With the last words said, which this drawing may not have.
+    const wording = cleanText(words.current?.value ?? text);
+    if (!wording) return;
     saving.current = true;
-    const words = cleanText(text);
     const result = await revise(app, question, {
-      ...(words !== draft.base && words !== question.text && { text: words }),
+      ...(wording !== draft.base && wording !== question.text && { text: wording }),
       ...(person !== undefined && { askedTo: person }),
       ...(picked !== undefined && { expectedOn: picked }),
     });
@@ -66,6 +76,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
         e.preventDefault();
         void save();
       }}
+      {...voice.box}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape" && !e.defaultPrevented) {
@@ -78,7 +89,10 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
       }}
     >
       <textarea
-        ref={quiet ? undefined : focusEnd}
+        ref={(field) => {
+          words.current = field;
+          if (!quiet) focusEnd(field);
+        }}
         className="a-question-text"
         aria-label={t("common.edit")}
         maxLength={QUESTION_MAX}
@@ -128,8 +142,17 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
           </button>
         </Labelled>
       </div>
+      {voice.line}
       <div className="a-question-actions">
-        <Button variant="ghost" compact onClick={close}>
+        {voice.button}
+        <Button
+          variant="ghost"
+          compact
+          onClick={() => {
+            voice.drop();
+            close();
+          }}
+        >
           {t("common.cancel")}
         </Button>
         <Button type="submit" variant="primary" compact disabled={!text.trim()}>

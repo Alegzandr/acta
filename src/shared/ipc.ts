@@ -6,6 +6,7 @@ import type { FilesBridge } from "./files.ts";
 import type { Preferences } from "./preferences.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
+import type { VoiceBridge } from "./voice.ts";
 import type { ZoomState } from "./zoom.ts";
 
 export interface AppInfo {
@@ -36,6 +37,7 @@ export interface Bridge {
   onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
   files: FilesBridge;
+  voice: VoiceBridge;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;
   /** Puts a text on the clipboard. */

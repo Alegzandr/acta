@@ -101,10 +101,23 @@ export function createWindow(preferences: PreferencesFile): { window: BrowserWin
   return { window, zoom };
 }
 
-export function denyPermissions(): void {
+/** `mayListen`: dictation is on. It hears through the page, which may ask for nothing else. */
+export function guardPermissions(mayListen: () => boolean): void {
   // No language, no dictionary: off or not, Chromium fetches those of its languages from Google.
   session.defaultSession.setSpellCheckerLanguages([]);
   session.defaultSession.setSpellCheckerEnabled(false);
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done, details) => {
+    const { isMainFrame, requestingUrl } = details;
+    const kinds = "mediaTypes" in details ? details.mediaTypes : undefined;
+    const microphone = permission === "media" && kinds?.length === 1 && kinds[0] === "audio";
+    done(microphone && isMainFrame && requestingUrl.startsWith(`${APP_ORIGIN}/`) && mayListen());
+  });
+  session.defaultSession.setPermissionCheckHandler(
+    (_contents, permission, _origin, { isMainFrame, requestingUrl, mediaType }) =>
+      permission === "media" &&
+      mediaType === "audio" &&
+      isMainFrame &&
+      (requestingUrl ?? "").startsWith(`${APP_ORIGIN}/`) &&
+      mayListen(),
+  );
 }

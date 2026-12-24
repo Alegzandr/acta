@@ -43,6 +43,8 @@ export interface Draft {
   /** The human chose to write over a newer one. */
   rebase(base: string, text: string): void;
   typed(text: string): void;
+  /** Words that come once the editor is gone: they are kept where it kept its own. */
+  late(text: string): void;
   done(): void;
 }
 
@@ -79,11 +81,21 @@ export function useDraft(key: string, stored: string, projectId: number | null):
     setBase(next);
     editor.current?.type(draftValue(text, next));
   }, []);
+  const late = useCallback(
+    (text: string) => {
+      const own = book.open(key);
+      void own.read().then(() => {
+        own.type(draftValue(text, over.current));
+        own.close();
+      });
+    },
+    [key],
+  );
   const done = useCallback(() => editor.current?.done(), []);
   const ready = found?.key === key;
   const draft = ready ? found.draft : null;
   const initial = ready ? (draft?.text ?? stored) : undefined;
-  return { initial, restored: draft !== null, base, rebase, typed, done };
+  return { initial, restored: draft !== null, base, rebase, typed, late, done };
 }
 
 /**

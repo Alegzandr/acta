@@ -59,6 +59,7 @@ const NAMES: Record<string, { mac: string; en: string; fr: string }> = {
   Ctrl: { mac: "⌃", en: "Ctrl", fr: "Ctrl" },
   Alt: { mac: "⌥", en: "Alt", fr: "Alt" },
   Shift: { mac: "⇧", en: "Shift", fr: "Maj" },
+  Space: { mac: "Space", en: "Space", fr: "Espace" },
   Enter: { mac: "↵", en: "Enter", fr: "Entrée" },
   Escape: { mac: "Esc", en: "Esc", fr: "Échap" },
   Delete: { mac: "⌫", en: "Delete", fr: "Suppr" },

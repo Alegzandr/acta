@@ -257,3 +257,68 @@ test("an image alone deletes nothing, and a dropped file is not written out", ()
   expect(files).toHaveBeenCalledTimes(2);
   expect(text(e)).toBe("hello world");
 });
+
+// Dictation: tests/voice/insert.test.ts has the words themselves.
+
+const late = () => {
+  throw new Error("the editor is there");
+};
+
+test("dictated words go where the caret was, whatever is typed around them", () => {
+  const { view } = open("Start.  End.");
+  const place = (editor as Editor).dictate(late);
+  // At the start of the text: before everything.
+  move(editor as Editor, 7);
+  const here = (editor as Editor).dictate(late);
+  here.write(" One. ");
+  expect(view.state.doc.toString()).toBe("Start. One. End.");
+  expect(view.state.selection.main.head).toBe(11);
+  view.dispatch({ changes: { from: 0, insert: "Alexandre " }, selection: { anchor: 0 }, userEvent: "input.type" });
+  here.write("Two.");
+  expect(view.state.doc.toString()).toBe("Alexandre Start. One. Two. End.");
+  // The caret was elsewhere: it stays.
+  expect(view.state.selection.main.head).toBe(0);
+  here.write("  ");
+  place.end();
+  here.end();
+  expect(view.state.doc.toString()).toBe("Alexandre Start. One. Two. End.");
+});
+
+test("one take is one step to undo, unless something is typed in between", () => {
+  const made = open("Notes");
+  const text = () => made.view.state.doc.toString();
+  let time = type(made, "", 0);
+  move(made, 5);
+  time = type(made, ":", time);
+  const place = made.dictate(late);
+  vi.useFakeTimers({ now: START + time, toFake: ["Date"] });
+  for (const phrase of ["One.", "Two.", "Three."]) {
+    vi.advanceTimersByTime(5_000);
+    place.write(phrase);
+  }
+  expect(text()).toBe("Notes: One. Two. Three.");
+  undo(made.view);
+  expect(text()).toBe("Notes:");
+  redo(made.view);
+  expect(text()).toBe("Notes: One. Two. Three.");
+  made.view.dispatch(made.view.state.replaceSelection("!"), { userEvent: "input.type" });
+  place.write("Four.");
+  expect(text()).toBe("Notes: One. Two. Three.! Four.");
+  undo(made.view);
+  expect(text()).toBe("Notes: One. Two. Three.!");
+  undo(made.view);
+  expect(text()).toBe("Notes: One. Two. Three.");
+  vi.useRealTimers();
+});
+
+test("words that come once the editor is gone are given with all of its text", () => {
+  const texts: string[] = [];
+  const made = open("a\r\nb");
+  move(made, 3);
+  const place = made.dictate((text) => texts.push(text));
+  place.write("One.");
+  made.destroy();
+  place.write("Two.");
+  place.write("Three.");
+  expect(texts).toEqual(["a\r\nb One. Two.", "a\r\nb One. Two. Three."]);
+});

@@ -12,6 +12,7 @@ import { type Person, pickedOf } from "../people.ts";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { usePlaces } from "../places.ts";
 import { created } from "../steps.ts";
+import { useDictation } from "../voice/use-dictation.tsx";
 
 interface Props {
   projectId: number;
@@ -69,8 +70,15 @@ function Fields({
   const [refused, setRefused] = useState<string | null>(null);
   const saving = useRef(false);
   const place = { projectId, epicId: null };
+  const box = useRef<HTMLDivElement>(null);
+  const voice = useDictation({
+    box,
+    place: () => editor.current?.dictate(draft.late) ?? null,
+    focus: () => editor.current?.focus(),
+  });
 
   const save = async () => {
+    if (!(await voice.finish())) return;
     const text = editor.current?.value().trim();
     if (!text || saving.current) return;
     saving.current = true;
@@ -93,7 +101,7 @@ function Fields({
   if (draft.initial === undefined) return null;
   const nothing = empty ?? !draft.initial.trim();
   return (
-    <div data-keys="own">
+    <div ref={box} data-keys="own" {...voice.box}>
       <TrayDrop tray={tray}>
         <Composer
           editor={
@@ -120,6 +128,7 @@ function Fields({
             <>
               {tools}
               <AttachButton tray={tray} />
+              {voice.button}
               {answers !== null && (
                 <span className="a-chip-group">
                   <span className="a-chip" data-set="">
@@ -146,6 +155,7 @@ function Fields({
           }
         />
       </TrayDrop>
+      {voice.line}
       {refused && <FieldNote>{refused}</FieldNote>}
       {picking && (
         <PersonPicker

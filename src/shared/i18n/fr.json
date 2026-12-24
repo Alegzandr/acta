@@ -446,6 +446,7 @@
   "voice.model.delete_body": "Il sera téléchargé à nouveau ({size}) si vous le choisissez plus tard.",
   "voice.model.busy": "Arrêtez la dictée avant de supprimer le modèle utilisé.",
   "voice.models.where": "Les modèles sont conservés dans {path}. Libre sur ce disque : {free}.",
+  "voice.models.none": "Aucun modèle téléchargé pour l’instant.",
   "voice.models.used": "Modèles téléchargés : {size}.",
   "kb.written.document": "Écrit par {author} {when}",
   "kb.written.memory": "Écrite par {author} {when}",

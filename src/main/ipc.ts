@@ -7,6 +7,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   nativeTheme,
+  net,
   shell,
 } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
@@ -28,6 +29,7 @@ import { APP_ORIGIN } from "./protocol.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
+import { handleVoice, VoiceDesk } from "./voice/index.ts";
 import type { WindowZoom } from "./zoom.ts";
 
 /** How often another process's commits are looked for, window visible. */
@@ -35,6 +37,8 @@ const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
 const ASKED_MS = 3_000;
+/** In the database: the name of a device can be a person's. */
+const MICROPHONE = "voice.microphone";
 
 export interface Context {
   window: BrowserWindow;
@@ -44,6 +48,8 @@ export interface Context {
   openError: WireError | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
+  /** The models of dictation, whisper.cpp, and the native modules of a packaged app. */
+  voice: { dir: string; library: string; nativeDir: string | null };
 }
 
 const NO_SUCH_CALL: Result<never> = {
@@ -56,13 +62,14 @@ export interface Running {
   settings: SettingsKeeper;
   vault: VaultSession | null;
   files: FileDesk;
+  voice: VoiceDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
 
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, openError, openDir } = context;
+  const { window, zoom, preferences, store, openError, openDir, voice: voiceAt } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -194,8 +201,20 @@ export function handleIpc(context: Context): Running | null {
     dataChanged: dataChanged,
   });
   handleFiles(files, handle, asked);
+  const voice = new VoiceDesk({
+    ...voiceAt,
+    preferences,
+    fetch: (url, init) => net.fetch(url, { ...init, cache: "no-store" }),
+    changed: (state) => send("voice.state", state),
+    microphone: {
+      get: () => store.localValue(MICROPHONE),
+      set: (id) => store.setLocalValue(MICROPHONE, id),
+    },
+    ...(!app.isPackaged && { dev: { model: process.env.ACTA_VOICE_MODEL, url: process.env.ACTA_VOICE_URL } }),
+  });
+  handleVoice(voice, voiceAt.dir, handle, on, asked);
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, files, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, files, voice, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
