@@ -203,7 +203,7 @@ export class IgnoreRules {
   }
 
   static async #read(dir: string, known: KnownRules): Promise<IgnoreRules | null> {
-    if (!(await fs.stat(path.join(dir, ".git")).catch(() => null))) {
+    if (!(await fs.lstat(path.join(dir, ".git")).catch(() => null))) {
       const parent = path.dirname(dir);
       const above = parent === dir ? null : await IgnoreRules.in(parent, known);
       return above ? above.enter(dir, path.basename(dir)) : null;

@@ -15,6 +15,8 @@ export interface Parsed {
   incomplete: boolean;
   /** A pipe, or an input redirection other than a heredoc. */
   stdin: boolean;
+  /** Those, a heredoc, or what is written to another command: `>(...)`. */
+  input: boolean;
   /** A function is defined: what it holds may run later. */
   functions: boolean;
 }
@@ -31,7 +33,7 @@ const WORD_END = /[ \t\n;&|()<>]/;
 class Parser {
   readonly #text: string;
   #at = 0;
-  readonly result: Parsed = { commands: [], incomplete: false, stdin: false, functions: false };
+  readonly result: Parsed = { commands: [], incomplete: false, stdin: false, input: false, functions: false };
 
   constructor(text: string) {
     this.#text = text;
@@ -81,6 +83,7 @@ class Parser {
       if (c === "<" && next === "<" && this.#peek(2) !== "<") {
         this.#at += 2;
         endWord();
+        this.result.input = true;
         const tabs = this.#peek() === "-";
         if (tabs) this.#at++;
         this.#skipBlanks();
@@ -97,6 +100,7 @@ class Parser {
         this.#at++;
         while (/[<>&]/.test(this.#peek())) this.#at++;
         target = true;
+        if (c === "<" || this.#peek() === "(") this.result.input = true;
         continue;
       }
       this.#at++;
@@ -113,7 +117,7 @@ class Parser {
           break;
         case "|":
           if (next === "|") this.#at++;
-          else this.result.stdin = true;
+          else this.result.stdin = this.result.input = true;
           endCommand();
           break;
         case ";":

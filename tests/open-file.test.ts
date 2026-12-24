@@ -12,7 +12,7 @@ vi.mock("electron", () => ({ shell }));
 beforeEach(() => vi.clearAllMocks());
 
 function linked() {
-  const dir = fs.realpathSync(tempDir());
+  const dir = fs.realpathSync.native(tempDir());
   const root = path.join(dir, "linked");
   fs.mkdirSync(path.join(root, "docs"), { recursive: true });
   fs.writeFileSync(path.join(root, "docs", "a.txt"), "Alexandre");
@@ -40,7 +40,7 @@ test("a file is shown in its folder, never one outside", async () => {
   await showFile(store, folder, "docs/a.txt");
   expect(shell.showItemInFolder.mock.calls).toEqual([[path.join(root, "docs", "a.txt")]]);
   if (process.platform !== "win32") fs.symlinkSync(dir, path.join(root, "out"));
-  for (const file of ["../secret.txt", "docs/../../secret.txt", "out/secret.txt", "..", "", null]) {
+  for (const file of ["../secret.txt", "docs/../../secret.txt", "out/secret.txt", "..", "docs/..", "a\0b", "", null]) {
     await showFile(store, folder, file);
   }
   await showFile(store, 999, "docs/a.txt");

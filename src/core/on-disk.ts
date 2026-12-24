@@ -98,19 +98,21 @@ const searches = new Map<number, AbortController>();
 
 /** The first page also looks a hash up: the commit it names comes first. */
 async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Promise<LogPage> {
-  const repo = await repoOf(store, a);
   const { text } = a.query;
-  const named = !a.skip && typeof text === "string" ? findCommit(repo, text.trim()) : null;
   // A search reads the whole history: only the last one asked for goes on.
   searches.get(a.folder)?.abort();
   const search = new AbortController();
   if (text) searches.set(a.folder, search);
-  const [page, found] = await Promise.all([logPage(repo, a.query, a.skip, search.signal), named]).finally(() => {
+  try {
+    const repo = await repoOf(store, a);
+    const named = !a.skip && typeof text === "string" ? findCommit(repo, text.trim()) : null;
+    const [page, found] = await Promise.all([logPage(repo, a.query, a.skip, search.signal), named]);
+    if (!found) return page;
+    const others = page.commits.filter(({ id }: Commit) => id !== found.id);
+    return { ...page, commits: [found, ...others] };
+  } finally {
     if (searches.get(a.folder) === search) searches.delete(a.folder);
-  });
-  if (!found) return page;
-  const others = page.commits.filter(({ id }: Commit) => id !== found.id);
-  return { ...page, commits: [found, ...others] };
+  }
 }
 
 export interface FileDiff extends git.Diff {

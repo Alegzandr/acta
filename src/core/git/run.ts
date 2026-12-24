@@ -174,7 +174,7 @@ function killTree(pid: number): void {
 /** Runs git to its end, whatever its exit code. */
 export async function output(dir: string, args: string[], run: Run): Promise<Output> {
   const { limit, cap = OUTPUT_BYTES, config = [], env, signal } = run;
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw new GitError("other", "stopped");
   const program = run.program ?? (await gitProgram());
   const settings = ["core.fsmonitor=false", "core.hooksPath=/dev/null", ...config].flatMap((c) => ["-c", c]);
   return new Promise((resolve, reject) => {

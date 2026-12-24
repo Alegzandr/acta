@@ -115,8 +115,6 @@ export async function judge(command: string, session: Session): Promise<Verdict 
   let anyAuto = auto;
   for (const [i, call] of found.calls.entries()) {
     if (!isWrite(call)) continue;
-    // The branch and the settings are read now, before the command changes them.
-    const moved = found.calls.some((other, k) => (k < i || found.jumps) && moves(other));
     for (const steps of call.places) {
       if (!steps) {
         if (strict) return deny(DIR);
@@ -140,7 +138,9 @@ export async function judge(command: string, session: Session): Promise<Verdict 
         continue;
       }
       anyAuto = true;
-      if (moved) return deny(MOVES);
+      // The branch and the settings are read now, before the command changes them.
+      const before = found.calls.filter((_, k) => k < i || found.jumps);
+      if (before.some((other) => moves(other, push, place))) return deny(MOVES);
       const reason = await checkCall(call, found, place, dir);
       if (reason) return deny(reason);
     }
@@ -170,28 +170,43 @@ async function checkCall(call: Call, found: Analysis, folder: Folder, dir: strin
   return checkCommit(call.args, { dir, root: folder.git.root, found }, folder, folder.git);
 }
 
+/** What follows the options, less the values some of them take. */
+const operands = (args: string[], withValue: RegExp) =>
+  args.filter((arg, i) => !arg.startsWith("-") && !withValue.test(args[i - 1] ?? ""));
+
 /** Whether a commit or a push after it may act on another branch, or under other settings. */
-function moves({ sub, args }: Call): boolean {
-  const [first] = args;
+function moves({ sub, args }: Call, push: boolean, folder: Folder): boolean {
   switch (sub) {
-    case "switch":
     case "symbolic-ref":
     case "update-ref":
       return true;
-    case "checkout":
-      // `git checkout -- file` only restores it.
-      return first !== "--";
-    case "config":
-      return !/^(--get.*|--list|-l|get|list)$/.test(first ?? "");
+    case "switch":
+    case "checkout": {
+      // These only restore files.
+      if (sub === "checkout" && args.some((arg) => /^(--|--ours|--theirs|-p|--patch)$/.test(arg))) return false;
+      const created = args.findIndex((arg) => arg === (sub === "switch" ? "-c" : "-b") || arg === "--create");
+      const name = args[created + 1] ?? "";
+      const { git } = folder;
+      // A new branch is as good as the current one. Made from another, it may push to that one.
+      const isNew = created !== -1 && /^\w[\w./-]*$/.test(name) && name !== git?.defaultBranch;
+      return !isNew || !git || branchRule(folder, git) !== null || (push && args.length > created + 2);
+    }
+    case "config": {
+      const rest = args.filter(
+        (arg) => !/^--(global|local|system|worktree|show-(origin|scope)|includes|null)$/.test(arg),
+      );
+      const [first = ""] = rest;
+      return !/^(--get.*|--list|-l|get|list)$/.test(first) && (rest.length !== 1 || first.startsWith("-"));
+    }
     case "branch":
       return args.some((arg) => /^(-[a-z]*[mMuUfcC]|--(mov|cop|forc|set|unset))/.test(arg));
     case "remote":
-      return first === "set-head";
+      return args[0] === "set-head";
     case "stash":
-      return first === "branch";
+      return args[0] === "branch";
     case "rebase":
       // `git rebase <upstream> <branch>` switches first.
-      return args.filter((arg) => !arg.startsWith("-")).length > 1;
+      return operands(args, /^(--onto|-s|--strategy|-X|--strategy-option|-x|--exec)$/).length > 1;
     default:
       return false;
   }
@@ -366,6 +381,8 @@ interface Analysis {
   cds: Steps;
   aliasFailed: boolean;
   stdin: boolean;
+  /** Something may be fed to a shell: a pipe, a redirection, a heredoc. */
+  input: boolean;
   /** The command makes links. */
   links: boolean;
   /** Loops, functions: what stands later may run before. */
@@ -423,7 +440,7 @@ const runsGitWrite = (words: string[]) =>
 function analyze(source: string): Analysis {
   const found: Analysis = {
     ...{ calls: [], env: [], cds: [] },
-    ...{ opaque: false, aliasFailed: false, stdin: false, links: false, jumps: false },
+    ...{ opaque: false, aliasFailed: false, stdin: false, input: false, links: false, jumps: false },
   };
   readScript(source, 0, found);
   return found;
@@ -434,9 +451,10 @@ function readScript(source: string, depth: number, found: Analysis): void {
     found.opaque = true;
     return;
   }
-  const { commands, incomplete, stdin, functions } = parseShell(source);
+  const { commands, incomplete, stdin, input, functions } = parseShell(source);
   found.opaque ||= incomplete;
   found.stdin ||= stdin;
+  found.input ||= input;
   found.jumps ||= functions || commands.some(([first]) => /^(for|while|until|select)$/.test(first ?? ""));
   found.links ||= commands.flat().some((word) => /^(ln|mklink)$/.test(programName(word)));
   for (const words of commands) readCommand(words, depth, found);
@@ -477,6 +495,8 @@ function readCommand(command: string[], depth: number, found: Analysis): void {
       continue;
     }
     const wrapped = Object.hasOwn(WRAPPERS, program) ? WRAPPERS[program] : undefined;
+    // `command -v git` only tells where it is.
+    if (program === "command" && /^-[vV]$/.test(rest[0] ?? "")) return;
     if (KEYWORDS.has(program)) words = skipOptions(rest);
     else if (wrapped) {
       openArgs ||= program === "xargs";
@@ -518,7 +538,7 @@ function readCommand(command: string[], depth: number, found: Analysis): void {
     } else if (program === "." || program === "source") {
       // A script, unless it comes from this command.
       const [file] = skipOptions(rest);
-      if (file === undefined || isStdin(file)) found.opaque = true;
+      if (file === undefined ? found.input : isStdin(file)) found.opaque = true;
       return;
     } else {
       const text =
@@ -563,6 +583,7 @@ const isStdin = (file: string) => /^\/dev\/(stdin|fd\/|tty)/.test(file);
 
 /** `bash -c '...'` is read. A script file cannot be, nor what comes by its input. */
 function readShell(words: string[], depth: number, found: Analysis): void {
+  if (/^--(version|help)$/.test(words[1] ?? "")) return;
   let i = 1;
   let isText = false;
   for (; /^[-+]./.test(words[i] ?? ""); i++) {
@@ -583,7 +604,8 @@ function readShell(words: string[], depth: number, found: Analysis): void {
   }
   const first = words[i];
   if (isText && first !== undefined) readScript(first, depth + 1, found);
-  else if (first === undefined || first === "-" || isStdin(first) || runsGitWrite(words)) found.opaque = true;
+  else if (first === undefined || first === "-") found.opaque ||= found.input;
+  else if (isStdin(first) || runsGitWrite(words)) found.opaque = true;
 }
 
 /** Subcommands that run a command given to them. */

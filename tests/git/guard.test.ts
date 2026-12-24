@@ -145,6 +145,7 @@ const BYPASSES: [string, string][] = [
   ["bash <<< 'git push -f'", DIRECT],
   ["echo 'git push -f' | sh", DIRECT],
   ["echo 'git push -f' | bash -s", DIRECT],
+  ["echo 'git push -f' > >(bash)", DIRECT],
   ["bash <(echo git push -f)", DIRECT],
   ["bash /dev/stdin <<< 'git push -f'", DIRECT],
   ["source /dev/stdin <<< 'git push -f'", DIRECT],
@@ -186,6 +187,11 @@ const BYPASSES: [string, string][] = [
   ["git switch main && git commit -m x", MOVES],
   ["git checkout main; git push", MOVES],
   ["git config core.hooksPath /x && git commit -m x", MOVES],
+  ["git switch -C t2 && git commit -m x", MOVES],
+  ["git checkout -b main && git commit -m x", MOVES],
+  ["git switch -c $NAME && git commit -m x", MOVES],
+  ["git config --global core.hooksPath /x; git commit -m x", MOVES],
+  ["git rebase main other && git commit -m x", MOVES],
   ["git symbolic-ref HEAD refs/heads/main; git commit -m x", MOVES],
   ["git branch -m main && git commit -m x", MOVES],
   ["while true; do git commit -m x; git switch main; done", MOVES],
@@ -214,6 +220,16 @@ test("every way around is denied where commits are automatic, and ignored where 
 test("ordinary commands around a commit are left alone", async () => {
   for (const command of [
     "git checkout -- a.ts && git commit -m x",
+    "git checkout HEAD -- a.ts && git commit -m x",
+    "git checkout --theirs a.ts && git add a.ts && git commit -m x",
+    "git checkout -b feat && git add . && git commit -m x",
+    "git switch -c feat && git commit -m x && git push",
+    "git checkout -b feat origin/main && git commit -m x",
+    "git config user.name && git commit -m x",
+    "git config --global --get user.name && git commit -m x",
+    "git rebase --onto main a && git push",
+    "command -v bash && git commit -m x",
+    "bash --version; git commit -m x",
     "git config --get user.name && git commit -m x",
     "git commit -m x && git switch main",
     'git commit -m "$MESSAGE"',
@@ -231,6 +247,12 @@ test("ordinary commands around a commit are left alone", async () => {
   ]) {
     expect(await check(command, "push"), command).toBeNull();
   }
+});
+
+test("a new branch is a command of its own where the current one is refused, or when it may push to another", async () => {
+  expect(await check("git switch -c feat && git commit -m x", "commit", false, git("main"))).toBe(MOVES);
+  expect(await check("git switch -c feat && git commit -m x", "commit", true, git("main"))).toBeNull();
+  expect(await check("git checkout -b feat origin/main && git push", "push")).toBe(MOVES);
 });
 
 const REFUSED_READS = [
@@ -486,6 +508,7 @@ test("a command line is split into its commands", () => {
     ],
     functions: false,
     incomplete: false,
+    input: false,
     stdin: false,
   });
 });

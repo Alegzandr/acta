@@ -5,7 +5,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isProbeSafe } from "../folder-path.ts";
+import { leadsHere } from "../files/links.ts";
 
 export interface GitInfo {
   /** Root of the worktree. */
@@ -34,7 +34,7 @@ const read = (file: string): Promise<string | null> => fs.readFile(file, "utf8")
 /** Null for a path on another computer: on Windows, looking is enough to send it the user's credentials. */
 async function resolve(base: string, target: string): Promise<string | null> {
   const joined = path.resolve(base, target);
-  if (!isProbeSafe(joined)) return null;
+  if (!(await leadsHere(joined))) return null;
   return fs.realpath(joined).catch(() => joined);
 }
 
@@ -42,7 +42,8 @@ async function resolve(base: string, target: string): Promise<string | null> {
 export async function inspect(dir: string): Promise<GitInfo | null> {
   for (let root = path.resolve(dir); ; root = path.dirname(root)) {
     const dot = path.join(root, ".git");
-    const stat = await fs.stat(dot).catch(() => null);
+    let stat = await fs.lstat(dot).catch(() => null);
+    if (stat?.isSymbolicLink()) stat = (await leadsHere(dot)) ? await fs.stat(dot).catch(() => null) : null;
     if (stat) return inspectRoot(root, dot, stat.isDirectory());
     if (path.dirname(root) === root) return null;
   }

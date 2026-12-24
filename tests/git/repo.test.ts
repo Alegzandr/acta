@@ -244,8 +244,10 @@ test("no program that the repository names ever runs", async () => {
   r.git("config", "--unset", "core.fsmonitor");
   r.tryGit(r.dir, ["diff", "HEAD"]);
   r.git("config", "--unset", "diff.external");
-  r.tryGit(r.dir, ["diff", "HEAD"]);
-  expect(ran()).toEqual(expect.arrayContaining(["clean-ran", "conv-ran", "ext-ran", "monitor-ran"]));
+  const { stdout, stderr } = r.tryGit(r.dir, ["diff", "HEAD"]);
+  expect(ran(), `${r.git("version")}${stdout}${stderr}`).toEqual(
+    expect.arrayContaining(["clean-ran", "conv-ran", "ext-ran", "monitor-ran"]),
+  );
 });
 
 test("a submodule is not entered: its config could name a program too", async () => {
@@ -311,11 +313,15 @@ test("a repository does not move the reads to another folder", async () => {
 
 test("a .git file that leads to another computer is not followed", async () => {
   const dir = fs.realpathSync(tempDir());
-  for (const target of ["/net/acta-host/repo/.git", "//acta-host/share/.git"]) {
-    fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${target}\n`);
-    // On Unix two slashes are one.
-    if (process.platform === "win32" || target.startsWith("/net")) expect(await inspect(dir)).toBeNull();
+  if (process.platform !== "win32") {
+    fs.symlinkSync("/net/acta-host", path.join(dir, "far"));
+    fs.writeFileSync(path.join(dir, ".git"), "gitdir: far/.git\n");
+    expect(await inspect(dir)).toBeNull();
   }
+  // On Unix two slashes are one, and on Windows `/net` is a folder of the drive.
+  const target = process.platform === "win32" ? "//acta-host/share/.git" : "/net/acta-host/repo/.git";
+  fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${target}\n`);
+  expect(await inspect(dir)).toBeNull();
 });
 
 test("a commit id is at least 7 digits, a path is relative", async () => {
