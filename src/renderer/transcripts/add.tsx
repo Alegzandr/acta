@@ -156,6 +156,7 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
     <Dialog label={t("transcript.add")} onClose={() => (open ? setOpen(null) : onClose())}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a file can be dropped anywhere on the dialog */}
       <div
+        className="r-over"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();

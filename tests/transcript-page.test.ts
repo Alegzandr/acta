@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { commands, queries } from "../src/core/api.ts";
+import { type IsoDate, parseIsoDate } from "../src/core/date.ts";
 import type { ActaError } from "../src/core/error.ts";
 import type { ContactSummary, Transcript } from "../src/core/model.ts";
 import { contact, createContact } from "../src/core/store/people.ts";
@@ -26,16 +27,17 @@ import { levels, openStore } from "./helpers.ts";
 
 const [en, fr] = [translator("en"), translator("fr")];
 const H = "human";
+const DAY = parseIsoDate("2026-12-01") as IsoDate;
 
 describe("the dialog", () => {
   it("proposes the file's name or the meeting's day as the title", () => {
-    const title = (file: string | null) => defaultTitle(en, "en", file, "2026-12-01");
+    const title = (file: string | null) => defaultTitle(en, "en", file, DAY);
     expect(title("Weekly sync.vtt")).toBe("Weekly sync");
     expect(title("notes.2026.md")).toBe("notes.2026");
     expect(title(".vtt")).toBe(".vtt");
     expect(title("README")).toBe("README");
     expect(title(null)).toBe("Meeting 1 Dec 2026");
-    expect(defaultTitle(fr, "fr", null, "2026-12-01")).toMatch(/^Réunion du/);
+    expect(defaultTitle(fr, "fr", null, DAY)).toMatch(/^Réunion du/);
     expect(title(`${"a".repeat(300)}.txt`)).toHaveLength(120);
   });
 

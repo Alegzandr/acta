@@ -32,8 +32,8 @@ export function Popover({ label, at, width, onClose, children }: Props) {
 
   useEffect(() => {
     const before = document.activeElement;
-    const first = box.current?.querySelector<HTMLElement>("[data-autofocus], input, button");
-    first?.focus();
+    const first = box.current?.querySelector<HTMLElement>("[data-autofocus]");
+    (first ?? box.current?.querySelector<HTMLElement>("input, button"))?.focus();
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || !box.current?.contains(event.target)) close.current();
     };
@@ -53,7 +53,10 @@ export function Popover({ label, at, width, onClose, children }: Props) {
       style={{ ...place, width }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") onClose();
+        if (event.key !== "Escape") return;
+        // Not the dialog it may be in.
+        event.preventDefault();
+        onClose();
       }}
     >
       {children}

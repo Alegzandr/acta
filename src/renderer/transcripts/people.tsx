@@ -28,9 +28,13 @@ export function PeoplePopover<P extends Person>(props: Props<P>) {
         <ul className="r-people">
           {people.map((person) => (
             <li key={person.id ?? person.name}>
-              <Button variant="ghost" compact icon={UserRound} disabled={!onOpen} onClick={() => onOpen?.(person)}>
-                <span className="a-truncate">{person.name}</span>
-              </Button>
+              {onOpen ? (
+                <Button variant="ghost" compact icon={UserRound} onClick={() => onOpen(person)}>
+                  <span className="a-truncate">{person.name}</span>
+                </Button>
+              ) : (
+                <span className="r-person a-truncate">{person.name}</span>
+              )}
               <IconButton icon={X} compact label={t("attach.remove")} onClick={() => onTakeOff(person)} />
             </li>
           ))}
@@ -42,6 +46,7 @@ export function PeoplePopover<P extends Person>(props: Props<P>) {
           label={t("transcript.add_person")}
           place={place}
           value={null}
+          without={people.map(({ id }) => id)}
           onChange={(person) => person && onAdd(person)}
         />
       )}

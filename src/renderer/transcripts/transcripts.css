@@ -14,6 +14,9 @@
   justify-content: space-between;
   gap: var(--s2);
 }
+.r-person {
+  padding-left: var(--s2);
+}
 .r-people .a-button {
   min-width: 0;
 }
@@ -25,10 +28,11 @@
   color: var(--text-subtle);
 }
 .r-speakers button {
-  color: var(--accent-text);
+  color: var(--accent);
   font: inherit;
   text-decoration: underline;
 }
+.r-over,
 .r-facts {
   display: contents;
 }
