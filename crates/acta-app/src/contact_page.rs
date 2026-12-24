@@ -182,6 +182,8 @@ enum Field {
     Company,
 }
 
+const FIELDS: [Field; 3] = [Field::Name, Field::JobTitle, Field::Company];
+
 pub struct ContactPage {
     ws: Entity<Workspace>,
     pub id: ContactId,
@@ -189,6 +191,8 @@ pub struct ContactPage {
     load: PageLoad,
     gone: bool,
     edit: Option<(Field, Entity<InputState>)>,
+    /// The open field came back with its draft and was not touched since.
+    edit_kept: bool,
     address: Option<Entity<TextareaState>>,
     /// The page's menu (Rename, Move to..., Merge into..., Delete).
     menu: Option<usize>,
@@ -212,9 +216,9 @@ pub struct ContactPage {
     /// Section fold).
     fold_focus: std::collections::HashMap<fold::Section, FocusHandle>,
     /// Scroll and focus across launches (interaction.md 6.6), and the
-    /// address draft, read once.
+    /// drafts, read once.
     keep: Option<crate::page_keep::Keep>,
-    address_draft_read: bool,
+    drafts_read: bool,
     seen_revision: u64,
     _load: Task<()>,
     _subs: Vec<Subscription>,
@@ -291,17 +295,23 @@ impl ContactPage {
             }),
             // Another contact in the reader, or another page: the open
             // field is saved, as when it loses the keyboard, which it never
-            // hears of once the page is gone.
+            // hears of once the page is gone. In the trash, or reopened and
+            // not touched, it stays a draft.
             cx.on_release(move |page, cx| {
-                // The next page of the contact owns the draft this one leaves.
-                crate::drafts::release(&page.address_key(), writer);
-                if let Some((field, input)) = page.edit.take().filter(|_| !page.gone) {
+                // The next page of the contact owns the drafts this one leaves.
+                for key in page.draft_keys() {
+                    crate::drafts::release(&key, writer);
+                }
+                let open = page.edit.take();
+                if let Some((field, input)) = open.filter(|_| !page.gone && !page.edit_kept) {
                     let value = input.read(cx).value().trim().to_owned();
                     if let (Some(c), Ok(Some(patch))) =
                         (&page.data.contact, page.field_patch(field, value))
                     {
                         contacts_page::patch(&page.ws, c.id, patch, cx);
                     }
+                    let db = page.ws.read(cx).db.clone();
+                    crate::drafts::discard(&db, page.field_key(field), writer, cx);
                 }
             }),
         ];
@@ -312,6 +322,7 @@ impl ContactPage {
             load: PageLoad::new(),
             gone: false,
             edit: None,
+            edit_kept: false,
             address: None,
             menu: None,
             menu_anchor: AnchorBounds::default(),
@@ -335,7 +346,7 @@ impl ContactPage {
                 crate::route::Route::Contact(id).key(),
                 cx,
             )),
-            address_draft_read: false,
+            drafts_read: false,
             seen_revision: 0,
             _load: Task::ready(()),
             _subs: subs,
@@ -486,13 +497,31 @@ impl ContactPage {
 
     fn start_edit(&mut self, field: Field, window: &mut Window, cx: &mut Context<Self>) {
         let Some(c) = self.contact() else { return };
-        let value = match field {
-            Field::Name => c.name.clone(),
-            Field::JobTitle => c.job_title.clone().unwrap_or_default(),
-            Field::Company => c.company.clone().unwrap_or_default(),
-        };
+        // Already open, perhaps with its draft.
+        let open = self.edit.as_ref().filter(|(f, _)| *f == field);
+        if open.is_none() {
+            let value = match field {
+                Field::Name => c.name.clone(),
+                Field::JobTitle => c.job_title.clone().unwrap_or_default(),
+                Field::Company => c.company.clone().unwrap_or_default(),
+            };
+            self.open_field(field, value, window, cx);
+        }
+        self.edit_kept = false;
+        if let Some((_, input)) = self.edit.clone() {
+            input.update(cx, |s, cx| s.focus(window, cx));
+        }
+    }
+
+    /// `field` open with `value`, the keyboard staying where it is.
+    fn open_field(
+        &mut self,
+        field: Field,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
-        input.update(cx, |s, cx| s.focus(window, cx));
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -504,7 +533,14 @@ impl ContactPage {
                     let here = input.read(cx).focus_handle(cx).is_focused(window);
                     page.commit_edit(field, value, here, window, cx);
                 }
-                _ => {}
+                InputEvent::Change => {
+                    let value = input.read(cx).value().to_string();
+                    page.write_field_draft(field, value, cx);
+                }
+                InputEvent::Focus => {
+                    page.edit_kept = false;
+                    crate::drafts::claim(&page.field_key(field), cx.entity_id().as_u64());
+                }
             },
         );
         self._subs.push(sub);
@@ -571,6 +607,7 @@ impl ContactPage {
             Ok(None) => {}
         }
         self.edit = None;
+        self.discard_draft(self.field_key(field), cx);
         self.acts += 1;
         if keyboard {
             window.focus(&self.focus, cx);
@@ -629,6 +666,42 @@ impl ContactPage {
         cx.notify();
     }
 
+    /// Where what is typed in `field` is kept (interaction.md 6.6).
+    fn field_key(&self, field: Field) -> String {
+        let name = match field {
+            Field::Name => "name",
+            Field::JobTitle => "job_title",
+            Field::Company => "company",
+        };
+        format!("draft.{}.{name}", self.id)
+    }
+
+    /// The keys of every draft this page may own.
+    fn draft_keys(&self) -> Vec<String> {
+        let fields = FIELDS.iter().map(|f| self.field_key(*f));
+        fields.chain([self.address_key()]).collect()
+    }
+
+    /// Whether saving `value` in `field` changes the contact.
+    fn changes(&self, field: Field, value: &str) -> bool {
+        matches!(
+            self.field_patch(field, value.trim().to_owned()),
+            Ok(Some(_))
+        )
+    }
+
+    fn write_field_draft(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
+        // A field closed by Enter still hears of that key.
+        if self.edit.as_ref().map(|(f, _)| *f) != Some(field) {
+            return;
+        }
+        self.edit_kept = false;
+        let value = self.changes(field, &value).then_some(value);
+        let db = self.ws.read(cx).db.clone();
+        let key = self.field_key(field);
+        crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
+    }
+
     /// Where this contact's address draft is kept.
     fn address_key(&self) -> String {
         crate::resume::draft_key_of(&self.id.to_string(), crate::resume::DraftField::Address)
@@ -648,28 +721,41 @@ impl ContactPage {
         crate::drafts::claim(&self.address_key(), cx.entity_id().as_u64());
     }
 
-    /// The person saved or cancelled this editor: its draft goes, unless the
-    /// contact's page in another group typed it.
-    fn discard_address_draft(&self, cx: &mut Context<Self>) {
+    /// The person saved or cancelled the editor of `key`: its draft goes,
+    /// unless the contact's page in another group typed it.
+    fn discard_draft(&self, key: String, cx: &mut Context<Self>) {
         let db = self.ws.read(cx).db.clone();
-        crate::drafts::discard(&db, self.address_key(), cx.entity_id().as_u64(), cx);
+        crate::drafts::discard(&db, key, cx.entity_id().as_u64(), cx);
     }
 
-    /// Once the contact is shown: a kept address draft reopens its editor.
-    fn read_address_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.address_draft_read || self.data.contact.is_none() {
+    /// Once the contact is shown: a kept draft reopens its editor. One field
+    /// is open at a time; the draft of another waits for the next page.
+    fn read_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drafts_read || self.data.contact.is_none() {
             return;
         }
-        self.address_draft_read = true;
-        let key = self.address_key();
-        let task = self
-            .ws
-            .read(cx)
-            .db
-            .run(cx, move |store| store.local_value(&key));
+        self.drafts_read = true;
+        let address = self.address_key();
+        let fields = FIELDS.map(|f| (f, self.field_key(f)));
+        let task = self.ws.read(cx).db.run(cx, move |store| {
+            let mut kept = Vec::new();
+            for (field, key) in fields {
+                kept.extend(store.local_value(&key)?.map(|value| (field, value)));
+            }
+            Ok((kept, store.local_value(&address)?))
+        });
         cx.spawn_in(window, async move |page, cx| {
-            let Ok(Some(draft)) = task.await else { return };
+            let Ok((fields, address)) = task.await else {
+                return;
+            };
             let _ = page.update_in(cx, |page, window, cx| {
+                let field = fields.into_iter().find(|(f, v)| page.changes(*f, v));
+                if let Some((field, value)) = field.filter(|_| page.edit.is_none()) {
+                    crate::drafts::reopened(&page.field_key(field));
+                    page.open_field(field, value, window, cx);
+                    page.edit_kept = true;
+                }
+                let Some(draft) = address else { return };
                 let stored = page
                     .contact()
                     .and_then(|c| c.address_note.clone())
@@ -698,7 +784,7 @@ impl ContactPage {
             return;
         }
         self.address = None;
-        self.discard_address_draft(cx);
+        self.discard_draft(self.address_key(), cx);
         let Some(c) = self.contact().cloned() else {
             return;
         };
@@ -1215,9 +1301,23 @@ impl ContactPage {
 
     /// Tests: `value` typed in the open field.
     #[cfg(test)]
-    pub(crate) fn type_in_field(&self, value: &str, window: &mut Window, cx: &mut App) {
-        let (_, input) = self.edit.as_ref().expect("an open field");
+    pub(crate) fn type_in_field(
+        &mut self,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (field, input) = self.edit.clone().expect("an open field");
+        crate::drafts::claim(&self.field_key(field), cx.entity_id().as_u64());
         input.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+        self.write_field_draft(field, value.to_owned(), cx);
+    }
+
+    /// Tests: what the open field holds.
+    #[cfg(test)]
+    pub(crate) fn typed_field(&self, cx: &App) -> Option<String> {
+        let (_, input) = self.edit.as_ref()?;
+        Some(input.read(cx).value().to_string())
     }
 
     /// Tests: `value` typed in the address editor, which owns its draft.
@@ -1804,7 +1904,7 @@ impl ContactPage {
         self.row_keys = keys;
         self.restore_kept(window, cx);
         if self.load.answered() {
-            self.read_address_draft(window, cx);
+            self.read_drafts(window, cx);
         }
     }
 
@@ -2102,10 +2202,12 @@ impl ContactPage {
         let k = &event.keystroke;
         if self.edit.is_some() || self.address.is_some() {
             if k.key == "escape" {
-                self.edit = None;
+                if let Some((field, _)) = self.edit.take() {
+                    self.discard_draft(self.field_key(field), cx);
+                }
                 self.acts += 1;
                 if self.address.take().is_some() {
-                    self.discard_address_draft(cx);
+                    self.discard_draft(self.address_key(), cx);
                 }
                 window.focus(&self.focus, cx);
                 cx.stop_propagation();
