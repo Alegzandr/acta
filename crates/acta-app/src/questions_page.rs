@@ -853,15 +853,24 @@ impl QuestionsPage {
         rows
     }
 
-    /// Take the rows of this frame: a focus handle each, and the lazy list
-    /// measured again when they moved.
-    fn set_rows(&mut self, rows: Vec<ListRow>, cx: &mut Context<Self>) {
-        let count = rows
-            .iter()
-            .filter(|r| matches!(r, ListRow::Question(..)))
-            .count();
-        while self.row_focus.len() < count {
+    /// Take the rows of this frame: a focus handle each, the keyboard
+    /// staying on its question, and the lazy list measured again when they moved.
+    fn set_rows(&mut self, rows: Vec<ListRow>, window: &mut Window, cx: &mut Context<Self>) {
+        let ids = |rows: &[ListRow]| -> Vec<QuestionId> {
+            rows.iter()
+                .filter_map(|r| match r {
+                    ListRow::Question(_, q, _) => Some(q.id),
+                    _ => None,
+                })
+                .collect()
+        };
+        let (was, now) = (ids(&self.rows), ids(&rows));
+        while self.row_focus.len() < now.len() {
             self.row_focus.push(cx.focus_handle());
+        }
+        let focused = self.row_focus.iter().position(|h| h.is_focused(window));
+        if let Some(to) = focused.and_then(|at| ui::row_after(&was, &now, at)) {
+            window.focus(&self.row_focus[to], cx);
         }
         let measured = format!("{}|{:?}", crate::zoom::factor(), type_scale::text_size());
         let same = rows.len() == self.rows.len()
@@ -1124,7 +1133,7 @@ impl Render for QuestionsPage {
             Some(data) => self.list_rows(data, today, locale),
             None => Vec::new(),
         };
-        self.set_rows(rows, cx);
+        self.set_rows(rows, window, cx);
         self.restore_kept(window, cx);
         let page = self.render_fitted(late, locale, &t, cx);
         self.fitted = page.is_some();
@@ -1271,6 +1280,58 @@ mod tests {
                 assert!(matches!(page.rows[..], [ListRow::Empty(_)]))
             });
         }
+    }
+
+    /// A question that comes before the row holding the keyboard does not
+    /// take it.
+    #[gpui::test]
+    fn the_keyboard_stays_on_its_question(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let (p, topic) = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let topic = store
+                .create_topic(
+                    acta_core::store::NewTopic {
+                        project: p,
+                        epic: None,
+                        title: "Terminal".into(),
+                        description: String::new(),
+                        status: acta_core::model::Status::Active,
+                    },
+                    Author::Human,
+                )
+                .unwrap();
+            (p, topic)
+        };
+        let ask = |owner, text: &str| {
+            let question = acta_core::store::NewQuestion {
+                owner,
+                text: text.into(),
+                asked_to: None,
+                expected_on: None,
+            };
+            db.lock().ask(question, Author::Claude).unwrap()
+        };
+        let kept = ask(Owner::Topic(topic), "Keep the v1 export?");
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |_, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            QuestionsPage::new(ws, Owner::Project(p), Filter::Open, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update_in(cx, |page, window, cx| page.focus_row(0, window, cx));
+        ask(Owner::Project(p), "A date?");
+        page.update(cx, |page, cx| page.reload(cx));
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, _| {
+            let at = page.row_focus.iter().position(|h| h.is_focused(window));
+            let on = page.rows.iter().find_map(|r| match r {
+                ListRow::Question(i, q, _) if Some(*i) == at => Some(q.id),
+                _ => None,
+            });
+            assert_eq!((at, on), (Some(1), Some(kept)));
+        });
     }
 
     #[test]

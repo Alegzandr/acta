@@ -34,6 +34,19 @@ pub fn ring_shadow(t: &Tokens, gap: bool) -> Vec<BoxShadow> {
     }
 }
 
+/// Where the keyboard goes when the rows of a list, one focus handle each,
+/// become `new`: it was on the row `at` of `old`. It stays on its record;
+/// a record gone leaves it to the row in its place, or to the last one.
+/// `None` when the handle at `at` is still right.
+pub fn row_after<T: PartialEq>(old: &[T], new: &[T], at: usize) -> Option<usize> {
+    let was = old.get(at)?;
+    if new.get(at) == Some(was) {
+        return None;
+    }
+    let last = new.len().checked_sub(1).filter(|last| at > *last);
+    new.iter().position(|row| row == was).or(last)
+}
+
 /// Make a control a tab stop that shows the focus ring for keyboard focus
 /// only (not after a click). `Enter` and `Space` activate it like a click.
 pub fn focusable<E: StatefulInteractiveElement + Styled>(el: E, t: &Tokens, gap: bool) -> E {
