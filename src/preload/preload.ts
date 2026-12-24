@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { Bridge } from "../shared/ipc.ts";
 
-function subscribe<T>(channel: string, listener: (value: T) => void): () => void {
-  const forward = (_event: unknown, value: T) => listener(value);
+function subscribe<T extends unknown[]>(channel: string, listener: (...values: T) => void): () => void {
+  const forward = (_event: unknown, ...values: unknown[]) => listener(...(values as T));
   ipcRenderer.on(channel, forward);
   return () => ipcRenderer.removeListener(channel, forward);
 }
@@ -15,6 +15,25 @@ const bridge: Bridge = {
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),
+  sessions: {
+    state: () => ipcRenderer.invoke("sessions.state"),
+    onChanged: (listener) => subscribe("sessions", listener),
+    onData: (listener) => subscribe("sessions.data", listener),
+    start: (page, prompt) => ipcRenderer.invoke("sessions.start", page, prompt),
+    restart: (key, prompt) => ipcRenderer.invoke("sessions.restart", key, prompt),
+    end: (key) => ipcRenderer.invoke("sessions.end", key),
+    close: (key) => ipcRenderer.invoke("sessions.close", key),
+    chooseFolder: (key, save) => ipcRenderer.invoke("sessions.chooseFolder", key, save),
+    locate: (key) => ipcRenderer.invoke("sessions.locate", key),
+    dismissSkipped: () => ipcRenderer.invoke("sessions.dismissSkipped"),
+    open: (key, run, size) => ipcRenderer.send("sessions.open", key, run, size),
+    resize: (key, size) => ipcRenderer.send("sessions.resize", key, size),
+    input: (key, text) => ipcRenderer.send("sessions.input", key, text),
+    drawn: (key, run, length) => ipcRenderer.send("sessions.drawn", key, run, length),
+  },
+  paste: () => ipcRenderer.send("paste"),
+  copyText: (text) => ipcRenderer.send("copyText", text),
+  openLink: (url) => ipcRenderer.send("openLink", url),
 };
 
 contextBridge.exposeInMainWorld("acta", bridge);

@@ -784,7 +784,7 @@
   "folders.for_page.from": "{from}: {mode}.",
   "folders.for_page.menu": "Commits for this page…",
   "terminal.rules_off": "This page’s commit rules do not apply to this session.",
-  "terminal.no_random": "Claude Code was not started: the system could not make a session id. Try again.",
+  "terminal.failed": "Claude Code could not be started. Try again.",
   "folders.commit.identity": "Commits as {name}.",
   "folders.commit.no_identity": "Git has no user name here, so commits will fail.",
   "folders.commit.file": "Saved in .claude/settings.local.json, kept out of git.",

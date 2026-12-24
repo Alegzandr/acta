@@ -1,18 +1,34 @@
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, nativeTheme } from "electron";
+import {
+  app,
+  type BrowserWindow,
+  clipboard,
+  dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  nativeTheme,
+  shell,
+} from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import type { Store } from "../core/store/store.ts";
+import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
+import { isWebLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
+import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { errorKind, log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
 
 /** How often another process's commits are looked for, window visible. */
 const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
+/** What needs the user asks for it within this time of a key or a click. */
+const ASKED_MS = 3_000;
 
 export interface Context {
   window: BrowserWindow;
@@ -25,14 +41,14 @@ const NO_SUCH_CALL: Result<never> = {
   error: { code: "internal", message: "internal error (no such call)", data: {} },
 };
 
-/** Returns the vault, for the end of the app. */
-export function handleIpc(context: Context): VaultSession | null {
+/** What Acta ends as it quits: null without a database. */
+export function handleIpc(context: Context): { sessions: SessionManager; vault: VaultSession | null } | null {
   const { window, preferences, store, openError } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
   /** Only the page's own top frame may ask. */
-  const trusted = (event: IpcMainInvokeEvent) =>
+  const trusted = (event: IpcMainInvokeEvent | IpcMainEvent) =>
     event.senderFrame !== null &&
     event.senderFrame === window.webContents.mainFrame &&
     event.senderFrame.url.startsWith(`${APP_ORIGIN}/`);
@@ -40,6 +56,12 @@ export function handleIpc(context: Context): VaultSession | null {
     ipcMain.handle(channel, (event, ...args) => {
       if (!trusted(event)) throw new Error("refused");
       return action(...args);
+    });
+
+  /** For what has no answer. */
+  const on = (channel: string, action: (...args: unknown[]) => void) =>
+    ipcMain.on(channel, (event, ...args) => {
+      if (trusted(event)) action(...args);
     });
 
   handle(
@@ -74,6 +96,23 @@ export function handleIpc(context: Context): VaultSession | null {
     return next;
   });
 
+  // Only on the user's own key or click, never on the page's.
+  let usedAt = 0;
+  window.webContents.on("input-event", (_event, { type }) => {
+    if (type === "rawKeyDown" || type === "keyDown" || type === "mouseDown" || type === "mouseUp") usedAt = Date.now();
+  });
+  const asked = () => Date.now() - usedAt < ASKED_MS;
+
+  on("paste", () => {
+    if (asked()) window.webContents.paste();
+  });
+  on("copyText", (text) => {
+    if (typeof text === "string") clipboard.writeText(text);
+  });
+  on("openLink", (url) => {
+    if (asked() && typeof url === "string" && isWebLink(url)) void shell.openExternal(url);
+  });
+
   const vault = store && startVault({ window, store, preferences, send });
   handle("vault", async (name, args): Promise<Result<unknown>> => {
     if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
@@ -87,14 +126,62 @@ export function handleIpc(context: Context): VaultSession | null {
     }
   });
 
-  if (store) {
-    watch(window, store, () => {
-      vault?.session.checkVault();
-      send("changed");
-    });
-  }
-  return vault?.session ?? null;
+  if (!store) return null;
+  watch(window, store, () => {
+    vault?.session.checkVault();
+    send("changed");
+  });
+  const sessions = new SessionManager({
+    store,
+    preferences,
+    changed: (state) => send("sessions", state),
+    dataChanged: () => send("changed"),
+    data: (key, run, text) => send("sessions.data", key, run, text),
+    chooseFolder: async () => {
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        title: translate(preferences.value.language, "folders.picker"),
+        properties: ["openDirectory", "createDirectory"],
+      });
+      return filePaths[0] ?? null;
+    },
+    visible: () => isShown(window),
+    waiting: () => {
+      if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+    },
+  });
+  handleSessions(sessions, handle, on);
+  return { sessions, vault: vault?.session ?? null };
 }
+
+export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
+
+/** What the page sends is checked here: a wrong argument is dropped. */
+export function handleSessions(sessions: SessionManager, handle: Register, on: Register): void {
+  const text = (value: unknown, max = 1_000): value is string => typeof value === "string" && value.length <= max;
+  const page = (value: unknown): value is PageId => value === null || parsePage(value) !== null;
+  const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+  const size = (value: unknown): value is Size => {
+    const { cols, rows } = (value ?? {}) as Partial<Size>;
+    return count(cols) && count(rows) && cols >= 2 && rows >= 1 && cols <= 1_000 && rows <= 1_000;
+  };
+  /** A first message is one of Acta's own commands, on one line. */
+  const prompt = (value: unknown) => (text(value) && /^\/acta:\P{Cc}*$/u.test(value) ? value : null);
+
+  handle("sessions.state", () => sessions.state);
+  handle("sessions.start", (at, first) => (page(at) ? sessions.start(at, prompt(first)) : null));
+  handle("sessions.restart", (key, first) => text(key) && sessions.restart(key, prompt(first)));
+  handle("sessions.end", (key) => text(key) && sessions.end(key));
+  handle("sessions.close", (key) => text(key) && sessions.close(key));
+  handle("sessions.chooseFolder", (key, save) => text(key) && sessions.chooseFolder(key, save === true));
+  handle("sessions.locate", (key) => text(key) && sessions.locate(key));
+  handle("sessions.dismissSkipped", () => sessions.dismissSkipped());
+  on("sessions.open", (key, run, at) => text(key) && count(run) && size(at) && sessions.open(key, run, at));
+  on("sessions.resize", (key, at) => text(key) && size(at) && sessions.resize(key, at));
+  on("sessions.input", (key, typed) => text(key) && text(typed, Number.MAX_SAFE_INTEGER) && sessions.input(key, typed));
+  on("sessions.drawn", (key, run, n) => text(key) && count(run) && count(n) && sessions.drawn(key, run, n));
+}
+
+const isShown = (window: BrowserWindow) => !window.isDestroyed() && window.isVisible() && !window.isMinimized();
 
 /** Tells the page when another process (an agent, the CLI) committed. */
 function watch(window: BrowserWindow, store: Store, changed: () => void): void {
@@ -106,7 +193,7 @@ function watch(window: BrowserWindow, store: Store, changed: () => void): void {
       last = now;
       changed();
     }
-    setTimeout(tick, window.isVisible() && !window.isMinimized() ? POLL_MS : POLL_HIDDEN_MS);
+    setTimeout(tick, isShown(window) ? POLL_MS : POLL_HIDDEN_MS);
   };
   tick();
 }

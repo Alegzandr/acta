@@ -4,6 +4,7 @@
  */
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
 import type { Route } from "./route.ts";
+import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
@@ -26,6 +27,18 @@ export interface Preferences {
   /** Without use, the vault locks after this. */
   vaultLock: LockAfter;
   vaultGenerator: GeneratorOptions;
+  /** The tool window at the right. */
+  toolsShown: boolean;
+  toolsWidth: number;
+  terminalTextSize: number;
+  /** Pages whose Claude Code session ran when Acta last quit. */
+  sessions: string[];
+  /** Set while they start again, and still set after a crash in between. */
+  resuming: boolean;
+  /** Each start of a page's session is a new conversation. */
+  newConversations: boolean;
+  /** Flash the taskbar when a session waits (Windows). */
+  flashWaiting: boolean;
 }
 
 export const DEFAULTS: Preferences = {
@@ -40,7 +53,16 @@ export const DEFAULTS: Preferences = {
   route: null,
   vaultLock: "30m",
   vaultGenerator: DEFAULT_GENERATOR,
+  toolsShown: false,
+  toolsWidth: 648,
+  terminalTextSize: 13,
+  sessions: [],
+  resuming: false,
+  newConversations: false,
+  flashWaiting: false,
 };
+
+export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
 
 const pick = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
   allowed.includes(value as T) ? (value as T) : fallback;
@@ -80,5 +102,16 @@ export function parsePreferences(value: unknown): Preferences {
     route: route(v.route),
     vaultLock: pick(LOCK_AFTER, v.vaultLock, DEFAULTS.vaultLock),
     vaultGenerator: clampGenerator(v.vaultGenerator),
+    toolsShown: v.toolsShown === true,
+    toolsWidth: number(v.toolsWidth, 320, 2400, DEFAULTS.toolsWidth),
+    terminalTextSize: Math.round(
+      number(v.terminalTextSize, TERMINAL_TEXT_SIZES.min, TERMINAL_TEXT_SIZES.max, DEFAULTS.terminalTextSize),
+    ),
+    sessions: Array.isArray(v.sessions)
+      ? [...new Set(v.sessions.filter((page) => parsePage(page) !== null))].slice(0, KEPT_MAX)
+      : [],
+    resuming: v.resuming === true,
+    newConversations: v.newConversations === true,
+    flashWaiting: v.flashWaiting === true,
   };
 }

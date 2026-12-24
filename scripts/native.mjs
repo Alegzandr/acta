@@ -75,6 +75,14 @@ export function layOutNative(channel, dir, { app }) {
       copy("koffi", to, (file) => file === "index.cjs" || (file.startsWith("src/koffi/") && file.endsWith(".cjs")));
       copyBuild(`@koromix/koffi-${target.platform}-${target.arch}`, to);
     }
+    // The terminal: on Windows with its own console host, on macOS with its helper.
+    const pty = `prebuilds/${target.platform}-${target.arch}/`;
+    copy(
+      "node-pty",
+      to,
+      (file) =>
+        (/^lib\/.*\.js$/.test(file) && !file.includes("test")) || (file.startsWith(pty) && !file.endsWith(".pdb")),
+    );
   }
   removeEmpty(to);
 }

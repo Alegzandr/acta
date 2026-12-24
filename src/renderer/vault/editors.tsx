@@ -89,6 +89,9 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
   );
 }
 
+/** Where an editor starts, also when it changes its field under the person's hands. */
+const focus = (field: HTMLElement | null) => field?.focus();
+
 interface SecretEditorProps {
   label: string;
   placeholder?: string;
@@ -131,7 +134,7 @@ export function SecretEditor({ label, placeholder, long, onGenerate, onSave, onC
     <>
       {lines ? (
         <textarea
-          autoFocus
+          ref={focus}
           className="a-words-input"
           rows={5}
           spellCheck={false}
