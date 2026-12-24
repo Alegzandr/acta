@@ -57,7 +57,14 @@ function webpSize(b: Buffer): Pixels | null {
 
 /** The size as people see it: a photo taken upright says so in its EXIF orientation. */
 function jpegSize(b: Buffer): Pixels | null {
-  let turned = false;
+  const frame = jpegFrame(b);
+  if (!frame || frame.orientation < 5) return frame && { width: frame.width, height: frame.height };
+  return { width: frame.height, height: frame.width };
+}
+
+/** The size as stored, and how to turn the picture: 1 as it is, 5 to 8 swap its sides. */
+export function jpegFrame(b: Buffer): (Pixels & { orientation: number }) | null {
+  let orientation = 1;
   for (let at = 2; ; ) {
     if (b.readUInt8(at) !== 0xff) return null;
     const marker = b.readUInt8(at + 1);
@@ -72,31 +79,30 @@ function jpegSize(b: Buffer): Pixels | null {
     }
     const length = b.readUInt16BE(at + 2);
     if (marker === 0xe1 && ascii(b, at + 4, 6) === "Exif\0\0")
-      turned = exifTurned(b.subarray(at + 10, at + 2 + length));
+      orientation = exifOrientation(b.subarray(at + 10, at + 2 + length));
     const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
     if (isFrame) {
-      const [height, width] = [b.readUInt16BE(at + 5), b.readUInt16BE(at + 7)];
-      return turned ? { width: height, height: width } : { width, height };
+      return { width: b.readUInt16BE(at + 7), height: b.readUInt16BE(at + 5), orientation };
     }
     if (marker === 0xd9 || marker === 0xda || length < 2) return null;
     at += 2 + length;
   }
 }
 
-/** Whether the orientation (tag 0x112 of the first directory) swaps width and height. */
-function exifTurned(tiff: Buffer): boolean {
+/** Tag 0x112 of the first directory. */
+function exifOrientation(tiff: Buffer): number {
   try {
     const little = ascii(tiff, 0, 2) === "II";
     const u16 = (at: number) => (little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at));
     const directory = little ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4);
     for (let i = 0; i < u16(directory); i++) {
       const at = directory + 2 + i * 12;
-      if (u16(at) === 0x112) return u16(at + 8) >= 5 && u16(at + 8) <= 8;
+      if (u16(at) === 0x112) return u16(at + 8) <= 8 ? u16(at + 8) : 1;
     }
   } catch {
     // Damaged metadata: the picture itself may be fine.
   }
-  return false;
+  return 1;
 }
 
 /** Valid UTF-8 without a NUL in its first bytes; a character cut by the end of the sample is fine. */
