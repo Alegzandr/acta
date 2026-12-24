@@ -301,6 +301,8 @@ pub struct ContactsPage {
     selected_at: usize,
     reader: Option<Entity<ContactPage>>,
     _reader: Vec<Subscription>,
+    /// The page has the keyboard for the next row to come back.
+    take_focus: bool,
     /// Scroll and focus across launches (interaction.md 6.6).
     keep: Option<crate::page_keep::Keep>,
     focus: FocusHandle,
@@ -413,6 +415,7 @@ impl ContactsPage {
             selected_at: 0,
             reader: None,
             _reader: Vec::new(),
+            take_focus: false,
             keep: Some(crate::page_keep::Keep::new("contacts".into(), cx)),
             focus: cx.focus_handle(),
             seen_revision: 0,
@@ -1183,17 +1186,25 @@ impl ContactsPage {
     }
 
     /// Nothing to show: no reader. The keyboard, when it was there (`left`),
-    /// goes to the page, so `Mod+Z` reaches the window.
+    /// waits on the page for a row to come back, and `Mod+Z` reaches the
+    /// window.
     fn close_reader(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = None;
         self.reader = None;
         if left {
             window.focus(&self.focus, cx);
+            self.take_focus = true;
         }
     }
 
     /// The contact the reader shows follows the focused row.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(first) = self.row_ids.first().copied()
+            && std::mem::take(&mut self.take_focus)
+            && self.focus.is_focused(window)
+        {
+            self.focus_contact(first, window, cx);
+        }
         let left = self.leaves_keyboard(window, cx);
         let focused = self
             .row_focus
@@ -1623,7 +1634,7 @@ mod tests {
     }
 
     /// The reader goes with the keyboard in it: the row now shown takes it,
-    /// or the page when nobody is listed.
+    /// or the page when nobody is listed, until a row comes back.
     #[gpui::test]
     fn the_keyboard_outlives_the_reader(cx: &mut gpui::TestAppContext) {
         for size in [(1180., 840.), (1660., 1020.)] {
@@ -1651,7 +1662,116 @@ mod tests {
                 assert!(page.row_ids.is_empty() && page.reader.is_none());
                 assert!(page.focus.is_focused(window), "{size:?}");
             });
+            page.update(cx, |page, cx| {
+                page.ws.update(cx, |ws, cx| {
+                    ws.restore(Record::Contact(second), None, None, cx).detach()
+                })
+            });
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, _| {
+                assert_eq!(page.selected, Some(second));
+                assert!(page.row_focus[0].is_focused(window), "{size:?}");
+            });
         }
+    }
+
+    /// What is typed in a field of a contact in the trash outlives its
+    /// reader: once the contact is back its field is open again with it, not
+    /// saved until the person says so.
+    #[gpui::test]
+    fn a_field_typed_in_the_trash_is_kept_for_the_next_reader(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        // Ids of their own, as in the test below.
+        for n in 0..70 {
+            db.lock()
+                .create_contact(&format!("Contact {n}"), ContactLevel::All, Author::Human)
+                .unwrap();
+        }
+        let (drawn, first, second) = editing_a_company(cx, &db, (1180., 840.), "Ac");
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update(cx, |page, cx| delete(&page.ws, first, cx));
+        cx.run_until_parked();
+        let choose = |cx: &mut gpui::VisualTestContext, id| {
+            page.update_in(cx, |page, window, cx| page.focus_contact(id, window, cx));
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.selected, Some(id));
+                page.reader.clone().unwrap()
+            })
+        };
+        page.update_in(cx, |page, window, cx| {
+            let reader = page.reader.clone().unwrap();
+            reader.update(cx, |reader, cx| reader.type_in_field("Acta", window, cx));
+        });
+        choose(cx, second);
+        page.update(cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| {
+                ws.restore(Record::Contact(first), None, None, cx).detach()
+            })
+        });
+        cx.run_until_parked();
+        // Shown in passing, it stays a draft.
+        for _ in 0..2 {
+            let reader = choose(cx, first);
+            reader.read_with(cx, |reader, cx| {
+                assert_eq!(reader.typed_field(cx).as_deref(), Some("Acta"));
+            });
+            drop(reader);
+            choose(cx, second);
+            assert_eq!(company(&db, first), None);
+        }
+        // Enter in it saves, and the draft goes.
+        let reader = choose(cx, first);
+        reader.update_in(cx, |reader, window, cx| {
+            window.focus(&reader.editor_focus(cx).unwrap(), cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(company(&db, first).as_deref(), Some("Acta"));
+        let prefix = format!("draft.{first}.");
+        assert_eq!(db.lock().local_values(&prefix).unwrap(), []);
+    }
+
+    /// A field typed in the reader over a value that changed since: the
+    /// reader going to another contact keeps the newer value and the draft.
+    #[gpui::test]
+    fn a_reader_left_never_overwrites_a_newer_value(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        // Ids of their own, as in the test below.
+        for n in 0..100 {
+            db.lock()
+                .create_contact(&format!("Contact {n}"), ContactLevel::All, Author::Human)
+                .unwrap();
+        }
+        let (drawn, first, second) = editing_a_company(cx, &db, (1180., 840.), "Acta");
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        // Written by the app, so that the reader loads it.
+        page.update(cx, |page, cx| {
+            let newer = ContactPatch {
+                company: Some(Some("Beta".into())),
+                ..ContactPatch::default()
+            };
+            patch(&page.ws, first, newer, cx);
+        });
+        cx.run_until_parked();
+        page.update_in(cx, |page, window, cx| {
+            page.focus_contact(second, window, cx)
+        });
+        cx.executor()
+            .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            assert_eq!(page.reader.as_ref().unwrap().read(cx).id, second);
+        });
+        assert_eq!(company(&db, first).as_deref(), Some("Beta"));
+        let kept = db.lock().local_values(&format!("draft.{first}.")).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].1.contains("Acta"));
     }
 
     /// An address draft reopened by a second reader, which never had the

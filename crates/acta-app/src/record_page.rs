@@ -1271,6 +1271,10 @@ impl RecordPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        drafts::reopened(
+            &resume::draft_key(self.owner, field),
+            cx.entity_id().as_u64(),
+        );
         match field {
             resume::DraftField::State => {
                 self.open_editor_with(false, Some(draft), false, window, cx)
@@ -5634,6 +5638,95 @@ mod tests {
     #[gpui::test]
     fn a_record_page_without_room_is_stacked(cx: &mut gpui::TestAppContext) {
         assert!(regions(cx, |o| o.0, (900., 840.)).is_empty());
+    }
+
+    /// A draft typed in one page and shown by a second, the first closed
+    /// since: Esc in the second, or saving it as it is, drops it.
+    #[gpui::test]
+    fn a_draft_shown_goes_once_its_typer_is_closed(cx: &mut gpui::TestAppContext) {
+        use acta_core::store::NewTopic;
+        let me = Author::Human;
+        let cases = [(false, false), (false, true), (true, false), (true, true)];
+        for (n, (description, save)) in cases.into_iter().enumerate() {
+            let (db, _dir) = crate::page_state::test_support::temp_db();
+            let mut store = db.lock();
+            let project = store.create_project("Acta", "", me).unwrap();
+            // An id of its own: the drafts know their editors by record
+            // across the process.
+            let ids = (0..=20 + n).map(|i| {
+                let topic = NewTopic {
+                    project,
+                    epic: None,
+                    title: format!("Topic {i}"),
+                    description: "Alexandre asked.".into(),
+                    status: Status::Active,
+                };
+                store.create_topic(topic, me).unwrap()
+            });
+            let id = ids.last().unwrap();
+            let patch = TopicPatch {
+                state: Some("Input works.".into()),
+                ..TopicPatch::default()
+            };
+            store.update_topic(id, patch, me).unwrap();
+            drop(store);
+
+            let open = |owner| {
+                let db = db.clone();
+                move |window: &mut Window, cx: &mut Context<RecordPage>| {
+                    let ws = cx.new(|cx| Workspace::new(db, cx));
+                    RecordPage::new(ws, owner, window, cx)
+                }
+            };
+            let size = (1180., 840.);
+            // The first page, not drawn, so that the test can close it.
+            let aside = ui::fitted::test_support::draw(cx, size, open(Owner::Project(project)));
+            let cx = aside.cx;
+            let first = open(Owner::Topic(id));
+            let first = cx.update(|window, cx| cx.new(|cx| first(window, cx)));
+            cx.run_until_parked();
+            first.update_in(cx, |page, window, cx| {
+                page.open_editor_with(description, None, true, window, cx);
+                page.claim_field(RecordPage::draft_field(description), cx);
+                let editor = match description {
+                    true => page.description_edit.clone(),
+                    false => page.state_edit.clone(),
+                };
+                editor.unwrap().update(cx, |e, cx| {
+                    e.set_value("Alexandre's draft", window, cx);
+                });
+            });
+            cx.executor()
+                .advance_clock(drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            let key = resume::draft_key(Owner::Topic(id), RecordPage::draft_field(description));
+            assert!(db.lock().local_value(&key).unwrap().is_some());
+
+            let second = ui::fitted::test_support::draw(cx, size, open(Owner::Topic(id)));
+            let page = second.page.clone();
+            let cx = second.cx;
+            cx.update(|_, _| drop(first));
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, cx| {
+                let editor = match description {
+                    true => &page.description_edit,
+                    false => &page.state_edit,
+                };
+                let shown = editor.as_ref().unwrap().read(cx).value().to_string();
+                assert_eq!(shown, "Alexandre's draft");
+                if save {
+                    page.commit_editor(description, window, cx);
+                } else {
+                    page.cancel_editors(window, cx);
+                }
+            });
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| {
+                assert!(page.state_edit.is_none() && page.description_edit.is_none());
+            });
+            let kept = db.lock().local_value(&key).unwrap();
+            assert_eq!(kept, None, "description: {description}, save: {save}");
+        }
     }
 
     #[test]
