@@ -25,7 +25,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
 - [ ] Weekly checks (`weekly.yml`) to complete: dictation models (with dictation)
 - [ ] README screenshots of the new app
-- [ ] Parity check against 026e1aa, then `npm run memory` with a terminal and a long page open
+- [ ] Parity check of dictation against 026e1aa, once merged (the rest is done)
 
 ## Release
 - [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too

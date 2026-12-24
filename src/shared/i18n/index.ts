@@ -38,5 +38,14 @@ export function translate(language: Language, key: Key, args: Args = {}): string
   });
 }
 
-export const translator = (language: Language) => (key: Key, args?: Args) => translate(language, key, args);
-export type Translate = ReturnType<typeof translator>;
+export type Translate = (key: Key, args?: Args) => string;
+const translators = new Map<Language, Translate>();
+/** Always the same function for a language: a text drawn with it is drawn again when it changes. */
+export function translator(language: Language): Translate {
+  let made = translators.get(language);
+  if (!made) {
+    made = (key, args) => translate(language, key, args);
+    translators.set(language, made);
+  }
+  return made;
+}

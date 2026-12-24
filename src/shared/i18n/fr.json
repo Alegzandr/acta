@@ -19,6 +19,8 @@
   "common.search": "Rechercher",
   "common.clear": "Effacer",
   "common.opening": "Ouverture…",
+  "crash.title": "Acta n’a pas pu afficher cette fenêtre",
+  "crash.text": "Vos données sont intactes. Rouvrez la fenêtre.",
   "page.gone": "Cet élément n’est plus dans Acta, ou est dans la corbeille.",
   "page.load_failed": "Impossible d’ouvrir cette page",
   "page.load_failed_body": "Acta n’a pas pu la lire dans sa base de données. Réessayez ; si l’échec persiste, Afficher le journal en donne la raison.",

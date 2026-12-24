@@ -19,6 +19,8 @@
   "common.search": "Search",
   "common.clear": "Clear",
   "common.opening": "Opening…",
+  "crash.title": "Acta could not draw this window",
+  "crash.text": "Your data is safe. Open the window again.",
   "page.gone": "This is no longer in Acta, or is in the trash.",
   "page.load_failed": "Could not open this page",
   "page.load_failed_body": "Acta could not read it from its database. Try again; if it keeps failing, Show the log says why.",
