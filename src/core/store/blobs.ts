@@ -40,6 +40,7 @@ export function putBlob(store: Store, bytes: Uint8Array): number {
     pixels?.height ?? null,
     Date.now(),
   );
+  if (store.trial) return id;
   const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
   for (let seq = 0; seq * CHUNK_BYTES < content.length; seq++) {
     store.run(

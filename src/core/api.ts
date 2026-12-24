@@ -5,6 +5,7 @@
  */
 
 import { today } from "./date.ts";
+import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import * as files from "./store/attachments.ts";
 import * as folders from "./store/folders.ts";
@@ -24,6 +25,7 @@ import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
+import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 
 type Id = { id: number };
@@ -97,10 +99,16 @@ export const queries = {
   "kb.links": (s: Store, a: Id) => links(s, a.id),
   "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
   "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
+  "vault.info": (s: Store, _: null) => vault.vaultInfo(s),
+  "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
+  "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
+  "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
   "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
@@ -200,6 +208,14 @@ export const commands = {
     kbPairs.setPairState(s, a.a, a.b, a.kind, a.state, "human"),
   "kb.scanDuplicates": (s: Store, a: { projectId: number; offset?: number }) =>
     kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
+  // What the vault seals goes through main/vault, never here.
+  "vault.create": human(vault.createEntry),
+  "vault.update": humanPatch(vault.updateVaultEntry),
+  "vault.move": human(vault.moveEntry),
+  "vault.addField": human(vault.addField),
+  "vault.updateField": human(vault.updateField),
+  "vault.deleteField": human(vault.deleteField),
+  "vault.setProp": human(vault.setProp),
   "trash.delete": human(trash.moveToTrash),
   "trash.restore": human(trash.restore),
   "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),

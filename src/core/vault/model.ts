@@ -1,0 +1,201 @@
+/**
+ * The vault's types, the template of each kind and the rules a page also
+ * needs (ADR 0018). Nothing here holds a secret or imports Node.
+ */
+import type { Author, ContactLevel, Stamp } from "../model.ts";
+import { type Strength, strength } from "../strength.ts";
+
+export const TITLE_MAX = 120;
+export const USERNAME_MAX = 200;
+export const SITES_MAX = 20;
+export const FIELD_NAME_MAX = 40;
+export const FIELD_VALUE_MAX = 500;
+/** An RSA public key alone is longer than a custom field may be. */
+export const PUBLIC_KEY_MAX = 4096;
+export const FIELDS_MAX = 20;
+export const VARIABLES_MAX = 200;
+export const SECRET_MAX_BYTES = 64 * 1024;
+export const MASTER_PASSWORD_MIN = 12;
+
+export const VAULT_KINDS = ["login", "api_token", "server", "database", "env", "certificate", "secret_note"] as const;
+export type VaultKind = (typeof VAULT_KINDS)[number];
+
+const SECRETS = ["password", "totp", "note", "private_key", "passphrase", "file"] as const;
+/** The name a sealed value is stored under; a custom field's holds its uuid, so a rename seals nothing. */
+export type SecretField = (typeof SECRETS)[number] | `field:${string}`;
+
+export const customSecret = (uuid: string): SecretField => `field:${uuid}`;
+export const isSecretField = (name: unknown): name is SecretField =>
+  typeof name === "string" && (SECRETS.includes(name as never) || /^field:./.test(name));
+
+/** The public rows of the templates, stored as fields under these names. */
+export const PROPS = ["protocol", "host", "port", "engine", "database", "key_id", "tenant", "ssh_public_key"] as const;
+export type Prop = (typeof PROPS)[number];
+
+export const PROTOCOLS = ["ssh", "rdp", "other"] as const;
+export const ENGINES = ["postgresql", "mysql", "sqlserver", "oracle", "mongodb"] as const;
+
+interface Template {
+  username: boolean;
+  sites: boolean;
+  /** Rows always shown, then those offered. */
+  props: readonly Prop[];
+  optionalProps: readonly Prop[];
+  secrets: readonly SecretField[];
+  /** What "Copy password" in the entry's menu copies. */
+  main: SecretField | null;
+  /** Whether its password is one Acta can make up. */
+  generated: boolean;
+}
+
+const NONE = { username: false, sites: false, props: [], optionalProps: [], secrets: [], main: null, generated: false };
+const PASSWORD = { secrets: ["password"], main: "password" } as const;
+
+export const TEMPLATES: Record<VaultKind, Template> = {
+  login: { ...NONE, ...PASSWORD, username: true, sites: true, generated: true },
+  api_token: { ...NONE, ...PASSWORD, sites: true, optionalProps: ["key_id", "tenant"] },
+  server: {
+    ...{ ...NONE, ...PASSWORD, username: true, generated: true },
+    ...{ props: ["protocol", "host", "port"], optionalProps: ["ssh_public_key"] },
+  },
+  database: {
+    ...{ ...NONE, ...PASSWORD, username: true, generated: true },
+    props: ["engine", "host", "port", "database"],
+  },
+  env: NONE,
+  certificate: { ...NONE, sites: true, secrets: ["file"] },
+  secret_note: { ...NONE, secrets: ["note"], main: "note" },
+};
+
+const PORTS: Partial<Record<VaultKind, Record<string, number | null>>> = {
+  server: { "": 22, rdp: 3389, other: null },
+  database: { "": 5432, mysql: 3306, sqlserver: 1433, oracle: 1521, mongodb: 27017 },
+};
+
+/** The port shown while none is typed. */
+export function defaultPort(kind: VaultKind, protocolOrEngine: string | null): number | null {
+  const ports = PORTS[kind];
+  if (!ports) return null;
+  return (Object.hasOwn(ports, protocolOrEngine ?? "") ? ports[protocolOrEngine ?? ""] : ports[""]) ?? null;
+}
+
+/** Names a custom field never takes: a template's own, by which Claude Code asks for a value. */
+export const BUILTIN_NAMES: readonly string[] = [...SECRETS, "secret", "username", "sites", "hosts", ...PROPS];
+export const isBuiltinName = (name: string) => BUILTIN_NAMES.includes(name.toLowerCase());
+
+/** A field's name as a reference writes it: other characters become one `_`. */
+export const refName = (name: string) => name.trim().replace(/[^a-z0-9_]+/gi, "_");
+
+export interface VaultField {
+  uuid: string;
+  name: string;
+  secret: boolean;
+  /** Null when secret: the value is sealed. */
+  value: string | null;
+}
+
+export interface SecretState {
+  field: SecretField;
+  /** Sealed under the key of the backup it came with. */
+  fromBackup: boolean;
+}
+
+export const VAULT_ASKS = ["each_time", "session"] as const;
+
+/** What Claude Code may do with an entry: the human's to change, in the app only. */
+export interface VaultAccess {
+  on: boolean;
+  signIn: boolean;
+  http: boolean;
+  run: boolean;
+  /** Null: the entry's own sites. */
+  httpHosts: string[] | null;
+  ask: (typeof VAULT_ASKS)[number];
+}
+
+export interface VaultEntry extends Stamp {
+  id: number;
+  level: ContactLevel;
+  title: string;
+  kind: VaultKind;
+  username: string | null;
+  sites: string[];
+  access: VaultAccess;
+  lastUsedAt: number | null;
+  lastUsedBy: Author | null;
+  createdBy: Author;
+  fields: VaultField[];
+  /** Which secrets are set, never their values. */
+  secrets: SecretState[];
+}
+
+/** "unknown" is what a newer Acta wrote. */
+export const VAULT_ACTIONS = [
+  ...(["sign_in", "http", "run", "access_on", "access_off"] as const),
+  ...(["uses_changed", "ask_changed", "hosts_changed", "unknown"] as const),
+] as const;
+export type VaultAction = (typeof VAULT_ACTIONS)[number];
+export const VAULT_OUTCOMES = [
+  ...(["allowed", "allowed_session", "allowed_earlier", "denied", "timed_out"] as const),
+  ...(["cancelled", "wrong_site", "unknown"] as const),
+] as const;
+export type VaultOutcome = (typeof VAULT_OUTCOMES)[number];
+
+/** One line of an entry's activity: never a value. */
+export interface VaultActivity {
+  uuid: string;
+  at: number;
+  actor: Author;
+  action: VaultAction;
+  outcome: VaultOutcome | null;
+  session: string | null;
+  page: string | null;
+  instance: number | null;
+  target: string | null;
+}
+
+export interface VaultInfo {
+  uuid: string;
+  createdAt: number;
+  /** Null without a master password, as on Windows. */
+  passwordChangedAt: number | null;
+  recoveryMadeAt: number | null;
+  hello: boolean;
+  entries: number;
+}
+
+/** The key of another vault, waiting for what opens it. */
+export interface ForeignKey {
+  keyId: string;
+  importedAt: number;
+  entries: number;
+  opensWith: { passphrase: boolean; recovery: boolean; password: boolean };
+}
+
+export const prop = (entry: VaultEntry, name: string) => entry.fields.find((f) => !f.secret && f.name === name);
+export const customFields = (entry: VaultEntry) => entry.fields.filter((f) => !isBuiltinName(f.name));
+export const hasSecret = (entry: VaultEntry, field: SecretField) => entry.secrets.some((s) => s.field === field);
+export const isFromBackup = (entry: VaultEntry) => entry.secrets.some((s) => s.fromBackup);
+export const sharedWithClaudeCode = (entry: VaultEntry) => entry.access.on && !isFromBackup(entry);
+export const fieldsMax = (kind: VaultKind) => (kind === "env" ? VARIABLES_MAX : FIELDS_MAX);
+
+/** Why `name` cannot be a custom field's; `renamed` is the field that has it now. */
+export function fieldNameProblem(
+  entry: VaultEntry,
+  name: string,
+  renamed?: string,
+): { problem: "builtin" | "taken"; name: string } | null {
+  const wanted = refName(name);
+  if (isBuiltinName(wanted)) return { problem: "builtin", name: wanted };
+  const taken = customFields(entry)
+    .filter((f) => f.uuid !== renamed)
+    .map((f) => refName(f.name))
+    .find((n) => n.toLowerCase() === wanted.toLowerCase());
+  return taken === undefined ? null : { problem: "taken", name: taken };
+}
+
+/** `github.com`, but `http://localhost:5173`. */
+export const siteLabel = (site: string) => site.replace(/^https:\/\//, "");
+
+export const masterPasswordStrength = (text: string): Strength =>
+  [...text].length < MASTER_PASSWORD_MIN ? "too_short" : strength(text);

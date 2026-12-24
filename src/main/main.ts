@@ -84,15 +84,22 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
-  const sessions = handleIpc({ window, preferences, store, openError });
+  const running = handleIpc({ window, preferences, store, openError });
   if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
-  app.on("will-quit", () => {
-    sessions?.dispose();
+  app.on("will-quit", (event) => {
+    if (running?.vault?.holdsClipboard) {
+      // The clipboard is emptied first, which takes a moment.
+      event.preventDefault();
+      void running.vault.close().finally(() => app.quit());
+      return;
+    }
+    running?.vault?.lock();
+    running?.sessions.dispose();
     preferences.flush();
     store?.close();
   });
