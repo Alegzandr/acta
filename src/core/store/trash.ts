@@ -87,31 +87,40 @@ export function restore(store: Store, record: RecordRef, author: Author): Lift[]
         ...{ kind: outermost.kind, id: outermost.id },
       });
     }
-    const now = Date.now();
-    const id = store.value<string>(
-      `SELECT ${batch("x")} FROM ${tableOfRecord(record)} x WHERE id = ?`,
-      record.id,
-    ) as string;
-    for (const { table, where, params } of cascade(record)) {
-      store.run(
-        `UPDATE ${table} SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL, updated_at = ?, updated_by = ?
-         WHERE (${where}) AND deleted_at IS NOT NULL AND ${batch(table)} = ?`,
-        now,
-        author,
-        ...params,
-        id,
-      );
-    }
-    dropStale(store);
-    if (record.kind === "topic") {
-      systemEvent(store, record.id, { kind: "restored", old: null, new: null }, author, now);
-    }
-    if (record.kind === "attachment") toEndOfStrip(store, record.id);
-    // A contact moved meanwhile may be out of these records' sight.
-    return liftOutOfScope(store, author, now);
+    restoreRows(store, record, author);
+    return afterRestore(store, author);
   });
   refreshLinkIndex(store);
   return lifts;
+}
+
+/** Of a record in the trash whose holders are live: it and what the same delete took. */
+function restoreRows(store: Store, record: RecordRef, author: Author): void {
+  const now = Date.now();
+  const id = store.value<string>(
+    `SELECT ${batch("x")} FROM ${tableOfRecord(record)} x WHERE id = ?`,
+    record.id,
+  ) as string;
+  for (const { table, where, params } of cascade(record)) {
+    store.run(
+      `UPDATE ${table} SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL, updated_at = ?, updated_by = ?
+       WHERE (${where}) AND deleted_at IS NOT NULL AND ${batch(table)} = ?`,
+      now,
+      author,
+      ...params,
+      id,
+    );
+  }
+  if (record.kind === "topic") {
+    systemEvent(store, record.id, { kind: "restored", old: null, new: null }, author, now);
+  }
+  if (record.kind === "attachment") toEndOfStrip(store, record.id);
+}
+
+/** Once for all that came back. A contact moved meanwhile may be out of these records' sight. */
+function afterRestore(store: Store, author: Author): Lift[] {
+  dropStale(store);
+  return liftOutOfScope(store, author, Date.now());
 }
 
 /** A file restored on its own goes after the others of its owner. */
@@ -142,7 +151,7 @@ export interface RestoredMany {
  * trash; what is already back is neither restored nor refused.
  */
 export function restoreMany(store: Store, records: readonly RecordRef[], author: Author): RestoredMany {
-  return store.write(() => {
+  const all = store.write(() => {
     const done: RestoredMany = { restored: [], refused: [], lifts: [] };
     for (const record of records.toSorted((a, b) => rank(a) - rank(b))) {
       const trashed = isTrashed(store, record);
@@ -153,12 +162,16 @@ export function restoreMany(store: Store, records: readonly RecordRef[], author:
       } else if (trashedAbove(store, record).length > 0) {
         done.refused.push({ record, why: "parentInTrash" });
       } else {
-        done.lifts.push(...restore(store, record, author));
+        checkAuthor(record, author);
+        restoreRows(store, record, author);
         done.restored.push(record);
       }
     }
+    if (done.restored.length > 0) done.lifts = afterRestore(store, author);
     return done;
   });
+  refreshLinkIndex(store);
+  return all;
 }
 
 const labelOf = (store: Store, record: RecordRef) =>

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { encrypt } from "../src/core/age.ts";
 import {
@@ -172,6 +173,27 @@ describe("a backup", () => {
       expect(await refused(written)).toMatch(/^file_gone/);
     }
     expect(fs.readdirSync(path.dirname(file))).toEqual([]);
+  });
+
+  it("is not written with half a file, when it is deleted meanwhile", async () => {
+    const store = openStore();
+    const note = addNote(store, { projectId: createProject(store, { title: "Acta" }, H), text: "Big" }, H);
+    attachTo(store, note, "big.bin", randomBytes(5_000_000));
+    const file = path.join(tempDir(), "half.acta-backup");
+    const written = writeBackup(store, exportFile(store, null), file, PASSPHRASE, { ...FAST, replace: false });
+    const outcome = refused(written);
+    while (!fs.existsSync(file) || fs.statSync(file).size < 1_000_000) await setImmediate();
+    store.write(() => store.run("DELETE FROM attachment_chunks"));
+    expect(await outcome).toMatch(/^file_gone/);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("is not written larger than an import reads, its records counted", async () => {
+    const store = filled();
+    const file = path.join(tempDir(), "large.acta-backup");
+    const options = { ...FAST, files: false, replace: false, limit: 1000 };
+    expect(await refused(writeBackup(store, exportFile(store, null), file, PASSPHRASE, options))).toMatch(/^too_large/);
+    expect(fs.existsSync(file)).toBe(false);
   });
 
   it("without files keeps their names, and links those that are already here", async () => {

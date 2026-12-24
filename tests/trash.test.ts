@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as people from "../src/core/store/people.ts";
@@ -160,9 +160,13 @@ it("pages the trash, and shows no row for what went with a project", () => {
   const store = openStore();
   const { project, epic, topic } = levels(store);
   const entry = log(store, { topicId: topic, kind: "discussion", text: "First" }, H).id;
-  moveToTrash(store, ref("entry", entry), H);
-  moveToTrash(store, ref("epic", epic), H);
-  moveToTrash(store, ref("project", project), H);
+  // Each a moment after the other: the list goes by time.
+  vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+  for (const record of [ref("entry", entry), ref("epic", epic), ref("project", project)]) {
+    moveToTrash(store, record, H);
+    vi.advanceTimersByTime(1000);
+  }
+  vi.useRealTimers();
   const { items, total } = trash(store, { limit: 1, offset: 2 });
   expect(total).toBe(3);
   // The topic went with the epic: not a row to restore first.

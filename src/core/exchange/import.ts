@@ -162,9 +162,12 @@ function put(store: Store, table: string, action: Action, x: Stamp, values: Valu
   return action.id;
 }
 
-/** The contact a file names, or the one it was merged into. */
+/**
+ * The contact a file names, or the one it was merged into. None when it is
+ * nowhere: a backup of one project made by 0.7.0 may name one of another project.
+ */
 function contactId(store: Store, uuid: string | null): number | null {
-  const id = optionalId(store, "contacts", uuid);
+  const id = findId(store, "contacts", uuid);
   return id === null ? null : followMerges(store, id);
 }
 
@@ -300,7 +303,10 @@ function mergeContacts({ store, file, author, place, report }: Merge): void {
     const id = byClaude
       ? put(store, "contacts", action, { ...x, created_by: author, updated_by: author }, values, details)
       : put(store, "contacts", action, x, { ...values, ...details });
-    if (id !== null) seenOnImport(store, "contact", id, x.updated_at);
+    if (id === null) continue;
+    seenOnImport(store, "contact", id, x.updated_at);
+    // Separated on the other computer: before anything the file says of this contact is given to the other one.
+    if (x.merged_into === null) store.run("UPDATE contacts SET merged_into = NULL WHERE id = ?", id);
   }
   // A merge does not make the merged contact newer; one separated here since
   // is. It leaves the lists as it did there: its uses go to the other one.
@@ -705,7 +711,7 @@ function mergeTranscripts({ store, file, place, report }: Merge): void {
       outputs: JSON.stringify(x.outputs),
     }) as number;
     store.run("DELETE FROM transcript_people WHERE transcript_id = ?", id);
-    const people = new Set(x.participants.map((uuid) => contactId(store, uuid) as number));
+    const people = new Set(x.participants.map((uuid) => contactId(store, uuid)).filter((id) => id !== null));
     for (const [position, contact] of [...people].entries()) {
       store.run(
         "INSERT INTO transcript_people (transcript_id, contact_id, position) VALUES (?, ?, ?)",

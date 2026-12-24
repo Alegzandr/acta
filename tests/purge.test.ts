@@ -145,6 +145,7 @@ it("clears what the records that stay say of those that went", () => {
     store.setLocalValue(`draft.T-${id}.state`, "Half a sentence");
     store.setLocalValue(`browser.addresses.T-${id}`, "[]");
     store.setLocalValue(`pagecommit.t${id}.5`, "1");
+    store.setLocalValue(`terminal.conversation.T-${id}`, "a");
   }
   store.setLocalValue(`pagecommit.p1.${folder}`, "1");
   const index = () => fs.readFileSync(path.join(dir, "linked-folders"), "utf8").trim().split("\n").length;
@@ -161,6 +162,7 @@ it("clears what the records that stay say of those that went", () => {
     "browser.addresses.T-77",
     "draft.T-77.state",
     "pagecommit.t77.5",
+    "terminal.conversation.T-77",
   ]);
   nothingBroken(store);
   expect(purgeAll(store)).toEqual({ counts: {}, skipped: [], blobs: 0, bytes: 0 });
