@@ -4,6 +4,10 @@
   flex-direction: column;
   gap: var(--s2);
 }
+/* Under what is being written, in line with it. */
+.a-composer :is(.f-strip, .f-line) {
+  padding-inline: var(--s4);
+}
 .f-row {
   display: flex;
   flex-wrap: wrap;
