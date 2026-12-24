@@ -399,6 +399,13 @@
   border-radius: var(--radius-sm);
   min-width: 0;
 }
+/* The icon alone: the words say it already. */
+.a-status-item[data-tone="accent"] > svg {
+  color: var(--accent);
+}
+.a-status-item[data-tone="warning"] > svg {
+  color: var(--warning);
+}
 button.a-status-item:hover {
   background: var(--fill-hover);
   color: var(--text);

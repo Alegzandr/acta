@@ -36,6 +36,9 @@ function theme(): ITheme {
     cursor: token("terminal-fg"),
     cursorAccent: token("terminal-bg"),
     selectionBackground: withCommas(token("selection")),
+    scrollbarSliderBackground: withCommas(token("fill-selected")),
+    scrollbarSliderHoverBackground: withCommas(token("fill-pressed")),
+    scrollbarSliderActiveBackground: withCommas(token("fill-pressed")),
     ...Object.fromEntries(COLOURS.map((name) => [name, token(`terminal-${name}`)])),
     ...Object.fromEntries(COLOURS.map((name) => [bright(name), token(`terminal-bright-${name}`)])),
   };
@@ -73,6 +76,7 @@ export class Screen {
       fontSize: options.textSize,
       theme: theme(),
       scrollback: SCROLLBACK,
+      scrollbar: { width: 10 },
       // Shift+Enter and the like reach Claude Code as such.
       vtExtensions: { kittyKeyboard: true },
       linkHandler: { activate: follow },
@@ -216,8 +220,8 @@ export class Screen {
 
   #run(command: Command): void {
     const selected = this.#terminal.getSelection();
-    if (command === "copy" && selected) window.acta.copyText(selected);
-    if (command === "paste" && !this.#ended) window.acta.paste();
+    if (command === "copy" && selected) void window.acta.copyText(selected);
+    if (command === "paste" && !this.#ended) void window.acta.paste(false);
     if (command === "larger") this.#options.onTextSize(1);
     if (command === "smaller") this.#options.onTextSize(-1);
   }
@@ -226,14 +230,14 @@ export class Screen {
   #onClipboard(data: string): boolean {
     const focused = document.hasFocus() && this.#element.contains(document.activeElement);
     const text = copiedText(data, focused, performance.now() - this.#lastKey);
-    if (text) window.acta.copyText(text);
+    if (text) void window.acta.copyText(text);
     return true;
   }
 }
 
 /** Ctrl or Cmd with a click: a plain click is the program's, or a selection. */
 function follow(event: MouseEvent, url: string): void {
-  if ((event.ctrlKey || event.metaKey) && isWebLink(url)) window.acta.openLink(url);
+  if ((event.ctrlKey || event.metaKey) && isWebLink(url)) void window.acta.openLink(url);
 }
 
 /** The web addresses of the line, with the rows it wraps on. */

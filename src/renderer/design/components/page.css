@@ -60,6 +60,24 @@
   gap: var(--s2);
   height: 36px;
 }
+/* Beside a terminal: the title takes the line, the button goes under it. */
+@container page (width < 560px) {
+  .a-region-end {
+    margin-block: var(--s2);
+  }
+  .a-head {
+    grid-auto-flow: row dense;
+  }
+  .a-head > .a-title {
+    grid-column: 1 / -1;
+  }
+  .a-head-actions {
+    grid-column: 2;
+  }
+  .a-head > .a-facts {
+    grid-column: 1;
+  }
+}
 /* What a page is set to, on one line, instead of a column of labels. */
 .a-facts {
   display: flex;
@@ -144,12 +162,15 @@ button.a-fact:active {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  height: 44px;
+  /* What does not fit beside the title goes under it. */
+  flex-wrap: wrap;
+  min-height: 44px;
   flex: none;
   border-radius: var(--radius) var(--radius) 0 0;
   background: var(--surface);
 }
 .a-region-title {
+  padding: 11px 0;
   font: var(--type-heading);
   color: var(--text);
 }
