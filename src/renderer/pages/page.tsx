@@ -4,6 +4,7 @@ import { InboxPage } from "./inbox.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
 import { SettingsPage } from "./settings.tsx";
 import { TopicPage } from "./topic.tsx";
+import { TrashPage } from "./trash.tsx";
 import { VaultEntryPage, VaultPage } from "./vault.tsx";
 
 /** Loaded when a file is first opened. */
@@ -24,6 +25,8 @@ export function Page({ route }: { route: Route | null }) {
       return <VaultPage key={route.id} projectId={route.id} />;
     case "vaultEntry":
       return <VaultEntryPage key={route.id} id={route.id} />;
+    case "trash":
+      return <TrashPage />;
     case "settings":
       return <SettingsPage />;
     case "file":

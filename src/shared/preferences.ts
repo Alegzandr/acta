@@ -106,14 +106,16 @@ const UNFOLDED_MAX = 200;
 function route(value: unknown): Route | null {
   if (!isObject(value)) return null;
   const { page, id } = value;
-  if (page === "settings" || page === "contacts") return { page };
-  if (page === "questions") {
+  if (page === "settings" || page === "contacts" || page === "trash") return { page };
+  if (page === "questions" || page === "knowledge") {
     const { owner } = value;
     if (!isObject(owner) || !["project", "epic", "topic"].includes(owner.level as string)) return null;
     return Number.isSafeInteger(owner.id) ? { page, owner: { level: owner.level, id: owner.id } as Owner } : null;
   }
   if (page === "vault" && id === null) return { page, id };
-  const known = ["project", "epic", "topic", "inbox", "contact", "vault", "vaultEntry"].includes(page as string);
+  const known = ["project", "epic", "topic", "inbox", "contact", "vault", "vaultEntry", "kb", "transcript"].includes(
+    page as string,
+  );
   return known && Number.isSafeInteger(id) ? ({ page, id } as Route) : null;
 }
 

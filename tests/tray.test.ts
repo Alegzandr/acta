@@ -7,7 +7,10 @@ import { translator } from "../src/shared/i18n/index.ts";
 
 const NOTE: AttachOwner = { kind: "note", id: 7 };
 const file = (name: string, text = name) => ({ name, source: new Blob([text]) });
-const sized = (name: string, size: number) => ({ name, source: { size, arrayBuffer: async () => new ArrayBuffer(1) } as Blob });
+const sized = (name: string, size: number) => ({
+  name,
+  source: { size, arrayBuffer: async () => new ArrayBuffer(1) } as Blob,
+});
 
 let attached: string[];
 let undos: Change[];

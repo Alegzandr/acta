@@ -30,6 +30,7 @@ import type { Store } from "./store/store.ts";
 import * as timeline from "./store/timeline.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
+import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
@@ -114,6 +115,7 @@ export const queries = {
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
+  "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),

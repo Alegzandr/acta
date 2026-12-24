@@ -127,6 +127,13 @@ export const deleted = (projectId: number | null, record: RecordRef): DataChange
   return { projectId, undo: redo, redo: undo };
 };
 
+/** Several records back from the trash. What was in others goes first when they leave again. */
+export const restoredMany = (records: readonly RecordRef[]): DataChange => ({
+  projectId: null,
+  undo: { expect: [], calls: records.toReversed().map((record) => run("trash.delete", record)) },
+  redo: { expect: [], calls: [run("trash.restoreMany", { records: [...records] })] },
+});
+
 export function entryChange(projectId: number, before: Entry, after: Pick<Entry, "kind" | "text">): DataChange {
   type Logged = Arg<"timeline.updateEntry">["kind"];
   const side = ({ kind, text }: Pick<Entry, "kind" | "text">) => ({
