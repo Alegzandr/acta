@@ -56,7 +56,13 @@ Drag the tab of a view to another side of the window. Drag a page's tab to the e
 - `Tab` moves inside an area.
 - `Mod+/` lists every shortcut, and you can search in it.
 
-On Windows and Linux, most `Ctrl` shortcuts go to the shell while you are in a terminal. Those with `Shift`, and `F6`, still work.
+On Windows and Linux, most `Ctrl` shortcuts go to the shell while you are in a terminal. These still work there:
+
+- `Mod+Shift` with `K` (palette), `J` (terminal), `B` (right sidebar), `E` (Files), `G` (Commits), `H` (chat) or `Enter` (whole window);
+- `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` and ``Ctrl+` ``;
+- `Ctrl+Shift+C` and `Ctrl+Shift+V`, to copy and paste.
+
+The other shortcuts with `Shift`, such as `Mod+Shift+T` and `Mod+Shift+Z`, do not.
 
 ## Undo
 

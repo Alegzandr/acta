@@ -13,7 +13,7 @@ Acta then shows your **recovery key**: 24 words that open the vault if Windows H
 **On macOS and Linux**, you choose a master password. Write it down in a safe place.
 
 > [!IMPORTANT]
-> Nobody can recover the vault for you. Without the recovery key or the master password, its values are lost. Titles, usernames and sites stay readable.
+> Nobody can recover the vault for you. On Windows, its values are lost if you have neither Windows Hello nor the recovery key any more. On macOS and Linux, they are lost if you forget the master password. Titles, usernames and sites stay readable.
 
 ## Add an entry
 
@@ -21,7 +21,7 @@ Use File › New vault entry and choose its kind: login, API key, server, databa
 
 - An entry belongs to one project, or to all projects.
 - "Set…" writes a secret value. "Generate…" makes a strong one for you.
-- For environment variables, choose "Paste .env" and paste the text of your `.env` file. Acta shows what it read before adding it.
+- For environment variables, copy the text of your `.env` file, then choose "Paste .env". Acta reads the clipboard, empties it, and shows the names it found before adding them.
 
 Go › Go to vault lists all entries. A project that has entries also has its own Vault row in the tree.
 

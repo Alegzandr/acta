@@ -6,10 +6,12 @@ Acta works offline. It uses the internet for a few things only, and this chapter
 
 | When | Where |
 |---|---|
-| At each start, to look for an update | `github.com` |
-| When you download a dictation model | `huggingface.co` |
+| At each start, to look for an update and download it | `github.com`, then `release-assets.githubusercontent.com` |
+| When you download a dictation model | `huggingface.co`, then a host of `hf.co`, such as `us.aws.cdn.hf.co` |
 | When you pull, fetch or push | Your git remote, through git |
 | When you install a tool from "Ready for Claude Code" | The address in the command Acta shows |
+
+GitHub and Hugging Face choose the second host, where the file itself is. They can change it, and it can differ from one country to another. These are the ones seen in December 2026.
 
 Claude Code, the chat and the agent browser connect by themselves: Claude Code and the chat to Anthropic, the agent browser to the pages it opens.
 

@@ -52,7 +52,13 @@ Chaque outil manquant a un bouton pour l’installer. Acta montre d’abord la c
 
 Utilisez Outils › Configurer Claude Code. Acta montre ce qui va changer et vous demande de confirmer.
 
-La configuration ajoute à Claude Code le plugin d’Acta, les autorisations dont ce plugin a besoin et la ligne d’état d’Acta, dans `~/.claude/settings.json`. Si vous avez déjà une ligne d’état, elle reste affichée en premier. La configuration désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert : ce qu’il apprend est ainsi gardé dans Acta, où vous pouvez le lire.
+La configuration ajoute à Claude Code le plugin d’Acta. Dans `~/.claude/settings.json`, elle ajoute :
+
+- trois autorisations, pour que Claude Code utilise les outils d’Acta, le navigateur de l’agent et les outils des accès sans demander à chaque fois ;
+- des règles qui interdisent aux outils de fichiers de Claude Code de lire ou de modifier les fichiers de données d’Acta ;
+- la ligne d’état d’Acta.
+
+Si vous avez déjà une ligne d’état, elle reste affichée en premier. La configuration désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert : ce qu’il apprend est ainsi gardé dans Acta, où vous pouvez le lire.
 
 Pour tout annuler, ouvrez Paramètres › Claude Code et choisissez « Retirer de Claude Code ». Vos projets restent dans Acta.
 

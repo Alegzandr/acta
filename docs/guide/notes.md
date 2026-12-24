@@ -47,6 +47,8 @@ A filed note links to where it went, and says who filed it. You can put it back 
 
 Click a file to view it. Its menu can also save it, or open it in another app.
 
-While a file is open in another app, Acta keeps a decrypted copy of it on your disk. Your changes are saved back into Acta, and the copy is deleted when the other app closes the file. Acta does not open files that would run as programs.
+While a file is open in another app, Acta keeps a decrypted copy of it on your disk. Your changes are saved back into Acta each time you save. The copy is deleted when you choose Done in Acta, or when you quit Acta. On Windows, it is also deleted once Acta sees that the other app has closed the file. If Acta stops unexpectedly, the copy is dealt with at the next start.
+
+A copy that could not be saved back is kept, so that you lose nothing. The status bar shows it. Acta does not open files that would run as programs.
 
 Claude Code can read the files of a note or an entry. It cannot add, move or remove them.

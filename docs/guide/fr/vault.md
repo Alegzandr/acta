@@ -13,7 +13,7 @@ Acta montre ensuite votre **clé de récupération** : 24 mots qui ouvrent les 
 **Sous macOS et Linux**, vous choisissez un mot de passe principal. Notez-le en lieu sûr.
 
 > [!IMPORTANT]
-> Personne ne peut récupérer les accès à votre place. Sans la clé de récupération ou le mot de passe principal, leurs valeurs sont perdues. Les titres, noms d’utilisateur et sites restent lisibles.
+> Personne ne peut récupérer les accès à votre place. Sous Windows, leurs valeurs sont perdues si vous n’avez plus ni Windows Hello ni la clé de récupération. Sous macOS et Linux, elles le sont si vous oubliez le mot de passe principal. Les titres, noms d’utilisateur et sites restent lisibles.
 
 ## Ajouter un accès
 
@@ -21,7 +21,7 @@ Utilisez Fichier › Nouvel accès et choisissez sa catégorie : compte, clé d
 
 - Un accès appartient à un projet, ou à tous les projets.
 - « Définir… » enregistre une valeur secrète. « Générer… » en crée une solide pour vous.
-- Pour des variables d’environnement, choisissez « Coller un .env » et collez le texte de votre fichier `.env`. Acta montre ce qu’il a lu avant de l’ajouter.
+- Pour des variables d’environnement, copiez le texte de votre fichier `.env`, puis choisissez « Coller un .env ». Acta lit le presse-papiers, le vide, et montre les noms trouvés avant de les ajouter.
 
 Aller › Aller aux accès les montre tous. Un projet qui a des accès a aussi sa propre ligne Accès dans l’arborescence.
 

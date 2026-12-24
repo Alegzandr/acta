@@ -44,14 +44,18 @@ Snapshots protect you from a mistake, not from a broken disk: they are on the sa
 
 ## The trash
 
-Deleted things stay in the trash for 30 days. Use Go › Go to trash.
+Deleted things stay in the trash for 30 days. Then Acta deletes them for good. Use Go › Go to trash to see them.
 
 - `R` restores what is selected. `Space` adds a row to the selection.
-- "Delete permanently…" and "Empty trash…" cannot be undone. Older snapshots still hold the records until they are replaced.
+- "Delete permanently…" and "Empty trash…" cannot be undone.
+
+Snapshots taken before still hold what was deleted for good, until newer ones replace them. That takes about five weeks of use for the daily and weekly ones. A snapshot taken before an import, a restore or an update stays until later ones of the same kind replace it.
 
 ## Reset Acta
 
-Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone. Your settings, your layout and the voice models stay, unless you choose otherwise. Your own files are not touched.
+Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone.
+
+These stay: your settings and layout, Acta's plugin for Claude Code, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files and your backups are not touched.
 
 Back up first: the dialog offers it.
 

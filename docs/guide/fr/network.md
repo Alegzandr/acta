@@ -6,10 +6,12 @@ Acta fonctionne hors ligne. Il n’utilise Internet que pour quelques tâches. C
 
 | Quand | Où |
 |---|---|
-| À chaque lancement, pour chercher une mise à jour | `github.com` |
-| Quand vous téléchargez un modèle de dictée | `huggingface.co` |
+| À chaque lancement, pour chercher une mise à jour et la télécharger | `github.com`, puis `release-assets.githubusercontent.com` |
+| Quand vous téléchargez un modèle de dictée | `huggingface.co`, puis un hôte de `hf.co`, comme `us.aws.cdn.hf.co` |
 | Quand vous faites un pull, un fetch ou un push | Votre dépôt distant, par git |
 | Quand vous installez un outil depuis « Prêt pour Claude Code » | L’adresse de la commande qu’Acta affiche |
+
+GitHub et Hugging Face choisissent le second hôte, où se trouve le fichier lui-même. Ils peuvent en changer, et il peut différer d’un pays à l’autre. Ceux-ci ont été constatés en décembre 2026.
 
 Claude Code, le chat et le navigateur de l’agent se connectent par eux-mêmes : Claude Code et le chat à Anthropic, le navigateur de l’agent aux pages qu’il ouvre.
 

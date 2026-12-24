@@ -12,17 +12,25 @@ All your records are in one encrypted database: projects, notes, attached files,
 | macOS | `~/Library/Application Support/Acta/data` |
 | Linux | `~/.local/share/acta/data` |
 
-The key of the database is in Windows Credential Manager, or in the Secret Service on Linux. On macOS it is a private file next to the data.
+Where the key of the database is depends on the system:
 
-This protects your data if someone copies the files. It does not protect it from a program that runs under your own account. For passwords and keys, use the [vault](vault.md), which has its own lock.
+- **Windows**: in Windows Credential Manager.
+- **Linux**: in the Secret Service, the system's password store. If there was none when Acta created its database, the key is in the file `acta.key`, in the data folder.
+- **macOS**: always in the file `acta.key`, in the data folder.
+
+When the key is not in the data folder, someone who copies that folder cannot read your data. When `acta.key` is in it, they can: turn on your system's disk encryption, and do not share a copy of the folder.
+
+In no case does this protect your data from a program that runs under your own account. For passwords and keys, use the [vault](vault.md), which has its own lock.
 
 ## What is not encrypted
 
 - Your settings, the layout, the list of open tabs and the usage percentages of your Claude plan. They hold no title and no text.
-- The cookies of the chat and of the agent browser, which Windows' web view manages.
-- An attached file, while you have it open in another app. The copy is deleted afterwards.
+- `linked-folders`: fingerprints of your working folders, so that a Claude Code session knows at once whether Acta knows its folder. The paths themselves are not in it.
+- The cookies and site data of the chat and of the agent browser, which Windows' web view manages.
+- An attached file, while you have it open in another app. See [when the copy is deleted](notes.md#work-with-attached-files).
 - Files you save yourself, with "Save as file…" for example.
 - The log. It holds technical messages, not your text.
+- Claude Code's own conversations. Claude Code, not Acta, stores them in plain text in `~/.claude/projects/`, for 30 days by default. They include what it read from Acta. See [its documentation](https://code.claude.com/docs/en/data-usage).
 
 Your working folders are yours. Acta writes only one file there, `.claude/settings.local.json`, for the memory setting and the commit rules, and tells git to leave it out.
 
@@ -32,7 +40,7 @@ Your working folders are yours. Acta writes only one file there, `.claude/settin
 
 To keep something away from Claude Code, do not write it in a project it works on. Values in the vault are never given to it.
 
-The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends nothing that identifies you or your installation.
+The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
 
 ## Your voice
 
@@ -45,7 +53,10 @@ Acta does not load images from the web in your texts, so opening a note contacts
 ## Remove everything
 
 1. In Settings › Claude Code, choose "Remove from Claude Code".
-2. In Settings › Data, choose "Reset Acta…". Tick the boxes to remove the sign-ins and the voice models too.
+2. In Settings › Data, choose "Reset Acta…". Tick the boxes to remove the sign-ins and the voice models too. Your settings and the log stay.
 3. Uninstall Acta. On Windows, use the system's list of installed apps. For macOS and Linux, see the [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall).
+4. Delete the data folder, listed at the top of this page. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
+
+Your backups, the files you saved yourself and Claude Code's conversations are not in these folders. Delete them yourself if you want to.
 
 Uninstalling alone keeps your data, so that you can install Acta again and find it.

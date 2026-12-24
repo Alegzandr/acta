@@ -52,7 +52,13 @@ Each missing tool has a button to install it. Acta shows the exact command first
 
 Use Tools › Set up Claude Code. Acta shows what will change, and asks you to confirm.
 
-Setup adds Acta's plugin to Claude Code, the permissions the plugin needs, and Acta's status line in `~/.claude/settings.json`. If you already have a status line, it still shows first. Setup also turns off Claude Code's own memory in the open project's folders, so that what it learns is kept in Acta, where you can read it.
+Setup adds Acta's plugin to Claude Code. In `~/.claude/settings.json`, it adds:
+
+- three permissions, so that Claude Code can use Acta's tools, the agent browser and the vault's tools without asking each time;
+- rules that keep Claude Code's file tools from reading or changing Acta's own data files;
+- Acta's status line.
+
+If you already have a status line, it still shows first. Setup also turns off Claude Code's own memory in the open project's folders, so that what it learns is kept in Acta, where you can read it.
 
 To undo all of it, open Settings › Claude Code and choose "Remove from Claude Code". Your projects stay in Acta.
 

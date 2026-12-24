@@ -16,11 +16,13 @@ When Acta starts again, the sessions that were running continue their conversati
 
 ### In your own terminal
 
-After setup, Claude Code also knows Acta in any other terminal, as long as it starts in a folder that is attached to a project, an epic or a topic. To attach the current folder:
+After setup, Claude Code also knows Acta in any other terminal, as long as it starts in a folder that is attached to a project, an epic or a topic. To attach the git repository you are in, or the current folder outside git:
 
 ```sh
-acta link --project P-1
+acta link
 ```
+
+With no project yet, this creates one named after the folder. If you have several, Acta lists them and asks you to name one: `acta link --project P-1`.
 
 ### Without a project
 

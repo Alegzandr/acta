@@ -58,7 +58,13 @@ Faites glisser l’onglet d’une vue vers un autre côté de la fenêtre. Faite
 - `Tab` se déplace à l’intérieur d’une zone.
 - `Mod+/` montre tous les raccourcis, et vous pouvez y faire une recherche.
 
-Sous Windows et Linux, la plupart des raccourcis en `Ctrl` vont au shell quand vous êtes dans un terminal. Ceux avec `Shift`, et `F6`, fonctionnent toujours.
+Sous Windows et Linux, la plupart des raccourcis en `Ctrl` vont au shell quand vous êtes dans un terminal. Ceux-ci y fonctionnent toujours :
+
+- `Mod+Shift` avec `K` (palette), `J` (terminal), `B` (barre latérale droite), `E` (fichiers), `G` (commits), `H` (chat) ou `Enter` (toute la fenêtre) ;
+- `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` et ``Ctrl+` `` ;
+- `Ctrl+Shift+C` et `Ctrl+Shift+V`, pour copier et coller.
+
+Les autres raccourcis avec `Shift`, comme `Mod+Shift+T` et `Mod+Shift+Z`, n’y fonctionnent pas.
 
 ## Annuler
 

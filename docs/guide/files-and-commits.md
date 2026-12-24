@@ -6,8 +6,8 @@ Acta shows the files and the git history of your working folders, next to the wo
 
 A working folder is where Claude Code works. A project usually has one. An epic or a topic can have its own, for example a git worktree for one feature.
 
-- Page › Folders › Add working folder… adds one.
-- Page › Folders › Switch active folder… chooses the one Claude Code starts in. It can use the others too.
+- Page › Working folders › Add working folder… adds one.
+- Page › Working folders › Switch active folder… chooses the one Claude Code starts in. It can use the others too.
 - A page without its own folder uses its epic's, then its project's.
 
 If a folder has moved, Acta says "Not found on this computer". Choose "Locate…" and show it the new place.
@@ -22,7 +22,7 @@ Acta never asks for a git password. If the remote asks for one, sign in with git
 
 ## Commits by Claude Code
 
-You decide, for each folder, how far Claude Code may go. Use Page › Folders › Set commit mode…:
+You decide, for each folder, how far Claude Code may go. Use Page › Working folders › Set commit mode…:
 
 | Mode | What Claude Code does |
 |---|---|

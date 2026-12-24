@@ -25,7 +25,7 @@ Un petit point sur une ligne signifie que Claude Code y a modifié quelque chose
 - Renommer : `F2`.
 - Supprimer : `Delete` dans l’arborescence, ou Édition › Supprimer.
 
-Aucune confirmation n’est demandée, car vous pouvez revenir en arrière : `Mod+Z` annule la dernière action, et ce qui est supprimé reste 30 jours dans la corbeille. Voir [La corbeille](data.md#la-corbeille).
+Aucune confirmation n’est demandée, car vous pouvez revenir en arrière : `Mod+Z` annule la dernière action, et ce qui est supprimé reste 30 jours dans la corbeille, avant d’être supprimé définitivement. Voir [La corbeille](data.md#la-corbeille).
 
 ## Statut
 

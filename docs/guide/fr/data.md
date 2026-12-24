@@ -44,14 +44,18 @@ Les instantanés vous protègent d’une erreur, pas d’un disque en panne : i
 
 ## La corbeille
 
-Ce qui est supprimé reste 30 jours dans la corbeille. Utilisez Aller › Aller à la corbeille.
+Ce qui est supprimé reste 30 jours dans la corbeille. Ensuite, Acta le supprime définitivement. Utilisez Aller › Aller à la corbeille pour la voir.
 
 - `R` restaure la sélection. `Space` ajoute une ligne à la sélection.
-- « Supprimer définitivement… » et « Vider la corbeille… » ne peuvent pas être annulés. Les instantanés plus anciens contiennent encore ces éléments, jusqu’à leur remplacement.
+- « Supprimer définitivement… » et « Vider la corbeille… » ne peuvent pas être annulés.
+
+Les instantanés pris avant contiennent encore ce qui a été supprimé définitivement, jusqu’à ce que de plus récents les remplacent. Cela prend environ cinq semaines d’utilisation pour les instantanés quotidiens et hebdomadaires. Un instantané pris avant un import, une restauration ou une mise à jour reste jusqu’à ce que de plus récents du même type le remplacent.
 
 ## Réinitialiser Acta
 
-Paramètres › Données › « Réinitialiser Acta… » efface tout : projets, notes, accès et instantanés. C’est irréversible. Vos réglages, votre disposition et les modèles vocaux restent, sauf si vous en décidez autrement. Vos propres fichiers ne sont pas touchés.
+Paramètres › Données › « Réinitialiser Acta… » efface tout : projets, notes, accès et instantanés. C’est irréversible.
+
+Ce qui reste : vos réglages et votre disposition, le plugin d’Acta pour Claude Code, et le journal technique. Les modèles vocaux et les connexions du chat et du navigateur de l’agent restent aussi, sauf si vous cochez leurs cases. Vos propres fichiers et vos sauvegardes ne sont pas touchés.
 
 Sauvegardez d’abord : la fenêtre vous le propose.
 

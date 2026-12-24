@@ -16,11 +16,13 @@ Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation.
 
 ### Dans votre propre terminal
 
-Après la configuration, Claude Code connaît aussi Acta dans tout autre terminal, s’il démarre dans un dossier rattaché à un projet, un epic ou un sujet. Pour rattacher le dossier courant :
+Après la configuration, Claude Code connaît aussi Acta dans tout autre terminal, s’il démarre dans un dossier rattaché à un projet, un epic ou un sujet. Pour rattacher le dépôt git où vous êtes, ou le dossier courant hors de git :
 
 ```sh
-acta link --project P-1
+acta link
 ```
+
+Sans aucun projet, cette commande en crée un, au nom du dossier. Si vous en avez plusieurs, Acta les énumère et vous demande d’en nommer un : `acta link --project P-1`.
 
 ### Sans projet
 

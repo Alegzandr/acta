@@ -12,17 +12,25 @@ Tous vos éléments sont dans une seule base de données chiffrée : projets, n
 | macOS | `~/Library/Application Support/Acta/data` |
 | Linux | `~/.local/share/acta/data` |
 
-La clé de la base de données est dans le Gestionnaire d’identification de Windows, ou dans le Secret Service sous Linux. Sous macOS, c’est un fichier privé, à côté des données.
+L’endroit où se trouve la clé de la base de données dépend du système :
 
-Cela protège vos données si quelqu’un copie les fichiers. Cela ne les protège pas d’un programme lancé sous votre propre compte. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
+- **Windows** : dans le Gestionnaire d’identification de Windows.
+- **Linux** : dans le Secret Service, qui garde les mots de passe du système. S’il n’y en avait pas quand Acta a créé sa base de données, la clé est dans le fichier `acta.key`, dans le dossier des données.
+- **macOS** : toujours dans le fichier `acta.key`, dans le dossier des données.
+
+Quand la clé n’est pas dans le dossier des données, une personne qui copie ce dossier ne peut pas lire vos données. Quand `acta.key` s’y trouve, elle le peut : activez le chiffrement du disque de votre système, et ne partagez pas de copie de ce dossier.
+
+Dans tous les cas, cela ne protège pas vos données d’un programme lancé sous votre propre compte. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
 
 ## Ce qui n’est pas chiffré
 
 - Vos réglages, la disposition, la liste des onglets ouverts et les pourcentages d’utilisation de votre forfait Claude. Ils ne contiennent ni titre ni texte.
-- Les cookies du chat et du navigateur de l’agent, gérés par la vue web de Windows.
-- Un fichier joint, tant que vous l’avez ouvert dans une autre application. La copie est ensuite supprimée.
+- `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session Claude Code sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
+- Les cookies et les données de site du chat et du navigateur de l’agent, gérés par la vue web de Windows.
+- Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
+- Les conversations de Claude Code. C’est Claude Code, et non Acta, qui les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Elles comprennent ce qu’il a lu dans Acta. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
 
 Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire et les règles de commit, et dit à git de le laisser de côté.
 
@@ -32,7 +40,7 @@ Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claud
 
 Pour garder quelque chose hors de portée de Claude Code, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais données.
 
-Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments. La recherche d’une mise à jour n’envoie rien qui vous identifie, vous ou votre installation.
+Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
 
 ## Votre voix
 
@@ -45,7 +53,10 @@ Acta ne charge pas les images du web présentes dans vos textes : ouvrir une no
 ## Tout supprimer
 
 1. Dans Paramètres › Claude Code, choisissez « Retirer de Claude Code ».
-2. Dans Paramètres › Données, choisissez « Réinitialiser Acta… ». Cochez les cases pour supprimer aussi les connexions et les modèles vocaux.
+2. Dans Paramètres › Données, choisissez « Réinitialiser Acta… ». Cochez les cases pour supprimer aussi les connexions et les modèles vocaux. Vos réglages et le journal technique restent.
 3. Désinstallez Acta. Sous Windows, utilisez la liste des applications installées du système. Pour macOS et Linux, voir la [page d’installation](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall) (en anglais).
+4. Supprimez le dossier des données, indiqué en haut de cette page. Sous macOS, supprimez aussi le dossier du journal technique, `~/Library/Logs/Acta` ; sous Linux, `~/.local/state/acta`. Sous Windows, ce journal est dans le dossier des données.
+
+Vos sauvegardes, les fichiers que vous avez enregistrés vous-même et les conversations de Claude Code ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
 
 Désinstaller seulement garde vos données : vous les retrouverez si vous réinstallez Acta.

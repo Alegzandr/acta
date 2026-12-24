@@ -25,7 +25,7 @@ A small dot on a row means that Claude Code changed something there since you la
 - Rename: `F2`.
 - Delete: `Delete` in the tree, or Edit › Delete.
 
-There is no confirmation, because you can take it back: `Mod+Z` undoes the last action, and deleted things stay in the trash for 30 days. See [The trash](data.md#the-trash).
+There is no confirmation, because you can take it back: `Mod+Z` undoes the last action, and deleted things stay in the trash for 30 days, then are deleted for good. See [The trash](data.md#the-trash).
 
 ## Status
 
