@@ -5,6 +5,7 @@ import { type GraphRow, LaneBuilder } from "../../core/git/graph.ts";
 import type { Commit, LogQuery } from "../../core/git/log.ts";
 import type { RepoState } from "../../core/on-disk.ts";
 import { call } from "../data.ts";
+import { rootPath } from "./history.ts";
 import { useLive } from "./live.ts";
 import type { Filters } from "./state.ts";
 
@@ -13,16 +14,13 @@ const REFS_MS = 5_000;
 const PAGE = 1_000;
 
 export interface Log {
+  /** What it was asked for: another list may be on its way. */
+  filters: Filters;
   state: RepoState;
   commits: Commit[];
   rows: GraphRow[];
   more: boolean;
   capped: boolean;
-}
-
-/** The path git filters by, from the repository's root: the folder's own history by default. */
-export function rootPath(prefix: string, path: string | null): string | null {
-  return path === null ? null : [prefix, path].filter(Boolean).join("/") || null;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -55,7 +53,7 @@ export function useLog(folder: number, filters: Filters, keep: () => number) {
     const state = await call("git.state", { folder });
     if (mine !== run.current) return;
     if ("error" in state) return fail(state.error);
-    const next: Log = { state: state.ok, commits: [], rows: [], more: true, capped: false };
+    const next: Log = { filters, state: state.ok, commits: [], rows: [], more: true, capped: false };
     const lanes = new LaneBuilder(state.ok.refs.head);
     do {
       const page = await call("git.log", { folder, query: queryOf(state.ok), skip: next.commits.length });

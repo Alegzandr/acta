@@ -3,9 +3,8 @@ import { ChevronDown, GitBranch, GitGraph, Search, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import { type GraphRow, lanesOf } from "../../core/git/graph.ts";
-import type { Commit, Refs } from "../../core/git/log.ts";
+import type { Commit } from "../../core/git/log.ts";
 import { type Folder, folderName } from "../../core/model.ts";
-import type { Translate } from "../../shared/i18n/index.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
 import { useApp } from "../context.ts";
 import {
@@ -17,21 +16,23 @@ import {
   Menu,
   type MenuEntry,
   PageState,
-  type Ref,
   TextField,
   tip,
 } from "../design/index.ts";
-import { CHANGES, DetailsPane, type Pick, short } from "./details.tsx";
+import { CHANGES, DetailsPane, type Pick } from "./details.tsx";
 import { Frame, isMod, useListFocus, useSlow } from "./frame.tsx";
+import { chipsOf, rootPath, short, shortPath } from "./history.ts";
 import { type Range, Rows, type RowsHandle } from "./rows.tsx";
 import { filtersOf, NO_FILTERS, perFolder } from "./state.ts";
-import { type Log, rootPath, useLog } from "./use-log.ts";
+import { type Log, useLog } from "./use-log.ts";
 
 const PAGE_ROWS = 12;
 /** `--height-row`. */
 const ROW = 28;
 /** The next page is read this many rows before the end. */
 const AHEAD = 200;
+/** As the design folds the view. */
+const NARROW = 720;
 const TYPING_MS = 250;
 const DETAILS = { min: 300, max: 520 };
 /** As the core waits for a page. */
@@ -53,26 +54,6 @@ export function CommitsView() {
   );
 }
 
-/** A branch and its upstream on the same commit are one chip; the current branch comes first. */
-export function chipsOf(t: Translate, commit: Commit, { branch, upstreams }: Refs): Ref[] {
-  const remotes = new Set(commit.refs.filter(({ kind }) => kind === "remote").map(({ name }) => name));
-  const merged = new Set<string>();
-  const chips = commit.refs.map(({ kind, name }): Ref => {
-    const upstream = kind === "branch" ? upstreams[name] : undefined;
-    const together = upstream !== undefined && remotes.has(upstream);
-    if (together) merged.add(upstream);
-    return {
-      name,
-      kind,
-      ...(kind === "branch" && name === branch && { head: true }),
-      ...(together && { upstream: t("commits.with_upstream", { branch: name, upstream }) }),
-    };
-  });
-  return chips
-    .filter(({ kind, name }) => kind !== "remote" || !merged.has(name))
-    .sort((a, b) => Number(b.head ?? false) - Number(a.head ?? false));
-}
-
 interface FolderCommitsProps {
   folder: Folder;
   page: string;
@@ -91,14 +72,13 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
   const list = useRef<HTMLDivElement>(null);
   const focus = useListFocus(list);
   const [opened, setOpened] = useState(false);
-  const { log, error, loading, moreFailed, loadMore, reload } = useLog(
-    folder.id,
-    filters,
-    () => rowsHandle.current?.seen().to ?? 0,
+  const held = useRef(0);
+  const { log, error, loading, moreFailed, loadMore, reload } = useLog(folder.id, filters, () =>
+    Math.max(rowsHandle.current?.seen().to ?? 0, held.current),
   );
   const slow = useSlow(loading && !log);
   useEffect(() => {
-    refresh.current = () => void reload(rowsHandle.current?.seen().to);
+    refresh.current = () => void reload(held.current);
   });
 
   const changed = log?.state.changed ?? 0;
@@ -121,13 +101,15 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
       commits.findIndex(({ head }) => head),
     ) + offset;
   const at = count === 0 ? -1 : known === -1 ? Math.min(fallback, count - 1) : known;
+  // Reading the list again goes as far as the cursor.
+  held.current = at + 1;
   const pick = (at >= 0 && pickAt(at)) || null;
 
   // Another history starts where its cursor is.
   const placed = useRef<unknown>(null);
   useEffect(() => {
-    if (!log || loading || placed.current === filters) return;
-    placed.current = filters;
+    if (!log || placed.current === log.filters) return;
+    placed.current = log.filters;
     rowsHandle.current?.show(Math.max(0, at));
   });
 
@@ -143,12 +125,11 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
     // The list is back in the page after this render.
     requestAnimationFrame(focus.focus);
   };
+  /** Where the details have no room beside the list, they take its place. */
   const open = () => {
+    if ((view.current?.querySelector(".a-view")?.clientWidth ?? NARROW) >= NARROW) return;
     setOpened(true);
-    requestAnimationFrame(() => {
-      if (list.current?.offsetParent === null)
-        view.current?.querySelector<HTMLElement>(".a-commit-back button")?.focus();
-    });
+    requestAnimationFrame(() => view.current?.querySelector<HTMLElement>(".a-commit-back button")?.focus());
   };
   const input = () => view.current?.querySelector("input");
 
@@ -304,7 +285,10 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
             count={count}
             height={ROW}
             anchor={{ key: (i) => pickAt(i) ?? "", find: indexOf }}
-            onDrawn={({ to }) => to + AHEAD > count && !moreFailed && void loadMore()}
+            onDrawn={({ to }) => {
+              focus.keep();
+              if (to + AHEAD > count && !moreFailed) void loadMore();
+            }}
           >
             {row}
           </Rows>
@@ -364,14 +348,6 @@ function Empty({ folder, log }: { folder: number; log: Log | null }) {
       action={<Button onClick={() => filters.set({ ...NO_FILTERS, path: null })}>{t("commits.clear_filters")}</Button>}
     />
   );
-}
-
-/** The end of a long path: what tells it from the others. */
-export function shortPath(path: string, most = 36): string {
-  if (path.length <= most) return path;
-  const tail = path.slice(-most);
-  const cut = tail.indexOf("/");
-  return `…${cut === -1 ? tail : tail.slice(cut)}`;
 }
 
 interface ToolsProps {

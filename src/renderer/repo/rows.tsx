@@ -44,7 +44,7 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 export function Rows({ count, height, starts, children, onDrawn, anchor, minWidth, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ from: 0, to: Math.min(count, WHOLE), padding: 0 });
+  const [view, setView] = useState({ from: 0, to: Math.min(count, WHOLE), shift: 0 });
 
   const startOf = (row: number) => starts?.[row] ?? row * height;
   const total = startOf(count);
@@ -94,8 +94,9 @@ export function Rows({ count, height, starts, children, onDrawn, anchor, minWidt
       const whole = count <= WHOLE;
       const from = whole ? 0 : Math.max(0, first - AROUND);
       const to = whole ? count : Math.min(count, rowAt(y + seen) + 1 + AROUND);
-      const padding = Math.max(0, at + startOf(from) - y);
-      setView((v) => (v.from === from && v.to === to && v.padding === padding ? v : { from, to, padding }));
+      // Under a scaled scrollbar the rows may start above the box.
+      const shift = at + startOf(from) - y;
+      setView((v) => (v.from === from && v.to === to && v.shift === shift ? v : { from, to, shift }));
     },
   };
   const latest = useRef(now);
@@ -160,17 +161,15 @@ export function Rows({ count, height, starts, children, onDrawn, anchor, minWidt
     () => ({ from: Math.min(view.from, count), to: Math.min(view.to, count) }),
     [view.from, view.to, count],
   );
-  useLayoutEffect(() => onDrawn?.(drawn), [onDrawn, drawn]);
+  useLayoutEffect(() => {
+    onDrawn?.(drawn);
+  }, [onDrawn, drawn]);
 
   const rows: ReactNode[] = [];
   for (let row = drawn.from; row < drawn.to; row++) rows.push(children(row, drawn));
   return (
-    <div
-      ref={box}
-      role="presentation"
-      style={{ boxSizing: "border-box", height: tall, paddingTop: view.padding, minWidth, overflowAnchor: "none" }}
-    >
-      {rows}
+    <div ref={box} role="presentation" style={{ display: "flow-root", height: tall, minWidth, overflowAnchor: "none" }}>
+      <div style={{ marginTop: view.shift }}>{rows}</div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 /** What a commit, or the work not committed, did to a file (docs/design/components-repo.md 5.R.7). */
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
-import type { Diff, DiffLine as Line } from "../../core/git/repo.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import type { FileDiff } from "../../core/on-disk.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
@@ -9,50 +8,22 @@ import type { DiffRoute } from "../../shared/route.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Code, Delta, DiffHunk, DiffLine, Notice, PageState, Viewer } from "../design/index.ts";
-import { short } from "./details.tsx";
+import { type DiffRow, diffRows, GAP, LINE } from "./diff-rows.ts";
 import { useFolder } from "./file.tsx";
 import { markOf } from "./files.tsx";
+import { short } from "./history.ts";
 import { useLive } from "./live.ts";
 import { Rows } from "./rows.tsx";
 import { nameOf } from "./tree.ts";
-import { columnsOf, focusBody, NotShown } from "./viewer-parts.tsx";
+import { focusBody, NotShown } from "./viewer-parts.tsx";
 import "./repo.css";
 
 const CHANGES_MS = 5_000;
-const LINE = 20;
-const HUNK = 28;
-/** Between a line and the hunk after it. */
-const GAP = 8;
-
 export function DiffPage({ route }: { route: DiffRoute }) {
   const { t } = useApp();
   const folder = useFolder(route.folder);
   if (folder === null) return <PageState title={nameOf(route.file.path)} text={t("viewer.gone")} />;
   return folder && <DiffOf folder={folder} route={route} />;
-}
-
-type Row = { hunk: string; gap: boolean } | { line: Line };
-
-/** Hunks and their lines one after the other, and where each starts. */
-export function diffRows({ hunks }: Pick<Diff, "hunks">) {
-  const rows: Row[] = [];
-  const starts = [0];
-  let digits = 1;
-  let widest = 0;
-  const add = (row: Row, height: number) => {
-    rows.push(row);
-    starts.push((starts.at(-1) ?? 0) + height);
-  };
-  for (const { header, lines } of hunks) {
-    const gap = rows.length > 0;
-    add({ hunk: header, gap }, HUNK + (gap ? GAP : 0));
-    for (const line of lines) {
-      add({ line }, LINE);
-      digits = Math.max(digits, String(Math.max(line.before ?? 0, line.after ?? 0)).length);
-      widest = Math.max(widest, columnsOf(line.text));
-    }
-  }
-  return { rows, starts, digits, widest };
 }
 
 function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
@@ -108,7 +79,7 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
       <Code digits={digits}>
         <Rows count={rows.length} height={LINE} starts={starts} minWidth={`calc(${widest + 2 * digits}ch + 96px)`}>
           {(i) => {
-            const row = rows[i] as Row;
+            const row = rows[i] as DiffRow;
             if ("line" in row) {
               const { kind, before, after, text } = row.line;
               return (

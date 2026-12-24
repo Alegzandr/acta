@@ -9,11 +9,10 @@ import { call } from "../data.ts";
 import { ChangedFile, CommitDetails, Delta, PageState, type Ref, tip } from "../design/index.ts";
 import { markOf } from "./files.tsx";
 import { useSlow } from "./frame.tsx";
+import { short } from "./history.ts";
 import { useLive } from "./live.ts";
 import { Rows } from "./rows.tsx";
 import { nameOf, parentOf } from "./tree.ts";
-
-export const short = (id: string) => id.slice(0, 7);
 
 /** The row under the cursor: a commit's id, or the work not committed. */
 export type Pick = string;

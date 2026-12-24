@@ -126,12 +126,15 @@ export function useListFocus(list: RefObject<HTMLElement | null>) {
     const row = list.current?.querySelector<HTMLElement>("[aria-selected=true]");
     (row ?? list.current)?.focus({ preventScroll: true });
   };
-  useLayoutEffect(() => {
+  /** After each render, and after each scroll that draws other rows. */
+  const keep = () => {
     // A menu or a field open over it keeps the focus it took.
     const now = document.activeElement;
     if (inside.current && (now === document.body || list.current?.contains(now))) focus();
-  });
+  };
+  useLayoutEffect(keep);
   return {
+    keep,
     focus() {
       inside.current = true;
       focus();

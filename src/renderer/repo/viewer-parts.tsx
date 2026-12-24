@@ -5,9 +5,6 @@ import { Button, PageState, tip } from "../design/index.ts";
 import { showKey, type useFileActions } from "./file-menu.tsx";
 import { nameOf } from "./tree.ts";
 
-/** Columns as `.a-code` draws them: a tab is four. */
-export const columnsOf = (text: string) => text.length + 3 * (text.split("\t").length - 1);
-
 interface NotShownProps {
   path: string;
   why: string;

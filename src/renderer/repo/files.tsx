@@ -277,7 +277,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
         onContextMenu={onContextMenu}
         onFocus={focus.onFocus}
       >
-        <Rows ref={rowsHandle} count={count} height={ROW}>
+        <Rows ref={rowsHandle} count={count} height={ROW} onDrawn={focus.keep}>
           {row}
         </Rows>
       </div>
