@@ -190,7 +190,11 @@ function Questions({ owner, projectId, places, all }: Props) {
                   choose(question.id);
                   if (!pane.hasReader()) setReading(true);
                 }}
-                onEdit={() => editing.set(question.id, true)}
+                onEdit={() => {
+                  choose(question.id);
+                  editing.set(question.id, true);
+                  if (!pane.hasReader()) setReading(true);
+                }}
               />
             ))}
           </div>
@@ -222,7 +226,7 @@ interface RowProps {
 function Row({ question, where, unread, selected, onChoose, onOpen, onEdit }: RowProps) {
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
-  const { facts, openMenu, layer } = useQuestion(question, { box, keys: "none", onEdit, onShow: onOpen });
+  const { facts, openMenu, layer } = useQuestion(question, { box, keys: "none", onEdit });
   return (
     <div ref={box}>
       <Item
