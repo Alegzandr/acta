@@ -18,7 +18,11 @@ const examples = ["commonmark-0.31.2.json", "gfm-0.29-extensions.json"].flatMap(
   (JSON.parse(read(name)) as { markdown: string }[]).map((example) => example.markdown),
 );
 
-const MDAST = [gfmFromMarkdown(), mathFromMarkdown(), frontmatterFromMarkdown(["yaml", "toml"])];
+const MDAST = [
+  gfmFromMarkdown().map((extension) => ({ ...extension, transforms: [] })),
+  mathFromMarkdown(),
+  frontmatterFromMarkdown(["yaml", "toml"]),
+];
 const whole = (text: string) =>
   fromMarkdown(text, {
     extensions: [gfm(), math(), ...(frontMatterEnd(text) > 0 ? [frontmatter(["yaml", "toml"])] : [])],

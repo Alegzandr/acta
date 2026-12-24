@@ -60,7 +60,6 @@ Examples of the CommonMark 0.31.2 spec (`commonmark <n>`) and the GFM extension 
 - commonmark 477: raw HTML is shown as the text it is, never rendered (components-editor.md 5, HTML)
 - commonmark 602: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 603: the address is shown as the browser reads it, a backslash being a slash
-- commonmark 606: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 608: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 611: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text
 - commonmark 612: GFM extended autolinks are on (components-editor.md 5); this CommonMark-only example expects the address as plain text

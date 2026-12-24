@@ -45,7 +45,12 @@ export interface Facts {
 /** Line endings as LF, no byte order mark: the offsets of everything below. */
 export const normalise = (text: string): string => text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
 
-const MDAST = [gfmFromMarkdown(), mathFromMarkdown(), frontmatterFromMarkdown(["yaml", "toml"])];
+const MDAST = [
+  // Without its second look for addresses in the text, which would make a link of an escaped one.
+  gfmFromMarkdown().map((extension) => ({ ...extension, transforms: [] })),
+  mathFromMarkdown(),
+  frontmatterFromMarkdown(["yaml", "toml"]),
+];
 const INLINE = combineExtensions([gfm(), math()]);
 const START = combineExtensions([INLINE, frontmatter(["yaml", "toml"])]);
 
