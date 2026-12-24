@@ -156,8 +156,8 @@ test("a link is listed, never walked, and never leads outside", async () => {
 
 test("an error of the disk never carries a path", async () => {
   const dir = folder();
-  for (const action of [listFolder(dir, "no"), viewFile(dir, "no")]) {
-    await expect(action).rejects.toMatchObject({ code: "disk", message: "it does not exist" });
+  for (const action of [() => listFolder(dir, "no"), () => viewFile(dir, "no")]) {
+    await expect(action()).rejects.toMatchObject({ code: "disk", message: "it does not exist" });
   }
 });
 
