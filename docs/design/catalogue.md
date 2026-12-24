@@ -1440,6 +1440,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `viewer.source` | Source | Source |
 | `viewer.find` | Find | Rechercher |
 | `viewer.find_none` | No results | Aucun résultat |
+| `viewer.selection_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
 | `diff.tab_uncommitted` | {name} · changes | {name} · modifications |
 | `diff.prev_change` | Previous change | Modification précédente |
 | `diff.next_change` | Next change | Modification suivante |
@@ -2518,14 +2519,6 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `guide.untranslated` | This chapter is not translated yet. | Ce chapitre n'est pas encore traduit. |
 
 **Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.untranslated` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.
-
-#### File viewer selection (components-repo.md 5.R.4, Text)
-
-| Key | English | French |
-|---|---|---|
-| `viewer.selection_too_large` | The selection is too large to copy (over 16 MB). | La sélection est trop grande pour être copiée (plus de 16 Mo). |
-
-Placement in 10.4: after `viewer.find_none`.
 
 #### Imports by Claude Code (components-app.md 5, Imports by Claude Code; ADR 0020)
 

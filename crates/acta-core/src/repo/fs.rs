@@ -529,6 +529,37 @@ pub fn is_program(path: &Path) -> bool {
     runs_as_program(&name, executable, Os::CURRENT, &pathext())
 }
 
+/// Whether a file of a folder may be handed to the system's opener.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    Yes,
+    /// The system would run it.
+    Program,
+    /// A link that leads out of the folder, or no regular file.
+    Never,
+}
+
+/// What "Open in default app" may do with `folder`/`rel`, links resolved:
+/// the same limits as [`read_file`].
+pub fn opening(folder: &Path, rel: &str) -> Opening {
+    let path = join_rel(folder, rel);
+    if !inside(&boundary(folder), &path).unwrap_or(false) {
+        return Opening::Never;
+    }
+    let Ok(target) = fs::canonicalize(&path) else {
+        return Opening::Never;
+    };
+    if !fs::metadata(&target).is_ok_and(|m| m.is_file()) {
+        return Opening::Never;
+    }
+    // The link's own name counts too.
+    if is_program(&path) || is_program(&target) {
+        Opening::Program
+    } else {
+        Opening::Yes
+    }
+}
+
 /// [`runs_as_program`] for a file of that name not yet written, with no
 /// execute bit (a decrypted copy of an attachment, ADR 0012 amendment
 /// 2026-11-25): what its extension makes of it on this computer.

@@ -5,7 +5,7 @@
 //! formats are decoded whole up to [`FULL_DECODE_BYTES`].
 
 use std::fs::File;
-use std::io::{self, BufReader};
+use std::io::{self, BufRead, BufReader, Cursor, Seek};
 use std::path::Path;
 
 use image::{DynamicImage, ImageFormat, ImageReader};
@@ -25,6 +25,38 @@ const PNG_LIMIT: usize = 256 * 1024 * 1024;
 /// A GIF stays animated (GPUI decodes every frame whole) only while its
 /// frames take at most this much as RGBA; else its first frame is shown.
 pub const GIF_ANIMATED_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Where an image is read from: a file, or bytes git gave (the two sides
+/// of an image diff, never written to disk).
+#[derive(Clone, Copy, Debug)]
+pub enum Source<'a> {
+    File(&'a Path),
+    Bytes(&'a [u8]),
+}
+
+trait SeekRead: BufRead + Seek {}
+impl<T: BufRead + Seek> SeekRead for T {}
+
+impl<'a> Source<'a> {
+    fn open(self) -> io::Result<Box<dyn SeekRead + 'a>> {
+        Ok(match self {
+            Source::File(path) => Box::new(BufReader::with_capacity(1 << 20, File::open(path)?)),
+            Source::Bytes(bytes) => Box::new(Cursor::new(bytes)),
+        })
+    }
+}
+
+impl<'a> From<&'a Path> for Source<'a> {
+    fn from(path: &'a Path) -> Self {
+        Source::File(path)
+    }
+}
+
+impl<'a> From<&'a std::path::PathBuf> for Source<'a> {
+    fn from(path: &'a std::path::PathBuf) -> Self {
+        Source::File(path)
+    }
+}
 
 /// RGBA pixels, 8 bits a channel, row after row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,12 +83,15 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Reads the header of `path`. `None` when it does not decode.
-    pub fn probe(path: &Path) -> Option<Picture> {
-        let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    /// Reads the header of `source`. `None` when it does not decode.
+    pub fn probe<'a>(source: impl Into<Source<'a>>) -> Option<Picture> {
+        let source = source.into();
+        let reader = ImageReader::new(source.open().ok()?)
+            .with_guessed_format()
+            .ok()?;
         let format = reader.format()?;
         let (width, height) = reader.into_dimensions().ok()?;
-        let streamed = format == ImageFormat::Png && !png_interlaced(path).unwrap_or(true);
+        let streamed = format == ImageFormat::Png && !png_interlaced(source).unwrap_or(true);
         Some(Picture {
             format,
             width,
@@ -82,11 +117,8 @@ impl Picture {
     }
 }
 
-fn png_interlaced(path: &Path) -> io::Result<bool> {
-    let decoder = png::Decoder::new_with_limits(
-        BufReader::new(File::open(path)?),
-        png::Limits { bytes: PNG_LIMIT },
-    );
+fn png_interlaced(source: Source) -> io::Result<bool> {
+    let decoder = png::Decoder::new_with_limits(source.open()?, png::Limits { bytes: PNG_LIMIT });
     let reader = decoder.read_info().map_err(io::Error::other)?;
     Ok(reader.info().interlaced)
 }
@@ -106,7 +138,13 @@ pub fn fit(width: u32, height: u32, max_w: u32, max_h: u32) -> (u32, u32) {
 }
 
 /// The picture scaled down to fit `max_w` x `max_h`.
-pub fn decode_fit(path: &Path, picture: &Picture, max_w: u32, max_h: u32) -> io::Result<Rgba> {
+pub fn decode_fit<'a>(
+    source: impl Into<Source<'a>>,
+    picture: &Picture,
+    max_w: u32,
+    max_h: u32,
+) -> io::Result<Rgba> {
+    let source = source.into();
     refuse_unfit(picture)?;
     let (w, h) = fit(
         picture.width,
@@ -115,9 +153,9 @@ pub fn decode_fit(path: &Path, picture: &Picture, max_w: u32, max_h: u32) -> io:
         max_h.min(MAX_SIDE),
     );
     if picture.streamed {
-        return stream_png(path, picture, Target::Scaled(w, h));
+        return stream_png(source, picture, Target::Scaled(w, h));
     }
-    let image = decode_whole(path, picture)?;
+    let image = decode_whole(source, picture)?;
     let image = if (w, h) == (picture.width, picture.height) {
         image
     } else {
@@ -127,14 +165,15 @@ pub fn decode_fit(path: &Path, picture: &Picture, max_w: u32, max_h: u32) -> io:
 }
 
 /// The region `x, y, width, height` at full size (clamped to the image).
-pub fn decode_region(
-    path: &Path,
+pub fn decode_region<'a>(
+    source: impl Into<Source<'a>>,
     picture: &Picture,
     x: u32,
     y: u32,
     width: u32,
     height: u32,
 ) -> io::Result<Rgba> {
+    let source = source.into();
     refuse_unfit(picture)?;
     let x = x.min(picture.width.saturating_sub(1));
     let y = y.min(picture.height.saturating_sub(1));
@@ -145,7 +184,7 @@ pub fn decode_region(
     }
     if picture.streamed {
         return stream_png(
-            path,
+            source,
             picture,
             Target::Region {
                 x,
@@ -155,7 +194,7 @@ pub fn decode_region(
             },
         );
     }
-    let image = decode_whole(path, picture)?;
+    let image = decode_whole(source, picture)?;
     Ok(to_rgba(image.crop_imm(x, y, width, height)))
 }
 
@@ -217,11 +256,11 @@ pub fn gif_animates(bytes: &[u8]) -> bool {
     })
 }
 
-fn decode_whole(path: &Path, picture: &Picture) -> io::Result<DynamicImage> {
+fn decode_whole(source: Source, picture: &Picture) -> io::Result<DynamicImage> {
     if picture.pixels() * 4 > FULL_DECODE_BYTES {
         return Err(io::Error::other("too large to decode whole"));
     }
-    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    let mut reader = ImageReader::new(source.open()?).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(FULL_DECODE_BYTES * 2);
     reader.limits(limits);
@@ -252,11 +291,9 @@ enum Target {
 /// A PNG a row at a time: each source row is averaged into its output
 /// row (a box filter) or cropped into the region, so only one output row
 /// is ever accumulated.
-fn stream_png(path: &Path, picture: &Picture, target: Target) -> io::Result<Rgba> {
-    let mut decoder = png::Decoder::new_with_limits(
-        BufReader::with_capacity(1 << 20, File::open(path)?),
-        png::Limits { bytes: PNG_LIMIT },
-    );
+fn stream_png(source: Source, picture: &Picture, target: Target) -> io::Result<Rgba> {
+    let mut decoder =
+        png::Decoder::new_with_limits(source.open()?, png::Limits { bytes: PNG_LIMIT });
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(io::Error::other)?;
     let (color, _) = reader.output_color_type();
@@ -375,6 +412,28 @@ fn expand(row: &[u8], color: png::ColorType, out: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same picture from memory as from its file, streamed or whole.
+    #[test]
+    fn bytes_decode_as_their_file_does() {
+        let dir = scratch("bytes");
+        let path = dir.join("a.png");
+        write_png(&path, 40, 20, png::ColorType::Rgb);
+        let bytes = std::fs::read(&path).unwrap();
+        let picture = Picture::probe(&path).unwrap();
+        assert_eq!(Picture::probe(Source::Bytes(&bytes)), Some(picture));
+        let from_file = decode_fit(&path, &picture, 10, 10).unwrap();
+        let from_bytes = decode_fit(Source::Bytes(&bytes), &picture, 10, 10).unwrap();
+        assert_eq!(from_file, from_bytes);
+        assert_eq!((from_bytes.width, from_bytes.height), (10, 5));
+        let whole = Picture {
+            streamed: false,
+            ..picture
+        };
+        assert!(decode_fit(Source::Bytes(&bytes), &whole, 10, 10).is_ok());
+        assert_eq!(Picture::probe(Source::Bytes(b"Alexandre")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// Left half red, right half blue; the bottom row green.
     fn colour(x: u32, y: u32, w: u32, h: u32) -> [u8; 4] {

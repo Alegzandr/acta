@@ -5726,6 +5726,10 @@ catalogue! {
         en: t("No results"),
         fr: t("Aucun résultat"),
     }
+    ViewerSelectionTooLarge "viewer.selection_too_large" {
+        en: t("The selection is too large to copy (over 16 MB)."),
+        fr: t("La sélection est trop grande pour être copiée (plus de 16 Mo)."),
+    }
     DiffTabUncommitted "diff.tab_uncommitted" {
         en: t("{name} \u{b7} changes"),
         fr: t("{name} \u{b7} modifications"),

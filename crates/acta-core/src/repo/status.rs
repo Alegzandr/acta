@@ -76,6 +76,18 @@ impl Status {
     }
 }
 
+impl Status {
+    /// The untracked folders git lists whole, relative to `prefix` as
+    /// [`Status::marks_under`].
+    pub fn folders_under(&self, prefix: &str) -> std::collections::BTreeSet<String> {
+        let marks = Status {
+            entries: self.entries.iter().filter(|e| e.is_dir).cloned().collect(),
+            ..Status::default()
+        };
+        marks.marks_under(prefix).into_keys().collect()
+    }
+}
+
 impl Repo {
     /// `status --porcelain=v2 -z --branch --untracked-files=normal`, 2 s.
     pub fn status(&self) -> Result<Status, GitError> {

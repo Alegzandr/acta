@@ -117,6 +117,8 @@ pub enum Command {
     FilesIgnored(bool),
     FilesRefresh,
     FilesCollapse,
+    /// The other commands of Files, Commits and the viewer.
+    Repo(crate::repo_commands::RepoCommand),
     /// "Open in VS Code" on the folder the Files view shows.
     OpenInVsCode,
     // The chat panel exists on Windows only (ADR 0009); elsewhere the one
@@ -542,6 +544,7 @@ pub struct Context {
     /// The Files view shows a folder: (ignored files shown, a git
     /// repository).
     pub files: Option<(bool, bool)>,
+    pub repo: crate::repo_commands::RepoContext,
     /// VS Code was found on this computer.
     pub vscode: bool,
     /// What the Edit menu acts on.
@@ -999,6 +1002,11 @@ impl Command {
                 out.push(Command::OpenInVsCode);
             }
         }
+        out.extend(
+            crate::repo_commands::available(&ctx.repo)
+                .into_iter()
+                .map(Command::Repo),
+        );
         for view in ViewId::ALL {
             if Some(view) != ctx.focused_view
                 && let Some(state) = ctx.views[view as usize]
@@ -1247,6 +1255,7 @@ impl Command {
             | Command::FilesIgnored(_)
             | Command::FilesRefresh
             | Command::FilesCollapse
+            | Command::Repo(_)
             | Command::View(..) => return Home::RowOnly,
         };
         Home::Menu(menu)
@@ -1383,6 +1392,7 @@ impl Command {
                 let name = self.menu_label(locale);
                 return tr(locale, Key::CmdViewShow, &[("view", Arg::Text(&name))]);
             }
+            Command::Repo(command) => return command.label(locale),
             Command::GoToFile => Key::CmdGoToFile,
             Command::FilesIgnored(false) => Key::FilesShowIgnored,
             Command::FilesIgnored(true) => Key::CmdFilesIgnoredHide,

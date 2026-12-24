@@ -736,7 +736,7 @@ impl Shell {
     }
 
     /// Whether keyboard focus is inside `view`.
-    fn view_has_focus(&self, view: ViewId, window: &Window, cx: &App) -> bool {
+    pub(super) fn view_has_focus(&self, view: ViewId, window: &Window, cx: &App) -> bool {
         self.view_focus(view, cx)
             .is_some_and(|h| h.contains_focused(window, cx))
     }

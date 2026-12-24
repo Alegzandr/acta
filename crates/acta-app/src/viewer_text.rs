@@ -33,6 +33,49 @@ pub struct ShownLine {
     pub runs: Vec<(Range<usize>, Role)>,
 }
 
+/// A place in the text: a line, and a byte offset in it as it is shown
+/// (tabs expanded). An offset past the end of the line means its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pos {
+    pub line: usize,
+    pub col: usize,
+}
+
+/// What a copy of part of a text gives.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Copied {
+    Text(String),
+    TooLarge,
+}
+
+/// The byte of a line of the file that the shown offset `col` is at: tabs
+/// were expanded and bytes that are not UTF-8 replaced when it was drawn.
+/// Inside a tab, the byte after it.
+fn raw_offset(line: &[u8], col: usize) -> usize {
+    let (mut shown, mut raw, mut column) = (0, 0, 0);
+    for chunk in line.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            // Inside a character, its start, as the selection is painted.
+            if shown >= col || (c != '\t' && shown + c.len_utf8() > col) {
+                return raw;
+            }
+            raw += c.len_utf8();
+            let wide = if c == '\t' { 4 - column % 4 } else { 1 };
+            shown += if c == '\t' { wide } else { c.len_utf8() };
+            column += wide;
+        }
+        if !chunk.invalid().is_empty() {
+            if shown + char::REPLACEMENT_CHARACTER.len_utf8() > col {
+                return raw;
+            }
+            raw += chunk.invalid().len();
+            shown += char::REPLACEMENT_CHARACTER.len_utf8();
+            column += 1;
+        }
+    }
+    raw
+}
+
 struct Block {
     lines: Arc<Vec<ShownLine>>,
     /// Every line of the block was known and highlighted when it was
@@ -263,6 +306,44 @@ impl Doc {
     /// The whole text when it is at most `max` bytes (copy).
     pub fn whole(&self, max: u64) -> Option<String> {
         core_text::read_text(&self.path, max).ok().flatten()
+    }
+
+    /// The text from `from` to `to` as the file has it, at most `max`
+    /// bytes. Blocking: off the UI thread.
+    pub fn copy(&self, from: Pos, to: Pos, max: u64) -> std::io::Result<Copied> {
+        let mut file = File::open(&self.path)?;
+        let mut byte = |pos: Pos| -> std::io::Result<u64> {
+            let at = self.read_index().cursor(pos.line..pos.line + 1);
+            let start = core_text::line_start(&mut file, &at, pos.line)?;
+            if pos.col == 0 {
+                return Ok(start);
+            }
+            let end = (start + core_text::CUT_BYTES as u64).min(self.size());
+            let bytes = core_text::read_range(&mut file, start..end.max(start))?;
+            let line = bytes.split(|b| *b == b'\n').next().unwrap_or(&[]);
+            let line = line.strip_suffix(b"\r").unwrap_or(line);
+            Ok(start + raw_offset(line, pos.col) as u64)
+        };
+        let (start, end) = (byte(from)?, byte(to)?);
+        let end = end.max(start);
+        if end - start > max {
+            return Ok(Copied::TooLarge);
+        }
+        let bytes = core_text::read_range(&mut file, start..end)?;
+        Ok(Copied::Text(String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    /// The lines of `range` as they are shown, for find. Blocking: off the
+    /// UI thread. Nothing once the document is closed.
+    pub fn shown_lines(&self, range: Range<usize>) -> std::io::Result<Vec<String>> {
+        if self.closed.load(Ordering::Relaxed) {
+            return Ok(Vec::new());
+        }
+        let lines = self.read(range)?;
+        Ok(lines
+            .into_iter()
+            .map(|l| crate::markdown_view::expand_tabs(&l.text))
+            .collect())
     }
 
     /// Lines `range`, read through the index (on the worker).
@@ -569,6 +650,15 @@ mod tests {
     /// top would be: the checkpoints carry the state (here, a block
     /// comment opened in the first block and closed in the third).
     #[test]
+    fn a_column_inside_a_character_is_its_start() {
+        let line = "aéb".as_bytes();
+        assert_eq!([1, 2, 3, 4].map(|c| raw_offset(line, c)), [1, 1, 3, 4]);
+        // A byte that is not UTF-8 is drawn as a character of three.
+        let line = b"a\xffb";
+        assert_eq!([1, 2, 3, 4].map(|c| raw_offset(line, c)), [1, 1, 1, 2]);
+    }
+
+    #[test]
     fn a_far_block_is_highlighted_from_its_checkpoint() {
         let mut text = String::from("/* Alexandre's notes\n");
         for i in 0..2 * BLOCK + 10 {
@@ -726,6 +816,59 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert!(doc.peek(0..2).iter().all(Option::is_none));
         assert!(!doc.busy());
+        doc.close();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A shown offset is a byte of the file: tabs, accents and a byte that
+    /// is not UTF-8 before it.
+    #[test]
+    fn shown_offsets_map_to_the_files_bytes() {
+        let line = b"a\tb\xffc\xc3\xa9d";
+        let shown = crate::markdown_view::expand_tabs(&String::from_utf8_lossy(line));
+        assert_eq!(shown, "a   b\u{fffd}c\u{e9}d");
+        for (c, raw) in [('b', 2), ('c', 4), ('\u{e9}', 5), ('d', 7)] {
+            assert_eq!(raw_offset(line, shown.find(c).unwrap()), raw, "{c}");
+        }
+        assert_eq!(raw_offset(line, 0), 0);
+        assert_eq!(raw_offset(line, 2), 2, "inside the tab: after it");
+        assert_eq!(raw_offset(line, shown.len()), line.len());
+        assert_eq!(raw_offset(line, usize::MAX), line.len());
+    }
+
+    /// Part of a text copies as the file has it, from lines never read by
+    /// the view, and nothing past the limit.
+    #[test]
+    fn a_selection_copies_the_files_own_bytes() {
+        let mut text = String::new();
+        for i in 0..2 * BLOCK {
+            text.push_str(&format!("\tAlexandre {i}\r\n"));
+        }
+        let (dir, path) = write("copy.txt", &text);
+        let doc = Doc::open(path, text.len() as u64, false, None);
+        wait_indexed(&doc);
+        let at = |line, col| Pos { line, col };
+        let copy = |a, b| doc.copy(a, b, COPY).unwrap();
+        const COPY: u64 = 1 << 20;
+        // From inside a line to inside the next one.
+        assert_eq!(
+            copy(at(1500, 14), at(1501, 6)),
+            Copied::Text("1500\r\n\tAl".into())
+        );
+        // A whole line with its break, and the end of a line without it.
+        assert_eq!(
+            copy(at(1999, 0), at(2000, 0)),
+            Copied::Text("\tAlexandre 1999\r\n".into())
+        );
+        assert_eq!(
+            copy(at(3, 0), at(3, usize::MAX)),
+            Copied::Text("\tAlexandre 3".into())
+        );
+        assert_eq!(copy(at(0, 0), at(2000, 0)), Copied::Text(text.clone()));
+        assert_eq!(
+            doc.copy(at(0, 0), at(2000, 0), 100).unwrap(),
+            Copied::TooLarge
+        );
         doc.close();
         std::fs::remove_dir_all(&dir).unwrap();
     }

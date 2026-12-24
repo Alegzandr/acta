@@ -26,7 +26,9 @@ pub mod text;
 mod tests;
 
 pub use crate::git_cmd::GitError;
-pub use details::{ChangeKind, ChangedFile, CommitDetails, Diff, DiffLine, Hunk, LineKind};
+pub use details::{
+    BinarySide, ChangeKind, ChangedFile, CommitDetails, Diff, DiffLine, Hunk, LineKind,
+};
 pub use graph::{LaneBuilder, Line, Row, Segment};
 pub use log::{
     Commit, LogPage, LogQuery, MAX_COMMITS, PAGE_SIZE, Ref, RefKind, RefsSnapshot, Selection,

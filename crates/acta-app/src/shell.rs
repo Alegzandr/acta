@@ -2208,12 +2208,14 @@ impl Shell {
         matches!(self.content, Content::Workbench(_))
     }
 
-    pub fn can_go_back(&self) -> bool {
-        matches!(&self.content, Content::Workbench(b) if b.history.can_go_back())
+    pub fn can_go_back(&self, cx: &App) -> bool {
+        matches!(&self.content, Content::Workbench(b)
+            if b.history.can_go_back() || self.viewer_can_go(true, cx))
     }
 
-    pub fn can_go_forward(&self) -> bool {
-        matches!(&self.content, Content::Workbench(b) if b.history.can_go_forward())
+    pub fn can_go_forward(&self, cx: &App) -> bool {
+        matches!(&self.content, Content::Workbench(b)
+            if b.history.can_go_forward() || self.viewer_can_go(false, cx))
     }
 
     // ---- navigation ----
@@ -2737,6 +2739,9 @@ impl Shell {
     }
 
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.viewer_go(true, cx) {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         if let Some(route) = bench.history.back() {
             self.show(route, window, cx);
@@ -2744,6 +2749,9 @@ impl Shell {
     }
 
     fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.viewer_go(false, cx) {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         if let Some(route) = bench.history.forward() {
             self.show(route, window, cx);
@@ -3169,6 +3177,15 @@ impl Shell {
     fn origin(&mut self, cx: &mut Context<Self>) -> Option<Origin> {
         let bench = self.bench()?;
         let route = bench.history.current()?;
+        // The file viewer owns nothing: the tools stay with the page Files
+        // and Commits follow, as the breadcrumb does.
+        if route == Route::Viewer {
+            // Started on the viewer (Resume), nothing is followed yet.
+            let owner = bench
+                .followed
+                .or(bench.active_project.map(Owner::Project))?;
+            return origin_of(&bench.ws.read(cx).projects, owner);
+        }
         let kb_owner = match (&bench.page, route) {
             (PageView::Doc(page), Route::Kb(_)) => page.read(cx).located().map(|(o, _)| o),
             (PageView::Transcript(page), Route::Transcript(_)) => page.read(cx).owner(),
@@ -3446,8 +3463,8 @@ impl Shell {
                 (Some(Route::Topic(_) | Route::Epic(_)), PageView::Record(_))
             ),
             on_doc: matches!(bench.history.current(), Some(Route::Kb(_))),
-            can_back: bench.history.can_go_back(),
-            can_forward: bench.history.can_go_forward(),
+            can_back: self.can_go_back(cx),
+            can_forward: self.can_go_forward(cx),
             tabs: bench.layout.page_tabs().len() > 1,
             closed_tab: !bench.closed_tabs.is_empty(),
             views: states,
@@ -3518,6 +3535,7 @@ impl Shell {
                     .folder()
                     .map(|_| (files.show_ignored(), files.is_repo()))
             },
+            repo: self.repo_context(window, cx),
             vscode: crate::repo_ui::vscode().is_some(),
             vault: self.vault_state(cx),
             ..commands::Context::default()
@@ -4075,6 +4093,7 @@ impl Shell {
             Command::FilesIgnored(_) => self.with_files(cx, |v, cx| v.toggle_ignored(cx)),
             Command::FilesRefresh => self.with_files(cx, |v, cx| v.refresh(cx)),
             Command::FilesCollapse => self.with_files(cx, |v, cx| v.collapse_all(cx)),
+            Command::Repo(command) => self.run_repo(command, window, cx),
             Command::OpenInVsCode => self.open_in_vscode(None, cx),
             #[cfg(windows)]
             Command::ToggleChat => self.toggle_chat(window, cx),

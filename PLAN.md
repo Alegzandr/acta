@@ -53,7 +53,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
 ## Files and commits
-- [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
+- [ ] `Mod+Enter` on a file opens a second viewer tab (components-repo.md 5.R.3); the Commits palette commands (5.R.11: filter by branch, all branches, current commit, copy hash, clear the file filter), each palette row naming the page and the folder; `Enter` on a commit focuses its file list (5.R.5)
 
 ## Zoom and section folds
 - [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)

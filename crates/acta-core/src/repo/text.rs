@@ -350,6 +350,22 @@ pub fn read_range(file: &mut File, range: Range<u64>) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Where line `line` starts, in bytes, read on from `at` (from
+/// [`LineIndex::cursor`] of a range that starts with it): the end of what
+/// is indexed for a line past the last.
+pub fn line_start(file: &mut File, at: &Cursor, line: usize) -> io::Result<u64> {
+    if line >= at.lines {
+        return Ok(at.end);
+    }
+    let mut reader = BufReader::with_capacity(64 * 1024, &mut *file);
+    reader.seek(SeekFrom::Start(at.offset))?;
+    let mut pos = at.offset;
+    for _ in at.line..line {
+        pos += reader.skip_until(b'\n')? as u64;
+    }
+    Ok(pos.min(at.end))
+}
+
 /// The known lines of `range`, read from `at` (from [`LineIndex::cursor`]
 /// of `range`): the lines before it are skipped, each line kept up to what
 /// [`LINE_CUT`] needs, and the rest of a long line jumped over to the next
@@ -718,5 +734,42 @@ mod tests {
         assert_eq!(sniff_text(b"a\0b"), (false, false));
         assert_eq!(sniff_text(b"\xEF\xBB\xBFok"), (true, true));
         assert_eq!(sniff_text(b"\xff\xfeabc"), (false, false));
+    }
+
+    /// The byte a line starts at, from any kept start: after long lines,
+    /// past the last line, with a BOM.
+    #[test]
+    fn a_line_start_is_found_from_the_index() {
+        let mut text = String::from("\u{feff}first\n");
+        for i in 0..600 {
+            text.push_str(&format!("Alexandre {i}\n"));
+            if i == 300 {
+                text.push_str(&"x".repeat(CUT_BYTES + 10));
+                text.push('\n');
+            }
+        }
+        text.push_str("last");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("starts.txt");
+        std::fs::write(&path, &text).unwrap();
+        let open = || File::open(&path).unwrap();
+        let index = index_file(open(), text.len() as u64, true, |_| true).unwrap();
+        let mut want = vec![3u64];
+        want.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(_, b)| *b == b'\n')
+                .map(|(i, _)| i as u64 + 1),
+        );
+        for (line, start) in want.iter().enumerate() {
+            let at = index.cursor(line..line + 1);
+            assert_eq!(line_start(&mut open(), &at, line).unwrap(), *start);
+        }
+        let past = want.len();
+        let at = index.cursor(past..past + 1);
+        assert_eq!(
+            line_start(&mut open(), &at, past).unwrap(),
+            text.len() as u64
+        );
     }
 }
