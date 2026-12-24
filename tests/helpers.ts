@@ -17,7 +17,8 @@ afterEach(() => {
 
 export function tempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acta-test-"));
-  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Windows keeps the directory of a program that is still ending.
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 
