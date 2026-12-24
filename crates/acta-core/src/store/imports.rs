@@ -135,6 +135,27 @@ pub enum Field {
 }
 
 impl Field {
+    pub const ALL: [Field; 14] = [
+        Field::Title,
+        Field::Description,
+        Field::State,
+        Field::Status,
+        Field::Due,
+        Field::Report,
+        Field::Asked,
+        Field::Summary,
+        Field::Body,
+        Field::Text,
+        Field::Type,
+        Field::Job,
+        Field::Company,
+        Field::Live,
+    ];
+
+    pub fn parse(text: &str) -> Option<Field> {
+        Self::ALL.into_iter().find(|f| f.as_str() == text)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Field::Title => "title",
@@ -392,7 +413,7 @@ impl ImportAction {
         }
     }
 
-    fn parse(text: &str) -> ImportAction {
+    pub(super) fn parse(text: &str) -> ImportAction {
         match text {
             "created" => ImportAction::Created,
             "updated" => ImportAction::Updated,
@@ -693,7 +714,7 @@ impl Store {
         }
     }
 
-    fn live_facts(&self, kind: ImportKind, id: i64) -> Result<ImportFacts> {
+    pub(super) fn live_facts(&self, kind: ImportKind, id: i64) -> Result<ImportFacts> {
         let day = |d: Option<Date>| d.map(|d| d.to_string()).unwrap_or_default();
         let who = |c: &Option<crate::model::ContactRef>| {
             c.as_ref().map(|c| c.id.to_string()).unwrap_or_default()
@@ -1196,7 +1217,7 @@ impl Store {
     ) -> Result<i64> {
         let f = &c.fields;
         let owner = self.parent_of(w, item.parent)?;
-        let person = |field| w.contact(f, field);
+        let person = |field| contact(f, field, &w.ids);
         Ok(match item.kind {
             ImportKind::Project => {
                 return Err(Error::Invalid(
@@ -1342,15 +1363,79 @@ impl Store {
     ) -> Result<()> {
         let f = &c.fields;
         let text = |field| has(f, field).then(|| value(f, field).to_owned());
+        match item.kind {
+            ImportKind::Question => {
+                self.patch_item(item.kind, id, f, &w.ids, author)?;
+                let owner = self.question(QuestionId(id))?.owner;
+                w.touch(owner);
+            }
+            ImportKind::Entry => {
+                self.patch_item(item.kind, id, f, &w.ids, author)?;
+                let topic = self.entry(EntryId(id))?.topic;
+                w.touch(Owner::Topic(topic));
+            }
+            ImportKind::Memory | ImportKind::Document => {
+                let id = KbId(id);
+                let before = self.kb_entry(id)?.rev;
+                let update = KbUpdate {
+                    expected_rev: Some(before),
+                    title: text(Field::Title),
+                    summary: text(Field::Summary),
+                    edit: text(Field::Body).map_or(KbEdit::Keep, KbEdit::Body),
+                };
+                if let (Some((path, _)), Some(folder)) = (&c.file, w.folder) {
+                    // The same file, read again: its blob is the new one.
+                    let tx = self.write()?;
+                    tx.execute(
+                        "DELETE FROM kb_links WHERE entry_id = ?1 AND kind = 'file'
+                           AND folder_id = ?2 AND target_text = ?3",
+                        params![id.0, folder.0, path],
+                    )?;
+                    tx.commit()?;
+                }
+                let kbctx = kb_ctx(w, c, ctx);
+                let rev = if c.supersedes.is_empty() {
+                    self.kb_update_with(id, update, &kbctx, author)?
+                } else {
+                    self.kb_supersede(
+                        KbSuccessor::Update(id, update),
+                        &c.supersedes,
+                        &kbctx,
+                        author,
+                    )?
+                    .1
+                };
+                if rev > before {
+                    self.kb_import_revision(id, rev)?;
+                }
+                self.settle(w, item, id, c, ctx, author)?;
+            }
+            _ => self.patch_item(item.kind, id, f, &w.ids, author)?,
+        }
+        Ok(())
+    }
+
+    /// Writes these fields of a record through the store's own commands.
+    /// Shared with the undo, which writes the values from before.
+    /// Knowledge is not written here: its revisions differ.
+    pub(super) fn patch_item(
+        &mut self,
+        kind: ImportKind,
+        id: i64,
+        f: &[(Field, PlanValue)],
+        ids: &[Option<i64>],
+        author: Author,
+    ) -> Result<()> {
+        let text = |field| has(f, field).then(|| value(f, field).to_owned());
         let person = |field| -> Result<Option<Option<ContactId>>> {
             if has(f, field) {
-                Ok(Some(w.contact(f, field)?))
+                Ok(Some(contact(f, field, ids)?))
             } else {
                 Ok(None)
             }
         };
         let due = has(f, Field::Due).then(|| day(f)).transpose()?;
-        match item.kind {
+        match kind {
             ImportKind::Contact => {
                 return Err(Error::Invalid("an import changes no contact".into()));
             }
@@ -1401,56 +1486,20 @@ impl Store {
                 if let Some(d) = due {
                     self.set_expected(q, d, author)?;
                 }
-                let owner = self.question(q)?.owner;
-                w.touch(owner);
             }
             ImportKind::Note => {
                 self.update_note(NoteId(id), value(f, Field::Text), author)?;
             }
             ImportKind::Entry => {
                 let e = self.entry(EntryId(id))?;
-                let kind = text(Field::Type)
+                let of = text(Field::Type)
                     .and_then(|t| EntryKind::parse(&t))
                     .unwrap_or(e.kind);
                 let body = text(Field::Text).unwrap_or(e.text);
-                self.update_entry(EntryId(id), &body, kind, author)?;
-                w.touch(Owner::Topic(e.topic));
+                self.update_entry(EntryId(id), &body, of, author)?;
             }
             ImportKind::Memory | ImportKind::Document => {
-                let id = KbId(id);
-                let before = self.kb_entry(id)?.rev;
-                let update = KbUpdate {
-                    expected_rev: Some(before),
-                    title: text(Field::Title),
-                    summary: text(Field::Summary),
-                    edit: text(Field::Body).map_or(KbEdit::Keep, KbEdit::Body),
-                };
-                if let (Some((path, _)), Some(folder)) = (&c.file, w.folder) {
-                    // The same file, read again: its blob is the new one.
-                    let tx = self.write()?;
-                    tx.execute(
-                        "DELETE FROM kb_links WHERE entry_id = ?1 AND kind = 'file'
-                           AND folder_id = ?2 AND target_text = ?3",
-                        params![id.0, folder.0, path],
-                    )?;
-                    tx.commit()?;
-                }
-                let kbctx = kb_ctx(w, c, ctx);
-                let rev = if c.supersedes.is_empty() {
-                    self.kb_update_with(id, update, &kbctx, author)?
-                } else {
-                    self.kb_supersede(
-                        KbSuccessor::Update(id, update),
-                        &c.supersedes,
-                        &kbctx,
-                        author,
-                    )?
-                    .1
-                };
-                if rev > before {
-                    self.kb_import_revision(id, rev)?;
-                }
-                self.settle(w, item, id, c, ctx, author)?;
+                return Err(Error::Invalid("knowledge has its own write".into()));
             }
         }
         Ok(())
@@ -1632,25 +1681,30 @@ impl Store {
 }
 
 impl Writer {
-    /// The person a field names, `None` when it names nobody.
-    fn contact(&self, fields: &[(Field, PlanValue)], field: Field) -> Result<Option<ContactId>> {
-        match fields.iter().find(|(f, _)| *f == field).map(|(_, v)| v) {
-            None => Ok(None),
-            Some(PlanValue::Contact(n)) => match self.ids.get(*n).copied().flatten() {
-                Some(id) => Ok(Some(ContactId(id))),
-                None => Err(Error::Invalid("a contact line was not written".into())),
-            },
-            Some(PlanValue::Text(t)) if t.is_empty() => Ok(None),
-            Some(PlanValue::Text(t)) => ContactId::parse(t)
-                .map(Some)
-                .ok_or_else(|| Error::Invalid("not a contact id".into())),
-        }
-    }
-
     fn touch(&mut self, owner: Owner) {
         if let Owner::Topic(t) = owner {
             self.touched.insert(t.0);
         }
+    }
+}
+
+/// The person a field names, `None` when it names nobody; `ids` are the
+/// records the plan's items became.
+fn contact(
+    fields: &[(Field, PlanValue)],
+    field: Field,
+    ids: &[Option<i64>],
+) -> Result<Option<ContactId>> {
+    match fields.iter().find(|(f, _)| *f == field).map(|(_, v)| v) {
+        None => Ok(None),
+        Some(PlanValue::Contact(n)) => match ids.get(*n).copied().flatten() {
+            Some(id) => Ok(Some(ContactId(id))),
+            None => Err(Error::Invalid("a contact line was not written".into())),
+        },
+        Some(PlanValue::Text(t)) if t.is_empty() => Ok(None),
+        Some(PlanValue::Text(t)) => ContactId::parse(t)
+            .map(Some)
+            .ok_or_else(|| Error::Invalid("not a contact id".into())),
     }
 }
 

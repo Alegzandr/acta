@@ -553,7 +553,7 @@ const USES_SQL: &str = "
     UNION ALL SELECT 'transcript', x.id, 'participant', x.title FROM transcript_people p
         JOIN transcripts x ON x.id = p.transcript_id WHERE p.contact_id = ?1 AND x.deleted_at IS NULL";
 
-fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactUse>> {
+pub(super) fn uses_in(tx: &rusqlite::Connection, contact: ContactId) -> Result<Vec<ContactUse>> {
     let rows: Vec<(String, i64, String, String)> = {
         let mut stmt = tx.prepare(USES_SQL)?;
         stmt.query_map([contact.0], |r| {
