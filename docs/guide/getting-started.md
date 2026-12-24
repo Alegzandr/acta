@@ -1,0 +1,83 @@
+# Getting started
+
+Acta keeps track of your projects, and gives Claude Code a memory of them. You write notes and make decisions. Claude Code files the notes, logs what it does and keeps the state of each topic up to date.
+
+## What you need
+
+- Windows 10 or 11, macOS, or Linux (x86_64).
+- A Claude subscription, for Claude Code. Acta can be read and edited without it, but it is made to work with it.
+
+You need no account for Acta itself.
+
+## Install
+
+Acta installs for you only, without administrator rights, and opens when it is done.
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/Alegzandr/acta/releases/latest/download/install.ps1 | iex
+```
+
+On macOS and Linux, in a terminal:
+
+```sh
+curl -fsSL https://github.com/Alegzandr/acta/releases/latest/download/install.sh | sh
+```
+
+Acta's builds are not signed. If you download a file with a browser instead, Windows or macOS may warn you before the first start. The [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md) says what to do.
+
+## Your first project
+
+A project is a folder you work on with Claude Code. On the first start, choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
+
+To add another project, use File › New project… and pick its folder. `Mod+O` switches between projects.
+
+A project can also have several folders, and an epic or a topic can have its own. See [Working folders](files-and-commits.md#working-folders).
+
+## Get Claude Code ready
+
+While something is missing, the first screen shows "Ready for Claude Code". Settings › Claude Code always shows it. It checks four things:
+
+| Row | Needed for |
+|---|---|
+| Claude Code | Everything Claude Code does. Required. |
+| Signed in to Claude | The same. You sign in once, in Acta's terminal. |
+| Git | Commits and branches. Recommended. |
+| GitHub CLI | Pull requests and issues on GitHub. Optional. |
+
+Each missing tool has a button to install it. Acta shows the exact command first, and runs nothing without your click.
+
+## Connect Acta to Claude Code
+
+Use Tools › Set up Claude Code. Acta shows what will change, and asks you to confirm.
+
+Setup adds Acta's plugin to Claude Code. In `~/.claude/settings.json`, it adds:
+
+- three permissions, so that Claude Code can use Acta's tools, the agent browser and the vault's tools without asking each time;
+- rules that keep Claude Code's file tools from reading or changing Acta's own data files;
+- Acta's status line.
+
+If you already have a status line, it still shows first. Setup also turns off Claude Code's own memory in the open project's folders, so that what it learns is kept in Acta, where you can read it.
+
+To undo all of it, open Settings › Claude Code and choose "Remove from Claude Code". Your projects stay in Acta.
+
+You can do the same from a terminal, with `acta setup` and `acta setup --remove`.
+
+## First steps
+
+1. Press `Mod+N` and write a note: an idea, a bug, a request. `Mod+Enter` saves it in the inbox.
+2. Open the inbox with `Mod+I` and choose "File with Claude Code". Claude Code proposes topics for your notes, and waits for your yes.
+3. Open a topic and start Claude Code on it, with Tools › Start Claude Code here. It starts in the project's folder and already knows the topic.
+
+As it works, Claude Code writes its progress and decisions on the topic. When you come back, the topic's page says where things stand.
+
+## Updates
+
+Acta looks for a new version each time it starts, installs it and restarts by itself. If the download is slow, Acta opens at once and the update is installed at a later start. Help › Release notes says what changed.
+
+## Next
+
+- [Projects, epics and topics](records.md)
+- [Notes and the inbox](notes.md)
+- [Working with Claude Code](claude-code.md)

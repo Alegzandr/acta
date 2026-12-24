@@ -17,18 +17,21 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
-- [ ] Resumed 2026-12-24 by the user, to the end of the queue: branch `gpui-engineer/page-states` (worktree F:/dev/acta-wt/page-states, four-states error fixes plus the once-only write retry d08a901/43b5fce) is in its final re-review, then merge
+- [ ] In progress, moved to a cloud session on 2026-12-24 (CLAUDE.md, Cloud sessions): finish `gpui-engineer/fitted-pages` (done: topic and epic, lazy lists and vault, inbox, knowledge base; the document page is started and unfinished, see its last commit; not reviewed), have it reviewed, merge it
+- [ ] Order after it: trash purge and refused restores said (block 0.8.0: the Guide already promises them); reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
+- [ ] Trash: purge records after 30 days, before 0.8.0 (data.md 11, request 30: the rules and the tests to write; components-app.md 5, Trash page, When things leave the trash; catalogue 10.4.28); with it, an import restores the trashed parents of what it leaves live
+- [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
 - [ ] `--json` output of the CLI agent commands (ADR 0005, section 4)
 - [ ] Flaky on Linux CI: `presence_follows_the_session_over_stdio` (crates/acta-cli/tests/stdio.rs:877) saw no registration within 10 s once (run 49802923490, c2459a8); find whether the heartbeat can miss its first registration rather than raising the deadline (integration-engineer)
-- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); the product-designer specs the import record and undo, then the build
+- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the build, core and agent first, then the app
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal
@@ -39,7 +42,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M7 - Polish
 - [ ] Performance pass (budgets of interaction.md 6.3), empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
-- [ ] Documentation: the Guide, written in `docs/guide/` (product-designer) and shown in the app with Help › Documentation (gpui-engineer) (components-app.md 5, Guide)
+- [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
 
 ## Attachments: Open with (ADR 0012)
