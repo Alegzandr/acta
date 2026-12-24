@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { currentOs } from "../src/core/paths.ts";
 import { Presence } from "../src/core/presence.ts";
 import { addFolder } from "../src/core/store/folders.ts";
+import { handleSessions, type Register } from "../src/main/ipc.ts";
 import { PreferencesFile } from "../src/main/preferences.ts";
 import { Pty } from "../src/main/pty.ts";
 import { SessionManager } from "../src/main/sessions.ts";
@@ -284,3 +285,34 @@ test.skipIf(currentOs === "windows")(
     await until(() => ended);
   },
 );
+
+test("what the page sends is checked before it reaches a session", () => {
+  const said: unknown[][] = [];
+  const sessions = new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args: unknown[]) =>
+          said.push([name, ...args]),
+    },
+  );
+  const channels = new Map<string, (...args: unknown[]) => unknown>();
+  const register: Register = (channel, action) => channels.set(channel, action);
+  handleSessions(sessions as SessionManager, register, register);
+  const send = (channel: string, ...args: unknown[]) => {
+    said.length = 0;
+    channels.get(`sessions.${channel}`)?.(...args);
+    return said[0];
+  };
+  expect(send("start", "T-1", "/acta:triage N-4")).toEqual(["start", "T-1", "/acta:triage N-4"]);
+  expect(send("start", "T-1", "--mcp-config=x")).toEqual(["start", "T-1", null]);
+  expect(send("start", "T-1", "/acta:triage\nrm")).toEqual(["start", "T-1", null]);
+  expect(send("start", "../T-1")).toBeUndefined();
+  expect(send("open", "T-1#1", 1, { cols: 80, rows: 24 })).toEqual(["open", "T-1#1", 1, { cols: 80, rows: 24 }]);
+  for (const size of [null, { cols: 1, rows: 1 }, { cols: 80.5, rows: 24 }, { cols: 1e9, rows: 24 }]) {
+    expect(send("resize", "T-1#1", size)).toBeUndefined();
+  }
+  expect(send("input", "T-1#1", { text: "x" })).toBeUndefined();
+  expect(send("drawn", "T-1#1", 1, -5)).toBeUndefined();
+});

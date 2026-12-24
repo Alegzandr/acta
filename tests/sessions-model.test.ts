@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { copiedText } from "../src/renderer/terminal/clipboard.ts";
 import { detail } from "../src/renderer/terminal/detail.ts";
 import { claudeIdle, QUIET_MS } from "../src/renderer/terminal/idle.ts";
 import { keptByApp, terminalCommand } from "../src/renderer/terminal/keys.ts";
@@ -227,4 +228,15 @@ describe("web addresses", () => {
       expect(isWebLink(url), url).toBe(false);
     }
   });
+});
+
+test("a program copies only with the focus, just after a key, a text of a sane size", () => {
+  const sent = (text: string) => `c;${Buffer.from(text).toString("base64")}`;
+  expect(copiedText(sent("déjà vu"), true, 10)).toBe("déjà vu");
+  expect(copiedText(sent("x".repeat(64 * 1024)), true, 10)).toHaveLength(64 * 1024);
+  expect(copiedText(sent("x".repeat(64 * 1024 + 1)), true, 10)).toBeNull();
+  expect(copiedText(sent("a"), false, 10)).toBeNull();
+  expect(copiedText(sent("a"), true, 5_001)).toBeNull();
+  expect(copiedText("c;?", true, 10)).toBeNull();
+  expect(copiedText("c;/w==", true, 10)).toBeNull();
 });

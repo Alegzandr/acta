@@ -8,6 +8,7 @@ import { type ILink, type ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { findLinks, isWebLink } from "../../shared/links.ts";
 import type { Instance, Size } from "../../shared/sessions.ts";
+import { copiedText } from "./clipboard.ts";
 import { claudeIdle } from "./idle.ts";
 import { type Command, keptByApp, terminalCommand } from "./keys.ts";
 
@@ -16,9 +17,6 @@ const SCROLLBACK = 10_000;
 const RESIZE_MS = 75;
 /** Claude Code reads the text and the key apart: together they would be one paste. */
 const ENTER_AFTER_MS = 50;
-/** A program may fill the clipboard only just after a key pressed in its terminal, and not with a flood. */
-const COPY_WINDOW_MS = 5_000;
-const COPY_MAX = 64 * 1024;
 
 const COLOURS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 
@@ -224,18 +222,11 @@ export class Screen {
     if (command === "smaller") this.#options.onTextSize(-1);
   }
 
-  /** OSC 52. Reading the clipboard is never answered. */
+  /** OSC 52: handled here in every case. */
   #onClipboard(data: string): boolean {
-    const encoded = data.slice(data.indexOf(";") + 1);
-    const here = document.hasFocus() && this.#element.contains(document.activeElement);
-    const asked = performance.now() - this.#lastKey <= COPY_WINDOW_MS;
-    if (encoded === "?" || !here || !asked || encoded.length > (COPY_MAX * 4) / 3) return true;
-    try {
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-      window.acta.copyText(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    } catch {
-      // Not base64, or not text.
-    }
+    const focused = document.hasFocus() && this.#element.contains(document.activeElement);
+    const text = copiedText(data, focused, performance.now() - this.#lastKey);
+    if (text) window.acta.copyText(text);
     return true;
   }
 }

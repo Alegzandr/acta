@@ -131,10 +131,10 @@ export function handleIpc(context: Context): SessionManager | null {
   return sessions;
 }
 
-type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
+export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
 
 /** What the page sends is checked here: a wrong argument is dropped. */
-function handleSessions(sessions: SessionManager, handle: Register, on: Register): void {
+export function handleSessions(sessions: SessionManager, handle: Register, on: Register): void {
   const text = (value: unknown, max = 1_000): value is string => typeof value === "string" && value.length <= max;
   const page = (value: unknown): value is PageId => value === null || parsePage(value) !== null;
   const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
