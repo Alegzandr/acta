@@ -5,7 +5,7 @@ import { longTime } from "../../shared/i18n/time.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { type EntryFilter, Fact, PageHead, StatusGlyph, TopicPage as TopicScreen } from "../design/index.ts";
-import { authorName, due, timelineDays } from "../format.ts";
+import { authorInline, due, timelineDays } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
 
@@ -32,7 +32,7 @@ function Loader({ topic }: { topic: Topic }) {
           meta={t("meta.record", {
             id: shortId("topic", topic.id),
             when: updated,
-            author: authorName(t, topic.updatedBy),
+            author: authorInline(t, topic.updatedBy),
           })}
           title={topic.title}
           facts={
@@ -57,7 +57,7 @@ function Loader({ topic }: { topic: Topic }) {
               body: <Markdown text={topic.state} />,
               updated: t("state.updated", {
                 when: longTime(language, topic.stateUpdatedAt ?? topic.updatedAt),
-                author: authorName(t, topic.stateUpdatedBy ?? topic.updatedBy),
+                author: authorInline(t, topic.stateUpdatedBy ?? topic.updatedBy),
               }),
             }
           : undefined

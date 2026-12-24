@@ -25,6 +25,13 @@ The code is `src/renderer/design/`: `tokens.css` is the token table (it replaces
 | Inbox, knowledge base, questions, contacts, trash, vault: six pages, each arranged in its own way (only the knowledge base had a reader beside its list) | One **list and reader** page: search and filters, the list, and what is chosen read beside it. `J` / `K` move the choice, `Enter` opens it as a page | Learned once, used six times. Going through notes, questions or contacts no longer means opening each and coming back. |
 | Filing a note by hand opens the palette as a picker | The destinations are listed beside the note, first one on `Enter`, narrowed by typing | The note stays in sight while its place is chosen, and the next note is one key away. |
 | Settings in two or three columns of regions | Section names at the left as an index, one row per setting, its name, hint and control on one line | Settings are looked up, not read: one place to scan instead of three. |
+| Overview: "More" unfolds the week and the epics | "Last 7 days" is a section of its own, one row per count, and it folds like any other. Epics are the table's group rows, with their progress | Two sections that fold replace a third way of hiding things. |
+| Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1040), then Current state (820), Report to (640), Questions (520) | The two texts get the room that rows of dashes took. |
+| Section folds: a chevron at the right of the header | The title is the button and its chevron hangs in the padding, seen on hover, on focus and while folded | A page at rest shows no control for it, and the target is the word one reads. |
+| Trash: a list, restored blind | The trash is a list and reader page too: what a deleted record held is read before it is restored | "Which of these two was it" no longer takes a restore and a delete. |
+| Commits: a 128 author column, the hash in `type.code` | Author 104, date 80, hash 56 in `code-small`; a bigger subject in the details | The subject is what is read. |
+| Diff: line numbers scroll away sideways | Numbers stay at the left while the code scrolls, and a selection copies the code without numbers or signs | A long line keeps its number, and copied code can be pasted. |
+| First run: steps with a command to type (`acta setup`) | One button, then what comes next with its keys. The same steps come back on the empty project as rows that do the thing | Nothing asks for a terminal before Acta has one. |
 
 ## Page layouts
 
@@ -35,6 +42,7 @@ A page measures itself with CSS container queries, so a split, a docked tool or 
 | Topic | state and description, timeline under them; questions, knowledge, transcripts at the right (320 to 400) | state, description, questions; timeline; knowledge, transcripts |
 | Project, epic | needs attention, questions, description, knowledge at the left; topics | needs attention, questions; topics; description, knowledge |
 | Inbox, knowledge, questions, contacts, trash, vault | list (5 parts), reader (7) | list (480 at most), reader with its outline |
+| Commits (tool window) | list, details at the right (40%, 300 to 520) from 720; below, the details take the list's place | the same |
 | Settings | index of sections (200), settings | the same |
 
 Under 960 the reader is not drawn: opening a row goes to the record's page.

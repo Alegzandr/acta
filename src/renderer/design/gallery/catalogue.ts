@@ -6,8 +6,9 @@ export function translator(lang: "en" | "fr"): Translate {
   const at = lang === "en" ? 0 : 1;
   const strings = new Map<string, string>();
   for (const line of source.split("\n")) {
-    const row = /^\| `([\w.]+)` \| (.*?) \| (.*?) \|$/.exec(line);
-    if (row && !strings.has(row[1])) strings.set(row[1], row[2 + at]);
+    const [, key, ...texts] = /^\| `([\w.]+)` \| (.*?) \| (.*?) \|$/.exec(line) ?? [];
+    const text = texts[at];
+    if (key && text && !strings.has(key)) strings.set(key, text);
   }
   for (const [key, texts] of Object.entries(NEW_STRINGS)) strings.set(key, texts[at]);
 
@@ -20,7 +21,8 @@ export function translator(lang: "en" | "fr"): Translate {
     const forms = found.split(" · ");
     const n = Number(values.n ?? values.total);
     const plural = "n" in values || "total" in values;
-    const text = plural && forms.length === 2 ? forms[n > 1 || (n === 0 && lang === "en") ? 1 : 0] : found;
+    const form = forms[n > 1 || (n === 0 && lang === "en") ? 1 : 0];
+    const text = plural && forms.length === 2 && form ? form : found;
     return text.replace(/ \(form chosen by.*\)$/, "").replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
   };
 }

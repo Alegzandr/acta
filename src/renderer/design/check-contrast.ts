@@ -15,13 +15,15 @@ const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 function tokens(theme: string): Map<string, string> {
   const start = css.indexOf(`:root[data-theme="${theme}"] {`);
   const block = css.slice(start, css.indexOf("\n}", start));
-  return new Map([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  return new Map(
+    [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [name, value.trim()]),
+  );
 }
 
 function parse(value: string): Rgba {
-  const hex = /^#([0-9a-f]{6})$/i.exec(value);
+  const hex = /^#([0-9a-f]{6})$/i.exec(value)?.[1];
   if (hex) {
-    const n = Number.parseInt(hex[1], 16);
+    const n = Number.parseInt(hex, 16);
     return [n >> 16, (n >> 8) & 255, n & 255, 1];
   }
   const rgb = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)%\)$/.exec(value);
@@ -36,17 +38,18 @@ const over = (top: Rgba, under: Rgba): Rgba => [
   1,
 ];
 
+function linear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
 function luminance([r, g, b]: Rgba): number {
-  const [x, y, z] = [r, g, b].map((v) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
 function ratio(a: Rgba, b: Rgba): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 /** Text or glyph, the surfaces it sits on ("fill/surface" for a tint), the requirement. */
@@ -64,6 +67,7 @@ const PAIRS: [string[], string[], number][] = [
   [["accent", "warning"], ["fill-selected/bg-canvas", "fill-selected/bg-sheet"], 3],
   [["text-primary"], ["accent-subtle/bg-sheet", "accent-subtle/bg-raised", "selection/bg-sheet"], 4.5],
   [["text-primary"], ["diff-added/bg-sheet", "diff-removed/bg-sheet"], 4.5],
+  [["success", "danger"], ["diff-added/bg-sheet", "diff-removed/bg-sheet"], 4.5],
   [["border-strong"], ["bg-canvas", "bg-sheet", "bg-raised", "bg-overlay"], 3],
   [["code-fg", "code-string", "code-constant", "code-function", "code-type", "code-parameter"], ["code-bg"], 4.5],
   [["code-keyword", "code-comment", "code-line-number"], ["code-bg"], 3],
@@ -74,7 +78,7 @@ let failed = 0;
 for (const theme of ["dark", "light"]) {
   const t = tokens(theme);
   const color = (name: string): Rgba => {
-    const [top, under] = name.split("/");
+    const [top = "", under] = name.split("/");
     const value = t.get(top);
     if (!value) throw new Error(`${theme}: no token ${top}`);
     return under ? over(parse(value), color(under)) : parse(value);

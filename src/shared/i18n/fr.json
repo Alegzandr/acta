@@ -240,6 +240,7 @@
   "topic.needs_title": "Un sujet doit avoir un titre.",
   "topic.deleted": "Sujet supprimé.",
   "author.you": "Vous",
+  "author.you_inline": "vous",
   "kb.deleted": "Supprimé des connaissances.",
   "note.deleted": "Note supprimée.",
   "entry.deleted": "Entrée supprimée.",

@@ -94,6 +94,8 @@ export function Sheet({ label, strip, children }: { label: string; strip?: React
 type GutterProps = {
   orientation: "vertical" | "horizontal";
   label: string;
+  /** Between two parts of one sheet: a line, with a handle around it. */
+  inner?: boolean;
   /** Pixels since the last call, along the axis that moves. */
   onDrag: (delta: number) => void;
   /** Double click: back to the default size. */
@@ -102,7 +104,7 @@ type GutterProps = {
 
 const GUTTER_KEY_STEP = 16;
 
-export function Gutter({ orientation, label, onDrag, onReset }: GutterProps) {
+export function Gutter({ orientation, label, inner, onDrag, onReset }: GutterProps) {
   const last = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const along = (e: PointerEvent) => (orientation === "vertical" ? e.clientX : e.clientY);
@@ -119,6 +121,7 @@ export function Gutter({ orientation, label, onDrag, onReset }: GutterProps) {
       aria-label={label}
       aria-valuenow={0}
       tabIndex={0}
+      data-inner={inner || undefined}
       data-dragging={dragging || undefined}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);

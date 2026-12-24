@@ -89,7 +89,7 @@
 }
 @container page (width >= 1400px) and (height >= 560px) {
   .a-project {
-    grid-template-columns: clamp(320px, 23cqw, 420px) minmax(0, 1fr) clamp(320px, 23cqw, 420px);
+    grid-template-columns: clamp(300px, 20cqw, 400px) minmax(0, 1fr) clamp(300px, 20cqw, 400px);
   }
   .a-project-side {
     display: contents;

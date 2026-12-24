@@ -74,6 +74,7 @@ export function SampleInbox() {
       }
       filter={filter}
       onFilter={setFilter}
+      filters={<Filter label={t("prop.report_to")} clearLabel={t("filter.clear")} onOpen={nothing} onClear={nothing} />}
       selected={selected}
       onSelect={setSelected}
       notes={[

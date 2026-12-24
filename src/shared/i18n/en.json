@@ -240,6 +240,7 @@
   "topic.needs_title": "A topic needs a title.",
   "topic.deleted": "Topic deleted.",
   "author.you": "You",
+  "author.you_inline": "you",
   "kb.deleted": "Deleted from knowledge.",
   "note.deleted": "Note deleted.",
   "entry.deleted": "Entry deleted.",

@@ -90,26 +90,20 @@ button.a-fact:active {
 .a-fact-note {
   color: var(--text-tertiary);
 }
-.a-fact svg {
+.a-fact > svg {
   color: var(--text-secondary);
-}
-.a-fact .a-status svg {
-  color: inherit;
-}
-.a-fact .a-due[data-late] svg {
-  color: var(--warning);
 }
 /* Unset facts can be added: drawn at the end of the line, empty at rest. */
 .a-fact[data-add] {
   color: var(--text-tertiary);
   opacity: 0;
 }
+.a-fact[data-add]:hover {
+  color: var(--text-primary);
+}
 .a-facts:hover .a-fact[data-add],
 .a-facts:focus-within .a-fact[data-add] {
   opacity: 1;
-}
-.a-fact[data-add]:hover {
-  color: var(--text-primary);
 }
 
 /* --- Regions --- */
@@ -137,6 +131,26 @@ button.a-fact:active {
 .a-region-title {
   font: var(--type-ui-strong);
   color: var(--text-primary);
+}
+/* The chevron hangs in the padding: at rest, a page has none. */
+.a-region-fold {
+  position: relative;
+  border-radius: var(--radius-xs);
+}
+.a-region-chevron {
+  position: absolute;
+  top: 2px;
+  left: -20px;
+  color: var(--text-tertiary);
+  opacity: 0;
+}
+.a-region-header:hover .a-region-chevron,
+.a-region-fold:focus-visible .a-region-chevron,
+.a-region-fold[aria-expanded="false"] .a-region-chevron {
+  opacity: 1;
+}
+.a-region:has([aria-expanded="false"].a-region-fold) {
+  padding-bottom: 0;
 }
 .a-region-count {
   color: var(--text-tertiary);
@@ -233,13 +247,13 @@ button.a-fact:active {
   color: var(--text-tertiary);
   font: var(--type-small);
 }
+.a-item-end {
+  color: var(--text-secondary);
+}
 .a-item:hover .a-item-detail,
 .a-item[aria-current] .a-item-detail,
 .a-item:hover .a-item-end,
 .a-item[aria-current] .a-item-end {
-  color: var(--text-secondary);
-}
-.a-item-end {
   display: flex;
   align-items: center;
   height: 20px;
@@ -279,8 +293,45 @@ button.a-fact:active {
 .a-state .a-button {
   margin-top: var(--space-3);
 }
+.a-region > .a-state {
+  padding: var(--space-3) 0;
+}
 .a-quiet {
   color: var(--text-tertiary);
+}
+
+/* --- Notice --- */
+.a-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+.a-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.a-notice[data-tone="warning"] > svg {
+  color: var(--warning);
+}
+.a-notice[data-tone="danger"] > svg {
+  color: var(--danger);
+}
+.a-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+.a-notice-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin: -2px 0;
+}
+.a-reader > .a-notice {
+  margin-bottom: var(--space-5);
 }
 
 /* The page's session: its colour is on the glyph, as for every state. */

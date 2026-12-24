@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import "../index.css";
 import { TooltipLayer } from "../components/controls";
 import { Menu } from "../components/overlay";
+import { FoldsProvider } from "../components/page";
 import { Gutter, Sheet } from "../components/shell";
 import { StringsProvider } from "../strings";
+import { SampleFirstRun, SampleQuestions, SampleTrash } from "./asks";
 import { translator } from "./catalogue";
 import {
   SampleCapture,
@@ -16,12 +18,13 @@ import {
   SampleTerminal,
   SampleVault,
 } from "./lists";
+import { SampleCommits, SampleDiff, SampleFiles } from "./repo";
 import { SamplePalette, SampleProject, SampleTopic } from "./sample";
 import { SampleWindow } from "./window";
 
 /**
  * Review the design in a browser, with sample data:
- * `?screen=topic&theme=dark|light&lang=en|fr&overlay=palette|capture&terminal`,
+ * `?screen=topic&theme=dark|light&lang=en|fr&overlay=palette|capture&terminal&files&commits`,
  * the screens being the keys of SCREENS below.
  */
 const query = new URLSearchParams(location.search);
@@ -36,6 +39,11 @@ const SCREENS: Record<string, () => ReactNode> = {
   vault: () => <SampleVault />,
   contacts: () => <SampleContacts />,
   settings: () => <SampleSettings />,
+  questions: () => <SampleQuestions />,
+  trash: () => <SampleTrash />,
+  empty: () => <SampleProject empty />,
+  diff: () => <SampleDiff />,
+  first: () => <SampleFirstRun />,
 };
 
 function Gallery() {
@@ -44,18 +52,44 @@ function Gallery() {
   const [palette, setPalette] = useState(query.get("overlay") === "palette");
   const [capture, setCapture] = useState(query.get("overlay") === "capture");
   const [terminal, setTerminal] = useState<number | null>(query.has("terminal") ? 480 : null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(query.get("fold")?.split(",")));
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   return (
     <StringsProvider value={t}>
       <SampleWindow
         selected={screen}
+        bare={screen === "first"}
         onOpen={(id) => (id === "capture" ? setCapture(true) : id in SCREENS && setScreen(id))}
         onSearch={() => setPalette(true)}
         openMenu={menu?.id}
         onMenu={(id, anchor) => setMenu({ id, anchor })}
       >
+        {query.has("files") && (
+          <>
+            <div className="a-desk-column" style={{ flex: "0 0 280px" }}>
+              <SampleFiles />
+            </div>
+            <Gutter orientation="vertical" label="Files" onDrag={() => {}} onReset={() => {}} />
+          </>
+        )}
         <div className="a-desk-column">
-          <Sheet label="Page">{SCREENS[screen]?.()}</Sheet>
+          <FoldsProvider
+            value={{
+              folded,
+              onToggle: (fold) =>
+                setFolded((now) => new Set(now.has(fold) ? [...now].filter((f) => f !== fold) : [...now, fold])),
+            }}
+          >
+            <Sheet label="Page">{SCREENS[screen]?.()}</Sheet>
+          </FoldsProvider>
+          {query.has("commits") && (
+            <>
+              <Gutter orientation="horizontal" label="Commits" onDrag={() => {}} onReset={() => {}} />
+              <div style={{ display: "flex", flex: "0 0 340px" }}>
+                <SampleCommits />
+              </div>
+            </>
+          )}
         </div>
         {terminal !== null && (
           <>

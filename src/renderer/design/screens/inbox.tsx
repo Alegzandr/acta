@@ -22,6 +22,8 @@ type InboxPageProps = {
   composer: ReactNode;
   filter: "open" | "filed";
   onFilter: (filter: "open" | "filed") => void;
+  /** The Report to filter, once a note has one. */
+  filters?: ReactNode;
   notes: NoteRow[];
   selected?: string;
   onSelect: (id: string) => void;
@@ -61,6 +63,7 @@ export function InboxPage(props: InboxPageProps) {
                 { value: "filed", label: t("inbox.filter.filed") },
               ]}
             />
+            {props.filters}
           </ToolLine>
         </>
       }
