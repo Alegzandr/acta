@@ -356,6 +356,8 @@ pub struct VaultDialog {
     words_input: Option<Entity<TextareaState>>,
     _subs: Vec<Subscription>,
     _task: Task<()>,
+    /// The check of Windows Hello, apart: it never drops the step's work.
+    _hello_check: Task<()>,
 }
 
 impl EventEmitter<VaultDialogEvent> for VaultDialog {}
@@ -405,6 +407,7 @@ impl VaultDialog {
             words_input: None,
             _subs: vec![activation],
             _task: Task::ready(()),
+            _hello_check: Task::ready(()),
         };
         d.enter(step, window, cx);
         d
@@ -505,6 +508,15 @@ impl VaultDialog {
             });
         }
         self.master_continue(window, cx);
+    }
+
+    /// `Esc`: Cancel, except while a step writes or Windows Hello asks,
+    /// where its Cancel waits too (what is confirmed there is written).
+    fn escape(&mut self, cx: &mut Context<Self>) {
+        let unlocking = matches!(self.step, Step::MasterUnlock | Step::RecoveryUnlock(_));
+        if !self.busy || unlocking {
+            self.close(cx);
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -646,7 +658,7 @@ impl VaultDialog {
         let task = cx
             .background_executor()
             .spawn(async move { hello::supported() });
-        self._task = cx.spawn_in(window, async move |d, cx| {
+        self._hello_check = cx.spawn_in(window, async move |d, cx| {
             let ok = task.await;
             let _ = d.update_in(cx, |d, window, cx| {
                 d.hello_ready = Some(ok);
@@ -684,9 +696,14 @@ impl VaultDialog {
         if self.busy {
             return;
         }
-        self.start_busy(cx);
         let db = self.ws.read(cx).db.clone();
         let vault = self.ws.read(cx).vault.lock.key();
+        if words != Words::Create && vault.is_none() {
+            // Locked meanwhile: the command, or the next unlock, asks again.
+            self.close(cx);
+            return;
+        }
+        self.start_busy(cx);
         let uuid = self.uuid.clone();
         let task = cx.background_executor().spawn(async move {
             match words {
@@ -1103,9 +1120,24 @@ impl VaultDialog {
             let _ = d.update_in(cx, |d, window, cx| {
                 d.busy = false;
                 let key = match done {
-                    Ok(_) => {
+                    Ok((_, damaged)) => {
                         d.ws.update(cx, |ws, cx| ws.reload(cx));
-                        d.next_foreign(d.foreign_at + 1, window, cx);
+                        if damaged.is_empty() {
+                            d.next_foreign(d.foreign_at + 1, window, cx);
+                            return;
+                        }
+                        // The step stays, with what is left of it.
+                        let left = damaged.len();
+                        let at = d.foreign_at;
+                        if let Some(k) = d.after.as_mut().and_then(|a| a.foreign.get_mut(at)) {
+                            k.entries = left as i64;
+                        }
+                        d.enter(Step::Foreign(with), window, cx);
+                        d.error = Some(tr(
+                            settings::locale(cx),
+                            Key::VaultForeignDamaged,
+                            &[("n", Arg::Count(left as u64))],
+                        ));
                         return;
                     }
                     Err(
@@ -1641,7 +1673,7 @@ impl VaultDialog {
                     ],
                     vec![
                         // In an unlock, what follows still comes.
-                        btn("vault-cancel", Key::CommonCancel, Variant::Secondary, false)
+                        btn("vault-cancel", Key::CommonCancel, Variant::Secondary, busy)
                             .on_click(cx.listener(|d, _, window, cx| d.set_up_over(window, cx)))
                             .into_any_element(),
                         btn("vault-kept", Key::VaultRecoveryKept, Variant::Primary, busy)
@@ -2023,7 +2055,7 @@ impl Render for VaultDialog {
                     .track_focus(&self.focus)
                     .key_context("Dialog")
                     .on_action(
-                        cx.listener(|d, _: &crate::dialogs::CancelDialog, _, cx| d.close(cx)),
+                        cx.listener(|d, _: &crate::dialogs::CancelDialog, _, cx| d.escape(cx)),
                     )
                     .w(px(440.))
                     .max_h(gpui::relative(0.9))

@@ -6638,6 +6638,10 @@ catalogue! {
         en: t("Wrong master password for that vault."),
         fr: t("Mot de passe principal incorrect pour cet autre Acta."),
     }
+    VaultForeignDamaged "vault.foreign.damaged" {
+        en: p("{n} entry still holds a value that could not be decrypted. It may be damaged.", "{n} entries still hold values that could not be decrypted. They may be damaged."),
+        fr: p("{n} accès contient encore une valeur qui n\u{2019}a pas pu être déchiffrée. Elle est peut-être endommagée.", "{n} accès contiennent encore des valeurs qui n\u{2019}ont pas pu être déchiffrées. Elles sont peut-être endommagées."),
+    }
     VaultForeignDeleteTitle "vault.foreign.delete_title" {
         en: p("Delete {n} entry from a backup?", "Delete {n} entries from a backup?"),
         fr: p("Supprimer {n} accès d\u{2019}une sauvegarde\u{202f}?", "Supprimer {n} accès d\u{2019}une sauvegarde\u{202f}?"),

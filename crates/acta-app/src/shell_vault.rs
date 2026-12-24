@@ -266,7 +266,9 @@ impl Shell {
                 // Unlocked while the import ran: no unlock to wait for.
                 if ws.read(cx).vault.lock.is_unlocked() {
                     self.vault_go_on(Some(key), false, window, cx);
-                } else {
+                } else if self.bench().is_some_and(|b| b.overlay.is_none()) {
+                    // Over another dialog the entries wait instead: the
+                    // next unlock asks for that backup's passphrase.
                     self.vault_unlock_with(Some(key), window, cx);
                 }
             }

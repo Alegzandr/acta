@@ -1854,3 +1854,72 @@ fn an_env_entry_holds_two_hundred_variables_and_a_backup_keeps_them() {
         crate::vault::ENV_MAX
     );
 }
+
+#[test]
+fn an_import_counts_what_its_passphrase_does_not_open() {
+    // Theirs holds an entry of a third vault that still waits there, and a
+    // value damaged in the file.
+    let (third, third_vault, _) = with_vault();
+    let (mut theirs, their_vault, _) = with_vault();
+    theirs
+        .store
+        .import(&unlocked_payload(&third, &third_vault), false)
+        .unwrap();
+    for title in ["npm token", "Damaged"] {
+        let id = theirs
+            .store
+            .create_vault_entry(title, VaultKind::ApiToken, ContactLevel::All, H)
+            .unwrap();
+        their_vault
+            .set_secret(
+                &mut theirs.store,
+                id,
+                &SecretField::Password,
+                Some(&sv("npm_Alexandre")),
+                H,
+            )
+            .unwrap();
+    }
+    let mut file = unlocked_payload(&theirs, &their_vault);
+    let entries = &mut file.vault.as_mut().unwrap().entries;
+    let other = entries
+        .iter()
+        .find(|e| e.title == "npm token")
+        .unwrap()
+        .secrets[0]
+        .sealed
+        .clone();
+    entries
+        .iter_mut()
+        .find(|e| e.title == "Damaged")
+        .unwrap()
+        .secrets[0]
+        .sealed = other;
+
+    let mut ts = test_support::open();
+    let mine = UnlockedVault::create(&mut ts.store, &mp("my own master password")).unwrap();
+    let key = BackupKey::open(&file, &pass(BACKUP));
+    let done = ts.store.import_backup(&file, key, Some(&mine)).unwrap();
+    assert_eq!(done.report.vault, VaultImport::Other { waiting: 2 });
+    assert_eq!(ts.store.vault_foreign_keys().unwrap().len(), 2);
+    let open = ts
+        .store
+        .vault_entries(None)
+        .unwrap()
+        .into_iter()
+        .filter(|e| !e.from_backup())
+        .count();
+    assert_eq!(open, 2);
+}
+
+#[test]
+fn a_failure_after_the_merge_leaves_nothing_of_the_import() {
+    let (theirs, their_vault, _) = with_vault();
+    let file = unlocked_payload(&theirs, &their_vault);
+    let mut ts = test_support::open();
+    let failed = ts
+        .store
+        .import_then(&file, |_, _| Err::<(), _>(Error::NoVault));
+    assert!(matches!(failed, Err(Error::NoVault)));
+    assert!(ts.store.vault_info().unwrap().is_none());
+}

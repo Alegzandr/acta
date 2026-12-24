@@ -985,6 +985,12 @@ impl Dialog {
                 Some(db) => db.lock().import(&file, true)?,
                 None => report_into_empty(&file),
             };
+            // Kept only for an import that uses it: the key of this very
+            // vault would outlive a lock under the open preview.
+            let key = key.filter(|_| {
+                matches!(report.vault, VaultImport::Adopted)
+                    || matches!(report.vault, VaultImport::Other { waiting } if waiting > 0)
+            });
             Ok::<_, acta_core::Error>((file, report, key))
         });
         cx.spawn_in(window, async move |dialog, cx| {

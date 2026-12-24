@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use super::crypto::{LOG_N_BACKUP, VaultKey};
 use super::{UnlockedVault, VaultEntryId};
 use crate::error::Result;
-use crate::store::vault::{BACKUP_WRAP, XVaultKey, vault_uuid};
+use crate::store::vault::{BACKUP_WRAP, XVaultKey, still_waiting, vault_uuid};
 use crate::store::{ExportFile, ImportReport, Passphrase, Store, VaultImport, new_uuid};
 use crate::time::now_ms;
 
@@ -48,7 +48,8 @@ impl BackupKey {
     /// The key of `file`'s vault, when the file carries it wrapped under
     /// `passphrase`. `None` for a file with no vault, one made while the
     /// vault was locked, or a wrap that does not open the file's own
-    /// values: its entries then wait as without it.
+    /// values: its entries then wait as without it. Acta writes one such
+    /// wrap, so one is tried: a file cannot ask for hours of scrypt.
     pub fn open(file: &ExportFile, passphrase: &Passphrase) -> Option<BackupKey> {
         let b64 = base64::engine::general_purpose::STANDARD;
         let vault = file.vault.as_ref()?;
@@ -56,6 +57,7 @@ impl BackupKey {
             .keys
             .iter()
             .filter(|k| k.kind == BACKUP_WRAP && k.key_id == vault.uuid)
+            .take(1)
             .find_map(|k| {
                 let wrap = b64.decode(&k.wrap).ok()?;
                 VaultKey::unwrap(&wrap, passphrase.secret()).ok()
@@ -150,10 +152,14 @@ impl Store {
             if vault_uuid(tx)?.as_deref() != Some(mine.vault_uuid()) {
                 return Ok(false);
             }
-            let (_, damaged) = mine.reseal_rows(tx, &key.uuid, &key.key)?;
-            report.vault = VaultImport::Other {
-                waiting: damaged.len() as i64,
+            mine.reseal_rows(tx, &key.uuid, &key.key)?;
+            // What did not open, and what the file holds of a third vault,
+            // still waits.
+            let waiting = match &file.vault {
+                Some(v) => still_waiting(tx, v, mine.vault_uuid())?,
+                None => 0,
             };
+            report.vault = VaultImport::Other { waiting };
             Ok(true)
         })?;
         let (unlocked, waiting) = match (key, report.vault) {

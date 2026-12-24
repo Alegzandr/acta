@@ -308,6 +308,17 @@ pub(crate) fn has_foreign(conn: &Connection, entry: VaultEntryId, local: &str) -
     Ok(n > 0)
 }
 
+/// How many of the file's entries have a value here under another vault's
+/// key than `local`'s.
+pub(crate) fn still_waiting(conn: &Connection, file: &XVault, local: &str) -> Result<i64> {
+    let mut n = 0;
+    for e in &file.entries {
+        let id = VaultEntryId(local_id(conn, "vault_entries", &e.stamp.uuid)?);
+        n += i64::from(has_foreign(conn, id, local)?);
+    }
+    Ok(n)
+}
+
 /// Removes entries and everything that only exists for them, for good.
 pub(crate) fn erase_entries(conn: &Connection, ids: &str) -> Result<usize> {
     if ids.is_empty() {
@@ -869,12 +880,14 @@ pub enum VaultImport {
     /// an access policy in.
     Skipped,
     /// There was no vault here: the file's is now this one, and opens with
-    /// the master password in use when the backup was made.
+    /// the recovery key or master password in use when the backup was made
+    /// (or with the backup's passphrase, `vault::BackupKey`).
     Adopted,
     /// The same vault: entries merged; the file's key records not added.
     Same,
     /// Another vault: its key is added as foreign, and `waiting` entries
-    /// written by this import wait for that backup's passphrase or that vault's own key.
+    /// written by this import wait for that backup's passphrase or that
+    /// vault's own key.
     Other { waiting: i64 },
 }
 
