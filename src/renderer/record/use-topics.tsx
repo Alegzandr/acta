@@ -1,5 +1,5 @@
 /** The table of topics of a project or an epic: what it lists, and what is done to a row. */
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import { type Status, shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
@@ -8,10 +8,12 @@ import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, Chip, type MenuOpener, PageState, type TopicGroupData, type TopicSort } from "../design/index.ts";
 import { today, topicRow } from "../format.ts";
+import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { createTopic, remove, rename, reorder } from "./actions.ts";
 import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "./facts.tsx";
+import { useUnfold } from "./folds.tsx";
 import { TitleEdit } from "./text-edit.tsx";
 import { type Counts, filterOf, groupsOf, hasDates, nextSort, shownGroups, type TableView } from "./topic-table.ts";
 
@@ -34,14 +36,6 @@ function useCounts(projectId: number, topicIds: number[]) {
   return { counts: { entries, questions } satisfies Counts, states };
 }
 
-/** The row that has the focus: from the rest of the table, the keys are the page's. */
-const ROW = {
-  get current() {
-    return document.activeElement?.closest<HTMLElement>('[data-focus^="topic:"]') ?? null;
-  },
-};
-const focused = () => Number(ROW.current?.dataset.focus?.slice("topic:".length));
-
 interface Props {
   owner: Scope;
   projectId: number;
@@ -56,6 +50,8 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const { language } = preferences;
   const epicId = owner.level === "epic" ? owner.id : null;
   const table = useRef<HTMLDivElement>(null);
+  const row = useMemo(() => focusedRow("topic", () => table.current), []);
+  const unfold = useUnfold(owner.level);
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState<number | null>(null);
   const [menu, openMenu] = useMenu();
@@ -86,7 +82,8 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       onSave={(title) => rename(app, { owner: ownerOfTopic(topic.id), projectId }, topic.title, title)}
       onClose={() => {
         setNaming(null);
-        focusRow(topic.id);
+        // Left by a click elsewhere, the focus is there.
+        requestAnimationFrame(() => document.activeElement === document.body && focusRow(topic.id));
       }}
     />
   );
@@ -136,7 +133,8 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   // With the focus on a row, the keys are for it.
   const onRow = (run: (topic: TopicSummary, row: HTMLElement) => void) => ({
     run: () => {
-      const topic = topics.find(({ id }) => id === focused());
+      const focused = row.current?.dataset.focus;
+      const topic = topics.find(({ id }) => `topic:${id}` === focused);
       if (topic) run(topic, rowAt(topic.id));
     },
   });
@@ -156,17 +154,23 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     "record.reorder_up": { ...move(-1), disabled: !grouped },
     "record.reorder_down": { ...move(1), disabled: !grouped },
   };
-  useCommands(handlers, ROW);
+  useCommands(handlers, row);
 
-  const add = () => setAdding(true);
+  const add = () => {
+    unfold("topics");
+    setAdding(true);
+  };
   const dated = hasDates(groups);
   const [wanted, setWanted] = useState(0);
   // Once the rows of a filter just set are there, the reader is taken to them.
   useEffect(() => {
     if (wanted === 0) return;
-    const at = table.current;
-    at?.scrollIntoView({ block: "nearest" });
-    at?.querySelector<HTMLElement>("[data-focus]")?.focus();
+    const frame = requestAnimationFrame(() => {
+      const at = table.current;
+      at?.scrollIntoView({ block: "nearest" });
+      at?.querySelector<HTMLElement>("[data-focus]")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [wanted]);
 
   let empty: ReactNode;
@@ -183,7 +187,10 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     add,
     isEmpty: tree !== undefined && topics.length === 0,
     /** Takes the reader to the table. */
-    reveal: () => setWanted((n) => n + 1),
+    reveal() {
+      unfold("topics");
+      setWanted((n) => n + 1);
+    },
     layer: (
       <>
         {menu}
@@ -209,10 +216,11 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
           value=""
           needed={t("topic.needs_title")}
           onSave={(title) =>
-            void createTopic(app, { projectId, epicId, title }).then((id) => {
+            createTopic(app, { projectId, epicId, title }).then((id) => {
               // Seen at once, whatever the table was filtered by.
               onView({ chip: null, filter: view.filter === "all" ? "all" : "open" });
               if (id !== null) setTimeout(() => focusRow(id), 100);
+              return id !== null;
             })
           }
           onClose={() => setAdding(false)}

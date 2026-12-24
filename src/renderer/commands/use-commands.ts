@@ -11,6 +11,8 @@ import { COMMANDS, type Command, keymap, type Shown } from "./registry.ts";
 export interface CommandHandler extends Shown {
   run(): void;
   disabled?: boolean;
+  /** From the menus and the palette alone: what its key would do with the focus nowhere is not what was meant. */
+  keyless?: boolean;
 }
 export type CommandHandlers = Record<string, CommandHandler | undefined>;
 
@@ -121,9 +123,9 @@ export function listenToKeys({ mac, passes }: KeyOptions): () => void {
       if (named.length === 0) continue;
       if (isBare(chord) && (typing || target?.closest("[data-keys=own]"))) return;
       const scope = answering(target, shownTab()).find(({ current }) =>
-        named.some(({ id }) => current.handlers[id] !== undefined),
+        named.some(({ id }) => current.handlers[id] !== undefined && !current.handlers[id]?.keyless),
       );
-      const handler = named.map(({ id }) => scope?.current.handlers[id]).find(Boolean);
+      const handler = named.map(({ id }) => scope?.current.handlers[id]).find((one) => one && !one.keyless);
       if (!handler) continue;
       e.preventDefault();
       if (!handler.disabled) handler.run();

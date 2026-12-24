@@ -138,9 +138,14 @@ const LOCAL: Record<string, (id: number) => string[]> = {
   epics: (id) => [`pagecommit.e${id}.*`, ...page(`E-${id}`)],
   topics: (id) => [`pagecommit.t${id}.*`, ...page(`T-${id}`)],
   folders: (id) => [`pagecommit.*.${id}`],
+  entries: (id) => item("entry", id),
+  questions: (id) => [...item("question", id), ...item("answer", id)],
+  notes: (id) => item("note", id),
   contacts: (id) => [`draft.C-${id}.*`],
   kb_entries: (id) => [`draft.K-${id}.*`],
 };
+/** What was being typed on it, on whatever page. */
+const item = (kind: string, id: number) => [`draft.*.${kind}_${id}`, `draft.*.${kind}_${id}.*`];
 /** Ids are used again: a new topic must not resume the conversation of the one that had its id. */
 const page = (route: string) => [
   `draft.${route}.*`,

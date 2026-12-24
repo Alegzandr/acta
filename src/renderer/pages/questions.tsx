@@ -1,5 +1,6 @@
 import { Check, Ellipsis, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type Owner, ownerId, type Question } from "../../core/model.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -158,7 +159,18 @@ function Questions({ owner, projectId, places, all }: Props) {
         </ToolLine>
       }
       detail={
-        chosen && <QuestionReader key={chosen.id} question={chosen} at={positionOf(all, chosen)} editing={editing} />
+        chosen && (
+          <QuestionReader
+            key={chosen.id}
+            question={chosen}
+            at={positionOf(all, chosen)}
+            editing={editing}
+            onShow={() => {
+              // Drawn at once: what opens next hangs from it.
+              if (!pane.hasReader()) flushSync(() => setReading(true));
+            }}
+          />
+        )
       }
     >
       {shown.length === 0 && <p className="a-quiet">{none}</p>}
@@ -173,10 +185,12 @@ function Questions({ owner, projectId, places, all }: Props) {
                 where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
                 unread={unread?.some(({ id }) => id === question.id) ?? false}
                 selected={question.id === at}
+                onChoose={() => choose(question.id)}
                 onOpen={() => {
                   choose(question.id);
                   if (!pane.hasReader()) setReading(true);
                 }}
+                onEdit={() => editing.set(question.id, true)}
               />
             ))}
           </div>
@@ -200,13 +214,15 @@ interface RowProps {
   where: string | undefined;
   unread: boolean;
   selected: boolean;
+  onChoose(): void;
   onOpen(): void;
+  onEdit(): void;
 }
 
-function Row({ question, where, unread, selected, onOpen }: RowProps) {
+function Row({ question, where, unread, selected, onChoose, onOpen, onEdit }: RowProps) {
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
-  const { facts, openMenu, layer } = useQuestion(question, { box, keys: "none", onEdit: onOpen });
+  const { facts, openMenu, layer } = useQuestion(question, { box, keys: "none", onEdit, onShow: onOpen });
   return (
     <div ref={box}>
       <Item
@@ -219,7 +235,7 @@ function Row({ question, where, unread, selected, onOpen }: RowProps) {
         end={unread && <UnreadDot label={t("tree.unread")} />}
         onOpen={onOpen}
         onMenu={(from) => {
-          onOpen();
+          onChoose();
           openMenu(from);
         }}
       />
@@ -232,19 +248,21 @@ interface ReaderProps {
   question: Question;
   at: { index: number; count: number } | undefined;
   editing: Editing;
+  onShow(): void;
 }
 
 /** A question read beside the list, with where the work it waits for stands. */
-function QuestionReader({ question, at, editing }: ReaderProps) {
+function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
   const { t, go } = useApp();
   const places = usePlaces();
   const box = useRef<HTMLDivElement>(null);
   const { id, status, owner } = question;
-  useSeen({ kind: "question", id }, question.updatedAt);
+  useSeen({ kind: "question", id }, question.updatedAt, box);
   const topic = useQuery("records.topic", { id: owner.level === "topic" ? owner.id : 0 }).data;
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, {
     ...{ at, box, keys: "page" as const },
     onEdit: (on) => editing.set(id, on),
+    onShow,
   });
   const corrected = canEdit && editing.has(id);
   return (

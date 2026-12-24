@@ -5,6 +5,7 @@ import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
 import { contactChange, contactMove, created, deleted, keptApart, merged } from "../steps.ts";
+import { pushUndo, undoThis } from "../undo.ts";
 
 export type ContactField = "name" | "jobTitle" | "company" | "addressNote";
 
@@ -15,13 +16,12 @@ export async function saveField(
   text: string,
 ): Promise<boolean> {
   const patch: ContactPatch = field === "name" ? { name: text } : { [field]: text.trim() || null };
-  const result = await act(
-    app,
-    "people.update",
-    { id: contact.id, patch },
-    { change: () => contactChange(contact, patch) },
-  );
-  return "ok" in result;
+  const result = await act(app, "people.update", { id: contact.id, patch });
+  if (!("ok" in result)) return false;
+  // As it was stored: a name loses its double spaces.
+  const after = await call("people.contact", { id: contact.id });
+  if ("ok" in after) pushUndo(contactChange(contact, { [field]: after.ok[field] }));
+  return true;
 }
 
 export async function createContact(app: AppContext, name: string, level: ContactLevel): Promise<number | null> {
@@ -40,17 +40,18 @@ export async function mergeInto(app: AppContext, { id: from }: Contact, into: Co
     app.toast(app.t("error.save"), "error");
     return false;
   }
-  const records = uses.ok.map(({ record }) => record);
-  const result = await act(
-    app,
-    "people.merge",
-    { from, into: into.id },
-    {
-      change: (trace) => merged(from, into, records, trace),
-      done: () => app.t("contact.merged", { name: into.name }),
-    },
-  );
-  return "ok" in result;
+  const result = await act(app, "people.merge", { from, into: into.id });
+  if (!("ok" in result)) return false;
+  const after = await call("people.contact", { id: into.id });
+  const text = app.t("contact.merged", { name: into.name });
+  if (!("ok" in after)) {
+    app.toast(text);
+    return true;
+  }
+  const change = merged({ from, before: into, after: after.ok, uses: uses.ok, trace: result.ok });
+  pushUndo(change);
+  app.toast(text, { label: app.t("common.undo"), run: () => undoThis(change) });
+  return true;
 }
 
 export function keepBoth(app: AppContext, a: number, b: number): void {

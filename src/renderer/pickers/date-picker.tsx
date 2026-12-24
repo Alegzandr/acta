@@ -16,7 +16,6 @@ interface Props {
   onClose(): void;
 }
 
-const WIDTH = 250;
 const localDate = (day: IsoDate) => new Date(`${day}T00:00:00`);
 
 /** The one date control: typed in words or numbers, or chosen in the month. */
@@ -89,7 +88,7 @@ export function DatePicker({ label, at, current, onPick, onClose }: Props) {
   const days = monthGrid(month);
 
   return (
-    <Popover label={label} at={at} width={WIDTH} onClose={onClose}>
+    <Popover label={label} at={at} width={250} onClose={onClose}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are those of the field inside */}
       <div ref={field} onKeyDown={onInputKey}>
         <TextField

@@ -287,12 +287,16 @@ describe("a text Claude Code wrote meanwhile", () => {
     expect(notes.inbox(store, project, { limit: 5 }).items.map(({ text }) => text)).toEqual(["Of the epic"]);
   });
 
-  it("is written over when it is what the editor opened on, or was one's own", () => {
+  it("is written over only when it is what the editor opened on, whoever wrote it", () => {
     const { store, topic, onTopic } = setup();
     records.updateTopic(store, topic, { description: "Claude's" }, "claude");
     save(store, onTopic, "Mine", "Claude's");
-    save(store, onTopic, "Mine again", "Older");
     expect(entries(store, topic, {}, { limit: 5 }).items).toEqual([]);
+    // Written in another tab.
+    save(store, onTopic, "Mine again", "Older");
+    expect(entries(store, topic, {}, { limit: 5 }).items.map(({ text, author }) => [text, author])).toEqual([
+      ["Mine", "human"],
+    ]);
   });
 });
 

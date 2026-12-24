@@ -17,7 +17,7 @@ import { usePlaces } from "../places.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { rename, saveText } from "../record/actions.ts";
 import { allDone, useRecordHead } from "../record/facts.tsx";
-import { Folds } from "../record/folds.tsx";
+import { Folds, useUnfold } from "../record/folds.tsx";
 import { leftOpen, RecordPage, useKnowledge } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { FRESH, type TableView } from "../record/topic-table.ts";
@@ -71,6 +71,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
   const [naming, setNaming] = useState(false);
   const [describing, setDescribing] = useState<"typed" | "restored" | null>(null);
   const [view, setView] = useView<TableView>(`topics.${place}`, FRESH);
+  const unfold = useUnfold(level);
   const questions = useEditing();
   const knowledge = useKnowledge(owner);
   const topics = useTopics({ owner, projectId, tree, view, onView: setView });
@@ -171,11 +172,11 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         {...lines}
         figures={topics.isEmpty ? undefined : lines.figures}
         start={
-          topics.isEmpty && (
+          topics.isEmpty ? (
             <GettingStarted
               steps={[{ id: "note", title: t("firstrun.step2"), done: false, onOpen: () => openCapture() }]}
             />
-          )
+          ) : undefined
         }
         asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
         questions={[]}
@@ -196,7 +197,10 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
               icon={Pencil}
               compact
               label={`${t("common.edit")}: ${t("section.description")}`}
-              onClick={() => setDescribing("typed")}
+              onClick={() => {
+                unfold("description");
+                setDescribing("typed");
+              }}
             />
           )
         }

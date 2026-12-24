@@ -11,6 +11,8 @@ export interface Expect {
   args: unknown;
   /** Compared with the answer: only the fields given, at every depth. */
   is: unknown;
+  /** What the answer must not be: "reported at some time" is not at no time. */
+  isNot?: unknown;
 }
 
 export interface Step {
@@ -45,8 +47,9 @@ export function applyStep(store: Store, step: Step, queries: Named, commands: Na
   const changed = new Error("changed since");
   try {
     store.write(() => {
-      for (const { query, args, is } of step.expect) {
-        if (!matches(run(queries, query, args), is)) throw changed;
+      for (const { query, args, is, isNot } of step.expect) {
+        const now = run(queries, query, args);
+        if (!matches(now, is) || (isNot !== undefined && matches(now, isNot))) throw changed;
       }
       for (const { name, args } of step.calls) run(commands, name, args);
     });

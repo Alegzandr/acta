@@ -10,8 +10,9 @@ import { processCommand } from "./model.ts";
 
 const idsOf = ({ participants }: Transcript) => participants.map(({ id }) => id);
 
-function edit(app: AppContext, before: Transcript, patch: TranscriptPatch): void {
-  void act(app, "transcripts.edit", { id: before.id, patch }, { change: () => transcriptChange(before, patch) });
+async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch): Promise<boolean> {
+  const change = () => transcriptChange(before, patch);
+  return "ok" in (await act(app, "transcripts.edit", { id: before.id, patch }, { change }));
 }
 
 export const rename = (app: AppContext, before: Transcript, title: string) => edit(app, before, { title });

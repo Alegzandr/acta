@@ -150,4 +150,8 @@ export const sameName = (contact: Contact, all: ContactSummary[]): Contact[] =>
 
 /** A picked person with the name to show. */
 export type Person = { id: number; name: string } | { id: null; name: string };
+/** Two new ones are told apart by their name. */
+export const samePerson = (a: Person, b: Person | null) =>
+  b !== null && a.id === b.id && (a.id !== null || a.name === b.name);
+
 export const pickedOf = (person: Person | null): Picked => (person ? (person.id ?? { name: person.name }) : null);

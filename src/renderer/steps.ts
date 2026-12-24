@@ -5,6 +5,7 @@ import type { IsoDate } from "../core/date.ts";
 import type {
   Author,
   Contact,
+  ContactUse,
   Entry,
   Folder,
   Note,
@@ -108,11 +109,14 @@ export function orderChange(projectId: number, record: RecordRef, from: number, 
 }
 
 type Reporting = RecordRef & { kind: "topic" | "epic" };
-const reportIs = ({ kind, id }: Reporting, report: Partly<Report>) => so(`records.${kind}`, { id }, { report });
+const reportIs = ({ kind, id }: Reporting, to: number | null, reported: boolean): Expect => ({
+  ...so(`records.${kind}`, { id }, { report: { to: to === null ? null : { id: to }, ...(!reported && { at: null }) } }),
+  ...(reported && { isNot: { report: { at: null } } }),
+});
 
 export function reportChange(projectId: number, record: Reporting, from: Report, to: number | null): DataChange {
   const side = (contactId: number | null, reported: boolean) => ({
-    is: [reportIs(record, { to: contactId === null ? null : { id: contactId } })],
+    is: [reportIs(record, contactId, reported)],
     back: [
       run("people.setReportTo", { record, contactId }),
       ...(reported ? [run("people.setReported", { record, reported })] : []),
@@ -121,10 +125,10 @@ export function reportChange(projectId: number, record: Reporting, from: Report,
   return between(projectId, side(from.to?.id ?? null, from.at !== null), side(to, false));
 }
 
-/** `at`: when it is reported, once it is. */
-export function reportedChange(projectId: number, record: Reporting, reported: boolean): DataChange {
+/** Marked as reported to `to`, or no longer. */
+export function reportedChange(projectId: number, record: Reporting, to: number, reported: boolean): DataChange {
   const side = (now: boolean) => ({
-    is: now ? [reportIs(record, {})] : [reportIs(record, { at: null })],
+    is: [reportIs(record, to, now)],
     back: [run("people.setReported", { record, reported: now })],
   });
   return between(projectId, side(!reported), side(reported));
@@ -174,7 +178,10 @@ export function questionChange(before: Question, after: Question): DataChange {
 }
 
 export function questionOrder(projectId: number, id: number, from: number, to: number): DataChange {
-  const side = (index: number) => ({ is: [], back: [run("questions.reorder", { id, index })] });
+  const side = (index: number) => ({
+    is: [so("questions.index", { id }, index)],
+    back: [run("questions.reorder", { id, index })],
+  });
   return between(projectId, side(from), side(to));
 }
 
@@ -195,27 +202,43 @@ export function noteReportChange({ id, projectId, reportTo }: Note, to: number |
   return between(projectId, side(reportTo?.id ?? null), side(to));
 }
 
+interface Filing {
+  created: RecordRef | null;
+  answered: { before: Question; after: Question } | null;
+  /** The topic that took the person of the note. */
+  carried: { kind: "topic"; id: number } | null;
+}
+
 /** Filing: the note goes back to the inbox and what was made of it to the trash, in one step. */
-export function filingChange(
-  note: Note,
-  { created: made, answered }: { created: RecordRef | null; answered: { before: Question; after: Question } | null },
-): DataChange {
+export function filingChange(note: Note, { created: made, answered, carried }: Filing): DataChange {
   const { id, projectId, filedAt } = note;
+  // The person of the note, given to a topic that had none.
+  const given = carried && note.reportTo ? { record: carried, contactId: note.reportTo.id } : null;
   return {
     projectId,
     undo: {
-      expect: [so("notes.note", { id }, { filedAt }), ...(answered ? [questionIs(answered.after)] : [])],
+      expect: [
+        so("notes.note", { id }, { filedAt }),
+        ...(answered ? [questionIs(answered.after)] : []),
+        ...(given ? [reportIs(given.record, given.contactId, false)] : []),
+      ],
       calls: [
         run("notes.unfile", { id }),
         ...(answered ? [run("questions.put", answered.before)] : []),
         ...(made ? [run("trash.delete", made)] : []),
+        ...(given ? [run("people.setReportTo", { record: given.record, contactId: null })] : []),
       ],
     },
     redo: {
-      expect: [so("notes.note", { id }, { filedAt: null }), ...(answered ? [questionIs(answered.before)] : [])],
+      expect: [
+        so("notes.note", { id }, { filedAt: null }),
+        ...(answered ? [questionIs(answered.before)] : []),
+        ...(given ? [reportIs(given.record, null, false)] : []),
+      ],
       calls: [
         ...(made ? [run("trash.restore", made)] : []),
         ...(answered ? [run("questions.put", answered.after)] : []),
+        ...(given ? [run("people.setReportTo", given)] : []),
         run("notes.restoreFate", note),
       ],
     },
@@ -237,7 +260,9 @@ export const unfiled = (note: Note): DataChange => ({
 
 /** A contact is seen from several projects: its changes are undone from everywhere. */
 export function contactChange(before: Contact, patch: ContactPatch): DataChange {
-  const from = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof ContactPatch]]));
+  const from: ContactPatch = Object.fromEntries(
+    Object.keys(patch).map((key) => [key, before[key as keyof ContactPatch]]),
+  );
   const side = (values: ContactPatch) => ({
     is: [so("people.contact", { id: before.id }, { ...values, deletedAt: null })],
     back: [run("people.update", { id: before.id, patch: values })],
@@ -259,15 +284,37 @@ export const keptApart = (a: number, b: number): DataChange => ({
   redo: { expect: [], calls: [run("people.markDistinct", { a, b })] },
 });
 
-export const merged = (from: number, into: Contact, uses: RecordRef[], trace: MergeTrace): DataChange => ({
+const contactIs = ({ id, level, jobTitle, company, addressNote }: Contact) =>
+  so("people.contact", { id }, { level, jobTitle, company, addressNote });
+
+interface Merge {
+  from: number;
+  /** The other contact as it was, and as it is with both. */
+  before: Contact;
+  after: Contact;
+  /** What named `from`. */
+  uses: ContactUse[];
+  trace: MergeTrace;
+}
+
+/** Done again only over the same: a record that names either since would not come back with the next undo. */
+export const merged = ({ from, before, after, uses, trace }: Merge): DataChange => ({
   projectId: null,
   undo: {
-    expect: [so("people.contact", { id: from }, { mergedInto: into.id })],
-    calls: [run("people.unmerge", { from, before: into, uses, trace })],
+    expect: [so("people.contact", { id: from }, { mergedInto: before.id }), contactIs(after)],
+    calls: [run("people.unmerge", { from, before, uses: uses.map(({ record }) => record), trace })],
   },
   redo: {
-    expect: [so("people.contact", { id: from }, { deletedAt: null })],
-    calls: [run("people.merge", { from, into: into.id })],
+    expect: [
+      so("people.contact", { id: from }, { deletedAt: null }),
+      contactIs(before),
+      so(
+        "people.uses",
+        { id: from },
+        uses.map(({ record }) => ({ record })),
+      ),
+    ],
+    calls: [run("people.merge", { from, into: before.id })],
   },
 });
 

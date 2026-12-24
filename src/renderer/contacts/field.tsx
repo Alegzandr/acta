@@ -45,7 +45,6 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
   const draft = useDraft(`C-${contact.id}.${DRAFT_FIELDS[field]}`, stored, null);
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const base = useRef(stored);
   const over = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const long = field === "addressNote";
@@ -76,7 +75,7 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
     if (over.current || contact.deletedAt !== null || !document.hasFocus()) return;
     if (typed === null) {
       if (!draft.restored) close();
-    } else if (!draft.restored && stored === base.current) void save();
+    } else if (!draft.restored && stored === draft.base) void save();
   };
 
   const common = {
@@ -106,6 +105,7 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
     >
       {long ? <TextArea rows={3} {...common} /> : <TextField invalid={error !== null} {...common} />}
       {long && count > COUNTER_FROM && <FieldNote>{t("contact.address_counter", { n: count })}</FieldNote>}
+      {stored !== draft.base && <FieldNote>{t("conflict.notice")}</FieldNote>}
       {error && <FieldNote tone="danger">{error}</FieldNote>}
     </div>
   );
