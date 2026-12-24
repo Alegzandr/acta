@@ -229,6 +229,7 @@ impl VaultPage {
                     // Cancelled: what waited is dropped.
                     if let Some(then) = page.pending.take()
                         && page.unlocked(cx)
+                        && ws.read(cx).vault.unlock_done
                     {
                         then(page, window, cx);
                     }
@@ -382,6 +383,8 @@ impl VaultPage {
         self.close_editor(cx);
         self.menu = None;
         self.preview = None;
+        // What waited for an unlock was asked of that entry.
+        self.pending = None;
         if had {
             self.ws.update(cx, |ws, cx| ws.vault_hide(cx));
         }
@@ -530,14 +533,22 @@ impl VaultPage {
 
     /// The vault locked or unlocked: an open sealed editor closes without
     /// its text and a `.env` preview goes with its values.
-    fn vault_turned(&mut self, cx: &App) {
-        if self.field_editor.is_some()
+    fn vault_turned(&mut self, cx: &mut Context<Self>) {
+        let unlocked = self.unlocked(cx);
+        // A rename or a public field needs no key: it stays.
+        let sealed_field = self
+            .field_editor
+            .as_ref()
+            .is_some_and(|(f, _)| f.read(cx).holds_secret());
+        if sealed_field
             || matches!(
                 self.edit.as_ref().map(|e| &e.target),
                 Some(Target::Secret(_))
             )
         {
             self.close_editor(cx);
+        } else if let Some((editor, _)) = &self.field_editor {
+            editor.update(cx, |f, cx| f.set_unlocked(unlocked, cx));
         }
         self.preview = None;
     }
@@ -630,6 +641,7 @@ impl VaultPage {
             |page, _, event: &FieldEditorEvent, window, cx| match event {
                 FieldEditorEvent::Save => page.save_field(window, cx),
                 FieldEditorEvent::Close => page.close_field_editor(window, cx),
+                FieldEditorEvent::Used => page.ws.update(cx, |ws, _| ws.vault_used()),
             },
         );
         self.field_editor = Some((editor, sub));
@@ -858,7 +870,9 @@ impl VaultPage {
             &view,
             window,
             |page, view, event: &GeneratorEvent, window, cx| {
+                page.ws.update(cx, |ws, _| ws.vault_used());
                 let value = match event {
+                    GeneratorEvent::Used => return,
                     GeneratorEvent::Use => view.update(cx, |g, _| g.take()),
                     GeneratorEvent::Close => None,
                 };
@@ -871,7 +885,6 @@ impl VaultPage {
                     }
                     s.focus(window, cx);
                 });
-                page.ws.update(cx, |ws, _| ws.vault_used());
                 cx.notify();
             },
         );
@@ -3864,6 +3877,7 @@ mod tests {
             page.update(cx, |page, cx| {
                 page.ws.update(cx, |ws, cx| {
                     ws.vault.unlock_over += 1;
+                    ws.vault.unlock_done = ws.vault.lock.is_unlocked();
                     cx.notify();
                 })
             });
@@ -3909,6 +3923,64 @@ mod tests {
         });
         cx.run_until_parked();
         page.read_with(cx, |page, _| assert!(page.edit.is_none()));
+    }
+
+    /// On an Environment variables entry the `plus` adds a sealed variable;
+    /// the "Field" chip's public field says it is one.
+    #[gpui::test]
+    fn a_variable_is_always_sealed(cx: &mut gpui::TestAppContext) {
+        use acta_core::vault::{MasterPassword, UnlockedVault};
+        let (db, _dir) = vault(0);
+        let (key, id) = {
+            let mut store = db.lock();
+            let password = MasterPassword::new("alexandre-test-password".into());
+            let key = UnlockedVault::unlock(&store, &password).unwrap();
+            let id = store
+                .create_vault_entry(
+                    "web .env",
+                    VaultKind::EnvVars,
+                    ContactLevel::All,
+                    Author::Human,
+                )
+                .unwrap();
+            (key, id)
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| {
+                ws.reload(cx);
+                ws.vault_unlocked(key, cx);
+            });
+            VaultPage::new(ws, Scope::Entry(id), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        for (secret, name) in [(true, "STRIPE_KEY"), (false, "Owner")] {
+            page.update_in(cx, |page, window, cx| {
+                page.open_field_editor(id, FieldEdit::Add { secret }, window, cx);
+                let editor = page.field_editor.as_ref().unwrap().0.clone();
+                editor.update(cx, |f, cx| {
+                    assert_eq!(f.offers_secret(), !secret);
+                    f.dev_type(name, "alexandre", window, cx);
+                });
+                page.save_field(window, cx);
+                assert!(page.field_editor.is_none());
+            });
+            cx.run_until_parked();
+        }
+        let e = db.lock().vault_entry(id).unwrap();
+        let fields: Vec<(&str, bool, Option<&str>)> = e
+            .fields
+            .iter()
+            .map(|f| (f.name.as_str(), f.secret, f.value.as_deref()))
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("STRIPE_KEY", true, None),
+                ("Owner", false, Some("alexandre"))
+            ]
+        );
     }
 
     #[gpui::test]

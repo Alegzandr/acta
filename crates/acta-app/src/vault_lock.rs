@@ -299,6 +299,8 @@ pub struct VaultSide {
     /// Bumped when an unlock the person started is over, done or not: what
     /// waited for it runs, or is dropped.
     pub unlock_over: u64,
+    /// The last one opened the vault, for what waited.
+    pub unlock_done: bool,
     /// The command that asked for that unlock, run again after it.
     pub then: Option<crate::commands::Command>,
 }

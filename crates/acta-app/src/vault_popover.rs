@@ -65,6 +65,8 @@ fn buttons(right: Vec<AnyElement>) -> Div {
 pub enum GeneratorEvent {
     /// "Use": the page takes the value ([`GeneratorView::take`]).
     Use,
+    /// A new value was asked: a use of the vault.
+    Used,
     Close,
 }
 
@@ -144,6 +146,7 @@ impl GeneratorView {
 
     fn another(&mut self, cx: &mut Context<Self>) {
         self.value = self.options.generate().ok();
+        cx.emit(GeneratorEvent::Used);
         cx.notify();
     }
 
@@ -485,6 +488,8 @@ pub enum FieldEdit {
 pub enum FieldEditorEvent {
     /// The page writes what the editor holds.
     Save,
+    /// The person types: a use of the vault.
+    Used,
     Close,
 }
 
@@ -492,7 +497,9 @@ pub struct FieldEditor {
     pub entry: VaultEntryId,
     pub edit: FieldEdit,
     pub secret: bool,
-    kind: VaultKind,
+    /// A variable: always secret, nothing to choose. The "Field" chip of
+    /// the same entry adds a field that may be public.
+    variable: bool,
     name: Entity<InputState>,
     value: Entity<InputState>,
     /// The entry as the page last read it, to check the name against.
@@ -547,7 +554,10 @@ impl FieldEditor {
                         _: &mut Window,
                         cx: &mut Context<Self>| match event {
             InputEvent::PressEnter { .. } => f.save(cx),
-            InputEvent::Change => cx.notify(),
+            InputEvent::Change => {
+                cx.emit(FieldEditorEvent::Used);
+                cx.notify();
+            }
             _ => {}
         };
         let subs = vec![
@@ -558,13 +568,35 @@ impl FieldEditor {
             entry: entry.id,
             edit,
             secret,
-            kind: entry.kind,
+            variable: env && secret,
             name,
             value,
             known: entry.clone(),
             unlocked,
             _subs: subs,
         }
+    }
+
+    /// Whether the person chooses between public and secret.
+    pub fn offers_secret(&self) -> bool {
+        matches!(self.edit, FieldEdit::Add { .. }) && !self.variable
+    }
+
+    #[cfg(test)]
+    pub fn dev_type(&self, name: &str, value: &str, window: &mut Window, cx: &mut App) {
+        for (input, text) in [(&self.name, name), (&self.value, value)] {
+            input.update(cx, |s, cx| s.set_value(text.to_owned(), window, cx));
+        }
+    }
+
+    /// It holds a value to seal, which a lock takes with it.
+    pub fn holds_secret(&self) -> bool {
+        self.secret && matches!(self.edit, FieldEdit::Add { .. })
+    }
+
+    pub fn set_unlocked(&mut self, unlocked: bool, cx: &mut Context<Self>) {
+        self.unlocked = unlocked;
+        cx.notify();
     }
 
     /// The name as it will be stored.
@@ -671,12 +703,11 @@ impl Render for FieldEditor {
         let problem = self.problem(locale, cx);
         let ready = self.ready(cx);
         let adding = matches!(self.edit, FieldEdit::Add { .. });
-        // Every variable is secret: nothing to choose.
-        let choose = adding && self.kind != VaultKind::EnvVars;
+        let choose = self.offers_secret();
         let confirm = match (&self.edit, self.secret && !self.unlocked) {
             (FieldEdit::Rename(_), _) => Key::CommonSave,
             (_, true) => Key::VaultFieldAddUnlock,
-            (_, false) if self.kind == VaultKind::EnvVars => Key::VaultEnvAdd,
+            (_, false) if self.variable => Key::VaultEnvAdd,
             (_, false) => Key::VaultFieldAdd,
         };
         let secret = self.secret;

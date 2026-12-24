@@ -3361,6 +3361,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The vault's dialog is modal: a key may be half made or written.
+        if self.vault_dialog_open() {
+            return;
+        }
         let context = self.menu_context(window, cx);
         let locale = settings::locale(cx);
         let focus = window.focused(cx);
@@ -4392,6 +4396,9 @@ impl Shell {
     }
 
     fn open_capture_on(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         bench.return_focus = window.focused(cx);
         let ws = bench.ws.clone();
