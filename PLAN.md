@@ -84,7 +84,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Design system audit (2026-12-16)
 - [ ] Four-states, left from the error fixes: the Knowledge base empty state's action "New document from file..." once `cmd.kb_from_file` is built (components-knowledge.md 5, not built yet)
-- [ ] Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash), with the vault work
 - [ ] Context menus, dropdowns and tooltips close at once: their 60 ms fade out (interaction.md 6.3) needs each to outlive the state it is drawn from, as `fade::Leaving` does for the palette, dialogs and toasts
 - [ ] Inline code, left from the reading pass: in a heading it takes the heading size minus 3; a path chip wider than its line breaks instead of running past it (components-editor.md 5)
 

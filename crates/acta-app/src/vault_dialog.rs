@@ -29,7 +29,7 @@ use gpui::{
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::settings;
-use crate::theme::{RADIUS_MD, RADIUS_SM, RADIUS_XL, Tokens};
+use crate::theme::{RADIUS_MD, RADIUS_XL, Tokens};
 use crate::type_scale;
 use crate::ui::{self, Variant};
 use crate::vault_hello::{self as hello, Hello};
@@ -1412,30 +1412,12 @@ impl VaultDialog {
             .into_any_element()
     }
 
-    fn frame(focused: bool, invalid: bool, t: &Tokens) -> gpui::Div {
-        let border = if invalid {
-            t.danger
-        } else if focused {
-            t.focus_ring
-        } else {
-            t.border_strong
-        };
-        div()
-            .px(px(if focused { 7. } else { 8. }))
-            .rounded(px(RADIUS_SM))
-            .bg(t.bg_raised)
-            .when(focused, |d| d.border_2())
-            .when(!focused, |d| d.border_1())
-            .border_color(border)
-    }
-
     /// A masked input with its `eye` toggle.
-    fn field(&self, i: usize, invalid: bool, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
+    fn field(&self, i: usize, invalid: bool, t: &Tokens, cx: &App) -> AnyElement {
         let Some(input) = self.inputs.get(i) else {
             return div().into_any_element();
         };
-        let focused = input.read(cx).focus_handle(cx).is_focused(window);
-        Self::frame(focused, invalid, t)
+        ui::typing_box(input.read(cx).focus_handle(cx), invalid, t)
             .h(px(28.))
             .flex()
             .items_center()
@@ -1450,12 +1432,11 @@ impl VaultDialog {
     }
 
     /// The recovery key's input: 4 lines of `type.code`.
-    fn words_field(&self, invalid: bool, window: &Window, t: &Tokens, cx: &App) -> AnyElement {
+    fn words_field(&self, invalid: bool, t: &Tokens, cx: &App) -> AnyElement {
         let Some(input) = &self.words_input else {
             return div().into_any_element();
         };
-        let focused = input.read(cx).focus_handle(cx).is_focused(window);
-        Self::frame(focused, invalid, t)
+        ui::typing_box(input.read(cx).focus_handle(cx), invalid, t)
             .py(px(6.))
             .font_family(crate::theme::FONT_MONO)
             .child(
@@ -1493,14 +1474,7 @@ impl VaultDialog {
 
     /// The master password twice, with the strength line under them.
     /// They are the inputs from `first`.
-    fn master_fields(
-        &self,
-        first: usize,
-        locale: Locale,
-        window: &Window,
-        t: &Tokens,
-        cx: &App,
-    ) -> AnyElement {
+    fn master_fields(&self, first: usize, locale: Locale, t: &Tokens, cx: &App) -> AnyElement {
         let (a, b) = (self.value(first, cx), self.value(first + 1, cx));
         let line = strength_line(&a, &b);
         let mismatch = matches!(line, Some((Key::VaultMasterMismatch, _)));
@@ -1525,20 +1499,14 @@ impl VaultDialog {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.field(first, false, window, t, cx))
-            .child(self.field(first + 1, mismatch, window, t, cx))
+            .child(self.field(first, false, t, cx))
+            .child(self.field(first + 1, mismatch, t, cx))
             .children(line)
             .into_any_element()
     }
 
     /// The recovery-key input, its state line and "Open the saved file...".
-    fn words_entry(
-        &self,
-        locale: Locale,
-        window: &Window,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn words_entry(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let (line, danger) = match (&self.error, &self.recovery) {
             (Some(e), _) => (e.clone(), true),
             (None, RecoveryInput::Typing(n)) => (
@@ -1597,7 +1565,7 @@ impl VaultDialog {
             .into_any_element();
         div()
             .mt(px(12.))
-            .child(self.words_field(danger && self.error.is_some(), window, t, cx))
+            .child(self.words_field(danger && self.error.is_some(), t, cx))
             .child(line)
             .into_any_element()
     }
@@ -1619,7 +1587,6 @@ impl VaultDialog {
         &self,
         with: ForeignWith,
         locale: Locale,
-        window: &Window,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> StepView {
@@ -1660,13 +1627,13 @@ impl VaultDialog {
             self.body_text(tr(locale, body_key, &[("n", Arg::Count(n))]), t),
         ];
         let ready = if with == ForeignWith::Recovery {
-            body.push(self.words_entry(locale, window, t, cx));
+            body.push(self.words_entry(locale, t, cx));
             self.recovery == RecoveryInput::Valid
         } else {
             body.push(
                 div()
                     .mt(px(12.))
-                    .child(self.field(0, self.error.is_some(), window, t, cx))
+                    .child(self.field(0, self.error.is_some(), t, cx))
                     .into_any_element(),
             );
             body.extend(self.error_line(t));
@@ -1741,13 +1708,7 @@ impl VaultDialog {
         )
     }
 
-    fn render_step(
-        &mut self,
-        locale: Locale,
-        window: &Window,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> StepView {
+    fn render_step(&mut self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> StepView {
         let btn = |id: &'static str, key: Key, variant, disabled: bool| {
             ui::button(id, text(locale, key), variant, disabled, t)
         };
@@ -1881,7 +1842,7 @@ impl VaultDialog {
             }
             Step::MasterCreate => {
                 let ready = self.master_ready(cx);
-                let fields = self.master_fields(0, locale, window, t, cx);
+                let fields = self.master_fields(0, locale, t, cx);
                 (
                     text(locale, Key::VaultCreateTitle),
                     vec![
@@ -1910,7 +1871,7 @@ impl VaultDialog {
                 let ready = self.master_ready(cx) && !busy;
                 let mut body = vec![
                     self.body_text(text(locale, Key::VaultMasterSetupBody), t),
-                    self.master_fields(0, locale, window, t, cx),
+                    self.master_fields(0, locale, t, cx),
                 ];
                 body.extend(self.slow_line(Key::VaultChanging, locale, t));
                 (
@@ -1937,7 +1898,7 @@ impl VaultDialog {
                     ],
                 )
             }
-            Step::Foreign(with) => self.foreign_step(with, locale, window, t, cx),
+            Step::Foreign(with) => self.foreign_step(with, locale, t, cx),
             Step::ForeignDelete(with) => {
                 let n = self.foreign().map_or(0, |k| k.entries.max(0) as u64);
                 (
@@ -2063,7 +2024,7 @@ impl VaultDialog {
                     text(locale, Key::VaultRecoveryUnlockTitle),
                     vec![
                         self.body_text(text(locale, body_key), t),
-                        self.words_entry(locale, window, t, cx),
+                        self.words_entry(locale, t, cx),
                     ],
                     vec![],
                     vec![
@@ -2088,11 +2049,11 @@ impl VaultDialog {
                 let mut body = vec![
                     div()
                         .mt(px(12.))
-                        .child(self.field(0, self.error.is_some(), window, t, cx))
+                        .child(self.field(0, self.error.is_some(), t, cx))
                         .into_any_element(),
                 ];
                 body.extend(self.error_line(t));
-                body.push(self.master_fields(1, locale, window, t, cx));
+                body.push(self.master_fields(1, locale, t, cx));
                 body.push(
                     type_scale::SMALL
                         .el()
@@ -2128,7 +2089,7 @@ impl VaultDialog {
                 let mut body = vec![
                     div()
                         .mt(px(12.))
-                        .child(self.field(0, wrong, window, t, cx))
+                        .child(self.field(0, wrong, t, cx))
                         .into_any_element(),
                 ];
                 body.extend(self.error_line(t));
@@ -2259,10 +2220,10 @@ impl VaultDialog {
 }
 
 impl Render for VaultDialog {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let (title, mut body, left, mut right) = self.render_step(locale, window, &t, cx);
+        let (title, mut body, left, mut right) = self.render_step(locale, &t, cx);
         if !matches!(
             self.step,
             Step::MasterUnlock

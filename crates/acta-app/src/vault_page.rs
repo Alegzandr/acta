@@ -714,8 +714,12 @@ impl VaultPage {
     }
 
     fn close_field_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.field_editor.take().is_some() {
-            window.focus(&self.focus, cx);
+        if let Some((editor, _)) = self.field_editor.take() {
+            // The press that closed it may have gone to a dialog's input:
+            // what is typed next belongs there.
+            if editor.focus_handle(cx).contains_focused(window, cx) {
+                window.focus(&self.focus, cx);
+            }
             cx.notify();
         }
     }
@@ -1309,21 +1313,12 @@ impl VaultPage {
                         }
                     }))
                     .child(
-                        div()
+                        ui::typing_box(edit.input.focus_handle(cx), edit.error.is_some(), t)
                             .flex_1()
                             .min_w_0()
                             .h(px(28.))
-                            .px(px(7.))
                             .flex()
                             .items_center()
-                            .rounded(px(RADIUS_SM))
-                            .bg(t.bg_raised)
-                            .border_2()
-                            .border_color(if edit.error.is_some() {
-                                t.danger
-                            } else {
-                                t.focus_ring
-                            })
                             .when(mono, |d| d.font_family(crate::theme::FONT_MONO))
                             .child(input),
                     )
@@ -3062,18 +3057,13 @@ impl VaultPage {
             .items_center()
             .gap(px(8.))
             .child(
-                div()
+                ui::typing_box(self.search.read(cx).focus_handle(cx), false, t)
                     .flex_1()
                     .min_w(px(160.))
                     .h(px(28.))
-                    .px(px(8.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .rounded(px(RADIUS_SM))
-                    .bg(t.bg_raised)
-                    .border_1()
-                    .border_color(t.border_strong)
                     .child(icon(Icon::Search, 14., t.text_tertiary))
                     .child(
                         div()
@@ -3297,13 +3287,11 @@ impl VaultPage {
             .then(|| vm::details(e))
             .filter(|s| !s.is_empty());
         let right = match copied {
-            Some(n) => tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))]),
-            None => e
-                .last_used_at
-                .map(|at| crate::when::compact(locale, at))
-                .unwrap_or_default(),
+            Some(n) => Some(tr(locale, Key::VaultClearsIn, &[("n", Arg::Count(n))])),
+            None => e.last_used_at.map(|at| crate::when::compact(locale, at)),
         };
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
+        let dash = || ui::empty_cell(t).text_color(meta).into_any_element();
         // Renamed in place, over the whole row.
         if let Some(edit) = self.editor_for(id, &Target::Title) {
             return div()
@@ -3337,6 +3325,7 @@ impl VaultPage {
             .rounded(px(RADIUS_SM))
             .when(selected, |d| d.bg(t.fill_selected))
             .when(!selected, |d| d.hover(move |s| s.bg(hover)))
+            .active(move |s| s.bg(pressed))
             .child(icon(vm::kind_icon(e.kind), 14., t.text_secondary))
             .child(
                 div()
@@ -3397,7 +3386,10 @@ impl VaultPage {
                         .w(px(160.))
                         .truncate()
                         .text_color(t.text_secondary)
-                        .child(e.username.clone().unwrap_or_default()),
+                        .child(match e.username.clone().filter(|u| !u.is_empty()) {
+                            Some(user) => user.into_any_element(),
+                            None => dash(),
+                        }),
                 )
             })
             .when(cols.wide && cols.host, |d| {
@@ -3407,7 +3399,10 @@ impl VaultPage {
                         .w(px(160.))
                         .truncate()
                         .text_color(t.text_secondary)
-                        .child(first_host.clone().unwrap_or_default()),
+                        .child(match first_host.clone() {
+                            Some(host) => host.into_any_element(),
+                            None => dash(),
+                        }),
                 )
             })
             .child(
@@ -3418,7 +3413,10 @@ impl VaultPage {
                     .when(copied.is_none(), |d| d.justify_end())
                     .text_color(meta)
                     .font_features(type_scale::tabular())
-                    .child(right),
+                    .child(match right {
+                        Some(right) => right.into_any_element(),
+                        None => dash(),
+                    }),
             )
             .on_click(cx.listener(move |page, event: &gpui::ClickEvent, _, cx| {
                 if event.click_count() >= 2 {
@@ -3886,7 +3884,7 @@ fn add_chip(
     disabled: bool,
     t: &Tokens,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = t.fill_hover;
+    let (hover, pressed) = (t.fill_hover, t.fill_pressed);
     let color = if disabled {
         t.text_disabled
     } else {
@@ -3907,7 +3905,9 @@ fn add_chip(
     .px(px(8.))
     .rounded(px(RADIUS_SM))
     .text_color(color)
-    .when(!disabled, |d| d.hover(move |s| s.bg(hover)))
+    .when(!disabled, |d| {
+        d.hover(move |s| s.bg(hover)).active(move |s| s.bg(pressed))
+    })
     .child(icon(Icon::Plus, 14., color))
     .child(label)
 }

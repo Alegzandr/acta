@@ -114,7 +114,8 @@ impl VaultPage {
         let k = &event.keystroke;
         let m = k.modifiers;
         let plain = !m.modified();
-        let Some(shown) = self.shown_entry() else {
+        // An unlock is asked: a key that lands here was meant for it.
+        let Some(shown) = self.shown_entry().filter(|_| self.pending.is_none()) else {
             return false;
         };
         let command = match k.key.as_str() {
@@ -279,7 +280,7 @@ impl VaultPage {
         };
         let name = level_name(locale, level, &self.ws.read(cx).projects);
         let group: SharedString = format!("vault-group-{level}").into();
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         let open = self.menu == Some(Menu::New(Some(level)));
         div()
             .id(gpui::ElementId::Name(group.clone()))
@@ -299,9 +300,12 @@ impl VaultPage {
                     .mx(px(-4.))
                     .rounded(px(RADIUS_SM))
                     .when_some(link, |d, route| {
-                        d.cursor_pointer().hover(move |s| s.bg(hover)).on_click(
-                            cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
-                        )
+                        d.cursor_pointer()
+                            .hover(move |s| s.bg(hover))
+                            .active(move |s| s.bg(pressed))
+                            .on_click(
+                                cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))),
+                            )
                     })
                     .child(ui::section_header(name, t)),
             )
@@ -429,14 +433,9 @@ impl VaultPage {
                 }
             }))
             .child(
-                div()
+                ui::typing_box(edit.input.focus_handle(cx), edit.error.is_some(), t)
                     .w_full()
-                    .px(px(7.))
                     .py(px(4.))
-                    .rounded(px(RADIUS_SM))
-                    .bg(t.bg_raised)
-                    .border_2()
-                    .border_color(t.focus_ring)
                     .font_family(crate::theme::FONT_MONO)
                     .child(
                         Textarea::new(state)

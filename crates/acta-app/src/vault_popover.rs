@@ -652,11 +652,9 @@ impl FieldEditor {
         invalid: bool,
         mask: bool,
         locale: Locale,
-        window: &Window,
         t: &Tokens,
         cx: &App,
     ) -> Div {
-        let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let mut field = Input::new(input)
             .appearance(false)
             .px(px(0.))
@@ -675,29 +673,17 @@ impl FieldEditor {
                     .child(text(locale, label)),
             )
             .child(
-                div()
+                ui::typing_box(input.read(cx).focus_handle(cx), invalid, t)
                     .h(px(28.))
-                    .px(px(if focused || invalid { 7. } else { 8. }))
                     .flex()
                     .items_center()
-                    .rounded(px(RADIUS_SM))
-                    .bg(t.bg_raised)
-                    .map(|d| {
-                        if invalid {
-                            d.border_2().border_color(t.danger)
-                        } else if focused {
-                            d.border_2().border_color(t.focus_ring)
-                        } else {
-                            d.border_1().border_color(t.border_strong)
-                        }
-                    })
                     .child(field),
             )
     }
 }
 
 impl Render for FieldEditor {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
         let problem = self.problem(locale, cx);
@@ -726,7 +712,6 @@ impl Render for FieldEditor {
                     problem.is_some(),
                     false,
                     locale,
-                    window,
                     &t,
                     cx,
                 )
@@ -748,7 +733,6 @@ impl Render for FieldEditor {
                     false,
                     secret,
                     locale,
-                    window,
                     &t,
                     cx,
                 ))

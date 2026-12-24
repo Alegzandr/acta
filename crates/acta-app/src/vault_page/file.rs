@@ -931,16 +931,11 @@ impl VaultPage {
                     .child(text(locale, Key::VaultFilePasswordBody)),
             )
             .child(
-                div()
+                ui::typing_box(ask.input.read(cx).focus_handle(cx), ask.wrong, t)
                     .mt(px(16.))
                     .h(px(28.))
-                    .px(px(7.))
                     .flex()
                     .items_center()
-                    .rounded(px(RADIUS_SM))
-                    .bg(t.bg_raised)
-                    .border_2()
-                    .border_color(if ask.wrong { t.danger } else { t.focus_ring })
                     .child(
                         Input::new(&ask.input)
                             .appearance(false)
