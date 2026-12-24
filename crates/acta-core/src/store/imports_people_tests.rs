@@ -129,14 +129,17 @@ fn an_undo_releases_the_key_of_a_merged_contact_purged_since() {
 
 #[test]
 fn a_contact_holding_a_merged_ones_key_takes_its_own() {
-    for purged in [false, true] {
+    for (purged, key) in [(false, ""), (true, ""), (false, " [c:1]"), (true, " [c:1]")] {
         let (mut w, p) = mine();
-        let one = w.fill("contact \"Cid\"\ntopic \"One\"");
+        let one = w.fill(&format!("contact \"Cid\"{key}\ntopic \"One\""));
         let bob = person(&mut w, p, "Bob");
         merge(&mut w, ContactId(1), bob, purged);
         let two = w.fill("contact = C-2 [c:2]\ntopic \"Two\"");
-        for o in ["contact \"Cid\"", "contact \"Bob\" [c:2]"] {
-            assert_eq!(existing(&w.dry(o)), "C-2");
+        for o in [
+            format!("contact \"Cid\"{key}"),
+            "contact \"Bob\" [c:2]".into(),
+        ] {
+            assert_eq!(existing(&w.dry(&o)), "C-2");
         }
         w.undo(two);
         w.undo(one);
