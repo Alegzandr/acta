@@ -1813,6 +1813,7 @@ impl Dialog {
                         type_scale::SMALL
                             .el()
                             .mt(px(8.))
+                            .flex_shrink_0()
                             .text_color(t.text_secondary)
                             .child(line)
                     }))

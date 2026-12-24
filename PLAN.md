@@ -95,6 +95,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Maintenance
+- [ ] An Acta started by the `browser` tool from a session of Acta's terminal takes the proxy Acta gave that terminal for the user's own (`start_app`, acta-cli/browser.rs): mark the names Acta added and remove those only
+- [ ] Test: a second import "Into" of a newer vault entry that was moved since keeps its level and its value opens
 - [ ] Split the largest app files when next touched (`shell.rs` 7,800 lines, `record_page.rs` 4,900, `agent/tools.rs` 4,000): agents pay for them in context
 - [ ] `acta-ui` (148,000 vendored lines, ADR 0017): check upstream gpui-component and gpui-base fixes at each GPUI bump
 
