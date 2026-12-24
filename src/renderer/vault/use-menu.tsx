@@ -5,7 +5,7 @@ import { Menu, type MenuEntry, type MenuOpener } from "../design/index.ts";
 type MenuAnchor = Parameters<MenuOpener>[0];
 type Entry = Exclude<MenuEntry, "line">;
 /** One line of a menu with what it does. */
-export type MenuAction = "line" | (Omit<Entry, "id"> & { run: () => void });
+export type MenuAction = "line" | (Omit<Entry, "id" | "heading"> & { run: () => void });
 
 /** One menu at a time: the element to draw, and what opens it. */
 export function useMenu(): [ReactNode, (anchor: MenuAnchor, label: string, actions: MenuAction[]) => void] {

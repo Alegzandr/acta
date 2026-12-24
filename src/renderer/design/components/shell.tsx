@@ -26,9 +26,14 @@ type TitlebarProps = {
   /** The app's mark, absent on macOS where the traffic lights sit. */
   mark?: string;
   /** Top-level menus, absent on macOS where the system draws them. */
-  menus?: { id: string; label: string }[];
+  menus?: { id: string; label: string; disabled?: boolean /** The letter Alt opens it with. */; letter?: string }[];
   openMenu?: string;
+  /** From the keyboard: the letters are underlined. */
+  showLetters?: boolean;
   onMenu?: (id: string, anchor: HTMLElement) => void;
+  /** The pointer comes over a title: with a menu open, this one takes its place. */
+  onMenuEnter?: (id: string, anchor: HTMLElement) => void;
+  onMenuKeyDown?: (event: KeyboardEvent) => void;
   navigation: ReactNode;
   toggles: ReactNode;
   searchKeys: string;
@@ -49,6 +54,10 @@ export function Titlebar(props: TitlebarProps) {
                 compact
                 label={t("menu.button")}
                 aria-haspopup="menu"
+                aria-expanded={props.openMenu !== undefined}
+                data-menu="all"
+                onMouseDown={(e) => e.preventDefault()}
+                onKeyDown={props.onMenuKeyDown}
                 onClick={(e) => props.onMenu?.("all", e.currentTarget)}
               />
             </div>
@@ -61,9 +70,15 @@ export function Titlebar(props: TitlebarProps) {
                   tabIndex={-1}
                   aria-haspopup="menu"
                   aria-expanded={props.openMenu === menu.id}
-                  onClick={(e) => props.onMenu?.(menu.id, e.currentTarget)}
+                  aria-disabled={menu.disabled || undefined}
+                  data-menu={menu.id}
+                  // The focus stays where it was: the menu acts there.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onKeyDown={props.onMenuKeyDown}
+                  onPointerEnter={(e) => props.onMenuEnter?.(menu.id, e.currentTarget)}
+                  onClick={(e) => !menu.disabled && props.onMenu?.(menu.id, e.currentTarget)}
                 >
-                  {menu.label}
+                  {props.showLetters ? <Lettered text={menu.label} letter={menu.letter} /> : menu.label}
                 </button>
               ))}
             </div>
@@ -78,6 +93,18 @@ export function Titlebar(props: TitlebarProps) {
       </button>
       <div className="a-titlebar-side">{props.toggles}</div>
     </header>
+  );
+}
+
+function Lettered({ text, letter = "" }: { text: string; letter?: string }) {
+  const at = text.toLowerCase().indexOf(letter);
+  if (at < 0 || letter === "") return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <u>{text[at]}</u>
+      {text.slice(at + 1)}
+    </>
   );
 }
 

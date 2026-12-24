@@ -58,6 +58,10 @@
   background: var(--fill-selected);
   color: var(--text);
 }
+.a-menubar button[aria-disabled="true"] {
+  background: none;
+  color: var(--text-disabled);
+}
 .a-menubar-folded {
   display: none;
 }

@@ -11,6 +11,8 @@ import { COMMANDS, type Command, keymap, type Shown } from "./registry.ts";
 export interface CommandHandler extends Shown {
   run(): void;
   disabled?: boolean;
+  /** Shown in the place of the command's own keys, where others do it. */
+  keys?: string;
 }
 export type CommandHandlers = Record<string, CommandHandler | undefined>;
 
@@ -104,13 +106,14 @@ const isBare = (chord: string) => !/^(?:Mod|Ctrl|Meta)\+/.test(chord) && !/^(?:S
 
 interface KeyOptions {
   mac: boolean;
+  linux: boolean;
   /** The terminal has the focus and the key is Claude Code's. */
   passes: (e: KeyboardEvent) => boolean;
 }
 
 /** The one listener of the app's keys. Returns what removes it. */
-export function listenToKeys({ mac, passes }: KeyOptions): () => void {
-  const map = keymap(mac);
+export function listenToKeys({ mac, linux, passes }: KeyOptions): () => void {
+  const map = keymap(mac, linux);
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open], .a-menu")) return;
     const target = e.target instanceof Element ? e.target : null;

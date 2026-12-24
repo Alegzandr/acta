@@ -7,6 +7,7 @@ import { useKeys } from "./commands/hints.ts";
 import { percent } from "./commands/registry.ts";
 import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
+import { useMenuBar, useNativeMenus } from "./menus/menu-bar.tsx";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
@@ -28,6 +29,9 @@ export function Shell() {
   windowed.use();
   const { left, desk } = useWorkbench();
   useAppCommands();
+  const mac = info.platform === "darwin";
+  const { bar, layer } = useMenuBar();
+  useNativeMenus();
   useFollowedPage();
   const projectId = projectOf(route, places);
   useEffect(() => undoFrom(app, projectId), [app, projectId]);
@@ -41,7 +45,8 @@ export function Shell() {
     <ShellFrame
       titlebar={
         <Titlebar
-          mark={info.platform === "darwin" ? undefined : mark}
+          mark={mac ? undefined : mark}
+          {...(mac ? {} : bar)}
           navigation={
             <>
               <IconButton
@@ -97,6 +102,7 @@ export function Shell() {
       }
     >
       {desk}
+      {layer}
     </ShellFrame>
   );
 }

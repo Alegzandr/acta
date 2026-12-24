@@ -13,7 +13,7 @@
   z-index: 50;
   min-width: 200px;
   max-width: 360px;
-  max-height: min(560px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px);
   padding: var(--s1);
   border-radius: var(--radius-lg);
   overflow-y: auto;
@@ -35,7 +35,8 @@
 .a-menu-item:active {
   background: var(--fill-pressed);
 }
-.a-menu-item[aria-disabled="true"] {
+.a-menu-item[aria-disabled="true"],
+.a-menu-item[aria-disabled="true"] .a-menu-keys {
   color: var(--text-disabled);
 }
 .a-menu-item[data-tone="danger"] {
@@ -57,6 +58,15 @@
 }
 .a-menu-item:focus .a-menu-keys {
   color: var(--text-muted);
+}
+.a-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 24px;
+  padding: 0 var(--s2);
+  color: var(--text-subtle);
+  font: var(--type-small);
 }
 .a-menu-line {
   height: 1px;
