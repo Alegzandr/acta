@@ -140,9 +140,11 @@ impl Element for Fade {
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
         let now = cx.background_executor().now();
-        let leaving = self.leaving;
+        let (leaving, still) = (self.leaving, cx.reduce_motion());
         let shown = match id {
-            Some(id) if !cx.reduce_motion() => {
+            // Kept with reduced motion too: turned off under an open layer,
+            // it does not fade that layer in again.
+            Some(id) => {
                 window.with_element_state(id, |phase: Option<Phase>, window| {
                     let phase = match phase {
                         Some(p) if p.leaving == leaving => p,
@@ -156,13 +158,14 @@ impl Element for Fade {
                         },
                     };
                     let since = now - phase.start;
-                    if since < if leaving { OUT } else { IN } {
+                    if !still && since < if leaving { OUT } else { IN } {
                         window.request_animation_frame();
                     }
-                    (opacity(leaving, phase.from, since), phase)
+                    let shown = opacity(leaving, phase.from, since);
+                    (if still { 1. } else { shown }, phase)
                 })
             }
-            _ => 1.,
+            None => 1.,
         };
         let place = if self.window {
             div().absolute().top_0().left_0().size_full()
@@ -210,7 +213,9 @@ impl Element for Fade {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{InteractiveElement, Render, TestAppContext, point, px};
+    use gpui::{
+        InteractiveElement, Render, StatefulInteractiveElement as _, TestAppContext, point, px,
+    };
 
     #[derive(Default)]
     struct Place {
@@ -272,6 +277,53 @@ mod tests {
             assert_eq!(p.drawn_out, None);
             assert!(!p.leaving.is_leaving());
         });
+    }
+
+    /// A list with no scroll handle, in a layer.
+    struct Scrolled {
+        leaving: bool,
+        top: std::rc::Rc<std::cell::Cell<f32>>,
+    }
+
+    impl Render for Scrolled {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let top = self.top.clone();
+            let list = div().id("list").size_full().overflow_y_scroll().child(
+                div()
+                    .relative()
+                    .h(px(5000.))
+                    .child(crate::ui::measure(move |b, _| {
+                        top.set(f32::from(b.top()));
+                    })),
+            );
+            div().relative().size_full().child(if self.leaving {
+                fade_out_window("layer", list)
+            } else {
+                fade_in_window("layer", list)
+            })
+        }
+    }
+
+    #[gpui::test]
+    fn what_leaves_keeps_its_scroll(cx: &mut TestAppContext) {
+        let top = std::rc::Rc::<std::cell::Cell<f32>>::default();
+        let (view, cx) = cx.add_window_view(|_, _| Scrolled {
+            leaving: false,
+            top: top.clone(),
+        });
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(20.), px(20.)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-300.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert_eq!(top.get(), -300.);
+        view.update(cx, |v, cx| {
+            v.leaving = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(top.get(), -300.);
     }
 
     #[gpui::test]
