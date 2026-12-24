@@ -36,6 +36,9 @@ function theme(): ITheme {
     cursor: token("terminal-fg"),
     cursorAccent: token("terminal-bg"),
     selectionBackground: withCommas(token("selection")),
+    scrollbarSliderBackground: withCommas(token("fill-selected")),
+    scrollbarSliderHoverBackground: withCommas(token("fill-pressed")),
+    scrollbarSliderActiveBackground: withCommas(token("fill-pressed")),
     ...Object.fromEntries(COLOURS.map((name) => [name, token(`terminal-${name}`)])),
     ...Object.fromEntries(COLOURS.map((name) => [bright(name), token(`terminal-bright-${name}`)])),
   };
@@ -73,6 +76,7 @@ export class Screen {
       fontSize: options.textSize,
       theme: theme(),
       scrollback: SCROLLBACK,
+      scrollbar: { width: 10 },
       // Shift+Enter and the like reach Claude Code as such.
       vtExtensions: { kittyKeyboard: true },
       linkHandler: { activate: follow },
