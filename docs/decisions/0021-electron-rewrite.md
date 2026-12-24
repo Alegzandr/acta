@@ -19,6 +19,8 @@ The user decided to rewrite the Rust + GPUI app, with no Rust left: same feature
 - On Linux the key goes to the Secret Service or to a key file, never to the kernel keyring that the keychain library falls back to: it is emptied at logout.
 - On macOS nothing Acta runs uses the Keychain, Chromium included: cookie encryption is off there, since its key would make the system ask for the password after each unsigned update. Cookies are then kept as the web view of 0.7.0 kept them (ADR 0009).
 
+**Backups keep their format** (0006): an age file, the same JSON, versions 5 to 8 read, 8 written, checked with a backup made by 0.7.0. ChaCha20-Poly1305 comes from `@noble/ciphers`, since Electron's crypto has none. An import does what the Rust one did, with four differences: a file whose content changed on the other computer takes the new content (the one here stays as a version), a contact merged there leaves the lists here too, a merge undone here is not made again by an older file, and a folder that a file moves forgets the identity of the earlier place.
+
 **The page is untrusted by construction.** Sandbox, context isolation, `acta://app` with a strict CSP, no navigation, no permission. Its one door is `src/core/api.ts`; calls from any other frame are refused.
 
 **Memory.** Hardware acceleration is off by default on Windows and Linux machines with less than 9 GB (on macOS turning it off did not save memory): the GPU process costs about 75 MB, and the design avoids what needs it. Lists are virtualised, heavy parts load when first shown.

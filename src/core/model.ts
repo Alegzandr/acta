@@ -467,6 +467,98 @@ export type KbFlag =
   | { kind: "conflict" | "duplicate"; id: number }
   | { kind: "folder_removed" };
 
+// ---- the trash (ADR 0006, data.md request 30) ----
+
+/** When a row of the trash goes for good. */
+export type Leaves =
+  /** At the first daily maintenance from this time on. */
+  | { kind: "on"; at: number }
+  /** Never while something live is under it. */
+  | { kind: "holdsLive" }
+  /** A contact: never while this many records name it, live or trashed. */
+  | { kind: "named"; by: number };
+
+/** What was deleted on its own; what went with it is not listed. */
+export interface TrashItem {
+  record: RecordRef;
+  /** Null for a contact or a vault entry of all projects. */
+  projectId: number | null;
+  /** Title, or the start of the text. */
+  label: string;
+  deletedAt: number;
+  deletedBy: Author;
+  leaves: Leaves;
+  /** A contact: how many records name it, live or trashed. */
+  named: number;
+  /**
+   * The rows of the trash it is under, the nearest first: it cannot be
+   * restored before the last one, and goes with any of them.
+   */
+  above: RecordRef[];
+  /** The title of the last one of `above`. */
+  parentLabel: string | null;
+}
+
+// ---- attached files (ADR 0012) ----
+
+/** What holds files: a note, an entry, or the description of a topic or an epic. */
+export type AttachOwner = RecordRef & { kind: "note" | "entry" | "topic" | "epic" };
+
+export type FileKind = "image" | "pdf" | "text" | "other";
+
+export interface Attachment extends Stamp {
+  id: number;
+  projectId: number;
+  owner: AttachOwner;
+  name: string;
+  /** SHA-256 of its content: what a thumbnail is kept by. */
+  hash: string;
+  size: number;
+  mediaType: string;
+  kind: FileKind;
+  pixels: { width: number; height: number } | null;
+  position: number;
+  /** The note a filing took it from. */
+  movedFromNoteId: number | null;
+  createdBy: Author;
+}
+
+/** Content a file had before a change. */
+export interface AttachmentVersion {
+  id: number;
+  size: number;
+  replacedAt: number;
+  replacedBy: Author;
+}
+
+// ---- meeting transcripts (ADR 0016) ----
+
+/** What came out of a transcript; `record` is null when this database does not have it. */
+export interface TranscriptOutput {
+  kind: string;
+  uuid: string;
+  record: RecordRef | null;
+}
+
+/** A transcript without its text. */
+export interface Transcript extends Stamp {
+  id: number;
+  projectId: number;
+  /** A topic or an epic. */
+  owner: Owner;
+  title: string;
+  metOn: IsoDate | null;
+  /** The imported file's name, empty when pasted. */
+  source: string;
+  lines: number;
+  chars: number;
+  processedAt: number | null;
+  processedBy: Author | null;
+  outputs: TranscriptOutput[];
+  participants: ContactRef[];
+  createdBy: Author;
+}
+
 export interface PageRequest {
   offset?: number;
   limit?: number;

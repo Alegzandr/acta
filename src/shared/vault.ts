@@ -1,0 +1,42 @@
+/** What the main process tells the page of the vault: never a key, and a value only when it is revealed. */
+import type { SecretField } from "../core/vault/model.ts";
+
+export interface VaultState {
+  unlocked: boolean;
+  /** Null while locked, or when it locks only as Acta quits. */
+  locksAt: number | null;
+  /** The value on the clipboard, and when it goes. */
+  copied: { id: number; field: SecretField; until: number } | null;
+  /** The clipboard could not be emptied. */
+  clearFailed: boolean;
+  /** Windows Hello unlocks the vault here, not a master password. */
+  windowsHello: boolean;
+  /** What an import left to do: set up the vault it brought, or open the entries it brought. */
+  imported: "adopted" | "waiting" | null;
+}
+
+/** Why Windows Hello did not sign. */
+export type HelloRefusal = "cancelled" | "no_key" | "failed";
+
+export interface Revealed {
+  text: string;
+  /** Of a one-time code. */
+  secondsLeft: number | null;
+}
+
+export interface EnvPreview {
+  variables: { name: string; length: number; replaces: boolean }[];
+  /** Lines that are no variable, by number. */
+  skipped: number[];
+  /** Names an entry keeps for its own fields. */
+  reserved: string[];
+  tooMany: boolean;
+}
+
+export const LOCK_AFTER = ["5m", "15m", "30m", "1h", "2h", "4h", "8h", "quit"] as const;
+export type LockAfter = (typeof LOCK_AFTER)[number];
+
+export function lockAfterMs(after: LockAfter): number | null {
+  if (after === "quit") return null;
+  return Number.parseInt(after, 10) * (after.endsWith("m") ? 60_000 : 3_600_000);
+}
