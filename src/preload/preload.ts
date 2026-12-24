@@ -34,6 +34,9 @@ const bridge: Bridge = {
   paste: (plain) => ipcRenderer.invoke("paste", plain),
   copyText: (text) => ipcRenderer.invoke("copyText", text),
   openLink: (url) => ipcRenderer.invoke("openLink", url),
+  openFile: (folder, path) => ipcRenderer.invoke("openFile", folder, path),
+  showFile: (folder, path) => ipcRenderer.invoke("showFile", folder, path),
+  openInVsCode: (folder) => ipcRenderer.invoke("openInVsCode", folder),
 };
 
 contextBridge.exposeInMainWorld("acta", bridge);

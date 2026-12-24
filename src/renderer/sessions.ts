@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { type Instance, instancesOf, isRunning, type PageId, type Sessions } from "../shared/sessions.ts";
 
+/** A value that lives outside the page's components. */
 export function store<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();

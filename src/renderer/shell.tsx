@@ -20,6 +20,7 @@ import {
   TreeRow,
   type TreeRowProps,
 } from "./design/index.ts";
+import { useFollowedPage } from "./repo/state.ts";
 import { SessionGlyph } from "./session-glyph.tsx";
 import {
   askFocus,
@@ -35,6 +36,9 @@ import {
 import { isFreeKey } from "./terminal/keys.ts";
 import { VaultStatus } from "./vault/status.tsx";
 
+/** The files and the history of the working folders, loaded the first time they are shown. */
+const FilesView = lazy(() => import("./repo/files.tsx").then((module) => ({ default: module.FilesView })));
+const CommitsView = lazy(() => import("./repo/commits.tsx").then((module) => ({ default: module.CommitsView })));
 /** The terminal and xterm.js, loaded the first time they are shown. */
 const Tools = lazy(() => import("./terminal/tools.tsx").then((module) => ({ default: module.Tools })));
 
@@ -50,6 +54,9 @@ export function Shell({ back, forward, children }: Props) {
   const { info, preferences, setPreferences, t, go, route } = useApp();
   const mod = info.platform === "darwin" ? "⌘" : "Ctrl ";
   const { sidebarWidth, sidebarHidden, toolsShown, toolsWidth } = preferences;
+  const { filesShown, filesWidth, commitsShown, commitsHeight } = preferences;
+  useFollowedPage();
+  useRepoKeys();
   const toggleTools = useToolKeys();
   return (
     <ShellFrame
@@ -128,8 +135,38 @@ export function Shell({ back, forward, children }: Props) {
         </StatusBar>
       }
     >
+      {filesShown && (
+        <>
+          <div className="a-desk-column" style={{ flex: "none", width: filesWidth, maxWidth: "40%" }}>
+            <Suspense>
+              <FilesView />
+            </Suspense>
+          </div>
+          <Gutter
+            orientation="vertical"
+            label={t("view.files")}
+            onDrag={(delta) => setPreferences((p) => ({ filesWidth: p.filesWidth + delta }))}
+            onReset={() => setPreferences({ filesWidth: DEFAULTS.filesWidth })}
+          />
+        </>
+      )}
       <div className="a-desk-column">
         <Sheet label={t("area.page")}>{children}</Sheet>
+        {commitsShown && (
+          <>
+            <Gutter
+              orientation="horizontal"
+              label={t("view.commits")}
+              onDrag={(delta) => setPreferences((p) => ({ commitsHeight: p.commitsHeight - delta }))}
+              onReset={() => setPreferences({ commitsHeight: DEFAULTS.commitsHeight })}
+            />
+            <div className="a-desk-column" style={{ flex: "none", height: commitsHeight, maxHeight: "70%" }}>
+              <Suspense>
+                <CommitsView />
+              </Suspense>
+            </div>
+          </>
+        )}
       </div>
       {toolsShown && (
         <>
@@ -193,6 +230,25 @@ function useToolKeys(): (view: ToolView) => void {
     return () => window.removeEventListener("keydown", onKey);
   });
   return toggle;
+}
+
+/** Shows and hides the Files and Commits views, from anywhere. */
+function useRepoKeys(): void {
+  const { info, preferences, setPreferences } = useApp();
+  const { filesShown, commitsShown } = preferences;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = info.platform === "darwin" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!mod || !e.shiftKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "e") setPreferences({ filesShown: !filesShown });
+      else if (key === "g") setPreferences({ commitsShown: !commitsShown });
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [info.platform, filesShown, commitsShown, setPreferences]);
 }
 
 /** The most urgent state of the sessions running now. A click lists them. */

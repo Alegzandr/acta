@@ -1,12 +1,14 @@
 /**
  * What the renderer may ask of the store, by name. Each entry takes the store
  * and one plain argument; the app always writes as the human. A domain module
- * adds its functions here and nowhere else.
+ * adds its functions here and nowhere else. What reads folders on the disk is
+ * asynchronous and in `on-disk.ts`.
  */
 
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
@@ -253,7 +255,7 @@ export const commands = {
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands };
+export const api = { ...queries, ...commands, ...onDisk };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

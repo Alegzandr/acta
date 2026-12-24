@@ -1,9 +1,14 @@
+import { lazy, Suspense } from "react";
 import type { Route } from "../../shared/route.ts";
 import { InboxPage } from "./inbox.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
 import { SettingsPage } from "./settings.tsx";
 import { TopicPage } from "./topic.tsx";
 import { VaultEntryPage, VaultPage } from "./vault.tsx";
+
+/** Loaded when a file is first opened. */
+const FilePage = lazy(() => import("../repo/file.tsx").then((module) => ({ default: module.FilePage })));
+const DiffPage = lazy(() => import("../repo/diff.tsx").then((module) => ({ default: module.DiffPage })));
 
 export function Page({ route }: { route: Route | null }) {
   switch (route?.page) {
@@ -21,6 +26,18 @@ export function Page({ route }: { route: Route | null }) {
       return <VaultEntryPage key={route.id} id={route.id} />;
     case "settings":
       return <SettingsPage />;
+    case "file":
+      return (
+        <Suspense>
+          <FilePage key={`${route.folder}/${route.path}`} route={route} />
+        </Suspense>
+      );
+    case "diff":
+      return (
+        <Suspense>
+          <DiffPage key={`${route.folder}/${route.commit}/${route.file.path}`} route={route} />
+        </Suspense>
+      );
     default:
       return null;
   }

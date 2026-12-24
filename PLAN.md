@@ -61,6 +61,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
 ## Files and commits
+- [ ] Electron: the last file viewed comes back after a restart, "Locate..." and "Set working folder..." of a folder that is gone (with the folder rows, which also connect `git.fetch`, `pull`, `switch` and `createBranch`)
 - [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds

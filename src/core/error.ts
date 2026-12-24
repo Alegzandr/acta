@@ -15,6 +15,8 @@ export type ErrorCode =
   | "key_store"
   | "migration_failed"
   | "legacy_busy"
+  | "git"
+  | "disk"
   | "passphrase_too_short"
   | "damaged"
   | "format_too_new"
