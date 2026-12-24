@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import { useStrings } from "../strings";
 import { Icon } from "./controls";
-import { type Due, DueText, isClosed, Progress, type Status, StatusGlyph, UnreadDot } from "./marks";
+import { type Due, DueText, isClosed, Progress, type Status, StatusBadge, UnreadDot } from "./marks";
 
 export type TopicRow = {
   id: string;
@@ -33,8 +33,9 @@ type TopicTableProps = {
 
 const ColumnsContext = createContext<readonly TopicColumn[]>([]);
 
-const HEADS: { column: TopicColumn | "title" | "updated"; key: string; sorts?: TopicSort["column"] }[] = [
+const HEADS: { column: TopicColumn | "title" | "status" | "updated"; key: string; sorts?: TopicSort["column"] }[] = [
   { column: "title", key: "table.title", sorts: "title" },
+  { column: "status", key: "prop.status" },
   { column: "state", key: "section.state" },
   { column: "entries", key: "table.entries", sorts: "entries" },
   { column: "questions", key: "table.questions", sorts: "questions" },
@@ -43,16 +44,15 @@ const HEADS: { column: TopicColumn | "title" | "updated"; key: string; sorts?: T
   { column: "updated", key: "table.updated", sorts: "updated" },
 ];
 
+const ALWAYS = new Set<string>(["title", "status", "updated"]);
+
 export function TopicTable({ columns, sort, onSort, children }: TopicTableProps) {
   const t = useStrings();
-  const shown = HEADS.filter(
-    ({ column }) => column === "title" || column === "updated" || columns.includes(column as TopicColumn),
-  );
+  const shown = HEADS.filter(({ column }) => ALWAYS.has(column) || columns.includes(column as TopicColumn));
   return (
     <ColumnsContext value={columns}>
       <div className="a-table">
         <div className="a-table-row" data-head>
-          <span className="a-table-glyph" />
           {shown.map(({ column, key, sorts }) => (
             <span key={column} className="a-table-cell" data-column={column}>
               {sorts && onSort ? (
@@ -111,12 +111,12 @@ export function TopicTableRow({ row, onOpen }: { row: TopicRow; onOpen: (event: 
       onClick={(e) => onOpen({ newTab: e.ctrlKey || e.metaKey })}
       onKeyDown={(e) => e.key === "Enter" && onOpen({ newTab: e.ctrlKey || e.metaKey })}
     >
-      <span className="a-table-glyph">
-        <StatusGlyph status={row.status} label={row.statusLabel} quiet />
-      </span>
       <span className="a-table-cell" data-column="title">
         <span className="a-truncate">{row.title}</span>
         {row.unread && <UnreadDot label={t("tree.unread")} />}
+      </span>
+      <span className="a-table-cell" data-column="status">
+        <StatusBadge status={row.status} label={row.statusLabel} />
       </span>
       <Cell column="state">{row.state}</Cell>
       <Cell column="entries">{row.entries}</Cell>

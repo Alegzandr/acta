@@ -2,52 +2,49 @@
 
 /* --- Topic: where it stands, what happened, what it draws on --- */
 .a-topic-main {
-  display: flex;
-  flex-direction: column;
   container: topic-main / inline-size;
 }
 .a-brief {
+  display: grid;
+  gap: var(--s4);
   flex: none;
 }
-.a-brief-description .a-region-title {
-  color: var(--text-tertiary);
+.a-topic-asks,
+.a-topic-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
 }
 
 @container page (width >= 960px) and (height >= 560px) {
   .a-topic {
     grid-template-columns: minmax(0, 1fr) clamp(320px, 30cqw, 400px);
   }
-  /* What it is stays in view while the logbook scrolls under it. */
+  /* What it is stays in view while the logbook scrolls in its own card. */
   .a-brief {
     max-height: 45%;
     overflow: hidden auto;
-    border-bottom: 1px solid var(--border-subtle);
   }
   .a-topic-log {
+    display: flex;
     flex: 1;
     min-height: 0;
+  }
+  .a-topic-log > .a-region {
+    flex: 1;
     overflow: hidden auto;
   }
 }
 /* State and description side by side as soon as two texts fit. */
 @container topic-main (width >= 720px) {
-  .a-brief {
-    display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
-  }
-  .a-brief:not(:has(> :nth-child(2))) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .a-brief-description {
-    padding-left: 0;
+  .a-brief:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 /* Three columns: what it is and what it waits on, the logbook, the shelf. */
 @container page (width >= 1400px) and (height >= 560px) {
   .a-topic {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) clamp(320px, 24cqw, 440px);
-  }
-  .a-topic {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) clamp(300px, 22cqw, 400px);
     grid-template-rows: fit-content(60%) minmax(0, 1fr);
     grid-template-areas:
       "brief log shelf"
@@ -57,11 +54,11 @@
   .a-topic-side {
     display: contents;
   }
-  .a-brief {
+  .a-brief,
+  .a-brief:has(> :nth-child(2)) {
     grid-area: brief;
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
     max-height: none;
-    border-bottom: 0;
   }
   .a-topic-asks {
     grid-area: asks;
@@ -69,22 +66,25 @@
   }
   .a-topic-shelf {
     grid-area: shelf;
-    border-left: 1px solid var(--border-subtle);
     overflow: hidden auto;
-  }
-  .a-brief-description {
-    padding-left: var(--space-6);
   }
   .a-topic-log {
     grid-area: log;
-    border-left: 1px solid var(--border-subtle);
   }
 }
 
 /* --- Project and epic: what needs you, then every topic --- */
+.a-project-side > .a-column {
+  flex: none;
+}
 @container page (width >= 960px) and (height >= 560px) {
   .a-project {
-    grid-template-columns: clamp(320px, 30cqw, 400px) minmax(0, 1fr);
+    grid-template-columns: clamp(300px, 28cqw, 400px) minmax(0, 1fr);
+  }
+  .a-project-topics > .a-region {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
   }
 }
 @container page (width >= 1400px) and (height >= 560px) {
@@ -99,11 +99,5 @@
   }
   .a-project-shelf {
     order: 3;
-    border-left: 1px solid var(--border-subtle);
-  }
-}
-@container page (width < 1400px) or (height < 560px) {
-  .a-project-side > .a-column + .a-column {
-    border: 0;
   }
 }

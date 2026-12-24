@@ -4,7 +4,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 
 ## Where things are
 - `PLAN.md` - milestone status and open work only, one line per item (what is left, never how it was built). Update it when a milestone moves; build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
-- `DESIGN.md` - design system index (direction, principles, never-list, map of parts); the specs, including the review checklist (`checklist.md`), are in `docs/design/`, load only the part a task needs. UI code must conform to them.
+- `DESIGN.md` - the design system (tokens, type, components, never-list), from the user's own file; the behaviour of each screen, journeys and layouts are in `docs/design/` (index: `gpui.md`, wins: `electron.md`), load only the part a task needs. UI code must conform to them.
 - `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long (5-42 KB): read the `Status:` line and the `## Decision` section first, then only the other sections you need (later `Amendment`/`Addendum` sections at the end can change the decision). Read the relevant ones before changing architecture.
 - `.claude/agents/` - the team: product-designer, gpui-engineer, integration-engineer, release-engineer, reviewer.
 - `spikes/` - throwaway experiments backing the ADRs. Not part of the workspace, never depended upon.

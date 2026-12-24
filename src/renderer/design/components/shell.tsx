@@ -296,7 +296,7 @@ export function TreeRow(props: TreeRowProps) {
         </span>
       ) : (
         <span className="a-tree-lead">
-          {props.status && <StatusGlyph status={props.status} label={props.statusLabel} quiet />}
+          {props.status && <StatusGlyph status={props.status} label={props.statusLabel} />}
           {props.icon && <Icon of={props.icon} size={props.kind === "ghost" ? 14 : 16} />}
         </span>
       )}

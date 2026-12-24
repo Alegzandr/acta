@@ -19,11 +19,13 @@ export function tip(text: string, keys?: string) {
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   icon?: LucideIcon;
+  /** In a bar, a card header or a row. */
+  compact?: boolean;
 };
 
-export function Button({ variant = "secondary", icon, children, ...rest }: ButtonProps) {
+export function Button({ variant = "secondary", icon, compact, children, ...rest }: ButtonProps) {
   return (
-    <button type="button" className="a-button" data-variant={variant} {...rest}>
+    <button type="button" className="a-button" data-variant={variant} data-compact={compact || undefined} {...rest}>
       {icon && <Icon of={icon} />}
       {children}
     </button>
