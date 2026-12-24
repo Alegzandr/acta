@@ -26,9 +26,9 @@ const foreign = (opensWith: Partial<ForeignKey["opensWith"]>): ForeignKey => ({
   opensWith: { passphrase: false, recovery: false, password: false, ...opensWith },
 });
 const entry = (over: Partial<VaultEntry>): VaultEntry => ({
-  ...{ id: 1, title: "GitHub", kind: "login", username: null, sites: [], fields: [], secrets: [] },
+  ...{ id: 1, uuid: "e", title: "GitHub", kind: "login", username: null, sites: [], fields: [], secrets: [] },
   ...{ level: { projectId: null, epicId: null }, lastUsedAt: null, lastUsedBy: null, createdBy: "human" },
-  ...{ createdAt: 1, updatedAt: 1, updatedBy: "human" },
+  ...{ createdAt: 1, updatedAt: 1, updatedBy: "human", deletedAt: null, deletedBy: null },
   access: { on: false, signIn: true, http: false, run: false, httpHosts: null, ask: "each_time" },
   ...over,
 });

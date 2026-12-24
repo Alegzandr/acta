@@ -97,7 +97,7 @@ export function Shell({ back, forward, children }: Props) {
                     kind="place"
                     icon={KeyRound}
                     title={t("vault.title")}
-                    selected={sameRoute(route, { page: "vault", id: null })}
+                    selected={sameRoute(route, { page: "vault", id: null }) || route?.page === "vaultEntry"}
                     onOpen={() => go({ page: "vault", id: null })}
                   />
                   <TreeRow

@@ -223,8 +223,11 @@ function Vault({ projectId, info, all }: VaultProps) {
   );
 }
 
-/** Whether the page has room for its reader: its own CSS decides. */
-const readerShown = () => (document.querySelector(".a-detail")?.clientWidth ?? 0) > 0;
+/** Whether the page has room for its reader, as list.css decides it. An empty list has no reader to measure. */
+function readerShown(): boolean {
+  const page = document.querySelector(".a-page");
+  return page !== null && page.clientWidth >= 960 && page.clientHeight >= 560;
+}
 
 /** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
 function keyMove(e: KeyboardEvent): 1 | -1 | "open" | null {

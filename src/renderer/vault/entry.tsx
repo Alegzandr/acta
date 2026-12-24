@@ -195,7 +195,10 @@ function PublicFields({ entry }: { entry: VaultEntry }) {
   const template = TEMPLATES[kind];
   const customs = customFields(entry);
   const full = customs.length >= fieldsMax(kind);
-  const props = PROPS.filter((name) => template.props.includes(name) || prop(entry, name) || editing === name);
+  const props = [
+    ...template.props,
+    ...PROPS.filter((name) => !template.props.includes(name) && (prop(entry, name) || editing === name)),
+  ];
   const protocol = prop(entry, "protocol")?.value ?? "ssh";
   const engine = prop(entry, "engine")?.value ?? "postgresql";
 
