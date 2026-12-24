@@ -5,9 +5,11 @@
  * asynchronous and in `on-disk.ts`.
  */
 
+import path from "node:path";
 import type { ProxyPatch } from "../shared/network.ts";
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
+import { DB_FILE } from "./db.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
@@ -39,6 +41,15 @@ import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
+
+/** What Settings tells of the data. */
+export interface StoredData {
+  /** Of the database. */
+  path: string;
+  snapshots: number;
+  newest: number | null;
+  files: files.FileTotals;
+}
 
 type Id = { id: number };
 type Ids = { ids: number[] };
@@ -150,6 +161,14 @@ export const queries = {
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "data.stored": (s: Store, _: null): StoredData => {
+    const snapshots = s.snapshots();
+    return {
+      path: path.join(s.dir, DB_FILE),
+      ...{ snapshots: snapshots.length, newest: Math.max(0, ...snapshots.map(({ takenAt }) => takenAt)) || null },
+      files: files.storedTotals(s),
+    };
+  },
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
@@ -211,6 +230,8 @@ const plainCommands = {
   "people.setReportTo": human(people.setReportTo),
   "people.reportTo": human(people.reportToPicked),
   "people.setReported": human(people.setReported),
+  /** What is given: each field is saved by itself. */
+  "people.updateProfile": (s: Store, a: Partial<Profile>) => people.setProfile(s, { ...people.profile(s), ...a }),
   "people.setProfile": (s: Store, a: Profile) => people.setProfile(s, a),
   "questions.ask": human(questions.ask),
   "questions.edit": human(questions.editQuestion),

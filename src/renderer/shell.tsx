@@ -1,11 +1,11 @@
-import { ArrowLeft, ArrowRight, Bot, PanelLeft, SquareTerminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, SquareTerminal } from "lucide-react";
 import { useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
-import { stateCounts } from "../shared/sessions.ts";
 import { CopiesStatus } from "./attach/copies.tsx";
 import { useAppCommands } from "./commands/app-commands.ts";
 import { useKeys } from "./commands/hints.ts";
 import { percent } from "./commands/registry.ts";
+import { useSettingsCommands } from "./commands/settings-commands.ts";
 import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
 import { useRowKeys } from "./list-keys.ts";
@@ -13,12 +13,12 @@ import { useMenuBar, useNativeMenus } from "./menus/menu-bar.tsx";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
-import { useSessions } from "./sessions.ts";
+import { ClaudeStatus } from "./settings/claude-status.tsx";
 import { undoFrom } from "./undo.ts";
 import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
-import { focusView, toggleView } from "./workbench/focus.ts";
+import { toggleView } from "./workbench/focus.ts";
 import { useWorkbench } from "./workbench/workbench.tsx";
 import { zoom } from "./zoom.ts";
 
@@ -31,6 +31,7 @@ export function Shell() {
   windowed.use();
   const { left, desk } = useWorkbench();
   useAppCommands();
+  useSettingsCommands();
   const mac = info.platform === "darwin";
   const { bar, layer } = useMenuBar();
   useNativeMenus();
@@ -98,7 +99,7 @@ export function Shell() {
             </>
           }
         >
-          <SessionsStatus />
+          <ClaudeStatus />
           <VaultStatus />
           <CopiesStatus />
           <UsageStatus />
@@ -124,26 +125,6 @@ function ZoomStatus() {
   return (
     <StatusItem tooltip={tooltip} onClick={() => setPreferences({ zoom: 100 })}>
       {t("zoom.status", { value: percent(t, applied) })}
-    </StatusItem>
-  );
-}
-
-/** The most urgent state of the sessions running now. A click lists them. */
-function SessionsStatus() {
-  const { t } = useApp();
-  const { live } = useSessions();
-  const [first, ...others] = stateCounts(t, live);
-  if (!first) return null;
-  const waiting = live.some(({ state }) => state === "waiting");
-  const working = live.some(({ state }) => state === "working");
-  return (
-    <StatusItem
-      icon={Bot}
-      tone={waiting ? "warning" : working ? "accent" : undefined}
-      tooltip={[first, ...others].join(", ")}
-      onClick={() => focusView("sessions")}
-    >
-      {t("statusbar.sessions", { list: first })}
     </StatusItem>
   );
 }

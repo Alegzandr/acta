@@ -8,7 +8,8 @@
 import { STATUSES } from "../../core/model.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS, type ViewId } from "../../shared/layout.ts";
-import { LANGUAGES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { PROXY_MODES } from "../../shared/network.ts";
+import { LANGUAGES, TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
 import { canonical } from "./keys.ts";
 
 export const MENUS = ["file", "edit", "view", "go", "page", "tools", "help"] as const;
@@ -300,15 +301,33 @@ export const COMMANDS: readonly Command[] = [
       of("cmd.language", () => LANGUAGE_NAMES[language], "value"),
     ),
   ),
+  ...TEXT_SIZES.map((size) =>
+    command(
+      "settings",
+      `text_size.${size}`,
+      of("cmd.text_size", (t) => t(`settings.text_size.${size}`), "value"),
+    ),
+  ),
+  command("settings", "profile.name", "cmd.profile_name"),
+  command("settings", "profile.job_title", "cmd.profile_job_title"),
   command("settings", "resume.on", "cmd.resume_on"),
   command("settings", "resume.off", "cmd.resume_off"),
   command("settings", "flash.on", "cmd.flash_on"),
   command("settings", "flash.off", "cmd.flash_off"),
+  command("settings", "usage.on", "cmd.usage_on"),
+  command("settings", "usage.off", "cmd.usage_off"),
   command("settings", "vault.recovery", "cmd.vault_unlock_recovery"),
   command("settings", "vault.replace_recovery", "cmd.vault_replace_recovery"),
   command("settings", "vault.make_recovery", "cmd.vault_make_recovery"),
   command("settings", "vault.change_master", "cmd.vault_change_master"),
   command("settings", "vault.settings", "cmd.vault_settings"),
+  ...PROXY_MODES.map((mode) =>
+    command(
+      "settings",
+      `proxy.${mode}`,
+      of("cmd.proxy", (t) => t(`settings.proxy.${mode}`), "value"),
+    ),
+  ),
   command("settings", "network.test", "cmd.network_test"),
 ];
 

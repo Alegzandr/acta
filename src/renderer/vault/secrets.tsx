@@ -128,6 +128,12 @@ type Open =
   | { what: "env"; preview: EnvPreview };
 
 /** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
+/** The entry whose password is typed as soon as it is shown. */
+let passwordOf: number | null = null;
+export const openWithPassword = (id: number): void => {
+  passwordOf = id;
+};
+
 export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const { t, toast } = useApp();
   const { unlocked, copied } = useVault();
@@ -156,6 +162,10 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     // Never a question for the master password that nobody asked for.
     if (start && first && vaultState().unlocked) setEditing(first);
   }, [start, first]);
+  useEffect(() => {
+    if (passwordOf === id && vaultState().unlocked) setEditing("password");
+    passwordOf = null;
+  }, [id]);
   const variables = kind === "env";
   const title = t(variables ? "vault.section.variables" : "vault.section.secrets");
   const full = customFields(entry).length >= fieldsMax(kind);

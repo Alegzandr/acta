@@ -1,0 +1,44 @@
+/** What Settings shows that lives longer than its page. */
+import type { SetupState } from "../../shared/claude-setup.ts";
+import { NETWORK_PLACES, type NetworkAnswer, type NetworkPlace } from "../../shared/network.ts";
+import type { AppContext } from "../context.ts";
+import { store } from "../store.ts";
+
+export const SECTIONS = ["appearance", "profile", "claude", "folders", "vault", "network", "data", "about"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** Where Settings was asked to open: a section, and the field to type in. */
+export const wanted = store<{ section: Section; field?: string } | null>(null);
+export function openSettings({ go }: Pick<AppContext, "go">, section: Section, field?: string): void {
+  wanted.set({ section, ...(field && { field }) });
+  go({ page: "settings" });
+}
+
+export const claudeSetup = store<SetupState>({ check: null, checked: false, busy: false, cli: null });
+window.acta.claude.onSetup(claudeSetup.set);
+void window.acta.claude.setup().then(claudeSetup.set);
+
+/** A question about the setup, asked over whatever page is shown. */
+export const setupDialog = store<"install" | "remove" | null>(null);
+
+export type Checks = Partial<Record<NetworkPlace, NetworkAnswer | "running">>;
+/** Empty until the connection was tested. */
+export const checks = store<Checks>({});
+window.acta.network.onAnswer((place, answer) => {
+  // The answers of a test that was forgotten say nothing about what applies now.
+  if (checks.get()[place] === "running") checks.set({ ...checks.get(), [place]: answer });
+});
+
+let testing: Promise<void> | null = null;
+export function testNetwork(): void {
+  if (Object.values(checks.get()).includes("running")) return;
+  const start = () => {
+    checks.set(Object.fromEntries(NETWORK_PLACES.map(({ id }) => [id, "running"])));
+    testing = window.acta.network.test().finally(() => {
+      testing = null;
+    });
+  };
+  // One that was forgotten may still be answering.
+  if (testing) void testing.then(start);
+  else start();
+}

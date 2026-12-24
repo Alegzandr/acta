@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   app,
   type BrowserWindow,
@@ -10,6 +11,8 @@ import {
   shell,
 } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
+import type { Setup } from "../core/claude/setup.ts";
+import { DB_FILE } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { folder } from "../core/store/folders.ts";
 import type { Store } from "../core/store/store.ts";
@@ -20,6 +23,7 @@ import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import { ClaudeSetup } from "./claude-setup.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
@@ -46,6 +50,8 @@ export interface Context {
   store: Store | null;
   network: Network;
   openError: WireError | null;
+  /** Acta's setup in Claude Code; null where this Acta may not do it. */
+  claudeSetup(): Setup | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
 }
@@ -60,13 +66,14 @@ export interface Running {
   settings: SettingsKeeper;
   vault: VaultSession | null;
   files: FileDesk;
+  claude: ClaudeSetup;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
 
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, network, openError, openDir } = context;
+  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -182,6 +189,7 @@ export function handleIpc(context: Context): Running | null {
   if (!store) return null;
   handle("network.route", () => network.route());
   handle("network.test", () => network.test((place, answer) => send("network.answer", place, answer)));
+  handle("showDatabase", () => asked() && shell.showItemInFolder(path.join(store.dir, DB_FILE)));
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
   const pickFolder = async () => {
@@ -220,8 +228,17 @@ export function handleIpc(context: Context): Running | null {
     dataChanged: dataChanged,
   });
   handleFiles(files, handle, asked);
+  const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
+  handle("claude.setup", () => claude.state);
+  handle("claude.check", () => claude.check());
+  handle(
+    "claude.install",
+    (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
+  );
+  handle("claude.remove", () => asked() && claude.remove());
+  window.on("focus", () => claude.focused());
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, files, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, files, claude, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

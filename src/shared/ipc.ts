@@ -2,6 +2,7 @@
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
+import type { SetupState } from "./claude-setup.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
@@ -45,6 +46,17 @@ export interface Bridge {
     test(): Promise<void>;
     onAnswer(listener: (place: NetworkPlace, answer: NetworkAnswer) => void): () => void;
   };
+  /** Acta's plugin, rules and status line in Claude Code. */
+  claude: {
+    setup(): Promise<SetupState>;
+    onSetup(listener: (state: SetupState) => void): () => void;
+    check(): Promise<void>;
+    /** Also turns Claude Code's own memory off in this project's folders. */
+    install(projectId: number | null): Promise<void>;
+    remove(): Promise<void>;
+  };
+  /** The database file, selected in the system's file manager. */
+  showDatabase(): Promise<void>;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;
   /** Puts a text on the clipboard. */

@@ -9,9 +9,12 @@ import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
+/** Of what is read: timelines, notes, documents. */
+export const TEXT_SIZES = ["small", "default", "large"] as const;
 export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
 export const LANGUAGES = ["en", "fr"] as const;
 export type Theme = (typeof THEMES)[number];
+export type TextSize = (typeof TEXT_SIZES)[number];
 export type Language = (typeof LANGUAGES)[number];
 
 export interface Preferences {
@@ -27,6 +30,7 @@ export interface Preferences {
   places: KeptPlaces;
   /** Of the whole window, in percent. */
   zoom: number;
+  textSize: TextSize;
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
   /** Sections folded on every page of their kind: `topic.timeline`. */
@@ -49,6 +53,8 @@ export interface Preferences {
   newConversations: boolean;
   /** Flash the taskbar when a session waits (Windows). */
   flashWaiting: boolean;
+  /** The status bar leaves the plan's limits out. */
+  hideUsage: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
   /** What opening a file in another app does was said once. */
@@ -64,6 +70,7 @@ export const DEFAULTS: Preferences = {
   layout: null,
   places: {},
   zoom: 100,
+  textSize: "default",
   folded: [],
   folds: [],
   unfolded: [],
@@ -76,6 +83,7 @@ export const DEFAULTS: Preferences = {
   resuming: false,
   newConversations: false,
   flashWaiting: false,
+  hideUsage: false,
   editorSource: false,
   openNoticeSeen: false,
 };
@@ -113,6 +121,7 @@ export function parsePreferences(value: unknown): Preferences {
     layout: v.layout === null || v.layout === undefined ? null : tidyStored(v.layout),
     places: parsePlaces(v.places),
     zoom: pick<number>(ZOOMS, v.zoom, DEFAULTS.zoom),
+    textSize: pick(TEXT_SIZES, v.textSize, DEFAULTS.textSize),
     folded: strings(v.folded, /^[PE]-\d+$/),
     folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),
     unfolded: strings(v.unfolded, /^[PETC]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
@@ -129,6 +138,7 @@ export function parsePreferences(value: unknown): Preferences {
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
+    hideUsage: v.hideUsage === true,
     editorSource: v.editorSource === true,
     openNoticeSeen: v.openNoticeSeen === true,
   };
