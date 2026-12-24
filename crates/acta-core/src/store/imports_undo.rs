@@ -309,7 +309,8 @@ impl Store {
             release_key(&tx, &import, i)?;
         }
         tx.execute(
-            "UPDATE imports SET undone_at = ?2, undone_by = ?3, seen_at = ?2 WHERE id = ?1",
+            "UPDATE imports SET undone_at = ?2, undone_by = ?3, seen_at = ?2, purged = 0
+             WHERE id = ?1",
             params![id.0, now, author],
         )?;
         tx.commit()?;

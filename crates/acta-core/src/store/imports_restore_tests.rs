@@ -125,7 +125,7 @@ fn an_undone_import_is_one_row() {
         ]
     );
     assert!(import.separate.is_empty() && import.rebound.is_none());
-    assert!(w.s().import_in_trash(id).unwrap());
+    assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Waiting);
 }
 
 // ---- restore ----
@@ -164,7 +164,7 @@ fn an_import_comes_back_with_its_keys_and_its_link() {
         assert_eq!((i.undone_at, i.undone_by), (None, None));
         assert_eq!(i.settings, ["autoMemoryEnabled"]);
         assert!(w.trash().is_empty());
-        assert!(!w.s().import_in_trash(id).unwrap());
+        assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Nothing);
         // It can be undone again, with the same numbers.
         assert_eq!(w.preview(id), before);
     }
@@ -608,7 +608,7 @@ fn by_hand_an_import_goes_with_what_was_deleted_before() {
     let report = w.s().trash_purge(&both).unwrap();
     assert!(report.skipped.is_empty());
     assert!(w.trash().is_empty());
-    assert!(!w.s().import_in_trash(id).unwrap());
+    assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Purged);
     assert_eq!(w.rows("SELECT count(*) FROM epics"), 0);
     assert_eq!(w.rows("SELECT count(*) FROM topics"), 0);
     assert_eq!(w.rows("SELECT count(*) FROM import_items"), 0);
@@ -819,7 +819,7 @@ fn a_contact_named_by_what_stays_takes_a_delete_of_its_own() {
     assert_eq!(rows.len(), 2);
     assert!(rows.contains(&row(marie)));
     assert_eq!(w.item(marie).leaves, Leaves::Named(1));
-    assert!(!w.s().import_in_trash(id).unwrap());
+    assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Purged);
     let level: i64 = w.rows("SELECT project_id FROM contacts");
     assert_eq!(level, p.0);
     w.s().restore(marie, H).unwrap();
@@ -874,6 +874,22 @@ fn a_purged_folder_is_not_linked_again() {
         (9, None, false)
     );
     assert!(!w.settings().exists());
+}
+
+/// What only updated has no row; what was purged had one.
+#[test]
+fn an_import_that_left_nothing_in_the_trash_was_not_deleted() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let id = w.fill("topic \"Dock lights\" [n:1]");
+    w.undo(id);
+    assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Nothing);
+    let id = w.fill("topic \"Gates\" [n:2]\ntopic \"Locks\" [n:3]");
+    w.undo(id);
+    let at = w.undone_at(id);
+    w.daily(at);
+    w.daily(at + TRASH_RETENTION_MS);
+    assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Purged);
 }
 
 /// A container the person deleted holds a part of an undone import: it goes

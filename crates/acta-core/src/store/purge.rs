@@ -462,6 +462,7 @@ pub(super) fn purge_rows(
     for sql in dependents {
         tx.execute(&sql, [])?;
     }
+    mark_imports(tx, &chosen, &rows)?;
     super::imports::forget_purged(tx, &rows)?;
     // Commit choices per page (ADR 0011 addendum 2026-11-23) of a
     // purged folder or page: local values keyed by their ids.
@@ -513,6 +514,27 @@ pub(super) fn purge_rows(
         )? as u64;
     }
     Ok((counts, skipped))
+}
+
+/// Notes on the undone imports that something of them is deleted for good:
+/// those chosen, and those `rows` holds records of.
+fn mark_imports(tx: &Connection, chosen: &[TrashRow], rows: &Rows) -> Result<()> {
+    for row in chosen {
+        if let TrashRow::Import(i) = row {
+            tx.execute("UPDATE imports SET purged = 1 WHERE id = ?1", [i.0])?;
+        }
+    }
+    for (t, ids) in rows {
+        tx.execute(
+            &format!(
+                "UPDATE imports SET purged = 1 WHERE undone_at IS NOT NULL
+                   AND uuid IN (SELECT deleted_batch FROM {t} WHERE id IN ({}))",
+                list(ids)
+            ),
+            [],
+        )?;
+    }
+    Ok(())
 }
 
 /// A reference to a missing row: its table, row id, target table and key.

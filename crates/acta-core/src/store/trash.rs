@@ -120,6 +120,19 @@ pub struct TrashImport {
     pub rebound: Option<ImportId>,
 }
 
+/// What became of the records an undo put in the trash
+/// ([`Store::import_in_trash`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportTrash {
+    /// They wait there, as the import's row.
+    Waiting,
+    /// None of it is there, and nothing was deleted for good: the import only
+    /// updated, or it is not undone.
+    Nothing,
+    /// They were deleted for good, or the last of them.
+    Purged,
+}
+
 impl TrashItem {
     /// Why it cannot be restored now, known before any click.
     pub fn blocked(&self) -> Option<RestoreBlocked> {
@@ -863,9 +876,21 @@ impl Store {
         }
     }
 
-    /// Whether an undone import still has a row in the trash.
-    pub fn import_in_trash(&self, id: ImportId) -> Result<bool> {
-        is_trashed(&self.conn, id)
+    /// What the trash holds of an undone import.
+    pub fn import_in_trash(&self, id: ImportId) -> Result<ImportTrash> {
+        if is_trashed(&self.conn, id)? {
+            return Ok(ImportTrash::Waiting);
+        }
+        let purged = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM imports WHERE id = ?1 AND undone_at IS NOT NULL AND purged)",
+            [id.0],
+            |r| r.get(0),
+        )?;
+        Ok(if purged {
+            ImportTrash::Purged
+        } else {
+            ImportTrash::Nothing
+        })
     }
 
     /// What was deleted on its own, newest first.

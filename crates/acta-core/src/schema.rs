@@ -1009,6 +1009,7 @@ CREATE TABLE trash_dates (
 /// - `imports`: one batch (`I-n`). `folder_id` and `folder_path` are the
 ///   link it made, `settings` the entries the settings writer added (JSON
 ///   list), `keep_memory` whether it left Claude Code's auto memory on.
+///   `purged`: since its undo, something of it was deleted for good.
 /// - `import_parts`: one write; `created` and `updated` are counts per kind
 ///   (JSON), `started_at`..`written_at` the time of its transaction.
 /// - `import_items`: one line per record a batch created, updated, adopted
@@ -1042,7 +1043,8 @@ CREATE TABLE imports (
     seen_at INTEGER,
     notice_closed_at INTEGER,
     undone_at INTEGER,
-    undone_by TEXT
+    undone_by TEXT,
+    purged INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX imports_project ON imports(project_id, id);
 

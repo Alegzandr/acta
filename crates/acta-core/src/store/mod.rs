@@ -82,7 +82,8 @@ pub use transcripts::{
     TRANSCRIPT_TITLE_MAX, TranscriptPatch,
 };
 pub use trash::{
-    Refused, RestoreBlocked, RestoredMany, TRASH_RETENTION_MS, TrashImport, TrashItem, TrashRow,
+    ImportTrash, Refused, RestoreBlocked, RestoredMany, TRASH_RETENTION_MS, TrashImport, TrashItem,
+    TrashRow,
 };
 pub use trash_dates::{Leaves, TRASH_NOTICE_MS, TrashMaintenance};
 pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
