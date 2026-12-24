@@ -205,6 +205,9 @@ pub struct SettingsPage {
     network: Option<Entity<crate::settings_network::NetworkSettings>>,
     reveal_network: Rc<Cell<u8>>,
     reveal_voice: Rc<Cell<u8>>,
+    /// Settings > Vault (components-vault.md 5), once the store is open.
+    vault: Option<Entity<crate::vault_settings::VaultSettings>>,
+    reveal_vault: Rc<Cell<u8>>,
     fit: Rc<RefCell<FitState>>,
     /// Whether the last frame drew the fitted page.
     fitted: bool,
@@ -287,6 +290,8 @@ impl SettingsPage {
                 cx.new(|cx| crate::voice::settings_view::VoiceSettings::new(d, window, cx))
             }),
             reveal_voice: Default::default(),
+            vault: None,
+            reveal_vault: Default::default(),
             network: None,
             reveal_network: Default::default(),
             fit: Rc::default(),
@@ -305,6 +310,12 @@ impl SettingsPage {
     /// Scroll to Settings > Voice once it is laid out.
     pub fn reveal_voice(&mut self, cx: &mut Context<Self>) {
         self.reveal_voice.set(REVEAL_FRAMES);
+        cx.notify();
+    }
+
+    /// Scroll to Settings > Vault once it is laid out.
+    pub fn reveal_vault(&mut self, cx: &mut Context<Self>) {
+        self.reveal_vault.set(REVEAL_FRAMES);
         cx.notify();
     }
 
@@ -556,8 +567,7 @@ struct Section {
 }
 
 /// The sections of each column, in two and in three columns (layout.md
-/// 4.2.2). `settings.vault` takes its place here when it is built: after
-/// Claude Code.
+/// 4.2.2).
 const TWO: [&[RegionKey]; 2] = [
     &[
         "settings.profile",
@@ -568,6 +578,7 @@ const TWO: [&[RegionKey]; 2] = [
     ],
     &[
         "settings.claude",
+        "settings.vault",
         "settings.folders",
         "settings.network",
         "settings.data",
@@ -575,7 +586,7 @@ const TWO: [&[RegionKey]; 2] = [
 ];
 const THREE: [&[RegionKey]; 3] = [
     &["settings.profile", "settings.appearance", "settings.about"],
-    &["settings.claude", "settings.folders"],
+    &["settings.claude", "settings.vault", "settings.folders"],
     &[
         "settings.voice",
         "settings.chat",
@@ -644,6 +655,10 @@ impl SettingsPage {
             network.update(cx, |network, _| network.scrolls_in(scroll.clone()));
             revealed(network, &self.reveal_network, scroll)
         });
+        let vault = self.vault.clone().map(|vault| {
+            let scroll = self.scroll_of("settings.vault");
+            revealed(vault, &self.reveal_vault, scroll)
+        });
         // A failure shows its error where the profile goes (components.md
         // 5, Page states).
         let profile = match stored_part(&self.load) {
@@ -689,6 +704,11 @@ impl SettingsPage {
                 "settings.claude",
                 Key::SettingsClaude,
                 self.claude_section(locale, t, cx),
+            ),
+            section(
+                "settings.vault",
+                Key::SettingsVault,
+                vault.into_iter().collect(),
             ),
             section(
                 "settings.voice",
@@ -1016,6 +1036,7 @@ impl SettingsPage {
                 page.reload(cx);
             }
         }));
+        self.vault = Some(cx.new(|cx| crate::vault_settings::VaultSettings::new(ws.clone(), cx)));
         self.ws = Some(ws);
         self.reload(cx);
     }
@@ -2130,11 +2151,16 @@ mod tests {
                 "settings.chat",
                 "settings.about",
             ],
-            vec!["settings.claude", "settings.network", "settings.data"],
+            vec![
+                "settings.claude",
+                "settings.vault",
+                "settings.network",
+                "settings.data",
+            ],
         ];
         let three = vec![
             vec!["settings.profile", "settings.appearance", "settings.about"],
-            vec!["settings.claude"],
+            vec!["settings.claude", "settings.vault"],
             vec![
                 "settings.voice",
                 "settings.chat",

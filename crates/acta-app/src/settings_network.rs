@@ -32,9 +32,6 @@ use crate::zoom::px;
 /// Before a running check says so (components-app.md 5).
 const SAY_CHECKING: Duration = Duration::from_millis(400);
 const COPIED_FOR: Duration = Duration::from_millis(1500);
-/// The longest "Set password..." waits for the vault, if giving up its
-/// unlock went unnoticed.
-const UNLOCK_WAIT: Duration = Duration::from_secs(120);
 
 pub fn mode_key(mode: ProxyMode) -> Key {
     match mode {
@@ -198,8 +195,8 @@ pub struct NetworkSettings {
     scroll: gpui::ScrollHandle,
     show_checks: Rc<Cell<u8>>,
     copied: Option<usize>,
-    /// When "Set password..." asked for the vault to be unlocked.
-    unlocking: Option<Instant>,
+    /// The unlocks that were over when "Set password..." asked for one.
+    unlocking: Option<u64>,
     _resolve: Task<()>,
     _checks: Vec<Task<()>>,
     _copied: Task<()>,
@@ -263,8 +260,7 @@ impl NetworkSettings {
         self.resolve(cx);
     }
 
-    /// The page was left, or the vault's unlock given up: "Set password..."
-    /// no longer waits for it.
+    /// The page was left: "Set password..." no longer waits for the vault.
     pub fn stop_waiting(&mut self) {
         self.unlocking = None;
     }
@@ -278,7 +274,7 @@ impl NetworkSettings {
     fn follow(&mut self, cx: &mut Context<Self>) {
         let ws = self.ws.read(cx);
         let changed = ws.network.settings != self.seen;
-        let unlocked = ws.vault.lock.is_unlocked();
+        let (over, unlocked) = (ws.vault.unlock_over, ws.vault.unlock_done);
         if changed {
             // The entry's id alone changes nothing that was resolved.
             let same_route = ProxySettings {
@@ -298,11 +294,11 @@ impl NetworkSettings {
                 self.opened(cx);
             }
         }
-        if unlocked
-            && let Some(asked) = self.unlocking.take()
-            && asked.elapsed() < UNLOCK_WAIT
-        {
-            self.set_password(cx);
+        if self.unlocking.is_some_and(|asked| asked != over) {
+            self.unlocking = None;
+            if unlocked && self.ws.read(cx).vault.lock.is_unlocked() {
+                self.set_password(cx);
+            }
         }
         cx.notify();
     }
@@ -434,7 +430,7 @@ impl NetworkSettings {
     /// is unlocked first.
     fn set_password(&mut self, cx: &mut Context<Self>) {
         if !self.ws.read(cx).vault.lock.is_unlocked() {
-            self.unlocking = Some(Instant::now());
+            self.unlocking = Some(self.ws.read(cx).vault.unlock_over);
             cx.emit(PageEvent::Run(Command::VaultUnlock));
             return;
         }

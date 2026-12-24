@@ -38,8 +38,8 @@ use crate::time::now_ms;
 /// The vault, unlocked: its uuid and its key. Not `Clone`; its `Debug`
 /// shows nothing.
 pub struct UnlockedVault {
-    uuid: String,
-    key: VaultKey,
+    pub(super) uuid: String,
+    pub(super) key: VaultKey,
 }
 
 impl std::fmt::Debug for UnlockedVault {
@@ -221,6 +221,33 @@ impl UnlockedVault {
             [&self.uuid],
         )?;
         insert_key(&tx, &self.uuid, "recovery", &wrap)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// "Make a recovery key..." on Windows, for a vault made on macOS or
+    /// Linux: its recovery key and Windows Hello's wrap in one step, so
+    /// neither is there without the other. `hello` is `None` where Windows
+    /// Hello is not set up or already opens the vault.
+    pub fn make_recovery_key(
+        &self,
+        store: &mut Store,
+        recovery: &RecoveryKey,
+        hello: Option<&HelloSignature>,
+    ) -> Result<()> {
+        let wrap = self.key.wrap(&recovery.passphrase(), LOG_N_RECOVERY)?;
+        let hello = hello
+            .map(|sig| self.key.wrap_with(&sig.kek(), &hello_challenge(&self.uuid)))
+            .transpose()?;
+        let tx = store.write()?;
+        for (kind, wrap) in [("recovery", Some(wrap)), ("hello", hello)] {
+            let Some(wrap) = wrap else { continue };
+            tx.execute(
+                "DELETE FROM vault_keys WHERE key_id = ?1 AND kind = ?2",
+                params![self.uuid, kind],
+            )?;
+            insert_key(&tx, &self.uuid, kind, &wrap)?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -477,7 +504,7 @@ impl UnlockedVault {
         let value = self
             .secret(store, entry, &SecretField::Custom(field.to_owned()))?
             .unwrap_or_else(|| SecretValue::new(String::new()));
-        let value = crate::store::vault::field_value_arg(value.expose())?;
+        let value = crate::store::vault::field_value_arg("", value.expose())?;
         let tx = store.write()?;
         if !read_field(&tx, entry, field)?.0 {
             return Ok(());
@@ -563,6 +590,21 @@ impl UnlockedVault {
             })
     }
 
+    /// [`UnlockedVault::reseal_foreign`] with the passphrase of the backup
+    /// they came with, when that backup was made with its vault unlocked.
+    pub fn reseal_foreign_passphrase(
+        &self,
+        store: &mut Store,
+        key_id: &str,
+        passphrase: &crate::store::Passphrase,
+    ) -> Result<(usize, Vec<VaultEntryId>)> {
+        self.reseal_foreign_with(store, key_id, passphrase.secret())
+            .map_err(|e| match e {
+                Error::WrongMasterPassword => Error::WrongPassphrase,
+                e => e,
+            })
+    }
+
     fn reseal_foreign_with(
         &self,
         store: &mut Store,
@@ -598,6 +640,22 @@ impl UnlockedVault {
         }
         let foreign = foreign.ok_or_else(|| unwrap_error(failure))?;
         let tx = store.write()?;
+        let done = self.reseal_rows(&tx, key_id, &foreign)?;
+        tx.commit()?;
+        Ok(done)
+    }
+
+    /// Moves every value sealed under `foreign`, the key of the vault
+    /// `key_id`, to this vault's key, inside the caller's transaction.
+    pub(super) fn reseal_rows(
+        &self,
+        tx: &rusqlite::Connection,
+        key_id: &str,
+        foreign: &VaultKey,
+    ) -> Result<(usize, Vec<VaultEntryId>)> {
+        if key_id == self.uuid {
+            return Err(Error::Invalid("that is this vault's own key".into()));
+        }
         let rows: Vec<(i64, i64, String, String, Vec<u8>)> = {
             let mut stmt = tx.prepare(
                 "SELECT s.id, e.id, e.uuid, s.field, s.sealed FROM vault_secrets s
@@ -624,7 +682,7 @@ impl UnlockedVault {
             moved.insert(eid);
         }
         for eid in &moved {
-            touch(&tx, *eid, Author::Human, now)?;
+            touch(tx, *eid, Author::Human, now)?;
         }
         if damaged.is_empty() {
             tx.execute(
@@ -632,7 +690,6 @@ impl UnlockedVault {
                 [key_id],
             )?;
         }
-        tx.commit()?;
         let resealed = moved.difference(&damaged).count();
         Ok((resealed, damaged.into_iter().map(VaultEntryId).collect()))
     }

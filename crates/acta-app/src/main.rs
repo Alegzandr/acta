@@ -111,6 +111,8 @@ mod vault_hello;
 mod vault_lock;
 mod vault_model;
 mod vault_page;
+mod vault_popover;
+mod vault_settings;
 mod viewer_image;
 mod viewer_text;
 mod voice;

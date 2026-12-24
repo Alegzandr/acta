@@ -9,7 +9,8 @@ use std::sync::Arc;
 use crate::zoom::px;
 use acta_core::model::ProjectId;
 use acta_core::snapshots::{Snapshot, SnapshotKind};
-use acta_core::store::{ExportFile, FileTotals, ImportReport, Passphrase, Strength};
+use acta_core::store::{ExportFile, FileTotals, ImportReport, Passphrase, Strength, VaultImport};
+use acta_core::vault::BackupKey;
 use acta_ui::component::input::{Input, InputEvent, InputState};
 use gpui::AppContext as _;
 use gpui::prelude::FluentBuilder as _;
@@ -47,6 +48,8 @@ pub enum Kind {
     Export {
         project: Option<(ProjectId, String)>,
         this_project: bool,
+        /// (W) "Unlock..." under the vault's lines: Windows Hello failed.
+        hello_failed: bool,
         /// "Include attached files", on by default (ADR 0012, 9).
         include_files: bool,
         /// The attached files of everything and of the project, once read.
@@ -77,6 +80,9 @@ pub enum Kind {
         /// From the key-loss screen: confirming sets the unreadable
         /// database aside and imports into a new one.
         recovery: bool,
+        /// The key of the backup's vault, opened by the passphrase just
+        /// typed; wiped with the dialog, or once the import used it.
+        key: Option<BackupKey>,
     },
     /// The file could not be imported: one notice and Close.
     ImportRefused {
@@ -191,6 +197,8 @@ pub struct Dialog {
     /// What the fields hold, read once per change, never per frame: the
     /// passphrase hint and readiness, or whether the reset word is typed.
     typed: Typed,
+    /// The first of `_subs` that are not the fields': kept when they go.
+    follows: usize,
     _subs: Vec<Subscription>,
 }
 
@@ -439,6 +447,65 @@ pub fn report_into_empty(file: &ExportFile) -> ImportReport {
     }
 }
 
+/// Which of the two keys a locked vault's backup is said to open with:
+/// the platform's own when the vault has it.
+fn opened_by(
+    recovery: bool,
+    password: bool,
+    windows: bool,
+    by_recovery: Key,
+    by_master: Key,
+) -> Key {
+    if (windows && recovery) || !password {
+        by_recovery
+    } else {
+        by_master
+    }
+}
+
+/// The line of the import preview that says what happens to the backup's
+/// vault, and the count it takes (components-vault.md 5, Backups). `opened`:
+/// the backup's passphrase opens it; `unlocked`: the vault here is.
+fn import_vault_line(
+    file: &ExportFile,
+    vault: VaultImport,
+    opened: bool,
+    unlocked: bool,
+    windows: bool,
+) -> Option<(Key, Option<u64>)> {
+    let has = |kind: &str| {
+        file.vault
+            .as_ref()
+            .is_some_and(|v| v.keys.iter().any(|k| k.key_id == v.uuid && k.kind == kind))
+    };
+    match vault {
+        VaultImport::None | VaultImport::Skipped => None,
+        VaultImport::Adopted if !opened => Some((
+            opened_by(
+                has("recovery"),
+                has("password"),
+                windows,
+                Key::ImportVaultNewRecovery,
+                Key::ImportVaultNewLockedMaster,
+            ),
+            None,
+        )),
+        VaultImport::Adopted if windows => Some((Key::ImportVaultNew, None)),
+        VaultImport::Adopted if has("password") => Some((Key::ImportVaultNewMaster, None)),
+        VaultImport::Adopted => Some((Key::ImportVaultNewChoose, None)),
+        VaultImport::Same => Some((Key::ImportVaultSame, None)),
+        VaultImport::Other { waiting } if waiting <= 0 => None,
+        VaultImport::Other { waiting } => {
+            let key = match (opened, unlocked) {
+                (true, true) => Key::ImportVaultOther,
+                (true, false) => Key::ImportVaultOtherUnlock,
+                (false, _) => Key::ImportVaultOtherLocked,
+            };
+            Some((key, Some(waiting as u64)))
+        }
+    }
+}
+
 /// The label of a snapshot kind (components-app.md 5, Snapshot restore).
 pub fn snapshot_label(locale: Locale, kind: SnapshotKind) -> String {
     match kind {
@@ -509,6 +576,13 @@ impl Dialog {
             })
             .detach();
         }
+        let mut subs = Vec::new();
+        // "Back up" and the import preview say what the vault's state
+        // means for the backup: they follow it.
+        if let (Kind::Export { .. } | Kind::ImportPassphrase { .. }, Some(ws)) = (&kind, &ws) {
+            subs.push(cx.observe(ws, |_, _, cx| cx.notify()));
+        }
+        let follows = subs.len();
         let locale = settings::locale(cx);
         let placeholders: &[Key] = match &kind {
             // A project with no topic has nothing to seal: no fields.
@@ -522,7 +596,6 @@ impl Dialog {
         };
         let masked = !matches!(kind, Kind::Reset { .. });
         let mut fields = Vec::new();
-        let mut subs = Vec::new();
         for (i, key) in placeholders.iter().enumerate() {
             let placeholder = text(locale, *key);
             let field = cx.new(|cx| {
@@ -574,6 +647,7 @@ impl Dialog {
             list_focused: false,
             focused_field: None,
             typed: Typed::default(),
+            follows,
             _subs: subs,
         }
     }
@@ -602,6 +676,105 @@ impl Dialog {
         };
     }
 
+    /// The key of the backup's vault, for the key-loss import.
+    pub fn take_backup_key(&mut self) -> Option<BackupKey> {
+        match &mut self.kind {
+            Kind::Import { key, .. } => key.take(),
+            _ => None,
+        }
+    }
+
+    /// (W) "Unlock..." of "Back up": Windows Hello's own prompt, with no
+    /// dialog over this one. A cancel changes nothing.
+    fn unlock_vault(&mut self, cx: &mut Context<Self>) {
+        use crate::vault_dialog::HelloUnlock;
+        let Some(ws) = self.ws.clone() else { return };
+        if let Kind::Export { hello_failed, .. } = &mut self.kind {
+            *hello_failed = false;
+        }
+        let task = crate::vault_dialog::hello_unlock(&ws, cx);
+        cx.spawn(async move |dialog, cx| {
+            let done = task.await;
+            let failed = matches!(done, HelloUnlock::Ask(_));
+            if let HelloUnlock::Unlocked(vault) = done {
+                ws.update(cx, |ws, cx| ws.vault_unlocked(vault, cx));
+            }
+            let _ = dialog.update(cx, |d, cx| {
+                if let Kind::Export { hello_failed, .. } = &mut d.kind {
+                    *hello_failed = failed;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// What "Back up" says of the vault, when its scope holds entries.
+    fn vault_lines(
+        &self,
+        this_project: Option<ProjectId>,
+        hello_failed: bool,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (unlocked, info) = {
+            let vault = &self.ws.as_ref()?.read(cx).vault;
+            let info = vault.info.clone()?;
+            let inside = match this_project {
+                Some(p) => vault.projects.contains(&p),
+                None => info.entries > 0,
+            };
+            if !inside {
+                return None;
+            }
+            (vault.lock.is_unlocked(), info)
+        };
+        let windows = crate::vault_dialog::windows();
+        let line = |key: Key| {
+            type_scale::SMALL
+                .el()
+                .text_color(t.text_secondary)
+                .child(text(locale, key))
+        };
+        let col = div().flex().flex_col().gap(px(4.));
+        if unlocked {
+            return Some(col.child(line(Key::ExportVaultIncluded)).into_any_element());
+        }
+        let by_hello = windows && crate::vault_dialog::unlock_step(&info).is_none();
+        let hint = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .child(line(Key::ExportVaultUnlockHint).flex_1().min_w_0())
+            .when(by_hello, |row| {
+                row.child(
+                    ui::button(
+                        "export-unlock",
+                        text(locale, Key::VaultUnlockEllipsis),
+                        Variant::Ghost,
+                        false,
+                        t,
+                    )
+                    .on_click(cx.listener(|d, _, _, cx| d.unlock_vault(cx))),
+                )
+            });
+        Some(
+            col.child(line(opened_by(
+                info.recovery_made_at.is_some(),
+                info.password_changed_at.is_some(),
+                windows,
+                Key::ExportVaultOpensRecovery,
+                Key::ExportVaultOpensMaster,
+            )))
+            .child(hint)
+            .when(hello_failed, |c| c.child(line(Key::VaultUnlockHelloFailed)))
+            .into_any_element(),
+        )
+    }
+
     fn close(&mut self, cx: &mut Context<Self>) {
         cx.emit(DialogEvent::Close);
     }
@@ -618,7 +791,7 @@ impl Dialog {
     /// longer than the dialog step that needs it.
     fn drop_fields(&mut self) {
         self.fields.clear();
-        self._subs.clear();
+        self._subs.truncate(self.follows);
         self.focused_field = None;
         self.typed = Typed::default();
     }
@@ -713,6 +886,16 @@ impl Dialog {
         let dir = crate::paths_view::home()
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
+        // A backup made while the vault is unlocked opens it with its own
+        // passphrase (ADR 0018), as the dialog said when it was confirmed:
+        // the wrap is made now, and the vault's key is not held while the
+        // person chooses a file. A handover carries no vault.
+        let vault = backup.then(|| ws.read(cx).vault.lock.key()).flatten();
+        let pass = Arc::new(pass);
+        let wrap = cx.background_spawn({
+            let pass = Arc::clone(&pass);
+            async move { vault.map(|v| v.backup_wrap(&pass)) }
+        });
         let chosen = cx.prompt_for_new_path(&dir, Some(&name));
         cx.emit(DialogEvent::Close);
         cx.spawn(async move |_, cx| {
@@ -741,18 +924,21 @@ impl Dialog {
                     return;
                 }
             };
-            let file = Arc::new(file);
             let written = cx
                 .background_executor()
-                .spawn({
-                    let file = Arc::clone(&file);
-                    async move { file.save_backup(&path, &pass) }
+                .spawn(async move {
+                    let mut file = file;
+                    if let Some(wrap) = wrap.await {
+                        file.add_vault_wrap(wrap?);
+                    }
+                    file.save_backup(&path, &pass)?;
+                    Ok::<_, acta_core::Error>(file)
                 })
                 .await;
-            if written.is_err() {
+            let Ok(file) = written else {
                 ws.update(cx, |ws, cx| ws.toast_error(Key::ErrorSave, cx));
                 return;
-            }
+            };
             ws.update(cx, |ws, cx| {
                 if backup {
                     ws.write_detached(cx, Key::ErrorSave, |store| store.record_export());
@@ -793,25 +979,35 @@ impl Dialog {
         let db = self.ws.as_ref().map(|ws| ws.read(cx).db.clone());
         let task = cx.background_spawn(async move {
             let file = ExportFile::read_backup(&path, &pass)?;
+            let key = BackupKey::open(&file, &pass);
             drop(pass);
             let report = match db {
                 Some(db) => db.lock().import(&file, true)?,
                 None => report_into_empty(&file),
             };
-            Ok::<_, acta_core::Error>((file, report))
+            // Kept only for an import that uses it: the key of this very
+            // vault would outlive a lock under the open preview.
+            let key = key.filter(|_| {
+                matches!(
+                    report.vault,
+                    VaultImport::Adopted | VaultImport::Other { .. }
+                )
+            });
+            Ok::<_, acta_core::Error>((file, report, key))
         });
         cx.spawn_in(window, async move |dialog, cx| {
             let result = task.await;
             let _ = dialog.update_in(cx, |d, window, cx| {
                 let locale = settings::locale(cx);
                 match result {
-                    Ok((file, report)) => {
+                    Ok((file, report, key)) => {
                         d.drop_fields();
                         d.kind = Kind::Import {
                             file_name,
                             file: Arc::new(file),
                             report,
                             recovery: d.ws.is_none(),
+                            key,
                         };
                         window.focus(&d.safe, cx);
                     }
@@ -847,13 +1043,18 @@ impl Dialog {
             return;
         }
         let Some(ws) = self.ws.clone() else { return };
+        let key = self.take_backup_key();
         cx.emit(DialogEvent::Close);
         cx.spawn(async move |_, cx| {
             let task = ws.update(cx, |ws, cx| {
                 let file = Arc::clone(&file);
-                ws.write(cx, Key::ErrorSave, move |store| store.import(&file, false))
+                let current = ws.vault.lock.key();
+                ws.write(cx, Key::ErrorSave, move |store| {
+                    store.import_backup(&file, key, current.as_deref())
+                })
             });
-            let Ok(report) = task.await else { return };
+            let Ok(done) = task.await else { return };
+            let report = done.report;
             // Existence is checked off the store.
             let paths = probe_safe_paths(&file);
             let missing = cx
@@ -863,6 +1064,7 @@ impl Dialog {
             ws.update(cx, |ws, cx| {
                 let message = import_done(settings::locale(cx), &report, missing);
                 ws.toast(message, ToastKind::Done, cx);
+                ws.vault_imported(done.unlocked, done.waiting, cx);
             });
         })
         .detach();
@@ -990,8 +1192,11 @@ impl Dialog {
                 this_project,
                 include_files,
                 files,
+                hello_failed,
             } => {
                 let this_project = *this_project;
+                let of = project.as_ref().filter(|_| this_project).map(|p| p.0);
+                let vault = self.vault_lines(of, *hello_failed, locale, t, cx);
                 let include = *include_files;
                 // Hidden when the scope holds no file.
                 let totals = files.as_ref().and_then(
@@ -1058,6 +1263,7 @@ impl Dialog {
                     .flex_col()
                     .gap(px(16.))
                     .children(scope)
+                    .children(vault)
                     .children(checkbox.map(|c| ui::focusable(c, t, false)))
                     .child(self.passphrase_fields(locale, t))
                     .into_any_element();
@@ -1333,8 +1539,21 @@ impl Dialog {
                 file_name,
                 file,
                 report,
+                key,
                 ..
             } => {
+                let unlocked = self
+                    .ws
+                    .as_ref()
+                    .is_some_and(|ws| ws.read(cx).vault.lock.is_unlocked());
+                let vault = import_vault_line(
+                    file,
+                    report.vault,
+                    key.is_some(),
+                    unlocked,
+                    crate::vault_dialog::windows(),
+                )
+                .map(|(key, n)| tr(locale, key, &[("n", Arg::Count(n.unwrap_or(0)))]));
                 let title = tr(locale, Key::ImportTitle, &[("file", Arg::Text(file_name))]);
                 let date = when::date(locale, file.exported_at);
                 let projects = tr(
@@ -1372,6 +1591,7 @@ impl Dialog {
                     (Key::ImportKindEntries, report.entries),
                     (Key::ImportKindNotes, report.notes),
                     (Key::SectionKnowledge, report.knowledge),
+                    (Key::ImportKindVault, report.vault_entries),
                 ];
                 let header = type_scale::SMALL
                     .el()
@@ -1448,6 +1668,13 @@ impl Dialog {
                             .text_color(t.text_secondary)
                             .child(text(locale, Key::ImportSafe)),
                     )
+                    .children(vault.map(|line| {
+                        type_scale::SMALL
+                            .el()
+                            .mt(px(8.))
+                            .text_color(t.text_secondary)
+                            .child(line)
+                    }))
                     .into_any_element();
                 let buttons = vec![
                     ui::button(
@@ -2249,6 +2476,75 @@ mod tests {
             })
             .contains("format 6")
         );
+    }
+
+    #[test]
+    fn the_import_says_what_happens_to_the_vault() {
+        use acta_core::store::{VaultImport as I, XVault, XVaultKey};
+        let temp = crate::db::test_support::temp_store();
+        let mut file = temp.store.export(None).unwrap();
+        let mut keys = |kinds: &[&str]| {
+            file.vault = Some(XVault {
+                uuid: "v".into(),
+                created_at: 0,
+                keys: kinds
+                    .iter()
+                    .map(|k| XVaultKey {
+                        uuid: "k".into(),
+                        key_id: "v".into(),
+                        kind: (*k).into(),
+                        wrap: String::new(),
+                        created_at: 0,
+                        imported_at: None,
+                    })
+                    .collect(),
+                entries: vec![],
+            });
+            file.clone()
+        };
+        let mac = keys(&["password"]);
+        let win = keys(&["recovery"]);
+        let say = |file, vault, opened, unlocked, windows| {
+            import_vault_line(file, vault, opened, unlocked, windows)
+        };
+        let one = |key| Some((key, None));
+        assert_eq!(
+            say(&mac, I::Adopted, true, false, true),
+            one(Key::ImportVaultNew)
+        );
+        assert_eq!(
+            say(&mac, I::Adopted, true, false, false),
+            one(Key::ImportVaultNewMaster)
+        );
+        assert_eq!(
+            say(&win, I::Adopted, true, false, false),
+            one(Key::ImportVaultNewChoose)
+        );
+        assert_eq!(
+            say(&win, I::Adopted, false, false, false),
+            one(Key::ImportVaultNewRecovery)
+        );
+        assert_eq!(
+            say(&mac, I::Adopted, false, false, true),
+            one(Key::ImportVaultNewLockedMaster)
+        );
+        assert_eq!(
+            say(&mac, I::Same, true, false, true),
+            one(Key::ImportVaultSame)
+        );
+        let other = I::Other { waiting: 12 };
+        let n = |key| Some((key, Some(12)));
+        assert_eq!(say(&mac, other, true, true, true), n(Key::ImportVaultOther));
+        assert_eq!(
+            say(&mac, other, true, false, true),
+            n(Key::ImportVaultOtherUnlock)
+        );
+        assert_eq!(
+            say(&mac, other, false, true, true),
+            n(Key::ImportVaultOtherLocked)
+        );
+        assert_eq!(say(&mac, I::Other { waiting: 0 }, true, true, true), None);
+        assert_eq!(say(&mac, I::None, false, false, true), None);
     }
 
     #[test]

@@ -1496,14 +1496,17 @@ fn vault_clause(vault: acta_core::store::VaultImport) -> String {
         VaultImport::None | VaultImport::Other { waiting: 0 } => String::new(),
         VaultImport::Skipped => "; the vault left out".to_owned(),
         VaultImport::Adopted => {
-            "; vault adopted: it opens with that backup's master password".to_owned()
+            "; vault adopted: it opens with its recovery key or master password".to_owned()
         }
         VaultImport::Same => "; vault merged".to_owned(),
         VaultImport::Other { waiting: 1 } => {
-            "; 1 vault entry waits for that backup's master password, open Acta".to_owned()
+            "; 1 vault entry waits for that backup's passphrase or its vault's key, open Acta"
+                .to_owned()
         }
         VaultImport::Other { waiting } => {
-            format!("; {waiting} vault entries wait for that backup's master password, open Acta")
+            format!(
+                "; {waiting} vault entries wait for that backup's passphrase or its vault's key, open Acta"
+            )
         }
     }
 }
@@ -1578,12 +1581,12 @@ mod tests {
         assert_eq!(vault_clause(VaultImport::Other { waiting: 0 }), "");
         assert_eq!(
             vault_clause(VaultImport::Adopted),
-            "; vault adopted: it opens with that backup's master password"
+            "; vault adopted: it opens with its recovery key or master password"
         );
         assert_eq!(vault_clause(VaultImport::Same), "; vault merged");
         assert_eq!(
             vault_clause(VaultImport::Other { waiting: 3 }),
-            "; 3 vault entries wait for that backup's master password, open Acta"
+            "; 3 vault entries wait for that backup's passphrase or its vault's key, open Acta"
         );
         assert!(vault_clause(VaultImport::Other { waiting: 1 }).contains("1 vault entry waits"));
     }

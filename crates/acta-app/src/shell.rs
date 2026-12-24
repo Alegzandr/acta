@@ -1115,6 +1115,7 @@ impl Shell {
                 self.after_reload(window, cx);
                 self.sync_followed(true, cx);
             }
+            WorkspaceEvent::VaultImported => self.vault_after_import(window, cx),
         }
     }
 
@@ -3424,8 +3425,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // It may take the place of the vault's dialog.
-        self.network_stops_waiting(cx);
+        // The vault's dialog is modal: a key may be half made or written.
+        if self.vault_dialog_open() {
+            return;
+        }
         let context = self.menu_context(window, cx);
         let locale = settings::locale(cx);
         let focus = window.focused(cx);
@@ -3729,11 +3732,6 @@ impl Shell {
             *dialog = None;
             cx.notify();
             return;
-        }
-        let Some(bench) = self.bench() else { return };
-        let vault = matches!(bench.overlay, Some(Overlay::Vault(_)));
-        if vault && !bench.ws.read(cx).vault.lock.is_unlocked() {
-            self.network_stops_waiting(cx);
         }
         let Some(bench) = self.bench() else { return };
         bench.overlay = None;
@@ -4095,7 +4093,15 @@ impl Shell {
             }
             Command::VaultUnlockRecovery
             | Command::VaultReplaceRecovery
-            | Command::VaultMakeRecovery => self.vault_recovery(command, window, cx),
+            | Command::VaultMakeRecovery
+            | Command::VaultHelloSetup
+            | Command::VaultChangeMaster => self.vault_recovery(command, window, cx),
+            Command::VaultSettings => {
+                self.open_settings(window, cx);
+                if let Some(bench) = self.bench() {
+                    bench.settings.update(cx, |page, cx| page.reveal_vault(cx));
+                }
+            }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
                 if let Some(bench) = self.bench()
@@ -4454,6 +4460,10 @@ impl Shell {
     /// `Mod+N`: quick capture on the active project. A kept draft linked
     /// to a question of another project keeps its text, not its link.
     fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Before the draft's link is looked at (see `open_capture_on`).
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         let Some(project) = bench.active_project else {
             return;
@@ -4466,6 +4476,9 @@ impl Shell {
     }
 
     fn open_capture_on(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vault_dialog_open() {
+            return;
+        }
         let Some(bench) = self.bench() else { return };
         bench.return_focus = window.focused(cx);
         let ws = bench.ws.clone();
@@ -4532,7 +4545,6 @@ impl Shell {
                 }
             },
         );
-        self.network_stops_waiting(cx);
         let Some(bench) = self.bench() else { return };
         bench._subs.push(sub);
         bench.overlay = Some(Overlay::Capture(capture));
@@ -4540,14 +4552,13 @@ impl Shell {
     }
 
     fn open_dialog(&mut self, kind: DialogKind, window: &mut Window, cx: &mut Context<Self>) {
-        self.network_stops_waiting(cx);
         let ws = self.bench().map(|bench| bench.ws.clone());
         let return_focus = window.focused(cx);
         let dialog = cx.new(|cx| Dialog::new(ws, kind, window, cx));
         let sub = cx.subscribe_in(
             &dialog,
             window,
-            |shell, _, event: &DialogEvent, window, cx| match event {
+            |shell, dialog, event: &DialogEvent, window, cx| match event {
                 DialogEvent::Close => {
                     if let Some(bench) = shell.bench() {
                         bench.pending_triage = None;
@@ -4617,8 +4628,9 @@ impl Shell {
                 }
                 DialogEvent::Recover(file) => {
                     let file = std::sync::Arc::clone(file);
+                    let key = dialog.update(cx, |d, _| d.take_backup_key());
                     shell.close_overlay(window, cx);
-                    shell.start_empty(Some(file), window, cx);
+                    shell.start_empty(Some((file, key)), window, cx);
                 }
             },
         );
@@ -4652,6 +4664,7 @@ impl Shell {
             DialogKind::Export {
                 project,
                 this_project: false,
+                hello_failed: false,
                 include_files: true,
                 files: None,
             },
@@ -6975,7 +6988,10 @@ impl Shell {
     /// next to it, and `file` (if any) is imported into it.
     fn start_empty(
         &mut self,
-        file: Option<std::sync::Arc<ExportFile>>,
+        file: Option<(
+            std::sync::Arc<ExportFile>,
+            Option<acta_core::vault::BackupKey>,
+        )>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -7003,8 +7019,8 @@ impl Shell {
                 crate::network::opened(store.data_dir());
             }
             let mut imported = None;
-            if let (Opened::Ready(store), Some(file)) = (&mut opened, file) {
-                let report = store.import(&file, false);
+            if let (Opened::Ready(store), Some((file, key))) = (&mut opened, file) {
+                let done = store.import_backup(&file, key, None);
                 let paths = crate::dialogs::probe_safe_paths(&file);
                 // Commit modes never come from a file: a recovered folder
                 // that committed automatically is Manual now.
@@ -7012,7 +7028,7 @@ impl Shell {
                     .folders
                     .iter()
                     .any(|f| f.commit_mode != acta_core::model::CommitMode::Manual);
-                imported = Some((report.ok(), paths, had_auto));
+                imported = Some((done.ok(), paths, had_auto));
             }
             (opened, imported)
         });
@@ -7032,11 +7048,14 @@ impl Shell {
                     Opened::Ready(store) => {
                         shell.start_workbench(Db::new(store), window, cx);
                         let locale = settings::locale(cx);
-                        if let Some((report, _, had_auto)) = imported {
-                            let toast = match report {
-                                Some(report) => Toast {
+                        if let Some((done, _, had_auto)) = imported {
+                            let toast = match &done {
+                                Some(done) => Toast {
                                     message: crate::dialogs::recovery_done(
-                                        locale, &report, missing, had_auto,
+                                        locale,
+                                        &done.report,
+                                        missing,
+                                        had_auto,
                                     ),
                                     kind: ToastKind::Done,
                                     action: None,
@@ -7048,6 +7067,12 @@ impl Shell {
                                 },
                             };
                             shell.show_toast(toast, cx);
+                            if let (Some(done), Some(bench)) = (done, shell.bench()) {
+                                let ws = bench.ws.clone();
+                                ws.update(cx, |ws, cx| {
+                                    ws.vault_imported(done.unlocked, done.waiting, cx)
+                                });
+                            }
                         }
                     }
                     Opened::KeyLoss { db, unreadable } => shell.content = key_loss(db, unreadable),

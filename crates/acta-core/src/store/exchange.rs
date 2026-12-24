@@ -44,7 +44,10 @@
 //! recovery key's wrap (`kind` `recovery`), the entry kinds `server`,
 //! `database`, `env` and `certificate`, and the sealed fields
 //! `private_key`, `passphrase` and `file`: an Acta that reads 7 refuses it
-//! as made by a newer Acta instead of misreading those.
+//! as made by a newer Acta instead of misreading those. A payload made
+//! while the vault is unlocked also has the vault key's wrap under the
+//! backup's own passphrase (`kind` `backup`, `vault/backup.rs`), which a
+//! build that does not know it leaves out.
 
 use super::Store;
 use super::vault::{VaultImport, XVault};
@@ -1184,14 +1187,10 @@ impl Store {
         dry_run: bool,
         author: Author,
     ) -> Result<ImportReport> {
-        check_header(&file.format, file.version)?;
-        if !dry_run {
-            self.check_writable()?;
-            self.snapshot(SnapshotKind::Import)?;
-        }
         // A dry run writes nothing that survives, so it works on a
         // read-only database too.
         if dry_run {
+            check_header(&file.format, file.version)?;
             let tx = self
                 .conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -1199,8 +1198,31 @@ impl Store {
             tx.rollback()?;
             return Ok(report);
         }
+        Ok(self.import_merged(file, author, |_, _| Ok(()))?.0)
+    }
+
+    /// [`Store::import`], as the human, with `after` run inside its
+    /// transaction once the file is merged: both are kept, or neither.
+    pub(crate) fn import_then<T>(
+        &mut self,
+        file: &ExportFile,
+        after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
+    ) -> Result<(ImportReport, T)> {
+        self.import_merged(file, Author::Human, after)
+    }
+
+    fn import_merged<T>(
+        &mut self,
+        file: &ExportFile,
+        author: Author,
+        after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
+    ) -> Result<(ImportReport, T)> {
+        check_header(&file.format, file.version)?;
+        self.check_writable()?;
+        self.snapshot(SnapshotKind::Import)?;
         let tx = self.write()?;
-        let report = merge(&tx, file, author)?;
+        let mut report = merge(&tx, file, author)?;
+        let out = after(&tx, &mut report)?;
         tx.commit()?;
         let _ = self.refresh_link_index();
         // Commit settings and paths may have changed: Claude Code's
@@ -1209,7 +1231,7 @@ impl Store {
         if author != Author::Claude {
             let _ = crate::claude_settings::sync_all(self);
         }
-        Ok(report)
+        Ok((report, out))
     }
 }
 

@@ -42,11 +42,46 @@ pub(crate) const LOG_N: u8 = 10;
 #[cfg(not(test))]
 pub(crate) const LOG_N_RECOVERY: u8 = 15;
 #[cfg(test)]
-pub(crate) const LOG_N_RECOVERY: u8 = 10;
+pub(crate) const LOG_N_RECOVERY: u8 = 9;
+/// scrypt work factor of the wrap a backup carries under its own
+/// passphrase: N = 2^18, the backup file's own.
+#[cfg(not(test))]
+pub(crate) const LOG_N_BACKUP: u8 = 18;
+#[cfg(test)]
+pub(crate) const LOG_N_BACKUP: u8 = 11;
 /// The most work an unwrap accepts: N = 2^20, 1 GiB, as for a backup. A
 /// key record asking more (a hostile backup's) is refused as damaged
 /// before scrypt runs.
 const MAX_LOG_N: u8 = 20;
+
+/// What opens a wrap of another vault's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WrapKind {
+    Password,
+    Recovery,
+    /// The passphrase of the backup it came with.
+    Passphrase,
+}
+
+/// What opens `wrap`, read from its work factor: `vault_keys` keeps every
+/// foreign wrap under one kind, and Acta has always written each kind at a
+/// factor of its own (19, 15 and 18). It only chooses what the person is
+/// asked for: whatever they type is tried on every wrap. A changed factor
+/// needs its old value kept here.
+pub(crate) fn wrap_kind(wrap: &[u8]) -> WrapKind {
+    let head = String::from_utf8_lossy(&wrap[..wrap.len().min(128)]);
+    let factor = head
+        .lines()
+        .nth(1)
+        .filter(|l| l.starts_with("-> scrypt "))
+        .and_then(|l| l.rsplit(' ').next())
+        .and_then(|n| n.parse::<u8>().ok());
+    match factor {
+        Some(LOG_N_RECOVERY) => WrapKind::Recovery,
+        Some(LOG_N_BACKUP) => WrapKind::Passphrase,
+        _ => WrapKind::Password,
+    }
+}
 
 /// Why a wrapped key did not open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
