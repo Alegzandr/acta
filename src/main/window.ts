@@ -73,7 +73,8 @@ export function createWindow(preferences: PreferencesFile): BrowserWindow {
 }
 
 export function denyPermissions(): void {
-  // On Linux it downloads its dictionaries from Google.
+  // No language, no dictionary: off or not, Chromium fetches those of its languages from Google.
+  session.defaultSession.setSpellCheckerLanguages([]);
   session.defaultSession.setSpellCheckerEnabled(false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
   session.defaultSession.setPermissionCheckHandler(() => false);

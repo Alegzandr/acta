@@ -27,11 +27,12 @@
   }
   .a-topic-log {
     display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
   }
   .a-topic-log > .a-region {
-    flex: 1;
+    flex: 0 1 auto;
     overflow: hidden auto;
   }
 }
