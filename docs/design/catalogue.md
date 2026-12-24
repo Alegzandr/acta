@@ -2463,11 +2463,11 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 | `settings.proxy.username` | Username | Nom d'utilisateur |
 | `settings.proxy.password` | Password | Mot de passe |
 | `settings.proxy.entry_title` | Proxy | Proxy |
-| `settings.proxy.in_vault` | In the vault: {entry} | Dans le coffre : {entry} |
+| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
 | `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
 | `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
-| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans le coffre, qui est verrouillé. |
-| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans le coffre. |
+| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
+| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
 | `settings.network.test_label` | Test connection | Tester la connexion |
 | `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
 | `settings.network.test` | Test connection | Tester la connexion |
