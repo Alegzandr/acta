@@ -17,6 +17,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Release
+- [ ] In progress, moved to a cloud session on 2026-12-24 (CLAUDE.md, Cloud sessions): finish `gpui-engineer/fitted-pages` (done: topic and epic, lazy lists and vault, inbox, knowledge base; the document page is started and unfinished, see its last commit; not reviewed), have it reviewed, merge it
+- [ ] Order after it: trash purge and refused restores said (block 0.8.0: the Guide already promises them); reading pass and polish; menus and commands; first fill in bulk; vault; corporate networks; handover; the smaller follow-ups; then 0.8.0, only with CI green on macOS too (its jobs were waiting for GitHub runners in December)
 - [ ] Next release (0.8.0): once the queue below is built and merged, release without waiting for another go from the user (user, 2026-12-16); it includes the menu bar build already on main
 
 ## M2 - Data model and core UI

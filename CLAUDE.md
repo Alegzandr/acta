@@ -30,3 +30,12 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - `preferences.json` (theme, language, pane sizes, open tabs and tree expansion) may live outside the encrypted database: it holds settings and opaque record ids or fixed page keys only, never titles, paths, drafts or any content.
 - `<data dir>/open` holds decrypted working copies of attachments opened in another app (ADR 0012, amendment 2026-11-25): synced back encrypted and deleted when the app lets go, when Acta quits and at the next start. It is the third accepted exception to the plaintext rule.
 - The web view profiles of the chat panel (ADR 0009, `<data dir>/webview`) and of the agent browser (ADR 0010, `<data dir>/agent-browser`) are the accepted exceptions to the plaintext rule: their cookies are managed by the system web view, in Acta's data directory.
+
+## Cloud sessions
+Since 2026-12-24 the queue is worked from Claude Code on the web (Linux), to leave the user's machine free. There:
+- Everything about the lead's machine does not apply: `F:` and `C:` paths, `subst`, the shared target dir, `PrintWindow`, the worktree location. Use the default target dir and worktrees beside the clone; still one cargo build at a time.
+- Set up as CI does on Linux (`.github/workflows/ci.yml`, job `test`): `scripts/ci/linux-deps.sh --headless`, `scripts/ci/setup-rust.sh`, `scripts/ci/vulkan-sdk.sh <dir>` with `VULKAN_SDK`, and `AWS_LC_SYS_USE_SYSTEM=0`.
+- Look at screens with a debug build under Xvfb and Mesa's software Vulkan, with the dev hooks (`ACTA_DEV_SEED`, `ACTA_DEV_ROUTE`, `ACTA_DEV_OVERLAY`, `ACTA_DEV_KEY_FILE=1`).
+- Windows and macOS code is compiled and tested by CI only: push the branch (CI runs on every branch) and merge once it is green. What needs a real Windows or macOS screen, Windows Hello or a web view goes to PLAN.md, "By hand, with the user".
+- The lead merges and pushes as usual; if pushing `main` or a tag is refused there, use a pull request, and ask the user for the tag. Delete merged branches: only `main` stays on the remote.
+- Reply to the user in French. Decide without asking, except for what cannot be undone, costs money, or only they can do.
