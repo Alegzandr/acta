@@ -26,6 +26,7 @@ export function reasonText(t: Translate, language: Language, name: string, { cod
   if (code === "too_large" && typeof data.size === "number") {
     return t("attach.too_large", { name, size: sizeText(language, data.size) });
   }
+  if (code === "file_missing") return t("attach.copy_missing");
   return message;
 }
 
@@ -34,7 +35,9 @@ type App = Pick<AppContext, "t" | "toast">;
 /** Says where a file was saved, or why it was not. */
 export async function saveFile(app: App, saving: Promise<SaveOutcome | null>): Promise<void> {
   const { t, toast } = app;
-  const outcome = await saving;
+  // The record may just have been deleted.
+  const outcome = await saving.catch(() => undefined);
+  if (outcome === undefined) return toast(t("error.save"), "error");
   if (!outcome) return;
   const { target, name } = outcome;
   if (outcome.saved) {

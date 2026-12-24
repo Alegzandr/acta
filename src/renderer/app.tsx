@@ -12,9 +12,13 @@ import { CaptureLayer } from "./capture/layer.tsx";
 import { followShownTab, listenToKeys } from "./commands/use-commands.ts";
 import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
+import { ExchangeLayer } from "./exchange/layer.tsx";
+import { noticeText } from "./exchange/notice.ts";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
+import { ReadyDialog } from "./settings/ready.tsx";
+import { SetupDialog } from "./settings/setup-dialog.tsx";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
@@ -51,12 +55,13 @@ export function App({ info }: { info: AppInfo }) {
     const apply = () => {
       document.documentElement.dataset.theme = dark.matches ? "dark" : "light";
       document.documentElement.lang = preferences.language;
+      document.documentElement.dataset.textSize = preferences.textSize;
       document.documentElement.dataset.platform = info.platform;
     };
     apply();
     dark.addEventListener("change", apply);
     return () => dark.removeEventListener("change", apply);
-  }, [preferences.language, info.platform]);
+  }, [preferences.language, preferences.textSize, info.platform]);
 
   useEffect(() => {
     followShownTab(() => focusedPage(bench.get().layout));
@@ -82,6 +87,14 @@ export function App({ info }: { info: AppInfo }) {
     [dropToast],
   );
 
+  // Said by the first page only: the main process gives it once.
+  useEffect(() => {
+    const { notice, preferences: at } = info;
+    if (!notice) return;
+    const { text, failed } = noticeText(translator(at.language), at.language, notice);
+    toast(text, failed ? "error" : undefined);
+  }, [info, toast]);
+
   const context = useMemo<AppContext>(
     () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
     [info, preferences, setPreferences, route, toast],
@@ -90,7 +103,10 @@ export function App({ info }: { info: AppInfo }) {
     <Context value={context}>
       <StringsProvider value={context.t as Translate}>
         {info.openError ? (
-          <OpenError error={info.openError} />
+          <>
+            <OpenError />
+            <ExchangeLayer />
+          </>
         ) : (
           <VaultProvider>
             <Shell />
@@ -100,6 +116,9 @@ export function App({ info }: { info: AppInfo }) {
             <FilesLayer />
             <AddTranscriptLayer />
             <VoiceLayer />
+            <SetupDialog />
+            <ReadyDialog />
+            <ExchangeLayer />
           </VaultProvider>
         )}
         <Toasts

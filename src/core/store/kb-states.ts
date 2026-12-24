@@ -48,6 +48,12 @@ function unchanged(store: Store, trace: { id: number; rev: number }): KbEntry {
   return current;
 }
 
+/** Revisions by id: what a change of several entries was decided on. */
+export type Revs = Readonly<Record<number, number>>;
+function asRead(store: Store, expected: Revs): void {
+  for (const [id, rev] of Object.entries(expected)) entryAt(store, Number(id), rev);
+}
+
 function setState(store: Store, id: number, state: KbState, supersededBy: number | null): void {
   store.run("UPDATE kb_entries SET state = ?, superseded_by = ? WHERE id = ?", state, supersededBy, id);
 }
@@ -215,8 +221,15 @@ export function supersede(
 }
 
 /** "This replaces it": an entry, as it is, supersedes others. */
-export function replaceWith(store: Store, by: number, olds: readonly number[], author: Author): KbStateTrace[] {
+export function replaceWith(
+  store: Store,
+  by: number,
+  olds: readonly number[],
+  author: Author,
+  expected: Revs = {},
+): KbStateTrace[] {
   return store.write(() => {
+    asRead(store, expected);
     live(entry(store, by));
     return supersedeAll(store, by, olds, author);
   });
@@ -249,9 +262,14 @@ export function retire(
 }
 
 /** Makes a superseded or retired entry live again. Its pairs stay as they are. */
-export function makeLive(store: Store, id: number, author: Author): KbStateTrace {
+export function makeLive(
+  store: Store,
+  id: number,
+  author: Author,
+  { expectedRev }: { expectedRev?: number | null | undefined } = {},
+): KbStateTrace {
   return store.write(() => {
-    const current = entry(store, id);
+    const current = entryAt(store, id, expectedRev);
     if (current.state === "live") throw invalid(`${name(id)} is already live`);
     const rev = revise(store, id, current, { change: "made_live", author });
     setState(store, id, "live", null);
@@ -313,9 +331,16 @@ function commonOwner(store: Store, x: KbEntry, y: KbEntry): Owner {
  * moves to the narrowest level that holds both and takes its sources; `other`
  * is superseded.
  */
-export function merge(store: Store, survivor: number, other: number, author: Author): KbMergeTrace {
+export function merge(
+  store: Store,
+  survivor: number,
+  other: number,
+  author: Author,
+  expected: Revs = {},
+): KbMergeTrace {
   if (survivor === other) throw invalid("an entry cannot be merged into itself");
   return store.write(() => {
+    asRead(store, expected);
     const s = live(entry(store, survivor));
     const o = live(entry(store, other));
     if (s.kind !== o.kind) throw invalid(`${name(other)} is a ${o.kind} and ${name(survivor)} a ${s.kind}`);
@@ -364,9 +389,9 @@ function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
 
 export const canUnmerge = (store: Store, trace: KbMergeTrace) => unmergeRefusal(store, trace) === null;
 
-/** Takes back a merge: both entries, their sources and their pairs as they were. */
-export function unmerge(store: Store, trace: KbMergeTrace, author: Author): void {
-  store.write(() => {
+/** Takes back a merge: both entries, their sources and their pairs as they were. Returns their revisions. */
+export function unmerge(store: Store, trace: KbMergeTrace, author: Author): Revs {
+  return store.write(() => {
     const refusal = unmergeRefusal(store, trace);
     if (refusal) throw invalid(refusal);
     const { survivor, other, revBefore, owner } = trace;
@@ -377,10 +402,11 @@ export function unmerge(store: Store, trace: KbMergeTrace, author: Author): void
     if (ids?.projectId === entry(store, survivor).projectId) setOwner(store, survivor, ids);
     const now = Date.now();
     const old = revision(store, survivor, revBefore);
-    revise(store, survivor, old, { change: "restored", note: `rev ${revBefore}`, author, now });
+    const rev = revise(store, survivor, old, { change: "restored", note: `rev ${revBefore}`, author, now });
     setVerified(store, survivor, trace.verifiedAt, trace.verifiedBy);
     for (const link of trace.copied) store.run("DELETE FROM kb_links WHERE id = ? AND entry_id = ?", link, survivor);
-    makeLive(store, other, author);
+    const revived = makeLive(store, other, author);
     restorePairs(store, survivor, other, trace.pairs);
+    return { [survivor]: rev, [other]: revived.rev };
   });
 }

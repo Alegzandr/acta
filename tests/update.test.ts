@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { isNewer, Updater } from "../src/main/update.ts";
+import { isNewer, Updater, type UpdateStep } from "../src/main/update.ts";
 import { tempDir } from "./helpers.ts";
 
 const PACKAGE = Buffer.from("the new version");
@@ -26,6 +26,7 @@ function updater({ assets = [asset], body = PACKAGE, fetch, dir = path.join(temp
   const applied: string[] = [];
   const asked: string[] = [];
   const lines: string[] = [];
+  const steps: UpdateStep[] = [];
   const serve = async (url: string) =>
     url.endsWith(".json") ? Response.json({ Assets: assets }) : new Response(new Uint8Array(body));
   const made = new Updater({
@@ -38,8 +39,9 @@ function updater({ assets = [asset], body = PACKAGE, fetch, dir = path.join(temp
       return (fetch ?? serve)(url);
     },
     log: (line) => lines.push(line),
+    tell: (step) => steps.push(step),
   });
-  return { updater: made, applied, asked, lines, dir };
+  return { updater: made, applied, asked, lines, steps, dir };
 }
 
 test("versions compare by number", () => {
@@ -50,17 +52,20 @@ test("versions compare by number", () => {
 });
 
 test("a new version is downloaded, checked and applied at launch", async () => {
-  const { updater: u, applied, asked, dir } = updater();
+  const { updater: u, applied, asked, steps, dir } = updater();
   expect(await u.atLaunch(false)).toBe(true);
   expect(applied).toEqual([dir]);
+  expect(steps).toEqual([{ step: "downloading", done: 0 }, { step: "downloading", done: 1 }, { step: "restarting" }]);
   expect(asked).toEqual(["https://feed.test/releases.linux-x64.json", `https://feed.test/${NAME}`]);
   expect(fs.readFileSync(path.join(dir, NAME))).toEqual(PACKAGE);
 });
 
 test("a launch by the updater downloads and never applies", async () => {
-  const { updater: u, applied } = updater();
+  const { updater: u, applied, steps, dir } = updater();
   expect(await u.atLaunch(true)).toBe(false);
+  await expect.poll(() => fs.existsSync(path.join(dir, "releases.linux-x64.json"))).toBe(true);
   expect(applied).toEqual([]);
+  expect(steps).toEqual([]);
 });
 
 test("a package from an earlier launch is applied offline", async () => {

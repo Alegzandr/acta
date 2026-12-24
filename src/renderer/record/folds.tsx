@@ -1,8 +1,16 @@
 import { type ReactNode, useCallback, useMemo } from "react";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { FoldsProvider } from "../design/index.ts";
 
-type Kind = "project" | "epic" | "topic" | "contact";
+const PLAN = ["overview", "week", "description", "topics", "questions", "knowledge"];
+/** What folds on the pages of a kind. */
+const SECTIONS = {
+  project: PLAN,
+  epic: [...PLAN, "transcripts"],
+  topic: ["description", "timeline", "questions", "knowledge", "transcripts"],
+};
+type Kind = keyof typeof SECTIONS;
 
 const toggled = (keys: string[], key: string) =>
   keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key];
@@ -38,6 +46,19 @@ export function Folds({
         ),
     };
   }, [folds, unfolded, kind, ownKey, ownFold, setPreferences]);
+  const { folded } = value;
+  const fold = (all: boolean) =>
+    setPreferences((p) => ({
+      folds: [
+        ...p.folds.filter((key) => !key.startsWith(`${kind}.`)),
+        ...(all ? SECTIONS[kind].filter((one) => one !== ownFold).map((one) => `${kind}.${one}`) : []),
+      ],
+      ...(ownKey && { unfolded: [...p.unfolded.filter((key) => key !== ownKey), ...(all ? [] : [ownKey])] }),
+    }));
+  useCommands({
+    "sections.collapse": { run: () => fold(true), disabled: SECTIONS[kind].every((one) => folded.has(one)) },
+    "sections.expand": { run: () => fold(false), disabled: folded.size === 0 },
+  });
   return <FoldsProvider value={value}>{children}</FoldsProvider>;
 }
 

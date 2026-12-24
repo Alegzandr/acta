@@ -74,8 +74,16 @@
 .a-pick:hover {
   background: var(--fill-hover);
 }
-.a-picks:focus .a-pick[data-cursor] {
+.a-picks:focus .a-pick[data-cursor],
+.a-pick[aria-selected="true"] {
   background: var(--fill-selected);
+}
+.a-pick-detail {
+  color: var(--text-muted);
+}
+.a-pick-end {
+  margin-left: auto;
+  color: var(--text-subtle);
 }
 
 /* --- Update window, 360 by 132 --- */

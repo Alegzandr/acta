@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bot, Play, RotateCw, Square } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, CircleAlert, Play, RotateCw, Square } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button, Icon, IconButton, TextField } from "../components/controls";
@@ -9,13 +9,14 @@ type BrowserViewProps = {
   address: string;
   canBack: boolean;
   canForward: boolean;
-  onGo: (address: string) => void;
+  /** False for an address that is not opened here: it stays in the field. */
+  onGo: (address: string) => Promise<boolean>;
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
   /** Absent while no session drives it. */
   driver?: { stopped: boolean; onToggle: () => void };
-  more: ReactNode;
+  more?: ReactNode;
   /** The last thing Claude Code did here, or that it was stopped. */
   activity?: string;
   /** Claude Code hands over: sign in, a choice, a captcha. */
@@ -29,6 +30,11 @@ export function BrowserView(props: BrowserViewProps) {
   const t = useStrings();
   const { driver, handoff, activity } = props;
   const [typed, setTyped] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
+  const type = (text: string | null) => {
+    setTyped(text);
+    setRefused(false);
+  };
   return (
     <ToolView
       tools={
@@ -41,19 +47,26 @@ export function BrowserView(props: BrowserViewProps) {
             disabled={!props.canForward}
             onClick={props.onForward}
           />
-          <IconButton compact icon={RotateCw} label={t("chat.reload")} onClick={props.onReload} />
+          <IconButton
+            compact
+            icon={RotateCw}
+            label={t("chat.reload")}
+            disabled={!props.address}
+            onClick={props.onReload}
+          />
           <TextField
             aria-label={t("browser.address")}
+            invalid={refused}
             placeholder={t("browser.address")}
             value={typed ?? props.address}
             onFocus={(e) => e.target.select()}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={() => setTyped(null)}
+            onChange={(e) => type(e.target.value)}
+            onBlur={() => type(null)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setTyped(null);
-              if (e.key === "Enter") {
-                props.onGo(e.currentTarget.value);
-                e.currentTarget.blur();
+              const field = e.currentTarget;
+              if (e.key === "Escape") type(null);
+              if (e.key === "Enter" && field.value.trim()) {
+                void props.onGo(field.value).then((opened) => (opened ? field.blur() : setRefused(true)));
               }
             }}
           />
@@ -70,6 +83,12 @@ export function BrowserView(props: BrowserViewProps) {
       }
     >
       <div className="a-browser">
+        {refused && (
+          <div className="a-browser-line" data-refused role="alert">
+            <Icon of={CircleAlert} />
+            <span>{t("browser.address_refused")}</span>
+          </div>
+        )}
         {handoff ? (
           <div className="a-browser-line" data-handoff role="status">
             <Icon of={Bot} />

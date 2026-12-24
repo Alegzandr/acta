@@ -26,7 +26,7 @@ export interface DownloadRequest {
   url: string;
   expected: PinnedFile;
   dir: string;
-  fetch(url: string, init: RequestInit): Promise<Response>;
+  fetch(url: string, options: { signal: AbortSignal; headers?: Record<string, string> }): Promise<Response>;
   freeSpace(dir: string): Promise<number>;
   signal: AbortSignal;
   /** Bytes there; null while they are checked. */

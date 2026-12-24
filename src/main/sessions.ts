@@ -64,8 +64,17 @@ export interface SessionsHost {
   data(key: string, run: number, text: string): void;
   chooseFolder(): Promise<string | null>;
   visible(): boolean;
+  /** What a session needs to reach the internet, where the person's own environment does not say. */
+  environment(): Promise<Record<string, string>>;
   /** A session of Acta's began to wait for the user. */
   waiting(): void;
+}
+
+/** One command in a session of no project: its name, how it starts, and what follows its end. */
+export interface Once {
+  title: string;
+  launch(searchPath: string): Promise<LaunchSpec | null>;
+  ended(): void;
 }
 
 /** What only this process knows of an instance. */
@@ -81,6 +90,7 @@ interface Entry {
   first: boolean;
   /** Kept while a folder is asked for, so the session still starts on it. */
   prompt: string | null;
+  once: Once | null;
 }
 
 export class SessionManager {
@@ -127,17 +137,20 @@ export class SessionManager {
       this.#endRules(entry);
     }
     this.#host.preferences.update({ resuming: false });
+    this.#endPresence();
     this.#presence?.close();
   }
 
   // ---- what the page asks for ----
 
   /** A new session on `page`; null at the limit. */
-  start(page: PageId, prompt: string | null): string | null {
+  start(page: PageId, prompt: string | null, once: Once | null = null): string | null {
     const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
     const n = nextNumber(used);
     if (n === null) return null;
     const entry = this.#add(page, n, { phase: "starting" });
+    entry.once = once;
+    if (once) entry.shown = { ...entry.shown, title: once.title };
     void this.#launch(entry, prompt);
     return entry.shown.key;
   }
@@ -196,6 +209,7 @@ export class SessionManager {
     entry.pty?.kill();
     this.#endRules(entry);
     this.#publish();
+    entry.once?.ended();
   }
 
   /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
@@ -254,7 +268,18 @@ export class SessionManager {
 
   #add(page: PageId, n: number, state: InstanceState): Entry {
     const key = `${page ?? "free"}#${n}`;
-    const shown: Instance = { key, page, n, run: 0, cwd: null, leftOut: [], rules: null, token: null, state };
+    const shown: Instance = {
+      key,
+      page,
+      n,
+      title: null,
+      run: 0,
+      cwd: null,
+      leftOut: [],
+      rules: null,
+      token: null,
+      state,
+    };
     const entry: Entry = {
       shown,
       spec: null,
@@ -264,6 +289,7 @@ export class SessionManager {
       ruled: null,
       first: false,
       prompt: null,
+      once: null,
     };
     this.#entries.set(key, entry);
     return entry;
@@ -282,10 +308,10 @@ export class SessionManager {
     this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
-      const searchPath = await freshPath();
+      const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
       const resolved =
         page === null
-          ? await this.#resolvePlain(searchPath)
+          ? await this.#resolvePlain(entry, searchPath)
           : await this.#resolve(entry, { prompt, kept, searchPath, current });
       if (!resolved || !current()) return;
       if ("phase" in resolved) {
@@ -293,7 +319,8 @@ export class SessionManager {
         this.#set(entry, { state: resolved });
         return;
       }
-      const { spec, leftOut, rules, token } = resolved;
+      const { leftOut, rules, token } = resolved;
+      const spec = { ...resolved.spec, env: { ...environment, ...resolved.spec.env } };
       Object.assign(entry, { spec, searchPath });
       this.#set(entry, { cwd: spec.cwd, leftOut, rules, token, state: { phase: "ready" } });
     } catch (error) {
@@ -305,9 +332,9 @@ export class SessionManager {
     }
   }
 
-  async #resolvePlain(searchPath: string): Promise<Resolved> {
-    const program = await resolveClaude(searchPath);
-    const spec = program && plainLaunch(program);
+  async #resolvePlain({ once }: Entry, searchPath: string): Promise<Resolved> {
+    const program = once ? null : await resolveClaude(searchPath);
+    const spec = once ? await once.launch(searchPath) : program && plainLaunch(program);
     return spec ? { spec, leftOut: [], rules: null, token: null } : { phase: "not_found" };
   }
 
@@ -423,6 +450,8 @@ export class SessionManager {
   #set(entry: Entry, patch: Partial<Instance>): void {
     entry.shown = { ...entry.shown, ...patch };
     this.#publish();
+    const { phase } = patch.state ?? {};
+    if (phase === "ended" || phase === "failed" || phase === "not_found") entry.once?.ended();
   }
 
   #publish(): void {
@@ -434,6 +463,18 @@ export class SessionManager {
   }
 
   // ---- presence ----
+
+  /** Ended with their terminal, whose hooks may have no time to say so. */
+  #endPresence(): void {
+    try {
+      for (const { shown } of this.#entries.values()) {
+        const session = isRunning(shown) ? ofLaunch(this.#live, shown.token) : undefined;
+        if (session) this.#presence?.setState(session.id, "ended", null, Date.now());
+      }
+    } catch (error) {
+      log(`sessions: presence not ended (${errorKind(error)})`);
+    }
+  }
 
   #watch(): void {
     let version = -1;

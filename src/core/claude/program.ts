@@ -98,8 +98,25 @@ export function knownDirs(os: Os, env: Env): string[] {
   }
   const dirs: string[] = [];
   if (env.USERPROFILE) dirs.push(join(env.USERPROFILE, ".local", "bin"));
-  if (env.LOCALAPPDATA) dirs.push(join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
+  if (env.LOCALAPPDATA) {
+    dirs.push(join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"), join(env.LOCALAPPDATA, "Programs", "Git", "cmd"));
+  }
+  for (const all of programFiles(env)) dirs.push(join(all, "Git", "cmd"), join(all, "GitHub CLI"));
   return dirs;
+}
+
+const programFiles = (env: Env) =>
+  [...new Set([env.ProgramFiles, env.ProgramW6432, env["ProgramFiles(x86)"]])].filter(Boolean) as string[];
+
+/** Git Bash, where Claude Code looks for it: the user's choice, beside a `git` of `dirs`, then where its installer puts it. */
+export async function gitBash(env: Env, dirs: string[], exists: IsFile): Promise<string | undefined> {
+  const { join, dirname } = path.win32;
+  const beside: string[] = [];
+  for (const dir of dirs) if (await exists(join(dir, "git.exe"))) beside.push(dirname(dir));
+  const usual = [...programFiles(env), ...(env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, "Programs")] : [])];
+  const files = [...beside, ...usual.map((dir) => join(dir, "Git"))].map((git) => join(git, "bin", "bash.exe"));
+  const chosen = env.CLAUDE_CODE_GIT_BASH_PATH;
+  return (await firstFile([...(chosen ? [chosen] : []), ...files], exists)) ?? undefined;
 }
 
 // ---- claude ----

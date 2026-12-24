@@ -1,0 +1,243 @@
+/** The window's side of backups, imports, snapshots and reset, with made-up dialogs. */
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DB_FILE } from "../src/core/db.ts";
+import { ActaError } from "../src/core/error.ts";
+import { reportIntoEmpty } from "../src/core/exchange/import.ts";
+import { MemoryKeyStore } from "../src/core/keys.ts";
+import { unreadableName } from "../src/core/recover.ts";
+import { addFolder } from "../src/core/store/folders.ts";
+import { createProject, createTopic, projects } from "../src/core/store/records.ts";
+import { Store } from "../src/core/store/store.ts";
+import type { Lost, Notice } from "../src/shared/exchange.ts";
+import type { Result } from "../src/shared/ipc.ts";
+import { exported, openStore, refused, tempDir } from "./helpers.ts";
+
+const chosen = vi.hoisted(() => ({ save: "", open: "", shown: [] as string[] }));
+vi.mock("electron", () => ({
+  app: { getPath: () => "/home/alexandre" },
+  dialog: {
+    showSaveDialog: async () => ({ filePath: chosen.save }),
+    showOpenDialog: async () => ({ filePaths: chosen.open ? [chosen.open] : [] }),
+  },
+  shell: { showItemInFolder: (file: string) => chosen.shown.push(file) },
+}));
+const { ExchangeDesk, handleExchange, NOTICE_KEY } = await import("../src/main/exchange.ts");
+
+const secret = () => Buffer.from("four words of Alexandre");
+let dir: string;
+let keys: MemoryKeyStore;
+let calls: string[];
+let reopened: { store?: Store | "empty"; notice?: Notice }[];
+let installing: string | null;
+const opened = (store: Store | "empty" | undefined) => {
+  if (!(store instanceof Store)) throw new Error("no store");
+  return store;
+};
+
+function desk(store: Store | null, lost: Lost | null = null) {
+  return new ExchangeDesk({
+    window: {} as never,
+    dataChanged: (what) => calls.push(what?.folders ? "folders changed" : "changed"),
+    installing: () => installing,
+    restart: () => calls.push("restart"),
+    keepSettings: (on) => calls.push(on ? "settings on" : "settings off"),
+    vault: null,
+    config: { dir, keys: [keys] },
+    reopen: (store, notice) => {
+      reopened.push({ store, notice });
+      return null;
+    },
+    ...{ store, lost },
+  });
+}
+
+beforeEach(() => {
+  dir = tempDir();
+  keys = new MemoryKeyStore();
+  calls = [];
+  reopened = [];
+  installing = null;
+  Object.assign(chosen, { save: "", open: "", shown: [] });
+});
+
+function first<T>([one]: T[]): T {
+  if (one === undefined) throw new Error("there is none");
+  return one;
+}
+
+/** A store with a project, and its backup. */
+async function backedUp(): Promise<{ store: Store; file: string }> {
+  const store = openStore();
+  const projectId = createProject(store, { title: "Garden" }, "human");
+  createTopic(store, { projectId, title: "Hedge" }, "human");
+  const gone = path.join(tempDir(), "gone");
+  fs.mkdirSync(gone);
+  addFolder(store, { owner: { level: "project", id: projectId }, path: gone }, "human");
+  fs.rmdirSync(gone);
+  const file = path.join(tempDir(), "a.acta-backup");
+  chosen.save = file;
+  expect(await desk(store).backup(null, true, secret())).toEqual({
+    ...{ name: "a.acta-backup", projects: 1, epics: 0, topics: 1 },
+  });
+  return { store, file };
+}
+
+describe("a backup", () => {
+  it("is nothing without a place, and says so when the place refuses it", async () => {
+    const store = openStore(dir, keys);
+    expect(await desk(store).backup(null, true, secret())).toBeNull();
+    chosen.save = path.join(dir, "no such folder", "a.acta-backup");
+    expect(await refused(desk(store).backup(null, true, secret()))).toBe("disk: the file could not be written");
+    expect(calls).toEqual([]);
+  });
+
+  it("is imported in another Acta, after a preview that keeps nothing", async () => {
+    const { file } = await backedUp();
+    const store = openStore(dir, keys);
+    const there = desk(store);
+    chosen.open = file;
+    expect(await there.choose()).toEqual({ name: "a.acta-backup", refused: null });
+    expect(await refused(there.open(Buffer.from("another one")))).toMatch(/^wrong_passphrase/);
+    const opened = await there.open(secret());
+    expect(opened).toMatchObject({ projects: 1, report: { topics: { created: 1 } } });
+    expect(projects(store)).toEqual([]);
+    expect(await there.import(null)).toMatchObject({ missing: 1, report: { projects: { created: 1 } } });
+    expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
+    expect(calls.at(-1)).toBe("folders changed");
+    // Once: the file is let go.
+    expect(await refused(there.import("own"))).toMatch(/^invalid/);
+  });
+
+  it("closed while its passphrase is tried is not kept", async () => {
+    const { file } = await backedUp();
+    const there = desk(openStore(dir, keys));
+    chosen.open = file;
+    await there.choose();
+    const opening = refused(there.open(secret()));
+    there.close();
+    expect(await opening).toMatch(/given up/);
+    expect(await refused(there.import("own"))).toMatch(/^invalid/);
+  });
+
+  it("another file is refused before any passphrase", async () => {
+    chosen.open = path.join(dir, "photo.jpg");
+    fs.writeFileSync(chosen.open, "not a backup");
+    const there = desk(openStore(tempDir()));
+    expect(await there.choose()).toMatchObject({ name: "photo.jpg", refused: { code: "invalid" } });
+    expect(await refused(there.open(secret()))).toMatch(/^invalid/);
+  });
+});
+
+it("counts for an empty Acta what an import there would create", () => {
+  const store = openStore();
+  const projectId = createProject(store, { title: "Garden" }, "human");
+  createTopic(store, { projectId, title: "Hedge" }, "human");
+  const report = reportIntoEmpty(exported(store));
+  expect(report).toMatchObject({ projects: { created: 1 }, topics: { created: 1 }, notes: { created: 0 } });
+});
+
+it("a snapshot comes back at the next start, which says so once", () => {
+  const store = openStore(dir, keys);
+  createProject(store, { title: "Garden" }, "human");
+  store.snapshot("daily");
+  const { path: file, takenAt } = first(store.snapshots());
+  createProject(store, { title: "Mistake" }, "human");
+  expect(() => desk(store).restore("../acta.db")).toThrow(ActaError);
+  desk(store).restore(path.basename(file));
+  expect(calls).toEqual(["restart"]);
+  expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
+  expect(JSON.parse(store.localValue(NOTICE_KEY) ?? "")).toEqual({ kind: "restored", at: takenAt });
+});
+
+describe("without the key", () => {
+  const lose = (): Lost => {
+    const store = Store.open({ dir, keys: [keys] });
+    createProject(store, { title: "Lost" }, "human");
+    store.close();
+    keys = new MemoryKeyStore();
+    return { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) };
+  };
+
+  it("a backup starts a new database beside the unreadable one", async () => {
+    const { file } = await backedUp();
+    const lost = lose();
+    const there = desk(null, lost);
+    chosen.open = file;
+    await there.choose();
+    expect(await there.open(secret())).toMatchObject({ places: null, report: { topics: { created: 1 } } });
+    expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(false);
+    expect(await there.import(null)).toBeNull();
+    const { store: given, notice } = first(reopened);
+    const store = opened(given);
+    expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
+    store.close();
+    expect(notice).toMatchObject({ kind: "recovered", imported: { missing: 1 } });
+    expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(true);
+  });
+
+  it("a reset erases on the spot and goes on empty", async () => {
+    lose();
+    expect(await desk(null, { file: "", keptAs: "" }).reset({ signOut: false, voiceModels: false }, false)).toBe(0);
+    // The data of an earlier Acta is not brought over again.
+    expect(reopened).toEqual([{ store: "empty", notice: undefined }]);
+    expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("a reset leaves alone a database that may still be opened", async () => {
+    openStore(dir, keys).close();
+    const reset = desk(null).reset({ signOut: false, voiceModels: false }, true);
+    await expect(reset).rejects.toMatchObject({ code: "invalid" });
+    expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(true);
+  });
+});
+
+it("a reset restarts Acta, and leaves the folders' settings alone meanwhile", async () => {
+  expect(await desk(openStore(dir, keys)).reset({ signOut: false, voiceModels: false }, false)).toBe(0);
+  expect(calls).toEqual(["settings off", "restart"]);
+});
+
+it("nothing that restarts Acta is written while an install runs", async () => {
+  const store = openStore(dir, keys);
+  createProject(store, { title: "Garden" }, "human");
+  store.snapshot("daily");
+  installing = "Git";
+  const refused = { code: "disk", data: { problem: "installing", name: "Git" } };
+  const there = desk(store);
+  await expect(there.reset({ signOut: false, voiceModels: false }, false)).rejects.toMatchObject(refused);
+  const [snapshot] = store.snapshots();
+  expect(() => there.restore(path.basename(snapshot?.path ?? ""))).toThrow(expect.objectContaining(refused));
+  expect(calls).toEqual([]);
+  expect(fs.existsSync(path.join(dir, "reset-requested"))).toBe(false);
+  store.close();
+});
+
+it("the page's arguments are checked, and windows need the user's own action", async () => {
+  const channels = new Map<string, (...args: unknown[]) => unknown>();
+  let asked = false;
+  const store = openStore(dir, keys);
+  handleExchange(
+    desk(store),
+    () => calls.push("retry"),
+    (channel, action) => void channels.set(channel, action as never),
+    () => asked,
+  );
+  const ask = async (channel: string, ...args: unknown[]) =>
+    (await channels.get(channel)?.(...args)) as Result<unknown>;
+  const wrong = { error: { code: "invalid" } };
+  chosen.save = path.join(dir, "a.acta-backup");
+  const what = { projectId: null, files: true, passphrase: "four words of Alexandre" };
+  expect(await ask("exchange.backup", what)).toMatchObject(wrong);
+  expect(await ask("exchange.reset", {}, true)).toMatchObject(wrong);
+  expect(await ask("exchange.startEmpty")).toMatchObject(wrong);
+  asked = true;
+  expect(await ask("exchange.backup", { ...what, projectId: "1" })).toMatchObject(wrong);
+  expect(await ask("exchange.backup", { ...what, passphrase: undefined })).toMatchObject(wrong);
+  expect(await ask("exchange.handover", { ...what, projectId: 1, epics: [], topics: ["1"] })).toMatchObject(wrong);
+  expect(await ask("exchange.restore", 3)).toMatchObject(wrong);
+  expect(await ask("exchange.startEmpty")).toMatchObject(wrong);
+  expect(fs.existsSync(chosen.save)).toBe(false);
+  expect(await ask("exchange.backup", what)).toMatchObject({ ok: { name: "a.acta-backup" } });
+});

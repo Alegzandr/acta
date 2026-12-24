@@ -130,7 +130,7 @@
   --scrim: rgb(20 22 26 / 28%);
   --shadow-pop: 0 8px 24px rgb(20 22 26 / 10%);
 
-  --code-bg: #f1f3f0;
+  --code-bg: #f3f4f6;
   --code-fg: #242825;
   --code-keyword: #d00a50;
   --code-string: #6f6614;
@@ -199,7 +199,7 @@
   --scrim: rgb(0 0 0 / 50%);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
 
-  --code-bg: #272822;
+  --code-bg: #1d2026;
   --code-fg: #f8f8f2;
   --code-keyword: #f92672;
   --code-string: #e6db74;

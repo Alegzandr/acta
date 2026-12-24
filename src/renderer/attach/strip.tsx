@@ -7,11 +7,15 @@ import {
   type ReactNode,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { type Attachment, type AttachOwner, refId } from "../../core/model.ts";
+import type { Translate } from "../../shared/i18n/index.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
+import type { Language } from "../../shared/preferences.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import { Icon, IconButton, tip } from "../design/index.ts";
@@ -20,7 +24,7 @@ import { useMenu } from "../vault/use-menu.tsx";
 import { useFileActions } from "./actions.ts";
 import "./attach.css";
 import { useDraftThumbnail, useThumbnail } from "./images.ts";
-import { middleName, pastedName, stripOrder } from "./model.ts";
+import { middleName, openable, pastedName, stripOrder } from "./model.ts";
 import { type DraftFile, type Refusal, Tray } from "./tray.ts";
 
 const KEEP_MS = 30 * 60_000;
@@ -102,6 +106,9 @@ function Stored({
   const { info, preferences } = useApp();
   const actions = useFileActions();
   const size = sizeText(preferences.language, file.size);
+  const button = useRef<HTMLButtonElement>(null);
+  const open = openable(file, info.platform) ? { run: () => actions.open(file) } : undefined;
+  useCommands({ "file.save_as": { run: () => actions.saveAs(file) }, "file.open": open }, button);
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     const mac = info.platform === "darwin";
     const mod = mac ? e.metaKey : e.ctrlKey;
@@ -113,6 +120,7 @@ function Stored({
   };
   return (
     <button
+      ref={button}
       type="button"
       className={tile ? "f-file f-tile" : "f-file f-chip"}
       data-plain={plain || undefined}
@@ -242,10 +250,16 @@ function keptTray(draftKey: string): Tray {
 export function useTray(owner: AttachOwner | null, draftKey?: string): Tray {
   const [tray] = useState(() => (draftKey === undefined ? newTray() : keptTray(draftKey)));
   tray.held = useFiles(owner ? [owner] : [])(owner ?? { kind: "note", id: 0 }).length;
+  const { t, toast, preferences } = useApp();
+  tray.onLost = (refusals) => {
+    for (const refusal of refusals) toast(refusalText(t, preferences.language, refusal), "error");
+  };
   useEffect(() => {
-    const timer = setInterval(() => {
+    const touch = () => {
       if (tray.hashes.length > 0) void call("files.touchStaged", { hashes: tray.hashes });
-    }, KEEP_MS);
+    };
+    touch();
+    const timer = setInterval(touch, KEEP_MS);
     return () => clearInterval(timer);
   }, [tray]);
   return tray;
@@ -271,20 +285,22 @@ export function TrayFiles({ tray, files = NONE }: { tray: Tray; files?: readonly
   );
 }
 
+function refusalText(t: Translate, language: Language, refusal: Refusal): string {
+  switch (refusal.why) {
+    case "too_large":
+      return t("attach.too_large", { name: refusal.name, size: sizeText(language, refusal.size) });
+    case "too_many":
+      return t("attach.too_many");
+    case "unreadable":
+      return t("attach.read_failed", { name: refusal.name });
+    case "gone":
+      return t("attach.gone");
+  }
+}
+
 function Refusals({ refusals }: { refusals: readonly Refusal[] }) {
   const { t, preferences } = useApp();
-  const text = (refusal: Refusal) => {
-    switch (refusal.why) {
-      case "too_large":
-        return t("attach.too_large", { name: refusal.name, size: sizeText(preferences.language, refusal.size) });
-      case "too_many":
-        return t("attach.too_many");
-      case "unreadable":
-        return t("attach.read_failed", { name: refusal.name });
-      case "gone":
-        return t("attach.gone");
-    }
-  };
+  const text = (refusal: Refusal) => refusalText(t, preferences.language, refusal);
   return refusals.map((refusal) => (
     <p key={text(refusal)} className="f-line" data-tone="danger" role="alert">
       <Icon of={TriangleAlert} size={14} />
@@ -329,6 +345,8 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
   const { t, info } = useApp();
   const [over, setOver] = useState(false);
   const { refusals } = useShown(tray);
+  const box = useRef<HTMLDivElement>(null);
+  useCommands(atRest ? {} : { "file.attach": { run: () => chooseFiles(tray) } }, box);
   const onPaste = (e: ClipboardEvent) => {
     const files = [...e.clipboardData.files];
     // Someone who copies from a page or a document means the words.
@@ -346,6 +364,7 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only takes what is dropped and pasted inside it
     <div
+      ref={box}
       className="f-drop"
       onPasteCapture={atRest ? undefined : onPaste}
       onKeyDown={(e) => {

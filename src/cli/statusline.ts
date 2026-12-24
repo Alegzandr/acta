@@ -3,8 +3,7 @@
  * keeps the plan's usage for the app and prints a short line, after the user's
  * own status line if they had one. No database and no key store: it runs often.
  */
-import fs from "node:fs";
-import path from "node:path";
+import { envName, gitBash, isFile, splitPath } from "../core/claude/program.ts";
 import { originalStatusLine } from "../core/claude/status-line.ts";
 import { limitsIn, readUsage, recordUsage, type Usage, usageText } from "../core/claude/usage.ts";
 import { currentOs } from "../core/paths.ts";
@@ -49,36 +48,22 @@ function usageSeen(input: string, dataDir: string, now: number): Usage | null {
 }
 
 /** As Claude Code runs a status line: by `sh`, and on Windows by Git Bash or else PowerShell. */
-function shell(command: string, env: NodeJS.ProcessEnv): { program: string; args: string[] } {
+async function shell(command: string, env: NodeJS.ProcessEnv): Promise<{ program: string; args: string[] }> {
   if (currentOs !== "windows") return { program: "/bin/sh", args: ["-c", command] };
-  const bash = gitBash(env);
+  const bash = await gitBash(env, splitPath(currentOs, env[envName(currentOs, env, "PATH")]), isFile);
   return bash
     ? { program: bash, args: ["-c", command] }
     : { program: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", command] };
 }
 
-/** The user's choice, then beside `git`, then where its installer puts it. */
-function gitBash(env: NodeJS.ProcessEnv): string | undefined {
-  const search = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
-  const beside = search
-    .split(";")
-    .filter((dir) => dir && fs.existsSync(path.join(dir, "git.exe")))
-    .map((dir) => path.dirname(dir));
-  const usual = [
-    env.ProgramFiles,
-    env["ProgramFiles(x86)"],
-    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs"),
-  ]
-    .filter((dir) => dir !== undefined && dir !== "")
-    .map((dir) => path.join(dir as string, "Git"));
-  const files = [...beside, ...usual].map((git) => path.join(git, "bin", "bash.exe"));
-  return [env.CLAUDE_CODE_GIT_BASH_PATH, ...files].find((file) => file && fs.existsSync(file));
-}
-
 /** What it printed, even when it failed. Null when it did not start or took too long. */
 async function runOriginal(command: string, input: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
-    const ran = await runWithin(shell(command, env), { limit: ORIGINAL_MS, input, env: { ...env, [NESTED]: "1" } });
+    const ran = await runWithin(await shell(command, env), {
+      limit: ORIGINAL_MS,
+      input,
+      env: { ...env, [NESTED]: "1" },
+    });
     return ran?.stdout ?? null;
   } catch {
     return null;

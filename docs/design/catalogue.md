@@ -309,7 +309,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.download.failed` | The download stopped. {reason} | Le téléchargement s'est arrêté. {reason} |
 | `voice.download.mismatch` | The file did not match. Try again later. | Le fichier ne correspond pas. Réessayez plus tard. |
 | `voice.download.offline` | There is no connection. | Il n'y a pas de connexion. |
-| `voice.settings.title` | Voice | Voix |
+| `settings.voice` | Voice | Voix |
 | `voice.settings.engine` | Dictation | Dictée |
 | `voice.settings.engine_hint` | Dictation in notes, descriptions and documents. Your voice never leaves this computer. | Dictée dans les notes, les descriptions et les documents. Votre voix ne quitte jamais cet ordinateur. |
 | `voice.engine.whisper` | Whisper, on this computer | Whisper, sur cet ordinateur |
@@ -355,6 +355,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `kb.more_epic` | {n} more in the topics of this epic | {n} de plus dans les sujets de cet epic |
 | `kb.more_project` | {n} more in this project's epics and topics | {n} de plus dans les epics et sujets de ce projet |
 | `kb.empty` | No documents or memories yet. | Aucun document ni mémoire pour l'instant. |
+| `kb.empty_body` | Claude Code writes them as it works, and reads them in the next sessions. | Claude Code les écrit en travaillant, et les relit aux sessions suivantes. |
 | `kb.summary.memory` | One line: the fact, in short | Une ligne : le fait, en bref |
 | `kb.summary.document` | One line: what this is and when to read it | Une ligne : ce que c'est et quand le lire |
 | `kb.show_history` | Show history | Afficher l'historique |
@@ -1037,7 +1038,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.auto_memory` | Turn off Claude Code's own memory in attached folders | Désactiver la mémoire propre à Claude Code dans les dossiers rattachés |
 | `settings.auto_memory.hint` | When a folder is attached, Acta writes autoMemoryEnabled: false to its .claude/settings.local.json, so that what Claude Code learns is kept in Acta, where you can read it. | Quand un dossier est rattaché, Acta écrit autoMemoryEnabled: false dans son .claude/settings.local.json, afin que ce que Claude Code apprend soit conservé dans Acta, où vous pouvez le lire. |
 | `settings.not_found` | Folders not found | Dossiers introuvables |
-| `settings.auto_commit` | Automatic commits | Commits automatiques |
 | `settings.auto_commit.hint` | Default for folders that commit automatically. | Par défaut pour les dossiers qui commitent automatiquement. |
 | `settings.claude` | Claude Code | Claude Code |
 | `settings.check.files` | Plugin files written | Fichiers du plugin écrits |
@@ -1299,9 +1299,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `firstrun.body` | A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes. | Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. |
 | `firstrun.choose` | Choose a folder | Choisir un dossier |
 | `firstrun.then` | Then | Ensuite |
-| `firstrun.step1` | Connect Claude Code | Connecter Claude Code |
+| `firstrun.step1` | Set up Claude Code | Configurer Claude Code |
 | `firstrun.step2` | Capture a first note | Saisir une première note |
-| `firstrun.step3` | Open the terminal | Ouvrir le terminal |
+| `firstrun.step3` | Start Claude Code | Démarrer Claude Code |
 | `shortcuts.filter` | Filter shortcuts | Filtrer les raccourcis |
 | `shortcuts.none` | No shortcut matches "{query}". | Aucun raccourci ne correspond à « {query} ». |
 | `shortcuts.group.lists` | Lists and tree | Listes et arborescence |
@@ -2336,6 +2336,8 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
+| `restart.installing` | Wait for {name} to be installed, then try again: Acta has to start again. | Attendez la fin de l’installation de {name}, puis réessayez : Acta doit redémarrer. |
+| `recovery.failed` | The backup could not be imported, and Acta started empty. The database that does not open is kept as {file}. | La sauvegarde n’a pas pu être importée et Acta a démarré vide. La base qui ne s’ouvre pas est conservée sous le nom {file}. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
 | `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |

@@ -6,7 +6,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { branchOid, headOid, inspect } from "../git/info.ts";
+import { branchOid, type GitInfo, headOid, inspect } from "../git/info.ts";
 import { output, readText } from "../git/run.ts";
 import { flagMarker } from "../kb-quality.ts";
 import type { KbFlag } from "../model.ts";
@@ -75,6 +75,20 @@ async function listBlobs(root: string, paths: string[]): Promise<Map<string, str
   return found;
 }
 
+/** What git's files say, read once for all that is asked together. */
+class Pass {
+  readonly #known = new Map<string, Promise<unknown>>();
+  #once<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const known = (this.#known.get(key) as Promise<T> | undefined) ?? read();
+    this.#known.set(key, known);
+    return known;
+  }
+  inspect = (dir: string) => this.#once(`dir\0${dir}`, () => inspect(dir));
+  head = (info: GitInfo) => this.#once(`head\0${info.gitDir}`, () => headOid(info));
+  branch = (commonDir: string, name: string) =>
+    this.#once(`branch\0${commonDir}\0${name}`, () => branchOid(commonDir, name));
+}
+
 export class GitCache {
   /** By worktree: its `HEAD`, and the blobs known there. */
   readonly #trees = new Map<string, { head: string; blobs: Map<string, string | null> }>();
@@ -82,9 +96,9 @@ export class GitCache {
   readonly #merged = new Map<string, boolean>();
 
   /** Blob ids at `HEAD`; null when git does not answer. */
-  async blobs(dir: string, paths: string[]): Promise<Map<string, string | null> | null> {
-    const info = await inspect(dir);
-    const head = info && (await headOid(info));
+  async blobs(dir: string, paths: string[], pass = new Pass()): Promise<Map<string, string | null> | null> {
+    const info = await pass.inspect(dir);
+    const head = info && (await pass.head(info));
     if (!head) return null;
     let tree = this.#trees.get(info.root);
     if (tree?.head !== head) {
@@ -118,42 +132,58 @@ export class GitCache {
     return merged;
   }
 
-  async #branchFlag({ name, dir }: { name: string; dir: string }): Promise<GitFlag["kind"] | null> {
-    const info = await inspect(dir);
+  async #branchFlag({ name, dir }: { name: string; dir: string }, pass: Pass): Promise<GitFlag["kind"] | null> {
+    const info = await pass.inspect(dir);
     if (!info) return null;
-    const oid = await branchOid(info.commonDir, name);
+    const oid = await pass.branch(info.commonDir, name);
     if (!oid) return "branch_gone";
     const main = info.defaultBranch;
-    const mainOid = main && main !== name ? await branchOid(info.commonDir, main) : null;
+    const mainOid = main && main !== name ? await pass.branch(info.commonDir, main) : null;
     if (!main || !mainOid) return null;
     return (await this.#isMerged(info.root, name, oid, main, mainOid)) ? "branch_merged" : null;
   }
 
-  async #fileFlag(file: GitFacts["files"][number], verifiedAt: number): Promise<GitFlag["kind"] | null> {
-    const info = await inspect(file.dir);
+  async #fileFlag(
+    file: GitFacts["files"][number],
+    verifiedAt: number,
+    blobs: Map<string, string | null> | null | undefined,
+    pass: Pass,
+  ): Promise<GitFlag["kind"] | null> {
+    const info = await pass.inspect(file.dir);
+    const blob = blobs?.get(file.path);
+    if (blob) return file.blob !== null && blob !== file.blob ? "file_changed" : null;
     const onDisk = await fs.stat(path.join(info?.root ?? file.dir, file.path)).catch(() => null);
     if (!info) return !onDisk ? "file_gone" : onDisk.mtimeMs > verifiedAt ? "file_changed" : null;
-    const blobs = await this.blobs(info.root, [file.path]);
-    if (!blobs) return null;
-    const blob = blobs.get(file.path);
-    if (blob) return file.blob !== null && blob !== file.blob ? "file_changed" : null;
-    return onDisk ? null : "file_gone";
+    return !blobs || onDisk ? null : "file_gone";
   }
 
-  async flags({ branch, files, verifiedAt }: GitFacts): Promise<GitFlag[]> {
-    const found: GitFlag[] = [];
-    const ofBranch = branch && (await this.#branchFlag(branch));
-    if (ofBranch) found.push({ kind: ofBranch, detail: branch.name });
+  async flags(facts: GitFacts): Promise<GitFlag[]> {
+    return (await this.flagsOfAll([facts]))[0] ?? [];
+  }
+
+  /** The flags of each, in the same order. */
+  async flagsOfAll(all: readonly GitFacts[]): Promise<GitFlag[][]> {
+    const pass = new Pass();
     // Read together first, so that one git answers for all the files of a folder.
-    for (const [dir, own] of Map.groupBy(files, (f) => f.dir)) {
-      await this.blobs(
-        dir,
-        own.map((f) => f.path),
-      );
+    const blobs = new Map<string, Map<string, string | null> | null>();
+    const files = Map.groupBy(
+      all.flatMap((facts) => facts.files),
+      ({ dir }) => dir,
+    );
+    for (const [dir, own] of files) {
+      const paths = own.map((file) => file.path);
+      blobs.set(dir, await this.blobs(dir, paths, pass));
     }
-    for (const file of files) {
-      const kind = await this.#fileFlag(file, verifiedAt);
-      if (kind) found.push({ kind, detail: file.path });
+    const found: GitFlag[][] = [];
+    for (const { branch, files, verifiedAt } of all) {
+      const flags: GitFlag[] = [];
+      const ofBranch = branch && (await this.#branchFlag(branch, pass));
+      if (ofBranch) flags.push({ kind: ofBranch, detail: branch.name });
+      for (const file of files) {
+        const kind = await this.#fileFlag(file, verifiedAt, blobs.get(file.dir), pass);
+        if (kind) flags.push({ kind, detail: file.path });
+      }
+      found.push(flags);
     }
     return found;
   }

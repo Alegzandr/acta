@@ -26,4 +26,6 @@ export const MODEL_FILES: Record<ModelId, PinnedFile> = {
 };
 
 export const MODELS_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
-export const modelsDir = (dataDir: string) => path.join(dataDir, "models");
+/** In the data folder. */
+export const MODELS_DIR = "models";
+export const modelsDir = (dataDir: string) => path.join(dataDir, MODELS_DIR);

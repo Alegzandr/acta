@@ -19,14 +19,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] The parts not merged yet: Claude Code's web panels, knowledge and trash pages, shell
-- [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process. The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
-- [ ] Agent surface: screens for Set up Claude Code (`src/core/claude/setup.ts`), the "Automatic commits" default (`commits` in the api), "Show plan usage"; the prerequisites in `acta setup --check`; the browser and vault servers in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with their parts
-- [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
-- [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
-- [ ] Weekly checks to recreate: prerequisites' download links (with the shell); PSScriptAnalyzer on `install.ps1`
-- [ ] README screenshots of the new app
-- [ ] Parity check against 026e1aa, then `npm run memory` with a terminal and a long page open
+- [ ] The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
+- [ ] Agent surface: the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 
 ## Release
 - [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too
@@ -42,7 +36,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal
-- [ ] Electron: corporate network variables for sessions (ADR 0019), Settings rows for text size, new conversations and taskbar flash, palette and menu commands
 
 ## M6 - Notes
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
@@ -88,7 +81,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Menus and commands
 - [ ] Context menus of 4.10.6 still to build: page tab, pinned tree rows, inbox note, timeline entry, and the tree rows' New topic, Set Report to... and Start Claude Code here (menus.md 4.10.13)
 - [ ] Key handlers still outside the keymap (row keys, Attach, Dictate, terminal copy and paste): their hints come from the documented table in `command_keys.rs` until they become bindings
-- [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13
+- [ ] Menu items whose command does not exist yet, each with its spec in menus.md 4.10.13; in no menu until then: "New document from file..."
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested on `MenuBarState`), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
 ## Design system audit (2026-12-16)
@@ -110,16 +103,20 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
+- [ ] Window in Electron, on Windows and macOS: zoom, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
-- [ ] v0.7.0 build: chat panel and agent browser placement, clipping, focus handback, a real page; typing and IME
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)
 - [ ] Agent surface, Electron app, with a signed-in Claude Code: `acta setup` then a new session outside Acta (briefing, tools, allow rule, status line); the briefing again after `/clear`, after compaction and in a subagent; `git push` refused in a folder set to commits only, and asked for in manual mode; "Restart in" after the mode changes; the plan's limits in the status bar
-- [ ] Chat panel: a real sign-in, keyboard handoff while the page has focus
-- [ ] Agent browser: Stop/Resume/Done, a real sign-in, the blocked-sites setting, DevTools window
+- [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
+- [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
+- [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
+- [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
+- [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
+- [ ] Attachments, Electron app: a file opened in Word, Excel or a PDF reader comes back when saved and the status bar item goes when the app lets go (Windows and macOS), quitting Acta while it is open; a file saved from Acta carries the mark of a downloaded file
 - [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
 - [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update

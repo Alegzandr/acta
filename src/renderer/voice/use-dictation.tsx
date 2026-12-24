@@ -17,7 +17,7 @@ import { commandOf, keysOf, percent } from "../commands/registry.ts";
 import { isTyping, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Button, FieldNote, IconButton } from "../design/index.ts";
-import { settingsSection } from "../pages/settings-section.ts";
+import { openSettings } from "../settings/state.ts";
 import { type Field, IDLE, type Line, type View } from "./dictation.ts";
 import type { Place } from "./insert.ts";
 import { Level } from "./level.tsx";
@@ -49,12 +49,11 @@ export interface Dictated {
 }
 
 export function useShowVoiceSettings(): () => void {
-  const { go } = useApp();
+  const app = useApp();
   return () => {
     closeCapture();
     setup.set(false);
-    settingsSection.set("voice");
-    go({ page: "settings" });
+    openSettings(app, "voice");
   };
 }
 

@@ -4,6 +4,10 @@
   flex-direction: column;
   gap: var(--s2);
 }
+/* Under what is being written, in line with it. */
+.a-composer :is(.f-strip, .f-line) {
+  padding-inline: var(--s4);
+}
 .f-row {
   display: flex;
   flex-wrap: wrap;
@@ -57,6 +61,9 @@
   font: var(--type-small);
   font-variant-numeric: tabular-nums;
   color: var(--text-subtle);
+}
+.f-viewer-name + .f-size {
+  margin-right: auto;
 }
 .f-chip:hover .f-size {
   color: var(--text-muted);
@@ -138,9 +145,6 @@
 }
 .f-viewer-name {
   font: var(--type-ui-strong);
-}
-.f-viewer-head > .f-size:first-of-type {
-  margin-right: auto;
 }
 .f-image {
   display: flex;

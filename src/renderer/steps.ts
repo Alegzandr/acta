@@ -7,6 +7,8 @@ import type {
   Contact,
   Entry,
   Folder,
+  KbPairKind,
+  KbPairState,
   Note,
   Owner,
   Question,
@@ -428,4 +430,31 @@ export function processedCleared(
     },
     { is: is(null), back: [run("transcripts.clearProcessed", { id })] },
   );
+}
+
+export function kbMove(projectId: number, id: number, from: Owner, to: Owner): DataChange {
+  const side = (owner: Owner) => ({ is: [so("kb.entry", { id }, { owner })], back: [run("kb.move", { id, owner })] });
+  return between(projectId, side(from), side(to));
+}
+
+/** A text saved or restored: undone by the revision before it, which becomes current again. */
+export function kbTextChange(projectId: number, id: number, from: number, to: number): DataChange {
+  const side = (rev: number) => ({
+    is: [so("kb.saysAsAt", { id, rev }, true)],
+    back: [run("kb.restoreRevision", { id, rev })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function kbPairChange(
+  projectId: number,
+  { a, b, kind }: { a: number; b: number; kind: KbPairKind },
+  from: KbPairState,
+  to: KbPairState,
+): DataChange {
+  const side = (state: KbPairState) => ({
+    is: [so("kb.pairState", { a, b, kind }, state)],
+    back: [run("kb.setPairState", { a, b, kind, state })],
+  });
+  return between(projectId, side(from), side(to));
 }

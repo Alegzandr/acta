@@ -132,6 +132,7 @@ function app(dir = tempDir()) {
       data: (key, run, text) => output.set(`${key}/${run}`, (output.get(`${key}/${run}`) ?? "") + text),
       chooseFolder: async () => chosen.dir,
       visible: () => true,
+      environment: async () => ({}),
       waiting: () => chosen.waited++,
     });
   let sessions = start();
@@ -335,11 +336,39 @@ test("sessions that may have brought Acta down are not started again", () => {
   a.preferences.update({ resuming: true });
   const after = new SessionManager({
     ...{ store: a.store, preferences: a.preferences, changed: () => {}, dataChanged: () => {}, data: () => {} },
-    ...{ chooseFolder: async () => null, visible: () => true, waiting: () => {} },
+    ...{ chooseFolder: async () => null, visible: () => true, environment: async () => ({}), waiting: () => {} },
   });
   expect(after.state).toMatchObject({ skipped: true, instances: [] });
   expect(a.preferences.value).toMatchObject({ resuming: false, sessions: [] });
   after.dispose();
+});
+
+test("one command in a session of no project: its name, its launch, its end", { timeout: 30_000 }, async () => {
+  const a = app();
+  let ended = 0;
+  const { program, args } = node('console.log("ready " + JSON.stringify({ args: ["once"], cwd: "" }))');
+  const once = {
+    title: "Git",
+    launch: async () => ({ program, args, cwd: tempDir(), env: {} }),
+    ended: () => void ended++,
+  };
+  const key = a.sessions.start(null, null, once) as string;
+  expect(a.at(key)).toMatchObject({ page: null, title: "Git" });
+  expect((await a.running(key)).args).toEqual(["once"]);
+  await until(() => ended === 1);
+  a.sessions.dispose();
+
+  // Closed before it ran: it ended all the same. And it is not a session to resume.
+  const b = app();
+  const closed = b.sessions.start(null, null, { ...once, title: "Claude Code" }) as string;
+  b.sessions.close(closed);
+  expect(ended).toBe(2);
+  const none = b.sessions.start(null, null, { ...once, launch: async () => null }) as string;
+  await until(() => b.phase(none) === "not_found");
+  expect(ended).toBe(3);
+  b.sessions.close(none);
+  expect(b.sessions.state.instances).toEqual([]);
+  b.sessions.dispose();
 });
 
 test.skipIf(currentOs === "windows")(

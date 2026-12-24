@@ -37,6 +37,8 @@ export interface Instance {
   page: PageId;
   /** "Claude 2": the lowest free number of its page. */
   n: number;
+  /** What it runs, when it is not Claude Code: a command of Acta's, such as an install. */
+  title: string | null;
   /** Counts its starts: a new one has a new screen. */
   run: number;
   /** Where it runs, once resolved. */

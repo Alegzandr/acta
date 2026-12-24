@@ -7,6 +7,8 @@ import type { CommandHandlers } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { AddFact, DueText, Fact, StatusBadge, StatusGlyph } from "../design/index.ts";
+import { activate, addFolder } from "../folders/actions.ts";
+import type { FolderStart } from "../folders/dialog.tsx";
 import { due } from "../format.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
@@ -121,7 +123,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const seen = useQuery("folders.visible", { owner }).data;
   const folder = seen?.find(({ active }) => active);
   const none = seen?.length === 0;
-  const [folders, setFolders] = useState(false);
+  const [folders, setFolders] = useState<{ start?: FolderStart } | null>(null);
   const line = useRef<HTMLDivElement>(null);
 
   const { level, id } = owner;
@@ -135,6 +137,20 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const pickAt = (kind: Picking["kind"], at: HTMLElement) => pick({ kind, at: at.getBoundingClientRect(), record });
   const statusMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.set_status"), statusActions(app, topic));
   const moveMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.move_epic"), epicActions(app, places, topic));
+  /** With no folder anywhere, it is the project's: every page then has one. */
+  const newFolder = async () => {
+    const path = await window.acta.pickFolder();
+    if (path) await addFolder(app, projectId, none ? { level: "project", id: projectId } : owner, path);
+  };
+  const folderMenu = (at: HTMLElement) =>
+    openMenu(
+      at,
+      t("cmd.folder_switch"),
+      (seen ?? []).map((one) => ({
+        ...{ label: folderName(one.folder), checked: one.active },
+        run: () => void (one.active || activate(app, projectId, owner, one.folder.id)),
+      })),
+    );
   const reportMenu = (at: HTMLElement) =>
     person &&
     level !== "project" &&
@@ -192,11 +208,13 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         <AddFact label={t("prop.epic")} keys="M" onAdd={() => moveMenu(anchor("status"))} />
       )}
       {folder && (
-        <Fact icon={FolderOpen} tooltip={folder.folder.path} onEdit={() => setFolders(true)}>
-          {folderName(folder.folder)}
-        </Fact>
+        <span data-fact="folder">
+          <Fact icon={FolderOpen} tooltip={folder.folder.path} onEdit={() => setFolders({})}>
+            {folderName(folder.folder)}
+          </Fact>
+        </span>
       )}
-      {none && <AddFact label={t("folders.set")} onAdd={() => setFolders(true)} />}
+      {none && <AddFact label={t("folders.set")} onAdd={() => setFolders({})} />}
       {!dueOn && <AddFact label={t("prop.add_due")} keys="D" onAdd={() => pickAt("due", anchor("due"))} />}
       {report && !person && (
         <AddFact label={t("prop.add_report_to")} keys="R" onAdd={() => pickAt("report", anchor("report"))} />
@@ -214,7 +232,21 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
     "record.copy_id": { run: copyId },
     ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
-    "folder.show_all": { run: () => setFolders(true) },
+    "folder.show_all": { run: () => setFolders({}) },
+    "folder.set": { run: () => void newFolder(), disabled: !none },
+    "folder.add": { run: () => void newFolder(), disabled: !folder },
+    "folder.switch": { run: () => folderMenu(anchor("folder")), disabled: (seen?.length ?? 0) < 2 },
+    ...Object.fromEntries(
+      (
+        [
+          ["commit_mode", "settings"],
+          ["settings", "settings"],
+          ["pull", "pull"],
+          ["fetch", "fetch"],
+          ["branch", "branch"],
+        ] as const
+      ).map(([name, start]) => [`folder.${name}`, { run: () => setFolders({ start }), disabled: !folder }]),
+    ),
     "record.delete": { run: () => remove(app, record, onDeleted), keyless: true },
     ...(report &&
       level !== "project" && {
@@ -271,7 +303,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         {pickers}
         {folders && (
           <Suspense>
-            <FoldersDialog owner={owner} projectId={projectId} onClose={() => setFolders(false)} />
+            <FoldersDialog {...folders} owner={owner} projectId={projectId} onClose={() => setFolders(null)} />
           </Suspense>
         )}
       </>

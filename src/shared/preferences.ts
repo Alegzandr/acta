@@ -3,16 +3,19 @@
  * any content, because it lives outside the encrypted database (layout.md 4.7).
  */
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
-import { type StoredLayout, tidyStored } from "./layout.ts";
+import { type StoredLayout, tidyStored, withoutPages } from "./layout.ts";
 import { type KeptPlaces, parsePlaces } from "./places.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 import { MODELS, SPOKEN, VOICE_DEFAULTS, type VoicePreferences } from "./voice.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
+/** Of what is read: timelines, notes, documents. */
+export const TEXT_SIZES = ["small", "default", "large"] as const;
 export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
 export const LANGUAGES = ["en", "fr"] as const;
 export type Theme = (typeof THEMES)[number];
+export type TextSize = (typeof TEXT_SIZES)[number];
 export type Language = (typeof LANGUAGES)[number];
 
 export interface Preferences {
@@ -28,6 +31,7 @@ export interface Preferences {
   places: KeptPlaces;
   /** Of the whole window, in percent. */
   zoom: number;
+  textSize: TextSize;
   /** Folded rows of the tree: `P-1`, `E-2`. */
   folded: string[];
   /** Sections folded on every page of their kind: `topic.timeline`. */
@@ -50,11 +54,19 @@ export interface Preferences {
   newConversations: boolean;
   /** Flash the taskbar when a session waits (Windows). */
   flashWaiting: boolean;
+  /** The status bar leaves the plan's limits out. */
+  hideUsage: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
+  /** The user opened claude.ai here once: from then on the chat opens by itself. */
+  chatStarted: boolean;
+  /** The help on signing in there was read. */
+  chatHelpRead: boolean;
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
   voice: VoicePreferences;
+  /** The version that ran last. Null: none that wrote it down. */
+  lastVersion: string | null;
 }
 
 export const DEFAULTS: Preferences = {
@@ -66,6 +78,7 @@ export const DEFAULTS: Preferences = {
   layout: null,
   places: {},
   zoom: 100,
+  textSize: "default",
   folded: [],
   folds: [],
   unfolded: [],
@@ -78,9 +91,13 @@ export const DEFAULTS: Preferences = {
   resuming: false,
   newConversations: false,
   flashWaiting: false,
+  hideUsage: false,
   editorSource: false,
+  chatStarted: false,
+  chatHelpRead: false,
   openNoticeSeen: false,
   voice: VOICE_DEFAULTS,
+  lastVersion: null,
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -91,6 +108,12 @@ const number = (value: unknown, min: number, max: number, fallback: number): num
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Acta 0.7 spells the field differently. */
+const lastVersion = (v: Record<string, unknown>): string | null => {
+  const last = v.lastVersion ?? v.last_version;
+  return typeof last === "string" && /^\d+\.\d+\.\d+(?:-[\w.]{1,20})?$/.test(last) ? last : null;
+};
 
 /** Record ids and fixed keys only: nothing else has a place in the file. */
 const strings = (value: unknown, allowed: RegExp): string[] =>
@@ -117,6 +140,7 @@ export function parsePreferences(value: unknown): Preferences {
     layout: v.layout === null || v.layout === undefined ? null : tidyStored(v.layout),
     places: parsePlaces(v.places),
     zoom: pick<number>(ZOOMS, v.zoom, DEFAULTS.zoom),
+    textSize: pick(TEXT_SIZES, v.textSize, DEFAULTS.textSize),
     folded: strings(v.folded, /^[PE]-\d+$/),
     folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),
     unfolded: strings(v.unfolded, /^[PETC]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
@@ -133,7 +157,10 @@ export function parsePreferences(value: unknown): Preferences {
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
+    hideUsage: v.hideUsage === true,
     editorSource: v.editorSource === true,
+    chatStarted: v.chatStarted === true,
+    chatHelpRead: v.chatHelpRead === true,
     openNoticeSeen: v.openNoticeSeen === true,
     voice: {
       engine: voice.engine === "whisper" || voice.engine === "off" ? voice.engine : null,
@@ -141,5 +168,12 @@ export function parsePreferences(value: unknown): Preferences {
       language: pick(SPOKEN, voice.language, VOICE_DEFAULTS.language),
       gpu: voice.gpu !== false,
     },
+    lastVersion: lastVersion(v),
   };
 }
+
+/** What names a record goes with the records. */
+export const forgetRecords = ({ layout }: Preferences): Partial<Preferences> => ({
+  ...{ folded: [], unfolded: [], places: {}, sessions: [], resuming: false },
+  layout: layout && withoutPages(layout),
+});

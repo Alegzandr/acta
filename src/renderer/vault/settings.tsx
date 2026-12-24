@@ -1,21 +1,19 @@
 /** Settings, "Vault": when it locks, and what opens it. */
+import type { VaultInfo } from "../../core/vault/model.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { LOCK_AFTER } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
 import { Button, Select, Setting, SettingsSection } from "../design/index.ts";
 import { useVaultDoor } from "./provider.tsx";
 import { useVault } from "./state.ts";
 import { useMenu } from "./use-menu.tsx";
 
-export function VaultSettings() {
+export function VaultSettings({ info }: { info: VaultInfo | null }) {
   const { t, preferences, setPreferences } = useApp();
   const { language, vaultLock } = preferences;
   const { unlocked, windowsHello } = useVault();
   const door = useVaultDoor();
-  const info = useQuery("vault.info", null).data;
   const [menu, openMenu] = useMenu();
-  if (info === undefined) return null;
   const lockName = (after: typeof vaultLock) => t(`settings.vault.lock.${after}`);
   return (
     <SettingsSection id="vault" title={t("settings.vault")} hint={t("settings.vault.none_hint")}>

@@ -109,11 +109,32 @@ export function factsKey(doc: Document): string {
 
 const waiting = new Set<HTMLElement>();
 let colouring = false;
+/** A block below the window is coloured before it is reached. */
+const NEAR = "600px";
+let near: IntersectionObserver | null = null;
 
-/** Colours the code blocks in `root`, one at a time, when the page is idle. */
+function watch(): IntersectionObserver {
+  const options: IntersectionObserverInit & { scrollMargin: string } = { rootMargin: NEAR, scrollMargin: NEAR };
+  return new IntersectionObserver((seen, observer) => {
+    for (const { isIntersecting, target } of seen) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      waiting.add(target as HTMLElement);
+    }
+    if (!colouring && waiting.size > 0) void colourWaiting();
+  }, options);
+}
+
+/**
+ * Colours the code blocks in `root` once they come near the window, one at a
+ * time, when the page is idle: each one makes the browser lay the text out
+ * again, and a long document holds hundreds.
+ */
 export function colour(root: Element): void {
-  for (const code of root.querySelectorAll<HTMLElement>("code[data-language]")) waiting.add(code);
-  if (!colouring && waiting.size > 0) void colourWaiting();
+  for (const code of root.querySelectorAll<HTMLElement>("code[data-language]")) {
+    near ??= watch();
+    near.observe(code);
+  }
 }
 
 async function colourWaiting(): Promise<void> {
@@ -121,8 +142,11 @@ async function colourWaiting(): Promise<void> {
   for (const code of waiting) {
     waiting.delete(code);
     await new Promise((resolve) => requestIdleCallback(resolve));
-    // Gone already: a text that comes back asks again.
-    if (!code.isConnected) continue;
+    if (!code.isConnected) {
+      // It may come back.
+      near?.observe(code);
+      continue;
+    }
     const text = code.textContent;
     const runs = await highlight(text, code.dataset.language ?? "").catch(() => []);
     delete code.dataset.language;

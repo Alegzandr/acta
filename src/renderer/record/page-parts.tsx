@@ -10,9 +10,9 @@ import { Button, type KnowledgeItem, LoadError, Notice, Page, PageState } from "
 const KNOWLEDGE_ROWS = 6;
 
 /** Puts a record back from the page that still shows it. */
-function Restore({ owner: { level, id } }: { owner: Owner }) {
+export function Restore({ record }: { record: RecordRef }) {
   const app = useApp();
-  const restore = () => void act(app, "trash.restore", { kind: level, id });
+  const restore = () => void act(app, "trash.restore", record);
   return (
     <Button compact onClick={restore}>
       {app.t("common.restore")}
@@ -36,12 +36,15 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
   const title = t(`deleted.notice.${owner.level}`);
   if (query.error && !gone) return <LoadError onRetry={reload} />;
   if (last.current !== undefined) {
-    return children(last.current, gone && <Notice actions={<Restore owner={owner} />}>{title}</Notice>);
+    return children(
+      last.current,
+      gone && <Notice actions={<Restore record={{ kind: owner.level, id: owner.id }} />}>{title}</Notice>,
+    );
   }
   if (!gone) return null;
   return (
     <Page head={null}>
-      <PageState title={title} action={<Restore owner={owner} />} />
+      <PageState title={title} action={<Restore record={{ kind: owner.level, id: owner.id }} />} />
     </Page>
   );
 }

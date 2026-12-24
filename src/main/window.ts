@@ -27,7 +27,10 @@ function visible(p: { x?: number; y?: number; width: number }): { x: number; y: 
   return shown ? { x, y } : null;
 }
 
-export function createWindow(preferences: PreferencesFile): { window: BrowserWindow; zoom: WindowZoom } {
+export function createWindow(
+  preferences: PreferencesFile,
+  takesFocus = true,
+): { window: BrowserWindow; zoom: WindowZoom } {
   const { window: saved, theme } = preferences.value;
   nativeTheme.themeSource = theme;
   const window = new BrowserWindow({
@@ -66,7 +69,7 @@ export function createWindow(preferences: PreferencesFile): { window: BrowserWin
   });
   nativeTheme.on("updated", dress);
   if (saved.maximized) window.maximize();
-  window.once("ready-to-show", () => window.show());
+  window.once("ready-to-show", () => (takesFocus ? window.show() : window.showInactive()));
 
   // The page is ours and stays ours: no navigation, no window, no permission.
   window.webContents.on("will-navigate", (event) => event.preventDefault());

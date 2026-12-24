@@ -3,7 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { shell, systemPreferences, utilityProcess } from "electron";
-import { checkModel, DownloadError, deleteModel, download, freeSpace } from "../../core/voice/download.ts";
+import {
+  checkModel,
+  DownloadError,
+  type DownloadRequest,
+  deleteModel,
+  download,
+  freeSpace,
+} from "../../core/voice/download.ts";
 import { decodeThreads, type Gpu, type Machine, recommend } from "../../core/voice/hardware.ts";
 import { MODEL_FILES, MODELS_URL } from "../../core/voice/models.ts";
 import { type EngineFailure, type Heard, MODELS, type ModelId, type VoiceState } from "../../shared/voice.ts";
@@ -25,7 +32,7 @@ export interface VoiceOptions {
   /** Where whisper.cpp is. */
   library: string;
   nativeDir: string | null;
-  fetch(url: string, init: RequestInit): Promise<Response>;
+  fetch: DownloadRequest["fetch"];
   changed(state: VoiceState): void;
   /** Kept in the database: the system's id of a device. */
   microphone: { get(): string | null; set(id: string | null): void };

@@ -23,23 +23,32 @@ function hello(): Hello | null {
     supported: async () => get().supported(),
     enrol: async (uuid) => get().enrol(uuid),
     sign: async (uuid) => get().sign(uuid),
+    forget: async (uuid) => get().forget(uuid),
   };
 }
+
+/** The vault went with a reset: its Windows Hello key too. Without it, it is of no use and stays. */
+export const forgetHello = (vaultUuid: string): Promise<void> =>
+  Promise.resolve(hello()?.forget(vaultUuid)).catch(() => {});
 
 export function startVault(parts: {
   window: BrowserWindow;
   store: Store;
   preferences: PreferencesFile;
   send: (channel: string, ...args: unknown[]) => void;
+  onWrite: () => void;
+  onLock: () => void;
 }) {
-  const { window, store, preferences, send } = parts;
-  const onWrite = () => send("changed");
+  const { window, store, preferences, send, onWrite, onLock } = parts;
   const session = new VaultSession({
     store,
     clipboard: secretClipboard(),
     hello: hello(),
     lockAfterMs: () => lockAfterMs(preferences.value.vaultLock),
-    onState: (state) => send("vault", state),
+    onState(state) {
+      send("vault", state);
+      if (!state.unlocked) onLock();
+    },
     onWrite,
   });
   const lock = () => session.lock();

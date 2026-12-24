@@ -46,6 +46,14 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: shellcheck
         run: shellcheck install.sh scripts/ci/*.sh
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          # Write-Host is intended in install.ps1: it talks to the person running it.
+          # Without ParseError, a script that does not even parse finds nothing wrong.
+          $issues = Invoke-ScriptAnalyzer -Path install.ps1 -Severity ParseError, Error, Warning -ExcludeRule PSAvoidUsingWriteHost
+          $issues | Format-Table -AutoSize ScriptName, Line, RuleName, Message
+          if ($issues) { exit 1 }
 
   test:
     name: test (${{ matrix.os }})
@@ -100,6 +108,11 @@ jobs:
         run: |
           sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus-daemon > /dev/null
           dbus-run-session -- scripts/ci/secret-service.sh "$ACTA_LEGACY_CLI" dist/cli/acta
+      - name: Web pages in a real view
+        run: |
+          run=
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; fi
+          $run npm run test:web
       - name: Memory of the running app
         run: |
           run=

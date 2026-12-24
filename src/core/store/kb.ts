@@ -365,7 +365,7 @@ export function scopeCondition(store: Store, owner: Owner): Condition {
 }
 
 /** What a person at `owner` sees, looking down: its own and those of all it holds. */
-function rollupCondition(store: Store, { level, id }: Owner): Condition {
+export function rollupCondition(store: Store, { level, id }: Owner): Condition {
   switch (level) {
     case "project":
       return { sql: "k.project_id = ?", params: [project(store, id).id] };

@@ -2,20 +2,31 @@
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
+import type { SetupState } from "./claude-setup.ts";
+import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
+import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
 import type { Preferences } from "./preferences.ts";
+import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
 import type { VoiceBridge } from "./voice.ts";
+import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
 
 export interface AppInfo {
   version: string;
+  /** The first launch of this version, on a computer that had an older one. */
+  updated: boolean;
   platform: NodeJS.Platform;
   preferences: Preferences;
   /** Set when the database could not be opened: the recovery screen. */
   openError: WireError | null;
+  /** Its key is gone or does not fit: what is on the disk, untouched. */
+  lost: Lost | null;
+  /** Said once, by the page that opens first. */
+  notice: Notice | null;
 }
 
 export type Result<T> = { ok: T } | { error: WireError };
@@ -37,8 +48,31 @@ export interface Bridge {
   zoom(): Promise<ZoomState>;
   onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
+  web: WebBridge;
   files: FilesBridge;
   voice: VoiceBridge;
+  exchange: ExchangeBridge;
+  network: {
+    /** What applies now. */
+    route(): Promise<NetworkRoute>;
+    /** Tries the places Acta reaches; each answer goes to `onAnswer`. Resolves after the last. */
+    test(): Promise<void>;
+    onAnswer(listener: (place: NetworkPlace, answer: NetworkAnswer) => void): () => void;
+  };
+  /** Acta's plugin, rules and status line in Claude Code. */
+  claude: {
+    setup(): Promise<SetupState>;
+    onSetup(listener: (state: SetupState) => void): () => void;
+    check(): Promise<void>;
+    /** Also turns Claude Code's own memory off in this project's folders. */
+    install(projectId: number | null): Promise<void>;
+    remove(): Promise<void>;
+  };
+  /** What Claude Code needs on this computer. */
+  ready: ReadyBridge;
+  /** The database file, selected in the system's file manager; or Acta's log. */
+  showDatabase(): Promise<void>;
+  showLog(): Promise<void>;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;
   /** Puts a text on the clipboard. */
@@ -79,4 +113,39 @@ export interface SessionsBridge {
   input(key: string, text: string): void;
   /** `length` characters of its output were drawn. */
   drawn(key: string, run: number, length: number): void;
+}
+
+/** The chats and the browsers of Claude Code. `key` names one. What their pages hold never comes through here. */
+export interface WebBridge {
+  state(): Promise<WebState>;
+  onChanged(listener: (state: WebState) => void): () => void;
+  /** The user went into its web page. */
+  onFocused(listener: (key: string) => void): () => void;
+  /** A key that Acta keeps was pressed in a web page: the command it runs. */
+  onCommand(listener: (id: string) => void): () => void;
+  /** A new one on `page`: its key, or null at the limit. */
+  open(kind: WebKind, page: string): Promise<string | null>;
+  close(key: string): Promise<void>;
+  /** False for an address that Acta does not open there. */
+  go(key: string, address: string): Promise<boolean>;
+  /** Signs out of everything and closes them all. False when something could not be deleted. */
+  clear(kind: WebKind): Promise<boolean>;
+  /** The chat's page in the user's own browser, just after a key or a click. */
+  outside(key: string | null): Promise<void>;
+  /** Where it shows, in the page's own pixels. Null: off screen. */
+  place(key: string, at: Rect | null): void;
+  /** Gives the keyboard to its web page. */
+  focus(key: string): void;
+  /** Takes the keyboard back from whichever has it. */
+  leave(): void;
+  back(key: string): void;
+  forward(key: string): void;
+  reload(key: string): void;
+  /** Stop, or Resume. */
+  stop(key: string, stopped: boolean): void;
+  /** What Claude Code asked is done. */
+  done(key: string): void;
+  /** Opens the address that a chat wants outside (`leaving`), or forgets it. */
+  answer(key: string, url: string, opens: boolean): void;
+  toggleDevTools(key: string): void;
 }

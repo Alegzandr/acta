@@ -53,17 +53,18 @@
   background: var(--fill-pressed);
 }
 
-.a-button:disabled {
+.a-button:is(:disabled, [aria-disabled="true"]) {
   background: none;
   color: var(--text-disabled);
   box-shadow: none;
+}
+.a-button:disabled {
   pointer-events: none;
 }
-.a-button[data-variant="primary"]:disabled,
-.a-button[data-variant="danger"]:disabled {
+.a-button:is([data-variant="primary"], [data-variant="danger"]):is(:disabled, [aria-disabled="true"]) {
   background: var(--fill-selected);
 }
-.a-button[data-variant="secondary"]:disabled {
+.a-button[data-variant="secondary"]:is(:disabled, [aria-disabled="true"]) {
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
@@ -98,7 +99,8 @@
   background: var(--fill-selected);
   color: var(--text);
 }
-.a-icon-button:disabled {
+.a-icon-button:disabled,
+.a-icon-button[aria-disabled="true"] {
   color: var(--text-disabled);
   pointer-events: none;
 }

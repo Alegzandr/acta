@@ -4,8 +4,8 @@ import { useApp } from "./context.ts";
 import { call } from "./data.ts";
 import { DraftBook, type DraftEditor, draftValue, type Draft as Kept } from "./draft-book.ts";
 
-/** The project each place belongs to, for what must become a note. */
-const projects = new Map<string, number>();
+/** For what must become a note: the project of each place, and how its draft reads as one. */
+const notes = new Map<string, { projectId: number; asNote(draft: string): string }>();
 
 /** Says that what is typed is not kept, once until it is again. */
 let warn: () => void = () => {};
@@ -28,7 +28,10 @@ const book = new DraftBook({
     return "ok" in result || result.error.code === "not_found";
   },
   rescue: (key, text) => {
-    void call("drafts.toNote", { projectId: projects.get(key) ?? null, text }).then((result) => kept("ok" in result));
+    const note = notes.get(key);
+    void call("drafts.toNote", { projectId: note?.projectId ?? null, text: note?.asNote(text) ?? text }).then(
+      (result) => kept("ok" in result),
+    );
   },
 });
 window.addEventListener("beforeunload", () => book.flush());
@@ -48,8 +51,13 @@ export interface Draft {
   done(): void;
 }
 
-/** Keeps what is typed in place of `stored` under `key`. An editor is mounted once `initial` is there. */
-export function useDraft(key: string, stored: string, projectId: number | null): Draft {
+/** Keeps what is typed in place of `stored` under `key`. `asNote`: how a draft that is not a plain text reads. An editor is mounted once `initial` is there. */
+export function useDraft(
+  key: string,
+  stored: string,
+  projectId: number | null,
+  asNote: (draft: string) => string = (draft) => draft,
+): Draft {
   const { t, toast } = useApp();
   warn = () => toast(t("error.save"), "error");
   const editor = useRef<DraftEditor | null>(null);
@@ -57,7 +65,7 @@ export function useDraft(key: string, stored: string, projectId: number | null):
   const [base, setBase] = useState(stored);
   const over = useRef(base);
   over.current = base;
-  if (projectId !== null) projects.set(key, projectId);
+  if (projectId !== null) notes.set(key, { projectId, asNote });
 
   useEffect(() => {
     const own = book.open(key);

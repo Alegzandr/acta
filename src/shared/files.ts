@@ -7,6 +7,8 @@ export interface OpenCopyState {
   key: number;
   name: string;
   refused: boolean;
+  /** Acta may not have what it holds. */
+  unsaved: boolean;
 }
 
 export type CopyEvent =

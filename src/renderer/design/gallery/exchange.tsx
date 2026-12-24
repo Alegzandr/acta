@@ -417,7 +417,7 @@ export function SampleBrowser() {
         address="http://localhost:5173/"
         canBack
         canForward={false}
-        onGo={nothing}
+        onGo={async () => true}
         onBack={nothing}
         onForward={nothing}
         onReload={nothing}

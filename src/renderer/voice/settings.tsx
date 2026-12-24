@@ -118,7 +118,7 @@ export function VoiceSettings() {
   };
 
   return (
-    <SettingsSection id="voice" title={t("voice.settings.title")}>
+    <SettingsSection id="voice" title={t("settings.voice")}>
       <Setting label={t("voice.settings.engine")} hint={t("voice.settings.engine_hint")}>
         <Select
           label={t("voice.settings.engine")}

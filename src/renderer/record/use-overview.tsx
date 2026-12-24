@@ -3,6 +3,7 @@ import { CircleCheck, CircleDot, CircleHelp, CirclePause, CirclePlus, ClockAlert
 import type { Owner, ProjectTree, Question, TopicSummary } from "../../core/model.ts";
 import { ownerId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
+import type { CommandHandlers } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import type { Attention, Figure, WeekLine } from "../design/index.ts";
@@ -14,6 +15,8 @@ import { attentionOf, type LineKind, NAMED } from "./overview-model.ts";
 import type { Chip, TableView } from "./topic-table.ts";
 
 const ICONS = { blocked: CirclePause, overdue: ClockAlert, questions: CircleHelp, idle: CircleDot, inbox: Inbox };
+
+const CHIPS: Chip[] = ["blocked", "idle", "done", "decided", "created"];
 
 interface Props {
   owner: Scope;
@@ -33,7 +36,9 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     projectId,
     filter: { statuses: ["open"], ...(owner.level === "epic" && { epicId: owner.id }) },
   }).data;
-  if (!o || !lists || !questions) return { attention: [], onAttention: () => {}, week: [], figures: [], toCheck: 0 };
+  if (!o || !lists || !questions) {
+    return { attention: [], onAttention: () => {}, week: [], figures: [], toCheck: 0, commands: {} };
+  }
 
   const late = questions.filter((question: Question) => isOverdue(question, today()));
   const chip = (id: Chip) => onFilter({ chip: id, filter: "open", sort: null });
@@ -112,7 +117,14 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       ...(questions.length > 0 && { onOpen: () => openQuestions(go, owner, "open") }),
     },
   ];
+  const commands: CommandHandlers = {
+    ...Object.fromEntries(
+      CHIPS.map((id) => [`overview.${id}`, { run: () => chip(id), checked: view.chip === id }] as const),
+    ),
+    "overview.questions_late": { run: () => openQuestions(go, owner, "overdue") },
+  };
   return {
+    commands,
     attention: lines.map(({ line }) => line),
     onAttention: (id: string) => lines.find(({ line }) => line.id === id)?.open(),
     week,

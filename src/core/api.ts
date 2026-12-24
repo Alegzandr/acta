@@ -5,11 +5,19 @@
  * asynchronous and in `on-disk.ts`.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import type { ProxyPatch } from "../shared/network.ts";
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
+import { DB_FILE } from "./db.ts";
 import { lastExportAt } from "./exchange/backup.ts";
+import { kbAround } from "./kb-around.ts";
 import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
 import { onDisk } from "./on-disk.ts";
+import { resetCounts } from "./reset.ts";
+import type { Snapshot } from "./snapshots.ts";
 import * as files from "./store/attachments.ts";
 import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
@@ -17,6 +25,7 @@ import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
+import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
@@ -37,6 +46,20 @@ import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
+
+/** What Settings tells of the data. */
+export interface StoredSnapshot extends Omit<Snapshot, "path"> {
+  /** Its file, without the folder. */
+  name: string;
+  size: number;
+}
+export interface StoredData {
+  /** Of the database. */
+  path: string;
+  snapshots: number;
+  newest: number | null;
+  files: files.FileTotals;
+}
 
 type Id = { id: number };
 type Ids = { ids: number[] };
@@ -111,6 +134,7 @@ export const queries = {
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
   "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
+  "network.proxy": (s: Store, _: null) => proxySettings(s),
   "commits.asUserDefault": (s: Store, _: null) => commits.asUserDefault(s),
   /** What holds from this page in each folder it sees. */
   "commits.modes": (s: Store, { owner }: { owner: Owner }): Record<number, CommitMode> =>
@@ -136,17 +160,38 @@ export const queries = {
   "kb.revision": (s: Store, a: Id & { rev: number }) => kb.revision(s, a.id, a.rev),
   "kb.links": (s: Store, a: Id) => links(s, a.id),
   "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
+  "kb.pairState": (s: Store, a: { a: number; b: number; kind: KbPairKind }) =>
+    kbPairs.pairState(s, a.a, a.b, a.kind) ?? null,
   "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
   "vault.info": (s: Store, _: null) => vault.vaultInfo(s),
   "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
+  "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
+  "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
+  "kb.reading": (s: Store, a: Id) => kbPage.reading(s, a.id),
+  "kb.saysAsAt": (s: Store, a: Id & { rev: number }) => kbPage.saysAsAt(s, a),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
-  "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
+  "trash.list": (s: Store, { limit, ...at }: Offset & { limit?: number }) =>
+    trash.trash(s, { ...page(at), ...(limit !== undefined && { limit }) }),
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "data.stored": (s: Store, _: null): StoredData => {
+    const snapshots = s.snapshots();
+    return {
+      path: path.join(s.dir, DB_FILE),
+      ...{ snapshots: snapshots.length, newest: Math.max(0, ...snapshots.map(({ takenAt }) => takenAt)) || null },
+      files: files.storedTotals(s),
+    };
+  },
+  "data.snapshots": (s: Store, _: null): StoredSnapshot[] =>
+    s.snapshots().map(({ path: file, kind, takenAt }) => ({
+      ...{ name: path.basename(file), kind, takenAt },
+      size: fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0,
+    })),
+  "data.resetCounts": (s: Store, _: null) => resetCounts(s),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
@@ -208,6 +253,8 @@ const plainCommands = {
   "people.setReportTo": human(people.setReportTo),
   "people.reportTo": human(people.reportToPicked),
   "people.setReported": human(people.setReported),
+  /** What is given: each field is saved by itself. */
+  "people.updateProfile": (s: Store, a: Partial<Profile>) => people.setProfile(s, { ...people.profile(s), ...a }),
   "people.setProfile": (s: Store, a: Profile) => people.setProfile(s, a),
   "questions.ask": human(questions.ask),
   "questions.edit": human(questions.editQuestion),
@@ -229,6 +276,8 @@ const plainCommands = {
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
   "folders.move": human(folders.moveFolder),
+  "network.change": (s: Store, a: ProxyPatch) => changeProxy(s, a),
+  "network.makeEntry": (s: Store, a: { title: string }) => makeProxyEntry(s, a),
   "commits.setAsUserDefault": (s: Store, a: { on: boolean }) => commits.setAsUserDefault(s, a.on),
   "commits.setPageRules": (s: Store, a: PageFolder & { rules: commits.PageRules | null }) => commits.setPageRules(s, a),
   // What changes a text or its level is checked at once, never refused (components-knowledge.md 5).
@@ -241,6 +290,8 @@ const plainCommands = {
     ),
   "kb.update": (s: Store, a: Id & { patch: kb.KbPatch }) =>
     checked(s, a.id, () => kb.update(s, a.id, a.patch, "human")),
+  "kb.save": (s: Store, a: Id & kbPage.KbText & { base: number }) =>
+    checked(s, a.id, () => kbPage.saveText(s, a, "human")),
   "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
   "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
     checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
@@ -249,10 +300,13 @@ const plainCommands = {
   "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),
   "kb.retire": (s: Store, { id, expectedRev, reason }: Id & { expectedRev?: number; reason?: string }) =>
     kbStates.retire(s, id, "human", { expectedRev, reason }),
-  "kb.makeLive": humanId(kbStates.makeLive),
-  "kb.replaceWith": (s: Store, a: { by: number; olds: number[] }) => kbStates.replaceWith(s, a.by, a.olds, "human"),
+  "kb.makeLive": (s: Store, { id, expectedRev }: Id & { expectedRev?: number }) =>
+    kbStates.makeLive(s, id, "human", { expectedRev }),
+  "kb.replaceWith": (s: Store, a: { by: number; olds: number[]; expected?: kbStates.Revs }) =>
+    kbStates.replaceWith(s, a.by, a.olds, "human", a.expected),
   "kb.revertState": human(kbStates.revertState),
-  "kb.merge": (s: Store, a: { survivor: number; other: number }) => kbStates.merge(s, a.survivor, a.other, "human"),
+  "kb.merge": (s: Store, a: { survivor: number; other: number; expected?: kbStates.Revs }) =>
+    kbStates.merge(s, a.survivor, a.other, "human", a.expected),
   "kb.unmerge": human(kbStates.unmerge),
   "kb.clearBranch": humanId(kbStates.clearBranch),
   "kb.restoreBranch": human(kbStates.restoreBranch),
@@ -293,7 +347,7 @@ export const commands = {
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands, ...onDisk };
+export const api = { ...queries, ...commands, ...onDisk, ...kbAround };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

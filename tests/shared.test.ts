@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { PreferencesFile } from "../src/main/preferences.ts";
 import en from "../src/shared/i18n/en.json";
 import fr from "../src/shared/i18n/fr.json";
-import { translate } from "../src/shared/i18n/index.ts";
+import { translate, translator } from "../src/shared/i18n/index.ts";
 import { compactTime, dayTitle, longTime } from "../src/shared/i18n/time.ts";
 import { DEFAULTS, parsePreferences } from "../src/shared/preferences.ts";
 import { parseRoute, type Route, routeKey } from "../src/shared/route.ts";
@@ -56,6 +56,20 @@ test("damaged preferences give usable ones", () => {
   const { layout, ...rest } = parsed;
   expect({ ...rest, layout: null }).toEqual({ ...DEFAULTS, language: "fr", folded: ["P-1"] });
   expect([layout?.areas.left.size, layout?.page.groups]).toEqual([4000, [{ tabs: ["topic:1"], active: 0 }]]);
+});
+
+test("the translator of a language is one function: what is drawn with it is drawn once", () => {
+  expect(translator("fr")).toBe(translator("fr"));
+  expect([translator("en")("common.close"), translator("fr")("common.close")]).toEqual(["Close", "Fermer"]);
+});
+
+test("the last version is kept, also from Acta 0.7, and nothing else in its place", () => {
+  const last = (value: unknown) => parsePreferences(value).lastVersion;
+  expect(last({ lastVersion: "0.8.0" })).toBe("0.8.0");
+  expect(last({ last_version: "0.7.0" })).toBe("0.7.0");
+  expect(last({ lastVersion: "1.0.0-rc.1" })).toBe("1.0.0-rc.1");
+  expect(last({ lastVersion: "Alexandre wrote" })).toBeNull();
+  expect(last({})).toBeNull();
 });
 
 test("preferences are kept", () => {

@@ -4,10 +4,12 @@
  * the session locks, on sleep, and when Acta quits.
  */
 import { vaultError } from "../../core/error.ts";
+import type { XVault, XVaultKey } from "../../core/exchange/format.ts";
+import type { ImportReport } from "../../core/exchange/place.ts";
 import type { Store } from "../../core/store/store.ts";
 import { entry, foreignKeys, recordUse, vaultInfo, vaultUuid } from "../../core/store/vault.ts";
 import { newUuid } from "../../core/time.ts";
-import type { BackupKey } from "../../core/vault/backup.ts";
+import { type BackupKey, backupWrap, resealImported } from "../../core/vault/backup.ts";
 import { type EnvText, parseEnv } from "../../core/vault/env.ts";
 import { customFields, customSecret, refName, type SecretField, VARIABLES_MAX } from "../../core/vault/model.ts";
 import { generateRecoveryKey, recoveryWords } from "../../core/vault/recovery.ts";
@@ -336,6 +338,15 @@ export class VaultSession {
     return code && { value: Buffer.from(code.code), secondsLeft: code.secondsLeft };
   }
 
+  /** For Acta's own sign-in to the proxy. Null while the vault is locked. */
+  passwordFor(id: number): string | null {
+    const read = this.#vault && this.#read(this.#vault, id, "password");
+    if (!read) return null;
+    const text = read.value.toString();
+    read.value.fill(0);
+    return text;
+  }
+
   /** `again`: the next one-time code of a value already on screen, no new use. */
   reveal(id: number, field: SecretField, again: boolean): Revealed | null {
     this.checkVault();
@@ -500,6 +511,17 @@ export class VaultSession {
     this.touch();
     this.#parts.onWrite();
     return damaged.length;
+  }
+
+  /** While unlocked, the key a backup is given so that its own passphrase opens its vault. */
+  async backupWrap(passphrase: Buffer): Promise<XVaultKey | null> {
+    this.checkVault();
+    return this.#vault && backupWrap(this.#vault, passphrase);
+  }
+
+  /** Within the import's transaction: seals the entries of another vault again under this one, when it is unlocked. */
+  resealImported(file: XVault, key: BackupKey, report: ImportReport): boolean {
+    return resealImported(this.#parts.store, file, key, this.#vault, report);
   }
 
   /** The import brought a vault here with its key: it is unlocked. */

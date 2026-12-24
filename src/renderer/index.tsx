@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
+import { CrashScreen } from "./crash.tsx";
 import "./design/index.css";
 import { pushUndo } from "./undo.ts";
 import { openBench, saveNow } from "./workbench/bench.ts";
@@ -19,5 +20,9 @@ if (root) {
     saveNow();
     savePlaces();
   });
-  createRoot(root).render(<App info={info} />);
+  createRoot(root).render(
+    <CrashScreen language={info.preferences.language}>
+      <App info={info} />
+    </CrashScreen>,
+  );
 }

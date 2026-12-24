@@ -1,4 +1,5 @@
 /** The commands of the app itself, which apply wherever the focus is. */
+import { UserRound } from "lucide-react";
 import {
   canSplitActive,
   canSplitOff,
@@ -7,6 +8,7 @@ import {
   isPageTab,
   isPageView,
   locate,
+  type PageView,
   type Place,
   pageTabs,
   SIDES,
@@ -21,10 +23,14 @@ import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/pref
 import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
-import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
+import { type AppContext, useApp } from "../context.ts";
+import { call, useQuery } from "../data.ts";
+import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { openPalette } from "../palette/open.ts";
+import { details } from "../people.ts";
+import { pick } from "../pick.tsx";
 import { useActiveProject } from "../places.ts";
+import { openQuestions } from "../questions/open.ts";
 import { startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
@@ -41,6 +47,7 @@ import {
   join,
   lastLayoutChange,
   moveToGroup,
+  pageRoute,
   reopenTab,
   setWindowed,
   split,
@@ -54,14 +61,15 @@ import { useMoves } from "../workbench/moves.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
 import { hasView } from "../workbench/views.ts";
 import { zoom } from "../zoom.ts";
-import { type CommandHandler, type CommandHandlers, useCommands } from "./use-commands.ts";
+import { type CommandHandler, type CommandHandlers, choice, useCommands } from "./use-commands.ts";
 
 /** What one press of "Grow area" adds, in the page's pixels. */
 const GROW = 40;
 const RELEASES = "https://github.com/Alegzandr/acta/releases";
 
 export function useAppCommands(): void {
-  const { preferences, setPreferences, go, route } = useApp();
+  const app = useApp();
+  const { preferences, setPreferences, go, route } = app;
   const projectId = useActiveProject();
   const records = useNewRecords();
   const moves = useMoves();
@@ -114,7 +122,7 @@ export function useAppCommands(): void {
     },
 
     ...areaCommands(),
-    ...viewCommands(moves, () => projectId !== null && go({ page: "inbox", id: projectId })),
+    ...viewCommands(moves, projectId === null ? null : (view) => go(pageRoute(view, projectId))),
     "layout.split_right": { run: () => void split("row"), disabled: !canSplitActive(layout, "row") },
     "layout.split_down": { run: () => void split("column"), disabled: !canSplitActive(layout, "column") },
     "layout.join": { run: () => void join(), disabled: layout.page.groups.length < 2 },
@@ -153,14 +161,24 @@ export function useAppCommands(): void {
     "go.topic": { run: () => openPalette("topics") },
     "go.project": { run: () => openPalette("projects") },
     "go.inbox": inProject((id) => go({ page: "inbox", id })),
+    "go.knowledge": inProject((id) => go(pageRoute("knowledge", id))),
+    "kb.review": inProject((id) => reviewMemories(go, id)),
+    "kb.find_duplicates": inProject((id) => void findDuplicates(app, id)),
+    "kb.inactive": inProject((id) => showKnowledge(go, id, { chip: "inactive" })),
+    "go.kb_entry": { run: () => openPalette("knowledge") },
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
+    "go.contact": { run: () => void pickContact(app) },
+    "go.trash": { run: () => go({ page: "trash" }) },
+    "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
+    "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
     "go.vault": { run: () => go({ page: "vault", id: null }) },
     back: { run: () => step(-1), disabled: at === 0 },
     forward: { run: () => step(1), disabled: at >= routes.length - 1 },
     "focus.projects": { run: () => void focusView("projects") },
     "focus.page": { run: focusPage },
     "focus.terminal": { run: () => void focusView("terminal") },
+    "focus.chat": hasView("chat") ? { run: () => void focusView("chat") } : undefined,
     "area.next": { run: () => focusArea(1) },
     "area.previous": { run: () => focusArea(-1) },
 
@@ -171,7 +189,6 @@ export function useAppCommands(): void {
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
     shortcuts: { run: () => go({ page: "shortcuts" }) },
-    about: { run: () => go({ page: "settings" }) },
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 
@@ -184,15 +201,17 @@ export function useAppCommands(): void {
   }
 }
 
-const choice = <T extends string | number>(
-  name: string,
-  values: readonly T[],
-  current: T,
-  choose: (value: T) => void,
-): CommandHandlers =>
-  Object.fromEntries(
-    values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
-  );
+async function pickContact({ t, go }: AppContext): Promise<void> {
+  const all = await call("people.contacts", null);
+  if (!("ok" in all)) return;
+  pick({
+    ...{ label: t("cmd.contact_go"), message: t("contacts.empty") },
+    rows: all.ok.map(({ contact }) => ({
+      ...{ id: String(contact.id), icon: UserRound, title: contact.name, detail: details(contact) },
+    })),
+    onPick: (id) => go({ page: "contact", id: Number(id) }),
+  });
+}
 
 const focusLeftover = () => document.activeElement === document.body && focusPage();
 const areaCommands = (): CommandHandlers =>
@@ -210,7 +229,11 @@ const areaCommands = (): CommandHandlers =>
     ]),
   );
 
-function viewCommands(moves: ReturnType<typeof useMoves>, openInbox: () => void): CommandHandlers {
+/** `openPage`: null with no project whose page could be opened. */
+function viewCommands(
+  moves: ReturnType<typeof useMoves>,
+  openPage: ((view: PageView) => void) | null,
+): CommandHandlers {
   const { layout } = bench.get();
   const handlers: CommandHandlers = {};
   for (const view of VIEWS.filter(hasView)) {
@@ -219,7 +242,8 @@ function viewCommands(moves: ReturnType<typeof useMoves>, openInbox: () => void)
     handlers[`view.toggle.${view}`] = {
       checked: isShown(view),
       // While it is a page, it is shown as one.
-      run: () => void (toggleView(view) || (view === "inbox" && openInbox())),
+      run: () => void (toggleView(view) || (isPageView(view) && openPage?.(view))),
+      disabled: isPageView(view) && !placed && !openPage,
     };
     for (const to of [...SIDES, "page" as const]) handlers[`view.${to}.${view}`] = moving(moves, view, to, place);
     handlers[`view.split.${view}`] = { run: () => void splitOffView(view), disabled: !canSplitOff(layout, view) };

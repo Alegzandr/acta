@@ -21,6 +21,8 @@ export interface Hello {
   /** Makes the vault's key, in place of any earlier one, and signs with it. */
   enrol(vaultUuid: string): Promise<HelloAnswer>;
   sign(vaultUuid: string): Promise<HelloAnswer>;
+  /** Deletes the vault's key. */
+  forget(vaultUuid: string): Promise<void>;
 }
 
 const keyName = (vaultUuid: string) => `Acta vault ${vaultUuid}`;
@@ -37,7 +39,7 @@ export function fakeHello(mode: string, device: string): Hello {
     }
     return mode === "cancel" ? "cancelled" : mode === "missing" ? "no_key" : "failed";
   };
-  return { supported: async () => mode !== "none", enrol: answer, sign: answer };
+  return { supported: async () => mode !== "none", enrol: answer, sign: answer, forget: async () => {} };
 }
 
 type Pointer = bigint;
@@ -47,6 +49,7 @@ const RELEASE = 2;
 const IS_SUPPORTED = 6;
 const REQUEST_CREATE = 8;
 const OPEN = 9;
+const DELETE = 10;
 const CREDENTIAL = 6;
 const RETRIEVAL_STATUS = 7;
 const REQUEST_SIGN = 9;
@@ -202,5 +205,10 @@ export function windowsHello(): Hello {
     enrol: (vaultUuid) =>
       signed(vaultUuid, (manager, name) => invoke(manager, REQUEST_CREATE, "create", name, REPLACE_EXISTING)),
     sign: (vaultUuid) => signed(vaultUuid, (manager, name) => invoke(manager, OPEN, "objectFrom", name)),
+    forget: (vaultUuid) =>
+      using(async (own) => {
+        const manager = own(factory(MANAGER));
+        await over(own(withString(keyName(vaultUuid), (name) => invoke(manager, DELETE, "objectFrom", name))));
+      }),
   };
 }

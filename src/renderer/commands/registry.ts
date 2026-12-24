@@ -8,7 +8,8 @@
 import { STATUSES } from "../../core/model.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS, type ViewId } from "../../shared/layout.ts";
-import { LANGUAGES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { PROXY_MODES } from "../../shared/network.ts";
+import { LANGUAGES, TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
 import { canonical } from "./keys.ts";
 
 export const MENUS = ["file", "edit", "view", "go", "page", "tools", "help"] as const;
@@ -75,7 +76,6 @@ export const COMMANDS: readonly Command[] = [
   command("file", "vault.new", "cmd.vault_new"),
   command("file", "capture", "cmd.capture", { keys: "Mod+N" }),
   command("file", "transcript.add", "cmd.transcript_add"),
-  command("file", "kb.from_file", "cmd.kb_from_file"),
   command("file", "file.attach", "cmd.attach", { keys: "Mod+Shift+A" }),
   command("file", "data.export", "cmd.export"),
   command("file", "data.handover", "cmd.handover"),
@@ -198,8 +198,6 @@ export const COMMANDS: readonly Command[] = [
   command("page", "overview.created", "cmd.show_created_week"),
   command("page", "overview.to_check", "cmd.show_to_check"),
   command("page", "overview.questions_late", "cmd.show_questions_late"),
-  command("page", "overview.more", "cmd.overview_more"),
-  command("page", "overview.less", "cmd.overview_less"),
   command("page", "folder.switch", "cmd.folder_switch"),
   command("page", "folder.set", "folders.set"),
   command("page", "folder.add", "cmd.folders_add"),
@@ -209,8 +207,8 @@ export const COMMANDS: readonly Command[] = [
   command("page", "folder.pull", "cmd.folder_pull"),
   command("page", "folder.fetch", "cmd.folder_fetch"),
   command("page", "folder.branch", "cmd.folder_branch"),
-  command("page", "kb.edit", "common.edit"),
-  command("page", "kb.history", "common.history"),
+  command("page", "kb.edit", "common.edit", { keys: "E" }),
+  command("page", "kb.history", "common.history", { keys: "H" }),
   command("page", "kb.save_file", "cmd.save_file"),
   command("page", "kb.verify", "cmd.kb_verify", { keys: "V" }),
   command("page", "kb.retire", "cmd.kb_retire"),
@@ -238,8 +236,10 @@ export const COMMANDS: readonly Command[] = [
   command("tools", "claude.restart", "cmd.claude_restart"),
   command("tools", "claude.free_new", "tool.free_new"),
   command("tools", "claude.setup", "cmd.setup"),
+  command("tools", "chat.new", "tool.chat_new"),
   command("tools", "chat.browser", "chat.browser"),
   command("tools", "chat.sign_out", "chat.signout"),
+  command("tools", "browser.new", "tool.browser_new"),
   command("tools", "browser.devtools", "cmd.browser_devtools", { keys: "F12" }),
   command("tools", "browser.clear", "cmd.clear_browser"),
   command("tools", "dictate", "cmd.dictate", { keys: "Mod+Shift+Space" }),
@@ -284,11 +284,9 @@ export const COMMANDS: readonly Command[] = [
   command("row", "kb.move", "kb.move_to", { keys: "M" }),
   command("row", "kb.delete", "common.delete", { keys: "Delete", danger: true }),
   command("row", "transcript.rename", "cmd.transcript_rename", { keys: "F2" }),
-  command("row", "transcript.find", "viewer.find", { keys: "Mod+F" }),
   command("row", "transcript.delete", "transcript.delete", { keys: "Delete", danger: true }),
   command("row", "file.save_as", "cmd.attachment_save"),
   command("row", "file.open", "cmd.attachment_open"),
-  command("row", "file.versions", "common.history"),
   command("row", "files.refresh", "cmd.files_refresh"),
   command("row", "files.collapse", "cmd.files_collapse"),
   command("row", "files.ignored", (t, args) => t(args?.shown ? "cmd.files_ignored_hide" : "files.show_ignored")),
@@ -300,16 +298,34 @@ export const COMMANDS: readonly Command[] = [
       of("cmd.language", () => LANGUAGE_NAMES[language], "value"),
     ),
   ),
+  ...TEXT_SIZES.map((size) =>
+    command(
+      "settings",
+      `text_size.${size}`,
+      of("cmd.text_size", (t) => t(`settings.text_size.${size}`), "value"),
+    ),
+  ),
+  command("settings", "profile.name", "cmd.profile_name"),
+  command("settings", "profile.job_title", "cmd.profile_job_title"),
   command("settings", "resume.on", "cmd.resume_on"),
   command("settings", "resume.off", "cmd.resume_off"),
   command("settings", "flash.on", "cmd.flash_on"),
   command("settings", "flash.off", "cmd.flash_off"),
+  command("settings", "usage.on", "cmd.usage_on"),
+  command("settings", "usage.off", "cmd.usage_off"),
   command("settings", "vault.recovery", "cmd.vault_unlock_recovery"),
   command("settings", "vault.replace_recovery", "cmd.vault_replace_recovery"),
   command("settings", "vault.make_recovery", "cmd.vault_make_recovery"),
   command("settings", "vault.change_master", "cmd.vault_change_master"),
   command("settings", "vault.settings", "cmd.vault_settings"),
   command("settings", "voice.settings", "cmd.voice_settings"),
+  ...PROXY_MODES.map((mode) =>
+    command(
+      "settings",
+      `proxy.${mode}`,
+      of("cmd.proxy", (t) => t(`settings.proxy.${mode}`), "value"),
+    ),
+  ),
   command("settings", "network.test", "cmd.network_test"),
 ];
 

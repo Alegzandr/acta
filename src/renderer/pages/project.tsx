@@ -5,7 +5,6 @@ import { shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
-import { openCapture } from "../capture/open.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -26,6 +25,7 @@ import { useTopics } from "../record/use-topics.tsx";
 import { useView } from "../record/views.ts";
 import { TranscriptsSection } from "../transcripts/section.tsx";
 import { PageSessionButton } from "./session-button.tsx";
+import { useStartSteps } from "./start-steps.ts";
 
 export function ProjectPage({ id }: { id: number }) {
   const owner: Scope = { level: "project", id };
@@ -103,7 +103,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
       if (next) go({ page: "project", id: next.project.id });
     },
   });
-  useCommands(notice ? {} : { ...head.commands, "topic.new": { run: topics.add } });
+  useCommands(notice ? {} : { ...head.commands, ...overview.commands, "topic.new": { run: topics.add } });
 
   // A project holds none itself: they are on its topics and epics.
   const holder = level === "epic" ? ({ kind: "epic", id } as const) : null;
@@ -124,7 +124,8 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
       onClose={() => setDescribing(null)}
     />
   );
-  const { toCheck, ...lines } = overview;
+  const startSteps = useStartSteps(level === "project" ? tree : undefined, place);
+  const { toCheck, commands: _, ...lines } = overview;
   return (
     <>
       <ProjectScreen
@@ -171,13 +172,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         notice={notice}
         {...lines}
         figures={topics.isEmpty ? undefined : lines.figures}
-        start={
-          topics.isEmpty ? (
-            <GettingStarted
-              steps={[{ id: "note", title: t("firstrun.step2"), done: false, onOpen: () => openCapture() }]}
-            />
-          ) : undefined
-        }
+        start={topics.isEmpty ? <GettingStarted steps={startSteps} /> : undefined}
         asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
         questions={[]}
         onQuestion={() => {}}

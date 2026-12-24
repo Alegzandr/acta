@@ -33,6 +33,10 @@ export const percent = (language: Language, n: number) => (language === "fr" ? `
 export const dateText = (language: Language, d: Date) =>
   `${dayOfMonth(language, d)} ${month(language, d)} ${d.getFullYear()}`;
 
+/** "3 Nov 2026, 09:12". */
+export const dateTime = (language: Language, at: number) =>
+  translate(language, "time.datetime", { date: dateText(language, new Date(at)), time: clockTime(at) });
+
 /** The heading of a day in the timeline: "Today", "Yesterday", then the date. */
 export function dayTitle(language: Language, at: number, now = Date.now()): string {
   const days = localDay(new Date(now)) - localDay(new Date(at));

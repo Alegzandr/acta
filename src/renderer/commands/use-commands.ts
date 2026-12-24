@@ -40,6 +40,17 @@ export function useCommands(handlers: CommandHandlers, ref?: RefObject<HTMLEleme
   }, []);
 }
 
+/** One command for each value, the current one ticked. */
+export const choice = <T extends string | number>(
+  name: string,
+  values: readonly T[],
+  current: T,
+  choose: (value: T) => void,
+): CommandHandlers =>
+  Object.fromEntries(
+    values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
+  );
+
 /** The scopes that answer now, the closest to `focus` first. */
 function answering(focus: Element | null, shown: PageTab | undefined): Held[] {
   const around = (element: Element | null | undefined) => {

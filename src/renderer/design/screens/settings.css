@@ -80,11 +80,77 @@
 .a-setting-control .a-field {
   width: 240px;
 }
+.a-setting-field {
+  width: 240px;
+}
 .a-setting-lead {
   display: flex;
   gap: var(--s3);
 }
+/* What was found and what to do about it go under the words before they squeeze them. */
+.a-setting:has(> .a-setting-lead) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting > .a-setting-lead {
+  flex: 1 1 260px;
+}
+.a-setting-lead + .a-setting-control {
+  margin-left: auto;
+}
 .a-setting-lead > svg {
   margin-top: 2px;
   color: var(--text-muted);
+}
+.a-setting-lead[data-state="done"] > svg {
+  color: var(--success);
+}
+.a-setting-lead[data-state="missing"] > svg {
+  color: var(--warning);
+}
+.a-setting:has(> .a-setting-below) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting-below {
+  flex: 0 0 100%;
+  max-width: 72ch;
+  color: var(--text-muted);
+  font: var(--type-ui);
+}
+/* In line with the words, not with the mark. */
+.a-setting-lead[data-state] ~ .a-setting-below {
+  padding-left: calc(16px + var(--s3));
+}
+.a-setting-below > p + p {
+  margin-top: var(--s2);
+}
+/* A path or a variable, whole: it is there to be read and copied. */
+.a-path {
+  font: var(--type-code-small);
+  overflow-wrap: anywhere;
+}
+.a-setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+/* A command, or what one printed. */
+.a-code-box {
+  max-height: 200px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: var(--type-code-small);
+  white-space: pre-wrap;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-setting-below > .a-code-box {
+  margin: var(--s2) 0;
 }

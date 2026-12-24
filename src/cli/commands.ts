@@ -1,6 +1,7 @@
 /** The commands of `acta` by name, their help, and how a run ends. */
 import { refusal } from "../core/agent/agent.ts";
 import { BACKUP_COMMANDS } from "./backup.ts";
+import { serveBrowser } from "./browser.ts";
 import { type Cli, type Command, command, Failed, runCommand, Usage } from "./cli.ts";
 import { FOLDER_COMMANDS } from "./folders.ts";
 import { runHook } from "./hook.ts";
@@ -20,6 +21,10 @@ const COMMANDS: Record<string, Command> = {
   ...TRANSCRIPT_COMMANDS,
   ...BACKUP_COMMANDS,
   mcp: command({ about: "Run the MCP server on stdio (started by Claude Code)", run: serveAgent }),
+  "mcp browser": command({
+    about: "Run the MCP server of Acta's browser on stdio (started by Claude Code)",
+    run: serveBrowser,
+  }),
   hook: command({
     about: "Run a hook of the plugin: session-start, pre-compact or pre-git (its JSON on stdin)",
     args: "<event>",

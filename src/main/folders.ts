@@ -67,6 +67,7 @@ export class SettingsKeeper {
   /** What the settings files were last written from. */
   #from = "";
   #pass: Promise<void> = Promise.resolve();
+  #paused = false;
 
   constructor(store: Store, checked: () => void) {
     this.#store = store;
@@ -75,7 +76,7 @@ export class SettingsKeeper {
   }
 
   check({ folders = false } = {}): void {
-    if (!this.#store.writable) return;
+    if (this.#paused || !this.#store.writable) return;
     if (folders) this.#from = "";
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
@@ -83,6 +84,13 @@ export class SettingsKeeper {
         .then(() => this.#settle())
         .catch((error) => log(`folders: Claude Code settings not checked (${errorKind(error)})`));
     }, SETTLE_MS);
+  }
+
+  /** Before a reset, which takes Acta's settings out: not written until the folders are followed again. */
+  pause(on: boolean): void {
+    this.#paused = on;
+    clearTimeout(this.#timer);
+    if (!on) this.check({ folders: true });
   }
 
   dispose(): void {

@@ -350,8 +350,21 @@ export function addOpenCopy(store: Store, copy: Omit<OpenCopy, "refused">): void
   );
 }
 
-export function setOpenCopyRefused(store: Store, dir: string, refused: boolean): void {
-  store.write(() => store.run("UPDATE open_copies SET refused = ? WHERE dir = ?", refused ? 1 : 0, dir));
+/** As it is now. Its row is written again when it went, with a database put back from a snapshot. */
+export function updateOpenCopy(store: Store, { dir, attachmentId, versionId, readOnly, refused }: OpenCopy): void {
+  store.write(() =>
+    store.run(
+      `INSERT INTO open_copies (dir, attachment_id, version_id, read_only, refused, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (dir) DO UPDATE SET attachment_id = excluded.attachment_id, refused = excluded.refused`,
+      dir,
+      attachmentId,
+      versionId,
+      readOnly ? 1 : 0,
+      refused ? 1 : 0,
+      Date.now(),
+    ),
+  );
 }
 
 export function removeOpenCopy(store: Store, dir: string): void {

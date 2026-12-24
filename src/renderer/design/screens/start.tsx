@@ -11,10 +11,12 @@ type FirstRunProps = {
   onChoose: () => void;
   /** Import, for someone who already has an Acta. */
   other?: ReactNode;
+  /** Under it: what Claude Code still needs on this computer. A project can start without it. */
+  missing?: ReactNode;
 };
 
 /** The window before there is a project: one thing to do. */
-export function FirstRun({ then, keys, onChoose, other }: FirstRunProps) {
+export function FirstRun({ then, keys, onChoose, other, missing }: FirstRunProps) {
   const t = useStrings();
   return (
     <main className="a-first">
@@ -28,6 +30,7 @@ export function FirstRun({ then, keys, onChoose, other }: FirstRunProps) {
           <Kbd keys={keys} />
           {other}
         </div>
+        {missing && <section className="a-first-missing">{missing}</section>}
         <h2 className="a-first-then">{t("firstrun.then")}</h2>
         <ol>
           {then.map((step) => (
@@ -50,10 +53,12 @@ type KeyLossProps = {
   keptAs: string;
   onImport: () => void;
   onStartEmpty: () => void;
+  onRetry?: () => void;
+  onReset?: () => void;
 };
 
 /** The database is there and its key is not. Nothing has been changed. */
-export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty }: KeyLossProps) {
+export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, onReset }: KeyLossProps) {
   const t = useStrings();
   return (
     <main className="a-first">
@@ -68,9 +73,38 @@ export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty }: KeyLossP
           <Button variant="primary" onClick={onImport} autoFocus>
             {t("keyloss.import")}
           </Button>
-          <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
+          {onRetry && <Button onClick={onRetry}>{t("common.try_again")}</Button>}
         </div>
         <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
+        <div className="a-first-actions">
+          <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
+          {onReset && (
+            <Button variant="ghost" onClick={onReset}>
+              {t("settings.reset")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+type OpenFailedProps = { onRetry: () => void; onShowLog: () => void };
+
+/** The database could not be opened, for a reason that may pass. Nothing has been changed. */
+export function OpenFailed({ onRetry, onShowLog }: OpenFailedProps) {
+  const t = useStrings();
+  return (
+    <main className="a-first">
+      <div className="a-first-column">
+        <h1 className="a-title">{t("openfail.title")}</h1>
+        <p className="a-first-text">{t("openfail.body")}</p>
+        <div className="a-first-actions">
+          <Button variant="primary" onClick={onRetry} autoFocus>
+            {t("common.try_again")}
+          </Button>
+          <Button onClick={onShowLog}>{t("openfail.show_log")}</Button>
+        </div>
       </div>
     </main>
   );

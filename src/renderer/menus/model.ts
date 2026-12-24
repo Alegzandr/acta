@@ -20,14 +20,14 @@ const ONLY_WHEN_THERE = new Set([
   ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
-  ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate.stop", "overview.less", "claude.setup"],
+  ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
-const INSTEAD: Record<string, string> = { dictate: "dictate.stop", "overview.more": "overview.less" };
+const INSTEAD: Record<string, string> = { dictate: "dictate.stop" };
 
 const FILE: Item[] = [
-  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
+  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "line"],
   ...["capture", "transcript.add", "file.attach", "line"],
   ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
   ...["tab.close", "tab.close_others", "tab.reopen"],
@@ -88,7 +88,7 @@ const OVERVIEW: Item = {
   label: "overview.title",
   items: [
     ...["overview.blocked", "overview.idle", "overview.done", "overview.decided", "overview.created"],
-    ...["overview.to_check", "overview.questions_late", "line", "overview.more"],
+    ...["overview.to_check", "overview.questions_late"],
   ],
 };
 const FOLDERS: Item = {

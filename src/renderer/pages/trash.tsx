@@ -40,6 +40,7 @@ import {
   tip,
 } from "../design/index.ts";
 import { authorInline } from "../format.ts";
+import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { restoredMany } from "../steps.ts";
 import {
@@ -56,8 +57,8 @@ import {
 import { click, extendTo, NOTHING, retain, step, toggle } from "../trash/selection.ts";
 import { Loaded } from "./loaded.tsx";
 
-const PAGE = 50;
-const FIRST_PAGES = 4;
+/** Rows asked for together, and drawn before "Show all". */
+const PAGE = 200;
 
 const ICONS: Record<RecordKind, LucideIcon> = {
   project: Folder,
@@ -75,9 +76,9 @@ const ICONS: Record<RecordKind, LucideIcon> = {
 };
 
 export function TrashPage() {
-  const [pages, setPages] = useState(FIRST_PAGES);
+  const [pages, setPages] = useState(1);
   return (
-    <Loaded query={usePaged("trash.list", {}, pages)}>
+    <Loaded query={usePaged("trash.list", { limit: PAGE }, pages)}>
       {({ items, total }) => <Trash items={items} total={total} onAll={() => setPages(Math.ceil(total / PAGE))} />}
     </Loaded>
   );
@@ -90,6 +91,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const { t, preferences } = app;
   const { language } = preferences;
   const places = usePlaces();
+  const pane = usePane();
   const details = useQuery("trash.details", { records: items.map(({ record }) => record) }).data ?? NO_DETAILS;
   const [held, setHeld] = useState(NOTHING);
   const [asked, setAsked] = useState<{ goes: PurgePreview; all: boolean } | null>(null);
@@ -150,7 +152,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const from = e.target instanceof Element ? e.target : null;
-      const inside = from === document.body || (from?.closest(".a-list-scroll") && !from.closest("button"));
+      const inside = from === document.body ? pane.isFront() : list.current?.contains(from) && !from?.closest("button");
       if (!inside || e.defaultPrevented || e.altKey || document.querySelector("dialog[open], .a-menu")) return;
       const mac = app.info.platform === "darwin";
       const mod = mac ? e.metaKey : e.ctrlKey;
@@ -219,7 +221,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
 
   const buttons = (
     <>
-      <Button disabled={!canRestore} onClick={() => void restore()}>
+      <Button variant="primary" disabled={!canRestore} onClick={() => void restore()}>
         {t("common.restore")}
       </Button>
       <Button variant="ghost" disabled={!canDelete} onClick={() => void ask(false)}>
@@ -244,7 +246,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
         tools={
           <ToolLine end={buttons}>
             <span className="a-quiet a-num">
-              {[t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
+              {[chosen.length > 0 && t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
             </span>
           </ToolLine>
         }
@@ -261,16 +263,11 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
                 </>
               }
               notice={reason && <Notice>{reason}</Notice>}
-              actions={
-                <Button variant="primary" disabled={!canRestore} onClick={() => void restore()}>
-                  {t("common.restore")}
-                </Button>
-              }
             >
               {only.label.trim() !== firstLine(only.label) && <p className="a-prose">{only.label}</p>}
             </Reader>
           ) : (
-            <PageState title={t("trash.selected", { n: chosen.length })} text={t("trash.hint")} />
+            <PageState title={t("trash.selected", { n: chosen.length })} />
           )
         }
       >
@@ -280,7 +277,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
           {[...days].map(([day, group]) => (
             <section key={day}>
               <ListGroup title={day} count={group.length} />
-              <div className="a-items">
+              <div className="a-items r-rows" data-many={rows.length > PAGE || undefined}>
                 {group.map((item) => {
                   const key = refId(item.record);
                   const text = left(item);

@@ -1,8 +1,9 @@
 /** The vault of a project, or the whole one: its entries, and the chosen one beside them. */
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import { VAULT_KINDS, type VaultEntry, type VaultInfo, type VaultKind } from "../../core/vault/model.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -34,7 +35,7 @@ export function VaultEntryPage({ id }: { id: number }) {
   const { go } = useApp();
   useEffect(touch, []);
   return (
-    <Loaded query={useQuery("vault.entry", { id })}>
+    <Loaded query={useQuery("vault.entry", { id })} record={{ kind: "vaultEntry", id }}>
       {(entry) => (
         <ReaderPage>
           <EntryReader entry={entry} onDeleted={() => go({ page: "vault", id: entry.level.projectId })} />
@@ -99,6 +100,20 @@ function Vault({ projectId, info, all }: VaultProps) {
   });
   const chosen = shown.find(({ id }) => id === at);
 
+  const newButton = useRef<HTMLButtonElement>(null);
+  const newMenu = () =>
+    newButton.current &&
+    openMenu(
+      newButton.current,
+      t("vault.new"),
+      VAULT_KINDS.map((kind) => ({
+        label: t(KIND_KEYS[kind]),
+        icon: KIND_ICONS[kind],
+        run: () => void create(kind),
+      })),
+    );
+  useCommands({ "vault.new": info ? { run: newMenu } : undefined });
+
   const project = trees.find((tree) => tree.project.id === projectId)?.project;
   const head = (
     <PageHead
@@ -117,21 +132,7 @@ function Vault({ projectId, info, all }: VaultProps) {
                 {t("vault.unlock_ellipsis")}
               </Button>
             )}
-            <Button
-              variant="primary"
-              aria-haspopup="menu"
-              onClick={(e) =>
-                openMenu(
-                  e.currentTarget,
-                  t("vault.new"),
-                  VAULT_KINDS.map((kind) => ({
-                    label: t(KIND_KEYS[kind]),
-                    icon: KIND_ICONS[kind],
-                    run: () => void create(kind),
-                  })),
-                )
-              }
-            >
+            <Button variant="primary" aria-haspopup="menu" ref={newButton} onClick={newMenu}>
               {t("vault.new")}
             </Button>
           </>

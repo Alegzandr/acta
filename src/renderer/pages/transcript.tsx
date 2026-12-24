@@ -49,7 +49,7 @@ import { Loaded } from "./loaded.tsx";
 
 export function TranscriptPage({ id }: { id: number }) {
   return (
-    <Loaded query={useQuery("transcripts.transcript", { id })}>
+    <Loaded query={useQuery("transcripts.transcript", { id })} record={{ kind: "transcript", id }}>
       {(transcript) => <View transcript={transcript} />}
     </Loaded>
   );
@@ -99,7 +99,7 @@ function View({ transcript }: { transcript: Transcript }) {
     "transcript.person": { run: () => showFrom("people") },
     "transcript.copy_command": { run: () => copyCommand(app, id), disabled: processed },
     "transcript.not_processed": { run: unmark, disabled: !processed },
-    "transcript.delete": { run: drop },
+    "transcript.delete": { run: drop, keyless: true },
   });
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [

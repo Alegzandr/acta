@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import type { SetupCheck } from "../../shared/claude-setup.ts";
 import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { currentOs } from "../paths.ts";
@@ -38,6 +39,18 @@ export interface Step {
   name: string;
   ok: boolean;
   detail: string;
+  /** A tool that Claude Code needs: what `--json` says besides. */
+  prereq?: Prereq;
+}
+
+export interface Prereq {
+  state: "ok" | "missing" | "outdated" | "optional" | "unknown";
+  version: string | null;
+  kind: string | null;
+  /** What Acta would run, word by word. */
+  command: string[] | null;
+  /** On this computer, whatever its version. Not said of the sign-in. */
+  found?: boolean;
 }
 
 // ---- the claude command ----
@@ -465,12 +478,24 @@ function hasActaLine(setup: Setup): boolean {
   }
 }
 
+/** The three lines that Settings shows of `check`. */
+export function setupCheck(steps: Step[]): SetupCheck {
+  const ok = (...names: string[]) => names.every((name) => steps.some((step) => step.name === name && step.ok));
+  return {
+    files: ok("executable", "plugin files"),
+    plugin: ok("marketplace", "plugin"),
+    rule: ok("allow rule"),
+  };
+}
+
 export function stepsText(steps: Step[]): string {
-  return steps.map((s) => `${s.name.padEnd(12)} ${(s.ok ? "ok" : "todo").padEnd(9)} ${s.detail}`).join("\n");
+  return steps
+    .map((s) => `${s.name.padEnd(12)} ${(s.prereq?.state ?? (s.ok ? "ok" : "todo")).padEnd(9)} ${s.detail}`)
+    .join("\n");
 }
 
 export const stepsJson = (steps: Step[]) =>
   JSON.stringify({
     ok: steps.every(({ ok }) => ok),
-    steps: steps.map(({ name, ok, detail }) => ({ step: name, ok, detail })),
+    steps: steps.map(({ name, ok, detail, prereq }) => ({ step: name, ok, detail, ...prereq })),
   });

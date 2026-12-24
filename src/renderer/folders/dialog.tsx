@@ -1,6 +1,6 @@
 /** The working folders of a page (docs/design/components-folders.md 5). */
 import { Download, Ellipsis, GitBranch, Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
@@ -16,7 +16,6 @@ import {
   FolderRow,
   IconButton,
   type MenuOpener,
-  Notice,
   TextField,
 } from "../design/index.ts";
 import { usePlaces } from "../places.ts";
@@ -37,6 +36,7 @@ import {
   type SameMove,
 } from "./actions.ts";
 import { folderIcon } from "./icons.ts";
+import { SameMoveNotice } from "./same-move.tsx";
 import { FolderSettings, PageCommits } from "./settings.tsx";
 
 const DISK_MS = 10_000;
@@ -68,13 +68,17 @@ interface Asked {
   run(): void;
 }
 
+/** What to do with the active folder once it is shown, for a command. */
+export type FolderStart = "settings" | "pull" | "fetch" | "branch";
+
 interface Props {
   owner: Owner;
   projectId: number;
+  start?: FolderStart;
   onClose(): void;
 }
 
-export function FoldersDialog({ owner, projectId, onClose }: Props) {
+export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
   const app = useApp();
   const { t } = app;
   const places = usePlaces();
@@ -90,6 +94,29 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
   const [running, setRunning] = useState<number | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [others, setOthers] = useState<SameMove | null>(null);
+  const inUse = folders?.find((seen) => seen.active);
+  const active = inUse?.folder;
+  const onDisk = active && disk.get(active.id);
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it needs was read
+  useEffect(() => {
+    if (!start || !active || !onDisk || started.current) return;
+    started.current = true;
+    const { git: repo, missing } = onDisk;
+    const { branch } = repo ?? {};
+    const folder = folderName(active);
+    const mine = inUse && ownerId(inUse.origin) === ownerId(owner);
+    const refuse = (text: string) => setSaid({ id: active.id, text, failed: true });
+    const at = document.querySelector<HTMLElement>(`[data-branch-of="${active.id}"]`);
+    if (missing) refuse(t("files.not_found", { folder }));
+    else if (!repo && (start !== "settings" || !mine)) refuse(t("commits.not_repo", { folder }));
+    else if (start === "settings") void settings(active);
+    else if (start === "branch" && at) void branchMenu(at, active, onDisk);
+    else if (!branch) refuse(t("folders.git.err.detached"));
+    else if (!canPull(onDisk)) refuse(t("folders.git.err.no_upstream", { branch }));
+    else if (start === "pull") pull(active, branch);
+    else if (start === "fetch") void git("git.fetch", active, branch);
+  }, [active, onDisk]);
   if (!folders) return null;
   const page = ownerId(owner);
 
@@ -295,6 +322,7 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
                     variant="ghost"
                     compact
                     icon={GitBranch}
+                    data-branch-of={id}
                     disabled={running === id}
                     aria-haspopup="menu"
                     onClick={(e) => void branchMenu(e.currentTarget, folder, state as FolderDisk)}
@@ -392,26 +420,14 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
         }
       >
         {others && (
-          <Notice
-            actions={
-              <>
-                <Button
-                  compact
-                  onClick={() => {
-                    relocateOthers(app, others);
-                    setOthers(null);
-                  }}
-                >
-                  {t("folders.bulk_apply", { n: others.moves.length })}
-                </Button>
-                <Button compact variant="ghost" onClick={() => setOthers(null)}>
-                  {t("common.dismiss")}
-                </Button>
-              </>
-            }
-          >
-            {t("folders.bulk", { n: others.moves.length, root: others.from })}
-          </Notice>
+          <SameMoveNotice
+            move={others}
+            onApply={() => {
+              relocateOthers(app, others);
+              setOthers(null);
+            }}
+            onDismiss={() => setOthers(null)}
+          />
         )}
         {folders.length > 0 &&
           levels.map(({ id, own, origin }) => (

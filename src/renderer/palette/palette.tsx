@@ -2,7 +2,17 @@
  * The command palette: topics, epics, projects and commands as one types, then
  * what the full-text search finds. With nothing found, Enter makes a topic.
  */
-import { File, FileText, Folder, Layers, type LucideIcon, MessageSquare, StickyNote, User } from "lucide-react";
+import {
+  File,
+  FileText,
+  Folder,
+  Layers,
+  type LucideIcon,
+  MessageSquare,
+  MessagesSquare,
+  StickyNote,
+  User,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
@@ -191,6 +201,7 @@ const ICONS: Partial<Record<SearchHit["record"]["kind"], LucideIcon>> = {
   note: StickyNote,
   contact: User,
   attachment: File,
+  transcript: MessagesSquare,
 };
 
 async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Item | null> {
@@ -199,18 +210,19 @@ async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Ite
   const topic = hit.topicId === null ? null : ({ page: "topic", id: hit.topicId } as const);
   const project = hit.projectId === null ? null : hit.projectId;
   let route: Route | null = topic;
-  if (kind === "project" || kind === "epic" || kind === "topic" || kind === "contact") route = { page: kind, id };
+  if (kind === "kb" || kind === "transcript") route = { page: kind, id };
+  else if (kind === "project" || kind === "epic" || kind === "topic" || kind === "contact") route = { page: kind, id };
   else if (kind === "note") route = topic ?? (project === null ? null : { page: "inbox", id: project });
   else if (kind === "attachment") route = topic ?? (project === null ? null : { page: "project", id: project });
   else if (kind === "question") {
     const question = await call("questions.question", { id });
     route = "ok" in question ? { page: "questions", owner: question.ok.owner } : null;
-  } else if (kind !== "entry") return null; // Their pages are not here yet.
+  }
   if (!route) return null;
   const named = kind !== "entry" && kind !== "note";
   const place = topic ? places.title({ level: "topic", id: topic.id }) : "";
   return {
-    group: "content",
+    group: kind === "kb" ? "knowledge" : "content",
     title: named ? hit.title : excerpt,
     matches: named ? [] : matches,
     score: -rank,

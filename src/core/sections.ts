@@ -111,3 +111,42 @@ export function appendSection(body: string, heading: string, text: string): stri
   const parts = [body.replace(/\n+$/, ""), `${"#".repeat(level)} ${heading.trim()}`, trimLines(text)];
   return `${parts.filter(Boolean).join("\n\n")}\n`;
 }
+
+/** A body cut at its headings: what is before the first, then each with the text under it alone. */
+function parts(body: string): { heading: string | null; text: string }[] {
+  const lines = linesOf(body);
+  const starts = headings(lines).map(({ start }) => start);
+  const cut = (from: number, to?: number) => lines.slice(from, to).join("\n");
+  const before = cut(0, starts[0]);
+  return [
+    ...(before.trim() ? [{ heading: null, text: before }] : []),
+    ...starts.map((start, i) => ({ heading: lines[start] ?? "", text: cut(start, starts[i + 1]) })),
+  ];
+}
+
+interface Text {
+  title: string;
+  summary: string;
+  body: string;
+}
+
+/**
+ * The body that keeps two changes of one text, when each is in sections the
+ * other left alone. Null when they meet, or when one changed the title, the
+ * summary or the headings.
+ */
+export function mergeOver(base: Text, mine: Text, theirs: Text): string | null {
+  const named = ({ title, summary }: Text) => `${title.trim()}\n${summary.trim()}`;
+  if (named(mine) !== named(base) || named(theirs) !== named(base)) return null;
+  const [old, own, other] = [parts(base.body), parts(mine.body), parts(theirs.body)];
+  const outlineOf = (cut: typeof old) => JSON.stringify(cut.map(({ heading }) => heading));
+  // One part is the whole body, changed on both sides.
+  if (old.length < 2 || outlineOf(old) !== outlineOf(own) || outlineOf(old) !== outlineOf(other)) return null;
+  const merged: string[] = [];
+  for (const [i, { text }] of old.entries()) {
+    const [a = "", b = ""] = [own[i]?.text, other[i]?.text];
+    if (a !== text && b !== text && a !== b) return null;
+    merged.push(a === text ? b : a);
+  }
+  return merged.join("\n") + (/\n$/.test(mine.body) ? "\n" : "");
+}

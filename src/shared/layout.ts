@@ -591,6 +591,10 @@ export function tidyStored(value: unknown): StoredLayout {
   return toStored(layout, (tab) => pages.get(tab) ?? null);
 }
 
+/** The panes without their pages: after a reset, record ids are used again and the first run shows. */
+export const withoutPages = (value: StoredLayout): StoredLayout =>
+  toStored(fromStored(value, () => true).layout, () => null);
+
 // ---- what fits in the window ----
 
 const PAGE = { width: 420, group: 400, height: 200 };
