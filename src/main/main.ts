@@ -33,8 +33,9 @@ app.setPath("crashDumps", path.join(dir, "chromium", "crashes"));
 
 const preferences = new PreferencesFile(dir);
 const acceleration = preferences.value.hardwareAcceleration;
-if (acceleration === "off" || (acceleration === "auto" && os.totalmem() < LOW_MEMORY_BYTES)) {
-  // Saves the GPU process's memory, about 75 MB, for drawing on the CPU.
+const lowMemory = os.totalmem() < LOW_MEMORY_BYTES;
+if (acceleration === "off" || (acceleration === "auto" && lowMemory && currentOs !== "macos")) {
+  // Saves the GPU process's memory, about 75 MB, for drawing on the CPU. On macOS it costs more instead.
   app.disableHardwareAcceleration();
 }
 // Acta talks to its own release feed and to nothing else on Chromium's behalf.

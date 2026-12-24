@@ -52,14 +52,16 @@ function privateMb(pids) {
     );
   }
   if (process.platform === "darwin") {
-    // The "Memory" column of Activity Monitor.
-    const out = execFileSync(
-      "footprint",
-      pids.flatMap((pid) => ["-p", String(pid)]),
-    ).toString();
+    // The "Memory" column of Activity Monitor. One process at a time: asked for
+    // several, `footprint` adds a line for their total.
     const unit = { KB: 1 / 1024, MB: 1, GB: 1024 };
-    const each = [...out.matchAll(/Footprint: ([\d.]+) (KB|MB|GB)/g)].map(([, n, u]) => Number(n) * unit[u]);
-    if (each.length === 0) throw new Error("footprint said nothing");
+    const each = pids.map((pid) => {
+      const out = execFileSync("footprint", ["-p", String(pid)]).toString();
+      const [, name, n, u] = /^(.*?) \[\d+\].*Footprint: ([\d.]+) (KB|MB|GB)/m.exec(out) ?? [];
+      if (!n) throw new Error(`footprint said: ${out.slice(0, 400)}`);
+      console.log(`  ${name}: ${n} ${u}`);
+      return Number(n) * unit[u];
+    });
     return each.reduce((sum, n) => sum + n, 0);
   }
   return (
@@ -115,11 +117,13 @@ async function measure(hardwareAcceleration) {
   }
 }
 
+// What Acta chooses by itself on an 8 GB machine: see `LOW_MEMORY_BYTES` in src/main/main.ts.
+const frugal = process.platform === "darwin" ? "on" : "off";
 for (const acceleration of ["off", "on"]) {
   const { mb, processes } = await measure(acceleration);
-  const label = acceleration === "off" ? "8 GB machines (drawn on the CPU)" : "others (hardware acceleration)";
+  const label = `drawn on the ${acceleration === "off" ? "CPU" : "GPU"}${acceleration === frugal ? ", as on 8 GB machines" : ""}`;
   console.log(`${label}: ${mb} MB private, ${processes} processes`);
-  if (acceleration === "off" && mb > Number(options.max ?? Infinity)) {
+  if (acceleration === frugal && mb > Number(options.max ?? Infinity)) {
     console.error(`over the limit of ${options.max} MB`);
     process.exitCode = 1;
   }

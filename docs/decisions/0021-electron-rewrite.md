@@ -20,7 +20,7 @@ The user decided to rewrite the Rust + GPUI app, with no Rust left: same feature
 
 **The page is untrusted by construction.** Sandbox, context isolation, `acta://app` with a strict CSP, no navigation, no permission. Its one door is `src/core/api.ts`; calls from any other frame are refused.
 
-**Memory.** Hardware acceleration is off by default on machines with less than 9 GB: the GPU process costs about 75 MB, and the design avoids what needs it. Lists are virtualised, heavy parts load when first shown.
+**Memory.** Hardware acceleration is off by default on Windows and Linux machines with less than 9 GB (on macOS turning it off did not save memory): the GPU process costs about 75 MB, and the design avoids what needs it. Lists are virtualised, heavy parts load when first shown.
 
 **CLI and MCP server.** `acta` is Node's official binary with our bundle inside (single executable application) and the native modules beside it. Running Electron as Node would tie every Claude Code session to the app's directory, which an update replaces (0004). It costs about 150 MB on disk and 36 MB in the download, and about 13 MB of memory a session.
 
