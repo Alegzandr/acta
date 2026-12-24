@@ -1172,8 +1172,29 @@ impl ContactsPage {
         self.reader = Some(reader);
     }
 
+    /// The keyboard is in the reader, which may be about to go (Delete chosen
+    /// in it, Esc in a field of a deleted contact), or on a row when none is
+    /// left.
+    fn leaves_keyboard(&self, window: &Window, cx: &App) -> bool {
+        self.reader
+            .as_ref()
+            .is_some_and(|r| r.read(cx).holds_focus(window, cx))
+            || self.row_ids.is_empty() && self.row_focus.iter().any(|h| h.is_focused(window))
+    }
+
+    /// Nothing to show: no reader. The keyboard, when it was there (`left`),
+    /// goes to the page, so `Mod+Z` reaches the window.
+    fn close_reader(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.reader = None;
+        if left {
+            window.focus(&self.focus, cx);
+        }
+    }
+
     /// The contact the reader shows follows the focused row.
-    fn follow(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let left = self.leaves_keyboard(window, cx);
         let focused = self
             .row_focus
             .iter()
@@ -1192,12 +1213,14 @@ impl ContactsPage {
             self.selected_at,
         );
         match next {
-            Some(id) if self.selected != Some(id) => self.select(id, cx),
-            Some(_) => {}
-            None => {
-                self.selected = None;
-                self.reader = None;
+            Some(id) if self.selected != Some(id) => {
+                self.select(id, cx);
+                if left {
+                    self.focus_contact(id, window, cx);
+                }
             }
+            Some(_) => {}
+            None => self.close_reader(left, window, cx),
         }
         if let Some(at) = self
             .selected
@@ -1229,8 +1252,8 @@ impl ContactsPage {
         }
         if self.all.is_empty() && self.new_row.is_none() && !held {
             // Nothing to search or read: the empty state stands alone.
-            self.selected = None;
-            self.reader = None;
+            let left = self.leaves_keyboard(window, cx);
+            self.close_reader(left, window, cx);
             let body = div()
                 .flex()
                 .flex_col()
@@ -1597,6 +1620,38 @@ mod tests {
             assert_eq!(page.selected, Some(first));
             assert!(page.editor_focus(cx).is_some());
         });
+    }
+
+    /// The reader goes with the keyboard in it: the row now shown takes it,
+    /// or the page when nobody is listed.
+    #[gpui::test]
+    fn the_keyboard_outlives_the_reader(cx: &mut gpui::TestAppContext) {
+        for size in [(1180., 840.), (1660., 1020.)] {
+            let (db, _dir) = temp_db();
+            let (drawn, first, second) = editing_a_company(cx, &db, size, "Acta");
+            let page = drawn.page.clone();
+            let cx = drawn.cx;
+            // Deleted under its open field, then Esc.
+            page.update(cx, |page, cx| delete(&page.ws, first, cx));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| assert_eq!(page.selected, Some(first)));
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, _| {
+                assert_eq!(page.selected, Some(second));
+                assert!(page.row_focus[0].is_focused(window), "{size:?}");
+            });
+            let reader = page.read_with(cx, |page, _| page.reader.clone().unwrap());
+            reader.update_in(cx, |reader, window, cx| {
+                window.focus(&reader.focus_handle(cx), cx);
+                reader.run(crate::commands::ContactCommand::Delete, window, cx);
+            });
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, _| {
+                assert!(page.row_ids.is_empty() && page.reader.is_none());
+                assert!(page.focus.is_focused(window), "{size:?}");
+            });
+        }
     }
 
     /// An address draft reopened by a second reader, which never had the

@@ -393,6 +393,9 @@ pub struct KnowledgePage {
     selected_at: usize,
     reader: Option<Entity<DocPage>>,
     _reader: Vec<Subscription>,
+    /// The page's own focus: where the keyboard goes when nothing is listed
+    /// any more, so `Mod+Z` reaches the window.
+    focus: FocusHandle,
     /// The page was given the keyboard through this handle: its row takes
     /// it once the list is there.
     take_focus: Option<FocusHandle>,
@@ -558,6 +561,7 @@ impl KnowledgePage {
             selected_at: 0,
             reader: None,
             _reader: Vec::new(),
+            focus: cx.focus_handle(),
             take_focus: None,
             keep: (!as_view).then(|| {
                 crate::page_keep::Keep::new(crate::route::Route::Knowledge(project).key(), cx)
@@ -1113,6 +1117,17 @@ impl KnowledgePage {
         cx.notify();
     }
 
+    /// Nothing to show: no reader. The keyboard, when it was in it (`left`),
+    /// waits on the page for a row to come back.
+    fn close_reader(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.reader = None;
+        if left {
+            window.focus(&self.focus, cx);
+            self.take_focus = Some(self.focus.clone());
+        }
+    }
+
     /// The entries listed under the search, the chip and the filters, with
     /// their excerpt when searching.
     fn listing(&self, cx: &App) -> Vec<(KbSummary, Option<String>)> {
@@ -1627,11 +1642,18 @@ impl KnowledgePage {
         if let Some(state) = self.stand_in(locale, t, cx).filter(|_| !editing) {
             return Some(ui::fitted::whole(head, state));
         }
+        // The reader about to go may hold the keyboard (Delete clicked in it,
+        // Cancel on an entry deleted under its editor), or a row when none is
+        // left.
+        let left = self
+            .reader
+            .as_ref()
+            .is_some_and(|r| r.read(cx).focus.contains_focused(window, cx))
+            || self.row_ids.is_empty() && self.row_focus.iter().any(|h| h.is_focused(window));
         let unfiltered = self.hits.is_none() && self.chip.is_none() && self.filters.is_default();
         if unfiltered && self.entries.is_empty() && !editing {
             // Nothing to search or read: the empty state stands alone.
-            self.selected = None;
-            self.reader = None;
+            self.close_reader(left, window, cx);
             let rows = (0..self.rows.len()).map(|row| self.list_row(row, locale, t, cx));
             let body = div().flex().flex_col().children(rows.collect::<Vec<_>>());
             return Some(ui::fitted::whole(head, body));
@@ -1649,7 +1671,7 @@ impl KnowledgePage {
                 self.focus_entry(id, window, cx);
             }
         }
-        let focused = self
+        let mut focused = self
             .row_focus
             .iter()
             .position(|h| h.is_focused(window))
@@ -1664,12 +1686,15 @@ impl KnowledgePage {
             self.selected_at,
         );
         match next {
-            Some(id) if self.selected != Some(id) => self.select(id, cx),
-            Some(_) => {}
-            None => {
-                self.selected = None;
-                self.reader = None;
+            Some(id) if self.selected != Some(id) => {
+                self.select(id, cx);
+                if left {
+                    self.focus_entry(id, window, cx);
+                    focused = Some(id);
+                }
             }
+            Some(_) => {}
+            None => self.close_reader(left, window, cx),
         }
         // Shown before its row had the keyboard, or written since: seen now.
         if let Some(id) = focused.filter(|id| self.selected == Some(*id))
@@ -1748,7 +1773,11 @@ impl Render for KnowledgePage {
         self.fitted = false;
         if let Some(page) = self.render_fitted(scope.clone(), locale, &t, window, cx) {
             self.restore_kept(window, cx);
-            return page;
+            return div()
+                .size_full()
+                .track_focus(&self.focus)
+                .child(page)
+                .into_any_element();
         }
 
         let mut column = if self.as_view {
@@ -4962,6 +4991,58 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(db.lock().local_value(&key).unwrap(), None);
+    }
+
+    /// The reader goes with the keyboard in it: the row now shown takes it,
+    /// or the page when nothing is listed, until a row comes back.
+    #[gpui::test]
+    fn the_keyboard_outlives_the_reader(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        memory(&db, Owner::Project(p), "Sample data");
+        let drawn = draw(cx, &db, p, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let on_row = |cx: &mut gpui::VisualTestContext| {
+            page.update_in(cx, |page, window, _| {
+                let at = page
+                    .row_ids
+                    .iter()
+                    .position(|id| Some(*id) == page.selected);
+                at.is_some_and(|at| page.row_focus[at].is_focused(window))
+            })
+        };
+        let mut gone = None;
+        for left in [1, 0] {
+            let reader = page.read_with(cx, |page, _| page.reader().cloned().unwrap());
+            reader.update_in(cx, |reader, window, cx| {
+                window.focus(&reader.focus, cx);
+                gone = reader.id;
+                // The first under its open editor, then Cancel.
+                if left == 1 {
+                    reader.start_edit(window, cx);
+                }
+                reader.delete(cx);
+            });
+            cx.run_until_parked();
+            if left == 1 {
+                reader.update_in(cx, |reader, window, cx| reader.cancel(window, cx));
+                cx.run_until_parked();
+            }
+            page.read_with(cx, |page, _| {
+                assert_eq!(page.row_ids.len(), left);
+                assert_ne!(page.selected, gone);
+            });
+            assert_eq!(on_row(cx), left == 1);
+        }
+        page.update_in(cx, |page, window, _| assert!(page.focus.is_focused(window)));
+        page.update(cx, |page, cx| {
+            page.ws.update(cx, |ws, cx| {
+                ws.restore(Record::Kb(gone.unwrap()), Some(p), None, cx)
+                    .detach()
+            })
+        });
+        cx.run_until_parked();
+        assert!(on_row(cx));
     }
 
     /// What the editor writes as its draft says what it was typed over.

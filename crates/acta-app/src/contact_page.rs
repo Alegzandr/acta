@@ -1245,9 +1245,10 @@ impl ContactPage {
     }
 
     /// The keyboard is somewhere on the page.
-    fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+    pub(crate) fn holds_focus(&self, window: &Window, cx: &App) -> bool {
         self.focus.contains_focused(window, cx)
             || self.row_focus.iter().any(|h| h.is_focused(window))
+            || self.fold_focus.values().any(|h| h.is_focused(window))
             || self
                 .address
                 .as_ref()
