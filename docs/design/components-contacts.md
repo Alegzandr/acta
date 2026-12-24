@@ -109,7 +109,7 @@ For the duplicates inline creation and agents inevitably make ("Marie" and "Mari
 - Every question, note, topic, epic and system event naming this contact names the chosen one; "reported" states are kept (the same person, so nothing was un-told).
 - The chosen contact keeps its name and its non-empty fields; its empty fields take this one's; two address notes are joined, the chosen one's first, a blank line between (the 500 limit applies to typing, not to a merge, so nothing typed is lost).
 - The result lives at the **wider** of the two levels, so every reference stays in scope.
-- This contact goes to the trash, its row there saying "Merged into Marie Dubois" (`trash.merged_into`); the merge is **one** `Mod+Z` step, with the toast "Merged into Marie Dubois." and Undo (`contact.merged`), because references moved on pages the person is not looking at. Restoring it from the trash after the undo window is not an unmerge: it comes back with no references, and the toast says so ("Contact restored. Its uses stayed with Marie Dubois.", `contact.restored_merged`).
+- This contact goes to the trash, its row there saying "Merged into Marie Dubois" (`trash.merged_into`); the merge is **one** `Mod+Z` step, with the toast "Merged into Marie Dubois." and Undo (`contact.merged`), because references moved on pages the person is not looking at. After the undo window it is not restored from the trash: it would be a duplicate that nothing names (components-app.md 5, Trash page, Restore).
 
 ### Deleting
 

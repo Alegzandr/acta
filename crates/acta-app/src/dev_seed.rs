@@ -1313,3 +1313,46 @@ pub fn vault(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
     )?;
     Ok(())
 }
+
+/// `ACTA_DEV_SEED=trash`: the sample project with a trash that shows each
+/// kind of row: a topic whose epic is in the trash too, a project with its
+/// content, a merged contact and one still named.
+#[cfg(debug_assertions)]
+pub fn trash(store: &mut Store, folder: &Path) -> acta_core::Result<()> {
+    use acta_core::model::{ContactLevel, Record};
+    if !store.projects()?.is_empty() {
+        return Ok(());
+    }
+    seed(store, folder)?;
+    let me = Author::Human;
+    let acta = store.projects()?[0].id;
+    let topic = |store: &mut Store, project, epic, title: &str| {
+        store.create_topic(
+            NewTopic {
+                project,
+                epic,
+                title: title.into(),
+                description: String::new(),
+                status: Status::Active,
+            },
+            me,
+        )
+    };
+    let kitchen = store.create_epic(acta, "Kitchen", "", me)?;
+    let tiles = topic(store, acta, Some(kitchen), "Choose the tiles")?;
+    let paint = topic(store, acta, Some(kitchen), "Paint the ceiling")?;
+    topic(store, acta, Some(kitchen), "Order the oven")?;
+    store.delete(Record::Topic(tiles), me)?;
+    store.delete(Record::Topic(paint), Author::Claude)?;
+    store.delete(Record::Epic(kitchen), me)?;
+    let house = store.create_project("House", "", me)?;
+    topic(store, house, None, "Insulate the roof")?;
+    store.add_note(house, "Ask Alexandre about the roof.", me)?;
+    store.delete(Record::Project(house), me)?;
+    let level = ContactLevel::Project(acta);
+    let short = store.create_contact("Alex Martin", level, me)?;
+    let full = store.create_contact("Alexandre Martin", level, me)?;
+    store.merge_contacts(short, full, me)?;
+    let note = store.add_note(acta, "Call the plumber back.", me)?;
+    store.delete(Record::Note(note), me)
+}

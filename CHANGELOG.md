@@ -34,6 +34,10 @@ GitHub release.
   It happens once a day, right after the daily snapshot. After an update, a restored
   snapshot or a few days away, you always have at least a week to look first. A project,
   epic or topic waits for what it holds, and each row shows the days it really has left.
+- The trash says why something cannot be restored yet ("Restore E-5 Kitchen first") and
+  keeps it in the list. Before, it left the list in silence without coming back. What
+  still holds things in use can be restored but not deleted for good, and the
+  confirmation counts what had been deleted separately.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - Company networks: updates and dictation models now go through your system's proxy,

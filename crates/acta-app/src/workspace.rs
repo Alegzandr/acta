@@ -21,7 +21,7 @@ use acta_core::model::{
     KbState, Lift, Note, NoteId, Owner, ProjectId, ProjectTree, QuestionId, Record, Status,
     TopicId,
 };
-use acta_core::store::{EpicPatch, ProjectPatch, TopicPatch, Unread};
+use acta_core::store::{EpicPatch, ProjectPatch, RestoredMany, TopicPatch, Unread};
 use acta_core::{ChangeWatcher, Store};
 use gpui::{Context, EventEmitter, Task};
 
@@ -956,14 +956,29 @@ impl Undo {
     }
 
     /// Check and take back in one transaction. `Ok(None)`: something else
-    /// changed it since, nothing was written; otherwise the inverse step.
+    /// changed it since (its record, or what held it, may be gone for
+    /// good), nothing was written; otherwise the inverse step. Never inside
+    /// another transaction: a refusal would leave its writes.
     pub fn apply(&self, store: &mut Store) -> acta_core::Result<Option<Undo>> {
-        store.atomically(|store| {
+        let done = store.atomically(|store| {
             if !self.matches(store)? {
                 return Ok(None);
             }
             self.revert(store).map(Some)
-        })
+        });
+        match done {
+            // Refused for what the data is now: it would fail each time and
+            // hide the steps before it.
+            Err(
+                acta_core::Error::NotFound(_)
+                | acta_core::Error::ParentDeleted(_)
+                | acta_core::Error::Invalid(_)
+                | acta_core::Error::ContactInUse { .. }
+                | acta_core::Error::OutOfScope { .. },
+            ) => Ok(None),
+            Err(err) if err.is_broken_reference() => Ok(None),
+            done => done,
+        }
     }
 }
 
@@ -1620,7 +1635,8 @@ impl Workspace {
         self.push_undo(task, project, None, cx).detach();
     }
 
-    /// Once `task` has written, its step goes on the stack of `project`.
+    /// Once `task` has written, its step goes on the stack of `project`
+    /// (none for a write that changed nothing).
     fn push_undo<R: Send + 'static>(
         &mut self,
         task: Task<Result<(Undo, R), WriteError>>,
@@ -1630,6 +1646,9 @@ impl Workspace {
     ) -> Task<Result<R, WriteError>> {
         cx.spawn(async move |this, cx| {
             let (undo, value) = task.await?;
+            if matches!(&undo, Undo::Many(steps) if steps.is_empty()) && message.is_none() {
+                return Ok(value);
+            }
             let _ = this.update(cx, |ws, cx| {
                 ws.undo.entry(project).or_default().push(undo);
                 ws.redo.remove(&project);
@@ -1944,37 +1963,35 @@ impl Workspace {
     }
 
     /// Several trashed records put back in one undo step (components-app.md
-    /// 5, Trash page): containers first, so a topic whose epic is also
-    /// selected comes back after it; one that cannot come back (its parent
-    /// still in the trash) is skipped. Returns how many came back.
+    /// 5, Trash page), containers first. What cannot come back is told
+    /// apart, never dropped: `message` words both, with Undo when anything
+    /// came back. The step belongs to no project: the trash is every
+    /// project's, and Undo takes it from any page.
     pub fn restore_many(
         &mut self,
-        mut records: Vec<Record>,
-        project: Option<ProjectId>,
-        message: impl FnOnce(usize) -> String + Send + 'static,
+        records: Vec<Record>,
+        message: impl FnOnce(&RestoredMany) -> Option<String> + Send + 'static,
         cx: &mut Context<Self>,
-    ) -> Task<Result<usize, WriteError>> {
-        records.sort_by_key(|r| restore_rank(*r));
-        let task = self.write_folders(cx, project, None, move |store| {
-            let mut steps = Vec::new();
-            for record in records {
-                if store.restore(record, Author::Human).is_ok() {
-                    steps.push(Undo::Delete(record));
-                }
-            }
-            let n = steps.len();
+    ) -> Task<Result<RestoredMany, WriteError>> {
+        let task = self.write_folders(cx, None, None, move |store| {
+            let done = store.restore_many(&records, Author::Human)?;
             // Undone contents first, then what held them.
-            steps.reverse();
-            Ok((Undo::Many(steps), n))
+            let steps = done.restored.iter().rev().map(|r| Undo::Delete(*r));
+            Ok((Undo::Many(steps.collect()), done))
         });
         cx.spawn(async move |ws, cx| {
-            let n = task.await?;
+            let done = task.await?;
             let _ = ws.update(cx, |ws, cx| {
-                if n > 0 {
-                    ws.toast(message(n), ToastKind::Undo, cx);
+                if let Some(message) = message(&done) {
+                    let kind = if done.restored.is_empty() {
+                        ToastKind::Error
+                    } else {
+                        ToastKind::Undo
+                    };
+                    ws.toast(message, kind, cx);
                 }
             });
-            Ok(n)
+            Ok(done)
         })
     }
 
@@ -2168,7 +2185,13 @@ impl Workspace {
             if let Ok(n) = task.await {
                 let _ = ws.update(cx, |ws, cx| {
                     let message = tr(locale, Key::FoldersBulkDone, &[("n", Arg::Count(n as u64))]);
-                    ws.toast(message, ToastKind::Undo, cx);
+                    // Nothing matched any more: nothing to undo.
+                    let kind = if n > 0 {
+                        ToastKind::Undo
+                    } else {
+                        ToastKind::Done
+                    };
+                    ws.toast(message, kind, cx);
                 });
             }
         })
@@ -2259,14 +2282,18 @@ impl Workspace {
     }
 
     /// The stack `Mod+Z` (or `Mod+Shift+Z`) takes on a page of `active`:
-    /// its project's, or, when that is empty, the steps that belong to no
-    /// project (a new project).
+    /// its project's or the one of steps that belong to no project (a new
+    /// project, a restore from the trash), whichever was done last.
     fn stack_key(
         stacks: &HashMap<Option<ProjectId>, UndoStack>,
         active: Option<ProjectId>,
     ) -> Option<ProjectId> {
-        let has = |key| stacks.get(&key).is_some_and(|s| s.last().is_some());
-        if has(active) { active } else { None }
+        let newest = |key| stacks.get(&key).and_then(UndoStack::newest);
+        if newest(active) > newest(None) {
+            active
+        } else {
+            None
+        }
     }
 
     /// `Mod+Z` on a page of `active`.
@@ -2538,23 +2565,6 @@ pub fn active_pointer(store: &Store, owner: Owner) -> acta_core::Result<Option<F
     })
 }
 
-/// The order a batch of restores runs in: what contains first.
-fn restore_rank(record: Record) -> u8 {
-    match record {
-        Record::Project(_) => 0,
-        Record::Epic(_) => 1,
-        Record::Topic(_) => 2,
-        Record::Note(_) | Record::Contact(_) => 3,
-        Record::Entry(_)
-        | Record::Kb(_)
-        | Record::Folder(_)
-        | Record::Question(_)
-        | Record::Transcript(_)
-        | Record::VaultEntry(_) => 4,
-        Record::Attachment(_) => 5,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2759,7 +2769,7 @@ mod tests {
     /// and the undo step stays for the next `Mod+Z`.
     #[gpui::test]
     async fn plain_writes_and_undo_offer_no_try_again(cx: &mut gpui::TestAppContext) {
-        let (ws, _db, _dir, p, _t, events) = retry_ws(cx);
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
         let failed = ws.update(cx, |ws, cx| {
             ws.write(cx, Key::ErrorSave, |_| -> acta_core::Result<()> {
                 Err(acta_core::Error::ReadOnly)
@@ -2769,13 +2779,14 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(error_toasts(&events), 1);
         assert_eq!(last_retry(&events), None);
-        // An undo step whose topic is gone: the undo fails.
-        let gone = Undo::Status {
-            id: TopicId(999),
-            back: Status::Draft,
-            expect: Status::Active,
+        // The database takes no write now: the undo fails.
+        db.lock().force_read_only();
+        let step = Undo::Status {
+            id: t,
+            back: Status::Active,
+            expect: Status::Draft,
         };
-        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(gone));
+        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(step));
         let undone = ws.update(cx, |ws, cx| ws.take_back(Some(p), false, cx));
         assert!(undone.await.is_none());
         cx.run_until_parked();
@@ -3493,6 +3504,71 @@ mod tests {
             "a newer write cleared the redo"
         );
         assert!(keeps_inverse(true, 3, 4), "a redo is undoable again");
+    }
+
+    #[test]
+    fn undo_takes_the_newest_of_the_project_and_of_no_project() {
+        let step = || Undo::Many(Vec::new());
+        let active = Some(ProjectId(1));
+        let mut stacks: HashMap<Option<ProjectId>, UndoStack> = HashMap::new();
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
+        stacks.entry(None).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), None);
+        stacks.entry(active).or_default().push(step());
+        stacks.entry(Some(ProjectId(2))).or_default().push(step());
+        assert_eq!(Workspace::stack_key(&stacks, active), active);
+    }
+
+    /// A step whose record was deleted for good is dropped: the one before
+    /// it is next.
+    #[gpui::test]
+    fn a_step_of_a_purged_record_hides_no_other(cx: &mut gpui::TestAppContext) {
+        let (ws, db, _dir, p, t, _) = retry_ws(cx);
+        ws.update(cx, |ws, cx| ws.reload(cx));
+        cx.run_until_parked();
+        let contact = {
+            let mut store = db.lock();
+            let id = store
+                .create_contact("Alexandre", ContactLevel::All, Author::Human)
+                .unwrap();
+            Record::Contact(id)
+        };
+        ws.update(cx, |ws, cx| ws.set_status(t, Status::Active, cx));
+        cx.run_until_parked();
+        ws.update(cx, |ws, cx| ws.delete(contact, None, cx));
+        cx.run_until_parked();
+        db.lock().trash_purge(&[contact]).unwrap();
+        for status in [Status::Active, Status::Draft] {
+            ws.update(cx, |ws, cx| ws.undo_active(Some(p), cx).detach());
+            cx.run_until_parked();
+            assert_eq!(db.lock().topic(t).unwrap().status, status);
+        }
+    }
+
+    /// Folders located elsewhere meanwhile: said, with nothing to undo.
+    #[gpui::test]
+    fn an_empty_bulk_offers_no_undo(cx: &mut gpui::TestAppContext) {
+        let (ws, _db, _dir, p, _, events) = retry_ws(cx);
+        ws.update(cx, |ws, cx| {
+            ws.bulk = Some(BulkOffer {
+                old_root: "old".into(),
+                changes: Vec::new(),
+            });
+            ws.apply_bulk(Some(p), cx);
+        });
+        cx.run_until_parked();
+        let kinds: Vec<_> = events
+            .borrow()
+            .iter()
+            .filter_map(|e| match e {
+                WorkspaceEvent::Toast(t) => Some(t.kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [ToastKind::Done]);
+        assert_eq!(ws.read_with(cx, |ws, _| ws.newest_undo(Some(p))), None);
     }
 
     #[test]
