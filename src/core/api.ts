@@ -5,8 +5,12 @@
  */
 
 import { today } from "./date.ts";
-import type { Owner, Place, Profile, RecordRef } from "./model.ts";
+import type { KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import * as folders from "./store/folders.ts";
+import * as kb from "./store/kb.ts";
+import { links } from "./store/kb-links.ts";
+import * as kbPairs from "./store/kb-pairs.ts";
+import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
 import * as overview from "./store/overview.ts";
 import * as people from "./store/people.ts";
@@ -79,7 +83,19 @@ export const queries = {
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
   "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
+  "kb.entry": (s: Store, a: Id) => kb.entry(s, a.id),
+  "kb.list": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.rollup(s, a.owner, a.filter, page(a)),
+  "kb.scope": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.scope(s, a.owner, a.filter, page(a)),
+  "kb.counts": (s: Store, a: { owner: Owner }) => kb.counts(s, a.owner),
+  "kb.history": (s: Store, a: Id & Offset) => kb.history(s, a.id, page(a)),
+  "kb.revision": (s: Store, a: Id & { rev: number }) => kb.revision(s, a.id, a.rev),
+  "kb.links": (s: Store, a: Id) => links(s, a.id),
+  "kb.pairs": (s: Store, a: Id) => kbPairs.pairsOf(s, a.id),
+  "kb.flags": (s: Store, a: { ids: number[] }) => kbPairs.flags(s, a.ids),
+  "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
 };
+
+const checked = <T>(s: Store, id: number, action: () => T): T => kbPairs.thenRecheck(s, "human", action, () => id);
 
 export const commands = {
   "records.createProject": human(records.createProject),
@@ -131,6 +147,35 @@ export const commands = {
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
   "folders.move": human(folders.moveFolder),
+  // What changes a text or its level is checked at once, never refused (components-knowledge.md 5).
+  "kb.create": (s: Store, a: kb.NewKb) =>
+    kbPairs.thenRecheck(
+      s,
+      "human",
+      () => kb.create(s, a, "human"),
+      (id) => id,
+    ),
+  "kb.update": (s: Store, a: Id & { patch: kb.KbPatch }) =>
+    checked(s, a.id, () => kb.update(s, a.id, a.patch, "human")),
+  "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
+  "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
+    checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
+  "kb.verify": (s: Store, { id, expectedRev, blobs }: Id & { expectedRev?: number; blobs?: kbStates.KbBlob[] }) =>
+    kbStates.verify(s, id, "human", { expectedRev, blobs }),
+  "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),
+  "kb.retire": (s: Store, { id, expectedRev, reason }: Id & { expectedRev?: number; reason?: string }) =>
+    kbStates.retire(s, id, "human", { expectedRev, reason }),
+  "kb.makeLive": humanId(kbStates.makeLive),
+  "kb.replaceWith": (s: Store, a: { by: number; olds: number[] }) => kbStates.replaceWith(s, a.by, a.olds, "human"),
+  "kb.revertState": human(kbStates.revertState),
+  "kb.merge": (s: Store, a: { survivor: number; other: number }) => kbStates.merge(s, a.survivor, a.other, "human"),
+  "kb.unmerge": human(kbStates.unmerge),
+  "kb.clearBranch": humanId(kbStates.clearBranch),
+  "kb.restoreBranch": human(kbStates.restoreBranch),
+  "kb.setPairState": (s: Store, a: { a: number; b: number; kind: KbPairKind; state: KbPairState }) =>
+    kbPairs.setPairState(s, a.a, a.b, a.kind, a.state, "human"),
+  "kb.scanDuplicates": (s: Store, a: { projectId: number; offset?: number }) =>
+    kbPairs.scanDuplicates(s, a.projectId, "human", a.offset),
 };
 
 export const api = { ...queries, ...commands };

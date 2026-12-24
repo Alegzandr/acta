@@ -351,6 +351,122 @@ export interface VisibleFolder {
   active: boolean;
 }
 
+// ---- knowledge (ADR 0007, 0015) ----
+
+export type KbKind = "document" | "memory";
+
+/** Only live entries are listed and searched; the others are read by id. */
+export type KbState = "live" | "superseded" | "retired";
+
+/** What a revision did; a newer build's change reads as "unknown". */
+export type KbChange =
+  | "created"
+  | "created_from_file"
+  | "edited"
+  | "replaced_section"
+  | "appended_section"
+  | "moved"
+  | "restored"
+  | "verified"
+  | "superseded"
+  | "retired"
+  | "made_live"
+  | "merged"
+  | "unknown";
+
+/** An entry without its body: what lists show. */
+export interface KbSummary {
+  id: number;
+  kind: KbKind;
+  owner: Owner;
+  title: string;
+  summary: string;
+  rev: number;
+  /** Bytes of the body; about four make a token. */
+  size: number;
+  createdBy: Author;
+  updatedAt: number;
+  updatedBy: Author;
+  /** When someone last asserted that the text is true. */
+  verifiedAt: number;
+  state: KbState;
+}
+
+export interface KbEntry extends Stamp, Omit<KbSummary, "size"> {
+  projectId: number;
+  body: string;
+  verifiedBy: Author;
+  supersededBy: number | null;
+  /** A branch memory is true only on this branch of its folder. */
+  contextBranch: string | null;
+  contextFolderId: number | null;
+  /** The Claude Code session that created it, and the topic it worked on. */
+  createdSession: string | null;
+  createdTopicId: number | null;
+}
+
+/** One line of the history. */
+export interface KbRevisionSummary {
+  rev: number;
+  author: Author;
+  change: KbChange;
+  /** The section edited, the other entry of a merge or a supersede, or the reason of a retire. */
+  section: string | null;
+  size: number;
+  createdAt: number;
+  /** The Claude Code session that wrote it, and its branch. Never exported. */
+  session: string | null;
+  branch: string | null;
+}
+
+export interface KbRevision extends Omit<KbRevisionSummary, "size"> {
+  uuid: string;
+  title: string;
+  summary: string;
+  body: string;
+}
+
+/** What an entry may name as its source. */
+export type KbLinkKind = "topic" | "entry" | "question" | "note" | "kb" | "transcript" | "commit" | "file" | "unknown";
+
+export interface KbLink {
+  id: number;
+  kind: KbLinkKind;
+  /** The record named; null with no `text` either when this database does not have it. */
+  record: RecordRef | null;
+  /** A commit id, or a path relative to the root of the folder's repository. */
+  text: string | null;
+  folderId: number | null;
+  /** The file's git blob id when it was recorded. */
+  blob: string | null;
+  createdAt: number;
+  createdBy: Author;
+}
+
+export type KbPairKind = "duplicate" | "conflict";
+/** Still to look at, kept apart on purpose, or settled. */
+export type KbPairState = "open" | "distinct" | "resolved";
+
+/** Two entries the checker found alike or contradictory; `a` is the lower id. */
+export interface KbPair {
+  a: number;
+  b: number;
+  kind: KbPairKind;
+  state: KbPairState;
+  score: number;
+  createdAt: number;
+  createdBy: Author;
+  resolvedAt: number | null;
+  resolvedBy: Author | null;
+}
+
+/** A reason to look at an entry again: computed when read, never stored. */
+export type KbFlag =
+  | { kind: "old"; days: number }
+  | { kind: "topic_closed"; status: Status }
+  | { kind: "conflict" | "duplicate"; id: number }
+  | { kind: "folder_removed" };
+
 export interface PageRequest {
   offset?: number;
   limit?: number;
