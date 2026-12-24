@@ -25,7 +25,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | accepted |
 | [0018](0018-vault.md) | Vault: a password manager Claude Code can use without reading | accepted (design); built in stages |
 | [0019](0019-corporate-networks.md) | Corporate networks: proxies and TLS inspection | accepted; not built |
-| [0020](0020-first-fill-in-bulk.md) | First fill in bulk (`/acta:init`, the `fill` tool, undo import) | accepted; undo and `acta imports` not built yet |
+| [0020](0020-first-fill-in-bulk.md) | First fill in bulk (`/acta:init`, the `fill` tool, undo import) | accepted; the trash row of an undone import not built yet |
 
 
 Template:
