@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::Connection;
 
 use super::Store;
+use super::people::follow_merges;
 use super::trash::{TrashRow, cascade, table_of};
 use super::trash_dates::{CONTACT_UNNAMED, drop_stale, is_trashed};
 use crate::error::{Error, Result};
@@ -360,6 +361,20 @@ pub(super) fn purge_rows(
             "UPDATE contacts SET deleted_batch = ?2 WHERE id = ?1",
             rusqlite::params![c, super::new_uuid()],
         )?;
+    }
+
+    // Who a purged contact was merged into is who the ones merged into it
+    // are: the chain goes on without it.
+    if let Some(contacts) = rows.get("contacts") {
+        for &c in contacts {
+            let to = follow_merges(tx, c)?;
+            if to != c && !contacts.contains(&to) {
+                tx.execute(
+                    "UPDATE contacts SET merged_into = ?2 WHERE merged_into = ?1",
+                    [c, to],
+                )?;
+            }
+        }
     }
 
     // References surviving rows hold to purged ones.

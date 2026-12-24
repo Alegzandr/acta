@@ -738,13 +738,20 @@ impl Store {
     }
 
     /// The hashes ([`field_hash`]) of the keys whose records were deleted
-    /// from the trash for good.
-    pub fn import_purged(&self, project: ProjectId) -> Result<BTreeSet<String>> {
-        Ok(self
+    /// from the trash for good. With a contact: the record was one merged
+    /// into it, so the key is that contact's now.
+    pub fn import_purged(&self, project: ProjectId) -> Result<BTreeMap<String, Option<ContactId>>> {
+        let rows: Vec<(String, Option<i64>)> = self
             .conn
-            .prepare("SELECT key_hash FROM import_purged WHERE project_id = ?1")?
-            .query_map([project.0], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?)
+            .prepare("SELECT key_hash, contact_id FROM import_purged WHERE project_id = ?1")?
+            .query_map([project.0], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter()
+            .map(|(hash, c)| {
+                let c = c.map(|c| super::people::follow_merges(&self.conn, c));
+                Ok((hash, c.transpose()?.map(ContactId)))
+            })
+            .collect()
     }
 
     /// A live record as a plan compares it; `None` when it is not live.
@@ -1897,13 +1904,7 @@ pub(crate) fn forget_purged(
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         for (project, key, base) in keys {
-            // With what the key replaced: an outline may still lack it.
-            for k in [Some(key), base].into_iter().flatten() {
-                tx.execute(
-                    "INSERT OR IGNORE INTO import_purged (project_id, key_hash) VALUES (?1, ?2)",
-                    params![project, field_hash(&k)],
-                )?;
-            }
+            mark_purged(tx, project, key, base, None)?;
         }
         for t in ["import_items", "import_keys"] {
             tx.execute(
@@ -1927,16 +1928,50 @@ pub(crate) fn forget_purged(
     Ok(())
 }
 
+/// Marks a key, with what it replaced: an outline may still lack it.
+fn mark_purged(
+    tx: &rusqlite::Connection,
+    project: i64,
+    key: String,
+    base: Option<String>,
+    contact: Option<i64>,
+) -> Result<()> {
+    for k in [Some(key), base].into_iter().flatten() {
+        tx.execute(
+            "INSERT INTO import_purged (project_id, key_hash, contact_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (project_id, key_hash) DO UPDATE SET contact_id = ?3",
+            params![project, field_hash(&k), contact],
+        )?;
+    }
+    Ok(())
+}
+
 /// The key of a purged contact that was merged goes on to the one it was
-/// merged into, when that one stays and has none: the person is not gone.
+/// merged into, when that one stays: the person is not gone. A contact holds
+/// one key a project, so where that one has its own, the hash of this one
+/// names it.
 fn keep_merged_keys(tx: &rusqlite::Connection, purged: &BTreeSet<i64>) -> Result<()> {
     for &c in purged {
         let to = super::people::follow_merges(tx, c)?;
-        if to != c && !purged.contains(&to) {
-            tx.execute(
-                "UPDATE OR IGNORE import_keys SET record_id = ?2 WHERE kind = 'contact' AND record_id = ?1",
-                [c, to],
-            )?;
+        let to = Some(to).filter(|to| *to != c && !purged.contains(to));
+        tx.execute(
+            "UPDATE import_purged SET contact_id = ?2 WHERE contact_id = ?1",
+            params![c, to],
+        )?;
+        let Some(to) = to else { continue };
+        tx.execute(
+            "UPDATE OR IGNORE import_keys SET record_id = ?2 WHERE kind = 'contact' AND record_id = ?1",
+            [c, to],
+        )?;
+        let left: Vec<(i64, String, Option<String>)> = tx
+            .prepare(
+                "DELETE FROM import_keys WHERE kind = 'contact' AND record_id = ?1
+                 RETURNING project_id, key, base",
+            )?
+            .query_map([c], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (project, key, base) in left {
+            mark_purged(tx, project, key, base, Some(to))?;
         }
     }
     Ok(())

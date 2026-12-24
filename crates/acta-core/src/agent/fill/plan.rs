@@ -3,7 +3,7 @@
 //! written. The dry run and the write compute the same plan, so comparing
 //! their hashes says whether anything moved in between.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
@@ -14,14 +14,14 @@ use crate::agent::kbq::GitCache;
 use crate::agent::render::{self, Fence};
 use crate::kb_quality::{self, Text as Draft, Verdict};
 use crate::model::{
-    ContactId, FolderId, ImportId, KbId, KbKind, KbPairKind, KbState, Level, Owner, Place,
+    ContactId, FolderId, ImportId, KbId, KbKind, KbPairKind, KbState, Level, Owner, PageReq, Place,
     ProjectId, Status, visible,
 };
 use crate::person::person_key;
 use crate::store::{
-    CreatePlan, Field, ImportFacts, ImportKey, ImportKind, ImportLink, ImportPlan, KbSettled,
-    Parent, PlanAction, PlanItem, PlanValue, QuestionFilter, SOURCE_LABEL_MAX, Store, Target,
-    field_hash,
+    CreatePlan, Field, ImportFacts, ImportKey, ImportKind, ImportLink, ImportPlan, KbFilter,
+    KbSettled, Parent, PlanAction, PlanItem, PlanValue, QuestionFilter, SOURCE_LABEL_MAX, Store,
+    Target, field_hash,
 };
 
 /// Where a plan is made from.
@@ -102,8 +102,8 @@ pub struct Planned {
     pub kept: usize,
     /// Keys of the project this outline does not name.
     pub other_keys: usize,
-    /// Lines left out because their record, or one above it, was deleted
-    /// for good.
+    /// Lines whose record was deleted for good, left out with what is under
+    /// them.
     pub purged: usize,
     /// The files whose lines look like secrets, or are said not to be.
     pub reads: Vec<Read>,
@@ -147,9 +147,10 @@ struct Planner<'a> {
     lines: &'a [Line],
     /// Bound keys, by key.
     keys: HashMap<String, ImportKey>,
-    /// The hashes of the keys whose records were deleted for good.
-    gone: BTreeSet<String>,
-    /// The lines left out for that.
+    /// The hashes of the keys whose records were deleted for good, with the
+    /// contact that stands for one merged into it.
+    gone: BTreeMap<String, Option<ContactId>>,
+    /// The lines left out for that, those under them aside.
     purged: Vec<bool>,
     reads: Vec<Read>,
     items: Vec<PlanItem>,
@@ -211,7 +212,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
     };
     let gone = match env.project {
         Some(p) => env.store.import_purged(p).map_err(err)?,
-        None => BTreeSet::new(),
+        None => BTreeMap::new(),
     };
     let total_keys = keys.len();
     let mut p = Planner {
@@ -259,6 +260,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
     p.knowledge()?;
     p.superseded_and_updated();
     p.title_matches()?;
+    p.deleted_lines()?;
     p.file_blobs();
 
     let named: std::collections::HashSet<&str> = p
@@ -409,7 +411,6 @@ impl Planner<'_> {
         if let Some(p) = l.parent
             && matches!(self.items[p].action, PlanAction::Skip)
         {
-            self.purged[i] = self.purged[p];
             return;
         }
         match self.resolve(i) {
@@ -440,6 +441,10 @@ impl Planner<'_> {
             Head::Id(id) => self.adopt(i, id, &mut item)?,
             Head::Key if self.deleted_for_good(i) => self.purged[i] = true,
             Head::Key => {
+                if let Some(c) = self.stands_for(i) {
+                    self.merged(i, c, &mut item)?;
+                    return Ok(item);
+                }
                 let key = l.key.as_deref().unwrap_or_default();
                 let k = self
                     .keys
@@ -537,12 +542,35 @@ impl Planner<'_> {
     /// good; a key bound since is that record's.
     fn deleted_for_good(&self, i: usize) -> bool {
         let key = &self.line_keys[i];
-        !self.keys.contains_key(key) && self.gone.contains(&field_hash(key))
+        !self.keys.contains_key(key) && self.gone.get(&field_hash(key)) == Some(&None)
     }
 
-    /// A keyed record someone deleted stays deleted.
-    fn trashed(&mut self, i: usize, id: i64) {
-        let l = &self.lines[i];
+    /// The contact this line's person was merged into, when theirs was then
+    /// deleted for good.
+    fn stands_for(&self, i: usize) -> Option<ContactId> {
+        let key = &self.line_keys[i];
+        if self.lines[i].kind != ImportKind::Contact || self.keys.contains_key(key) {
+            return None;
+        }
+        *self.gone.get(&field_hash(key))?
+    }
+
+    /// A line of a person who is `c` now. That contact keeps the key it has.
+    fn merged(&mut self, i: usize, c: ContactId, item: &mut PlanItem) -> Result<(), Fail> {
+        item.key = None;
+        if self.facts(ImportKind::Contact, c.0)?.is_none() {
+            self.trashed(i, c.0);
+            return Ok(());
+        }
+        if let Some(k) = self.key_of(ImportKind::Contact, c.0) {
+            self.line_keys[i] = k.key.clone();
+        }
+        item.action = PlanAction::Unchanged { id: c.0 };
+        Ok(())
+    }
+
+    /// ` with the 2 under it`, or nothing.
+    fn with_under(&self, i: usize) -> String {
         let mut under = 0;
         let mut inside = vec![i];
         for (n, x) in self.lines.iter().enumerate().skip(i + 1) {
@@ -551,10 +579,16 @@ impl Planner<'_> {
                 under += 1;
             }
         }
-        let with = match under {
+        match under {
             0 => String::new(),
             n => format!(" with the {n} under it"),
-        };
+        }
+    }
+
+    /// A keyed record someone deleted stays deleted.
+    fn trashed(&mut self, i: usize, id: i64) {
+        let l = &self.lines[i];
+        let with = self.with_under(i);
         self.note(
             l.line,
             false,
@@ -674,6 +708,9 @@ impl Planner<'_> {
         if self.deleted_for_good(i) {
             self.purged[i] = true;
             return Ok(());
+        }
+        if let Some(c) = self.stands_for(i) {
+            return self.merged(i, c, item);
         }
         let known = self.keys.get(&key).cloned();
         let derived = known.as_ref().map_or(l.key.is_none(), |k| k.derived);
@@ -834,23 +871,19 @@ impl Planner<'_> {
         }
     }
 
-    /// Whether the outline's line for this person is left alone and nobody
+    /// The outline's line for this person, when it is left alone and nobody
     /// here has the name.
-    fn left_out(&self, name: &str) -> bool {
-        let n = self.people.get(&person_key(name));
-        n.is_some_and(|&n| {
-            matches!(self.items[n].action, PlanAction::Skip)
-                && !self
-                    .notes
-                    .iter()
-                    .any(|x| x.blocking && x.line == self.lines[n].line)
-        }) && self.env.project.is_some_and(|project| {
-            let place = Place {
-                project,
-                epic: None,
-            };
-            self.contacts(name, place).is_ok_and(|c| c.is_empty())
-        })
+    fn left_out(&self, name: &str) -> Option<usize> {
+        let n = *self.people.get(&person_key(name))?;
+        let line = self.lines[n].line;
+        let place = Place {
+            project: self.env.project?,
+            epic: None,
+        };
+        (matches!(self.items[n].action, PlanAction::Skip)
+            && !self.notes.iter().any(|x| x.blocking && x.line == line)
+            && self.contacts(name, place).is_ok_and(|c| c.is_empty()))
+        .then_some(line)
     }
 
     /// The values a line gives, and nothing it leaves out.
@@ -922,8 +955,15 @@ impl Planner<'_> {
                 Ok(v) => out.fields.push((field, v)),
                 // Their own line is left out, as they were deleted: so is
                 // their name.
-                Err(_) if self.left_out(name) => {}
-                Err(e) => return Err(e),
+                Err(e) => match self.left_out(name) {
+                    Some(line) => {
+                        let what = field.as_str();
+                        let text =
+                            format!("{what} not written: the contact of line {line} is left out");
+                        self.note(l.line, false, text);
+                    }
+                    None => return Err(e),
+                },
             }
         }
         Ok(out)
@@ -1248,29 +1288,7 @@ impl Planner<'_> {
         if news.is_empty() {
             return Ok(());
         }
-        let tree = self.env.store.tree(project).map_err(err)?;
-        let mut there: HashMap<(ImportKind, String), i64> = HashMap::new();
-        for (e, topics) in &tree.epics {
-            there
-                .entry((ImportKind::Epic, normal(&e.title)))
-                .or_insert(e.id.0);
-            for t in topics {
-                there
-                    .entry((ImportKind::Topic, normal(&t.title)))
-                    .or_insert(t.id.0);
-            }
-        }
-        for t in &tree.loose_topics {
-            there
-                .entry((ImportKind::Topic, normal(&t.title)))
-                .or_insert(t.id.0);
-        }
-        let all = QuestionFilter::default();
-        for q in self.env.store.find_questions(project, &all).map_err(err)? {
-            there
-                .entry((ImportKind::Question, normal(&q.text)))
-                .or_insert(q.id.0);
-        }
+        let there = self.titles(project)?;
         for (i, kind, title) in news {
             let Some(&id) = there.get(&(kind, title)) else {
                 continue;
@@ -1296,6 +1314,109 @@ impl Planner<'_> {
             self.note(l.line, false, text);
         }
         Ok(())
+    }
+
+    /// Each line whose record was deleted for good, and the record that has
+    /// its title now: the agent may mean that one.
+    fn deleted_lines(&mut self) -> Result<(), Fail> {
+        let Some(project) = self.env.project.filter(|_| self.purged.contains(&true)) else {
+            return Ok(());
+        };
+        let there = self.titles(project)?;
+        for i in 0..self.lines.len() {
+            if !self.purged[i] {
+                continue;
+            }
+            let l = &self.lines[i];
+            let w = word(l.kind);
+            let mut text = format!(
+                "this {w} was deleted for good; left out{}",
+                self.with_under(i)
+            );
+            let id = match l.kind {
+                _ if l.title().is_empty() => None,
+                ImportKind::Contact => {
+                    let place = Place {
+                        project,
+                        epic: None,
+                    };
+                    self.contacts(l.title(), place)?.first().map(|c| c.0)
+                }
+                ImportKind::Memory => self.kb_titled(project, KbKind::Memory, l.title())?,
+                ImportKind::Document => self.kb_titled(project, KbKind::Document, l.title())?,
+                k => there.get(&(k, normal(l.title()))).copied(),
+            };
+            if let Some(id) = id {
+                let record = l.kind.record(id);
+                let same = match l.kind {
+                    ImportKind::Contact => "name",
+                    ImportKind::Question => "text",
+                    _ => "title",
+                };
+                text.push_str(&format!(
+                    ". {record} has the same {same}: write \"{w} = {record}\" to use it"
+                ));
+            }
+            self.note(l.line, false, text);
+        }
+        Ok(())
+    }
+
+    /// The first live entry of the project with this title.
+    fn kb_titled(
+        &self,
+        project: ProjectId,
+        kind: KbKind,
+        title: &str,
+    ) -> Result<Option<i64>, Fail> {
+        let title = normal(title);
+        let filter = KbFilter {
+            kind: Some(kind),
+            ..KbFilter::default()
+        };
+        let mut page = PageReq::first(PageReq::MAX_LIMIT);
+        loop {
+            let found = self
+                .env
+                .store
+                .kb_rollup(Owner::Project(project), &filter, page)
+                .map_err(err)?;
+            if let Some(k) = found.items.iter().find(|k| normal(&k.title) == title) {
+                return Ok(Some(k.id.0));
+            }
+            page.offset += found.items.len() as i64;
+            if found.items.is_empty() || page.offset >= found.total {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// The epics, topics and questions of the project by title.
+    fn titles(&self, project: ProjectId) -> Result<HashMap<(ImportKind, String), i64>, Fail> {
+        let tree = self.env.store.tree(project).map_err(err)?;
+        let mut there: HashMap<(ImportKind, String), i64> = HashMap::new();
+        for (e, topics) in &tree.epics {
+            there
+                .entry((ImportKind::Epic, normal(&e.title)))
+                .or_insert(e.id.0);
+            for t in topics {
+                there
+                    .entry((ImportKind::Topic, normal(&t.title)))
+                    .or_insert(t.id.0);
+            }
+        }
+        for t in &tree.loose_topics {
+            there
+                .entry((ImportKind::Topic, normal(&t.title)))
+                .or_insert(t.id.0);
+        }
+        let all = QuestionFilter::default();
+        for q in self.env.store.find_questions(project, &all).map_err(err)? {
+            there
+                .entry((ImportKind::Question, normal(&q.text)))
+                .or_insert(q.id.0);
+        }
+        Ok(there)
     }
 
     /// A `file:` key is a reference to that file (ADR 0015, 5): its blob at

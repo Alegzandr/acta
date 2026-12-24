@@ -1108,7 +1108,13 @@ fn what_was_deleted_for_good_is_not_imported_again() {
     purge(&mut w, Record::Epic(EpicId(1)));
     let dry = w.dry(&o);
     assert!(
-        dry.contains("\n2 deleted for good in Acta: left out\n"),
+        dry.contains("\n1 deleted for good in Acta: left out\n"),
+        "{dry}"
+    );
+    assert!(
+        dry.contains(
+            "\nline 2: this epic was deleted for good; left out with the 1 under it\nnothing"
+        ),
         "{dry}"
     );
     assert!(dry.ends_with("nothing to write"), "{dry}");
@@ -1116,7 +1122,7 @@ fn what_was_deleted_for_good_is_not_imported_again() {
     // By reference too, with what is under it.
     let dry = w.dry("topic = [b]\n  question \"Q?\"\ntopic \"New\"");
     assert!(
-        dry.contains("\n2 deleted for good in Acta: left out\ncode "),
+        dry.contains("\n1 deleted for good in Acta: left out\nline 1: this topic was deleted for good; left out with the 1 under it\ncode "),
         "{dry}"
     );
     // A person deleted for good is left out where they were named.
@@ -1124,7 +1130,7 @@ fn what_was_deleted_for_good_is_not_imported_again() {
     purge(&mut w, Record::Contact(ContactId(1)));
     let dry = w.dry("contact \"Paul Morel\" [c:1]\ntopic \"New\" · report Paul Morel");
     assert!(
-        dry.contains("\n1 deleted for good in Acta: left out\ncode "),
+        dry.contains("\nline 1: this contact was deleted for good; left out\nline 2: report not written: the contact of line 1 is left out\ncode "),
         "{dry}"
     );
     // Another key brings one back, when the user wants it.
@@ -1170,6 +1176,107 @@ fn a_merged_contact_purged_leaves_its_key_to_the_other() {
     w.s().trash_purge(&[Record::Contact(ContactId(1))]).unwrap();
     let dry = w.dry("contact \"Marie Dubois\" [c:1]");
     assert!(dry.contains(&format!("1 existing: {to}")), "{dry}");
+}
+
+#[test]
+fn a_merged_contact_purged_is_still_the_one_it_was_merged_into() {
+    let two = "contact \"Marie Dubois\" [c:1]\ncontact \"M. Dubois\" [c:2]\n";
+    let next = "contact \"Marie Dubois\" [c:1]\ntopic \"New\" · report Marie Dubois";
+    let world = || {
+        let (mut w, p) = mine();
+        w.fill(two);
+        w.s().merge_contacts(ContactId(1), ContactId(2), H).unwrap();
+        (w, p)
+    };
+    let (mut w, _) = world();
+    w.s().trash_purge(&[Record::Contact(ContactId(1))]).unwrap();
+    let dry = w.dry(next);
+    assert!(
+        dry.contains("1 existing: C-2") && !dry.contains("for good"),
+        "{dry}"
+    );
+    assert!(w.dry(two).ends_with("Acta already has all of it"));
+    let dry = w.dry("contact = [c:1]\ntopic \"New\"");
+    assert!(dry.contains("\ncode "), "{dry}");
+    w.fill(next);
+    assert_eq!(w.topic(1).report.to.unwrap().id, ContactId(2));
+    assert_eq!(w.rows("SELECT count(*) FROM contacts"), 1);
+    // In the trash, it is said by line; for good, both keys are.
+    w.s()
+        .set_report_to(Record::Topic(TopicId(1)), None, H)
+        .unwrap();
+    w.s().delete(Record::Contact(ContactId(2)), H).unwrap();
+    let dry = w.dry(next);
+    assert!(
+        dry.contains("line 1: C-2 is in Acta's trash; left there")
+            && dry.contains("line 2: report not written: the contact of line 1 is left out"),
+        "{dry}"
+    );
+    w.s().trash_purge(&[Record::Contact(ContactId(2))]).unwrap();
+    assert_eq!(
+        w.dry(two).matches("contact was deleted for good").count(),
+        2
+    );
+
+    // Merged on into a third: whatever goes first, or both at once.
+    let both = [1, 2].map(|c| Record::Contact(ContactId(c)));
+    for purges in [vec![&both[1..], &both[..1]], vec![&both[..]]] {
+        let (mut w, p) = world();
+        let to = w
+            .s()
+            .create_contact("Marie D.", ContactLevel::Project(p), H)
+            .unwrap();
+        w.s().merge_contacts(ContactId(2), to, H).unwrap();
+        for ids in purges {
+            assert!(w.s().trash_purge(ids).unwrap().skipped.is_empty());
+        }
+        assert_eq!(w.rows("SELECT count(*) FROM contacts"), 1);
+        assert!(w.dry(two).ends_with("Acta already has all of it"));
+    }
+}
+
+#[test]
+fn what_was_deleted_for_good_names_its_line_and_what_has_its_title() {
+    let (mut w, p) = mine();
+    let o = "epic \"Docks\"\n  topic \"Lights\"\n    question \"How many?\"\nmemory project \"Tide\" [m:1]\n  summary: High.\n  > The tide is high at noon.\ncontact \"Paul Morel\" [c:1]\n";
+    w.fill(o);
+    purge(&mut w, Record::Epic(EpicId(1)));
+    purge(&mut w, Record::Kb(KbId(1)));
+    purge(&mut w, Record::Contact(ContactId(1)));
+    w.s().create_epic(p, "docks", "", H).unwrap();
+    written(&mut w, p, "TIDE", "Low at six.");
+    w.s()
+        .create_contact("Paul Morel", ContactLevel::Project(p), H)
+        .unwrap();
+    let dry = w.dry(o);
+    for line in [
+        "line 1: this epic was deleted for good; left out with the 2 under it. E-1 has the same title: write \"epic = E-1\" to use it",
+        "line 4: this memory was deleted for good; left out. K-1 has the same title: write \"memory = K-1\" to use it",
+        "line 7: this contact was deleted for good; left out. C-1 has the same name: write \"contact = C-1\" to use it",
+        "3 deleted for good in Acta: left out",
+    ] {
+        assert!(dry.contains(&format!("\n{line}\n")), "{line}: {dry}");
+    }
+    // The person's own spelling of it is theirs, not shown.
+    assert!(!dry.contains("docks") && !dry.contains("TIDE"), "{dry}");
+    let dry = w.dry(&o.replace("epic \"Docks\"", "epic = E-1"));
+    assert!(dry.contains("1 topic") && dry.contains("\ncode "), "{dry}");
+
+    // Many of them stay inside the answer, and give their code.
+    let (mut w, _) = mine();
+    let mut o: String = (0..40)
+        .map(|n| format!("epic \"Epic number {n}\" [e:{n}]\n  topic \"Topic {n}\" [t:{n}]\n"))
+        .collect();
+    w.fill(&o);
+    for n in 1..=40 {
+        purge(&mut w, Record::Epic(EpicId(n)));
+        let title = format!("Epic number {}", n - 1);
+        w.s().create_epic(ProjectId(1), &title, "", H).unwrap();
+    }
+    o.push_str("topic \"New\"\n");
+    let dry = w.dry(&o);
+    assert!(dry.chars().count() <= 1_200, "{dry}");
+    assert!(dry.contains("\n+") && dry.contains("\ncode "), "{dry}");
 }
 
 /// Nothing Claude Code reaches calls it: neither the tools' logic nor the
