@@ -238,3 +238,22 @@ test("a paste keeps what the page meant, and says when images were left out", ()
   expect(steps(e)).toEqual(["see **it**", "see "]);
   expect(e.view.state.selection.eq(EditorSelection.single(4))).toBe(true);
 });
+
+test("an image alone deletes nothing, and a dropped file is not written out", () => {
+  const dropped = vi.fn();
+  const files = vi.fn(() => false);
+  const e = open("hello world", { onImagesDropped: dropped, onFiles: files });
+  move(e, 0, 5);
+  const send = (type: string, name: string, data: object) =>
+    e.view.contentDOM.dispatchEvent(
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), { [name]: data }),
+    );
+  const file = new File(["SECRET=1"], ".env");
+  send("paste", "clipboardData", { getData: () => "", files: [file] });
+  const html = '<img src="https://e.org/i.png">';
+  send("paste", "clipboardData", { getData: (type: string) => (type === "text/html" ? html : ""), files: [] });
+  expect(dropped).toHaveBeenCalledTimes(2);
+  send("drop", "dataTransfer", { files: [file], getData: () => "" });
+  expect(files).toHaveBeenCalledTimes(2);
+  expect(text(e)).toBe("hello world");
+});

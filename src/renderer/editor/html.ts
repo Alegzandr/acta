@@ -527,7 +527,7 @@ class Converter {
         close();
         if (style.link) {
           // `!` before it would make it an image.
-          if (/(?:^|[^\\])(?:\\\\)*!$/.test(out)) out = `${out.slice(0, -1)}\\!`;
+          if (endsWithBang(out)) out = `${out.slice(0, -1)}\\!`;
           out += "[";
           link = style.link;
           start = false;
@@ -674,4 +674,11 @@ function gather(blocks: Block[]): Block[] {
     list.items.push({ marker: list.ordered ? `${list.items.length + 1}. ` : "- ", blocks: block.blocks });
   }
   return out;
+}
+
+function endsWithBang(text: string): boolean {
+  let at = text.length - 1;
+  if (text[at] !== "!") return false;
+  while (text[at - 1] === "\\") at -= 1;
+  return (text.length - 1 - at) % 2 === 0;
 }

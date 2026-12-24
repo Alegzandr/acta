@@ -70,7 +70,7 @@ export default function MarkdownEditor(props: EditorProps) {
       else return false;
       return true;
     },
-    onLink: (url) => void window.acta.openLink(url),
+    onLink: links.open,
     onLinkForm: () => {
       if (!editor) return;
       const draft = editor.draft();
@@ -109,7 +109,7 @@ export default function MarkdownEditor(props: EditorProps) {
       onMove: () => now.current.onMove(),
       ...(props.onSave && { onSave: () => now.current.onSave?.() }),
       onEscape: () => now.current.onEscape(),
-      onLink: (url) => now.current.onLink(url),
+      onLink: (...link) => now.current.onLink(...link),
       onLinkForm: () => now.current.onLinkForm(),
       onMenu: (at) => now.current.onMenu(at),
       onSelected: () => now.current.onSelected(),
@@ -215,7 +215,8 @@ export default function MarkdownEditor(props: EditorProps) {
         }}
         onKeyDown={(event) => {
           const control = event.target instanceof HTMLButtonElement;
-          if (event.key === "Enter" && !control && inDrawn(event.target)) links.activate(event);
+          if (event.key === "Enter" && !control && inDrawn(event.target) && links.activate(event))
+            event.preventDefault();
         }}
       />
       {notice && (

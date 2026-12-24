@@ -58,6 +58,17 @@ describe("links", () => {
     }
   });
 
+  test("what hides an address does not hide the lie", () => {
+    const invisible = String.fromCodePoint(0x200b);
+    for (const visible of [`${invisible}https://github.com`, "(https://github.com)", "github。com", "“github.com”"]) {
+      expect(deceptiveHost(visible, "https://evil.example"), visible).toBe("evil.example");
+      expect(deceptiveHost(visible, "https://github.com"), visible).toBeNull();
+    }
+    const start = performance.now();
+    deceptiveHost(`${".".repeat(500_000)}a`, "https://x.y");
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   test("long destinations are cut in the middle", () => {
     expect(middleTruncate("abcdef", 10)).toBe("abcdef");
     expect(middleTruncate("abcdefghij", 5)).toBe("ab…ij");

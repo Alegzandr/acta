@@ -14,10 +14,17 @@ const FILE_EXTENSIONS = new Set(
 
 /** The host a visible text names when it is itself a web address, in ASCII. */
 function hostInText(visible: string): string | null {
-  const text = visible
+  // What does not show, and the other full stops an address may have.
+  const shown = visible
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[。．｡]/g, ".")
     .trim()
-    .replace(/[.,;:!?)\]}'"]+$/, "")
     .toLowerCase();
+  let from = 0;
+  let to = shown.length;
+  while (from < to && "([{<'\"«“‘".includes(shown[from] ?? "")) from += 1;
+  while (to > from && ".,;:!?)]}>'\"»”’".includes(shown[to - 1] ?? "")) to -= 1;
+  const text = shown.slice(from, to);
   if (!text || /\s/.test(text)) return null;
   const [, scheme, authority = "", rest] = /^(https?:\/\/)?([^/?#]*)(.*)$/s.exec(text) ?? [];
   // `github.com@evil.example` goes to evil.example.

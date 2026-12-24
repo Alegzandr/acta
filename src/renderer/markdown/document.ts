@@ -19,8 +19,10 @@ import { frontMatterEnd, partStarts } from "./split.ts";
 export const MAX_DEPTH = 16;
 /** Nesting of any kind the renderer follows. */
 const MAX_TREE_DEPTH = 64;
-/** A single block larger than this, code aside, draws as plain text: some parse in quadratic time. */
-const MAX_PART = 256 * 1024;
+/** A part with more than this, code aside, draws as plain text: some parse in quadratic time. */
+const MAX_PROSE = 256 * 1024;
+/** ... and so does one with a paragraph of more brackets and emphasis signs than this, the worst of them. */
+const MAX_SIGNS = 4_000;
 
 export interface Part {
   /** Where it starts in the text. */
@@ -156,7 +158,7 @@ export class Document {
 
   private parse(part: Part): Root | null {
     const { source } = part;
-    if (tooDeep(source) || (source.length > MAX_PART && !/^\s{0,3}(```|~~~|\$\$|---|\+\+\+)/.test(source))) return null;
+    if (tooCostly(source)) return null;
     // Asked for when there is none, front matter makes the parser miss a list or a quote that follows.
     const extensions = [part.from === 0 && frontMatterEnd(source) > 0 ? START : INLINE];
     if (this.known) {
@@ -187,28 +189,43 @@ function shallow(root: Root): boolean {
 }
 
 /**
- * Whether some line opens more than MAX_DEPTH containers: each `>`, list
- * marker and footnote label counts one, and so do two columns of indent before
- * them. Checked before the parse, whose cost grows with the square of it.
+ * Whether the parse would take too long: its cost grows with the square of the
+ * signs of a paragraph, and of the containers one line opens (each `>`, list marker and
+ * footnote label counts one, and so do two columns of indent before them).
  */
-export function tooDeep(text: string): boolean {
-  let fence: { char: string; run: number } | null = null;
+export function tooCostly(text: string): boolean {
+  let fence: { char: string; run: number; indent: number } | null = null;
+  /** A fence may have ended with the list that held it: from there on, all counts. */
+  let unsure = false;
+  let prose = 0;
+  let signs = 0;
   for (const line of text.split("\n")) {
-    const mark = /^ *(`{3,}|~{3,})/.exec(line);
+    const indent = line.search(/\S/);
+    const mark = /^ *(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence && indent >= 0 && indent < fence.indent) {
+      fence = null;
+      unsure = true;
+    }
     if (fence) {
-      const run = mark?.[1] ?? "";
-      if (run[0] === fence.char && run.length >= fence.run && !line.trim().slice(run.length)) fence = null;
+      const closes = mark?.[0] === fence.char && mark.length >= fence.run && !line.trim().slice(mark.length);
+      if (closes) fence = null;
       continue;
     }
-    if (mark?.[1] && line.search(/\S/) < 4) {
-      fence = { char: mark[1][0] ?? "", run: mark[1].length };
+    // Backticks after a fence of backticks make it running text.
+    if (mark && !unsure && indent < 4 && !(mark[0] === "`" && line.slice(indent + mark.length).includes("`"))) {
+      fence = { char: mark[0] ?? "", run: mark.length, indent };
       continue;
     }
-    const [indent = ""] = /^[ \t]*/.exec(line) ?? [];
+    prose += line.length + 1;
+    // A blank line or a marker starts another paragraph.
+    if (indent < 0 || /^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(line)) signs = 0;
+    for (const c of line) if (c === "[" || c === "*" || c === "_") signs += 1;
+    if (prose > MAX_PROSE || signs > MAX_SIGNS) return true;
     let depth = 0;
     const containers = /[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)|\[\^[^[\]]+\]:)/y;
     while (containers.exec(line)) depth += 1;
-    if (depth > 0 && depth + Math.floor(indent.replaceAll("\t", "    ").length / 2) > MAX_DEPTH) return true;
+    const columns = (/^[ \t]*/.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length;
+    if (depth > 0 && depth + Math.floor(columns / 2) > MAX_DEPTH) return true;
   }
   return false;
 }

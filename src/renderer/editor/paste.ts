@@ -15,7 +15,7 @@ export function paste(draft: Draft, plain: string, html: string, plainOnly = fal
   const insert = (text: string, imagesDropped = false): Pasted => {
     const lines = text.replace(/\r\n?/g, "\n");
     const caret = from + lines.length;
-    if (!lines && from === to) return { change: null, imagesDropped };
+    if (!lines) return { change: null, imagesDropped };
     return {
       change: { edits: [{ from, to, insert: lines }], selection: { anchor: caret, head: caret } },
       imagesDropped,
@@ -40,5 +40,6 @@ export function paste(draft: Draft, plain: string, html: string, plainOnly = fal
   if (link) return { change: link, imagesDropped: false };
 
   const converted = html ? htmlToMarkdown(html) : null;
-  return converted?.kind === "markdown" ? insert(converted.text, converted.imagesDropped) : insert(plain);
+  if (converted?.kind === "markdown") return insert(converted.text, converted.imagesDropped);
+  return insert(plain, !plain && /<img\b/i.test(html));
 }

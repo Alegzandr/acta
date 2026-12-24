@@ -68,6 +68,7 @@ export function plainText(node: Nodes): string {
   walk(node, (inner) => {
     if (inner.type === "text" || inner.type === "inlineCode") text += inner.value;
     else if (inner.type === "break") text += " ";
+    else if (inner.type === "image" || inner.type === "imageReference") text += inner.alt ?? "";
   });
   return text;
 }

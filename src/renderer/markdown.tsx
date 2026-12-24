@@ -2,6 +2,7 @@ import { type MouseEvent, type SyntheticEvent, useEffect, useLayoutEffect, useMe
 import { useApp } from "./context.ts";
 import { Button } from "./design/components/controls";
 import { icon } from "./markdown/icons.ts";
+import { deceptiveHost } from "./markdown/policy.ts";
 import { type Anchor, Popover } from "./markdown/popover.tsx";
 import { Surface } from "./markdown/surface.ts";
 import "./markdown/markdown.css";
@@ -45,7 +46,10 @@ export function Markdown({ text, role, onOpenPath }: Props) {
         data-role={role}
         onClick={(event) => links.activate(event)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) links.activate(event);
+          if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement) && links.activate(event)) {
+            // The same press would answer the warning.
+            event.preventDefault();
+          }
         }}
       />
       {links.warning}
@@ -58,17 +62,26 @@ export function useLinks(onOpenPath?: (path: string) => void) {
   const { t } = useApp();
   const [lie, setLie] = useState<{ url: string; host: string; at: Anchor } | null>(null);
 
+  function open(url: string, shown: string, at: Anchor): void {
+    const host = deceptiveHost(shown, url);
+    if (host) setLie({ url, host, at });
+    else void window.acta.openLink(url);
+  }
+
   function activate(event: SyntheticEvent | MouseEvent): boolean {
     const target = event.target instanceof Element ? event.target : null;
-    // The end of a selection is not a click.
-    if (!target || (event.type === "click" && !getSelection()?.isCollapsed)) return false;
+    if (!target) return false;
     const copy = target.closest<HTMLElement>(".md-copy");
     if (copy) {
       void copyCode(copy, t("common.copied"));
       return true;
     }
     const link = target.closest<HTMLElement>("[data-link], [data-path]");
-    if (!link) return false;
+    const { nativeEvent } = event;
+    const meant = nativeEvent instanceof KeyboardEvent || (nativeEvent as globalThis.MouseEvent).ctrlKey;
+    // The end of a selection is not a click.
+    if (!link || !(meant || (nativeEvent as globalThis.MouseEvent).metaKey || getSelection()?.isCollapsed))
+      return false;
     const { link: url, host, path } = link.dataset;
     if (url && host) setLie({ url, host, at: link.getBoundingClientRect() });
     else if (url) void window.acta.openLink(url);
@@ -94,7 +107,7 @@ export function useLinks(onOpenPath?: (path: string) => void) {
       </div>
     </Popover>
   );
-  return { activate, warning };
+  return { activate, open, warning };
 }
 
 /** Copies the block of `button`, which says so for a moment. */

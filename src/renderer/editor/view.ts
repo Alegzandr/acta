@@ -11,6 +11,8 @@ import {
 } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, type MouseSelectionStyle, placeholder } from "@codemirror/view";
 import type { Translate } from "../../shared/i18n/index.ts";
+import type { Anchor } from "../markdown/popover.tsx";
+import { plainText } from "../markdown/render.ts";
 import {
   breakLine,
   type Change,
@@ -50,7 +52,8 @@ export interface EditorOptions {
   onSave?(): void;
   /** `false` when there was nothing to close. */
   onEscape(): boolean;
-  onLink(url: string): void;
+  /** A link of the source was pressed: its address, the text it shows and where it is. */
+  onLink(url: string, shown: string, at: Anchor): void;
   onLinkForm(): void;
   onMenu(at: { x: number; y: number }): void;
   onSelected(): void;
@@ -241,6 +244,15 @@ export class Editor {
         // With nothing selected, CodeMirror would take the whole line.
         copy: (event) => this.nothingSelected(event),
         cut: (event) => this.nothingSelected(event),
+        // CodeMirror would write what the files hold.
+        drop: (event) => {
+          const files = [...(event.dataTransfer?.files ?? [])];
+          if (files.length === 0) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          options.onFiles(files);
+          return true;
+        },
         mousedown: (event) => this.press(event),
         contextmenu: (event) => {
           event.preventDefault();
@@ -282,7 +294,10 @@ export class Editor {
     const plain = data.getData("text/plain");
     const html = data.getData("text/html");
     const files = [...data.files];
-    if (!plainOnly && !plain && files.length > 0 && this.options.onFiles(files)) return true;
+    if (!plainOnly && !plain && files.length > 0) {
+      if (!this.options.onFiles(files)) this.options.onImagesDropped();
+      return true;
+    }
     const { change, imagesDropped } = paste(this.draft(), plain, html, plainOnly);
     this.apply(change, "input.paste");
     if (imagesDropped) this.options.onImagesDropped();
@@ -309,7 +324,8 @@ export class Editor {
       if (sourceAt(view, event) !== null) return true;
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
       const link = at !== null && linkAt({ ...this.draft(), selection: { anchor: at, head: at } });
-      if (link) options.onLink(link.url);
+      const box = link && view.coordsAtPos(link.span.from);
+      if (box) options.onLink(link.url, plainText(link.span.node), box);
       return true;
     }
     const released = () => {

@@ -8,7 +8,7 @@ import { frontmatter } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
 import { describe, expect, test } from "vitest";
-import { Document, MAX_DEPTH, normalise, tooDeep } from "../src/renderer/markdown/document.ts";
+import { Document, MAX_DEPTH, normalise, tooCostly } from "../src/renderer/markdown/document.ts";
 import { frontMatterEnd, partStarts } from "../src/renderer/markdown/split.ts";
 
 const fixtures = new URL("./fixtures/markdown/", import.meta.url);
@@ -44,14 +44,14 @@ const inOne = (text: string) => whole(text).children.map((node) => print(node));
 describe("a text in parts", () => {
   test("reads as the whole: every example, alone and after any other", () => {
     for (const text of [...corpus, ...examples]) {
-      if (tooDeep(text)) continue;
+      if (tooCostly(text)) continue;
       expect(inParts(text), JSON.stringify(text)).toEqual(inOne(text));
     }
     // Pairs, a different neighbour each time: what one leaves open reaches the next.
     for (const step of [1, 7, 101]) {
       for (let i = 0; i < examples.length; i++) {
         const text = `${examples[i]}\n${examples[(i * step + step) % examples.length]}\n\nAlexandre\n`;
-        if (!tooDeep(text)) expect(inParts(text), JSON.stringify(text)).toEqual(inOne(text));
+        if (!tooCostly(text)) expect(inParts(text), JSON.stringify(text)).toEqual(inOne(text));
       }
     }
   });
@@ -77,6 +77,26 @@ describe("a text in parts", () => {
     const text = `# Plan\n\n${"Alexandre writes.\n\n```\ncode\n\nmore\n```\n\n- one\n\n- two\n\n".repeat(50)}`;
     expect(partStarts(text).length).toBe(151);
   });
+});
+
+test("a hostile text shows as plain text instead of holding the page", () => {
+  const start = performance.now();
+  const hostile = [
+    "[a](b".repeat(50_000),
+    "[a]".repeat(80_000),
+    "a_b*c".repeat(50_000),
+    `\`\`\`\n\`\`\`\n${"a b [c](d) ".repeat(30_000)}`,
+    `- a\n\n  \`\`\`\nout\n${"a [c](d) ".repeat(30_000)}`,
+    `  \`\`\`\nin\n\`\`\`\n${"a [c](d) ".repeat(30_000)}`,
+    `---\n${"a [c](d) ".repeat(30_000)}`,
+  ];
+  for (const text of hostile) {
+    const document = new Document(text);
+    expect(document.parts.some((part) => document.tree(part) === null)).toBe(true);
+  }
+  expect(performance.now() - start).toBeLessThan(5_000);
+  const code = new Document(`\`\`\`js\n${"list[0] = [1];\n".repeat(30_000)}\`\`\`\n`);
+  expect(code.parts.map((part) => code.tree(part)?.children[0]?.type)).toEqual(["code"]);
 });
 
 describe("facts across parts", () => {
@@ -133,6 +153,6 @@ test("what is nested too deep is never parsed", () => {
     "[^1]: [link][x] and [^2]",
     `\`\`\`\n${"> ".repeat(99)}\n\`\`\``,
   ]) {
-    expect(tooDeep(fine)).toBe(false);
+    expect(tooCostly(fine)).toBe(false);
   }
 });
