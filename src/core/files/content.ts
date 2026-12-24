@@ -6,6 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { invalid } from "../error.ts";
+import { type Found, findIn } from "./find.ts";
 import { type ImageHeader, imageHeader } from "./image.ts";
 import { diskError, isProgram, resolveInside } from "./tree.ts";
 
@@ -48,6 +49,12 @@ export type FileView = {
   | ({ kind: "image"; stamp: string } & ImageHeader)
   | { kind: "binary" | "not_utf8" | "too_large" | "not_a_file" }
 );
+
+/** A place in a text, both from 0. */
+export interface Place {
+  line: number;
+  column: number;
+}
 
 export interface Line {
   text: string;
@@ -188,6 +195,30 @@ export class LineIndex {
       else high = middle - 1;
     }
     return low;
+  }
+
+  /** Where the text starts, after its byte order mark. */
+  get first(): number {
+    return this.#first;
+  }
+
+  /** Where a line starts; the end of the text past the last one. */
+  async startOf(file: Reader, line: number): Promise<number> {
+    if (line >= this.lines) return this.size;
+    let { line: now, at } = this.#marks[this.#markBefore(line)] ?? { line: 0, at: this.#first };
+    while (now < line) {
+      const chunk = await readAt(file, at, Math.min(CHUNK, this.size - at));
+      if (chunk.length === 0) return this.size;
+      let end = -1;
+      while (now < line) {
+        const next = chunk.indexOf(10, end + 1);
+        if (next === -1) break;
+        end = next;
+        now++;
+      }
+      at += now === line ? end + 1 : chunk.length;
+    }
+    return at;
   }
 
   async read(file: Reader, from: number, count: number): Promise<Line[]> {
@@ -354,8 +385,7 @@ async function look(file: string): Promise<FileView> {
     const head = await withFile(file, (handle) => readAt(handle, 0, HEAD_BYTES));
     const image = await imageOf(file, head);
     if (image) {
-      const large = size > IMAGE_MAX || Math.max(image.width, image.height) > SIDE_MAX;
-      if (large || image.width * image.height > PIXELS_MAX) return { kind: "too_large", size, program };
+      if (size > IMAGE_MAX || !drawable(image)) return { kind: "too_large", size, program };
       return { kind: "image", size, program, stamp: stampOf(stat), ...image };
     }
     if (head.includes(0)) return { kind: "binary", size, program };
@@ -373,6 +403,10 @@ async function look(file: string): Promise<FileView> {
   return { kind: "text", size, program, generation: doc.generation, lines, widest, done };
 }
 
+/** Not so large that decoding it would fill the memory. */
+export const drawable = ({ width, height }: Pick<ImageHeader, "width" | "height">) =>
+  Math.max(width, height) <= SIDE_MAX && width * height <= PIXELS_MAX;
+
 async function imageOf(file: string, head: Buffer): Promise<ImageHeader | null> {
   const found = imageHeader(head);
   if (found !== "more") return found;
@@ -388,6 +422,62 @@ export async function readLines(folder: string, rel: string, generation: number,
     const doc = docs.get(file);
     if (doc?.generation !== generation) return [];
     return await withFile(file, (handle) => doc.index.read(handle, from, Math.min(count, LINES_MAX)));
+  } catch (error) {
+    throw diskError(error);
+  }
+}
+
+/** The search under way in each file: another one takes its place. */
+const finds = new Map<string, AbortController>();
+
+/** Null when it is no longer the same text, or another search took its place. */
+export async function findText(folder: string, rel: string, generation: number, query: string): Promise<Found | null> {
+  if (typeof query !== "string" || query.length > LINE_CUT) throw invalid("not a text to find");
+  try {
+    const file = await resolveInside(folder, rel);
+    finds.get(file)?.abort();
+    const doc = docs.get(file);
+    if (doc?.generation !== generation) return null;
+    const search = new AbortController();
+    finds.set(file, search);
+    try {
+      const { first: from, size: to } = doc.index;
+      const cut = { characters: LINE_CUT, bytes: CUT_BYTES };
+      return await withFile(file, (handle) => findIn(handle, { query, from, to, cut, signal: search.signal }));
+    } catch (error) {
+      if (search.signal.aborted) return null;
+      throw error;
+    } finally {
+      if (finds.get(file) === search) finds.delete(file);
+    }
+  } catch (error) {
+    throw diskError(error);
+  }
+}
+
+/** The text between two places, lines whole. Null past `max` bytes, or when it is no longer the same text. */
+export async function readSpan(
+  folder: string,
+  rel: string,
+  generation: number,
+  { from, to, max }: { from: Place; to: Place; max: number },
+): Promise<string | null> {
+  if (![from.line, from.column, to.line, to.column, max].every((n) => Number.isSafeInteger(n) && n >= 0)) {
+    throw invalid("not a place in a text");
+  }
+  try {
+    const file = await resolveInside(folder, rel);
+    const doc = docs.get(file);
+    if (doc?.generation !== generation) return null;
+    const { index } = doc;
+    return await withFile(file, async (handle) => {
+      const start = await index.startOf(handle, from.line);
+      const last = await index.startOf(handle, to.line);
+      if (last - start > max) return null;
+      const lines = (await readAt(handle, start, last - start)).toString("utf8").replaceAll("\r\n", "\n");
+      const end = (await index.read(handle, to.line, 1))[0]?.text.slice(0, to.column) ?? "";
+      return (lines + end).slice(from.column);
+    });
   } catch (error) {
     throw diskError(error);
   }
