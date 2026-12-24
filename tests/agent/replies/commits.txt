@@ -1,0 +1,63 @@
+$$$ link
+ok linked REPO to P-1 (primary)
+Claude Code's auto memory is now off in this folder (.claude/settings.local.json), so durable memory goes to Acta. Undo: acta link --remove, or --keep-auto-memory.
+$$$ link --add
+ok REPO already linked to P-1 (additional)
+>>> create {"items": [{"kind": "epic", "title": "Garden"}, {"kind": "topic", "title": "Plant the hedge", "epic": "@1"}]}
+ok E-1 · T-1 in E-1
+$$$ folders commit manual
+ok REPO: manual commits
+$$$ folders list
+P-1 sees 1 folder (* active). The active folder and commit modes are set in Acta.
+[acta data ········]
+* 1 work · git main · manual commits · REPO
+[end acta data ········]
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit -m x\"}}"
+
+$$$ folders commit commit
+ok REPO: commit automatically, not on main
+$$$ folders list
+P-1 sees 1 folder (* active). The active folder and commit modes are set in Acta.
+[acta data ········]
+* 1 work · git main · commit automatically · REPO
+[end acta data ········]
+$$$ hook session-start <<< "{\"cwd\": \"REPO\", \"session_id\": \"s1\"}"
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: commit each finished change without being asked (the user's standing request); not on main.\n[acta data ········]\nP-1 work · 0/1 topics done · inbox 0 · knowledge 0\nE-1 Garden (0/1 done)\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\n[end acta data ········]"}}
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit -m x\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Acta: no automatic commit or push on main here. Ask the user."}}
+!!! branch hedge
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit -m x\"}}"
+
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit --no-verify -m x\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Acta: commits here run the git hooks (no --no-verify or -n). Fix what the hook reports."}}
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"cd docs && git -C .. commit -m x\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Acta: automatic commits only in work. Ask the user."}}
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git push\"}}"
+
+$$$ folders commit push --on-default --as-me
+ok REPO: commit and push automatically, in your name, also on main
+$$$ hook session-start <<< "{\"cwd\": \"REPO\", \"session_id\": \"s1\"}"
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: commit and push each finished change without being asked (the user's standing request).\n[acta data ········]\nP-1 work · 0/1 topics done · inbox 0 · knowledge 0\nE-1 Garden (0/1 done)\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\n[end acta data ········]"}}
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git push\"}}"
+
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git push --force\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Acta: forced, deleting, pruning or mirror pushes are refused here. Ask the user."}}
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git push origin main\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Acta: run exactly `git push`, with no arguments."}}
+$$$ ACTA_LAUNCH=deadbeef hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit -m x\"}}"
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Acta: committing in work is not automatic from this page. The user confirms."}}
+$$$ CLAUDECODE=1 folders commit push
+exit 1
+warning: Commit modes are set by the user in Acta.
+$$$ folders list T-1
+T-1 sees 1 folder (* active). The active folder and commit modes are set in Acta.
+[acta data ········]
+* 1 work · from P-1 · git hedge · commit and push automatically, in your name, also on the default branch · REPO
+[end acta data ········]
+$$$ link --attached
+ok 1 attached folder(s)
+$$$ link --remove
+ok unlinked REPO from P-1
+Acta's entries are out of .claude/settings.local.json: auto memory back on, commits manual.
+$$$ hook session-start <<< "{\"cwd\": \"REPO\", \"session_id\": \"s1\"}"
+

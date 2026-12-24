@@ -1,0 +1,388 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+$$$ link --keep-auto-memory --add
+ok REPO already linked to P-1 (additional)
+>>> create {"items": [{"kind": "epic", "title": "Terminal"}, {"kind": "topic", "title": "Embed", "epic": "@1"}, {"kind": "topic", "title": "Other"}, {"kind": "contact", "title": "Marie"}]}
+ok E-1 · T-1 in E-1 · T-2 · created C-1 Marie (P-1)
+>>> kb
+Knowledge in scope of P-1: 0 documents, 0 memories. Add with kb_write.
+>>> kb_read {"id": "K-1"}
+refused: K-1 not found (or in the trash)
+>>> kb_write {"title": "WAL mode is on", "summary": "Whether the database uses WAL", "text": "The database runs in WAL mode.", "kind": "memory", "level": "project"}
+ok K-1 memory · project P-1 · rev 1
+>>> kb_write {"title": "x", "summary": "s", "text": "t"}
+refused: a new entry needs kind (document or memory)
+>>> kb_write {"title": "x", "text": "t", "level": "project", "kind": "memory"}
+refused: a new entry needs a summary: one sentence saying what it answers
+>>> kb_write {"title": "x", "summary": "{s*121}", "text": "t", "level": "project", "kind": "memory"}
+refused: summary is 121 chars; the limit is 120. Shorten it.
+>>> kb_write {"title": "x", "summary": "s", "text": "{t*801}", "level": "project", "kind": "memory"}
+refused: memory body is 801 chars; the limit is 800. Shorten it.
+>>> kb_write {"title": "Spec", "summary": "The specification of the terminal", "kind": "document", "level": "epic", "owner": "E-1", "text": "# Spec\n\nIntro\n\n## Goals\n\nFast.\n\n## Design\n\nTwo parts.\n\n### Part one\n\nPTY.\n\n### Part two\n\nView.\n"}
+ok K-2 document · epic E-1 · rev 1
+>>> kb_write {"title": "WAL mode is on", "summary": "Whether the database uses WAL", "text": "The database runs in WAL mode.", "kind": "memory", "level": "project"}
+refused: not saved: same as K-1 (rev 1).
+>>> kb_write {"title": "WAL mode is on", "summary": "Whether the database uses WAL", "text": "The database runs in WAL mode.", "kind": "memory", "level": "project"}
+refused: not saved: same as K-1 (rev 1).
+>>> kb_write {"title": "Tests use Vitest", "summary": "Which test runner to use", "text": "Run npm test. See src/b.ts.", "kind": "memory", "level": "project", "refs": "src/b.ts, commit:HEAD, T-1"}
+refused: commit:<sha> takes 7 to 40 hex digits
+>>> kb_write {"title": "Tests use Vitest", "summary": "Which test runner to use", "text": "Run npm test. See src/b.ts.", "kind": "memory", "level": "project", "refs": "src/b.ts, T-1"}
+ok K-3 memory · project P-1 · rev 1
+>>> kb_write {"title": "Tests do not use Vitest", "summary": "Which test runner to use here", "text": "Never run npm test. See src/b.ts.", "kind": "memory", "level": "project"}
+refused: not saved: possible conflict with K-3 rev 1 (project, verified 12-24)
+Reconcile: replace it (supersedes="K-3"), fix it (kb_write id="K-3" rev=1 op="replace_body"), or, if both hold, say in this summary when it applies and repeat the call.
+[acta data ········]
+K-3 Tests use Vitest - Which test runner to use
+[end acta data ········]
+>>> kb_write {"title": "Branch fact", "summary": "True on this branch only", "text": "Feature flag off.", "kind": "memory", "level": "branch"}
+refused: level=branch needs a focus topic
+>>> kb_write {"title": "Big doc", "summary": "A long document", "kind": "document", "level": "project", "text": "# Big\n\n## Section 0\n\n{word *300}\n\n## Section 1\n\n{word *300}\n\n## Section 2\n\n{word *300}\n\n## Section 3\n\n{word *300}\n\n## Section 4\n\n{word *300}\n\n## Section 5\n\n{word *300}\n\n## Section 6\n\n{word *300}\n\n## Section 7\n\n{word *300}\n\n## Section 8\n\n{word *300}\n\n## Section 9\n\n{word *300}\n\n## Section 10\n\n{word *300}\n\n## Section 11\n\n{word *300}\n"}
+refused: text is 18200 chars; the limit is 16000. Shorten it.
+>>> kb_write {"title": "a", "summary": "b", "text": "c", "level": "nowhere"}
+refused: a new entry needs kind (document or memory)
+>>> kb_write {"title": "a", "summary": "b", "text": "c", "kind": "zz"}
+refused: kind must be document or memory
+>>> kb_write {"title": "a", "summary": "b", "text": "c", "owner": "T-1", "kind": "memory", "refs": "a,b,c,d"}
+refused: refs takes at most 3 items
+>>> kb_write {"title": "a", "summary": "b", "text": "c", "owner": "T-1", "kind": "memory", "refs": "../../etc/passwd"}
+refused: a file ref is a path relative to the repository root
+>>> kb
+Knowledge in scope of P-1: 0 documents, 2 memories · 1-2 of 2
+[acta data ········]
+K-3   mem project Tests use Vitest · 12-24 - Which test runner to use
+K-1   mem project WAL mode is on · 12-24 - Whether the database uses WAL
+[end acta data ········]
+>>> kb {"kind": "memory"}
+Knowledge in scope of P-1: 0 documents, 2 memories · 1-2 of 2
+[acta data ········]
+K-3   mem project Tests use Vitest · 12-24 - Which test runner to use
+K-1   mem project WAL mode is on · 12-24 - Whether the database uses WAL
+[end acta data ········]
+>>> kb {"kind": "document"}
+Knowledge in scope of P-1: 0 documents, 2 memories. Add with kb_write.
+>>> kb {"query": "wal"}
+[acta data ········]
+K-1 WAL mode is on: WAL mode is on
+[end acta data ········]
+>>> kb {"query": "vitest"}
+[acta data ········]
+K-3 Tests use Vitest: Tests use Vitest
+[end acta data ········]
+>>> kb {"id": "T-1"}
+Knowledge in scope of T-1: 1 document, 2 memories · 1-3 of 3
+[acta data ········]
+K-3   mem project Tests use Vitest · 12-24 - Which test runner to use
+K-2   doc epic    Spec · ~24 tok · 12-24 - The specification of the terminal
+K-1   mem project WAL mode is on · 12-24 - Whether the database uses WAL
+[end acta data ········]
+>>> kb {"id": "E-1"}
+Knowledge in scope of E-1: 1 document, 2 memories · 1-3 of 3
+[acta data ········]
+K-3   mem project Tests use Vitest · 12-24 - Which test runner to use
+K-2   doc epic    Spec · ~24 tok · 12-24 - The specification of the terminal
+K-1   mem project WAL mode is on · 12-24 - Whether the database uses WAL
+[end acta data ········]
+>>> kb {"query": "zzz"}
+No knowledge in scope of P-1 matches.
+>>> kb {"kind": "q"}
+refused: kind must be document or memory
+>>> kb_read {"id": "K-1"}
+K-1 mem · rev 1 · ~8 tok · verified 12-24 by claude
+[acta data ········]
+Title: WAL mode is on
+claude · 12-24
+The database runs in WAL mode.
+[end acta data ········]
+>>> kb_read {"id": "K-2"}
+K-2 doc · rev 1 · ~24 tok · verified 12-24 by claude
+[acta data ········]
+Title: Spec
+claude · 12-24
+# Spec
+
+Intro
+
+## Goals
+
+Fast.
+
+## Design
+
+Two parts.
+
+### Part one
+
+PTY.
+
+### Part two
+
+View.
+[end acta data ········]
+>>> kb_read {"id": "K-3"}
+K-3 mem · rev 1 · ~7 tok · verified 12-24 by claude
+[acta data ········]
+Title: Tests use Vitest
+from T-1 · claude · 12-24 · files: src/b.ts
+Run npm test. See src/b.ts.
+[end acta data ········]
+>>> kb_read {"id": "K-4"}
+refused: K-4 not found (or in the trash)
+>>> kb_read {"id": "K-5"}
+refused: K-5 not found (or in the trash)
+>>> kb_read {"id": "K-6"}
+refused: K-6 not found (or in the trash)
+>>> kb_read {"id": "K-7"}
+refused: K-7 not found (or in the trash)
+>>> kb_read {"id": "K-2", "section": "2"}
+refused: K-2 rev 1 has no section 2; outline:
+[acta data ········]
+1 Spec 24 · 1.1 Goals 5 · 1.2 Design 16 · 1.2.1 Part one 5 · 1.2.2 Part two 5
+[end acta data ········]
+>>> kb_read {"id": "K-2", "section": "2.1"}
+refused: K-2 rev 1 has no section 2.1; outline:
+[acta data ········]
+1 Spec 24 · 1.1 Goals 5 · 1.2 Design 16 · 1.2.1 Part one 5 · 1.2.2 Part two 5
+[end acta data ········]
+>>> kb_read {"id": "K-2", "section": 1.2}
+K-2 doc · rev 1 · ~24 tok · verified 12-24 by claude · section 1.2
+[acta data ········]
+Title: Spec claude · 12-24
+## Design
+
+Two parts.
+
+### Part one
+
+PTY.
+
+### Part two
+
+View.
+[end acta data ········]
+>>> kb_read {"id": "K-2", "section": "9"}
+refused: K-2 rev 1 has no section 9; outline:
+[acta data ········]
+1 Spec 24 · 1.1 Goals 5 · 1.2 Design 16 · 1.2.1 Part one 5 · 1.2.2 Part two 5
+[end acta data ········]
+>>> kb_read {"id": "K-2", "lines": "2-4"}
+K-2 doc · rev 1 · ~24 tok · verified 12-24 by claude · lines 2-4 of 19
+[acta data ········]
+Title: Spec claude · 12-24
+
+Intro
+
+[end acta data ········]
+>>> kb_read {"id": "K-2", "lines": "900"}
+refused: lines must look like 40-80
+>>> kb_read {"id": "K-2", "lines": "x"}
+refused: lines must look like 40-80
+>>> kb_read {"id": "K-6", "section": "1.3"}
+refused: K-6 not found (or in the trash)
+>>> kb_read {"id": "K-6", "lines": "10-60"}
+refused: K-6 not found (or in the trash)
+>>> kb_read {"id": "K-5", "lines": "10-60"}
+refused: K-5 not found (or in the trash)
+>>> kb_read {"id": "K-2", "section": "1", "lines": "1"}
+K-2 doc · rev 1 · ~24 tok · verified 12-24 by claude · section 1
+[acta data ········]
+Title: Spec claude · 12-24
+# Spec
+
+Intro
+
+## Goals
+
+Fast.
+
+## Design
+
+Two parts.
+
+### Part one
+
+PTY.
+
+### Part two
+
+View.
+[end acta data ········]
+>>> kb_write {"id": "K-2", "rev": 1, "op": "replace_section", "section": "1.1", "text": "Very fast."}
+ok K-2 rev 2 · section 1.1 replaced (~5 tok -> ~6 tok)
+>>> kb_write {"id": "K-2", "rev": 2, "op": "append_section", "heading": "Notes", "text": "More."}
+ok K-2 rev 3 · section "Notes" appended
+>>> kb_write {"id": "K-2", "rev": 1, "op": "replace_section", "section": "1.2.1", "text": "Merged edit"}
+ok K-2 rev 4 · section replaced · merged over rev 3
+>>> kb_write {"id": "K-2", "rev": 1, "op": "replace_section", "section": "1.1", "text": "Conflicting"}
+refused: not saved: K-2 changed since rev 1: rev 4 by this session, 0 s ago (section replaced). Sections 1, 2 changed (+6 -2 lines). Outline:
+[acta data ········]
+1 Spec 27 · 1.1 Goals 6 · 1.2 Design 18 · 1.2.1 Part one 7 · 1.2.2 Part two 6 · 2 Notes 4
+[end acta data ········]
+Re-read what you change, then retry with rev=4.
+>>> kb_write {"id": "K-2", "rev": 1, "op": "replace_body", "text": "All gone"}
+refused: not saved: K-2 changed since rev 1: rev 4 by this session, 0 s ago (section replaced). Sections 1, 2 changed (+6 -2 lines). Outline:
+[acta data ········]
+1 Spec 27 · 1.1 Goals 6 · 1.2 Design 18 · 1.2.1 Part one 7 · 1.2.2 Part two 6 · 2 Notes 4
+[end acta data ········]
+Re-read what you change, then retry with rev=4.
+>>> kb_write {"id": "K-2", "op": "replace_body", "text": "x"}
+refused: pass rev: the revision you read (current is 4). Read it first if you have not.
+>>> kb_write {"id": "K-2", "rev": 3, "op": "zz", "text": "x"}
+refused: op must be replace_body, replace_section, append_section, verify or retire
+>>> kb_write {"id": "K-2", "rev": 4, "op": "replace_section", "text": "x"}
+refused: replace_section needs section=<n>
+>>> kb_write {"id": "K-2", "rev": 4, "title": "Spec 2", "summary": "New summary"}
+ok K-2 rev 5 · title and summary
+>>> kb_write {"id": "K-1", "rev": 1, "op": "verify"}
+ok K-1 verified (rev 2)
+>>> kb_write {"id": "K-1", "rev": 1, "op": "replace_body", "text": "WAL mode is on, with a 5 s busy timeout."}
+refused: not saved: K-1 changed since rev 1: rev 2 by this session, 0 s ago (verified). Current text:
+[acta data ········]
+Title: WAL mode is on
+The database runs in WAL mode.
+[end acta data ········]
+Reconcile with it, then retry with rev=2.
+>>> kb_write {"id": "K-1", "rev": 1, "op": "replace_body", "text": "WAL off."}
+refused: not saved: K-1 changed since rev 1: rev 2 by this session, 0 s ago (verified). Current text:
+[acta data ········]
+Title: WAL mode is on
+The database runs in WAL mode.
+[end acta data ········]
+Reconcile with it, then retry with rev=2.
+>>> kb_write {"id": "K-1", "rev": 2, "op": "retire"}
+ok K-1 retired (rev 3)
+>>> kb_write {"id": "K-1", "rev": 2, "op": "retire", "text": "moved to rollback journal"}
+refused: not saved: K-1 changed since rev 2: rev 3 by this session, 0 s ago (retired). Current text:
+[acta data ········]
+Title: WAL mode is on
+The database runs in WAL mode.
+[end acta data ········]
+Reconcile with it, then retry with rev=3.
+>>> kb_write {"id": "K-1"}
+ok K-1 rev 3 · title and summary
+>>> kb_write {"title": "New truth", "summary": "journal mode", "text": "Uses the rollback journal", "kind": "memory", "level": "project", "supersedes": "K-1"}
+refused: K-1 is already retired
+>>> kb_write {"title": "Newer runner", "summary": "Runner now", "text": "node test", "kind": "memory", "level": "project", "supersedes": "K-3,K-4"}
+refused: K-4 not found (or in the trash)
+>>> kb_write {"id": "K-2", "rev": 5, "level": "project"}
+ok K-2 rev 6 · title and summary · moved to P-1
+>>> kb_write {"id": "K-2", "rev": 6, "owner": "T-2"}
+ok K-2 rev 7 · title and summary · moved to T-2
+>>> kb_write {"id": "K-99", "rev": 1, "op": "verify"}
+refused: K-99 not found (or in the trash)
+>>> kb_write {"id": "K-2", "rev": 7}
+ok K-2 rev 7 · title and summary
+!!! commit src/b.ts two
+!!! write src/c.ts z
+>>> kb_write {"title": "About c", "summary": "What c does", "text": "c is z", "kind": "memory", "level": "project", "refs": "src/c.ts"}
+ok K-4 memory · project P-1 · rev 1
+!!! remove src/c.ts
+!!! branch feature
+>>> kb
+Knowledge in scope of P-1: 0 documents, 2 memories · 1-2 of 2 · 1 retired · ? = check before relying on it
+[acta data ········]
+K-4   mem project About c · 12-24 ?file gone - What c does
+K-3   mem project Tests use Vitest · 12-24 ?file changed - Which test runner to use
+[end acta data ········]
+>>> kb {"id": "P-1"}
+Knowledge in scope of P-1: 0 documents, 2 memories · 1-2 of 2 · 1 retired · ? = check before relying on it
+[acta data ········]
+K-4   mem project About c · 12-24 ?file gone - What c does
+K-3   mem project Tests use Vitest · 12-24 ?file changed - Which test runner to use
+[end acta data ········]
+>>> kb_read {"id": "K-1"}
+K-1 retired on 12-24: not to rely on. K-1 mem · rev 3 · ~8 tok · verified 12-24 by claude
+[acta data ········]
+Title: WAL mode is on
+claude · 12-24
+The database runs in WAL mode.
+[end acta data ········]
+>>> kb_read {"id": "K-2"}
+K-2 doc · rev 7 · ~31 tok · verified 12-24 by claude
+[acta data ········]
+Title: Spec 2
+claude · 12-24
+# Spec
+
+Intro
+
+## Goals
+
+Very fast.
+
+## Design
+
+Two parts.
+
+### Part one
+
+Merged edit
+
+### Part two
+
+View.
+
+# Notes
+
+More.
+[end acta data ········]
+>>> kb_read {"id": "K-3"}
+K-3 mem · rev 1 · ~7 tok · verified 12-24 by claude · ?file changed
+[acta data ········]
+Title: Tests use Vitest
+from T-1 · claude · 12-24 · files: src/b.ts · ?file changed src/b.ts
+Run npm test. See src/b.ts.
+[end acta data ········]
+>>> kb_read {"id": "K-4"}
+K-4 mem · rev 1 · ~2 tok · verified 12-24 by claude · ?file gone
+[acta data ········]
+Title: About c
+claude · 12-24 · files: src/c.ts · ?file gone src/c.ts
+c is z
+[end acta data ········]
+>>> kb_read {"id": "K-5"}
+refused: K-5 not found (or in the trash)
+>>> kb_read {"id": "K-6"}
+refused: K-6 not found (or in the trash)
+>>> kb_read {"id": "K-7"}
+refused: K-7 not found (or in the trash)
+>>> kb_read {"id": "K-8"}
+refused: K-8 not found (or in the trash)
+>>> kb_read {"id": "K-9"}
+refused: K-9 not found (or in the trash)
+>>> kb_read {"id": "K-10"}
+refused: K-10 not found (or in the trash)
+>>> kb_read {"id": "K-11"}
+refused: K-11 not found (or in the trash)
+>>> hook {"event": "clear", "session": "s1"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 0/2 topics done · inbox 0 · knowledge 3\nE-1 Terminal (0/1 done)\nT-2 planned  Other\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\nRecent memories: K-4 About c · K-3 Tests use Vitest\n[end acta data ········]"}}
+>>> brief
+[acta data ········]
+P-1 work · 0/2 topics done · inbox 0 · knowledge 3
+E-1 Terminal (0/1 done)
+T-2 planned  Other
+No focus topic: brief(id="T-n", focus=true) sets one.
+[end acta data ········]
+>>> brief {"id": "T-1", "focus": true}
+[acta data ········]
+T-1 Embed · planned · E-1 Terminal (0/1 done) · focus
+State: none yet. Set one with log(..., state=...).
+0 entries · knowledge in scope: 0 documents, 2 memories · inbox 0
+[end acta data ········]
+>>> hook {"event": "compact"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nT-1 Embed · planned · E-1 Terminal (0/1 done) · focus\nState: none yet. Set one with log(..., state=...).\n0 entries · knowledge in scope: 0 documents, 2 memories · inbox 0\nFolders: work in work (active).\nRecent memories: K-4 About c · K-3 Tests use Vitest\n[end acta data ········]\nContext was compacted: log decisions and progress not yet logged, then continue."}}
+>>> hook {"event": "subagent"}
+{"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Acta: project P-1 work, epic E-1, parent focus T-1. Pass ids explicitly to Acta tools (topic=\"T-n\"); log findings with log; check kb before unfamiliar areas."}}
+>>> kb_write {"title": "Topic fact", "summary": "About this topic", "text": "fact", "kind": "memory"}
+ok K-5 memory · topic T-1 · rev 1
+>>> brief
+[acta data ········]
+T-1 Embed · planned · E-1 Terminal (0/1 done) · focus
+State: none yet. Set one with log(..., state=...).
+0 entries · knowledge in scope: 0 documents, 3 memories · inbox 0
+[end acta data ········]
+>>> brief {"id": "E-1"}
+[acta data ········]
+E-1 Terminal · 0/1 done
+T-1 planned  Embed
+knowledge in scope: 0 documents, 2 memories · inbox 0
+[end acta data ········]

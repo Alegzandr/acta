@@ -1,0 +1,80 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+>>> create {"items": [{"kind": "epic", "title": "Terminal"}, {"kind": "topic", "title": "Embed", "epic": "@1"}, {"kind": "topic", "title": "Other"}, {"kind": "contact", "title": "Marie"}]}
+ok E-1 · T-1 in E-1 · T-2 · created C-1 Marie (P-1)
+>>> transcript
+No transcripts in P-1. The user adds them in Acta (Add a transcript).
+>>> transcript {"id": "R-1"}
+refused: R-1 not found (or in the trash)
+$$$ transcript add --file FILES/meet.vtt --participants C-1 --owner T-1
+exit 1
+warning: no focus topic or epic here: pass --owner T-n or E-n
+$$$ transcript list
+No transcripts in P-1. The user adds them in Acta (Add a transcript).
+$$$ transcript read R-1 --lines 3-6
+exit 1
+warning: R-1 not found (or in the trash)
+$$$ transcript add --title --owner T-2 --date 2026-12-01 <<< "Weekly\nAlexandre: hello\nMarie: hi\n"
+ok R-1 · 2 lines · on T-2 · not processed
+speakers: Alexandre, Marie
+$$$ CLAUDECODE=1 transcript add <<< "a"
+exit 1
+warning: Adding, editing and deleting transcripts is for you to do, not Claude Code; Claude Code reads them and marks them processed.
+>>> transcript
+1 transcript in P-1 · 1 not processed
+[acta data ········]
+R-1 · 2026-12-01 · not processed · 2 lines ~7 tok · on T-2 · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> transcript {"id": "T-2"}
+1 transcript in T-2 · 1 not processed
+[acta data ········]
+R-1 · 2026-12-01 · not processed · 2 lines ~7 tok · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> transcript {"id": "E-1"}
+No transcripts in E-1. The user adds them in Acta (Add a transcript).
+>>> transcript {"id": "R-1"}
+R-1 · on T-2 · 2026-12-01 · not processed · 2 lines ~7 tok
+[acta data ········]
+Title: Weekly
+1 Alexandre: hello
+2 Marie: hi
+[end acta data ········]
+End. When filed: transcript(id="R-1", processed="T-12#14, Q-3, ...").
+>>> transcript {"id": "R-1", "lines": "50-90"}
+refused: R-1 has 2 lines
+>>> transcript {"id": "R-1", "lines": "9999"}
+refused: R-1 has 2 lines
+>>> transcript {"id": "R-9"}
+refused: R-9 not found (or in the trash)
+>>> log {"type": "decision", "text": "From the meeting (from R-1)", "topic": "T-1"}
+refused: no focus topic: pass topic="T-n", or set one with brief(id, focus=true)
+>>> hook {"event": "clear", "session": "s1"}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 0/2 topics done · inbox 0 · knowledge 0\nE-1 Terminal (0/1 done)\nT-2 planned  Other\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\n[end acta data ········]"}}
+>>> transcript {"id": "R-1", "processed": "T-1#1, C-1"}
+refused: no entry T-1#1
+>>> transcript {"id": "R-1", "processed": ""}
+R-1 marked processed, with nothing filed.
+>>> transcript {"id": "R-1", "processed": "T-99"}
+refused: T-99 not found (or in the trash)
+>>> transcript {"id": "R-1", "processed": "zz"}
+refused: zz is not an output: use T-12#14, T-n, E-n, Q-n, C-n or K-n
+>>> transcript {"id": "R-1", "processed": "T-1#77"}
+refused: no entry T-1#77
+>>> transcript {"id": "R-1", "processed": "Q-1"}
+refused: Q-1 not found (or in the trash)
+>>> transcript {"id": "R-2", "processed": ""}
+refused: R-2 not found (or in the trash)
+>>> transcript
+1 transcript in P-1 · 0 not processed
+[acta data ········]
+R-1 · 2026-12-01 · processed 12-24 · 2 lines ~7 tok · on T-2 · Weekly
+[end acta data ········]
+Read one with transcript(id="R-n"); lines pages it.
+>>> brief {"id": "T-2"}
+[acta data ········]
+T-2 Other · planned
+State: none yet. Set one with log(..., state=...).
+0 entries · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
