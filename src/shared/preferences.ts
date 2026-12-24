@@ -136,7 +136,7 @@ export function parsePreferences(value: unknown): Preferences {
     sidebarHidden: v.sidebarHidden === true,
     folded: strings(v.folded, /^[PE]-\d+$/),
     folds: strings(v.folds, /^(?:project|epic|topic|contact)\.[a-z]+$/),
-    unfolded: strings(v.unfolded, /^[PET]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
+    unfolded: strings(v.unfolded, /^[PETC]-\d+\.[a-z]+$/).slice(-UNFOLDED_MAX),
     route: route(v.route),
     filesShown: v.filesShown === true,
     filesWidth: number(v.filesWidth, 200, 1200, DEFAULTS.filesWidth),

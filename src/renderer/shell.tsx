@@ -1,4 +1,14 @@
-import { ArrowLeft, ArrowRight, Bot, Inbox, KeyRound, PanelLeft, Settings, SquareTerminal } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  Inbox,
+  KeyRound,
+  PanelLeft,
+  Settings,
+  SquareTerminal,
+  UserRound,
+} from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import type { ProjectTree, TopicSummary } from "../core/model.ts";
@@ -6,6 +16,7 @@ import { isOpen } from "../core/model.ts";
 import { DEFAULTS, type Preferences } from "../shared/preferences.ts";
 import { type Route, sameRoute } from "../shared/route.ts";
 import { here, instancesOf, pageOf, stateCounts } from "../shared/sessions.ts";
+import { openCapture } from "./capture/open.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
 import {
@@ -19,7 +30,10 @@ import {
   Titlebar,
   TreeRow,
   type TreeRowProps,
+  UnreadDot,
 } from "./design/index.ts";
+import { useRowKeys } from "./list-keys.ts";
+import { useActiveProject } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
 import { SessionGlyph } from "./session-glyph.tsx";
 import {
@@ -34,6 +48,7 @@ import {
   useTools,
 } from "./sessions.ts";
 import { isFreeKey } from "./terminal/keys.ts";
+import { redo, undo, undoFrom } from "./undo.ts";
 import { VaultStatus } from "./vault/status.tsx";
 
 /** The files and the history of the working folders, loaded the first time they are shown. */
@@ -57,6 +72,9 @@ export function Shell({ back, forward, children }: Props) {
   const { filesShown, filesWidth, commitsShown, commitsHeight } = preferences;
   useFollowedPage();
   useRepoKeys();
+  useRecordKeys();
+  useRowKeys();
+  const contacts = useQuery("people.count", null).data ?? 0;
   const toggleTools = useToolKeys();
   return (
     <ShellFrame
@@ -96,10 +114,19 @@ export function Shell({ back, forward, children }: Props) {
               label={t("view.projects")}
               captureLabel={t("cmd.capture")}
               captureKeys={`${mod}N`}
-              onCapture={nothing}
+              onCapture={() => openCapture()}
               width={sidebarWidth}
               pinned={
                 <>
+                  {contacts > 0 && (
+                    <TreeRow
+                      kind="place"
+                      icon={UserRound}
+                      title={t("contacts.title")}
+                      selected={route?.page === "contacts" || route?.page === "contact"}
+                      onOpen={() => go({ page: "contacts" })}
+                    />
+                  )}
                   <TreeRow
                     kind="place"
                     icon={KeyRound}
@@ -232,6 +259,33 @@ function useToolKeys(): (view: ToolView) => void {
   return toggle;
 }
 
+/** Undo, redo and quick capture, from anywhere. A field undoes its own typing. */
+function useRecordKeys(): void {
+  const app = useApp();
+  const { info } = app;
+  const project = useActiveProject();
+  useEffect(() => undoFrom(app, project), [app, project]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mac = info.platform === "darwin";
+      const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      const on = e.target as HTMLElement;
+      if (!mod || e.altKey || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // In the terminal, Ctrl belongs to its program.
+      if (!mac && on.closest(".xterm")) return;
+      const key = e.key.toLowerCase();
+      if (key === "n" && !e.shiftKey) openCapture();
+      else if (on.isContentEditable || ["INPUT", "TEXTAREA"].includes(on.tagName)) return;
+      else if (key === "z") (e.shiftKey ? redo : undo)();
+      else if (key === "y" && !mac && !e.shiftKey) redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [info.platform]);
+}
+
 /** Shows and hides the Files and Commits views, from anywhere. */
 function useRepoKeys(): void {
   const { info, preferences, setPreferences } = useApp();
@@ -277,6 +331,7 @@ function SessionsStatus() {
 function Tree() {
   const { t, route, preferences, setPreferences, go } = useApp();
   const { data } = useQuery("records.trees", null);
+  const unread = useQuery("seen.unread", null).data;
   const vaults = useQuery("vault.projects", null).data;
   const { live } = useSessions();
   if (!data) return null;
@@ -286,7 +341,11 @@ function Tree() {
     <TreeRow
       key={`${to.page}-${"id" in to ? to.id : ""}`}
       {...props}
-      trailing={(to.page !== "inbox" && to.page !== "vault" && signal(to)) || props.trailing}
+      trailing={
+        (to.page !== "inbox" && to.page !== "vault" && signal(to)) ||
+        (isNew(to) && <UnreadDot label={t("tree.unread")} />) ||
+        props.trailing
+      }
       selected={sameRoute(to, route)}
       onOpen={() => go(to)}
     />
@@ -295,6 +354,7 @@ function Tree() {
     const session = here(live, pageOf(to));
     return session && <SessionGlyph {...session} />;
   };
+  const isNew = (to: Route) => to.page === "topic" && unread?.topics.includes(to.id);
   const topics = (list: TopicSummary[], depth: 1 | 2) =>
     list
       .filter(({ status }) => isOpen(status))

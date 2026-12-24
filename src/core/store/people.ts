@@ -618,6 +618,12 @@ export const clearDistinct = (store: Store, { a, b }: { a: number; b: number }) 
 export const isDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
   store.value("SELECT 1 FROM contact_distinct WHERE a = ? AND b = ?", ...pair(a, b)) !== undefined;
 
+/** The contacts kept apart from this one. */
+export const distinctFrom = (store: Store, id: number): number[] =>
+  store
+    .all<{ id: number }>("SELECT iif(a = ?1, b, a) AS id FROM contact_distinct WHERE ?1 IN (a, b)", id)
+    .map((row) => row.id);
+
 // ---- Report to (request 19) ----
 
 /** The table of a record that may have a Report to, and its contact now. */

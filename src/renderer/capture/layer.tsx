@@ -13,6 +13,7 @@ export function CaptureLayer() {
   const active = useActiveProject();
   const [link, setLink] = useState<{ projectId: number; questionId: number | null } | null>(null);
   useEffect(() => {
+    if (open && active === null) closeCapture();
     if (!open || active === null) return setLink(null);
     let gone = false;
     void linkOf(open).then((found) => {

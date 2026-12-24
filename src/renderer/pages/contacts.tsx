@@ -1,0 +1,203 @@
+import { Search, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ContactLevel, ContactSummary } from "../../core/model.ts";
+import { NAME_MAX } from "../../shared/limits.ts";
+import { useCommands } from "../commands/use-commands.ts";
+import { createContact } from "../contacts/actions.ts";
+import { ContactReader } from "../contacts/reader.tsx";
+import { useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
+import {
+  Button,
+  Item,
+  ListGroup,
+  ListPage,
+  Page,
+  PageHead,
+  PageState,
+  ReaderPage,
+  Segmented,
+  TextField,
+  ToolLine,
+} from "../design/index.ts";
+import { readerShown, useChoice } from "../list-keys.ts";
+import { details, pageGroups } from "../people.ts";
+import { useActiveProject, usePlaces } from "../places.ts";
+import { useView } from "../record/views.ts";
+import { Loaded } from "./loaded.tsx";
+
+export function ContactPage({ id }: { id: number }) {
+  const { go } = useApp();
+  return (
+    <Loaded query={useQuery("people.contact", { id })}>
+      {(contact) => (
+        <ReaderPage>
+          <ContactReader
+            contact={contact}
+            onGone={(into) => go(into === null ? { page: "contacts" } : { page: "contact", id: into })}
+          />
+        </ReaderPage>
+      )}
+    </Loaded>
+  );
+}
+
+export function ContactsPage() {
+  return <Loaded query={useQuery("people.contacts", null)}>{(all) => <Contacts all={all} />}</Loaded>;
+}
+
+interface View {
+  scope: "project" | "all";
+  chosen: number | null;
+}
+
+function Contacts({ all }: { all: ContactSummary[] }) {
+  const app = useApp();
+  const { t, go } = app;
+  const places = usePlaces();
+  const project = useActiveProject();
+  const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null });
+  const [query, setQuery] = useState("");
+  const [naming, setNaming] = useState(false);
+
+  const scope = project === null ? "all" : view.scope;
+  const groups = pageGroups(all, places.trees, scope === "all" ? null : project, query);
+  const shown = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
+  const openPage = (id: number) => go({ page: "contact", id });
+  const at = useChoice({
+    ids: shown.map(({ id }) => id),
+    chosenId: view.chosen,
+    onChoose: (chosen) => setView({ chosen }),
+    onOpen: openPage,
+  });
+  const chosen = shown.find(({ id }) => id === at);
+  useCommands({ "contact.new": { run: () => setNaming(true) } });
+
+  const level: ContactLevel = { projectId: scope === "all" ? null : project, epicId: null };
+  const create = async (name: string) => {
+    const id = await createContact(app, name, level);
+    if (id === null) return;
+    setNaming(false);
+    setQuery("");
+    setView({ chosen: id });
+    if (!readerShown()) openPage(id);
+  };
+  const head = (
+    <PageHead
+      meta={all.length > 0 && t("contacts.count", { n: all.length })}
+      title={t("contacts.title")}
+      actions={
+        <Button variant="primary" onClick={() => setNaming(true)}>
+          {t("contacts.new")}
+        </Button>
+      }
+    />
+  );
+  const field = naming && (
+    <NewContact where={places.levelLabel(t, level)} onCreate={create} onClose={() => setNaming(false)} />
+  );
+  if (all.length === 0) {
+    return (
+      <Page head={head}>
+        {field ? <div className="a-reader">{field}</div> : <PageState title={t("contacts.empty")} />}
+      </Page>
+    );
+  }
+  return (
+    <ListPage
+      head={head}
+      tools={
+        <>
+          <TextField
+            icon={Search}
+            aria-label={t("contact.placeholder")}
+            placeholder={t("contact.placeholder")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+          />
+          {project !== null && (
+            <ToolLine>
+              <Segmented
+                label={t("contacts.title")}
+                value={scope}
+                onChange={(next) => setView({ scope: next })}
+                options={[
+                  { value: "all", label: t("contacts.filter.all") },
+                  { value: "project", label: t("contacts.filter.project") },
+                ]}
+              />
+            </ToolLine>
+          )}
+          {field}
+        </>
+      }
+      detail={
+        chosen && (
+          <ContactReader
+            key={chosen.id}
+            contact={chosen}
+            onGone={(into) => into !== null && setView({ chosen: into })}
+          />
+        )
+      }
+    >
+      {shown.length === 0 && (
+        <p className="a-quiet">
+          {query.trim()
+            ? t("contacts.no_match", { query: query.trim() })
+            : t("contacts.none_here", { project: places.levelLabel(t, level) })}
+        </p>
+      )}
+      {groups.map(({ level: group, people }) => (
+        <section key={`${group.projectId} ${group.epicId}`}>
+          <ListGroup title={places.levelLabel(t, group)} count={people.length} />
+          <div className="a-items">
+            {people.map(({ contact, open }) => (
+              <Item
+                key={contact.id}
+                icon={UserRound}
+                text={contact.name}
+                detail={details(contact)}
+                selected={contact.id === at}
+                end={open > 0 && t("contact.open_count", { n: open })}
+                onOpen={() => {
+                  setView({ chosen: contact.id });
+                  if (!readerShown()) openPage(contact.id);
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+    </ListPage>
+  );
+}
+
+/** Only a name: the rest is added on the contact, and a namesake is said there. */
+function NewContact({ where, onCreate, onClose }: { where: string; onCreate(name: string): void; onClose(): void }) {
+  const { t } = useApp();
+  const [name, setName] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.querySelector("input")?.focus(), []);
+  return (
+    <div ref={box} className="a-field-open" data-keys="own">
+      <TextField
+        icon={UserRound}
+        aria-label={t("contacts.new")}
+        placeholder={`${t("contact.name_placeholder")}, ${t("contact.new_in", { level: where })}`}
+        maxLength={NAME_MAX}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => !name.trim() && document.hasFocus() && onClose()}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape") onClose();
+          else if (e.key === "Enter" && name.trim()) onCreate(name);
+        }}
+      />
+    </div>
+  );
+}

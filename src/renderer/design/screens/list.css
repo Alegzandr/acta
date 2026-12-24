@@ -327,3 +327,10 @@
 .a-field-line > span:first-child > .a-button:first-child {
   margin-left: calc(-1 * var(--s2));
 }
+
+/* When it was written and by whom, under all the rest. */
+.a-reader-meta {
+  margin-top: var(--s5);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}

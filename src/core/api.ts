@@ -84,6 +84,7 @@ export const queries = {
   "people.names": (s: Store, a: { uuids: string[] }) => people.contactNames(s, a.uuids),
   "people.work": (s: Store, a: Id) => contactWork(s, a.id),
   "people.isDistinct": (s: Store, a: { a: number; b: number }) => people.isDistinct(s, a),
+  "people.distinctFrom": (s: Store, a: Id) => people.distinctFrom(s, a.id),
   "people.reportTargets": (s: Store, a: { projectId: number; contactId: number }) => people.reportTargets(s, a),
   "people.profile": (s: Store, _: null) => people.profile(s),
   "questions.question": (s: Store, a: Id) => questions.question(s, a.id),
