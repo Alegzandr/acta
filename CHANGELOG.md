@@ -101,6 +101,14 @@ GitHub release.
   the file back.
 - A certificate that ends within 30 days says so in the vault and in the project's
   Overview, even while the vault is locked.
+- Every edit of a vault entry can be undone, a password you replaced included.
+- The palette acts on the vault entry in view: copy, reveal, generate, rename, move, change
+  its kind, and "Go to vault entry..." opens any other. In the list, `F2`, `M`, `Delete` and
+  `Mod+C` do it from the keyboard.
+- Import a `.env` file into the vault, then send the file to the trash. Secret notes are
+  written over several lines, and the recovery key's words can be printed on Windows.
+- `Esc` on an entry you have just created removes it, and "New entry here" on a level's
+  header creates one at that level.
 - A server's private key is pasted or taken from a file, never typed.
 
 ## 0.7.0 (2026-12-16)

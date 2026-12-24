@@ -6394,6 +6394,10 @@ catalogue! {
         en: t("Keep it off this computer: anything running as you, Claude Code included, can read files here."),
         fr: t("Gardez-la hors de cet ordinateur\u{a0}: tout ce qui s\u{2019}exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s\u{2019}y trouvent."),
     }
+    VaultRecoveryPrint "vault.recovery.print" {
+        en: t("Print\u{2026}"),
+        fr: t("Imprimer\u{2026}"),
+    }
     VaultRecoverySave "vault.recovery.save" {
         en: t("Save as file\u{2026}"),
         fr: t("Enregistrer dans un fichier\u{2026}"),
@@ -6818,9 +6822,37 @@ catalogue! {
         en: t("New vault entry"),
         fr: t("Nouvel accès"),
     }
+    CmdVaultEntryGo "cmd.vault_entry_go" {
+        en: t("Go to vault entry\u{2026}"),
+        fr: t("Aller à un accès\u{2026}"),
+    }
     CmdVaultRename "cmd.vault_rename" {
         en: t("Rename vault entry"),
         fr: t("Renommer l\u{2019}accès"),
+    }
+    CmdVaultReveal "cmd.vault_reveal" {
+        en: t("Reveal password"),
+        fr: t("Afficher le mot de passe"),
+    }
+    CmdVaultRevealSecret "cmd.vault_reveal.secret" {
+        en: t("Reveal secret"),
+        fr: t("Afficher le secret"),
+    }
+    CmdVaultRevealNote "cmd.vault_reveal.note" {
+        en: t("Reveal note"),
+        fr: t("Afficher la note"),
+    }
+    CmdVaultGenerate "cmd.vault_generate" {
+        en: t("Generate password\u{2026}"),
+        fr: t("Générer un mot de passe\u{2026}"),
+    }
+    CmdVaultMove "cmd.vault_move" {
+        en: t("Move vault entry to\u{2026}"),
+        fr: t("Déplacer l\u{2019}accès vers\u{2026}"),
+    }
+    CmdVaultChangeKind "cmd.vault_change_kind" {
+        en: t("Change kind\u{2026}"),
+        fr: t("Changer de catégorie\u{2026}"),
     }
     CmdVaultDelete "cmd.vault_delete" {
         en: t("Delete vault entry"),
@@ -6829,6 +6861,14 @@ catalogue! {
     CmdVaultEnvPaste "cmd.vault_env_paste" {
         en: t("Paste .env"),
         fr: t("Coller un .env"),
+    }
+    CmdVaultEnvImport "cmd.vault_env_import" {
+        en: t("Import .env file\u{2026}"),
+        fr: t("Importer un fichier .env\u{2026}"),
+    }
+    CmdVaultFileChoose "cmd.vault_file_choose" {
+        en: t("Choose file\u{2026}"),
+        fr: t("Choisir un fichier\u{2026}"),
     }
     TrashKindVault "trash.kind_vault" {
         en: t("Vault entry"),
@@ -6874,6 +6914,10 @@ catalogue! {
         en: t("New entry"),
         fr: t("Nouvel accès"),
     }
+    VaultNewHere "vault.new_here" {
+        en: t("New entry here"),
+        fr: t("Nouvel accès ici"),
+    }
     VaultOpen "vault.open" {
         en: t("Open"),
         fr: t("Ouvrir"),
@@ -6913,6 +6957,10 @@ catalogue! {
     VaultCopyUsername "vault.copy_username" {
         en: t("Copy username"),
         fr: t("Copier le nom d\u{2019}utilisateur"),
+    }
+    VaultCopyTotp "vault.copy_totp" {
+        en: t("Copy one-time code"),
+        fr: t("Copier le code à usage unique"),
     }
     VaultDelete "vault.delete" {
         en: t("Delete entry"),
@@ -7298,6 +7346,10 @@ catalogue! {
         en: t("Keep it"),
         fr: t("Le garder"),
     }
+    VaultImportKeep "vault.import.keep" {
+        en: t("Keep the file"),
+        fr: t("Garder le fichier"),
+    }
     VaultImportTrash "vault.import.trash" {
         en: t("Move it to the trash"),
         fr: t("Le mettre à la corbeille"),
@@ -7517,6 +7569,18 @@ catalogue! {
     VaultEnvPaste "vault.env.paste" {
         en: t("Paste .env"),
         fr: t("Coller un .env"),
+    }
+    VaultEnvImport "vault.env.import" {
+        en: t("Import .env file\u{2026}"),
+        fr: t("Importer un fichier .env\u{2026}"),
+    }
+    VaultEnvDone "vault.env.done" {
+        en: p("Added {n} variable.", "Added {n} variables."),
+        fr: p("{n} variable ajoutée.", "{n} variables ajoutées."),
+    }
+    VaultEnvPlainWarning "vault.env.plain_warning" {
+        en: t("The file still holds every value in plain text."),
+        fr: t("Le fichier contient toujours chaque valeur en clair."),
     }
     VaultEnvPreviewTitle "vault.env.preview_title" {
         en: p("{n} variable read", "{n} variables read"),

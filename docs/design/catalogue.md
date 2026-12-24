@@ -1607,6 +1607,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.recovery.title_new` | Your new recovery key | Votre nouvelle clé de récupération |
 | `vault.recovery.body` | If Windows Hello is reset or you move to another computer, these 24 words open the vault. Acta shows them only now and does not keep them. Without them and without Windows Hello, the values in the vault are lost for good; titles, usernames and sites stay readable. | Si Windows Hello est réinitialisé ou si vous changez d'ordinateur, ces 24 mots ouvrent les accès. Acta ne les montre qu'ici et ne les garde pas. Sans eux et sans Windows Hello, les valeurs des accès sont perdues pour de bon ; les titres, noms d'utilisateur et sites restent lisibles. |
 | `vault.recovery.hint` | Keep it off this computer: anything running as you, Claude Code included, can read files here. | Gardez-la hors de cet ordinateur : tout ce qui s'exécute sous votre compte, Claude Code compris, peut lire les fichiers qui s'y trouvent. |
+| `vault.recovery.print` | Print... | Imprimer... |
 | `vault.recovery.save` | Save as file... | Enregistrer dans un fichier... |
 | `vault.recovery.file_name` | Acta vault recovery key | Clé de récupération des accès Acta |
 | `vault.recovery.saved` | Saved as {file} | Enregistrée sous {file} |
@@ -1713,9 +1714,18 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.copy_failed` | Could not copy: another program is holding the clipboard. Try again. | Copie impossible : un autre programme occupe le presse-papiers. Réessayez. |
 | `vault.clear_failed` | Could not clear the clipboard. Copy something else to replace the password. | Impossible de vider le presse-papiers. Copiez autre chose pour remplacer le mot de passe. |
 | `cmd.vault_new` | New vault entry | Nouvel accès |
+| `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_rename` | Rename vault entry | Renommer l'accès |
+| `cmd.vault_reveal` | Reveal password | Afficher le mot de passe |
+| `cmd.vault_reveal.secret` | Reveal secret | Afficher le secret |
+| `cmd.vault_reveal.note` | Reveal note | Afficher la note |
+| `cmd.vault_generate` | Generate password... | Générer un mot de passe... |
+| `cmd.vault_move` | Move vault entry to... | Déplacer l'accès vers... |
+| `cmd.vault_change_kind` | Change kind... | Changer de catégorie... |
 | `cmd.vault_delete` | Delete vault entry | Supprimer l'accès |
 | `cmd.vault_env_paste` | Paste .env | Coller un .env |
+| `cmd.vault_env_import` | Import .env file... | Importer un fichier .env... |
+| `cmd.vault_file_choose` | Choose file... | Choisir un fichier... |
 | `trash.kind_vault` | Vault entry | Accès |
 | `vault.title` | Vault | Accès |
 | `vault.scope_project` | {level} · {entries} (`vault.count`) | {level} · {entries} |
@@ -1727,6 +1737,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.search` | Search the vault | Rechercher dans les accès |
 | `vault.unlock_ellipsis` | Unlock... | Déverrouiller... |
 | `vault.new` | New entry | Nouvel accès |
+| `vault.new_here` | New entry here | Nouvel accès ici |
 | `vault.open` | Open | Ouvrir |
 | `vault.col.title` | Title | Titre |
 | `vault.col.username` | Username | Nom d'utilisateur |
@@ -1737,6 +1748,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.copy_main.secret` | Copy secret | Copier le secret |
 | `vault.copy_main.note` | Copy note | Copier la note |
 | `vault.copy_username` | Copy username | Copier le nom d'utilisateur |
+| `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.delete` | Delete entry | Supprimer l'accès |
 | `vault.deleted` | Vault entry deleted. | Accès supprimé. |
 | `vault.none.title` | No vault yet | Accès pas encore activés |
@@ -1833,6 +1845,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.file.password_wrong` | Wrong password for this file. | Mot de passe incorrect pour ce fichier. |
 | `vault.file.source_notice` | {file} is still on this computer, readable by anything running as you. | {file} est toujours sur cet ordinateur, lisible par tout ce qui s'exécute sous votre compte. |
 | `vault.file.keep` | Keep it | Le garder |
+| `vault.import.keep` | Keep the file | Garder le fichier |
 | `vault.import.trash` | Move it to the trash | Le mettre à la corbeille |
 | `vault.import.trash_failed` | The file could not be moved to the trash. Delete it yourself: {path} | Le fichier n'a pas pu être mis à la corbeille. Supprimez-le vous-même : {path} |
 | `vault.cert.in_days` | in {n} day · in {n} days | dans {n} jour · dans {n} jours |
@@ -1888,6 +1901,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.section.variables` | Variables | Variables |
 | `vault.env.empty` | Paste the text of a .env file, or import the file. | Collez le texte d'un fichier .env, ou importez le fichier. |
 | `vault.env.paste` | Paste .env | Coller un .env |
+| `vault.env.import` | Import .env file... | Importer un fichier .env... |
+| `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
+| `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
 | `vault.env.preview_title` | {n} variable read · {n} variables read | {n} variable lue · {n} variables lues |
 | `vault.env.length` | {n} character · {n} characters | {n} caractère · {n} caractères |
 | `vault.env.empty_value` | empty | vide |
@@ -2154,13 +2170,11 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.help` | Claude Code can use the entries you share with it. It never reads their values. | Claude Code peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
 | `vault.help_project` | Claude Code, working on this project, can use the entries you share with it. It never reads their values. | Claude Code, quand il travaille sur ce projet, peut utiliser les accès que vous partagez avec lui. Il n'en lit jamais les valeurs. |
 | `vault.help_details` | Acta fills in or sends a value for Claude Code, so Claude Code never receives it. A command you allow it to run does receive it. While the vault is unlocked, a program running as you could read Acta's memory: lock the vault when you step away. | Acta saisit ou envoie la valeur à la place de Claude Code, qui ne la reçoit donc jamais. Une commande que vous l'autorisez à exécuter la reçoit, elle. Tant que les accès sont déverrouillés, un programme lancé sous votre compte pourrait lire la mémoire d'Acta : verrouillez les accès quand vous vous absentez. |
-| `vault.new_here` | New entry here | Nouvel accès ici |
 | `vault.col.access` | Claude Code | Claude Code |
 | `vault.access.off` | Off | Désactivé |
 | `vault.access.on` | On | Activé |
 | `vault.access.tip` | Allowed: {uses} | Autorisé : {uses} |
 | `vault.access.foreign` | From a backup | D'une sauvegarde |
-| `vault.copy_totp` | Copy one-time code | Copier le code à usage unique |
 | `vault.unlock_and_copy` | Unlock and copy password | Déverrouiller et copier le mot de passe |
 | `vault.none.body` | Keep passwords, keys and certificates here, sealed until you unlock the vault. Claude Code can use the ones you share without reading them. | Gardez ici vos mots de passe, clés et certificats, scellés jusqu'à ce que vous déverrouilliez les accès. Claude Code peut utiliser ceux que vous partagez sans les lire. |
 | `vault.site_normalised` | Saved as {site} | Enregistré comme {site} |
@@ -2169,10 +2183,7 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.foreign_notice` | This entry came from another vault's backup. Its secrets wait for that backup's passphrase, recovery key or master password. | Cet accès vient de la sauvegarde d'un autre Acta. Ses secrets attendent la phrase secrète, la clé de récupération ou le mot de passe principal de cette sauvegarde. |
 | `vault.decrypt_failed` | Some values of this entry could not be decrypted. They may be damaged. | Certaines valeurs de cet accès n'ont pas pu être déchiffrées. Elles sont peut-être endommagées. |
 | `vault.names` | Names for Claude Code: {refs} | Noms pour Claude Code : {refs} |
-| `vault.env.import` | Import .env file... | Importer un fichier .env... |
 | `vault.env.count` | {n} variable · {n} variables | {n} variable · {n} variables |
-| `vault.env.done` | Added {n} variable. · Added {n} variables. | {n} variable ajoutée. · {n} variables ajoutées. |
-| `vault.env.plain_warning` | The file still holds every value in plain text. | Le fichier contient toujours chaque valeur en clair. |
 | `vault.section.access` | Claude Code access | Autorisation de Claude Code |
 | `vault.access.label` | Access | Autorisation |
 | `vault.access.off_hint` | Claude Code does not know this entry exists. | Claude Code ne sait pas que cet accès existe. |
@@ -2224,7 +2235,6 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.out.timed_out` | Timed out | Délai dépassé |
 | `vault.out.cancelled` | Cancelled: the session ended | Annulé : la session s'est terminée |
 | `vault.out.wrong_site` | Refused: the page is not one of its sites | Refusé : la page n'est pas l'un de ses sites |
-| `vault.recovery.print` | Print... | Imprimer... |
 | `vault.unlock.for_request` | {session} on {record} is waiting to {use_phrase} with {title} ({id}). | {session} sur {record} attend de pouvoir {use_phrase} avec {title} ({id}). |
 | `vault.use_phrase.signin` | sign in to {site} | se connecter à {site} |
 | `vault.use_phrase.http` | send a request to {host} | envoyer une requête à {host} |
@@ -2268,22 +2278,12 @@ In French the vault is « Accès » and an entry « un accès » (the user's dec
 | `vault.import.confirm` | Import | Importer |
 | `vault.import.done` | Imported {n} entry. · Imported {n} entries. | {n} accès importé. · {n} accès importés. |
 | `vault.import.plain_warning` | The export file still holds every password in plain text. | Le fichier d'export contient toujours chaque mot de passe en clair. |
-| `vault.import.keep` | Keep the file | Garder le fichier |
 | `vault.save_failed` | Could not save the vault entry. {reason} | Impossible d'enregistrer l'accès. {reason} |
 | `vault.save_secret_failed` | Could not save the password. Type it again. | Impossible d'enregistrer le mot de passe. Saisissez-le à nouveau. |
 | `settings.vault.import` | Import from another password manager | Importer depuis un autre gestionnaire de mots de passe |
 | `settings.vault.import_hint` | Bitwarden, 1Password, KeePassXC, Chrome or Firefox export files. | Fichiers d'export de Bitwarden, 1Password, KeePassXC, Chrome ou Firefox. |
 | `count.vault_entries` | {n} vault entry · {n} vault entries | {n} accès · {n} accès |
-| `cmd.vault_entry_go` | Go to vault entry... | Aller à un accès... |
 | `cmd.vault_import` | Import passwords... | Importer des mots de passe... |
-| `cmd.vault_reveal` | Reveal password | Afficher le mot de passe |
-| `cmd.vault_reveal.secret` | Reveal secret | Afficher le secret |
-| `cmd.vault_reveal.note` | Reveal note | Afficher la note |
-| `cmd.vault_generate` | Generate password... | Générer un mot de passe... |
-| `cmd.vault_move` | Move vault entry to... | Déplacer l'accès vers... |
-| `cmd.vault_change_kind` | Change kind... | Changer de catégorie... |
-| `cmd.vault_env_import` | Import .env file... | Importer un fichier .env... |
-| `cmd.vault_file_choose` | Choose file... | Choisir un fichier... |
 | `cmd.vault_access_on` | Claude Code access: On | Autorisation de Claude Code : activée |
 | `cmd.vault_access_off` | Claude Code access: Off | Autorisation de Claude Code : désactivée |
 | `cmd.vault_request_show` | Show vault request | Afficher la demande d'accès |

@@ -347,14 +347,9 @@ pub struct MoveChoice {
     pub outside: Vec<ContactUse>,
 }
 
-/// "All projects", then each project followed by its epics, with what
-/// would refuse each (components-contacts.md 5, Moving a contact).
-pub fn move_choices(
-    locale: Locale,
-    contact: &Contact,
-    uses: &[ContactUse],
-    projects: &[ProjectTree],
-) -> Vec<MoveChoice> {
+/// Every level a record can move to, with its name in the palette: "All
+/// projects", then each project followed by its epics.
+pub fn levels(locale: Locale, projects: &[ProjectTree]) -> Vec<(ContactLevel, String)> {
     let mut levels = vec![(ContactLevel::All, text(locale, Key::ContactLevelAll))];
     for tree in projects {
         let p = tree.project.id;
@@ -367,6 +362,27 @@ pub fn move_choices(
         }
     }
     levels
+}
+
+/// A level's glyph in the palette.
+pub fn level_icon(level: ContactLevel) -> crate::icons::Icon {
+    use crate::icons::Icon;
+    match level {
+        ContactLevel::All => Icon::Users,
+        ContactLevel::Project(_) => Icon::Folder,
+        ContactLevel::Epic(..) => Icon::Layers,
+    }
+}
+
+/// The [`levels`], with what
+/// would refuse each (components-contacts.md 5, Moving a contact).
+pub fn move_choices(
+    locale: Locale,
+    contact: &Contact,
+    uses: &[ContactUse],
+    projects: &[ProjectTree],
+) -> Vec<MoveChoice> {
+    levels(locale, projects)
         .into_iter()
         .map(|(level, title)| MoveChoice {
             level,

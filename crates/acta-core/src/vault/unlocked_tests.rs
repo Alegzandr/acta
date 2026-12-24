@@ -1971,6 +1971,55 @@ fn a_custom_field_keeps_a_name_of_its_own() {
 }
 
 #[test]
+fn an_edit_is_taken_back_with_its_sealed_values() {
+    let mut ts = test_support::open();
+    let vault = UnlockedVault::create(&mut ts.store, &mp(MASTER)).unwrap();
+    let s = &mut ts.store;
+    let project = s.create_project("Acta", "", H).unwrap();
+    let make = |s: &mut Store| {
+        s.create_vault_entry("GitHub", VaultKind::Login, ContactLevel::All, H)
+            .unwrap()
+    };
+    let id = make(s);
+    let password = SecretField::Password;
+    vault
+        .set_secret(s, id, &password, Some(&sv("first")), H)
+        .unwrap();
+    s.add_vault_field(id, "Owner", "Alexandre", H).unwrap();
+    let before = s.vault_snapshot(id).unwrap();
+    vault
+        .set_secret(s, id, &password, Some(&sv("second")), H)
+        .unwrap();
+    vault
+        .add_secret_field(s, id, "Answer", &sv("blue"), H)
+        .unwrap();
+    s.move_vault_entry(id, ContactLevel::Project(project), H)
+        .unwrap();
+    let after = s.vault_snapshot(id).unwrap();
+    assert!(before != after);
+    assert_eq!(format!("{after:?}"), format!("VaultSnapshot({id})"));
+    let read = |s: &Store| {
+        let value = vault.secret(s, id, &password).unwrap().unwrap();
+        value.expose().to_owned()
+    };
+    s.restore_vault_snapshot(&before, H).unwrap();
+    assert!(s.vault_snapshot(id).unwrap() == before);
+    assert_eq!(read(s), "first");
+    assert_eq!(s.vault_entry(id).unwrap().level, ContactLevel::All);
+    s.restore_vault_snapshot(&after, H).unwrap();
+    assert_eq!(read(s), "second");
+    assert_eq!(s.vault_entry(id).unwrap().fields.len(), 2);
+
+    // An entry given up before anything was typed leaves no trace; one
+    // that holds something stays.
+    let empty = make(s);
+    assert!(s.discard_vault_entry(empty).unwrap());
+    assert!(s.vault_entry_any(empty).is_err());
+    assert!(!s.discard_vault_entry(id).unwrap());
+    assert!(s.vault_entry(id).is_ok());
+}
+
+#[test]
 fn a_file_replaces_the_one_before_it_and_comes_back_whole() {
     use crate::vault::file::{self, FileType, read_file};
     let mut ts = test_support::open();

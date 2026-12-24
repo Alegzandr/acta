@@ -2617,6 +2617,58 @@ impl Shell {
         cx.notify();
     }
 
+    /// "Go to vault entry...": the palette lists the entries the active
+    /// project sees, nearest level first; `Enter` opens the entry's page.
+    fn pick_vault_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bench) = self.bench() else { return };
+        let project = bench.active_project;
+        let ws = bench.ws.clone();
+        let task = ws
+            .read(cx)
+            .db
+            .run(cx, move |store| store.vault_entries(project));
+        cx.spawn_in(window, async move |shell, cx| {
+            let Ok(list) = task.await else { return };
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                let locale = settings::locale(cx);
+                let rows: Vec<_> =
+                    crate::vault_model::groups(&list, project, &ws.read(cx).projects)
+                        .into_iter()
+                        .flat_map(|(_, rows)| rows)
+                        .collect();
+                let choices = rows
+                    .iter()
+                    .map(|e| crate::palette::Choice {
+                        title: e.title.clone(),
+                        detail: crate::vault_model::details(e),
+                        lead: crate::palette::Lead::Icon(crate::vault_model::kind_icon(e.kind)),
+                        trailing: String::new(),
+                        refusal: None,
+                    })
+                    .collect();
+                let ids: Vec<_> = rows.iter().map(|e| e.id).collect();
+                let me = cx.entity().downgrade();
+                let on_pick = crate::palette::OnPick::new(move |i, window, cx| {
+                    if let Some(id) = ids.get(i).copied() {
+                        let _ = me.update(cx, |shell, cx| {
+                            shell.navigate(Route::VaultEntry(id), true, window, cx)
+                        });
+                    }
+                });
+                shell.open_picker(
+                    crate::palette::Picker {
+                        label: text(locale, Key::CmdVaultEntryGo),
+                        choices,
+                    },
+                    on_pick,
+                    window,
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
     /// "Go to contact...": the palette lists the contacts the active
     /// project sees, nearest level first, with their details; `Enter`
     /// opens the contact page.
@@ -3488,6 +3540,10 @@ impl Shell {
             attachment_openable: crate::attach_ui::focused_file(window, cx)
                 .is_some_and(|f| crate::open_with_ui::openable(&f)),
             on_contact: matches!(bench.page, PageView::Contact(_)),
+            vault_entry: match &bench.page {
+                PageView::Vault(page) => page.read(cx).shown_entry(),
+                _ => None,
+            },
             transcript: match &bench.page {
                 PageView::Transcript(page) => Some(page.read(cx).processed().unwrap_or(false)),
                 _ => None,
@@ -4009,6 +4065,15 @@ impl Shell {
                     b.ws.read(cx).vault.projects.contains(&p).then_some(p)
                 });
                 self.navigate(Route::Vault(project), true, window, cx)
+            }
+            Command::VaultEntryGo => self.pick_vault_entry(window, cx),
+            Command::VaultEntry(v) => {
+                if let Some(bench) = self.bench()
+                    && let PageView::Vault(page) = &bench.page
+                {
+                    let page = page.clone();
+                    page.update(cx, |page, cx| page.run_entry(v, window, cx));
+                }
             }
             Command::VaultNew => {
                 if self.vault_state(cx).is_none() {

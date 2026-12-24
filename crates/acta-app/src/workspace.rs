@@ -256,6 +256,11 @@ pub enum Undo {
         survivor: KbId,
         other: KbId,
     },
+    /// A vault entry edited: its values before, the sealed ones as stored.
+    VaultEntry {
+        back: Box<acta_core::store::VaultSnapshot>,
+        expect: Box<acta_core::store::VaultSnapshot>,
+    },
     /// Several steps taken back as one, all or none.
     Many(Vec<Undo>),
 }
@@ -513,6 +518,10 @@ impl Undo {
             }
             Undo::Unfile(id) => !store.note(*id)?.is_open(),
             Undo::Refile(before) => store.note(before.id)?.is_open(),
+            Undo::VaultEntry { expect, .. } => {
+                is_live(store, Record::VaultEntry(expect.id))?
+                    && store.vault_snapshot(expect.id)? == **expect
+            }
             Undo::Many(all) => {
                 for undo in all {
                     if !undo.matches(store)? {
@@ -924,6 +933,13 @@ impl Undo {
             Undo::Refile(before) => {
                 store.restore_note_fate(before.id, before, me)?;
                 Undo::Unfile(before.id)
+            }
+            Undo::VaultEntry { back, expect } => {
+                store.restore_vault_snapshot(back, me)?;
+                Undo::VaultEntry {
+                    back: expect.clone(),
+                    expect: back.clone(),
+                }
             }
             Undo::Many(all) => {
                 let mut inverse = Vec::with_capacity(all.len());
@@ -1702,6 +1718,34 @@ impl Workspace {
         self.write_undoable(cx, project, message, f).detach();
     }
 
+    /// A write to a vault entry, one undo step: the entry as it was comes
+    /// back whole, its sealed values without being opened.
+    pub fn write_vault_entry(
+        &mut self,
+        id: acta_core::model::VaultEntryId,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&mut Store) -> acta_core::Result<()> + Send + 'static,
+    ) -> Task<Result<(), WriteError>> {
+        // The value on screen may be the one about to change.
+        if self.vault.revealed.as_ref().is_some_and(|r| r.of(id)) {
+            self.vault_hide(cx);
+        }
+        self.write_undoable(cx, None, None, move |store| {
+            let back = store.vault_snapshot(id)?;
+            write(store)?;
+            let expect = store.vault_snapshot(id)?;
+            let undo = if back == expect {
+                Undo::Many(Vec::new())
+            } else {
+                Undo::VaultEntry {
+                    back: Box::new(back),
+                    expect: Box::new(expect),
+                }
+            };
+            Ok((undo, ()))
+        })
+    }
+
     /// Set a topic's status; the undo holds the status read in the same
     /// transaction.
     pub fn set_status(&mut self, id: TopicId, status: Status, cx: &mut Context<Self>) {
@@ -2213,6 +2257,8 @@ impl Workspace {
             return Task::ready(None);
         };
         self.undoing = true;
+        // The step may bring another value back under the one on screen.
+        self.vault_hide(cx);
         let started = self.actions.get(&project).copied().unwrap_or(0);
         let applied = step.clone();
         let task = self.write(cx, Key::ErrorSave, move |store| {

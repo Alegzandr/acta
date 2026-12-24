@@ -66,6 +66,10 @@ impl Shell {
         };
         match &bench.page {
             PageView::Contact(_) => (out.rename, out.move_to, out.delete) = (true, true, true),
+            PageView::Vault(page) => {
+                let on = page.read(cx).shown_entry().is_some();
+                (out.rename, out.move_to, out.delete) = (on, on, on);
+            }
             PageView::Transcript(_) => (out.rename, out.delete) = (true, true),
             PageView::Doc(_) => out.move_to = true,
             PageView::Knowledge(page) => out.move_to = page.read(cx).reader().is_some(),
@@ -169,7 +173,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use commands::{ContactCommand as C, QuestionCommand as Q, TranscriptCommand as R};
+        use commands::{
+            ContactCommand as C, QuestionCommand as Q, TranscriptCommand as R, VaultCommand as V,
+        };
         if let Some(row) = self.focused_tree_row(window, cx) {
             match command {
                 Command::Rename => self.start_rename(&row, window, cx),
@@ -195,6 +201,9 @@ impl Shell {
             (PageView::Contact(_), Command::Rename) => Some(Command::Contact(C::Rename)),
             (PageView::Contact(_), Command::MoveTo) => Some(Command::Contact(C::Move)),
             (PageView::Contact(_), Command::Delete) => Some(Command::Contact(C::Delete)),
+            (PageView::Vault(_), Command::Rename) => Some(Command::VaultEntry(V::Rename)),
+            (PageView::Vault(_), Command::MoveTo) => Some(Command::VaultEntry(V::Move)),
+            (PageView::Vault(_), Command::Delete) => Some(Command::VaultEntry(V::Delete)),
             (PageView::Transcript(_), Command::Rename) => Some(Command::Transcript(R::Rename)),
             (PageView::Transcript(_), Command::Delete) => Some(Command::Transcript(R::Delete)),
             (PageView::Doc(_) | PageView::Knowledge(_), Command::MoveTo) => Some(Command::KbMoveTo),

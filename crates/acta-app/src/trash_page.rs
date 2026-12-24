@@ -222,9 +222,7 @@ fn kind_icon(record: Record) -> Icon {
         Record::Contact(_) => Icon::User,
         Record::Attachment(_) => Icon::Paperclip,
         Record::Transcript(_) => Icon::FileText,
-        // The kind glyphs (log-in, key, file-lock) and `trash.kind_vault`
-        // arrive with the vault's views (components-vault.md 5).
-        Record::VaultEntry(_) => Icon::FileText,
+        Record::VaultEntry(_) => Icon::KeyRound,
     }
 }
 

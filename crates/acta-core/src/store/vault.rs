@@ -31,6 +31,28 @@ use crate::vault::{
     VaultField, VaultInfo, VaultKind, file, is_builtin_name, normalise_site,
 };
 
+/// An entry's own values at one moment, for the undo of an edit: a sealed
+/// value is here as it is stored, never opened.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VaultSnapshot {
+    pub id: VaultEntryId,
+    level: ContactLevel,
+    title: String,
+    kind: VaultKind,
+    username: Option<String>,
+    sites: Vec<String>,
+    /// uuid, name, secret, public value, position.
+    fields: Vec<(String, String, bool, Option<String>, i64)>,
+    /// Field, the key that sealed it, the sealed bytes.
+    secrets: Vec<(String, String, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for VaultSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "VaultSnapshot({})", self.id)
+    }
+}
+
 const ENTRY_COLS: &str = "x.id, x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by,
     x.project_id, x.epic_id, x.title, x.kind, x.username, x.sites, x.access, x.use_sign_in, x.use_http,
     x.use_run, x.http_hosts, x.ask, x.last_used_at, x.last_used_by, x.created_by";
@@ -731,6 +753,98 @@ impl Store {
             tx.execute(
                 "UPDATE vault_fields SET value = ?3 WHERE entry_id = ?1 AND uuid = ?2",
                 params![id.0, field, value],
+            )?;
+        }
+        touch(&tx, id.0, author, now_ms())?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Removes an entry its maker gave up on before anything was typed in
+    /// it, without a trace; anything else is left alone. Whether it went.
+    pub fn discard_vault_entry(&mut self, id: VaultEntryId) -> Result<bool> {
+        let tx = self.write()?;
+        let e = read_entry(&tx, id, false)?;
+        let untouched = e.username.is_none()
+            && e.sites.is_empty()
+            && e.fields.is_empty()
+            && e.secrets.is_empty()
+            && e.last_used_at.is_none()
+            && e.stamp.created_at == e.stamp.updated_at;
+        if untouched {
+            erase_entries(&tx, &id.0.to_string())?;
+        }
+        tx.commit()?;
+        Ok(untouched)
+    }
+
+    /// The entry as an undo step keeps it. Its sealed values stay sealed.
+    pub fn vault_snapshot(&self, id: VaultEntryId) -> Result<VaultSnapshot> {
+        let e = read_entry(&self.conn, id, false)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT uuid, name, secret, value, position FROM vault_fields
+              WHERE entry_id = ?1 ORDER BY id",
+        )?;
+        let fields = stmt
+            .query_map([id.0], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT field, key_id, sealed FROM vault_secrets WHERE entry_id = ?1 ORDER BY field",
+        )?;
+        let secrets = stmt
+            .query_map([id.0], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(VaultSnapshot {
+            id,
+            level: e.level,
+            title: e.title,
+            kind: e.kind,
+            username: e.username,
+            sites: e.sites,
+            fields,
+            secrets,
+        })
+    }
+
+    /// Puts a live entry back as `snapshot` has it.
+    pub fn restore_vault_snapshot(
+        &mut self,
+        snapshot: &VaultSnapshot,
+        author: Author,
+    ) -> Result<()> {
+        let id = snapshot.id;
+        let tx = self.write()?;
+        read_entry(&tx, id, false)?;
+        check_level(&tx, snapshot.level)?;
+        tx.execute(
+            "UPDATE vault_entries SET project_id = ?2, epic_id = ?3, title = ?4, kind = ?5,
+                    username = ?6, sites = ?7 WHERE id = ?1",
+            params![
+                id.0,
+                snapshot.level.project().map(|p| p.0),
+                snapshot.level.epic().map(|e| e.0),
+                snapshot.title,
+                snapshot.kind,
+                snapshot.username,
+                json(&snapshot.sites),
+            ],
+        )?;
+        tx.execute("DELETE FROM vault_fields WHERE entry_id = ?1", [id.0])?;
+        for (uuid, name, secret, value, position) in &snapshot.fields {
+            tx.execute(
+                "INSERT INTO vault_fields (uuid, entry_id, name, secret, value, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![uuid, id.0, name, secret, value, position],
+            )?;
+        }
+        tx.execute("DELETE FROM vault_secrets WHERE entry_id = ?1", [id.0])?;
+        for (field, key_id, sealed) in &snapshot.secrets {
+            tx.execute(
+                "INSERT INTO vault_secrets (entry_id, field, key_id, sealed)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![id.0, field, key_id, sealed],
             )?;
         }
         touch(&tx, id.0, author, now_ms())?;

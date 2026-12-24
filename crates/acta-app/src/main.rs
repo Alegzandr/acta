@@ -67,6 +67,8 @@ mod palette;
 mod palette_model;
 mod paths_view;
 mod preferences;
+#[cfg(windows)]
+mod print;
 mod question_view;
 mod questions_model;
 mod questions_page;

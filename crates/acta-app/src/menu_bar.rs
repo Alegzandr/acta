@@ -346,8 +346,11 @@ fn go(b: &mut Builder, ctx: &Context, platform: Platform) {
         .item(Command::GoTopic)
         .item(Command::SwitchProject)
         .item(Command::OpenKnowledge)
-        .item(Command::ContactGo)
-        .push(Command::GoToFile, ctx.files.is_some(), Mark::None)
+        .item(Command::ContactGo);
+    if ctx.vault.is_some() {
+        b.item(Command::VaultEntryGo);
+    }
+    b.push(Command::GoToFile, ctx.files.is_some(), Mark::None)
         .push(Command::GoHeading, ctx.on_doc, Mark::None)
         .sep()
         .item(Command::GoInbox)

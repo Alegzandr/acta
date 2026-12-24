@@ -24,11 +24,13 @@ pub(super) struct FileSide {
     source: Option<(VaultEntryId, PathBuf)>,
     /// A line under a row: where the file was saved, or what failed.
     line: Option<(VaultEntryId, SecretField, FileLine)>,
+    /// A `.env` file whose variables were just added.
+    pub(super) env: Option<super::actions::EnvDone>,
     /// The system dialog open; a new one takes its place. A lock leaves it:
     /// what the person picks asks for the unlock again.
-    dialog: Option<Task<()>>,
+    pub(super) dialog: Option<Task<()>>,
     /// The file being read.
-    task: Option<Task<()>>,
+    pub(super) task: Option<Task<()>>,
 }
 
 struct FileAsk {
@@ -46,20 +48,20 @@ enum FileLine {
 }
 
 /// Why a picked file was not read.
-enum Unread {
+pub(super) enum Unread {
     TooLarge,
     Failed,
 }
 
 /// The name of a path's file, as the entry keeps it.
-fn file_name(path: &Path) -> String {
+pub(super) fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
 /// The bytes of a picked file, never more than an entry keeps.
-fn read_path(path: &Path) -> Result<Zeroizing<Vec<u8>>, Unread> {
+pub(super) fn read_path(path: &Path) -> Result<Zeroizing<Vec<u8>>, Unread> {
     use std::io::Read as _;
     let meta = std::fs::metadata(path).map_err(|_| Unread::Failed)?;
     if !meta.is_file() {
@@ -80,7 +82,7 @@ fn read_path(path: &Path) -> Result<Zeroizing<Vec<u8>>, Unread> {
 }
 
 /// Moves a file to the system's trash; it blocks.
-fn to_system_trash(path: &Path) -> bool {
+pub(super) fn to_system_trash(path: &Path) -> bool {
     #[allow(unused_mut)]
     let mut trash = trash::TrashContext::new();
     // The Finder would ask the person to let Acta drive it.
@@ -127,7 +129,7 @@ impl VaultPage {
     }
 
     /// Whether `id` is still the entry on the page or in the reader.
-    fn shows(&self, id: VaultEntryId) -> bool {
+    pub(super) fn shows(&self, id: VaultEntryId) -> bool {
         match self.scope {
             Scope::Entry(shown) => shown == id,
             Scope::List(_) => self.selected == Some(id),
@@ -278,7 +280,7 @@ impl VaultPage {
                 };
                 let written = page.ws.update(cx, |ws, cx| {
                     ws.vault_used();
-                    ws.write(cx, Key::ErrorSave, move |store| write(&key, store))
+                    ws.write_vault_entry(id, cx, move |store| write(&key, store))
                 });
                 cx.spawn(async move |page, cx| {
                     if written.await.is_err() {
@@ -544,9 +546,10 @@ impl VaultPage {
         self.forget_file();
         self.rows_changed();
         self.ws.update(cx, |ws, cx| {
-            ws.write_detached(cx, Key::ErrorSave, move |store| {
+            ws.write_vault_entry(id, cx, move |store| {
                 store.clear_vault_file(id, Author::Human)
             })
+            .detach()
         });
         cx.notify();
     }

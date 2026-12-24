@@ -72,7 +72,9 @@ pub use transcripts::{
 };
 pub use trash::{Refused, RestoredMany, TRASH_RETENTION_MS, TrashItem};
 pub use trash_dates::{Leaves, TRASH_NOTICE_MS, TrashMaintenance};
-pub use vault::{VaultImport, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret};
+pub use vault::{
+    VaultImport, VaultSnapshot, XVault, XVaultEntry, XVaultField, XVaultKey, XVaultSecret,
+};
 
 use crate::db::{self, ChangeWatcher, Mode, Opened};
 use crate::error::{Error, OpenError, Result};

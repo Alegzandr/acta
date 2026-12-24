@@ -339,6 +339,12 @@ pub struct VaultDialog {
     uuid: String,
     /// "Saved as ..." under the hint: the file's name and path.
     saved: Option<(String, PathBuf)>,
+    /// "Print...", focused when the words show, and "I have kept it",
+    /// focused once they were printed or saved.
+    print_focus: FocusHandle,
+    kept_focus: FocusHandle,
+    /// The system's print dialog is open.
+    printing: bool,
     /// The 5 inline error of the step.
     error: Option<String>,
     /// A write or an unwrap is running: the buttons wait.
@@ -403,6 +409,9 @@ impl VaultDialog {
             key: None,
             uuid: String::new(),
             saved: None,
+            print_focus: cx.focus_handle(),
+            kept_focus: cx.focus_handle(),
+            printing: false,
             error: None,
             busy: false,
             slow: false,
@@ -729,6 +738,7 @@ impl VaultDialog {
                 }
                 self.saved = None;
                 self.enter(Step::RecoveryWords(words), window, cx);
+                window.focus(&self.print_focus, cx);
             }
             Err(_) => {
                 self.error = Some(text(settings::locale(cx), Key::VaultCreateFailed));
@@ -827,8 +837,55 @@ impl VaultDialog {
         });
     }
 
+    /// "Print...": the system's print dialog, on a thread of its own (it
+    /// blocks until it closes), with a page laid out in memory. Printed or
+    /// not, the next thing to answer is "I have kept it".
+    fn print_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.key.clone().filter(|_| !self.printing && !self.busy) else {
+            return;
+        };
+        self.printing = true;
+        let locale = settings::locale(cx);
+        let page = key.words().file_text(
+            &text(locale, Key::VaultRecoveryFileName),
+            &crate::when::date(locale, acta_core::time::now_ms()),
+        );
+        let (done, over) = async_channel::bounded::<()>(1);
+        #[cfg(windows)]
+        {
+            use acta_webview::wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let owner = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+                Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+                _ => 0,
+            };
+            std::thread::spawn(move || {
+                crate::print::print(owner, &page);
+                let _ = done.try_send(());
+            });
+        }
+        // Drawn on Windows only.
+        #[cfg(not(windows))]
+        drop((page, done));
+        cx.spawn_in(window, async move |d, cx| {
+            let _ = over.recv().await;
+            let _ = d.update_in(cx, |d, window, cx| {
+                d.printing = false;
+                d.focus_kept(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The words are on paper or in a file: "I have kept it" is next.
+    fn focus_kept(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.step, Step::RecoveryWords(_)) {
+            window.focus(&self.kept_focus, cx);
+        }
+        cx.notify();
+    }
+
     /// "Save as file...": the person's own copy, where they choose.
-    fn save_words(&mut self, cx: &mut Context<Self>) {
+    fn save_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.key.clone() else { return };
         let locale = settings::locale(cx);
         let heading = text(locale, Key::VaultRecoveryFileName);
@@ -837,7 +894,7 @@ impl VaultDialog {
         // No folder suggested: the system's dialog opens where it opens,
         // and the person chooses (ideally off this computer).
         let chosen = cx.prompt_for_new_path(std::path::Path::new(""), Some(&name));
-        self._task = cx.spawn(async move |d, cx| {
+        self._task = cx.spawn_in(window, async move |d, cx| {
             let Ok(Ok(Some(path))) = chosen.await else {
                 return;
             };
@@ -849,9 +906,10 @@ impl VaultDialog {
                     std::fs::write(&target, body.as_bytes())
                 })
                 .await;
-            let _ = d.update(cx, |d, cx| {
+            let _ = d.update_in(cx, |d, window, cx| {
                 match written {
                     Ok(()) => {
+                        d.focus_kept(window, cx);
                         let file = path
                             .file_name()
                             .map(|n| n.to_string_lossy().into_owned())
@@ -1783,12 +1841,21 @@ impl VaultDialog {
                     body,
                     vec![
                         btn(
+                            "vault-print",
+                            Key::VaultRecoveryPrint,
+                            Variant::Secondary,
+                            busy,
+                        )
+                        .track_focus(&self.print_focus)
+                        .on_click(cx.listener(|d, _, window, cx| d.print_words(window, cx)))
+                        .into_any_element(),
+                        btn(
                             "vault-save",
                             Key::VaultRecoverySave,
                             Variant::Secondary,
                             busy,
                         )
-                        .on_click(cx.listener(|d, _, _, cx| d.save_words(cx)))
+                        .on_click(cx.listener(|d, _, window, cx| d.save_words(window, cx)))
                         .into_any_element(),
                     ],
                     vec![
@@ -1797,6 +1864,7 @@ impl VaultDialog {
                             .on_click(cx.listener(|d, _, window, cx| d.set_up_over(window, cx)))
                             .into_any_element(),
                         btn("vault-kept", Key::VaultRecoveryKept, Variant::Primary, busy)
+                            .track_focus(&self.kept_focus)
                             .on_click(
                                 cx.listener(move |d, _, window, cx| d.kept(words, window, cx)),
                             )

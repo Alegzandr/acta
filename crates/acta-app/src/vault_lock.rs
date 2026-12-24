@@ -390,6 +390,11 @@ impl Revealed {
         self.owner == owner && self.entry == entry && &self.field == field
     }
 
+    /// Whether it is one of `entry`'s values.
+    pub fn of(&self, entry: VaultEntryId) -> bool {
+        self.entry == entry
+    }
+
     /// A one-time code's own seconds left ("18 s"), `None` for a value.
     pub fn code_left(&self) -> Option<u64> {
         self.code

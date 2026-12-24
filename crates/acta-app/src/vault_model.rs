@@ -209,6 +209,16 @@ pub fn hosts(e: &VaultEntry) -> Vec<String> {
         .collect()
 }
 
+/// "alexandre \u{b7} github.com": the username and the first host.
+pub fn details(e: &VaultEntry) -> String {
+    [e.username.clone(), hosts(e).into_iter().next()]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
 /// Whether the search `query` finds the entry: its title, username,
 /// sites and public fields (names and values), never a sealed value.
 pub fn matches(e: &VaultEntry, query: &str) -> bool {
