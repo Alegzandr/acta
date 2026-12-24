@@ -12,6 +12,7 @@ import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Icon, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
+import { exchangeDialog } from "../exchange/state.ts";
 import { due, today } from "../format.ts";
 import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
@@ -200,7 +201,8 @@ export function Tree() {
       { label: t("common.open"), run: () => openRow(row) },
       { label: t("tab.open_new"), keys: keys("record.open_new_tab"), run: () => openRow(row, { newTab: true }) },
     ];
-    if (!ownerOf(row)) return actions;
+    const record = ownerOf(row);
+    if (!record) return actions;
     return [
       ...actions,
       "line",
@@ -217,6 +219,8 @@ export function Tree() {
       "line",
       ...item("record.rename", t("tree.rename")),
       ...item("record.move", t("tree.move_epic")),
+      "line",
+      { label: t("cmd.handover"), run: () => exchangeDialog.set({ kind: "handover", record }) },
       "line",
       { label: t("common.delete"), danger: true, keys: keys("record.delete"), run: () => act["record.delete"]?.run() },
     ];

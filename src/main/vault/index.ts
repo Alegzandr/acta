@@ -23,8 +23,13 @@ function hello(): Hello | null {
     supported: async () => get().supported(),
     enrol: async (uuid) => get().enrol(uuid),
     sign: async (uuid) => get().sign(uuid),
+    forget: async (uuid) => get().forget(uuid),
   };
 }
+
+/** The vault went with a reset: its Windows Hello key too. Without it, it is of no use and stays. */
+export const forgetHello = (vaultUuid: string): Promise<void> =>
+  Promise.resolve(hello()?.forget(vaultUuid)).catch(() => {});
 
 export function startVault(parts: {
   window: BrowserWindow;

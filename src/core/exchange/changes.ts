@@ -7,7 +7,7 @@ import type { RecordRef, Status } from "../model.ts";
 import type { Store } from "../store/store.ts";
 import type { Written } from "./import.ts";
 
-const GAINS = {
+export const GAINS = {
   /** Those people or Claude Code wrote, not Acta's own events. */
   entries: 0,
   entriesChanged: 0,

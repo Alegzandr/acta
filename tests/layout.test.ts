@@ -36,7 +36,9 @@ import {
   type ViewId,
   viewOf,
   viewToPage,
+  withoutRecords,
 } from "../src/shared/layout.ts";
+import { DEFAULTS, forgetRecords } from "../src/shared/preferences.ts";
 
 const all = () => true;
 const P = (n: number): PageTab => `tab:${n}`;
@@ -340,4 +342,25 @@ describe("what fits", () => {
     layout.bottom.size = 900;
     expect(fitLayout(layout, { ...body, height: 500 }).bottom).toBe(292);
   });
+});
+
+test("a reset keeps the panes and the pages that are not records", () => {
+  const page = { direction: "row", shares: [1], focused: 0, groups: [{ tabs: ["T-4", "settings", "N-2"], active: 2 }] };
+  const stored = {
+    ...toStored(
+      defaults([], () => true),
+      () => null,
+    ),
+    page,
+  } as Parameters<typeof withoutRecords>[0];
+  stored.areas.left.size = 333;
+  const kept = withoutRecords(stored);
+  expect(kept.page.groups).toEqual([{ tabs: ["settings"], active: 0 }]);
+  expect(kept.areas.left.size).toBe(333);
+  const forgotten = forgetRecords({
+    ...DEFAULTS,
+    ...{ folded: ["P-1"], places: { "T-4": 3 } as never, resuming: true, layout: stored },
+  });
+  expect(forgotten).toMatchObject({ folded: [], unfolded: [], places: {}, sessions: [], resuming: false });
+  expect(JSON.stringify(forgotten)).not.toMatch(/T-4|N-2|P-1/);
 });

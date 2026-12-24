@@ -129,6 +129,7 @@ export class SessionManager {
       this.#endRules(entry);
     }
     this.#host.preferences.update({ resuming: false });
+    this.#endPresence();
     this.#presence?.close();
   }
 
@@ -437,6 +438,18 @@ export class SessionManager {
   }
 
   // ---- presence ----
+
+  /** Ended with their terminal, whose hooks may have no time to say so. */
+  #endPresence(): void {
+    try {
+      for (const { shown } of this.#entries.values()) {
+        const session = isRunning(shown) ? ofLaunch(this.#live, shown.token) : undefined;
+        if (session) this.#presence?.setState(session.id, "ended", null, Date.now());
+      }
+    } catch (error) {
+      log(`sessions: presence not ended (${errorKind(error)})`);
+    }
+  }
 
   #watch(): void {
     let version = -1;

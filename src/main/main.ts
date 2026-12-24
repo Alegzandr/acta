@@ -2,21 +2,26 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { app, type BrowserWindow, Menu } from "electron";
+import { app, type BrowserWindow, Menu, shell } from "electron";
 import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runClaude, type Setup } from "../core/claude/setup.ts";
+import { DB_FILE } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
+import { unreadableName } from "../core/recover.ts";
+import { eraseIfRequested } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
+import type { Lost, Notice } from "../shared/exchange.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
+import { NOTICE_KEY } from "./exchange.ts";
 import { followFolders } from "./folders.ts";
-import { handleIpc } from "./ipc.ts";
+import { handleIpc, type Running } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { setMenus } from "./menus.ts";
@@ -24,6 +29,7 @@ import { Network } from "./network.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
+import { forgetHello } from "./vault/index.ts";
 import { installed, runHooks } from "./velopack.ts";
 import { createWindow, denyPermissions } from "./window.ts";
 
@@ -53,17 +59,73 @@ for (const name of ["disable-component-update", "disable-background-networking",
 }
 registerScheme();
 
-function openStore(): { store: Store | null; openError: WireError | null } {
+interface OpenedStore {
+  store: Store | null;
+  openError: WireError | null;
+  lost: Lost | null;
+}
+
+const config = () => userStore({ released: app.isPackaged });
+
+/** `empty`: the data of an earlier Acta is not brought over, as after a reset. */
+function openStore({ empty = false } = {}): OpenedStore {
   try {
     const started = performance.now();
-    const store = Store.open(userStore({ released: app.isPackaged }));
+    const { legacy, ...own } = config();
+    const store = Store.open(legacy && !empty ? { ...own, legacy } : own);
     log(`database: ${store.outcome} (${Math.round(performance.now() - started)} ms)`);
-    return { store, openError: null };
+    return { store, openError: null, lost: null };
   } catch (error) {
     const openError = toWire(error);
     log(`database: not opened (${openError.code}, ${errorKind(error)})`);
-    return { store: null, openError };
+    const lost = openError.code === "key_missing" || openError.code === "key_wrong";
+    return {
+      ...{ store: null, openError },
+      lost: lost ? { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) } : null,
+    };
   }
+}
+
+/** The sessions that Acta ended as it quit may still be closing. */
+const ERASE_TRIES = 10;
+const ERASE_RETRY_MS = 500;
+
+/** Before anything opens the database. */
+async function resetIfAsked(): Promise<"erased" | "failed" | null> {
+  try {
+    const { keys } = config();
+    let erased = eraseIfRequested(dir, keys);
+    for (let n = 1; n < ERASE_TRIES && erased && !erased.done && erased.why === "busy"; n++) {
+      await new Promise((done) => setTimeout(done, ERASE_RETRY_MS));
+      erased = eraseIfRequested(dir, keys);
+    }
+    if (!erased) return null;
+    log(erased.done ? `reset: data erased (${erased.left} left)` : `reset: not done (${erased.why})`);
+    if (erased.done && erased.vault) void forgetHello(erased.vault);
+    return erased.done ? "erased" : erased.why === "busy" ? "failed" : null;
+  } catch (error) {
+    log(`reset: failed (${errorKind(error)})`);
+    return "failed";
+  }
+}
+
+/** What the database was given to say after a restart. */
+function takeNotice(store: Store | null): Notice | null {
+  try {
+    const text = store?.localValue(NOTICE_KEY);
+    if (!store || !text) return null;
+    store.setLocalValue(NOTICE_KEY, null);
+    return JSON.parse(text) as Notice;
+  } catch {
+    return null;
+  }
+}
+
+/** The system starts the AppImage, not what is mounted from it. */
+function restart(): void {
+  const { APPIMAGE } = process.env;
+  app.relaunch(app.isPackaged ? { args: [], ...(APPIMAGE && { execPath: APPIMAGE }) } : undefined);
+  app.quit();
 }
 
 /** The end to end test of the packaged app serves its feed on this machine. */
@@ -74,7 +136,7 @@ const network = new Network(dir);
 /** The proxy the person set, before the database is open. */
 function startNetwork(): void {
   try {
-    network.start(proxyAtLaunch(userStore({ released: app.isPackaged })));
+    network.start(proxyAtLaunch(config()));
   } catch (error) {
     // Said when the database is opened.
     log(`network: setting not read (${errorKind(error)})`);
@@ -96,28 +158,45 @@ async function updating(): Promise<boolean> {
   }).atLaunch(startedByUpdater);
 }
 
+const AFTER_START_MS = 5_000;
+
 async function start(): Promise<void> {
   await app.whenReady();
+  const reset = await resetIfAsked();
   startNetwork();
-  if (await updating()) return;
+  if (reset !== "erased" && (await updating())) return;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
   else Menu.setApplicationMenu(null);
   denyPermissions();
   serveApp(path.join(__dirname, "../renderer"));
-  const { store, openError } = openStore();
+  const first = openStore({ empty: reset === "erased" });
   const { window, zoom } = createWindow(preferences);
-  const running = handleIpc({
-    window,
-    zoom,
-    preferences,
-    store,
-    network,
-    openError,
-    claudeSetup,
-    openDir: path.join(dir, "open"),
-  });
-  if (store) followFolders(window, store, () => running?.changed({ folders: true }));
+  let running: Running | null = null;
+  let store: Store | null = null;
+  function begin(opened: OpenedStore, notice: Notice | null, fresh: boolean): Running | null {
+    const { store: open } = opened;
+    store = open;
+    running = handleIpc({
+      ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
+      ...{ claudeSetup, openDir: path.join(dir, "open"), restart },
+      showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
+      reopen(next, said) {
+        const again = next ? { store: next, openError: null, lost: null } : openStore();
+        const begun = begin(again, said ?? null, next !== undefined);
+        window.webContents.reload();
+        if (begun) void begun.claude.check();
+        return begun;
+      },
+    });
+    if (open) {
+      followFolders(window, open, () => running?.changed({ folders: true }));
+      setTimeout(maintain, AFTER_START_MS, window, open, () => running?.changed());
+    }
+    return running;
+  }
+  const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
+  begin(first, notice, reset === "erased");
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
@@ -145,11 +224,10 @@ async function start(): Promise<void> {
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    if (store) maintain(window, store, () => running?.changed());
     afterStart()
       .catch((error) => log(`after start: ${errorKind(error)}`))
       .then(() => running?.claude.check());
-  }, 5_000);
+  }, AFTER_START_MS);
 }
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */

@@ -5,6 +5,7 @@
  * asynchronous and in `on-disk.ts`.
  */
 
+import fs from "node:fs";
 import path from "node:path";
 import type { ProxyPatch } from "../shared/network.ts";
 import * as commits from "./claude/commit-rules.ts";
@@ -15,6 +16,8 @@ import { kbAround } from "./kb-around.ts";
 import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
 import { onDisk } from "./on-disk.ts";
+import { resetCounts } from "./reset.ts";
+import type { Snapshot } from "./snapshots.ts";
 import * as files from "./store/attachments.ts";
 import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
@@ -45,6 +48,11 @@ import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
 
 /** What Settings tells of the data. */
+export interface StoredSnapshot extends Omit<Snapshot, "path"> {
+  /** Its file, without the folder. */
+  name: string;
+  size: number;
+}
 export interface StoredData {
   /** Of the database. */
   path: string;
@@ -178,6 +186,12 @@ export const queries = {
       files: files.storedTotals(s),
     };
   },
+  "data.snapshots": (s: Store, _: null): StoredSnapshot[] =>
+    s.snapshots().map(({ path: file, kind, takenAt }) => ({
+      ...{ name: path.basename(file), kind, takenAt },
+      size: fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0,
+    })),
+  "data.resetCounts": (s: Store, _: null) => resetCounts(s),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),

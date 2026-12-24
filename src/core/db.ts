@@ -28,6 +28,8 @@ type Sqlite = typeof import("better-sqlite3");
 export interface ConnectOptions {
   readonly?: boolean;
   create?: boolean;
+  /** Fails with `SQLITE_BUSY` at once while any other connection, of any process, has the file open. */
+  alone?: boolean;
 }
 
 /** One connection with a raw key. A key that does not fit is `key_wrong`. */
@@ -36,7 +38,7 @@ export function connect(file: string, key: Key, options: ConnectOptions = {}): D
   const db = new SqliteDatabase(file, {
     readonly: options.readonly ?? false,
     fileMustExist: !options.create,
-    timeout: BUSY_TIMEOUT_MS,
+    timeout: options.alone ? 0 : BUSY_TIMEOUT_MS,
   });
   try {
     // SQLCipher 4's format, the one the Rust app wrote. The raw key skips
@@ -44,6 +46,8 @@ export function connect(file: string, key: Key, options: ConnectOptions = {}): D
     db.pragma("cipher = 'sqlcipher'");
     db.pragma("legacy = 4");
     db.pragma(`key = "x'${key.toHex()}'"`);
+    // Set before the first read, which then takes the file for itself.
+    if (options.alone) db.pragma("locking_mode = EXCLUSIVE");
     db.prepare("SELECT count(*) FROM sqlite_master").get();
   } catch (error) {
     db.close();

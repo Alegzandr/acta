@@ -1,0 +1,79 @@
+/** Backups, handovers, imports, snapshots, reset, and a database that does not open: what the page asks for and is told. */
+import type { WireError } from "../core/error.ts";
+import type { ImportChanges } from "../core/exchange/changes.ts";
+import type { Handover } from "../core/exchange/handover.ts";
+import type { ImportInto, ImportPlaces, ImportReport } from "../core/exchange/place.ts";
+import type { ResetOptions } from "../core/reset.ts";
+import type { Result } from "./ipc.ts";
+
+export interface SavedFile {
+  /** Its name, without the folder. */
+  name: string;
+  projects: number;
+  epics: number;
+  topics: number;
+}
+
+export interface Preview {
+  report: ImportReport;
+  changes: ImportChanges;
+}
+
+export interface OpenedBackup extends Preview {
+  exportedAt: number;
+  version: number;
+  projects: number;
+  /** For a file of one project, when there are projects here. */
+  places: ImportPlaces | null;
+  /** The file's vault: what opens it. */
+  vault: { opened: boolean; recovery: boolean; password: boolean };
+}
+
+export interface Imported {
+  report: ImportReport;
+  /** Working folders that are not on this computer. */
+  missing: number;
+  /** A recovered folder committed automatically: it is Manual now. */
+  hadAutomatic: boolean;
+}
+
+/** What Acta says once, as the page opens. */
+export type Notice =
+  | { kind: "restored"; at: number }
+  | { kind: "reset_failed" }
+  | { kind: "recovered"; imported: Imported }
+  | { kind: "recovery_failed" };
+
+/** The database does not open. Nothing was changed. */
+export interface Lost {
+  file: string;
+  /** The name it keeps when one starts without it. */
+  keptAs: string;
+}
+
+export interface ExchangeBridge {
+  /** Asks where, then writes the backup. Null when the user gave up. */
+  backup(what: { projectId: number | null; files: boolean; passphrase: string }): Promise<Result<SavedFile | null>>;
+  handover(what: Handover & { passphrase: string }): Promise<Result<SavedFile | null>>;
+  /** The file written last, in the system's file manager. */
+  showSaved(): Promise<void>;
+  /** Asks for a file. Null when the user gave up; `refused` when an import could not read it. */
+  chooseImport(): Promise<{ name: string; refused: WireError | null } | null>;
+  openImport(passphrase: string): Promise<Result<OpenedBackup>>;
+  previewInto(into: ImportInto): Promise<Result<Preview>>;
+  /** Without a database, the page opens again on what was imported. */
+  import(into: ImportInto | null): Promise<Result<Imported | null>>;
+  /** Forgets the file, its passphrase's key and what was read of it. */
+  closeImport(): Promise<void>;
+  /** Acta starts again. */
+  restore(snapshot: string): Promise<Result<null>>;
+  /** Folders that could not be reached: nothing was asked for. 0: Acta starts again, empty. */
+  reset(options: ResetOptions, anyway: boolean): Promise<Result<number>>;
+  /** What a reset may also take, and the data of Acta 0.7 that it leaves where it is. */
+  resetScope(): Promise<{ models: boolean; earlier: string | null }>;
+  /** The folders get Acta's settings back. */
+  cancelReset(): Promise<void>;
+  /** Without a database: opens it again, or an empty one beside it. The page opens again. */
+  retry(): Promise<void>;
+  startEmpty(): Promise<Result<null>>;
+}

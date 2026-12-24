@@ -12,6 +12,8 @@ import { CaptureLayer } from "./capture/layer.tsx";
 import { followShownTab, listenToKeys } from "./commands/use-commands.ts";
 import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
+import { ExchangeLayer } from "./exchange/layer.tsx";
+import { noticeText } from "./exchange/notice.ts";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
@@ -83,6 +85,14 @@ export function App({ info }: { info: AppInfo }) {
     [dropToast],
   );
 
+  // Said by the first page only: the main process gives it once.
+  useEffect(() => {
+    const { notice, preferences: at } = info;
+    if (!notice) return;
+    const { text, failed } = noticeText(translator(at.language), at.language, notice);
+    toast(text, failed ? "error" : undefined);
+  }, [info, toast]);
+
   const context = useMemo<AppContext>(
     () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
     [info, preferences, setPreferences, route, toast],
@@ -91,7 +101,10 @@ export function App({ info }: { info: AppInfo }) {
     <Context value={context}>
       <StringsProvider value={context.t as Translate}>
         {info.openError ? (
-          <OpenError error={info.openError} />
+          <>
+            <OpenError />
+            <ExchangeLayer />
+          </>
         ) : (
           <VaultProvider>
             <Shell />
@@ -101,6 +114,7 @@ export function App({ info }: { info: AppInfo }) {
             <FilesLayer />
             <AddTranscriptLayer />
             <SetupDialog />
+            <ExchangeLayer />
           </VaultProvider>
         )}
         <Toasts

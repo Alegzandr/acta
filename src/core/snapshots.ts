@@ -14,7 +14,7 @@ import type { Database } from "better-sqlite3";
 import { createPrivateDir, makePrivate } from "./fsutil.ts";
 import { dayNumber, fileStamp, parseFileStamp, weekNumber } from "./time.ts";
 
-const SNAPSHOT_DIR = "snapshots";
+export const SNAPSHOT_DIR = "snapshots";
 const KEEP_DAILY = 7;
 const KEEP_WEEKLY = 4;
 const KEEP_RESTORE = 3;

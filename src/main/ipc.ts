@@ -12,18 +12,20 @@ import {
 } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
 import type { Setup } from "../core/claude/setup.ts";
-import { DB_FILE } from "../core/db.ts";
+import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { folder } from "../core/store/folders.ts";
 import type { Store } from "../core/store/store.ts";
 import { openInVsCode } from "../core/vscode.ts";
+import type { Lost, Notice } from "../shared/exchange.ts";
 import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
-import type { Preferences } from "../shared/preferences.ts";
+import { forgetRecords, type Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { ClaudeSetup } from "./claude-setup.ts";
+import { ExchangeDesk, handleExchange } from "./exchange.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
@@ -50,6 +52,17 @@ export interface Context {
   store: Store | null;
   network: Network;
   openError: WireError | null;
+  config: OpenConfig;
+  lost: Lost | null;
+  /** Said once. */
+  notice: Notice | null;
+  /** The records are new ones: what the preferences keep of the others is forgotten. */
+  fresh: boolean;
+  /** Quits, then starts Acta again. */
+  restart(): void;
+  /** Goes on with a new store, or looks for the database again; the page opens again. */
+  reopen(store?: Store, notice?: Notice): Running | null;
+  showLog(): void;
   /** Acta's setup in Claude Code; null where this Acta may not do it. */
   claudeSetup(): Setup | null;
   /** Where copies opened in another app are, in the data folder. */
@@ -71,9 +84,10 @@ export interface Running {
   changed(what?: { folders?: boolean }): void;
 }
 
-/** Null without a database. */
+/** Null without a database. Called again once there is one. */
 export function handleIpc(context: Context): Running | null {
   const { window, zoom, preferences, store, network, openError, claudeSetup, openDir } = context;
+  let { notice, fresh } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -88,11 +102,13 @@ export function handleIpc(context: Context): Running | null {
     event.senderFrame !== null &&
     event.senderFrame === window.webContents.mainFrame &&
     event.senderFrame.url.startsWith(`${APP_ORIGIN}/`);
-  const handle = <T>(channel: string, action: (...args: unknown[]) => T) =>
+  const handle = <T>(channel: string, action: (...args: unknown[]) => T) => {
+    ipcMain.removeHandler(channel);
     ipcMain.handle(channel, (event, ...args) => {
       if (!trusted(event)) throw new Error("refused");
       return action(...args);
     });
+  };
 
   /** For what has no answer. */
   const on = (channel: string, action: (...args: unknown[]) => void) =>
@@ -100,15 +116,19 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  handle(
-    "info",
-    (): AppInfo => ({
+  handle("info", (): AppInfo => {
+    // Here, after the page before this one wrote its own as it closed.
+    if (fresh) preferences.update(forgetRecords(preferences.value));
+    fresh = false;
+    const said = notice;
+    notice = null;
+    return {
       version: app.getVersion(),
       platform: process.platform,
       preferences: preferences.value,
-      openError,
-    }),
-  );
+      ...{ openError, lost: context.lost, notice: said },
+    };
+  });
 
   handle("call", async (name, args): Promise<Result<unknown>> => {
     if (!isApiName(name) || !store) return NO_SUCH_CALL;
@@ -191,6 +211,16 @@ export function handleIpc(context: Context): Running | null {
       return { error: wire };
     }
   });
+
+  handle("showLog", () => asked() && context.showLog());
+  const exchange = new ExchangeDesk({
+    ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
+    dataChanged,
+    restart: context.restart,
+    keepSettings: (on) => settings?.pause(!on),
+    reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
+  });
+  handleExchange(exchange, () => context.reopen(), handle, asked);
 
   if (!store) return null;
   handle("network.route", () => network.route());

@@ -591,6 +591,15 @@ export function tidyStored(value: unknown): StoredLayout {
   return toStored(layout, (tab) => pages.get(tab) ?? null);
 }
 
+/** Only the tabs that name no record: after a reset, their ids are used again. */
+export function withoutRecords(value: StoredLayout): StoredLayout {
+  const { layout, pages } = fromStored(value, () => true);
+  return toStored(layout, (tab) => {
+    const key = pages.get(tab);
+    return key !== undefined && !/\d/.test(key) ? key : null;
+  });
+}
+
 // ---- what fits in the window ----
 
 const PAGE = { width: 420, group: 400, height: 200 };

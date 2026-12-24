@@ -43,6 +43,7 @@ import {
   decide,
   emptyReport,
   findId,
+  type ImportCounts,
   type ImportInto,
   type ImportReport,
   localId,
@@ -76,6 +77,33 @@ export function importFile(store: Store, file: ExportFile, options: ImportOption
 export interface ImportPreview {
   report: ImportReport;
   changes: ImportChanges;
+}
+
+/** Those of the file's folders that may be looked for: never one whose path could name another computer. */
+export const safeFolders = (file: ExportFile): string[] => file.folders.map(({ path }) => path).filter(isProbeSafe);
+
+/** What `importFile` does in a store that does not exist yet: everything is new. */
+export function reportIntoEmpty(file: ExportFile): ImportReport {
+  const created = (n: number): ImportCounts => ({ created: n, updated: 0, skipped: 0 });
+  const folders = safeFolders(file).length;
+  return {
+    ...emptyReport(),
+    projects: created(file.projects.length),
+    epics: created(file.epics.length),
+    topics: created(file.topics.length),
+    entries: created(file.entries.length),
+    notes: created(file.notes.length),
+    knowledge: created(file.knowledge.length),
+    revisions: created(file.knowledge.reduce((n, { revisions }) => n + revisions.length, 0)),
+    folders: created(folders),
+    questions: created(file.questions.length),
+    contacts: created(file.contacts.length),
+    attachments: created(file.attachments.length),
+    transcripts: created(file.transcripts.length),
+    vaultEntries: created(file.vault?.entries.length ?? 0),
+    foldersRefused: file.folders.length - folders,
+    vault: { kind: file.vault ? "adopted" : "none" },
+  };
 }
 
 /** What `importFile` would do. Nothing is kept. */

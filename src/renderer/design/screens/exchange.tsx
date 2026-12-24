@@ -131,6 +131,63 @@ export function PickTree({
   );
 }
 
+export type PickOneRow = { id: string; title: string; detail?: string; end?: string };
+
+/** One of a list: arrows choose, as a click does. Nothing is chosen at first. */
+export function PickOne({
+  label,
+  rows,
+  value,
+  onChange,
+}: {
+  label: string;
+  rows: PickOneRow[];
+  value: string | null;
+  onChange: (id: string) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const at = rows.findIndex(({ id }) => id === value);
+
+  function onKeyDown(e: KeyboardEvent) {
+    const last = rows.length - 1;
+    const next = { ArrowDown: at + 1, ArrowUp: Math.max(0, at - 1), Home: 0, End: last, " ": Math.max(0, at) }[e.key];
+    const row = next !== undefined && rows[Math.min(last, next)];
+    if (!row) return;
+    e.preventDefault();
+    onChange(row.id);
+    box.current?.children[rows.indexOf(row)]?.scrollIntoView({ block: "nearest" });
+  }
+
+  return (
+    <div
+      ref={box}
+      className="a-picks"
+      role="listbox"
+      aria-label={label}
+      aria-activedescendant={at >= 0 ? `a-pick-one-${at}` : undefined}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+    >
+      {rows.map((row, i) => (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the list's, rows are never focused
+        // biome-ignore lint/a11y/useFocusableInteractive: as above
+        <div
+          key={row.id}
+          id={`a-pick-one-${i}`}
+          role="option"
+          className="a-pick a-num"
+          aria-selected={i === at}
+          onClick={() => onChange(row.id)}
+        >
+          <span className="a-truncate">{row.title}</span>
+          <span className="a-pick-detail a-truncate">{row.detail}</span>
+          <span className="a-pick-end">{row.end}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type UpdateWindowProps = {
   mark: string;
   status: ReactNode;

@@ -50,10 +50,12 @@ type KeyLossProps = {
   keptAs: string;
   onImport: () => void;
   onStartEmpty: () => void;
+  onRetry?: () => void;
+  onReset?: () => void;
 };
 
 /** The database is there and its key is not. Nothing has been changed. */
-export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty }: KeyLossProps) {
+export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, onReset }: KeyLossProps) {
   const t = useStrings();
   return (
     <main className="a-first">
@@ -68,9 +70,36 @@ export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty }: KeyLossP
           <Button variant="primary" onClick={onImport} autoFocus>
             {t("keyloss.import")}
           </Button>
+          {onRetry && <Button onClick={onRetry}>{t("common.try_again")}</Button>}
           <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
+          {onReset && (
+            <Button variant="ghost" onClick={onReset}>
+              {t("settings.reset")}
+            </Button>
+          )}
         </div>
         <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
+      </div>
+    </main>
+  );
+}
+
+type OpenFailedProps = { onRetry: () => void; onShowLog: () => void };
+
+/** The database could not be opened, for a reason that may pass. Nothing has been changed. */
+export function OpenFailed({ onRetry, onShowLog }: OpenFailedProps) {
+  const t = useStrings();
+  return (
+    <main className="a-first">
+      <div className="a-first-column">
+        <h1 className="a-title">{t("openfail.title")}</h1>
+        <p className="a-first-text">{t("openfail.body")}</p>
+        <div className="a-first-actions">
+          <Button variant="primary" onClick={onRetry} autoFocus>
+            {t("common.try_again")}
+          </Button>
+          <Button onClick={onShowLog}>{t("openfail.show_log")}</Button>
+        </div>
       </div>
     </main>
   );

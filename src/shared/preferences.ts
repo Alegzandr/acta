@@ -3,7 +3,7 @@
  * any content, because it lives outside the encrypted database (layout.md 4.7).
  */
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
-import { type StoredLayout, tidyStored } from "./layout.ts";
+import { type StoredLayout, tidyStored, withoutRecords } from "./layout.ts";
 import { type KeptPlaces, parsePlaces } from "./places.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
@@ -143,3 +143,9 @@ export function parsePreferences(value: unknown): Preferences {
     openNoticeSeen: v.openNoticeSeen === true,
   };
 }
+
+/** What names a record goes with the records. */
+export const forgetRecords = ({ layout }: Preferences): Partial<Preferences> => ({
+  ...{ folded: [], unfolded: [], places: {}, sessions: [], resuming: false },
+  layout: layout && withoutRecords(layout),
+});

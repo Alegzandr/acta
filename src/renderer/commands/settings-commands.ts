@@ -5,6 +5,8 @@ import { TEXT_SIZES } from "../../shared/preferences.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
+import { exchangeDialog, startImport } from "../exchange/state.ts";
+import { useActiveProject } from "../places.ts";
 import { checks, claudeSetup, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault } from "../vault/state.ts";
@@ -46,6 +48,10 @@ export function useSettingsCommands(): void {
       },
       disabled: isTesting(checks.use()),
     },
+    "data.export": { run: () => exchangeDialog.set({ kind: "backup" }) },
+    "data.handover": { run: () => exchangeDialog.set({ kind: "handover" }), disabled: useActiveProject() === null },
+    "data.import": { run: () => void startImport() },
+    "data.snapshot": { run: () => exchangeDialog.set({ kind: "snapshots" }) },
     about: { run: () => openSettings(app, "about") },
   });
 }

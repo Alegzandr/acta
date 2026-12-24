@@ -3,6 +3,7 @@ import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { SetupState } from "./claude-setup.ts";
+import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
@@ -17,6 +18,10 @@ export interface AppInfo {
   preferences: Preferences;
   /** Set when the database could not be opened: the recovery screen. */
   openError: WireError | null;
+  /** Its key is gone or does not fit: what is on the disk, untouched. */
+  lost: Lost | null;
+  /** Said once, by the page that opens first. */
+  notice: Notice | null;
 }
 
 export type Result<T> = { ok: T } | { error: WireError };
@@ -39,6 +44,7 @@ export interface Bridge {
   onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
   files: FilesBridge;
+  exchange: ExchangeBridge;
   network: {
     /** What applies now. */
     route(): Promise<NetworkRoute>;
@@ -55,8 +61,9 @@ export interface Bridge {
     install(projectId: number | null): Promise<void>;
     remove(): Promise<void>;
   };
-  /** The database file, selected in the system's file manager. */
+  /** The database file, selected in the system's file manager; or Acta's log. */
   showDatabase(): Promise<void>;
+  showLog(): Promise<void>;
   /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
   openLink(url: string): Promise<void>;
   /** Puts a text on the clipboard. */

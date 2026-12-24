@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createPrivateDir, writeNewPrivateFile } from "../fsutil.ts";
 
-const USAGE_FILE = "usage.json";
+export const USAGE_FILE = "usage.json";
 /** Numbers that did not change are not written again before this. */
 const REPEAT_MS = 60_000;
 
