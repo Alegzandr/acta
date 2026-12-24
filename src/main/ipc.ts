@@ -144,6 +144,14 @@ export function handleIpc(context: Context): Running | null {
   if (!store) return null;
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
+  const pickFolder = async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: translate(preferences.value.language, "folders.picker"),
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return filePaths[0] ?? null;
+  };
+  handle("pickFolder", () => (asked() ? pickFolder() : null));
   handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
   watch(window, store, () => {
     vault?.session.checkVault();
@@ -155,13 +163,7 @@ export function handleIpc(context: Context): Running | null {
     changed: (state) => send("sessions", state),
     dataChanged: () => send("changed"),
     data: (key, run, text) => send("sessions.data", key, run, text),
-    chooseFolder: async () => {
-      const { filePaths } = await dialog.showOpenDialog(window, {
-        title: translate(preferences.value.language, "folders.picker"),
-        properties: ["openDirectory", "createDirectory"],
-      });
-      return filePaths[0] ?? null;
-    },
+    chooseFolder: pickFolder,
     visible: () => isShown(window),
     waiting: () => {
       if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);

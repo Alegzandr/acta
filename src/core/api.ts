@@ -99,6 +99,7 @@ export const queries = {
   "overview.lists": (s: Store, a: { scope: questions.Scope; filters: overview.OverviewFilter[] }) =>
     overview.overviewLists(s, a.scope, a.filters, today()),
   "search.search": (s: Store, a: search.SearchQuery & Offset) => search.search(s, a, page(a)),
+  "folders.folder": (s: Store, a: Id) => folders.folder(s, a.id),
   "folders.of": (s: Store, a: { owner: Owner }) => folders.folders(s, a.owner),
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),

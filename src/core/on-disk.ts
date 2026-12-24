@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import * as content from "./files/content.ts";
 import type { KnownRules } from "./files/ignore.ts";
 import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
+import { foldersOnDisk, sameMove } from "./folder-disk.ts";
 import * as actions from "./git/actions.ts";
 import { type Commit, findCommit, type LogPage, type LogQuery, logPage, type Refs, refs } from "./git/log.ts";
 import * as git from "./git/repo.ts";
@@ -158,6 +159,8 @@ export const onDisk = {
     content.readBytes(pathOf(s, a), a.path, content.IMAGE_MAX),
   "files.isProgram": async (s: Store, a: At) => isProgram(await resolveInside(pathOf(s, a), a.path)),
   "files.hasVsCode": async (_: Store, __: null) => (await vsCode()) !== null,
+  "folders.disk": foldersOnDisk,
+  "folders.sameMove": sameMove,
   "git.marks": marks,
   "git.state": state,
   "git.log": log,

@@ -3,6 +3,7 @@
  * topics, always inherited, one active folder a page, and the way back from a
  * directory to the deepest attached folder.
  */
+import fs from "node:fs";
 import { invalid, notFound, oneOf } from "../error.ts";
 import { encodeIdentity, type KnownFolder, type Pass, readIdentitySync } from "../folder-identity.ts";
 import { canonical, contains, normalize, same } from "../folder-path.ts";
@@ -242,7 +243,17 @@ export function moveFolder(store: Store, { id, by }: { id: number; by: number },
   store.write(() => reorder(store, { record, index: orderIndex(store, record) + by }, author));
 }
 
+/** The other topics, or the other epics, that have the same folder: a session started there is about them all. */
+export const alsoAttached = (store: Store, { owner, path }: Folder): Owner[] =>
+  owner.level === "project"
+    ? []
+    : reachableFolders(store)
+        .filter((f) => f.owner.level === owner.level && !sameOwner(f.owner, owner) && samePath(f.path, path))
+        .map((f) => f.owner);
+
 // ---- paths ----
+
+const isHere = (path: string) => fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 export interface FolderPath {
   id: number;
@@ -301,23 +312,28 @@ export function restoreFolderPath(store: Store, { id, path }: FolderPath, author
   refreshLinkIndex(store);
 }
 
-/** Moves every folder under `from` to the same place under `to`, where it exists there. Returns those moved. */
-export function relocateFolders(
-  store: Store,
-  { from, to }: { from: string; to: string },
-  author: Author,
-): FolderPath[] {
+/** The folders under `from` that are not found, and where they are under `to`. */
+export function movable(store: Store, { from, to }: { from: string; to: string }): FolderPath[] {
   const root = normalize(currentOs, from);
   const changes: FolderPath[] = [];
-  for (const { id, path } of allFolders(store)) {
-    if (contains(currentOs, root, path) === null) continue;
+  const all = allFolders(store);
+  for (const { id, path, owner } of all) {
+    if (contains(currentOs, root, path) === null || isHere(path)) continue;
     const rest = path.slice(root.length).replace(currentOs === "windows" ? /^[\\/]+/ : /^\/+/, "");
     try {
-      changes.push({ id, path: canonical(rest ? `${to}/${rest}` : to) });
+      const at = canonical(rest ? `${to}/${rest}` : to);
+      // One its owner has there already stays as it is.
+      if (!all.some((f) => sameOwner(f.owner, owner) && samePath(f.path, at))) changes.push({ id, path: at });
     } catch {
       // Not there: it stays "not found".
     }
   }
+  return changes;
+}
+
+/** Moves them. Returns those moved. */
+export function relocateFolders(store: Store, roots: { from: string; to: string }, author: Author): FolderPath[] {
+  const changes = movable(store, roots);
   store.write(() => {
     for (const { id, path } of changes) writePath(store, id, path, author);
   });

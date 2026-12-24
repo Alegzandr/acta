@@ -48,6 +48,7 @@ const bridge: Bridge = {
   openLink: (url) => ipcRenderer.invoke("openLink", url),
   openFile: (folder, path) => ipcRenderer.invoke("openFile", folder, path),
   showFile: (folder, path) => ipcRenderer.invoke("showFile", folder, path),
+  pickFolder: () => ipcRenderer.invoke("pickFolder"),
   openInVsCode: (folder) => ipcRenderer.invoke("openInVsCode", folder),
 };
 

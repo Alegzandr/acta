@@ -43,6 +43,8 @@ export interface Bridge {
   openFile(folder: number, path: string): Promise<boolean>;
   /** Selected in the system's file manager. */
   showFile(folder: number, path: string): Promise<void>;
+  /** The system's window to choose a folder. Null when nothing was chosen. */
+  pickFolder(): Promise<string | null>;
   /** False when it could not be started. */
   openInVsCode(folder: number): Promise<boolean>;
 }

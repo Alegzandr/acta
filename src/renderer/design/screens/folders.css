@@ -1,0 +1,80 @@
+/* --- Working folders --- */
+.a-folder + .a-folder {
+  border-top: 1px solid var(--border);
+}
+.a-folder-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) 0;
+}
+.a-folder-row > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+.a-folder-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+}
+.a-folder-mark:hover {
+  border-color: var(--accent);
+}
+.a-folder-mark[aria-pressed="true"] {
+  border: 5px solid var(--accent);
+}
+.a-folder-text {
+  flex: 1;
+  min-width: 0;
+}
+.a-folder-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+}
+.a-folder-active,
+.a-folder-state {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-folder-path {
+  color: var(--text-subtle);
+  font: var(--type-code);
+}
+.a-folder-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.a-folder[data-missing] .a-folder-name {
+  color: var(--text-muted);
+}
+.a-folder[data-missing] .a-folder-row > svg {
+  color: var(--warning);
+}
+.a-folder-actions {
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+}
+.a-folder-under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: 0 0 var(--s3) 48px;
+}
+.a-folder-under > .a-field,
+.a-folder-under > form {
+  width: 100%;
+}
+.a-folder-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}

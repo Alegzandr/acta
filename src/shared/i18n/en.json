@@ -725,10 +725,13 @@
   "folders.remove.topic": "Remove from this topic",
   "folders.remove.epic": "Remove from this epic",
   "folders.remove.project": "Remove from this project",
+  "folders.edit_in_project": "Edit in project {name}",
   "folders.edit_in": "Edit in epic {name}",
   "folders.removed.topic": "{folder} removed from this topic.",
   "folders.removed.epic": "{folder} removed from this epic.",
   "folders.removed.project": "{folder} removed from this project.",
+  "folders.already_here": "This folder is already attached here.",
+  "folders.located_for_project": "{folder} located for project {name} and everything under it.",
   "folders.located_for": "{folder} located for epic {name} and everything under it.",
   "folders.bulk": {
     "one": "{n} other folder under {root} was not found either. Apply the same change to it?",

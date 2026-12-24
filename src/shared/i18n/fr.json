@@ -768,10 +768,13 @@
   "folders.remove.topic": "Retirer de ce sujet",
   "folders.remove.epic": "Retirer de cet epic",
   "folders.remove.project": "Retirer de ce projet",
+  "folders.edit_in_project": "Modifier dans le projet {name}",
   "folders.edit_in": "Modifier dans l’epic {name}",
   "folders.removed.topic": "{folder} retiré de ce sujet.",
   "folders.removed.epic": "{folder} retiré de cet epic.",
   "folders.removed.project": "{folder} retiré de ce projet.",
+  "folders.already_here": "Ce dossier est déjà rattaché ici.",
+  "folders.located_for_project": "{folder} localisé pour le projet {name} et tout ce qu’il contient.",
   "folders.located_for": "{folder} localisé pour l’epic {name} et tout ce qu’il contient.",
   "folders.bulk": {
     "one": "{n} autre dossier sous {root} est également introuvable. Lui appliquer le même changement ?",

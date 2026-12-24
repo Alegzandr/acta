@@ -1,7 +1,7 @@
 /** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
 import type { Api, commands, queries } from "../core/api.ts";
 import type { IsoDate } from "../core/date.ts";
-import type { Contact, Entry, Note, Owner, Question, RecordRef, Report, Status } from "../core/model.ts";
+import type { Contact, Entry, Folder, Note, Owner, Question, RecordRef, Report, Status } from "../core/model.ts";
 import type { ContactPatch, MergeTrace } from "../core/store/people.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { Change } from "./undo.ts";
@@ -249,3 +249,43 @@ export const merged = (from: number, into: Contact, uses: RecordRef[], trace: Me
     calls: [run("people.merge", { from, into: into.id })],
   },
 });
+
+// ---- working folders ----
+
+type FolderFields = Pick<Folder, "name" | "icon" | "commitMode" | "commitAsUser" | "commitOnDefault">;
+
+/** Its name, its icon, or how Claude Code commits there. */
+export function folderChange(folder: Folder, patch: Partial<FolderFields>): DataChange {
+  const { id } = folder;
+  const side = (all: FolderFields) => {
+    const is = Object.fromEntries(Object.keys(patch).map((key) => [key, all[key as keyof FolderFields]]));
+    const { name, icon, commitMode: mode, commitAsUser: asUser, commitOnDefault: onDefault } = all;
+    return {
+      is: [so("folders.folder", { id }, is)],
+      back: [
+        ...("name" in patch ? [run("folders.setName", { id, name })] : []),
+        ...("icon" in patch ? [run("folders.setIcon", { id, icon })] : []),
+        ...("commitMode" in patch ? [run("folders.setCommits", { id, mode, asUser, onDefault })] : []),
+      ],
+    };
+  };
+  return between(folder.projectId, side(folder), side({ ...folder, ...patch }));
+}
+
+/** Where they are: written back as they were, found or not. */
+export function folderPaths(projectId: number | null, moves: { id: number; from: string; to: string }[]): DataChange {
+  const side = (way: "from" | "to") => ({
+    is: moves.map((move) => so("folders.folder", { id: move.id }, { path: move[way] })),
+    back: moves.map((move) => run("folders.restorePath", { id: move.id, path: move[way] })),
+  });
+  return between(projectId, side("from"), side("to"));
+}
+
+/** The folder a page starts in. */
+export function activeChange(projectId: number, owner: Owner, from: number | null, to: number): DataChange {
+  const side = (folderId: number | null) => ({
+    is: [so(`records.${owner.level}`, { id: owner.id }, { activeFolderId: folderId })],
+    back: [run("folders.setActive", { owner, folderId })],
+  });
+  return between(projectId, side(from), side(to));
+}
