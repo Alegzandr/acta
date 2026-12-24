@@ -76,10 +76,12 @@ const LETTERS = 402_000;
 test("a program that ends while the page is behind loses nothing", { timeout: 20_000 }, async () => {
   let shown = "";
   let ended = false;
-  new Pty(node(`process.stdout.write("é".repeat(${LETTERS}) + "the end")`), process.env.PATH ?? "", size, {
+  const pty = new Pty(node(`process.stdout.write("é".repeat(${LETTERS}) + "the end")`), process.env.PATH ?? "", size, {
     data: (text) => (shown += text),
     exit: () => (ended = true),
   });
+  // On macOS the system lets a program go only once its last words are read: there the page has to catch up.
+  setTimeout(() => pty.drawn(shown.length), 1_000);
   await until(() => ended);
   // The Windows console draws again what it is given: it adds sequences, and may break the line.
   expect(shown.split("é").length - 1).toBe(LETTERS);
