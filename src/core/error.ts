@@ -17,7 +17,6 @@ export type ErrorCode =
   | "legacy_busy"
   | "git"
   | "disk"
-  | "wrong_passphrase"
   | "passphrase_too_short"
   | "damaged"
   | "format_too_new"

@@ -23,7 +23,7 @@ import { renderBrief } from "./brief.ts";
 import { kbPlace } from "./place.ts";
 import { BUDGET, clip, clipLine, defuse, FENCE_COST, finish, oneLine, plural, Text } from "./render.ts";
 import { adoptSessionId } from "./session.ts";
-import { presenceEvent } from "./tracker.ts";
+import { isSubagent, presenceEvent } from "./tracker.ts";
 
 const HEAD = "Acta briefing (project tracker and memory; see the acta:using-acta skill).";
 const COMPACTED = "Context was compacted: log decisions and progress not yet logged, then continue.";
@@ -180,7 +180,7 @@ export async function hook(agent: Agent, args: Args["hook"]): Promise<string> {
   if (["clear", "compact", "startup", "resume", "sessionstart"].includes(event)) {
     return hookJson("SessionStart", await sessionBriefing(agent, { compacted: event === "compact" }));
   }
-  if (event === "subagent" || event === "subagentstart") return hookJson("SubagentStart", subagentNote(agent));
+  if (isSubagent(event)) return hookJson("SubagentStart", subagentNote(agent));
   // The server tells presence. Nothing goes to the model.
   if (presenceEvent(event, args.detail)) return "";
   throw invalid("event must be clear, compact or subagent");

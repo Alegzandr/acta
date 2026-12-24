@@ -25,6 +25,8 @@ export interface PresenceEvent {
 
 const STATES: Record<string, PresenceEvent["state"]> = {
   prompt: "working",
+  subagent: "working",
+  subagentstart: "working",
   tool: "working",
   waiting: "waiting",
   stop: "idle",
@@ -33,11 +35,15 @@ const STATES: Record<string, PresenceEvent["state"]> = {
 
 /** From the `event` and `detail` of the `hook` tool; null for one that is not about presence. */
 export function presenceEvent(event: string, detail?: string): PresenceEvent | null {
-  const state = Object.hasOwn(STATES, event) ? STATES[event] : undefined;
+  const name = event.trim().toLowerCase();
+  const state = Object.hasOwn(STATES, name) ? STATES[name] : undefined;
   if (state === undefined) return null;
-  if (event === "end" && detail === "clear") return { state: null, tool: null };
-  return { state, tool: event === "tool" && detail !== undefined ? shortTool(detail) : null };
+  if (name === "end" && detail === "clear") return { state: null, tool: null };
+  return { state, tool: name === "tool" && detail !== undefined ? shortTool(detail) : null };
 }
+
+/** Work for the presence, and a briefing for the subagent. */
+export const isSubagent = (event: string) => /^\s*subagent(start)?\s*$/i.test(event);
 
 const idOf = (owner: Owner | null) => owner && ownerId(owner);
 
