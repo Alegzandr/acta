@@ -11,6 +11,8 @@ use crate::{claude_settings, folder_path};
 /// The same in random order.
 #[path = "imports_order_tests.rs"]
 mod order;
+#[path = "imports_people_tests.rs"]
+mod people;
 
 impl World {
     fn trash(&mut self) -> Vec<TrashItem> {

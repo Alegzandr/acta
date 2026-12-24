@@ -17,7 +17,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::imports::{
     Field, FileVersion, ImportAction, ImportFacts, ImportKind, Known, PlanValue, field_hash,
 };
-use super::people::{follow_merges, place_of, uses_in};
+use super::imports_people::{merged_people, person, person_named};
+use super::kb_quality::ended_in;
+use super::people::{place_of, uses_in};
 use super::trash::{cascade, table_of};
 use super::{Import, KbEdit, KbUpdate, KbWriteCtx, Store};
 use crate::claude_settings::{self, Restore};
@@ -402,7 +404,7 @@ impl Store {
             Field::Reported => Some(self.reported_value(i.kind, i.id)?),
             Field::Verified => Some(self.verified_value(i.id)?),
             Field::File => match serde_json::from_str::<FileVersion>(old) {
-                Ok(v) => Some(self.file_value(i.id, v.folder, &v.path)?),
+                Ok(v) => Some(self.file_value(i.id, &v.folder, &v.path)?),
                 Err(_) => None,
             },
             f => facts.get(f).map(str::to_owned),
@@ -577,38 +579,31 @@ impl Store {
         )?)
     }
 
-    /// The live entries outside `rows` that stand superseded by one in it,
-    /// where what replaced them in the end is live and goes: their text would
-    /// be live nowhere. One replaced in the end by an entry that stays, or by
-    /// one retired, was settled so.
+    /// The live entries outside `rows` whose text ends in one of it, through
+    /// others of it or of imports undone before: it would be live nowhere.
     fn live_again(&self, rows: &Rows) -> Result<BTreeMap<i64, ImportKind>> {
         let mut out = BTreeMap::new();
         let Some(going) = rows.get("kb_entries").filter(|s| !s.is_empty()) else {
             return Ok(out);
         };
-        let ids = list(going);
-        let found = self
+        let ended = self
             .conn
-            .prepare(&format!(
-                "SELECT id, kind, superseded_by FROM kb_entries
-                 WHERE deleted_at IS NULL AND state = 'superseded'
-                   AND superseded_by IN ({ids}) AND id NOT IN ({ids})"
-            ))?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect::<rusqlite::Result<Vec<(i64, KbKind, i64)>>>()?;
-        for (id, kind, by) in found {
-            let mut next = Some(by);
-            let mut seen = BTreeSet::new();
-            while let Some(k) = next.filter(|k| going.contains(k) && seen.insert(*k)) {
-                let k = self.kb_entry(KbId(k))?;
-                if k.state == KbState::Live {
-                    let kind = match kind {
-                        KbKind::Memory => ImportKind::Memory,
-                        KbKind::Document => ImportKind::Document,
-                    };
-                    out.insert(id, kind);
-                }
-                next = k.superseded_by.map(|k| k.0);
+            .prepare(
+                "SELECT id, kind FROM kb_entries
+                 WHERE deleted_at IS NULL AND state = 'superseded' AND superseded_by IS NOT NULL",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, KbKind)>>>()?;
+        for (id, kind) in ended {
+            if going.contains(&id) {
+                continue;
+            }
+            if ended_in(&self.conn, KbId(id), going)?.is_some_and(|k| going.contains(&k.0)) {
+                let kind = match kind {
+                    KbKind::Memory => ImportKind::Memory,
+                    KbKind::Document => ImportKind::Document,
+                };
+                out.insert(id, kind);
             }
         }
         Ok(out)
@@ -649,27 +644,33 @@ impl Store {
 
     /// Whether `wrote` is the hash of a contact merged into `now` since.
     fn was_named(&self, now: &str, wrote: &str) -> Result<bool> {
-        let Some(now) = ContactId::parse(now) else {
-            return Ok(false);
-        };
-        let merged: Vec<i64> = self
-            .conn
-            .prepare("SELECT id FROM contacts WHERE merged_into IS NOT NULL")?
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        for m in merged {
-            if field_hash(&ContactId(m).to_string()) == wrote {
-                return Ok(follow_merges(&self.conn, m)? == now.0);
+        for (id, uuid) in merged_people(&self.conn)? {
+            if field_hash(&uuid) == wrote {
+                let now = person_named(&self.conn, now)?;
+                return Ok(now == Some(ContactId(person(&self.conn, id)?)));
             }
         }
         Ok(false)
     }
 
+    /// A value from before as it reads now: the person it names may have been
+    /// merged into another since.
+    pub(super) fn as_now(&self, field: Field, old: String) -> Result<String> {
+        if matches!(field, Field::Report | Field::Asked)
+            && let Some(c) = person_named(&self.conn, &old)?
+        {
+            return self.import_uuid(Record::Contact(c));
+        }
+        Ok(old)
+    }
+
     /// The value of [`Field::Live`] now.
-    fn live_value(&self, id: i64) -> Result<String> {
+    pub(super) fn live_value(&self, id: i64) -> Result<String> {
         let k = self.kb_entry(KbId(id))?;
         Ok(match (k.state, k.superseded_by) {
-            (KbState::Superseded, Some(by)) => format!("superseded:{by}"),
+            (KbState::Superseded, Some(by)) => {
+                format!("superseded:{}", self.import_uuid(Record::Kb(by))?)
+            }
             (s, _) => s.as_str().to_owned(),
         })
     }
@@ -719,6 +720,7 @@ impl Store {
                 kept += 1;
                 continue;
             };
+            let old = self.as_now(field, old)?;
             if now == old {
                 continue;
             }
@@ -729,7 +731,7 @@ impl Store {
             match field {
                 Field::Report | Field::Asked if !old.is_empty() => {
                     match self.person_again(&old, i.record())? {
-                        Some(c) => fields.push((field, c.to_string())),
+                        Some(c) => fields.push((field, self.import_uuid(Record::Contact(c))?)),
                         None => kept += 1,
                     }
                 }
@@ -746,13 +748,13 @@ impl Store {
         }
         // The mark is about the person it was made for: it goes back only
         // where they are named again.
-        let person = |fields: &[(Field, String)]| fields.iter().any(|(f, _)| *f == Field::Report);
+        let named = |fields: &[(Field, String)]| fields.iter().any(|(f, _)| *f == Field::Report);
+        let before = i.fields.get(Field::Report.as_str());
+        let before = before.and_then(|k| k.old.clone());
+        let before = before.map(|old| self.as_now(Field::Report, old));
         if let Some(at) = fields.iter().position(|(f, _)| *f == Field::Reported)
-            && !person(&fields)
-            && i.fields
-                .get(Field::Report.as_str())
-                .and_then(|k| k.old.as_deref())
-                != facts.get(Field::Report)
+            && !named(&fields)
+            && before.transpose()?.as_deref() != facts.get(Field::Report)
         {
             fields.remove(at);
             kept += 1;
@@ -763,10 +765,9 @@ impl Store {
     /// The person a value named, if the record can still name them: live
     /// (followed through a merge) and visible from it.
     fn person_again(&self, old: &str, record: Record) -> Result<Option<ContactId>> {
-        let Some(c) = ContactId::parse(old) else {
+        let Some(c) = person_named(&self.conn, old)? else {
             return Ok(None);
         };
-        let c = ContactId(follow_merges(&self.conn, c.0)?);
         let place = place_of(&self.conn, record)?;
         match self.contact(c) {
             Ok(found) => Ok(visible(found.level, place).then_some(c)),
@@ -794,7 +795,7 @@ impl Store {
                 .find(|(f, _)| matches!(f, Field::Report | Field::Asked))
                 .map(|(_, v)| v.clone())
         };
-        let me = c.to_string();
+        let me = self.import_uuid(Record::Contact(c))?;
         for r in &plan.reverts {
             if value(r).as_deref() == Some(&me) && !holds(rows, r.kind.record(r.id)) {
                 return Ok(true);
@@ -809,16 +810,15 @@ impl Store {
                 return Ok(true);
             }
         }
-        let merged: Vec<i64> = self
-            .conn
-            .prepare("SELECT id FROM contacts WHERE merged_into = ?1")?
-            .query_map([c.0], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(merged.iter().any(|m| {
-            !plan.items.iter().any(|i| {
-                i.kind == ImportKind::Contact && i.id == *m && i.action == ImportAction::Created
-            })
-        }))
+        for (m, _) in merged_people(&self.conn)? {
+            let its = plan.items.iter().any(|i| {
+                i.kind == ImportKind::Contact && i.id == m && i.action == ImportAction::Created
+            });
+            if !its && person(&self.conn, m)? == c.0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Writes the values back as ordinary edits, each in its history.
@@ -862,10 +862,12 @@ impl Store {
         if let Some(v) = file.and_then(|v| serde_json::from_str::<FileVersion>(&v).ok()) {
             let sql = if v.linked {
                 "UPDATE kb_links SET blob = ?4
-                 WHERE entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3"
+                 WHERE entry_id = ?1 AND kind = 'file' AND target_text = ?3
+                   AND folder_id = (SELECT id FROM folders WHERE uuid = ?2)"
             } else {
                 "DELETE FROM kb_links WHERE ?4 IS NULL
-                 AND entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3"
+                   AND entry_id = ?1 AND kind = 'file' AND target_text = ?3
+                   AND folder_id = (SELECT id FROM folders WHERE uuid = ?2)"
             };
             let tx = self.write()?;
             tx.execute(sql, params![id.0, v.folder, v.path, v.blob])?;

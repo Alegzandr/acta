@@ -3,7 +3,7 @@
 //! written. The dry run and the write compute the same plan, so comparing
 //! their hashes says whether anything moved in between.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
@@ -147,9 +147,8 @@ struct Planner<'a> {
     lines: &'a [Line],
     /// Bound keys, by key.
     keys: HashMap<String, ImportKey>,
-    /// The hashes of the keys whose records were deleted for good, with the
-    /// contact that stands for one merged into it.
-    gone: BTreeMap<String, Option<ContactId>>,
+    /// The hashes of the keys whose records were deleted for good.
+    gone: BTreeSet<String>,
     /// The lines left out for that, those under them aside.
     purged: Vec<bool>,
     reads: Vec<Read>,
@@ -212,7 +211,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
     };
     let gone = match env.project {
         Some(p) => env.store.import_purged(p).map_err(err)?,
-        None => BTreeMap::new(),
+        None => BTreeSet::new(),
     };
     let total_keys = keys.len();
     let mut p = Planner {
@@ -353,10 +352,15 @@ impl Planner<'_> {
             let parent = l.parent.map_or("", |p| self.bases[p].as_str());
             // The key a named record holds, or the one it is known by.
             let held = match l.head {
-                Head::Id(id) => Some(self.key_of(l.kind, id).map_or_else(
-                    || (format!("{DERIVED}{} {id}", word(l.kind)), None),
-                    |k| (k.key.clone(), k.base.clone()),
-                )),
+                Head::Id(id) => Some(match self.own_key(l.kind, id) {
+                    Some(k) => (k.key.clone(), k.base.clone()),
+                    // Not by its id, which is another's once it is purged.
+                    None => {
+                        let uuid = self.env.store.import_uuid(l.kind.record(id));
+                        let uuid = uuid.unwrap_or_default();
+                        (format!("{DERIVED}{} {uuid}", word(l.kind)), None)
+                    }
+                }),
                 _ => None,
             };
             let mut key = match (&l.head, &l.key) {
@@ -441,10 +445,6 @@ impl Planner<'_> {
             Head::Id(id) => self.adopt(i, id, &mut item)?,
             Head::Key if self.deleted_for_good(i) => self.purged[i] = true,
             Head::Key => {
-                if let Some(c) = self.stands_for(i) {
-                    self.merged(i, c, &mut item)?;
-                    return Ok(item);
-                }
                 let key = l.key.as_deref().unwrap_or_default();
                 let k = self
                     .keys
@@ -472,6 +472,13 @@ impl Planner<'_> {
             .values()
             .filter(|k| k.kind == kind && k.id == id)
             .min_by_key(|k| (k.derived, &k.key))
+    }
+
+    /// The key bound to the record itself, not to a contact merged into it: a
+    /// merge can be taken back, and each then has its own.
+    fn own_key(&self, kind: ImportKind, id: i64) -> Option<&ImportKey> {
+        let mut keys = self.keys.values();
+        keys.find(|k| k.kind == kind && k.bound == id)
     }
 
     /// Two lines that both bind or rewrite one record would undo each
@@ -542,31 +549,7 @@ impl Planner<'_> {
     /// good; a key bound since is that record's.
     fn deleted_for_good(&self, i: usize) -> bool {
         let key = &self.line_keys[i];
-        !self.keys.contains_key(key) && self.gone.get(&field_hash(key)) == Some(&None)
-    }
-
-    /// The contact this line's person was merged into, when theirs was then
-    /// deleted for good.
-    fn stands_for(&self, i: usize) -> Option<ContactId> {
-        let key = &self.line_keys[i];
-        if self.lines[i].kind != ImportKind::Contact || self.keys.contains_key(key) {
-            return None;
-        }
-        *self.gone.get(&field_hash(key))?
-    }
-
-    /// A line of a person who is `c` now. That contact keeps the key it has.
-    fn merged(&mut self, i: usize, c: ContactId, item: &mut PlanItem) -> Result<(), Fail> {
-        item.key = None;
-        if self.facts(ImportKind::Contact, c.0)?.is_none() {
-            self.trashed(i, c.0);
-            return Ok(());
-        }
-        if let Some(k) = self.key_of(ImportKind::Contact, c.0) {
-            self.line_keys[i] = k.key.clone();
-        }
-        item.action = PlanAction::Unchanged { id: c.0 };
-        Ok(())
+        !self.keys.contains_key(key) && self.gone.contains(&field_hash(key))
     }
 
     /// ` with the 2 under it`, or nothing.
@@ -626,11 +609,15 @@ impl Planner<'_> {
         if !here {
             return Err(none());
         }
-        let has = self.key_of(l.kind, id);
+        let has = self.own_key(l.kind, id);
         let base = self.bases[i].clone();
         item.action = match (&l.key, has) {
             (None, _) => PlanAction::Unchanged { id },
-            (Some(key), Some(k)) if k.key == *key => PlanAction::Unchanged { id },
+            (Some(key), _)
+                if (self.keys.get(key)).is_some_and(|k| k.kind == l.kind && k.id == id) =>
+            {
+                PlanAction::Unchanged { id }
+            }
             (Some(_), Some(k)) if !k.derived => {
                 return Err(format!("{record} already has another key"));
             }
@@ -708,9 +695,6 @@ impl Planner<'_> {
         if self.deleted_for_good(i) {
             self.purged[i] = true;
             return Ok(());
-        }
-        if let Some(c) = self.stands_for(i) {
-            return self.merged(i, c, item);
         }
         let known = self.keys.get(&key).cloned();
         let derived = known.as_ref().map_or(l.key.is_none(), |k| k.derived);
@@ -830,7 +814,7 @@ impl Planner<'_> {
             match self.items[n].action {
                 PlanAction::Create(_) => return Ok(PlanValue::Contact(n)),
                 PlanAction::Adopt { id } | PlanAction::Unchanged { id } => {
-                    return Ok(PlanValue::Text(ContactId(id).to_string()));
+                    return self.named(ContactId(id));
                 }
                 _ => {}
             }
@@ -852,14 +836,14 @@ impl Planner<'_> {
                 .contact(id)
                 .is_ok_and(|c| visible(c.level, place));
             return if seen {
-                Ok(PlanValue::Text(id.to_string()))
+                self.named(id)
             } else {
                 Err(format!("no contact {id} here"))
             };
         }
         let found = self.contacts(name, place)?;
         match found.as_slice() {
-            [one] => Ok(PlanValue::Text(one.to_string())),
+            [one] => self.named(*one),
             [] => Err(format!(
                 "no contact \"{shown}\" here; add a contact line for them"
             )),
@@ -869,6 +853,12 @@ impl Planner<'_> {
                 ids(many)
             )),
         }
+    }
+
+    /// A contact as a value names them.
+    fn named(&self, c: ContactId) -> Result<PlanValue, Fail> {
+        let uuid = self.env.store.import_uuid(crate::model::Record::Contact(c));
+        uuid.map(PlanValue::Text).map_err(err)
     }
 
     /// The outline's line for this person, when it is left alone and nobody
@@ -1072,6 +1062,21 @@ impl Planner<'_> {
                     continue;
                 }
             };
+            if let (Some(id), Some(first)) = (id, olds.first())
+                && old.as_ref().is_some_and(|f| f.locked)
+            {
+                let me = KbId(id);
+                let state = self.env.store.kb_entry(me).map_err(err)?;
+                let how = match state.superseded_by {
+                    Some(by) => format!("was superseded by {by}"),
+                    None => format!("is {}", state.state.as_str()),
+                };
+                let text = format!(
+                    "{me} {how} in Acta, so it cannot supersede {first}; drop \"· supersedes\""
+                );
+                self.note(l.line, true, text);
+                continue;
+            }
             if id.is_some() && fields.is_empty() && olds.is_empty() {
                 continue;
             }

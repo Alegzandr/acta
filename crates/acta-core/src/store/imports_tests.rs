@@ -144,6 +144,7 @@ fn purging_leaves_nothing_dangling() {
         "import_items",
         "import_keys",
         "import_purged",
+        "import_merged",
     ] {
         assert_eq!(count(&t, table), 0, "{table}");
     }

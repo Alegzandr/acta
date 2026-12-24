@@ -15,6 +15,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::imports_people::{keep_merged, person, person_named};
 use super::timeline::system_event;
 use super::trash::any_in_batch;
 use super::{
@@ -200,7 +201,8 @@ pub fn field_hash(value: &str) -> String {
     d.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-/// A value of the plan. A person may be a contact line of the same plan.
+/// A value of the plan. A person is named by UUID, or is a contact line of
+/// the same plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlanValue {
     Text(String),
@@ -461,7 +463,8 @@ pub struct Known {
 /// What a memory's source of a file says, as an undo puts it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct FileVersion {
-    pub folder: i64,
+    /// The folder's UUID.
+    pub folder: String,
     pub path: String,
     /// Whether the memory names the file at all.
     pub linked: bool,
@@ -495,7 +498,10 @@ pub struct ImportKey {
     pub key: String,
     pub derived: bool,
     pub kind: ImportKind,
+    /// The record it stands for: of a merged contact, the one it became.
     pub id: i64,
+    /// The record it was bound to.
+    pub bound: i64,
     pub import: ImportId,
     /// What the derived keys under it are made from, when not `key`.
     pub base: Option<String>,
@@ -623,7 +629,7 @@ impl Store {
 
     /// The records of an import (Show records): created first, by kind.
     pub fn import_records(&self, id: ImportId) -> Result<Vec<ImportItem>> {
-        let mut items = self
+        let rows = self
             .conn
             .prepare(
                 "SELECT kind, record_id, part, action, key, derived, fields
@@ -640,22 +646,27 @@ impl Store {
                     r.get::<_, String>(6)?,
                 ))
             })?
-            .filter_map(|row| {
-                let (kind, record, part, action, key, derived, fields) = match row {
-                    Ok(x) => x,
-                    Err(e) => return Some(Err(e)),
-                };
-                let kind = ImportKind::parse(&kind)?;
-                Some(Ok(ImportItem {
-                    kind,
-                    record: kind.record(record),
-                    part,
-                    action: ImportAction::parse(&action),
-                    key: key.filter(|_| !derived),
-                    fields: serde_json::from_str(&fields).unwrap_or_default(),
-                }))
-            })
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut items = Vec::new();
+        for (kind, record, part, action, key, derived, fields) in rows {
+            let Some(kind) = ImportKind::parse(&kind) else {
+                continue;
+            };
+            // One merged into another and deleted for good is that one.
+            let record = if record < 0 {
+                person(&self.conn, record)?
+            } else {
+                record
+            };
+            items.push(ImportItem {
+                kind,
+                record: kind.record(record),
+                part,
+                action: ImportAction::parse(&action),
+                key: key.filter(|_| !derived),
+                fields: serde_json::from_str(&fields).unwrap_or_default(),
+            });
+        }
         items.sort_by_key(|i| (i.action as u8, i.kind, kinds_of(i.record).map(|k| k.1)));
         Ok(items)
     }
@@ -718,20 +729,21 @@ impl Store {
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (key, derived, kind, id, import, fields, base) = row?;
+            let (key, derived, kind, bound, import, fields, base) = row?;
             let Some(kind) = ImportKind::parse(&kind) else {
                 continue;
             };
             let id = match kind {
                 // A contact merged since: the one that holds its uses.
-                ImportKind::Contact => super::people::follow_merges(&self.conn, id)?,
-                _ => id,
+                ImportKind::Contact => person(&self.conn, bound)?,
+                _ => bound,
             };
             out.push(ImportKey {
                 key,
                 derived,
                 kind,
                 id,
+                bound,
                 import: ImportId(import),
                 base,
                 fields: serde_json::from_str(&fields).unwrap_or_default(),
@@ -741,23 +753,28 @@ impl Store {
     }
 
     /// The hashes ([`field_hash`]) of the keys whose records were deleted
-    /// from the trash for good. With a contact: the record was one merged
-    /// into it, so the key is that contact's now.
-    pub fn import_purged(&self, project: ProjectId) -> Result<BTreeMap<String, Option<ContactId>>> {
-        let rows: Vec<(String, Option<i64>)> = self
+    /// from the trash for good.
+    pub fn import_purged(&self, project: ProjectId) -> Result<BTreeSet<String>> {
+        Ok(self
             .conn
-            .prepare(
-                "SELECT key_hash, contact_id FROM import_purged
-                 WHERE project_id = ?1 AND waits_for = 0",
-            )?
-            .query_map([project.0], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        rows.into_iter()
-            .map(|(hash, c)| {
-                let c = c.map(|c| super::people::follow_merges(&self.conn, c));
-                Ok((hash, c.transpose()?.map(ContactId)))
-            })
-            .collect()
+            .prepare("SELECT key_hash FROM import_purged WHERE project_id = ?1 AND waits_for = 0")?
+            .query_map([project.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What names a record in the import tables whatever becomes of its
+    /// local id; empty for one that does not exist.
+    pub fn import_uuid(&self, record: Record) -> Result<String> {
+        let (table, id) = super::trash::table_of(record);
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT uuid FROM {table} WHERE id = ?1"),
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_default())
     }
 
     /// A live record as a plan compares it; `None` when it is not live.
@@ -772,8 +789,9 @@ impl Store {
 
     pub(super) fn live_facts(&self, kind: ImportKind, id: i64) -> Result<ImportFacts> {
         let day = |d: Option<Date>| d.map(|d| d.to_string()).unwrap_or_default();
-        let who = |c: &Option<crate::model::ContactRef>| {
-            c.as_ref().map(|c| c.id.to_string()).unwrap_or_default()
+        let who = |c: &Option<crate::model::ContactRef>| match c {
+            Some(c) => self.import_uuid(Record::Contact(c.id)),
+            None => Ok(String::new()),
         };
         Ok(match kind {
             ImportKind::Project => {
@@ -799,7 +817,7 @@ impl Store {
                         (Field::Description, e.description),
                         (Field::State, e.state),
                         (Field::Due, day(e.due_on)),
-                        (Field::Report, who(&e.report.to)),
+                        (Field::Report, who(&e.report.to)?),
                     ],
                     locked: false,
                 }
@@ -815,20 +833,21 @@ impl Store {
                         (Field::State, t.state),
                         (Field::Status, t.status.as_str().into()),
                         (Field::Due, day(t.due_on)),
-                        (Field::Report, who(&t.report.to)),
+                        (Field::Report, who(&t.report.to)?),
                     ],
                     locked: false,
                 }
             }
             ImportKind::Question => {
                 let q = self.question(QuestionId(id))?;
+                let asked = who(&q.asked_to)?;
                 ImportFacts {
                     project: q.project,
                     parent: q.owner,
                     locked: q.status != QuestionStatus::Open,
                     fields: vec![
                         (Field::Text, q.text),
-                        (Field::Asked, who(&q.asked_to)),
+                        (Field::Asked, asked),
                         (Field::Due, day(q.expected_on)),
                     ],
                 }
@@ -1220,10 +1239,15 @@ impl Store {
                     before.push((Field::Verified, self.verified_value(*id)?));
                 }
                 let file = match (&write.file, w.folder) {
-                    (Some((path, _)), Some(f)) => Some((f.0, path.as_str())),
+                    (Some((path, _)), Some(f)) => {
+                        Some((self.import_uuid(Record::Folder(f))?, path.as_str()))
+                    }
                     _ => None,
                 };
-                let version = |s: &Store| file.map(|(f, p)| s.file_value(*id, f, p)).transpose();
+                let version = |s: &Store| {
+                    let of = file.as_ref();
+                    of.map(|(f, p)| s.file_value(*id, f, p)).transpose()
+                };
                 before.extend(version(self)?.map(|v| (Field::File, v)));
                 self.update_item(w, item, *id, write, ctx, author)?;
                 w.done.updated.entry(kind).or_default().push(*id);
@@ -1286,18 +1310,18 @@ impl Store {
     }
 
     /// The value of [`Field::File`] now, for one file.
-    pub(super) fn file_value(&self, entry: i64, folder: i64, path: &str) -> Result<String> {
+    pub(super) fn file_value(&self, entry: i64, folder: &str, path: &str) -> Result<String> {
         let blob: Option<Option<String>> = self
             .conn
             .query_row(
-                "SELECT blob FROM kb_links
-                 WHERE entry_id = ?1 AND kind = 'file' AND folder_id = ?2 AND target_text = ?3",
+                "SELECT l.blob FROM kb_links l JOIN folders f ON f.id = l.folder_id
+                 WHERE l.entry_id = ?1 AND l.kind = 'file' AND f.uuid = ?2 AND l.target_text = ?3",
                 params![entry, folder, path],
                 |r| r.get(0),
             )
             .optional()?;
         let version = FileVersion {
-            folder,
+            folder: folder.to_owned(),
             path: path.to_owned(),
             linked: blob.is_some(),
             blob: blob.flatten(),
@@ -1345,7 +1369,8 @@ impl Store {
     ) -> Result<i64> {
         let f = &c.fields;
         let owner = self.parent_of(w, item.parent)?;
-        let person = |field| contact(f, field, &w.ids);
+        let ids = w.ids.clone();
+        let person = |s: &Store, field| contact(&s.conn, f, field, &ids);
         Ok(match item.kind {
             ImportKind::Project => {
                 return Err(Error::Invalid(
@@ -1383,7 +1408,7 @@ impl Store {
                     self.update_epic(id, patch, author)?;
                 }
                 self.set_day(Owner::Epic(id), f, author)?;
-                if let Some(c) = person(Field::Report)? {
+                if let Some(c) = person(self, Field::Report)? {
                     self.set_report_to(Record::Epic(id), Some(c), author)?;
                 }
                 id.0
@@ -1410,7 +1435,7 @@ impl Store {
                     self.update_topic(id, patch, author)?;
                 }
                 self.set_day(Owner::Topic(id), f, author)?;
-                if let Some(c) = person(Field::Report)? {
+                if let Some(c) = person(self, Field::Report)? {
                     self.set_report_to(Record::Topic(id), Some(c), author)?;
                 }
                 id.0
@@ -1419,7 +1444,7 @@ impl Store {
                 let new = NewQuestion {
                     owner,
                     text: value(f, Field::Text).to_owned(),
-                    asked_to: person(Field::Asked)?,
+                    asked_to: person(self, Field::Asked)?,
                     expected_on: day(f)?,
                 };
                 w.touch(owner);
@@ -1555,9 +1580,9 @@ impl Store {
         author: Author,
     ) -> Result<()> {
         let text = |field| has(f, field).then(|| value(f, field).to_owned());
-        let person = |field| -> Result<Option<Option<ContactId>>> {
+        let person = |s: &Store, field| -> Result<Option<Option<ContactId>>> {
             if has(f, field) {
-                Ok(Some(contact(f, field, ids)?))
+                Ok(Some(contact(&s.conn, f, field, ids)?))
             } else {
                 Ok(None)
             }
@@ -1587,7 +1612,7 @@ impl Store {
                 if let Some(d) = due {
                     self.set_due(Owner::Epic(EpicId(id)), d, author)?;
                 }
-                if let Some(p) = person(Field::Report)? {
+                if let Some(p) = person(self, Field::Report)? {
                     self.set_report_to(Record::Epic(EpicId(id)), p, author)?;
                 }
             }
@@ -1603,13 +1628,13 @@ impl Store {
                 if let Some(d) = due {
                     self.set_due(Owner::Topic(TopicId(id)), d, author)?;
                 }
-                if let Some(p) = person(Field::Report)? {
+                if let Some(p) = person(self, Field::Report)? {
                     self.set_report_to(Record::Topic(TopicId(id)), p, author)?;
                 }
             }
             ImportKind::Question => {
                 let q = QuestionId(id);
-                let asked = person(Field::Asked)?;
+                let asked = person(self, Field::Asked)?;
                 self.edit_question(q, text(Field::Text).as_deref(), asked, author)?;
                 if let Some(d) = due {
                     self.set_expected(q, d, author)?;
@@ -1682,7 +1707,7 @@ impl Store {
             )?;
             let known = Known {
                 old: Some(KbState::Live.as_str().into()),
-                wrote: field_hash(&format!("superseded:{id}")),
+                wrote: field_hash(&self.live_value(old.0)?),
                 was: None,
             };
             let kind = match self.kb_entry(*old)?.kind {
@@ -1834,6 +1859,7 @@ impl Writer {
 /// The person a field names, `None` when it names nobody; `ids` are the
 /// records the plan's items became.
 fn contact(
+    conn: &rusqlite::Connection,
     fields: &[(Field, PlanValue)],
     field: Field,
     ids: &[Option<i64>],
@@ -1845,9 +1871,10 @@ fn contact(
             None => Err(Error::Invalid("a contact line was not written".into())),
         },
         Some(PlanValue::Text(t)) if t.is_empty() => Ok(None),
-        Some(PlanValue::Text(t)) => ContactId::parse(t)
-            .map(Some)
-            .ok_or_else(|| Error::Invalid("not a contact id".into())),
+        Some(PlanValue::Text(t)) => match person_named(conn, t)? {
+            Some(c) => Ok(Some(c)),
+            None => Err(Error::Invalid("not a contact".into())),
+        },
     }
 }
 
@@ -1896,9 +1923,9 @@ pub(crate) fn forget_purged(
     tx: &rusqlite::Connection,
     rows: &BTreeMap<&'static str, BTreeSet<i64>>,
 ) -> Result<()> {
-    let list = |table: &str| -> Option<String> {
-        let ids = rows.get(table).filter(|s| !s.is_empty())?;
-        Some(ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
+    let list = |ids: &BTreeSet<i64>| -> String {
+        let ids: Vec<String> = ids.iter().map(i64::to_string).collect();
+        ids.join(",")
     };
     for (table, kinds) in [
         ("projects", "'project'"),
@@ -1910,10 +1937,16 @@ pub(crate) fn forget_purged(
         ("kb_entries", "'memory','document'"),
         ("entries", "'entry'"),
     ] {
-        let Some(ids) = list(table) else { continue };
-        if table == "contacts" {
-            keep_merged_keys(tx, &rows[table])?;
+        let gone = match (table, rows.get(table)) {
+            // One merged into a contact that stays is not gone.
+            ("contacts", Some(purged)) => &keep_merged(tx, purged)?,
+            (_, Some(purged)) => purged,
+            (_, None) => continue,
+        };
+        if gone.is_empty() {
+            continue;
         }
+        let ids = list(gone);
         let keys: Vec<(i64, String, Option<String>)> = tx
             .prepare(&format!(
                 "SELECT project_id, key, base FROM import_keys
@@ -1922,26 +1955,19 @@ pub(crate) fn forget_purged(
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         for (project, key, base) in keys {
-            mark_purged(tx, project, key, base, None, 0)?;
+            mark_purged(tx, project, key, base, 0)?;
         }
-        let undone: Vec<(i64, i64, String, Option<String>, i64)> = tx
+        let undone: Vec<(i64, String, Option<String>, i64)> = tx
             .prepare(&format!(
-                "SELECT i.project_id, x.record_id, x.key, x.base, i.id FROM import_items x
+                "SELECT i.project_id, x.key, x.base, i.id FROM import_items x
                  JOIN imports i ON i.id = x.import_id
                  WHERE i.undone_at IS NOT NULL AND x.key IS NOT NULL
                    AND x.kind IN ({kinds}) AND x.record_id IN ({ids})"
             ))?
-            .query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-            })?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        for (project, id, key, base, import) in undone {
-            let stands = match table {
-                "contacts" => Some(super::people::follow_merges(tx, id)?)
-                    .filter(|to| !rows[table].contains(to)),
-                _ => None,
-            };
-            mark_purged(tx, project, key, base, stands, import)?;
+        for (project, key, base, import) in undone {
+            mark_purged(tx, project, key, base, import)?;
         }
         for t in ["import_items", "import_keys"] {
             tx.execute(
@@ -1950,7 +1976,8 @@ pub(crate) fn forget_purged(
             )?;
         }
     }
-    if let Some(ids) = list("projects") {
+    if let Some(ids) = rows.get("projects").filter(|s| !s.is_empty()) {
+        let ids = list(ids);
         let of = format!("import_id IN (SELECT id FROM imports WHERE project_id IN ({ids}))");
         for sql in [
             format!("DELETE FROM import_keys WHERE project_id IN ({ids}) OR {of}"),
@@ -1958,6 +1985,7 @@ pub(crate) fn forget_purged(
             format!("DELETE FROM import_items WHERE {of}"),
             format!("DELETE FROM import_parts WHERE {of}"),
             format!("DELETE FROM imports WHERE project_id IN ({ids})"),
+            "DELETE FROM import_merged WHERE NOT EXISTS (SELECT 1 FROM imports)".into(),
         ] {
             tx.execute(&sql, [])?;
         }
@@ -1972,15 +2000,13 @@ fn mark_purged(
     project: i64,
     key: String,
     base: Option<String>,
-    contact: Option<i64>,
     waits_for: i64,
 ) -> Result<()> {
     for k in [Some(key), base].into_iter().flatten() {
         tx.execute(
-            "INSERT INTO import_purged (project_id, key_hash, waits_for, contact_id)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (project_id, key_hash, waits_for) DO UPDATE SET contact_id = ?4",
-            params![project, field_hash(&k), waits_for, contact],
+            "INSERT OR IGNORE INTO import_purged (project_id, key_hash, waits_for)
+             VALUES (?1, ?2, ?3)",
+            params![project, field_hash(&k), waits_for],
         )?;
     }
     Ok(())
@@ -1990,9 +2016,8 @@ fn mark_purged(
 /// later run leaves it out.
 pub(super) fn marks_back(tx: &rusqlite::Connection, id: ImportId) -> Result<()> {
     tx.execute(
-        "INSERT INTO import_purged (project_id, key_hash, waits_for, contact_id)
-         SELECT project_id, key_hash, 0, contact_id FROM import_purged WHERE waits_for = ?1
-         ON CONFLICT (project_id, key_hash, waits_for) DO UPDATE SET contact_id = excluded.contact_id",
+        "INSERT OR IGNORE INTO import_purged (project_id, key_hash, waits_for)
+         SELECT project_id, key_hash, 0 FROM import_purged WHERE waits_for = ?1",
         [id.0],
     )?;
     tx.execute("DELETE FROM import_purged WHERE waits_for = ?1", [id.0])?;
@@ -2010,36 +2035,5 @@ pub(super) fn drop_waiting_marks(tx: &rusqlite::Connection) -> Result<()> {
         ),
         [],
     )?;
-    Ok(())
-}
-
-/// The key of a purged contact that was merged goes on to the one it was
-/// merged into, when that one stays: the person is not gone. A contact holds
-/// one key a project, so where that one has its own, the hash of this one
-/// names it.
-fn keep_merged_keys(tx: &rusqlite::Connection, purged: &BTreeSet<i64>) -> Result<()> {
-    for &c in purged {
-        let to = super::people::follow_merges(tx, c)?;
-        let to = Some(to).filter(|to| *to != c && !purged.contains(to));
-        tx.execute(
-            "UPDATE import_purged SET contact_id = ?2 WHERE contact_id = ?1",
-            params![c, to],
-        )?;
-        let Some(to) = to else { continue };
-        tx.execute(
-            "UPDATE OR IGNORE import_keys SET record_id = ?2 WHERE kind = 'contact' AND record_id = ?1",
-            [c, to],
-        )?;
-        let left: Vec<(i64, String, Option<String>)> = tx
-            .prepare(
-                "DELETE FROM import_keys WHERE kind = 'contact' AND record_id = ?1
-                 RETURNING project_id, key, base",
-            )?
-            .query_map([c], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        for (project, key, base) in left {
-            mark_purged(tx, project, key, base, Some(to), 0)?;
-        }
-    }
     Ok(())
 }

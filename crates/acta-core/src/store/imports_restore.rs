@@ -9,7 +9,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::imports::{Field, ImportAction, ImportFacts, field_hash, marks_back};
 use super::imports_undo::{Item, save_fields};
-use super::people::{follow_merges, lift_out_of_scope};
+use super::kb_quality::live_without_successor;
+use super::people::lift_out_of_scope;
 use super::purge::KINDS;
 use super::timeline::system_event;
 use super::trash::{Refused, import_above, import_counts, undone_with};
@@ -18,9 +19,7 @@ use super::{Import, Store};
 use crate::claude_settings::{self, Wanted};
 use crate::error::{Error, Result};
 use crate::folder_path;
-use crate::model::{
-    Author, ContactId, EventKind, FolderId, ImportId, KbId, ProjectId, Record, TopicId,
-};
+use crate::model::{Author, EventKind, FolderId, ImportId, KbId, ProjectId, Record, TopicId};
 use crate::paths::Os;
 use crate::time::now_ms;
 
@@ -192,10 +191,15 @@ impl Store {
 
         let tx = self.write()?;
         let now = now_ms();
-        let topics: Vec<i64> = tx
-            .prepare("SELECT id FROM topics WHERE deleted_batch = ?1 ORDER BY id")?
-            .query_map([&import.uuid], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
+        let of_batch = |table: &str| -> Result<Vec<i64>> {
+            Ok(tx
+                .prepare(&format!(
+                    "SELECT id FROM {table} WHERE deleted_batch = ?1 ORDER BY id"
+                ))?
+                .query_map([&import.uuid], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?)
+        };
+        let (topics, knowledge) = (of_batch("topics")?, of_batch("kb_entries")?);
         for (table, _) in KINDS {
             let but = match (table, left) {
                 ("folders", Some(f)) => format!(" AND id <> {}", f.0),
@@ -226,6 +230,7 @@ impl Store {
             "UPDATE imports SET undone_at = NULL, undone_by = NULL WHERE id = ?1",
             [id.0],
         )?;
+        live_without_successor(&tx, &knowledge, author, now)?;
         drop_stale(&tx)?;
         if let Some(f) = left {
             // A row of its own from now on, whose date nobody has seen.
@@ -322,13 +327,7 @@ impl Store {
         if field == Field::Verified {
             return Ok(false);
         }
-        let old = match ContactId::parse(old) {
-            // The person named before may have been merged since.
-            Some(c) if matches!(field, Field::Report | Field::Asked) => {
-                ContactId(follow_merges(&self.conn, c.0)?).to_string()
-            }
-            _ => old.to_owned(),
-        };
+        let old = self.as_now(field, old.to_owned())?;
         Ok(self.value_now(i, facts, field, &old)? == Some(old))
     }
 }
@@ -344,8 +343,9 @@ fn live_since_undo(conn: &Connection, import: &Import) -> Result<Vec<KbId>> {
                              ON now.entry_id = was.entry_id AND now.rev > was.rev
                            WHERE was.entry_id = k.id AND was.change = 'superseded'
                              AND now.change = 'made_live' AND now.created_at >= ?2
-                             AND was.section IN (SELECT 'K-' || x.id FROM kb_entries x
-                                                 WHERE x.deleted_batch = ?3))
+                             AND EXISTS (SELECT 1 FROM kb_entries x
+                                         WHERE x.deleted_batch = ?3 AND was.section = 'K-' || x.id
+                                           AND was.created_at >= x.created_at))
              ORDER BY k.id",
         )?
         .query_map(

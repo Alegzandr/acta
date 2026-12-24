@@ -436,7 +436,7 @@ impl Play {
         let imports = self.imports();
         for (import, key) in &self.gone {
             let live = |i: &Import| i.id.0 == *import && i.undone_at.is_none();
-            let out = marks.contains_key(&field_hash(key)) || names.contains_key(key);
+            let out = marks.contains(&field_hash(key)) || names.contains_key(key);
             self.check(out || !imports.iter().any(live), || {
                 format!("{key} of I-{import} was deleted for good, and is not marked")
             });

@@ -13,6 +13,7 @@ mod exchange;
 mod folders;
 mod handover;
 mod imports;
+mod imports_people;
 mod imports_restore;
 mod imports_undo;
 mod kb;

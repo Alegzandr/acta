@@ -1025,11 +1025,16 @@ CREATE TABLE trash_dates (
 ///   `key`, so they still match once a source key is given.
 /// - `import_purged`: the hash of each key whose record was deleted from the
 ///   trash for good, so a later import leaves its line out. Never the key: it
-///   names what the person removed. `contact_id`: the record was a contact
-///   merged into this one, which stands for the key, as nobody is gone.
+///   names what the person removed.
 ///   `waits_for`: the undone import (0: none) the record was of when it was
 ///   deleted for good. The undo released its keys, so that line marks
 ///   nothing until the import is restored, and goes when it cannot be.
+/// - `import_merged`: a contact merged into `contact_id` and then deleted for
+///   good. `import_items` and `import_keys` name it by `-id`, and values by
+///   its `uuid`, so it still leads to who it became.
+///
+/// SQLite gives the id of a purged row to the next one, so no value in
+/// `fields` holds a local id: people, memories and folders are named by UUID.
 const IMPORTS: &str = r#"
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
@@ -1099,7 +1104,13 @@ CREATE TABLE import_purged (
     project_id INTEGER NOT NULL REFERENCES projects(id),
     key_hash TEXT NOT NULL,
     waits_for INTEGER NOT NULL DEFAULT 0,
-    contact_id INTEGER REFERENCES contacts(id),
     PRIMARY KEY (project_id, key_hash, waits_for)
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE import_merged (
+    id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL,
+    contact_id INTEGER NOT NULL REFERENCES contacts(id)
+) STRICT;
+CREATE INDEX import_merged_contact ON import_merged(contact_id);
 "#;
