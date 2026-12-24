@@ -18,7 +18,7 @@ use super::trash::{
 };
 use super::{Store, snapshots};
 use crate::error::{Error, Result};
-use crate::model::{ContactId, Record};
+use crate::model::{ContactId, ImportId, Record};
 use crate::snapshots::SnapshotKind;
 use crate::time::MS_PER_DAY;
 
@@ -206,8 +206,60 @@ fn assign(tx: &Connection, now: i64, last: Option<i64>, restored: bool) -> rusql
 /// When a row of the trash goes.
 pub(super) fn leaves(tx: &Connection, row: impl Into<TrashRow>, now: i64) -> Result<Leaves> {
     let row = row.into();
+    if let TrashRow::Record(Record::Contact(c)) = row {
+        return contact_leaves(tx, c, now);
+    }
+    // What goes with it may be part of an undone import, which shows one date
+    // for the whole: it waits for that one too, and for what that one holds.
+    // Each once: two can hold a part of each other.
+    let mut all = vec![row];
+    let mut latest = None;
+    let mut at = 0;
+    while let Some(&one) = all.get(at) {
+        match own_leaves(tx, one, now)? {
+            None => return Ok(Leaves::HoldsLive),
+            Some(on) => latest = latest.max(on),
+        }
+        for i in imports_under(tx, one)? {
+            if !all.contains(&i) {
+                all.push(i);
+            }
+        }
+        at += 1;
+    }
+    latest
+        .map(Leaves::On)
+        .ok_or_else(|| Error::NotFound(row.to_string()))
+}
+
+/// The undone imports that records under a row went with.
+fn imports_under(tx: &Connection, row: TrashRow) -> Result<Vec<TrashRow>> {
+    let mut found = Vec::new();
+    let any: bool = tx.query_row(
+        &format!("SELECT EXISTS (SELECT 1 FROM {UNDONE})"),
+        [],
+        |r| r.get(0),
+    )?;
+    if !any {
+        return Ok(found);
+    }
+    for (table, cond) in cascade(row) {
+        let ids = tx
+            .prepare(&format!(
+                "SELECT i.id FROM imports i WHERE i.undone_at IS NOT NULL
+                   AND i.uuid IN (SELECT deleted_batch FROM {table} WHERE {cond})"
+            ))?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        found.extend(ids.into_iter().map(|i| TrashRow::Import(ImportId(i))));
+    }
+    Ok(found)
+}
+
+/// The latest date of a row and what is under it, without the imports those
+/// went with; `None` while something live is.
+fn own_leaves(tx: &Connection, row: TrashRow, now: i64) -> Result<Option<Option<i64>>> {
     let mut latest: Option<i64> = match row {
-        TrashRow::Record(Record::Contact(c)) => return contact_leaves(tx, c, now),
         TrashRow::Record(_) => None,
         // Its own date: what it holds may be contacts alone, which have none.
         TrashRow::Import(i) => tx
@@ -246,13 +298,11 @@ pub(super) fn leaves(tx: &Connection, row: impl Into<TrashRow>, now: i64) -> Res
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         if live > 0 {
-            return Ok(Leaves::HoldsLive);
+            return Ok(None);
         }
         latest = latest.max(on);
     }
-    latest
-        .map(Leaves::On)
-        .ok_or_else(|| Error::NotFound(row.to_string()))
+    Ok(Some(latest))
 }
 
 fn contact_leaves(tx: &Connection, c: ContactId, now: i64) -> Result<Leaves> {

@@ -163,7 +163,8 @@ fn an_import_comes_back_with_its_keys_and_its_link() {
         let i = w.s().import_record(id).unwrap();
         assert_eq!((i.undone_at, i.undone_by), (None, None));
         assert_eq!(i.settings, ["autoMemoryEnabled"]);
-        assert!(w.trash().is_empty() && !w.s().import_in_trash(id).unwrap());
+        assert!(w.trash().is_empty());
+        assert!(!w.s().import_in_trash(id).unwrap());
         // It can be undone again, with the same numbers.
         assert_eq!(w.preview(id), before);
     }
@@ -606,7 +607,8 @@ fn by_hand_an_import_goes_with_what_was_deleted_before() {
     let both = [row(id), TrashRow::from(topic(1))];
     let report = w.s().trash_purge(&both).unwrap();
     assert!(report.skipped.is_empty());
-    assert!(w.trash().is_empty() && !w.s().import_in_trash(id).unwrap());
+    assert!(w.trash().is_empty());
+    assert!(!w.s().import_in_trash(id).unwrap());
     assert_eq!(w.rows("SELECT count(*) FROM epics"), 0);
     assert_eq!(w.rows("SELECT count(*) FROM topics"), 0);
     assert_eq!(w.rows("SELECT count(*) FROM import_items"), 0);
@@ -872,6 +874,62 @@ fn a_purged_folder_is_not_linked_again() {
         (9, None, false)
     );
     assert!(!w.settings().exists());
+}
+
+/// A container the person deleted holds a part of an undone import: it goes
+/// no sooner than the import shows.
+#[test]
+fn a_container_waits_for_the_import_it_holds_a_part_of() {
+    let (mut w, p) = mine();
+    w.s().create_epic(p, "Mine", "", H).unwrap();
+    let id = w.fill("epic = E-1\n  topic \"Lights\"\ntopic \"Gates\"\n  question \"How many?\"");
+    w.delete(Record::Question(QuestionId(1)));
+    w.undo(id);
+    w.delete(epic(1));
+    let at = w.undone_at(id);
+    w.daily(at);
+    let month = TRASH_RETENTION_MS;
+    let sql = format!(
+        "UPDATE trash_dates SET purge_on = CASE kind WHEN 'question' THEN {} ELSE {} END",
+        at + month - DAY,
+        at + month - 5 * DAY
+    );
+    w.s().conn.execute(&sql, []).unwrap();
+    let shown = Leaves::On(at + month - DAY);
+    assert_eq!(w.leaves(id, at), shown);
+    assert_eq!(w.leaves(epic(1), at), shown);
+    let done = w.daily(at + month - 3 * DAY);
+    assert!(done.counts.is_empty(), "{:?}", done.counts);
+    w.daily(at + month - DAY);
+    assert!(w.trash().is_empty());
+}
+
+/// Each holds a part of the other: one date, and no endless walk.
+#[test]
+fn two_imports_that_hold_each_other_show_one_date() {
+    let (mut w, _) = mine();
+    let a = w.fill("epic \"Docks\" [a]\ntopic \"Lights\"");
+    let b = w.fill("epic \"Locks\" [b]\nepic = [a]\n  topic \"Gates\"");
+    // The first import's topic goes under the second one's epic.
+    let to = TopicPatch {
+        epic: Some(Some(EpicId(2))),
+        ..TopicPatch::default()
+    };
+    w.patch(1, to);
+    w.undo(b);
+    w.undo(a);
+    let sql =
+        "UPDATE topics SET deleted_batch = (SELECT uuid FROM imports WHERE id = 1) WHERE id = 1";
+    w.s().conn.execute(sql, []).unwrap();
+    let at = w.undone_at(a);
+    w.daily(at);
+    let later = at + TRASH_RETENTION_MS - DAY;
+    let sql = "UPDATE trash_dates SET purge_on = CASE WHEN kind = 'import' AND record_id = ?1 THEN ?2 ELSE ?2 - 1000 END";
+    for id in [a, b] {
+        w.s().conn.execute(sql, [id.0, later]).unwrap();
+        assert_eq!(w.leaves(a, at), Leaves::On(later));
+        assert_eq!(w.leaves(b, at), Leaves::On(later));
+    }
 }
 
 // ---- backups ----
