@@ -1192,3 +1192,101 @@ fn a_worktree_known_to_acta_is_not_an_unlinked_folder() {
     w.fill(doc);
     assert_eq!(w.t.store.kb_entry(KbId(1)).unwrap().body, "main text");
 }
+
+#[test]
+fn a_contact_found_by_name_keeps_the_key_it_has() {
+    for (first, then) in [
+        (
+            "contact \"Marie Dubois\"",
+            "contact \"Marie Dubois\" [csv:1]",
+        ),
+        (
+            "contact \"Marie Dubois\" [csv:1]",
+            "contact \"Marie Dubois\"",
+        ),
+        (
+            "contact \"Marie Dubois\" [csv:1]",
+            "contact \"Marie Dubois\" [jira:1]",
+        ),
+    ] {
+        let (mut w, p) = linked();
+        w.fill(first);
+        let next = format!("{then}\ntopic \"A\" · report Marie Dubois");
+        // A later part of the same import, then another import.
+        w.part(&next, "I-1");
+        w.fill(&next.replace("\"A\"", "\"B\""));
+        for t in [1, 2] {
+            let to = w.t.store.topic(TopicId(t)).unwrap().report.to.unwrap();
+            assert_eq!(to.id, ContactId(1));
+        }
+        let keys = w.t.store.import_keys(p).unwrap();
+        let n = keys
+            .iter()
+            .filter(|k| k.kind == ImportKind::Contact)
+            .count();
+        assert_eq!(n, 1, "{then}");
+        let dry = w.dry(then);
+        assert!(dry.contains("1 contact (1 existing: C-1)"), "{dry}");
+        assert!(dry.contains("nothing to write"), "{dry}");
+    }
+}
+
+#[test]
+fn two_lines_never_name_one_record_twice() {
+    let (mut w, p) = linked();
+    let new = NewTopic {
+        project: p,
+        epic: None,
+        title: "Snapshots".into(),
+        description: String::new(),
+        status: Status::Active,
+    };
+    w.t.store.create_topic(new, H).unwrap();
+    w.t.store
+        .create_contact("Marie Dubois", ContactLevel::Project(p), H)
+        .unwrap();
+    for (o, record) in [
+        ("topic = T-1 [a]\ntopic = T-1 [b]", "T-1"),
+        ("contact = C-1 [a]\ncontact \"Marie Dubois\" [b]", "C-1"),
+    ] {
+        let e = w.dry(o);
+        assert!(
+            e.contains(&format!(
+                "line 2: {record} is line 1's already; keep one of the two"
+            )),
+            "{e}"
+        );
+        assert!(!e.contains("\ncode "), "{e}");
+    }
+    // Naming it again without a key binds nothing.
+    let dry = w.dry("topic = T-1 [a]\n  question \"Q?\"\ntopic = T-1\n  question \"R?\"");
+    assert!(dry.contains("\ncode "), "{dry}");
+}
+
+#[test]
+fn a_memory_is_not_superseded_and_updated_at_once() {
+    let (mut w, _) = linked();
+    let old = "memory \"Gates open at six\" [m:1]\n  summary: Boats enter from six.\n  > The gates open at six.\n";
+    w.fill(old);
+    let by = "memory \"Ropes are blue\" · supersedes K-1 [m:2]\n  summary: Blue ropes only.\n  > Every rope here is dyed blue.\n";
+    let changed = old.replace("from six", "from seven");
+    for (o, at, other) in [
+        (format!("{changed}{by}"), 1, 4),
+        (format!("{by}{changed}"), 4, 1),
+    ] {
+        let e = w.dry(&o);
+        assert!(
+            e.contains(&format!(
+                "line {at}: K-1 is superseded by line {other}; drop one of the two"
+            )),
+            "{e}"
+        );
+        assert!(!e.contains("\ncode "), "{e}");
+    }
+    // Left as it is, it may be superseded.
+    w.fill(&format!("{old}{by}"));
+    assert_eq!(
+        w.t.store.kb_entry(KbId(1)).unwrap().state,
+        KbState::Superseded
+    );
+}

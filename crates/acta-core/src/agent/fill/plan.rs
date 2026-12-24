@@ -190,7 +190,9 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
             p.one(i);
         }
     }
+    p.named_twice();
     p.knowledge()?;
+    p.superseded_and_updated();
     p.title_matches()?;
     p.file_blobs();
 
@@ -366,6 +368,75 @@ impl Planner<'_> {
         Ok(item)
     }
 
+    /// The key a record holds. A merged contact may stand for several: the
+    /// source's own first.
+    fn key_of(&self, kind: ImportKind, id: i64) -> Option<&ImportKey> {
+        self.keys
+            .values()
+            .filter(|k| k.kind == kind && k.id == id)
+            .min_by_key(|k| (k.derived, &k.key))
+    }
+
+    /// Two lines that both bind or rewrite one record would undo each
+    /// other's key; only `= X-n` and `= [key]` may name one again.
+    fn named_twice(&mut self) {
+        let mut seen: HashMap<(ImportKind, i64), usize> = HashMap::new();
+        for i in 0..self.items.len() {
+            let x = &self.items[i];
+            let id = match x.action {
+                PlanAction::Update { id, .. }
+                | PlanAction::Adopt { id }
+                | PlanAction::Unchanged { id } => id,
+                _ => continue,
+            };
+            if x.key.is_none() {
+                continue;
+            }
+            let (kind, line) = (x.kind, x.line);
+            let Some(first) = seen.insert((kind, id), i) else {
+                continue;
+            };
+            // Contacts merged in Acta: two keys of one person, both bound.
+            let adopts = |n: usize| matches!(self.items[n].action, PlanAction::Adopt { .. });
+            if kind == ImportKind::Contact && !adopts(first) && !adopts(i) {
+                continue;
+            }
+            let other = self.items[first].line;
+            self.note(
+                line,
+                true,
+                format!(
+                    "{} is line {other}'s already; keep one of the two",
+                    kind.record(id)
+                ),
+            );
+        }
+    }
+
+    /// A memory one line rewrites and another supersedes would end both.
+    fn superseded_and_updated(&mut self) {
+        let mut by: HashMap<i64, usize> = HashMap::new();
+        for x in &self.items {
+            if let PlanAction::Create(c) | PlanAction::Update { write: c, .. } = &x.action {
+                by.extend(c.supersedes.iter().map(|k| (k.0, x.line)));
+            }
+        }
+        for i in 0..self.items.len() {
+            let x = &self.items[i];
+            let knowledge = matches!(x.kind, ImportKind::Memory | ImportKind::Document);
+            let PlanAction::Update { id, .. } = x.action else {
+                continue;
+            };
+            if let Some(other) = by.get(&id).filter(|_| knowledge) {
+                let text = format!(
+                    "{} is superseded by line {other}; drop one of the two",
+                    KbId(id)
+                );
+                self.note(x.line, true, text);
+            }
+        }
+    }
+
     fn facts(&self, kind: ImportKind, id: i64) -> Result<Option<ImportFacts>, Fail> {
         self.env.store.import_facts(kind, id).map_err(err)
     }
@@ -422,7 +493,7 @@ impl Planner<'_> {
         if !here {
             return Err(none());
         }
-        let has = self.keys.values().find(|k| k.kind == l.kind && k.id == id);
+        let has = self.key_of(l.kind, id);
         item.action = match (&l.key, has) {
             (None, _) => PlanAction::Unchanged { id },
             (Some(key), Some(k)) if k.key == *key => PlanAction::Unchanged { id },
@@ -554,7 +625,15 @@ impl Planner<'_> {
         if l.kind == ImportKind::Contact
             && let Some(id) = self.contact_named(l.title())?
         {
-            item.action = PlanAction::Adopt { id: id.0 };
+            item.action = match self.key_of(l.kind, id.0) {
+                // One record, one key: it keeps the one it has.
+                Some(k) => {
+                    self.line_keys[i] = k.key.clone();
+                    item.key = None;
+                    PlanAction::Unchanged { id: id.0 }
+                }
+                None => PlanAction::Adopt { id: id.0 },
+            };
             return Ok(());
         }
         let mut write = self.values(i, item.parent)?;
