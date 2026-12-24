@@ -32,6 +32,15 @@ export function normalize(os: Os, path: string): string {
   return p.slice(0, end);
 }
 
+/** The stored form of any directory: resolved while it exists, as text once it is gone. */
+export function storedForm(dir: string): string {
+  try {
+    return canonical(dir);
+  } catch {
+    return normalize(currentOs, dir);
+  }
+}
+
 /** What two stored paths are compared by. */
 export function key(os: Os, stored: string): string {
   if (os === "linux") return stored;

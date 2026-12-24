@@ -48,14 +48,23 @@ async function runtime(channel) {
   return node;
 }
 
-/** Into `dir`: `acta` and `native/`. */
+/** Into `dir`: `acta` and `native/`. A `dev` build may use development data (src/core/open.ts). */
 export async function buildCli(channel, dir, { dev = false } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const work = path.join(root, "dist", "sea");
   fs.mkdirSync(work, { recursive: true });
   const main = path.join(work, "acta.cjs");
-  await esbuild.build({ ...nodeOptions(dev), entryPoints: ["src/cli/main.ts"], outfile: main });
+  const options = nodeOptions(dev);
+  await esbuild.build({
+    ...options,
+    define: { ...options.define, __ACTA_DEV__: String(dev) },
+    entryPoints: ["src/cli/main.ts"],
+    outfile: main,
+  });
+  // What parses attached files runs in a thread of its own, from its own bundle (src/cli/readers.ts).
+  const reader = path.join(work, "reader-worker.cjs");
+  await esbuild.build({ ...options, entryPoints: ["src/cli/reader-worker.ts"], outfile: reader });
 
   const windows = channel === "win-x64";
   const output = path.join(dir, windows ? "acta.exe" : "acta");
@@ -65,6 +74,7 @@ export async function buildCli(channel, dir, { dev = false } = {}) {
     JSON.stringify({
       main,
       output,
+      assets: { [path.basename(reader)]: reader },
       executable: await runtime(channel),
       disableExperimentalSEAWarning: true,
       // Both would tie the build to the machine that makes it.
@@ -84,5 +94,6 @@ export async function buildCli(channel, dir, { dev = false } = {}) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  console.log(await buildCli(currentChannel(), path.join(root, "dist", "cli")));
+  const dev = process.argv.includes("--dev");
+  console.log(await buildCli(currentChannel(), path.join(root, "dist", dev ? "cli-dev" : "cli"), { dev }));
 }

@@ -240,6 +240,7 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
   const active = folders?.find((seen) => seen.active)?.folder;
   const cwd = instance && isRunning(instance) ? instance.cwd : null;
   const elsewhere = active && cwd !== null && active.path !== cwd;
+  const changed = active && cwd !== null && instance?.rules === "changed";
   const waits = instance && ofLaunch(live, instance.token)?.state === "waiting";
   const owner = parsePage(page);
   return (
@@ -259,9 +260,9 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
             {folderName(active)}
           </Button>
         )}
-        {elsewhere && (
+        {(elsewhere || changed) && (
           <span className="t-fixed">
-            {t("terminal.running_in", { name: pathName(cwd) })}
+            {elsewhere && t("terminal.running_in", { name: pathName(cwd) })}
             <Button variant="ghost" compact onClick={() => onRestart(instance?.key ?? "")}>
               {t("tool.restart_in", { folder: folderName(active) })}
             </Button>
@@ -283,6 +284,7 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
           ))}
         </Notice>
       )}
+      {instance?.rules === "off" && <Notice tone="warning">{t("terminal.rules_off")}</Notice>}
       {menu && folders && owner && (
         <Menu
           label={t("folders.title")}

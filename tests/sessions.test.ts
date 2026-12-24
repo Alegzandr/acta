@@ -1,9 +1,13 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { CommitMode } from "../src/core/model.ts";
 import { currentOs } from "../src/core/paths.ts";
 import { Presence } from "../src/core/presence.ts";
-import { addFolder } from "../src/core/store/folders.ts";
+import { addFolder, setCommitSettings } from "../src/core/store/folders.ts";
+import { moveToTrash } from "../src/core/store/trash.ts";
+import { SettingsKeeper } from "../src/main/folders.ts";
 import { handleSessions, type Register } from "../src/main/ipc.ts";
 import { PreferencesFile } from "../src/main/preferences.ts";
 import { Pty } from "../src/main/pty.ts";
@@ -152,7 +156,10 @@ function app(dir = tempDir()) {
       sessions.open(key, run, size);
       await until(() => /ready .*\}/.test(output.get(`${key}/${run}`) ?? ""));
       const said = /ready (\{.*\})/.exec(output.get(`${key}/${run}`) ?? "")?.[1] ?? "";
-      return JSON.parse(said) as { args: string[]; cwd: string; launch?: string };
+      const { args, ...rest } = JSON.parse(said) as { args: string[]; cwd: string; launch?: string };
+      // Its commit rules come first, for a page: the rest is what each test is about.
+      const settings = args[0] === "--settings" ? args.splice(0, 2)[1] : undefined;
+      return { ...rest, args, settings };
     },
   };
 }
@@ -198,6 +205,20 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.dispose();
 });
 
+test("a folder used without saving it has its rules once it is saved", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  a.chosen.dir = fs.realpathSync.native(tempDir());
+  const key = a.sessions.start("P-1", null) as string;
+  await until(() => a.phase(key) === "ask");
+  await a.sessions.chooseFolder(key, false);
+  expect((await a.running(key)).settings).toBeUndefined();
+  addFolder(a.store, { owner: onProject, path: a.chosen.dir }, "human");
+  a.sessions.restart(key, null);
+  expect((await a.running(key)).settings).toBeDefined();
+  a.sessions.dispose();
+});
+
 test("four a page, each in its own conversation, and none of Acta's without a project", {
   timeout: 30_000,
 }, async () => {
@@ -237,6 +258,44 @@ test.skipIf(currentOs === "windows")(
     a.sessions.dispose();
   },
 );
+
+test("a session has its page's commit rules, and says when they changed or no longer hold", {
+  timeout: 30_000,
+}, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const dir = fs.realpathSync.native(tempDir());
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  const folder = addFolder(a.store, { owner: onProject, path: dir }, "human");
+  const commits = (mode: CommitMode) =>
+    setCommitSettings(a.store, { id: folder, mode, asUser: null, onDefault: false }, "human");
+  const keeper = new SettingsKeeper(a.store, () => a.sessions.checkRules());
+  commits("commit");
+  const key = a.sessions.start("T-1", null) as string;
+  const { settings = "" } = await a.running(key);
+  const file = () => JSON.parse(fs.readFileSync(settings, "utf8")).permissions;
+  expect(file().allow).toContain("Bash(git commit *)");
+  expect(a.at(key).rules).toBe("applied");
+
+  commits("push");
+  keeper.check();
+  await until(() => a.at(key).rules === "changed");
+  const own = () => fs.readFileSync(path.join(dir, ".claude", "settings.local.json"), "utf8");
+  await until(() => own().includes("Bash(git push)"));
+
+  // Its folder leaves the page: what it runs with asks for everything.
+  moveToTrash(a.store, { kind: "folder", id: folder }, "human");
+  keeper.check();
+  await until(() => a.at(key).rules === "off");
+  expect(file().ask).toContain("Bash(git push)");
+  await until(() => !fs.existsSync(path.join(dir, ".claude")));
+
+  a.sessions.close(key);
+  expect(fs.existsSync(settings)).toBe(false);
+  expect(a.store.localValues("launch.").size).toBe(0);
+  keeper.dispose();
+  a.sessions.dispose();
+});
 
 test("a folder that is gone is said, and what ran starts again once seen", { timeout: 30_000 }, async () => {
   const a = app();

@@ -20,6 +20,7 @@ import { classifyLink } from "../shared/links.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import { FileDesk, handleFiles } from "./files.ts";
+import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
@@ -43,21 +44,30 @@ export interface Context {
   openDir: string;
 }
 
+/** What Acta ends as it quits. */
 export interface Running {
   sessions: SessionManager;
+  settings: SettingsKeeper;
   vault: VaultSession | null;
   files: FileDesk;
+  /** The app itself wrote data, or found linked folders again. */
+  changed(what?: { folders?: boolean }): void;
 }
 
 const NO_SUCH_CALL: Result<never> = {
   error: { code: "internal", message: "internal error (no such call)", data: {} },
 };
 
-/** What Acta ends as it quits: null without a database. */
+/** Null without a database. */
 export function handleIpc(context: Context): Running | null {
   const { window, preferences, store, openError, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
+  };
+  let settings: SettingsKeeper | null = null;
+  const dataChanged: Running["changed"] = (what) => {
+    send("changed");
+    settings?.check(what);
   };
   /** Only the page's own top frame may ask. */
   const trusted = (event: IpcMainInvokeEvent | IpcMainEvent) =>
@@ -91,7 +101,7 @@ export function handleIpc(context: Context): Running | null {
     try {
       const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
-      if (isCommand(name) && ok !== false) send("changed");
+      if (isCommand(name) && ok !== false) dataChanged();
       return { ok };
     } catch (error) {
       const wire = toWire(error);
@@ -147,13 +157,13 @@ export function handleIpc(context: Context): Running | null {
   handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
   watch(window, store, () => {
     vault?.session.checkVault();
-    send("changed");
+    dataChanged();
   });
   const sessions = new SessionManager({
     store,
     preferences,
     changed: (state) => send("sessions", state),
-    dataChanged: () => send("changed"),
+    dataChanged,
     data: (key, run, text) => send("sessions.data", key, run, text),
     chooseFolder: async () => {
       const { filePaths } = await dialog.showOpenDialog(window, {
@@ -174,10 +184,11 @@ export function handleIpc(context: Context): Running | null {
     root: openDir,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),
-    dataChanged: () => send("changed"),
+    dataChanged,
   });
   handleFiles(files, handle, asked);
-  return { sessions, vault: vault?.session ?? null, files };
+  settings = new SettingsKeeper(store, () => sessions.checkRules());
+  return { sessions, settings, vault: vault?.session ?? null, files, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
