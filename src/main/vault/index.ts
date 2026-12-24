@@ -31,15 +31,19 @@ export function startVault(parts: {
   store: Store;
   preferences: PreferencesFile;
   send: (channel: string, ...args: unknown[]) => void;
+  onWrite: () => void;
+  onLock: () => void;
 }) {
-  const { window, store, preferences, send } = parts;
-  const onWrite = () => send("changed");
+  const { window, store, preferences, send, onWrite, onLock } = parts;
   const session = new VaultSession({
     store,
     clipboard: secretClipboard(),
     hello: hello(),
     lockAfterMs: () => lockAfterMs(preferences.value.vaultLock),
-    onState: (state) => send("vault", state),
+    onState(state) {
+      send("vault", state);
+      if (!state.unlocked) onLock();
+    },
     onWrite,
   });
   const lock = () => session.lock();

@@ -24,6 +24,7 @@ import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
 import { parseMenus, setMenus } from "./menus.ts";
+import type { Network } from "./network.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
@@ -43,6 +44,7 @@ export interface Context {
   zoom: WindowZoom;
   preferences: PreferencesFile;
   store: Store | null;
+  network: Network;
   openError: WireError | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
@@ -64,12 +66,13 @@ export interface Running {
 
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, openError, openDir } = context;
+  const { window, zoom, preferences, store, network, openError, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
   let settings: SettingsKeeper | null = null;
   const dataChanged: Running["changed"] = (what) => {
+    followNetwork();
     send("changed");
     settings?.check(what);
   };
@@ -157,7 +160,13 @@ export function handleIpc(context: Context): Running | null {
     );
   }
 
-  const vault = store && startVault({ window, store, preferences, send });
+  const vault =
+    store &&
+    startVault({ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() });
+  function followNetwork(): void {
+    if (store) network.follow(store, (entry) => vault?.session.passwordFor(entry) ?? null);
+  }
+  followNetwork();
   handle("vault", async (name, args): Promise<Result<unknown>> => {
     if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
     const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
@@ -171,6 +180,8 @@ export function handleIpc(context: Context): Running | null {
   });
 
   if (!store) return null;
+  handle("network.route", () => network.route());
+  handle("network.test", () => network.test((place, answer) => send("network.answer", place, answer)));
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
   const pickFolder = async () => {
@@ -194,6 +205,7 @@ export function handleIpc(context: Context): Running | null {
     data: (key, run, text) => send("sessions.data", key, run, text),
     chooseFolder: pickFolder,
     visible: () => isShown(window),
+    environment: () => network.terminalEnv(),
     waiting: () => {
       if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
     },

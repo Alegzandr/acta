@@ -5,10 +5,12 @@
  * asynchronous and in `on-disk.ts`.
  */
 
+import type { ProxyPatch } from "../shared/network.ts";
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
 import { contactWork } from "./store/contact-page.ts";
@@ -111,6 +113,7 @@ export const queries = {
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
   "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
+  "network.proxy": (s: Store, _: null) => proxySettings(s),
   "commits.asUserDefault": (s: Store, _: null) => commits.asUserDefault(s),
   /** What holds from this page in each folder it sees. */
   "commits.modes": (s: Store, { owner }: { owner: Owner }): Record<number, CommitMode> =>
@@ -229,6 +232,8 @@ const plainCommands = {
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
   "folders.move": human(folders.moveFolder),
+  "network.change": (s: Store, a: ProxyPatch) => changeProxy(s, a),
+  "network.makeEntry": (s: Store, a: { title: string }) => makeProxyEntry(s, a),
   "commits.setAsUserDefault": (s: Store, a: { on: boolean }) => commits.setAsUserDefault(s, a.on),
   "commits.setPageRules": (s: Store, a: PageFolder & { rules: commits.PageRules | null }) => commits.setPageRules(s, a),
   // What changes a text or its level is checked at once, never refused (components-knowledge.md 5).

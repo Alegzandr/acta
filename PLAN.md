@@ -110,6 +110,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
+- [ ] Window in Electron, on Windows and macOS: zoom, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] v0.7.0 build: chat panel and agent browser placement, clipping, focus handback, a real page; typing and IME

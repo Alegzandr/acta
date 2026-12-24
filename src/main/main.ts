@@ -2,10 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { app, type BrowserWindow, Menu, net } from "electron";
+import { app, type BrowserWindow, Menu } from "electron";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
+import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, exportedCli, linuxDataHome, logFile } from "../core/paths.ts";
 import { dailyDue } from "../core/snapshots.ts";
@@ -17,6 +18,7 @@ import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
 import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { setMenus } from "./menus.ts";
+import { Network } from "./network.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
@@ -65,6 +67,19 @@ function openStore(): { store: Store | null; openError: WireError | null } {
 /** The end to end test of the packaged app serves its feed on this machine. */
 const testFeed = /^http:\/\/127\.0\.0\.1:\d+\/$/.exec(process.env.ACTA_UPDATE_FEED ?? "")?.[0];
 
+const network = new Network(dir);
+
+/** The proxy the person set, before the database is open. */
+function startNetwork(): void {
+  try {
+    network.start(proxyAtLaunch(userStore({ released: app.isPackaged })));
+  } catch (error) {
+    // Said when the database is opened.
+    log(`network: setting not read (${errorKind(error)})`);
+    network.start(null);
+  }
+}
+
 async function updating(): Promise<boolean> {
   const current = app.isPackaged ? installed() : null;
   if (!current) return false;
@@ -74,13 +89,14 @@ async function updating(): Promise<boolean> {
     dir: path.join(dir, "update"),
     channel,
     base: testFeed ?? RELEASES_URL,
-    fetch: (url: string, init: RequestInit) => net.fetch(url, { ...init, cache: "no-store" }),
+    fetch: (url, init) => network.fetch(url, init),
     log,
   }).atLaunch(startedByUpdater);
 }
 
 async function start(): Promise<void> {
   await app.whenReady();
+  startNetwork();
   if (await updating()) return;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
@@ -89,7 +105,7 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const { window, zoom } = createWindow(preferences);
-  const running = handleIpc({ window, zoom, preferences, store, openError, openDir: path.join(dir, "open") });
+  const running = handleIpc({ window, zoom, preferences, store, network, openError, openDir: path.join(dir, "open") });
   if (store) followFolders(window, store, () => running?.changed({ folders: true }));
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;

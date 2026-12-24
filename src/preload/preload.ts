@@ -45,6 +45,11 @@ const bridge: Bridge = {
     saveAgain: (target) => ipcRenderer.invoke("files.saveAgain", target),
     showSaved: (target) => ipcRenderer.invoke("files.showSaved", target),
   },
+  network: {
+    route: () => ipcRenderer.invoke("network.route"),
+    test: () => ipcRenderer.invoke("network.test"),
+    onAnswer: (listener) => subscribe("network.answer", listener),
+  },
   paste: (plain) => ipcRenderer.invoke("paste", plain),
   edit: (action) => ipcRenderer.invoke("edit", action),
   setMenus: (menus) => ipcRenderer.invoke("menus", menus),

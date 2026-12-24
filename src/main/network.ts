@@ -1,0 +1,312 @@
+/**
+ * How Acta's own requests reach the internet (ADR 0019). They go through
+ * Chromium, which trusts the system's certificates and knows its proxy, a PAC
+ * file included. The proxy is, in order: the person's setting, the one that the
+ * environment names, the system's.
+ */
+import dns from "node:dns/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { Worker } from "node:worker_threads";
+import { net, session } from "electron";
+import {
+  bypassRules,
+  noProxyOf,
+  type ProxyAddress,
+  parseProxy,
+  splitList,
+  urlOf,
+  withoutSignIn,
+} from "../core/net/proxy.ts";
+import { followedProxy, manualProxy, proxyEntry, type StoredProxy } from "../core/net/settings.ts";
+import type { Store } from "../core/store/store.ts";
+import {
+  NETWORK_PLACES,
+  type NetworkAnswer,
+  type NetworkFailure,
+  type NetworkPlace,
+  type NetworkRoute,
+  type ProxySource,
+} from "../shared/network.ts";
+import { errorKind, log } from "./log.ts";
+
+const TEST_MS = 10_000;
+const URLS: Record<NetworkPlace, string> = {
+  updates: "https://github.com/Alegzandr/acta/releases/latest",
+  models: "https://huggingface.co/",
+  claude: "https://api.anthropic.com/",
+};
+
+/** Why a request failed. Its `code` is for the log: never a host. */
+export class NetworkError extends Error {
+  readonly failure: NetworkFailure;
+  readonly code: string;
+
+  constructor(failure: NetworkFailure) {
+    super(failure.why);
+    this.failure = failure;
+    this.code = failure.why;
+  }
+}
+
+interface FetchOptions {
+  method?: "GET" | "HEAD";
+  signal?: AbortSignal;
+}
+interface SignIn {
+  username: string;
+  password: string;
+}
+/** What applies now, before the hosts that go around it. */
+interface Chosen {
+  proxy: ProxyAddress | null;
+  bypass: string[];
+  source: ProxySource;
+}
+
+/** The first of `names` that the environment has, in capitals or not. */
+function firstOf(...names: string[]): { variable: string; value: string } | null {
+  for (const variable of names) {
+    const value = process.env[variable] ?? process.env[variable.toLowerCase()];
+    if (value?.trim()) return { variable, value };
+  }
+  return null;
+}
+
+export class Network {
+  readonly #dataDir: string;
+  #stored: StoredProxy | null = null;
+  #chosen: Chosen = { proxy: null, bypass: [], source: { from: "system" } };
+  #ready: Promise<void> = Promise.resolve();
+  #certificates: Promise<string | null> | null = null;
+  /** Asked when the proxy asks: nothing keeps the password here. */
+  #password: () => string | null = () => null;
+
+  constructor(dataDir: string) {
+    this.#dataDir = dataDir;
+  }
+
+  /** Before the database is open: `stored` is what was read of it, if anything. */
+  start(stored: StoredProxy | null): void {
+    this.#apply(stored);
+  }
+
+  /** The setting of the open database, and what reads the password of its entry while the vault is unlocked. */
+  follow(store: Store, password: (entry: number) => string | null): void {
+    const stored = followedProxy(store);
+    this.#password = () => {
+      const entry = proxyEntry(store);
+      return entry && password(entry.id);
+    };
+    if (JSON.stringify(stored) !== JSON.stringify(this.#stored)) this.#apply(stored);
+  }
+
+  /** The vault was locked: Chromium forgets the password that it was given. */
+  forgetSignIn(): void {
+    if (this.#stored?.password_kept) void session.defaultSession.clearAuthCache();
+  }
+
+  #apply(stored: StoredProxy | null): void {
+    this.#stored = stored;
+    const before = JSON.stringify(this.#chosen);
+    this.#chosen = choose(stored);
+    const same = JSON.stringify(this.#chosen) === before;
+    const { proxy, bypass, source } = this.#chosen;
+    const { defaultSession } = session;
+    this.#ready = (async () => {
+      if (!same) {
+        if (proxy) {
+          await defaultSession.setProxy({
+            mode: "fixed_servers",
+            proxyRules: urlOf(proxy),
+            proxyBypassRules: bypassRules(bypass, source.from === "env" ? "env" : "here"),
+          });
+        } else await defaultSession.setProxy({ mode: source.from === "here" ? "direct" : "system" });
+        await defaultSession.closeAllConnections();
+      }
+      await defaultSession.clearAuthCache();
+    })().catch((error) => log(`network: proxy not set (${errorKind(error)})`));
+  }
+
+  #signIn(): SignIn | null {
+    const { proxy, source } = this.#chosen;
+    if (source.from === "env") {
+      return proxy?.username ? { username: proxy.username, password: proxy.password ?? "" } : null;
+    }
+    if (!proxy || !this.#stored) return null;
+    const { username, password_kept } = this.#stored;
+    const password = password_kept ? this.#password() : null;
+    // With its password in the locked vault, nothing: the name alone is a failed sign-in of the person's account.
+    if (password === null && (password_kept || !username)) return null;
+    return { username: username ?? "", password: password ?? "" };
+  }
+
+  /** As the page's own, through the proxy that applies, signed in to it when it asks. */
+  async fetch(url: string, { method = "GET", signal }: FetchOptions = {}): Promise<Response> {
+    await this.#ready;
+    return new Promise((resolve, reject) => {
+      const request = net.request({ url, method, cache: "no-store" });
+      let refused: NetworkFailure | null = null;
+      let tried = false;
+      const fail = (error: unknown) => reject(refused ? new NetworkError(refused) : error);
+      const stop = () => {
+        reject(signal?.reason);
+        request.abort();
+      };
+      if (signal?.aborted) return stop();
+      signal?.addEventListener("abort", stop, { once: true });
+      request.on("login", ({ isProxy, scheme }, answer) => {
+        const takes = scheme === "basic" || scheme === "digest";
+        const signIn = isProxy && takes && !tried ? this.#signIn() : null;
+        tried = true;
+        if (signIn) return answer(signIn.username, signIn.password);
+        if (isProxy) refused = { why: takes ? "proxy_auth" : "ntlm" };
+        answer();
+      });
+      request.on("error", (error) => {
+        void this.#explain(error, url).then((failure) => fail(new NetworkError(failure)));
+      });
+      request.on("response", (message) => {
+        if (refused) return fail(null);
+        const { statusCode } = message;
+        const empty = method === "HEAD" || statusCode === 204 || statusCode === 304;
+        const body = message as unknown as Readable;
+        signal?.addEventListener("abort", () => body.destroy(signal.reason), { once: true });
+        if (empty) body.resume();
+        resolve(new Response(empty ? null : (Readable.toWeb(body) as ReadableStream), { status: statusCode }));
+      });
+      request.end();
+    });
+  }
+
+  async #explain(error: Error, url: string): Promise<NetworkFailure> {
+    const { proxy } = this.#chosen;
+    const { hostname } = new URL(url);
+    const reason = withoutSignIn(error.message);
+    const [, name = ""] = /net::ERR_(\w+)/.exec(error.message) ?? [];
+    if (name === "PROXY_CONNECTION_FAILED" && proxy) {
+      const found = await dns.lookup(proxy.host.replace(/[[\]]/g, "")).catch(() => null);
+      return found ? { why: "proxy_refused" } : { why: "dns", host: proxy.host };
+    }
+    if (name === "PROXY_CONNECTION_FAILED" || name === "TUNNEL_CONNECTION_FAILED") return { why: "proxy_refused" };
+    if (name === "PROXY_AUTH_UNSUPPORTED") return { why: "ntlm" };
+    if (name === "PROXY_AUTH_REQUESTED") return { why: "proxy_auth" };
+    if (name === "NAME_NOT_RESOLVED") return { why: "dns", host: hostname };
+    if (name === "TIMED_OUT" || name === "CONNECTION_TIMED_OUT") return { why: "timeout", s: TEST_MS / 1000 };
+    return { why: "other", reason };
+  }
+
+  /** The proxy of `url`, as `host:port`, and how it is spoken to. */
+  async #proxyOf(url: string): Promise<{ label: string; http: boolean } | null> {
+    await this.#ready;
+    const [first = ""] = (await session.defaultSession.resolveProxy(url)).split(";");
+    const [, kind = "", label = ""] = /^\s*(\w+)\s+(\S+)/.exec(first) ?? [];
+    return label ? { label, http: kind === "PROXY" || kind === "HTTPS" } : null;
+  }
+
+  async route(): Promise<NetworkRoute> {
+    const [found, env] = await Promise.all([this.#proxyOf(URLS.updates), this.terminalEnv()]);
+    const named = Object.entries(env).filter(([name]) => name === "HTTPS_PROXY" || name === "NODE_EXTRA_CA_CERTS");
+    return {
+      proxy: found?.label ?? null,
+      source: this.#chosen.source,
+      outside: named.map(([name, value]) => `${name}=${value}`),
+    };
+  }
+
+  /** What a session needs in the terminal and the person's own environment does not say. Never a sign-in. */
+  async terminalEnv(): Promise<Record<string, string>> {
+    const env: Record<string, string> = {};
+    if (!firstOf("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")) {
+      const found = await this.#proxyOf(URLS.claude);
+      // Claude Code takes no SOCKS proxy: naming one would break what might work without.
+      if (found?.http) {
+        const { proxy, bypass } = this.#chosen;
+        const address = proxy ? urlOf(proxy) : `http://${found.label}`;
+        Object.assign(env, { HTTPS_PROXY: address, HTTP_PROXY: address });
+        const around = ["localhost", "127.0.0.1", "::1", ...noProxyOf(bypass)];
+        if (!firstOf("NO_PROXY")) env.NO_PROXY = [...new Set(around)].join(",");
+      }
+    }
+    const file = process.env.NODE_EXTRA_CA_CERTS ? null : await this.#exported();
+    if (file) env.NODE_EXTRA_CA_CERTS = file;
+    return env;
+  }
+
+  /** Once in the life of the app, when first needed. */
+  #exported(): Promise<string | null> {
+    this.#certificates ??= new Promise((resolve) => {
+      const failed = (error: unknown) => {
+        log(`network: certificates not exported (${errorKind(error)})`);
+        resolve(null);
+      };
+      const worker = new Worker(path.join(__dirname, "certs.cjs"), { workerData: { dataDir: this.#dataDir } });
+      worker.on("message", resolve);
+      worker.on("error", failed);
+    });
+    return this.#certificates;
+  }
+
+  /**
+   * One request to each place. Side by side, but behind a proxy that is signed
+   * in to one after the other, until one ends in a way that may be a refused
+   * password, whose answer the rest take: several failures lock an account.
+   */
+  async test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void): Promise<void> {
+    const { defaultSession } = session;
+    await this.#ready;
+    await defaultSession.forceReloadProxyConfig();
+    await defaultSession.closeAllConnections();
+    const issuers = new Map<string, string>();
+    defaultSession.setCertificateVerifyProc(({ hostname, certificate, errorCode }, answer) => {
+      if (errorCode !== 0) issuers.set(hostname, certificate.issuer.commonName || certificate.issuerName);
+      // What Chromium decides.
+      answer(-3);
+    });
+    const check = async (place: NetworkPlace): Promise<NetworkAnswer> => {
+      try {
+        const { status } = await this.fetch(URLS[place], { method: "HEAD", signal: AbortSignal.timeout(TEST_MS) });
+        // Any other answer of the server is a connection. A refusal is how a filter says no.
+        return status === 403 || status === 451 || status >= 500 ? { why: "other", reason: `HTTP ${status}` } : null;
+      } catch (error) {
+        if (!(error instanceof NetworkError)) return { why: "timeout", s: TEST_MS / 1000 };
+        const { failure } = error;
+        const issuer = issuers.get(new URL(URLS[place]).hostname);
+        return failure.why === "other" && failure.reason.includes("ERR_CERT") && issuer
+          ? { why: "cert", issuer: issuer.slice(0, 80) }
+          : failure;
+      }
+    };
+    try {
+      const places = NETWORK_PLACES.map(({ id }) => id);
+      if (this.#signIn() === null) {
+        await Promise.all(places.map(async (place) => tell(place, await check(place))));
+        return;
+      }
+      let refused: NetworkAnswer = null;
+      let proven = false;
+      for (const place of places) {
+        const answer: NetworkAnswer = refused ?? (await check(place));
+        const reached =
+          answer === null || answer.why === "cert" || (answer.why === "other" && /^HTTP/.test(answer.reason));
+        proven ||= reached;
+        if (!proven && answer?.why !== "proxy_refused") refused = answer;
+        tell(place, answer);
+      }
+    } finally {
+      defaultSession.setCertificateVerifyProc(null);
+    }
+  }
+}
+
+function choose(stored: StoredProxy | null): Chosen {
+  const mode = stored?.mode ?? "system";
+  if (stored && mode === "manual")
+    return { proxy: manualProxy(stored), bypass: stored.bypass, source: { from: "here" } };
+  if (mode === "none") return { proxy: null, bypass: [], source: { from: "here" } };
+  const named = firstOf("HTTPS_PROXY", "ALL_PROXY");
+  const proxy = named && parseProxy(named.value);
+  if (!proxy) return { proxy: null, bypass: [], source: { from: "system" } };
+  const bypass = splitList(firstOf("NO_PROXY")?.value ?? "");
+  return { proxy, bypass, source: { from: "env", variable: named.variable } };
+}
