@@ -1026,6 +1026,9 @@ CREATE TABLE trash_dates (
 ///   trash for good, so a later import leaves its line out. Never the key: it
 ///   names what the person removed. `contact_id`: the record was a contact
 ///   merged into this one, which stands for the key, as nobody is gone.
+///   `waits_for`: the undone import (0: none) the record was of when it was
+///   deleted for good. The undo released its keys, so that line marks
+///   nothing until the import is restored, and goes when it cannot be.
 const IMPORTS: &str = r#"
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
@@ -1094,7 +1097,8 @@ CREATE TABLE import_keys (
 CREATE TABLE import_purged (
     project_id INTEGER NOT NULL REFERENCES projects(id),
     key_hash TEXT NOT NULL,
+    waits_for INTEGER NOT NULL DEFAULT 0,
     contact_id INTEGER REFERENCES contacts(id),
-    PRIMARY KEY (project_id, key_hash)
+    PRIMARY KEY (project_id, key_hash, waits_for)
 ) STRICT, WITHOUT ROWID;
 "#;

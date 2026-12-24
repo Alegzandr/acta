@@ -929,9 +929,12 @@ fn a_container_takes_part_of_an_import_and_the_rest_comes_back() {
     assert_eq!(w.restore(id).records, 1);
     assert_eq!(w.keys().keys().collect::<Vec<_>>(), ["n:2"]);
     assert_eq!(w.keys()["n:2"], keys["n:2"]);
-    // What went with the epic can be imported again: the undo had released
-    // its key.
-    assert!(w.dry("topic \"Lights\" [n:1]").contains("code "));
+    // The import is back, and what went with the epic was its own.
+    let dry = w.dry("topic \"Lights\" [n:1]");
+    assert!(
+        dry.contains("1 deleted for good in Acta: left out"),
+        "{dry}"
+    );
 }
 
 #[test]
@@ -963,6 +966,75 @@ fn an_import_that_left_nothing_in_the_trash_was_not_deleted() {
     w.daily(at);
     w.daily(at + TRASH_RETENTION_MS);
     assert_eq!(w.s().import_in_trash(id).unwrap(), ImportTrash::Purged);
+}
+
+/// Deleted before the undo and purged after it, it was the import's own:
+/// once that one is back, a run does not write it again.
+#[test]
+fn what_was_purged_while_undone_is_marked_by_the_restore() {
+    let (mut w, _) = mine();
+    let o = "epic \"Docks\"\n  topic \"Lights\" [n:1]\n  topic \"Gates\"";
+    let id = w.fill(o);
+    w.part("topic = T-2 [n:2]", Some(id));
+    w.delete(topic(1));
+    w.delete(topic(2));
+    w.undo(id);
+    w.s().trash_purge(&[topic(1), topic(2)]).unwrap();
+    // Undone, its keys are free.
+    let new = "topic \"Lights\" [n:1]";
+    assert!(w.dry(new).contains("\ncode "));
+    assert!(w.s().import_purged(ProjectId(1)).unwrap().is_empty());
+    w.restore(id);
+    let dry = w.dry(o);
+    assert!(
+        dry.contains("2 deleted for good in Acta: left out"),
+        "{dry}"
+    );
+    let hashes: Vec<String> = {
+        let mut s = w
+            .s()
+            .conn
+            .prepare("SELECT key_hash FROM import_purged")
+            .unwrap();
+        s.query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    // Two keys, and the derived one that the second had replaced.
+    assert_eq!(hashes.len(), 3);
+    assert!(hashes.contains(&field_hash("n:1")));
+    // Deleted before this undo: the mark stays.
+    w.undo(id);
+    assert!(w.dry(new).contains("deleted for good"));
+}
+
+#[test]
+fn nothing_is_kept_of_an_import_purged_whole() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"Lights\" [n:1]\ntopic \"Gates\" [n:2]");
+    w.delete(topic(1));
+    w.undo(id);
+    w.s().trash_purge(&[topic(1)]).unwrap();
+    assert_eq!(w.rows("SELECT count(*) FROM import_purged"), 1);
+    w.s().trash_purge(&[id]).unwrap();
+    assert_eq!(w.rows("SELECT count(*) FROM import_purged"), 0);
+}
+
+/// A merged contact purged meanwhile is still the one it was merged into.
+#[test]
+fn a_contact_purged_while_undone_is_the_one_it_was_merged_into() {
+    let (mut w, p) = mine();
+    let o = "contact \"Marie Dubois\" [c:1]\ntopic \"Lights\"";
+    let id = w.fill(o);
+    let to = ContactLevel::Project(p);
+    let to = w.s().create_contact("M. Dubois", to, H).unwrap();
+    w.s().merge_contacts(ContactId(1), to, H).unwrap();
+    w.undo(id);
+    w.s().trash_purge(&[Record::Contact(ContactId(1))]).unwrap();
+    w.restore(id);
+    let dry = w.dry(o);
+    assert!(dry.contains(&format!("1 existing: {to}")), "{dry}");
 }
 
 /// A container the person deleted holds a part of an undone import: it goes

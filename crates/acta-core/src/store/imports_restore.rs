@@ -7,7 +7,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::imports::{Field, FileVersion, ImportAction, ImportFacts, field_hash};
+use super::imports::{Field, FileVersion, ImportAction, ImportFacts, field_hash, marks_back};
 use super::imports_undo::Item;
 use super::people::{follow_merges, lift_out_of_scope};
 use super::purge::KINDS;
@@ -218,6 +218,7 @@ impl Store {
                 now,
             )?;
         }
+        marks_back(&tx, id)?;
         for i in &items {
             bind_again(&tx, import.project, id, i)?;
         }

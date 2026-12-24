@@ -513,6 +513,7 @@ pub(super) fn purge_rows(
             [],
         )? as u64;
     }
+    super::imports::drop_waiting_marks(tx)?;
     Ok((counts, skipped))
 }
 

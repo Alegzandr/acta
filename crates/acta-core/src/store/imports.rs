@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::timeline::system_event;
+use super::trash::any_in_batch;
 use super::{
     ContactPatch, EpicPatch, ImportTrash, KbEdit, KbSource, KbSuccessor, KbUpdate, KbWriteCtx,
     NewEntry, NewKb, NewQuestion, NewTopic, ProjectPatch, Store, TopicPatch, new_uuid,
@@ -743,7 +744,10 @@ impl Store {
     pub fn import_purged(&self, project: ProjectId) -> Result<BTreeMap<String, Option<ContactId>>> {
         let rows: Vec<(String, Option<i64>)> = self
             .conn
-            .prepare("SELECT key_hash, contact_id FROM import_purged WHERE project_id = ?1")?
+            .prepare(
+                "SELECT key_hash, contact_id FROM import_purged
+                 WHERE project_id = ?1 AND waits_for = 0",
+            )?
             .query_map([project.0], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         rows.into_iter()
@@ -1882,8 +1886,8 @@ fn kb_ctx(w: &Writer, c: &CreatePlan, ctx: &ImportCtx) -> KbWriteCtx {
 
 /// Inside a purge's transaction: what the import tables hold of the purged
 /// rows goes too, and a purged project's imports with it. Of a key only its
-/// hash stays, so a later run does not bring back what was deleted for good
-/// (an undone import released its keys: it leaves none).
+/// hash stays, so a later run does not bring back what was deleted for good.
+/// An undone import released its keys: its marks wait for its restore.
 pub(crate) fn forget_purged(
     tx: &rusqlite::Connection,
     rows: &BTreeMap<&'static str, BTreeSet<i64>>,
@@ -1914,7 +1918,26 @@ pub(crate) fn forget_purged(
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         for (project, key, base) in keys {
-            mark_purged(tx, project, key, base, None)?;
+            mark_purged(tx, project, key, base, None, 0)?;
+        }
+        let undone: Vec<(i64, i64, String, Option<String>, i64)> = tx
+            .prepare(&format!(
+                "SELECT i.project_id, x.record_id, x.key, x.base, i.id FROM import_items x
+                 JOIN imports i ON i.id = x.import_id
+                 WHERE i.undone_at IS NOT NULL AND x.key IS NOT NULL
+                   AND x.kind IN ({kinds}) AND x.record_id IN ({ids})"
+            ))?
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        for (project, id, key, base, import) in undone {
+            let stands = match table {
+                "contacts" => Some(super::people::follow_merges(tx, id)?)
+                    .filter(|to| !rows[table].contains(to)),
+                _ => None,
+            };
+            mark_purged(tx, project, key, base, stands, import)?;
         }
         for t in ["import_items", "import_keys"] {
             tx.execute(
@@ -1939,20 +1962,50 @@ pub(crate) fn forget_purged(
 }
 
 /// Marks a key, with what it replaced: an outline may still lack it.
+/// `waits_for`: the undone import whose restore makes it a mark, or 0.
 fn mark_purged(
     tx: &rusqlite::Connection,
     project: i64,
     key: String,
     base: Option<String>,
     contact: Option<i64>,
+    waits_for: i64,
 ) -> Result<()> {
     for k in [Some(key), base].into_iter().flatten() {
         tx.execute(
-            "INSERT INTO import_purged (project_id, key_hash, contact_id) VALUES (?1, ?2, ?3)
-             ON CONFLICT (project_id, key_hash) DO UPDATE SET contact_id = ?3",
-            params![project, field_hash(&k), contact],
+            "INSERT INTO import_purged (project_id, key_hash, waits_for, contact_id)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (project_id, key_hash, waits_for) DO UPDATE SET contact_id = ?4",
+            params![project, field_hash(&k), waits_for, contact],
         )?;
     }
+    Ok(())
+}
+
+/// An import is back: what was deleted for good meanwhile was its own, so a
+/// later run leaves it out.
+pub(super) fn marks_back(tx: &rusqlite::Connection, id: ImportId) -> Result<()> {
+    tx.execute(
+        "INSERT INTO import_purged (project_id, key_hash, waits_for, contact_id)
+         SELECT project_id, key_hash, 0, contact_id FROM import_purged WHERE waits_for = ?1
+         ON CONFLICT (project_id, key_hash, waits_for) DO UPDATE SET contact_id = excluded.contact_id",
+        [id.0],
+    )?;
+    tx.execute("DELETE FROM import_purged WHERE waits_for = ?1", [id.0])?;
+    Ok(())
+}
+
+/// The marks that waited for an import nothing can bring back any more go.
+pub(super) fn drop_waiting_marks(tx: &rusqlite::Connection) -> Result<()> {
+    tx.execute(
+        &format!(
+            "DELETE FROM import_purged WHERE waits_for <> 0 AND NOT EXISTS (
+                 SELECT 1 FROM imports i WHERE i.id = waits_for AND i.undone_at IS NOT NULL
+                   AND {})",
+            any_in_batch("i.uuid")
+        ),
+        [],
+    )?;
     Ok(())
 }
 
@@ -1981,7 +2034,7 @@ fn keep_merged_keys(tx: &rusqlite::Connection, purged: &BTreeSet<i64>) -> Result
             .query_map([c], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         for (project, key, base) in left {
-            mark_purged(tx, project, key, base, Some(to))?;
+            mark_purged(tx, project, key, base, Some(to), 0)?;
         }
     }
     Ok(())
