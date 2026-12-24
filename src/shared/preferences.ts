@@ -2,8 +2,10 @@
  * `preferences.json`: settings and opaque record ids, never a title, a path or
  * any content, because it lives outside the encrypted database (layout.md 4.7).
  */
+import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
 import type { Route } from "./route.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
+import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export const LANGUAGES = ["en", "fr"] as const;
@@ -30,6 +32,9 @@ export interface Preferences {
   commitsHeight: number;
   /** The width of a commit's details. 0: a share of the view. */
   commitsDetails: number;
+  /** Without use, the vault locks after this. */
+  vaultLock: LockAfter;
+  vaultGenerator: GeneratorOptions;
   /** The tool window at the right. */
   toolsShown: boolean;
   toolsWidth: number;
@@ -62,6 +67,8 @@ export const DEFAULTS: Preferences = {
   commitsShown: false,
   commitsHeight: 340,
   commitsDetails: 0,
+  vaultLock: "30m",
+  vaultGenerator: DEFAULT_GENERATOR,
   toolsShown: false,
   toolsWidth: 648,
   terminalTextSize: 13,
@@ -85,8 +92,9 @@ function route(value: unknown): Route | null {
   if (!isObject(value)) return null;
   const { page, id } = value;
   if (page === "settings") return { page };
-  const known = page === "project" || page === "epic" || page === "topic" || page === "inbox";
-  return known && Number.isSafeInteger(id) ? { page, id: id as number } : null;
+  if (page === "vault" && id === null) return { page, id };
+  const known = ["project", "epic", "topic", "inbox", "vault", "vaultEntry"].includes(page as string);
+  return known && Number.isSafeInteger(id) ? ({ page, id } as Route) : null;
 }
 
 /** Whatever the file holds, a usable value: each wrong field takes its default. */
@@ -115,6 +123,8 @@ export function parsePreferences(value: unknown): Preferences {
     commitsShown: v.commitsShown === true,
     commitsHeight: number(v.commitsHeight, 160, 2400, DEFAULTS.commitsHeight),
     commitsDetails: v.commitsDetails === 0 ? 0 : number(v.commitsDetails, 300, 520, DEFAULTS.commitsDetails),
+    vaultLock: pick(LOCK_AFTER, v.vaultLock, DEFAULTS.vaultLock),
+    vaultGenerator: clampGenerator(v.vaultGenerator),
     toolsShown: v.toolsShown === true,
     toolsWidth: number(v.toolsWidth, 320, 2400, DEFAULTS.toolsWidth),
     terminalTextSize: Math.round(

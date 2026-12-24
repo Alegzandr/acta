@@ -8,7 +8,6 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, FileNote, FileRow, type GitMark, Icon, PageState, TextField, ToolView, tip } from "../design/index.ts";
-import { toast } from "../toasts.tsx";
 import { useFileActions, useFileMenu } from "./file-menu.tsx";
 import { Frame, isMod, useListFocus, useSlow, type ViewItem } from "./frame.tsx";
 import { Rows, type RowsHandle } from "./rows.tsx";
@@ -38,7 +37,7 @@ interface Commands {
 }
 
 export function FilesView() {
-  const { t, preferences, setPreferences } = useApp();
+  const { t, preferences, setPreferences, toast } = useApp();
   const commands = useRef<Commands>(null);
   const [vsCode, setVsCode] = useState(false);
   useEffect(() => {
@@ -56,7 +55,7 @@ export function FilesView() {
           {
             entry: { id: "vscode", label: t("folders.open_vscode") },
             run: async () => {
-              if (!(await window.acta.openInVsCode(folder.id))) toast(t("folders.vscode_failed"), true);
+              if (!(await window.acta.openInVsCode(folder.id))) toast(t("folders.vscode_failed"), "error");
             },
           },
         ]

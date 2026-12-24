@@ -77,9 +77,10 @@ test("a program that ends while the page is behind loses nothing", { timeout: 20
     exit: () => (ended = true),
   });
   await until(() => ended);
-  // The console of Windows draws the text again, with its own commands in between.
-  if (currentOs === "windows") expect(shown.slice(-2_000)).toContain("the end");
-  else expect(shown === `${"é".repeat(LETTERS)}the end`).toBe(true);
+  // The Windows console draws again what it is given: it adds sequences, and may break the line.
+  expect(shown.split("é").length - 1).toBe(LETTERS);
+  expect(shown).toContain("the end");
+  if (currentOs !== "windows") expect(shown.length).toBe(LETTERS + "the end".length);
 });
 
 // ---- the sessions of the app, with a `claude` of their own ----

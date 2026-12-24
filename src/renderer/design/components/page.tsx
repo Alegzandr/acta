@@ -63,7 +63,8 @@ type FactProps = {
   label?: string;
   tooltip?: string;
   keys?: string;
-  onEdit?: () => void;
+  /** With the fact itself, for a menu to hang from. */
+  onEdit?: (at: HTMLElement) => void;
   children: ReactNode;
 };
 
@@ -84,7 +85,7 @@ export function Fact({ icon, label, tooltip, keys, onEdit, children }: FactProps
     );
   }
   return (
-    <button type="button" className="a-fact" onClick={onEdit} {...hint}>
+    <button type="button" className="a-fact" onClick={(e) => onEdit(e.currentTarget)} {...hint}>
       {inside}
     </button>
   );

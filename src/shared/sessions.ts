@@ -94,6 +94,8 @@ export function pageOf(route: Route | null): PageId {
     case "project":
     case "inbox":
       return `P-${route.id}`;
+    case "vault":
+      return route.id === null ? null : `P-${route.id}`;
     case "epic":
       return `E-${route.id}`;
     case "topic":

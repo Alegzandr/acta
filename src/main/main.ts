@@ -1,17 +1,20 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { app, type BrowserWindow, Menu, net } from "electron";
 import { toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { userStore } from "../core/open.ts";
 import { baseDirsFromEnv, currentOs, dataDir, linuxDataHome, logFile } from "../core/paths.ts";
+import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { followFolders } from "./folders.ts";
 import { handleIpc } from "./ipc.ts";
 import { errorKind, log, startLog } from "./log.ts";
+import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { PreferencesFile } from "./preferences.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { RELEASES_URL, Updater } from "./update.ts";
@@ -82,26 +85,50 @@ async function start(): Promise<void> {
   serveApp(path.join(__dirname, "../renderer"));
   const { store, openError } = openStore();
   const window: BrowserWindow = createWindow(preferences);
-  const sessions = handleIpc({ window, preferences, store, openError });
+  const running = handleIpc({ window, preferences, store, openError });
   if (store) followFolders(window, store);
   app.on("second-instance", () => {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
-  app.on("will-quit", () => {
-    sessions?.dispose();
+  app.on("will-quit", (event) => {
+    if (running?.vault?.holdsClipboard) {
+      // The clipboard is emptied first, which takes a moment.
+      event.preventDefault();
+      void running.vault.close().finally(() => app.quit());
+      return;
+    }
+    running?.vault?.lock();
+    running?.sessions.dispose();
     preferences.flush();
     store?.close();
   });
   // Out of the way of the first frame.
   setTimeout(() => {
-    afterStart(store).catch((error) => log(`after start: ${errorKind(error)}`));
+    if (store) maintain(window, store);
+    afterStart().catch((error) => log(`after start: ${errorKind(error)}`));
   }, 5_000);
 }
 
-async function afterStart(store: Store | null): Promise<void> {
-  store?.snapshotIfDue();
+/** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
+function maintain(window: BrowserWindow, store: Store): void {
+  if (window.isDestroyed()) return;
+  setTimeout(maintain, 3_600_000, window, store);
+  if (!dailyDue(store.snapshots())) return;
+  const workerData: MaintenanceInput = {
+    released: app.isPackaged,
+    nativeDir: app.isPackaged ? process.resourcesPath : null,
+  };
+  const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+  worker.on("message", ({ changed, log: lines }: MaintenanceDone) => {
+    for (const line of lines) log(line);
+    if (changed && !window.isDestroyed()) window.webContents.send("changed");
+  });
+  worker.on("error", (error) => log(`maintenance: ${errorKind(error)}`));
+}
+
+async function afterStart(): Promise<void> {
   if (!app.isPackaged) return;
   await exportCliInBackground();
   const { APPIMAGE } = process.env;

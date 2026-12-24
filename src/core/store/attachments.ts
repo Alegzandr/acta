@@ -1,10 +1,27 @@
-/** Attached files (ADR 0012): what filing a note does with them. */
-import { notFound } from "../error.ts";
-import { type Author, type RecordRef, refId } from "../model.ts";
-import type { Store } from "./store.ts";
+/**
+ * Attached files (ADR 0012). A file is stored first (`stage`), then given its
+ * row on a note, an entry, a topic or an epic (`attach`): what is added to a
+ * note not saved yet is already safe, and an unused content goes by itself.
+ */
+import { ActaError, invalid, notFound } from "../error.ts";
+import { cleanName, describe, kindOf } from "../files.ts";
+import {
+  type Attachment,
+  type AttachmentVersion,
+  type AttachOwner,
+  type Author,
+  type FileKind,
+  refId,
+  shortId,
+} from "../model.ts";
+import { newUuid } from "../time.ts";
+import { blobId, hashOf, putBlob, readBlob } from "./blobs.ts";
+import { STAMP_COLS } from "./rows.ts";
+import type { SqlValue, Store } from "./store.ts";
 
-/** A note, an entry, or the description of a topic or an epic. */
-export type AttachOwner = RecordRef & { kind: "note" | "entry" | "topic" | "epic" };
+const MAX_FILES_PER_OWNER = 20;
+const MAX_THUMBNAIL_BYTES = 512 * 1024;
+const MAX_THUMBNAIL_SIDE = 256;
 
 const COLUMN = { note: "note_id", entry: "entry_id", topic: "topic_id", epic: "epic_id" } as const;
 
@@ -16,16 +33,21 @@ const PROJECT = {
   epic: "SELECT project_id FROM epics WHERE id = ? AND deleted_at IS NULL",
 } as const;
 
-function move(store: Store, ids: number[], to: AttachOwner, fromNote: number | null, author: Author): void {
+function ownerProject(store: Store, owner: AttachOwner): number {
+  if (!Object.hasOwn(PROJECT, owner.kind)) throw invalid("files go on a note, an entry, a topic or an epic");
+  const projectId = store.value<number>(PROJECT[owner.kind], owner.id);
+  if (projectId === undefined) throw notFound(refId(owner));
+  return projectId;
+}
+
+/** The end of the owner's strip. */
+const nextPosition = (store: Store, { kind, id }: AttachOwner) =>
+  store.value<number>(`SELECT coalesce(max(position), 0) + 1 FROM attachments WHERE ${COLUMN[kind]} = ?`, id) as number;
+
+function move(store: Store, ids: readonly number[], to: AttachOwner, fromNote: number | null, author: Author): void {
   if (ids.length === 0) return;
-  const projectId = store.value<number>(PROJECT[to.kind], to.id);
-  if (projectId === undefined) throw notFound(refId(to));
-  const column = COLUMN[to.kind];
+  const projectId = ownerProject(store, to);
   for (const id of ids) {
-    const position = store.value<number>(
-      `SELECT coalesce(max(position), 0) + 1 FROM attachments WHERE ${column} = ?`,
-      to.id,
-    ) as number;
     store.run(
       `UPDATE attachments SET note_id = ?, entry_id = ?, topic_id = ?, epic_id = ?, project_id = ?, position = ?,
               moved_from_note_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND deleted_at IS NULL`,
@@ -34,7 +56,7 @@ function move(store: Store, ids: number[], to: AttachOwner, fromNote: number | n
       to.kind === "topic" ? to.id : null,
       to.kind === "epic" ? to.id : null,
       projectId,
-      position,
+      nextPosition(store, to),
       fromNote,
       Date.now(),
       author,
@@ -59,4 +81,286 @@ export function carryFromNotes(store: Store, notes: readonly number[], to: Attac
 /** The undo of a filing: what came from `note` goes back to it. Only inside a `write`. */
 export function returnToNote(store: Store, note: number, author: Author): void {
   move(store, liveIds(store, "moved_from_note_id", note), { kind: "note", id: note }, null, author);
+}
+
+/** Moves files to the end of another owner's strip. */
+export function moveAttachments(store: Store, ids: readonly number[], to: AttachOwner, author: Author): void {
+  store.write(() => move(store, ids, to, null, author));
+}
+
+// ---- adding ----
+
+/** A stored content that has no row yet, or no longer. */
+export interface Staged {
+  hash: string;
+  size: number;
+  kind: FileKind;
+  pixels: Attachment["pixels"];
+}
+
+/** Stores a content ahead of its row. It is kept for an hour, or since the last `touchStaged`. */
+export function stage(store: Store, bytes: Uint8Array): Staged {
+  store.write(() => {
+    putBlob(store, bytes);
+    touchStaged(store, [hashOf(bytes)]);
+  });
+  const { mediaType, pixels } = describe(bytes);
+  return { hash: hashOf(bytes), size: bytes.length, kind: kindOf(mediaType), pixels };
+}
+
+/** Keeps the contents an open editor still holds for another hour. */
+export function touchStaged(store: Store, hashes: readonly string[]): void {
+  store.write(() =>
+    store.run(
+      "UPDATE attachment_blobs SET created_at = ? WHERE hash IN (SELECT value FROM json_each(?))",
+      Date.now(),
+      JSON.stringify(hashes),
+    ),
+  );
+}
+
+function stagedBlob(store: Store, hash: string): number {
+  const id = blobId(store, hash);
+  if (id === null) throw new ActaError("file_gone", "the file is no longer stored; add it again");
+  return id;
+}
+
+/** Gives a stored content its row, at the end of the owner's strip. */
+export function attach(
+  store: Store,
+  { owner, name, hash }: { owner: AttachOwner; name: string; hash: string },
+  author: Author,
+): Attachment {
+  return store.write(() => {
+    const projectId = ownerProject(store, owner);
+    const column = COLUMN[owner.kind];
+    const count = store.value<number>(
+      `SELECT count(*) FROM attachments WHERE ${column} = ? AND deleted_at IS NULL`,
+      owner.id,
+    ) as number;
+    if (count >= MAX_FILES_PER_OWNER) {
+      throw new ActaError("too_many_files", `at most ${MAX_FILES_PER_OWNER} files on ${refId(owner)}`, {
+        limit: MAX_FILES_PER_OWNER,
+      });
+    }
+    const now = Date.now();
+    const { id } = store.run(
+      `INSERT INTO attachments (uuid, project_id, ${column}, blob_id, name, position, created_by, created_at,
+                                updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      newUuid(now),
+      projectId,
+      owner.id,
+      stagedBlob(store, hash),
+      cleanName(name),
+      nextPosition(store, owner),
+      author,
+      now,
+      now,
+      author,
+    );
+    return attachment(store, id);
+  });
+}
+
+/**
+ * Gives a file the content saved from another app; the one it had is kept as
+ * a version. A file in the trash takes it too. False when nothing changed.
+ */
+export function replaceContent(store: Store, { id, hash }: { id: number; hash: string }, author: Author): boolean {
+  return store.write(() => {
+    const current = blobOf(store, id);
+    const blob = stagedBlob(store, hash);
+    if (blob === current) return false;
+    const now = Date.now();
+    store.run(
+      "INSERT INTO attachment_versions (attachment_id, blob_id, replaced_at, replaced_by) VALUES (?, ?, ?, ?)",
+      id,
+      current,
+      now,
+      author,
+    );
+    store.run("UPDATE attachments SET blob_id = ?, updated_at = ?, updated_by = ? WHERE id = ?", blob, now, author, id);
+    return true;
+  });
+}
+
+// ---- reading ----
+
+type Row = Omit<Attachment, "owner" | "kind" | "pixels"> & {
+  ownerKind: AttachOwner["kind"];
+  ownerId: number;
+  width: number | null;
+  height: number | null;
+};
+
+/** The files that the end of a query selects. */
+const filesOf = (store: Store, rest: string, ...params: SqlValue[]): Attachment[] =>
+  store
+    .all<Row>(
+      `SELECT id, project_id AS projectId, name, position, moved_from_note_id AS movedFromNoteId,
+              created_by AS createdBy, hash, size, mediaType, width, height, ${STAMP_COLS},
+              coalesce(note_id, entry_id, topic_id, epic_id) AS ownerId,
+              CASE WHEN note_id IS NOT NULL THEN 'note' WHEN entry_id IS NOT NULL THEN 'entry'
+                   WHEN topic_id IS NOT NULL THEN 'topic' ELSE 'epic' END AS ownerKind
+       FROM attachments JOIN (SELECT id AS blobId, hash, size, media_type AS mediaType, width, height FROM attachment_blobs)
+         ON blobId = blob_id ${rest}`,
+      ...params,
+    )
+    .map(({ ownerKind, ownerId, width, height, ...row }) => ({
+      ...row,
+      owner: { kind: ownerKind, id: ownerId },
+      kind: kindOf(row.mediaType),
+      pixels: width === null || height === null ? null : { width, height },
+    }));
+
+/** A file, live or in the trash. */
+export function attachmentAny(store: Store, id: number): Attachment {
+  const [found] = filesOf(store, "WHERE id = ?", id);
+  if (!found) throw notFound(shortId("attachment", id));
+  return found;
+}
+
+export function attachment(store: Store, id: number): Attachment {
+  const found = attachmentAny(store, id);
+  if (found.deletedAt !== null) throw notFound(shortId("attachment", id));
+  return found;
+}
+
+/** The live files of some records, each in its own order. */
+export function attachments(store: Store, owners: readonly AttachOwner[]): Attachment[] {
+  return Object.entries(COLUMN).flatMap(([kind, column]) => {
+    const ids = owners.filter((owner) => owner.kind === kind).map((owner) => owner.id);
+    if (ids.length === 0) return [];
+    return filesOf(
+      store,
+      `WHERE ${column} IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL ORDER BY position, id`,
+      JSON.stringify(ids),
+    );
+  });
+}
+
+/** The live files a filing took from a note. */
+export const movedFrom = (store: Store, noteId: number) =>
+  filesOf(store, "WHERE moved_from_note_id = ? AND deleted_at IS NULL ORDER BY position, id", noteId);
+
+function blobOf(store: Store, id: number): number {
+  const blob = store.value<number>("SELECT blob_id FROM attachments WHERE id = ?", id);
+  if (blob === undefined) throw notFound(shortId("attachment", id));
+  return blob;
+}
+
+/** A live file's content, or at most its first `max` bytes. */
+export function content(store: Store, { id, max }: { id: number; max?: number }): Buffer {
+  attachment(store, id);
+  return readBlob(store, blobOf(store, id), max);
+}
+
+/** The contents a file had, the latest first. */
+export function versions(store: Store, id: number): AttachmentVersion[] {
+  return store.all<AttachmentVersion>(
+    `SELECT v.id, b.size, v.replaced_at AS replacedAt, v.replaced_by AS replacedBy
+     FROM attachment_versions v JOIN attachment_blobs b ON b.id = v.blob_id
+     WHERE v.attachment_id = ? ORDER BY v.replaced_at DESC, v.id DESC`,
+    id,
+  );
+}
+
+export function versionContent(store: Store, { id, versionId }: { id: number; versionId: number }): Buffer {
+  attachment(store, id);
+  const blob = store.value<number>(
+    "SELECT blob_id FROM attachment_versions WHERE id = ? AND attachment_id = ?",
+    versionId,
+    id,
+  );
+  if (blob === undefined) throw notFound(`version ${versionId} of ${shortId("attachment", id)}`);
+  return readBlob(store, blob);
+}
+
+/** A PNG of at most 256 pixels a side; null until the page has drawn one. */
+export function thumbnail(store: Store, hash: string): Buffer | null {
+  return store.value<Buffer | null>("SELECT thumbnail FROM attachment_blobs WHERE hash = ?", hash) ?? null;
+}
+
+/** Keeps a thumbnail the page drew, for a content that is an image. */
+export function setThumbnail(store: Store, { hash, png }: { hash: string; png: Uint8Array }): void {
+  const { mediaType, pixels } = describe(png);
+  const small = pixels && Math.max(pixels.width, pixels.height) <= MAX_THUMBNAIL_SIDE;
+  if (mediaType !== "image/png" || !small || png.length > MAX_THUMBNAIL_BYTES) {
+    throw invalid(`a thumbnail is a PNG of at most ${MAX_THUMBNAIL_SIDE} pixels`);
+  }
+  store.write(() =>
+    store.run(
+      "UPDATE attachment_blobs SET thumbnail = ? WHERE hash = ? AND media_type LIKE 'image/%'",
+      Buffer.from(png),
+      hash,
+    ),
+  );
+}
+
+export interface FileTotals {
+  files: number;
+  bytes: number;
+}
+
+/** What an export of a project, or of everything, would hold: each content once, the trash included. */
+export function fileTotals(store: Store, projectId: number | null): FileTotals {
+  return store.get<FileTotals>(
+    `WITH f AS (SELECT blob_id FROM attachments WHERE ? IS NULL OR project_id = ?)
+     SELECT (SELECT count(*) FROM f) AS files,
+            (SELECT coalesce(sum(size), 0) FROM attachment_blobs WHERE id IN (SELECT blob_id FROM f)) AS bytes`,
+    projectId,
+    projectId,
+  ) as FileTotals;
+}
+
+/** What files take in the database, old versions included. */
+export function storedTotals(store: Store): FileTotals {
+  return store.get<FileTotals>(
+    `SELECT (SELECT count(*) FROM attachments) AS files,
+            (SELECT coalesce(sum(size), 0) FROM attachment_blobs WHERE id IN
+              (SELECT blob_id FROM attachments UNION SELECT blob_id FROM attachment_versions)) AS bytes`,
+  ) as FileTotals;
+}
+
+// ---- working copies opened in another app (ADR 0012, amendment 2026-11-25) ----
+
+export interface OpenCopy {
+  /** Its folder in `<data dir>/open`. */
+  dir: string;
+  attachmentId: number;
+  versionId: number | null;
+  readOnly: boolean;
+  /** Its last save back was refused: kept for the user. */
+  refused: boolean;
+}
+
+/** Recorded before the copy is written, so that the next start knows its own. */
+export function addOpenCopy(store: Store, copy: Omit<OpenCopy, "refused">): void {
+  store.write(() =>
+    store.run(
+      "INSERT INTO open_copies (dir, attachment_id, version_id, read_only, created_at) VALUES (?, ?, ?, ?, ?)",
+      copy.dir,
+      copy.attachmentId,
+      copy.versionId,
+      copy.readOnly ? 1 : 0,
+      Date.now(),
+    ),
+  );
+}
+
+export function setOpenCopyRefused(store: Store, dir: string, refused: boolean): void {
+  store.write(() => store.run("UPDATE open_copies SET refused = ? WHERE dir = ?", refused ? 1 : 0, dir));
+}
+
+export function removeOpenCopy(store: Store, dir: string): void {
+  store.write(() => store.run("DELETE FROM open_copies WHERE dir = ?", dir));
+}
+
+export function openCopies(store: Store): OpenCopy[] {
+  return store
+    .all<Omit<OpenCopy, "readOnly" | "refused"> & { readOnly: number; refused: number }>(
+      `SELECT dir, attachment_id AS attachmentId, version_id AS versionId, read_only AS readOnly, refused
+       FROM open_copies ORDER BY created_at, id`,
+    )
+    .map((row) => ({ ...row, readOnly: row.readOnly === 1, refused: row.refused === 1 }));
 }

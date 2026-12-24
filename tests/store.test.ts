@@ -7,6 +7,7 @@ import { connect, DB_FILE, userVersion } from "../src/core/db.ts";
 import { Key, KeyFile, LEGACY_KEYCHAIN_ACCOUNT, MemoryKeyStore, osKeyStores } from "../src/core/keys.ts";
 import { baseDirsFromEnv, dataDir, legacyDataDir } from "../src/core/paths.ts";
 import { MIGRATIONS, SCHEMA_VERSION } from "../src/core/schema.ts";
+import { dailyMaintenance } from "../src/core/store/maintenance.ts";
 import * as records from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
 import * as timeline from "../src/core/store/timeline.ts";
@@ -189,6 +190,21 @@ describe("records and timeline", () => {
 });
 
 describe("snapshots", () => {
+  it("clear away what a quit cut short, not what is being taken", () => {
+    const store = openStore();
+    store.snapshot("manual");
+    const folder = path.join(store.dir, "snapshots");
+    const [old, current] = [".tmp-old.db", ".tmp-current.db"].map((name) => path.join(folder, name)) as [
+      string,
+      string,
+    ];
+    for (const file of [old, current]) fs.writeFileSync(file, "x");
+    const before = Date.now() / 1000 - 7200;
+    fs.utimesSync(old, before, before);
+    store.snapshot("manual");
+    expect([old, current].map((file) => fs.existsSync(file))).toEqual([false, true]);
+  });
+
   it("restores into the live database, seen by other connections", () => {
     const dir = tempDir();
     const keys = new MemoryKeyStore();
@@ -196,11 +212,11 @@ describe("snapshots", () => {
     const other = openStore(dir, keys);
     const projectId = records.createProject(store, { title: "Before" }, "human");
     records.createTopic(store, { projectId, title: "Fermé à clé" }, "human");
-    const snapshot = store.snapshotIfDue();
-    expect(store.snapshotIfDue()).toBeNull();
+    const daily = dailyMaintenance(store);
+    expect(dailyMaintenance(store)).toBeNull();
     records.createProject(store, { title: "After" }, "human");
     const version = other.dataVersion();
-    store.restoreSnapshot(snapshot?.path as string);
+    store.restoreSnapshot(daily?.snapshot.path as string);
     expect(other.dataVersion()).not.toBe(version);
     expect(records.projects(other).map((p) => p.title)).toEqual(["Before"]);
     expect(store.all("SELECT rowid FROM topics_fts WHERE topics_fts MATCH 'ferme'")).toHaveLength(1);

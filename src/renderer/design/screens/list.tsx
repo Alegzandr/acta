@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
+import { tip } from "../components/controls";
 import { Column, Page } from "../components/page";
 import { useStrings } from "../strings";
 
@@ -51,7 +52,8 @@ export function ListGroup({ title, count }: { title: string; count?: number }) {
 export type OutlineHeading = { id: string; title: string; depth: 0 | 1 | 2 };
 
 type ReaderProps = {
-  title: string;
+  /** Or the field it is typed in. */
+  title: ReactNode;
   summary?: string;
   facts?: ReactNode;
   actions?: ReactNode;
@@ -125,20 +127,31 @@ export function Composer({ tools, submit, onSubmit, ...field }: ComposerProps) {
   );
 }
 
-type FieldRowProps = { label: string; mono?: boolean; actions?: ReactNode; children: ReactNode };
+type FieldRowProps = {
+  label: string;
+  /** The label's own tooltip. */
+  tooltip?: string;
+  mono?: boolean;
+  /** What is typed in place of the value, or a value of several lines: it takes the whole width. */
+  open?: boolean;
+  actions?: ReactNode;
+  children: ReactNode;
+};
 
 export function Fields({ children }: { children: ReactNode }) {
   return <div className="a-fields">{children}</div>;
 }
 
-export function FieldRow({ label, mono, actions, children }: FieldRowProps) {
+export function FieldRow({ label, tooltip, mono, open, actions, children }: FieldRowProps) {
   return (
     <div className="a-field-row">
-      <span>{label}</span>
-      <span className="a-field-value" data-mono={mono || undefined}>
-        <span className="a-truncate">{children}</span>
-        {actions}
+      <span className="a-truncate" {...(tooltip ? tip(tooltip) : {})}>
+        {label}
       </span>
+      <div className="a-field-value" data-mono={mono || undefined} data-open={open || undefined}>
+        {open ? <div className="a-field-open">{children}</div> : <span className="a-truncate">{children}</span>}
+        {actions}
+      </div>
     </div>
   );
 }

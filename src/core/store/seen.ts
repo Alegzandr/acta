@@ -40,6 +40,17 @@ export function markSeen(store: Store, { kind, id }: RecordRef): boolean {
   });
 }
 
+/** An import is the person's own act: what it wrote does not show as new. Only inside a `write`. */
+export function seenOnImport(store: Store, kind: Marked, id: number, at: number): void {
+  store.run(
+    `INSERT INTO ${MARKERS[kind].markers} (kind, record_id, last_seen_at) VALUES (?, ?, ?)
+     ON CONFLICT (kind, record_id) DO UPDATE SET last_seen_at = max(last_seen_at, excluded.last_seen_at)`,
+    kind,
+    id,
+    at,
+  );
+}
+
 /** Live records Claude Code wrote last, which this installation has not shown since. */
 function unreadRows<Row>(store: Store, kind: Marked, cols: string, only = ""): Row[] {
   const { markers, table } = MARKERS[kind];

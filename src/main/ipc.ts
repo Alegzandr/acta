@@ -24,6 +24,8 @@ import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
 import { SessionManager } from "./sessions.ts";
+import { startVault } from "./vault/index.ts";
+import type { VaultSession } from "./vault/session.ts";
 
 /** How often another process's commits are looked for, window visible. */
 const POLL_MS = 100;
@@ -38,8 +40,12 @@ export interface Context {
   openError: WireError | null;
 }
 
-/** Returns the terminal sessions, to be ended at quit. */
-export function handleIpc(context: Context): SessionManager | null {
+const NO_SUCH_CALL: Result<never> = {
+  error: { code: "internal", message: "internal error (no such call)", data: {} },
+};
+
+/** What Acta ends as it quits: null without a database. */
+export function handleIpc(context: Context): { sessions: SessionManager; vault: VaultSession | null } | null {
   const { window, preferences, store, openError } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
@@ -72,9 +78,7 @@ export function handleIpc(context: Context): SessionManager | null {
   );
 
   handle("call", async (name, args): Promise<Result<unknown>> => {
-    if (!isApiName(name) || !store) {
-      return { error: { code: "internal", message: "internal error (no such call)", data: {} } };
-    }
+    if (!isApiName(name) || !store) return NO_SUCH_CALL;
     try {
       const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
@@ -91,6 +95,7 @@ export function handleIpc(context: Context): SessionManager | null {
     const next = preferences.update(patch as Partial<Preferences>);
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
+    if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
     return next;
   });
 
@@ -114,11 +119,27 @@ export function handleIpc(context: Context): SessionManager | null {
     else window.webContents.paste();
   });
 
+  const vault = store && startVault({ window, store, preferences, send });
+  handle("vault", async (name, args): Promise<Result<unknown>> => {
+    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
+    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+    try {
+      return { ok: await action(args) };
+    } catch (error) {
+      const wire = toWire(error);
+      if (wire.code === "internal") log(`vault ${name}: ${errorKind(error)}`);
+      return { error: wire };
+    }
+  });
+
   if (!store) return null;
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
   handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
-  watch(window, store, () => send("changed"));
+  watch(window, store, () => {
+    vault?.session.checkVault();
+    send("changed");
+  });
   const sessions = new SessionManager({
     store,
     preferences,
@@ -138,7 +159,7 @@ export function handleIpc(context: Context): SessionManager | null {
     },
   });
   handleSessions(sessions, handle, on);
-  return sessions;
+  return { sessions, vault: vault?.session ?? null };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

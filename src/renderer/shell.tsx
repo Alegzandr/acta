@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bot, Inbox, PanelLeft, Settings, SquareTerminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Inbox, KeyRound, PanelLeft, Settings, SquareTerminal } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import type { ProjectTree, TopicSummary } from "../core/model.ts";
@@ -34,6 +34,7 @@ import {
   useTools,
 } from "./sessions.ts";
 import { isFreeKey } from "./terminal/keys.ts";
+import { VaultStatus } from "./vault/status.tsx";
 
 /** The files and the history of the working folders, loaded the first time they are shown. */
 const FilesView = lazy(() => import("./repo/files.tsx").then((module) => ({ default: module.FilesView })));
@@ -98,13 +99,22 @@ export function Shell({ back, forward, children }: Props) {
               onCapture={nothing}
               width={sidebarWidth}
               pinned={
-                <TreeRow
-                  kind="place"
-                  icon={Settings}
-                  title={t("tree.settings")}
-                  selected={route?.page === "settings"}
-                  onOpen={() => go({ page: "settings" })}
-                />
+                <>
+                  <TreeRow
+                    kind="place"
+                    icon={KeyRound}
+                    title={t("vault.title")}
+                    selected={sameRoute(route, { page: "vault", id: null }) || route?.page === "vaultEntry"}
+                    onOpen={() => go({ page: "vault", id: null })}
+                  />
+                  <TreeRow
+                    kind="place"
+                    icon={Settings}
+                    title={t("tree.settings")}
+                    selected={route?.page === "settings"}
+                    onOpen={() => go({ page: "settings" })}
+                  />
+                </>
               }
             >
               <Tree />
@@ -121,6 +131,7 @@ export function Shell({ back, forward, children }: Props) {
       status={
         <StatusBar end={<StatusItem>{`Acta ${info.version}`}</StatusItem>}>
           <SessionsStatus />
+          <VaultStatus />
         </StatusBar>
       }
     >
@@ -266,6 +277,7 @@ function SessionsStatus() {
 function Tree() {
   const { t, route, preferences, setPreferences, go } = useApp();
   const { data } = useQuery("records.trees", null);
+  const vaults = useQuery("vault.projects", null).data;
   const { live } = useSessions();
   if (!data) return null;
   if (data.length === 0) return <p className="a-quiet">{t("tree.empty")}</p>;
@@ -274,7 +286,7 @@ function Tree() {
     <TreeRow
       key={`${to.page}-${"id" in to ? to.id : ""}`}
       {...props}
-      trailing={(to.page !== "inbox" && signal(to)) || props.trailing}
+      trailing={(to.page !== "inbox" && to.page !== "vault" && signal(to)) || props.trailing}
       selected={sameRoute(to, route)}
       onOpen={() => go(to)}
     />
@@ -304,6 +316,9 @@ function Tree() {
         { page: "inbox", id: project.id },
         { kind: "place", title: t("tree.inbox"), icon: Inbox, depth: 1, trailing: project.inbox || undefined },
       ),
+      ...(vaults?.includes(project.id)
+        ? [row({ page: "vault", id: project.id }, { kind: "place", title: t("vault.title"), icon: KeyRound, depth: 1 })]
+        : []),
       ...topics(looseTopics, 1),
       ...epics.flatMap(({ epic, topics: inside }) => {
         const epicKey = `E-${epic.id}`;

@@ -11,6 +11,8 @@ export interface AppContext {
   t: Translate;
   route: Route | null;
   go(route: Route): void;
+  /** One line at the foot of the window: what was done, or why it was not. */
+  toast(text: string, tone?: "error"): void;
 }
 
 export const Context = createContext<AppContext | null>(null);

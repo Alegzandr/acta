@@ -11,7 +11,7 @@ import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitL
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
-import { dailyDue, listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
 
 export type SqlValue = string | number | bigint | Buffer | null;
 
@@ -24,6 +24,7 @@ export class Store {
   /** Cleared for good once a newer Acta raised the minimum schema. */
   #writable: boolean;
   #dataVersion: number;
+  #trial = false;
 
   static open(config: OpenConfig): Store {
     return new Store(openDatabase(config));
@@ -76,14 +77,49 @@ export class Store {
 
   /** Runs `action` in one write transaction; an error rolls all of it back. */
   write<T>(action: () => T): T {
-    this.#checkWritable();
+    this.checkWritable();
     return this.#db
       .transaction(() => {
         // Again under the lock: a newer Acta may have committed meanwhile.
-        this.#checkWritable();
+        this.checkWritable();
         return action();
       })
       .immediate();
+  }
+
+  /** Everything `action` reads is from one state, whatever other processes write meanwhile. */
+  read<T>(action: () => T): T {
+    return this.#db.transaction(action).deferred();
+  }
+
+  /** Runs `action` as `write` does and keeps nothing: it works on a read-only database too. */
+  dryRun<T>(action: () => T): T {
+    const kept: { result?: T } = {};
+    const undo = new Error("dry run");
+    this.#trial = true;
+    try {
+      this.#db
+        .transaction(() => {
+          kept.result = action();
+          throw undo;
+        })
+        .immediate();
+    } catch (error) {
+      if (error !== undo) throw error;
+    } finally {
+      this.#trial = false;
+    }
+    return kept.result as T;
+  }
+
+  /** Inside a `dryRun`: large contents need not be written. */
+  get trial(): boolean {
+    return this.#trial;
+  }
+
+  /** Until the commit: rows that name each other may go in any order. Only inside `write`. */
+  deferForeignKeys(): void {
+    this.#db.pragma("defer_foreign_keys = ON");
   }
 
   // ---- compatibility and changes (ADR 0003, 0004) ----
@@ -102,7 +138,9 @@ export class Store {
     return min === undefined || Number(min) <= SCHEMA_VERSION;
   }
 
-  #checkWritable(): void {
+  /** Refuses when a newer Acta upgraded the database. */
+  checkWritable(): void {
+    if (this.#trial) return;
     const version = this.dataVersion();
     if (this.#writable && version !== this.#dataVersion) {
       this.#dataVersion = version;
@@ -166,14 +204,16 @@ export class Store {
     return listSnapshots(this.dir);
   }
 
-  /** The day's snapshot, unless there is one. */
-  snapshotIfDue(): Snapshot | null {
-    return dailyDue(this.snapshots()) ? this.snapshot("daily") : null;
+  /** After a purge: merges the search index of files and gives the free pages back to the disk. */
+  reclaim(): void {
+    if (this.#db.inTransaction) return;
+    this.#db.exec("INSERT INTO attachments_fts (attachments_fts) VALUES ('optimize')");
+    this.#db.pragma("incremental_vacuum");
   }
 
   /** Replaces the content with a snapshot's; the current one is kept first. */
   restoreSnapshot(file: string): void {
-    this.#checkWritable();
+    this.checkWritable();
     withInitLock(this.dir, () => {
       // A file that is not one of ours stops here, before anything changes.
       connect(file, this.#key, { readonly: true }).close();

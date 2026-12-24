@@ -22,7 +22,6 @@ import {
   Viewer,
 } from "../design/index.ts";
 import { Markdown } from "../markdown.tsx";
-import { toast } from "../toasts.tsx";
 import { useFileActions, useFileMenu } from "./file-menu.tsx";
 import { markOf } from "./files.tsx";
 import { isMod } from "./frame.tsx";
@@ -109,7 +108,7 @@ function useChange(folder: number, path: string) {
 const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
 function FileOf({ folder, path, page }: FileProps) {
-  const { t, go, preferences } = useApp();
+  const { t, go, preferences, toast } = useApp();
   const { language } = preferences;
   const { view, error, read, gone } = useFile(folder.id, path);
   const { inRepo, change } = useChange(folder.id, path);
@@ -133,10 +132,10 @@ function FileOf({ folder, path, page }: FileProps) {
   const rendered = markdown && !source && !large && text.size <= MARKDOWN.asked;
 
   async function copyAll(size: number) {
-    if (size > COPY_MAX) return toast(t("viewer.copy_too_large", { size: sizeText(language, size) }), true);
+    if (size > COPY_MAX) return toast(t("viewer.copy_too_large", { size: sizeText(language, size) }), "error");
     const result = await call("files.text", { folder: folder.id, path, max: COPY_MAX });
     if ("ok" in result && result.ok !== null) window.acta.copyText(result.ok);
-    else toast(t("viewer.read_failed", { name: nameOf(path), reason: "" }).trim(), true);
+    else toast(t("viewer.read_failed", { name: nameOf(path), reason: "" }).trim(), "error");
   }
 
   usePageKeys((e) => {

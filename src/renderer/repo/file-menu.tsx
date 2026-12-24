@@ -4,7 +4,6 @@ import type { Folder } from "../../core/model.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Menu, type MenuEntry } from "../design/index.ts";
-import { toast } from "../toasts.tsx";
 import { useShowRepo } from "./state.ts";
 import { nameOf } from "./tree.ts";
 
@@ -25,13 +24,13 @@ export function fullPath(platform: string, folder: string, path: string): string
 }
 
 export function useFileActions(folder: Folder, page: string | null) {
-  const { t, go, info } = useApp();
+  const { t, go, info, toast } = useApp();
   const show = useShowRepo();
   return {
     open: (path: string) => go({ page: "file", folder: folder.id, path, from: page }),
     async openDefault(path: string) {
       if (!(await window.acta.openFile(folder.id, path))) {
-        toast(t("attach.open_failed", { name: nameOf(path), reason: "" }).trim(), true);
+        toast(t("attach.open_failed", { name: nameOf(path), reason: "" }).trim(), "error");
       }
     },
     show: (path: string) => void window.acta.showFile(folder.id, path),
@@ -40,7 +39,7 @@ export function useFileActions(folder: Folder, page: string | null) {
       if ("ok" in result && result.ok) {
         go({ page: "diff", folder: folder.id, commit: null, file: result.ok, from: page });
       } else if ("ok" in result) toast(t("files.no_changes", { folder: path }));
-      else toast(t("commits.failed", { message: result.error.message }), true);
+      else toast(t("commits.failed", { message: result.error.message }), "error");
     },
     history: (path: string) => show.commits(page, folder.id, path),
     copy: (path: string) => window.acta.copyText(fullPath(info.platform, folder.path, path)),

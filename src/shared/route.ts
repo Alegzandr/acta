@@ -6,6 +6,9 @@ export type Route =
   | { page: "epic"; id: number }
   | { page: "topic"; id: number }
   | { page: "inbox"; id: number }
+  /** A project's vault, or with null the whole one. */
+  | { page: "vault"; id: number | null }
+  | { page: "vaultEntry"; id: number }
   | { page: "settings" }
   | FileRoute
   | DiffRoute;
