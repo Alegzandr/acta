@@ -7,12 +7,15 @@ import { translator } from "../shared/i18n/index.ts";
 import type { AppInfo } from "../shared/ipc.ts";
 import { type Route, sameRoute } from "../shared/route.ts";
 import { type AppContext, Context } from "./context.ts";
-import { StringsProvider, TooltipLayer, type Translate } from "./design/index.ts";
+import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
 import { OpenError } from "./pages/open-error.tsx";
 import { Page } from "./pages/page.tsx";
 import { Shell } from "./shell.tsx";
+import { VaultProvider } from "./vault/provider.tsx";
 
 const HISTORY_MAX = 50;
+const TOAST_MS = 6_000;
+const TOASTS_MAX = 3;
 
 export function App({ info }: { info: AppInfo }) {
   const [preferences, setShown] = useState(info.preferences);
@@ -63,9 +66,18 @@ export function App({ info }: { info: AppInfo }) {
     setHistory((h) => (h.routes[h.at + by] ? { ...h, at: h.at + by } : h));
   }, []);
 
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const toast = useCallback<AppContext["toast"]>((text, tone) => {
+    toastId.current++;
+    const id = String(toastId.current);
+    setToasts((shown) => [...shown.slice(1 - TOASTS_MAX), { id, text, danger: tone === "error" }]);
+    setTimeout(() => setToasts((shown) => shown.filter((one) => one.id !== id)), TOAST_MS);
+  }, []);
+
   const context = useMemo<AppContext>(
-    () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go }),
-    [info, preferences, setPreferences, route, go],
+    () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
+    [info, preferences, setPreferences, route, go, toast],
   );
   return (
     <Context value={context}>
@@ -73,13 +85,16 @@ export function App({ info }: { info: AppInfo }) {
         {info.openError ? (
           <OpenError error={info.openError} />
         ) : (
-          <Shell
-            back={history.at > 0 ? () => step(-1) : null}
-            forward={history.at < history.routes.length - 1 ? () => step(1) : null}
-          >
-            <Page route={route} />
-          </Shell>
+          <VaultProvider>
+            <Shell
+              back={history.at > 0 ? () => step(-1) : null}
+              forward={history.at < history.routes.length - 1 ? () => step(1) : null}
+            >
+              <Page route={route} />
+            </Shell>
+          </VaultProvider>
         )}
+        <Toasts toasts={toasts} onAction={() => {}} />
         <TooltipLayer />
       </StringsProvider>
     </Context>
