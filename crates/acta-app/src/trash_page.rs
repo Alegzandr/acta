@@ -143,6 +143,8 @@ impl Selection {
 pub struct TrashPage {
     ws: Entity<Workspace>,
     items: Vec<TrashItem>,
+    /// The trash holds more rows than the page lists.
+    more: bool,
     contacts: std::collections::HashMap<Record, ContactNote>,
     /// A project's trashed content, (topics, notes).
     content: std::collections::HashMap<Record, (u64, u64)>,
@@ -354,6 +356,7 @@ impl TrashPage {
         let mut page = Self {
             ws,
             items: Vec::new(),
+            more: false,
             contacts: std::collections::HashMap::new(),
             content: std::collections::HashMap::new(),
             selection: Selection::default(),
@@ -381,6 +384,7 @@ impl TrashPage {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
                 if let Some((items, contacts, content)) = page.load.answer("trash", loaded) {
+                    page.more = items.total > items.items.len() as i64;
                     page.items = items.items;
                     page.contacts = contacts;
                     page.content = content;
@@ -413,7 +417,7 @@ impl TrashPage {
                 .selected_items()
                 .any(|i| self.held_back(Locale::En, i).is_none()),
             delete: self.selected_items().any(deletable),
-            empty: self.items.iter().any(deletable),
+            empty: self.more || self.items.iter().any(deletable),
         }
     }
 
@@ -1441,7 +1445,7 @@ mod tests {
         h.drawn.cx.update(|_, cx| {
             cx.subscribe(&page, move |_, event: &PageEvent, _| {
                 if let PageEvent::Confirm(c) = event {
-                    seen.borrow_mut().push((c.title.clone(), c.body.clone()));
+                    seen.borrow_mut().push(c.clone());
                 }
             })
             .detach();
@@ -1450,13 +1454,10 @@ mod tests {
         page.update(h.drawn.cx, |page, cx| page.confirm_purge(false, cx));
         h.drawn.cx.run_until_parked();
         let end = text(Locale::En, Key::TrashConfirmBody);
-        assert_eq!(
-            bodies.borrow_mut().pop(),
-            Some((
-                "Delete 1 item permanently?".into(),
-                format!("This includes 1 record deleted separately.\n{end}")
-            ))
-        );
+        let asked: Confirm = bodies.borrow_mut().pop().unwrap();
+        assert_eq!(asked.title, "Delete 1 item permanently?");
+        let separate = "This includes 1 record deleted separately.";
+        assert_eq!(asked.body, format!("{separate}\n{end}"));
         page.update(h.drawn.cx, |page, _| {
             for i in &mut page.items {
                 if i.record == epic {
@@ -1473,6 +1474,12 @@ mod tests {
         assert!(bodies.borrow().is_empty(), "nothing is asked");
         h.select(&[epic, free]);
         assert!(h.look().2.delete, "the other one goes");
+        // Confirming takes what was asked, and only that.
+        h.drawn
+            .cx
+            .update(|window, cx| (asked.on_confirm.0)(0, window, cx));
+        h.drawn.cx.run_until_parked();
+        assert_eq!(h.look().0, [free]);
     }
 
     #[test]

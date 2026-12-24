@@ -956,14 +956,27 @@ impl Undo {
     }
 
     /// Check and take back in one transaction. `Ok(None)`: something else
-    /// changed it since, nothing was written; otherwise the inverse step.
+    /// changed it since (its record, or what held it, may be gone for
+    /// good), nothing was written; otherwise the inverse step.
     pub fn apply(&self, store: &mut Store) -> acta_core::Result<Option<Undo>> {
-        store.atomically(|store| {
+        let done = store.atomically(|store| {
             if !self.matches(store)? {
                 return Ok(None);
             }
             self.revert(store).map(Some)
-        })
+        });
+        match done {
+            // Refused for what the data is now: it would fail each time and
+            // hide the steps before it.
+            Err(
+                acta_core::Error::NotFound(_)
+                | acta_core::Error::ParentDeleted(_)
+                | acta_core::Error::Invalid(_)
+                | acta_core::Error::ContactInUse { .. }
+                | acta_core::Error::OutOfScope { .. },
+            ) => Ok(None),
+            done => done,
+        }
     }
 }
 
@@ -2741,7 +2754,7 @@ mod tests {
     /// and the undo step stays for the next `Mod+Z`.
     #[gpui::test]
     async fn plain_writes_and_undo_offer_no_try_again(cx: &mut gpui::TestAppContext) {
-        let (ws, _db, _dir, p, _t, events) = retry_ws(cx);
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
         let failed = ws.update(cx, |ws, cx| {
             ws.write(cx, Key::ErrorSave, |_| -> acta_core::Result<()> {
                 Err(acta_core::Error::ReadOnly)
@@ -2751,13 +2764,14 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(error_toasts(&events), 1);
         assert_eq!(last_retry(&events), None);
-        // An undo step whose topic is gone: the undo fails.
-        let gone = Undo::Status {
-            id: TopicId(999),
-            back: Status::Draft,
-            expect: Status::Active,
+        // The database takes no write now: the undo fails.
+        db.lock().force_read_only();
+        let step = Undo::Status {
+            id: t,
+            back: Status::Active,
+            expect: Status::Draft,
         };
-        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(gone));
+        ws.update(cx, |ws, _| ws.undo.entry(Some(p)).or_default().push(step));
         let undone = ws.update(cx, |ws, cx| ws.take_back(Some(p), false, cx));
         assert!(undone.await.is_none());
         cx.run_until_parked();
@@ -3490,6 +3504,56 @@ mod tests {
         stacks.entry(active).or_default().push(step());
         stacks.entry(Some(ProjectId(2))).or_default().push(step());
         assert_eq!(Workspace::stack_key(&stacks, active), active);
+    }
+
+    /// A step whose record was deleted for good is dropped: the one before
+    /// it is next.
+    #[gpui::test]
+    fn a_step_of_a_purged_record_hides_no_other(cx: &mut gpui::TestAppContext) {
+        let (ws, db, _dir, p, t, _) = retry_ws(cx);
+        ws.update(cx, |ws, cx| ws.reload(cx));
+        cx.run_until_parked();
+        let contact = {
+            let mut store = db.lock();
+            let id = store
+                .create_contact("Alexandre", ContactLevel::All, Author::Human)
+                .unwrap();
+            Record::Contact(id)
+        };
+        ws.update(cx, |ws, cx| ws.set_status(t, Status::Active, cx));
+        cx.run_until_parked();
+        ws.update(cx, |ws, cx| ws.delete(contact, None, cx));
+        cx.run_until_parked();
+        db.lock().trash_purge(&[contact]).unwrap();
+        for status in [Status::Active, Status::Draft] {
+            ws.update(cx, |ws, cx| ws.undo_active(Some(p), cx).detach());
+            cx.run_until_parked();
+            assert_eq!(db.lock().topic(t).unwrap().status, status);
+        }
+    }
+
+    /// Folders located elsewhere meanwhile: said, with nothing to undo.
+    #[gpui::test]
+    fn an_empty_bulk_offers_no_undo(cx: &mut gpui::TestAppContext) {
+        let (ws, _db, _dir, p, _, events) = retry_ws(cx);
+        ws.update(cx, |ws, cx| {
+            ws.bulk = Some(BulkOffer {
+                old_root: "old".into(),
+                changes: Vec::new(),
+            });
+            ws.apply_bulk(Some(p), cx);
+        });
+        cx.run_until_parked();
+        let kinds: Vec<_> = events
+            .borrow()
+            .iter()
+            .filter_map(|e| match e {
+                WorkspaceEvent::Toast(t) => Some(t.kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [ToastKind::Done]);
+        assert_eq!(ws.read_with(cx, |ws, _| ws.newest_undo(Some(p))), None);
     }
 
     #[test]
