@@ -50,6 +50,15 @@
 .a-detail {
   display: none;
 }
+.a-list[data-reading] > .a-list-side {
+  display: none;
+}
+.a-list[data-reading] > .a-detail {
+  display: block;
+}
+.a-list-back {
+  padding: var(--s2) var(--s2) 0;
+}
 
 @container page (width >= 960px) and (height >= 560px) {
   .a-list {
@@ -59,6 +68,12 @@
     flex: 1;
     min-height: 0;
     overflow: hidden auto;
+  }
+  .a-list[data-reading] > .a-list-side {
+    display: flex;
+  }
+  .a-list-back {
+    display: none;
   }
   .a-detail {
     display: block;

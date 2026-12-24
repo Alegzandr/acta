@@ -13,16 +13,7 @@ import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { createTopic, remove, rename, reorder } from "./actions.ts";
 import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "./facts.tsx";
 import { TitleEdit } from "./text-edit.tsx";
-import {
-  type Chip as ChipId,
-  type Counts,
-  filterOf,
-  groupsOf,
-  hasDates,
-  nextSort,
-  shownGroups,
-  type TableView,
-} from "./topic-table.ts";
+import { type Counts, filterOf, groupsOf, hasDates, nextSort, shownGroups, type TableView } from "./topic-table.ts";
 
 const CHIPS = {
   blocked: "filter.blocked",

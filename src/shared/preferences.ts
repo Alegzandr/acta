@@ -110,7 +110,9 @@ function route(value: unknown): Route | null {
     return Number.isSafeInteger(owner.id) ? { page, owner: { level: owner.level, id: owner.id } as Owner } : null;
   }
   if (page === "vault" && id === null) return { page, id };
-  const known = ["project", "epic", "topic", "inbox", "contact", "kb", "vault", "vaultEntry"].includes(page as string);
+  const known = ["project", "epic", "topic", "inbox", "contact", "kb", "transcript", "vault", "vaultEntry"].includes(
+    page as string,
+  );
   return known && Number.isSafeInteger(id) ? ({ page, id } as Route) : null;
 }
 

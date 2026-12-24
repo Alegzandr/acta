@@ -10,6 +10,7 @@ import { lastExportAt } from "./exchange/backup.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
+import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
@@ -81,6 +82,7 @@ export const queries = {
   "people.count": (s: Store, _: null) => people.contactCount(s),
   "people.uses": (s: Store, a: Id) => people.contactUses(s, a.id),
   "people.names": (s: Store, a: { uuids: string[] }) => people.contactNames(s, a.uuids),
+  "people.work": (s: Store, a: Id) => contactWork(s, a.id),
   "people.isDistinct": (s: Store, a: { a: number; b: number }) => people.isDistinct(s, a),
   "people.reportTargets": (s: Store, a: { projectId: number; contactId: number }) => people.reportTargets(s, a),
   "people.profile": (s: Store, _: null) => people.profile(s),
@@ -173,6 +175,7 @@ const plainCommands = {
   "people.merge": human(people.mergeContacts),
   "people.unmerge": human(people.unmergeContacts),
   "people.markDistinct": (s: Store, a: { a: number; b: number }) => people.markDistinct(s, a),
+  "people.clearDistinct": (s: Store, a: { a: number; b: number }) => people.clearDistinct(s, a),
   "people.setReportTo": human(people.setReportTo),
   "people.reportTo": human(people.reportToPicked),
   "people.setReported": human(people.setReported),

@@ -232,6 +232,12 @@ export function contactMove({ id, level: from }: Contact, to: Contact["level"]):
   return between(null, side(from), side(to));
 }
 
+export const keptApart = (a: number, b: number): DataChange => ({
+  projectId: null,
+  undo: { expect: [], calls: [run("people.clearDistinct", { a, b })] },
+  redo: { expect: [], calls: [run("people.markDistinct", { a, b })] },
+});
+
 export const merged = (from: number, into: Contact, uses: RecordRef[], trace: MergeTrace): DataChange => ({
   projectId: null,
   undo: {

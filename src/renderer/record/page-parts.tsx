@@ -107,7 +107,7 @@ export function useKnowledge(owner: Owner): { items: KnowledgeItem[]; more: Reac
 }
 
 /** The items a page was left with a draft of, by id. */
-export function leftOpen(fields: string[], kind: "entry" | "question"): number[] {
+export function leftOpen(fields: string[], kind: "entry" | "question" | "note"): number[] {
   const start = `${kind}_`;
   return fields.filter((field) => field.startsWith(start)).map((field) => Number(field.slice(start.length)));
 }

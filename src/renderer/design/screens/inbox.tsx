@@ -2,16 +2,16 @@ import type { LucideIcon } from "lucide-react";
 import { Pencil, Search, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Segmented, TextField } from "../components/controls";
-import { Item } from "../components/page";
+import { Item, type MenuOpener } from "../components/page";
 import { useStrings } from "../strings";
-import { ListPage, ToolLine } from "./list";
+import { ListPage, type ListPageProps, ToolLine } from "./list";
 
 export type NoteRow = {
   id: string;
   /** The first line, or the first words. */
   text: string;
   /** "10 min ago · Report to Marie", or where a filed note went. */
-  detail: string;
+  detail: ReactNode;
 };
 
 /** Where a note can go: what the File... picker lists, in its order. */
@@ -27,13 +27,21 @@ type InboxPageProps = {
   notes: NoteRow[];
   selected?: string;
   onSelect: (id: string) => void;
+  onMenu?: (id: string, at: Parameters<MenuOpener>[0]) => void;
+  /** Under the rows: the older ones. */
+  more?: ReactNode;
+  reading?: ListPageProps["reading"];
   note?: {
     body: ReactNode;
     meta: ReactNode;
     /** Files of the note. */
     attachments?: ReactNode;
-    onEdit: () => void;
+    /** Being corrected: the editor is the body. */
+    editing?: boolean;
+    /** Absent where nothing can be corrected: a filed note. */
+    onEdit?: () => void;
     onDelete: () => void;
+    actions?: ReactNode;
   };
   /** Absent on a filed note, which says where it went instead. */
   filing?: {
@@ -50,6 +58,7 @@ export function InboxPage(props: InboxPageProps) {
   return (
     <ListPage
       head={props.head}
+      reading={props.reading}
       tools={
         <>
           {props.composer}
@@ -73,11 +82,12 @@ export function InboxPage(props: InboxPageProps) {
             <div className="a-note-meta">
               {note.meta}
               <span>
-                <IconButton icon={Pencil} label={t("common.edit")} keys="E" onClick={note.onEdit} />
+                {note.actions}
+                {note.onEdit && <IconButton icon={Pencil} label={t("common.edit")} keys="E" onClick={note.onEdit} />}
                 <IconButton icon={Trash2} label={t("common.delete")} keys="Del" onClick={note.onDelete} />
               </span>
             </div>
-            <div className="a-prose a-note" data-role="lead">
+            <div className={note.editing ? "a-note" : "a-prose a-note"} data-role="lead">
               {note.body}
             </div>
             {note.attachments}
@@ -87,8 +97,10 @@ export function InboxPage(props: InboxPageProps) {
                   icon={Search}
                   placeholder={t("inbox.file_to")}
                   value={filing.query}
+                  data-file-field
                   onChange={(e) => filing.onQuery(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.key === "Escape") filing.onQuery("");
                     if (e.key === "Enter" && filing.destinations[0]) filing.onFile(filing.destinations[0].id);
                   }}
                 />
@@ -122,9 +134,11 @@ export function InboxPage(props: InboxPageProps) {
             detail={row.detail}
             selected={row.id === props.selected}
             onOpen={() => props.onSelect(row.id)}
+            onMenu={props.onMenu && ((at) => props.onMenu?.(row.id, at))}
           />
         ))}
       </div>
+      {props.more}
     </ListPage>
   );
 }

@@ -1,6 +1,6 @@
 /** The vault of a project, or the whole one: its entries, and the chosen one beside them. */
 import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import { VAULT_KINDS, type VaultEntry, type VaultInfo, type VaultKind } from "../../core/vault/model.ts";
 import { useApp } from "../context.ts";
@@ -16,7 +16,7 @@ import {
   ReaderPage,
   TextField,
 } from "../design/index.ts";
-import { keyMove, readerShown } from "../list-keys.ts";
+import { readerShown, useChoice } from "../list-keys.ts";
 import { EntryReader, openWithTitle } from "../vault/entry.tsx";
 import { KIND_ICONS } from "../vault/kind-icons.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
@@ -69,15 +69,6 @@ function Vault({ projectId, info, all }: VaultProps) {
 
   const groups = groupsOf(query.trim() ? all.filter((entry) => matches(entry, query)) : all, projectId, trees);
   const shown = groups.flatMap(({ entries }) => entries);
-  // When the chosen entry goes, the one that takes its place is chosen.
-  const place = useRef(0);
-  const found = shown.findIndex(({ id }) => id === chosenId);
-  const at = found >= 0 ? found : Math.max(0, Math.min(place.current, shown.length - 1));
-  useEffect(() => {
-    place.current = at;
-  }, [at]);
-  const chosen = shown[at];
-
   const openPage = (id: number) => go({ page: "vaultEntry", id });
   const choose = (id: number) => {
     touch();
@@ -95,27 +86,16 @@ function Vault({ projectId, info, all }: VaultProps) {
     choose(result.ok);
   };
 
-  // Each render's keys see that render's list.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const move = keyMove(e);
-      if (move === null || !chosen) return;
-      e.preventDefault();
-      if (move === "open") return openPage(chosen.id);
-      const next = shown[at + move];
-      if (!next) return;
+  const at = useChoice({
+    ids: shown.map(({ id }) => id),
+    chosenId,
+    onChoose: (id) => {
       touch();
-      setChosenId(next.id);
-      const typing = e.target instanceof HTMLInputElement;
-      requestAnimationFrame(() => {
-        const row = document.querySelector<HTMLElement>(".a-list-scroll [aria-current]");
-        row?.scrollIntoView({ block: "nearest" });
-        if (!typing) row?.focus({ preventScroll: true });
-      });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+      setChosenId(id);
+    },
+    onOpen: openPage,
   });
+  const chosen = shown.find(({ id }) => id === at);
 
   const project = trees.find((tree) => tree.project.id === projectId)?.project;
   const head = (

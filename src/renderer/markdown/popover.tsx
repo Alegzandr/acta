@@ -53,7 +53,10 @@ export function Popover({ label, at, width, onClose, children }: Props) {
       style={{ ...place, width }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") onClose();
+        if (event.key !== "Escape") return;
+        // Over a dialog, Esc closes this alone.
+        event.preventDefault();
+        onClose();
       }}
     >
       {children}

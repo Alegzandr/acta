@@ -1,6 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronDown, Eye, EyeOff, Minus, TriangleAlert, X } from "lucide-react";
-import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode } from "react";
+import type {
+  ButtonHTMLAttributes,
+  ComponentProps,
+  InputHTMLAttributes,
+  ReactNode,
+  TextareaHTMLAttributes,
+} from "react";
 import { useEffect, useState } from "react";
 import { useStrings } from "../strings";
 
@@ -74,7 +80,8 @@ type FilterProps = {
   /** The chosen value, absent at the default. */
   value?: string;
   clearLabel: string;
-  onOpen: () => void;
+  /** With the chip itself, for a menu to hang from. */
+  onOpen: (at: HTMLElement) => void;
   onClear: () => void;
 };
 
@@ -87,7 +94,7 @@ export function Filter({ label, value, clearLabel, onOpen, onClear }: FilterProp
         className="a-chip"
         data-set={value ? "" : undefined}
         aria-haspopup="menu"
-        onClick={onOpen}
+        onClick={(e) => onOpen(e.currentTarget)}
         onKeyDown={(e) => value && e.key === "Backspace" && onClear()}
       >
         {value ? `${label}: ${value}` : label}
@@ -170,6 +177,14 @@ export function TextField({ icon, invalid, ...rest }: FieldProps) {
     <label className="a-field" data-invalid={invalid || undefined}>
       {icon && <Icon of={icon} />}
       <input type="text" spellCheck={false} aria-invalid={invalid || undefined} {...rest} />
+    </label>
+  );
+}
+
+export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <label className="a-field" data-long>
+      <textarea spellCheck={false} {...props} />
     </label>
   );
 }
