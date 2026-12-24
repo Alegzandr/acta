@@ -125,6 +125,13 @@ pub enum Undo {
         back: i64,
         expect: i64,
     },
+    /// A document made a memory or a memory a document (components-
+    /// knowledge.md 5, Change kind).
+    KbKind {
+        id: KbId,
+        back: acta_core::model::KbKind,
+        expect: acta_core::model::KbKind,
+    },
     /// A knowledge entry moved to another owner.
     KbOwner {
         id: KbId,
@@ -451,6 +458,11 @@ impl Undo {
             Undo::FolderPath { id, expect, .. } => store.folder(*id)?.path == *expect,
             Undo::KbRevision { id, expect, .. } => store.kb_entry(*id)?.rev == *expect,
             Undo::KbOwner { id, expect, .. } => store.kb_entry(*id)?.owner == *expect,
+            // Not when the entry can no longer take the kind back: its text
+            // grew past a memory's, or it is in a pair since.
+            Undo::KbKind { id, back, expect } => {
+                store.kb_entry(*id)?.kind == *expect && store.kb_kind_refusal(*id, *back)?.is_none()
+            }
             Undo::Reorder { record, expect, .. } => store.order_index(*record)? == *expect,
             Undo::TopicPlace { id, expect, .. } => {
                 (
@@ -693,6 +705,15 @@ impl Undo {
                     id: *id,
                     back: *expect,
                     expect: store.kb_entry(*id)?.rev,
+                }
+            }
+            Undo::KbKind { id, back, expect } => {
+                let rev = store.kb_entry(*id)?.rev;
+                store.kb_set_kind(*id, rev, *back, me)?;
+                Undo::KbKind {
+                    id: *id,
+                    back: *expect,
+                    expect: *back,
                 }
             }
             Undo::KbOwner { id, back, expect } => {

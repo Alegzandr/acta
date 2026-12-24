@@ -52,9 +52,9 @@ pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
 };
 pub use kb_quality::{
-    CANDIDATES, KbBranchTrace, KbCandidate, KbFinding, KbLink, KbLinkTarget, KbLogRow,
-    KbMergeTrace, KbPair, KbQualityReport, KbSource, KbStateTrace, KbSuccessor, KbVerifyTrace,
-    MAX_SUPERSEDES, QUALITY_LOG_DAYS, RETIRE_REASON_MAX, SCAN_PAGE, SOURCE_TEXT_MAX, ScanPage,
+    CANDIDATES, KbBranchTrace, KbCandidate, KbFinding, KbKindRefusal, KbLink, KbLinkTarget,
+    KbLogRow, KbMergeTrace, KbPair, KbQualityReport, KbSource, KbStateTrace, KbSuccessor,
+    KbVerifyTrace, MAX_SUPERSEDES, MEMORY_BODY_MAX, QUALITY_LOG_DAYS, RETIRE_REASON_MAX, SCAN_PAGE, SOURCE_TEXT_MAX, ScanPage,
     UNMERGE_WINDOW_MS,
 };
 pub use overview::{

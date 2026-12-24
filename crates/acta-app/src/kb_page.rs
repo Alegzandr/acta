@@ -40,6 +40,12 @@ use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{Undo, Workspace, WriteError};
 
+mod row_menu;
+mod unfolded;
+
+pub(crate) use row_menu::{RowActs, RowMenu};
+pub(crate) use unfolded::{Unfolded, Unfolds, put_back};
+
 /// The name of an owner, from the loaded tree.
 fn owner_name(ws: &Workspace, owner: Owner) -> String {
     for tree in &ws.projects {
@@ -257,83 +263,147 @@ pub(crate) fn kb_row(
     }
 }
 
-/// What an unfolded memory shows under its row (components-knowledge.md
-/// 5): its one notice, inset 32 like the body, then the body and Open.
-/// `q` is the entry's quality facts once loaded.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn unfolded<T: EventEmitter<PageEvent> + 'static>(
-    id: KbId,
-    index: usize,
-    q: Option<&crate::kbq_ui::EntryQuality>,
-    reasons: &[crate::kbq_model::Reason],
-    ws: &Entity<Workspace>,
-    locale: Locale,
-    t: &Tokens,
-    cx: &mut Context<T>,
-) -> AnyElement {
-    let notice = q
-        .filter(|q| q.entry.id == id)
-        .and_then(|q| crate::kbq_ui::NoticeFacts::of(q, reasons))
-        .map(|f| {
-            let page = cx.entity().downgrade();
-            let on_merged: crate::kbq_ui::OnMerged = std::rc::Rc::new(move |survivor, _, cx| {
-                let _ = page.update(cx, |_, cx| cx.emit(PageEvent::EditKb(survivor)));
-            });
-            crate::kbq_ui::notice_el(&f, ws, on_merged, locale, t, cx)
-        });
-    let body = q
-        .filter(|q| q.entry.id == id)
-        .map(|q| q.entry.body.clone())
-        .unwrap_or_default();
-    div()
-        .pl(px(32.))
-        .pb(px(8.))
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .children(notice.map(|n| div().pb(px(8.)).child(n)))
-        .child(
-            type_scale::READING
-                .el()
-                .text_color(t.text_primary)
-                .child(body),
-        )
-        .child(
-            div().ml(px(-12.)).child(
-                ui::button(
-                    ("kb-open", index),
-                    text(locale, Key::CommonOpen),
-                    Variant::Ghost,
-                    false,
-                    t,
-                )
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(Route::Kb(id))))),
-            ),
-        )
-        .into_any_element()
-}
-
 /// What the palette offers on a knowledge entry (interaction.md 6.1).
 pub(crate) fn focused_kb(
     entry: &KbSummary,
     reasons: &[crate::kbq_model::Reason],
 ) -> crate::commands::FocusedKb {
     use crate::kbq_model::Reason;
+    let conflict = reasons.iter().find_map(|r| match r {
+        Reason::Conflict(id) => Some(*id),
+        _ => None,
+    });
+    let duplicate = reasons.iter().find_map(|r| match r {
+        Reason::Duplicate(id) => Some(*id),
+        _ => None,
+    });
     crate::commands::FocusedKb {
         id: entry.id,
         rev: entry.rev,
         owner: entry.owner,
         memory: entry.kind == KbKind::Memory,
         live: entry.state == acta_core::model::KbState::Live,
-        conflict: reasons.iter().find_map(|r| match r {
-            Reason::Conflict(id) => Some(*id),
-            _ => None,
-        }),
-        duplicate: reasons.iter().find_map(|r| match r {
-            Reason::Duplicate(id) => Some(*id),
-            _ => None,
-        }),
+        conflict,
+        duplicate,
+        convertible: match entry.kind {
+            KbKind::Document => entry.fits_memory,
+            KbKind::Memory => !entry.on_branch && conflict.or(duplicate).is_none(),
+        },
     }
+}
+
+/// A loaded entry as a list knows it.
+fn summary_of_entry(e: &KbEntry) -> KbSummary {
+    KbSummary {
+        id: e.id,
+        kind: e.kind,
+        owner: e.owner,
+        title: e.title.clone(),
+        summary: e.summary.clone(),
+        rev: e.rev,
+        size: 0,
+        created_by: e.created_by,
+        updated_at: e.stamp.updated_at,
+        updated_by: e.stamp.updated_by,
+        verified_at: e.verified_at,
+        state: e.state,
+        fits_memory: e.body.chars().count() <= acta_core::store::MEMORY_BODY_MAX,
+        on_branch: e.context_branch.is_some(),
+    }
+}
+
+/// "Save as file...": the platform's save dialog, then the Markdown is
+/// written off the UI thread; the toast says the file is not encrypted.
+fn save_file(ws: Entity<Workspace>, title: &str, body: &str, cx: &mut App) {
+    let name = kb_model::file_name(title);
+    let content = kb_model::file_text(title, body);
+    let start = crate::paths_view::home()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    let chosen = cx.prompt_for_new_path(&start, Some(&name));
+    cx.spawn(async move |cx| {
+        let Ok(Ok(Some(path))) = chosen.await else {
+            return;
+        };
+        let target = path.clone();
+        let written = cx
+            .background_executor()
+            .spawn(
+                async move { acta_core::fsutil::write_private_atomic(&target, content.as_bytes()) },
+            )
+            .await;
+        ws.update(cx, |ws, cx| {
+            let locale = settings::locale(cx);
+            match written {
+                Ok(()) => {
+                    let shown = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let message = tr(locale, Key::KbSavedFile, &[("name", Arg::Text(&shown))]);
+                    ws.toast(message, crate::workspace::ToastKind::Done, cx);
+                }
+                Err(err) => {
+                    crate::log::line(&format!("save as file failed: {:?}", err.kind()));
+                    ws.toast_error(Key::ErrorSave, cx);
+                }
+            }
+        });
+    })
+    .detach();
+}
+
+/// "Move to..." on `entry` (components-knowledge.md 5): its page asks the
+/// shell for the picker of the project's other levels.
+fn pick_level<T: EventEmitter<PageEvent>>(
+    ws: Entity<Workspace>,
+    entry: &KbSummary,
+    cx: &mut Context<T>,
+) {
+    let (id, kind, from) = (entry.id, entry.kind, entry.owner);
+    let locale = settings::locale(cx);
+    let project = ws.read(cx).project_of(from);
+    let tree = {
+        let ws = ws.read(cx);
+        ws.projects
+            .iter()
+            .find(|t| Some(t.project.id) == project)
+            .cloned()
+    };
+    let Some(tree) = tree else { return };
+    let targets = kb_model::move_targets(&tree, from);
+    let choices = targets
+        .iter()
+        .map(|(owner, name, path)| crate::palette::Choice {
+            title: name.clone(),
+            detail: path.clone(),
+            lead: match owner {
+                Owner::Project(_) => crate::palette::Lead::Icon(Icon::Folder),
+                Owner::Epic(_) => crate::palette::Lead::Icon(Icon::Layers),
+                Owner::Topic(t) => crate::palette::Lead::Status(
+                    tree.loose_topics
+                        .iter()
+                        .chain(tree.epics.iter().flat_map(|(_, ts)| ts))
+                        .find(|x| x.id == *t)
+                        .map_or(acta_core::model::Status::Draft, |x| x.status),
+                ),
+            },
+            trailing: String::new(),
+            refusal: None,
+        })
+        .collect();
+    let on_pick = crate::palette::OnPick::new(move |i, _, cx| {
+        if let Some((to, name, _)) = targets.get(i) {
+            crate::kbq_ui::move_entry(&ws, id, kind, *to, name, cx);
+        }
+    });
+    cx.emit(PageEvent::Pick(
+        crate::palette::Picker {
+            label: text(locale, Key::KbMoveTo),
+            choices,
+        },
+        on_pick,
+    ));
 }
 
 // ---- knowledge base page ----
@@ -358,9 +428,12 @@ pub struct KnowledgePage {
     menu: Option<FilterMenu>,
     /// Where the open filter menu hangs.
     menu_anchor: menu::AnchorBounds,
-    open_memory: Option<KbId>,
-    /// The unfolded memory's notice facts and body, once loaded.
-    open_q: Option<crate::kbq_ui::EntryQuality>,
+    /// The memory unfolded under its row (stacked), and a row's menu.
+    unfolded: Unfolded,
+    row_menu: RowMenu,
+    /// The entry whose kind was just changed here, and the one whose row
+    /// scrolls into view once the list has it in its new place.
+    follow: Option<KbId>,
     /// Shown as the Knowledge view (workbench.md 4.8.3): no title, no
     /// meta line, following the active project.
     as_view: bool,
@@ -405,7 +478,6 @@ pub struct KnowledgePage {
     seen_revision: u64,
     _load: Task<()>,
     _git: Task<()>,
-    _open: Task<()>,
     _search: Task<()>,
     _subs: Vec<Subscription>,
 }
@@ -542,8 +614,9 @@ impl KnowledgePage {
             filters,
             menu: None,
             menu_anchor: Default::default(),
-            open_memory: None,
-            open_q: None,
+            unfolded: Default::default(),
+            row_menu: Default::default(),
+            follow: None,
             as_view,
             chip: None,
             listed: Vec::new(),
@@ -570,7 +643,6 @@ impl KnowledgePage {
             seen_revision: 0,
             _load: Task::ready(()),
             _git: Task::ready(()),
-            _open: Task::ready(()),
             _search: Task::ready(()),
             _subs: subs,
         };
@@ -585,7 +657,17 @@ impl KnowledgePage {
         self._load = cx.spawn(async move |page, cx| {
             let loaded = task.await;
             let _ = page.update(cx, |page, cx| {
-                if let Some((entries, inactive, flags)) = page.load.answer("knowledge", loaded) {
+                if let Some((mut entries, inactive, flags)) = page.load.answer("knowledge", loaded)
+                {
+                    // Documents before memories in each level, as in a
+                    // page's own section.
+                    kb_model::sort_own(&mut entries);
+                    let listed = page.unfolded.id(cx).and_then(|id| {
+                        entries.iter().find(|e| e.id == id).map(|e| e.kind)
+                    });
+                    if let Some(id) = page.unfolded.refresh(listed, cx) {
+                        put_back(&page.entries, &mut entries, id);
+                    }
                     let ids: Vec<KbId> = entries.iter().map(|e| e.id).collect();
                     page.entries = entries;
                     page.inactive = inactive;
@@ -596,9 +678,6 @@ impl KnowledgePage {
                 cx.notify();
             });
         });
-        if let Some(id) = self.open_memory {
-            self.load_open(id, cx);
-        }
     }
 
     /// Git's flags of the listed entries arrive later, without moving
@@ -612,21 +691,6 @@ impl KnowledgePage {
                 page.relist();
                 cx.notify();
             });
-        });
-    }
-
-    /// The unfolded memory's notice and body.
-    fn load_open(&mut self, id: KbId, cx: &mut Context<Self>) {
-        let task = crate::kbq_ui::load_entry(&self.ws.read(cx).db, id, cx);
-        self._open = cx.spawn(async move |page, cx| {
-            if let Ok(q) = task.await {
-                let _ = page.update(cx, |page, cx| {
-                    if page.open_memory == Some(q.entry.id) {
-                        page.open_q = Some(q);
-                    }
-                    cx.notify();
-                });
-            }
         });
     }
 
@@ -682,6 +746,11 @@ impl KnowledgePage {
         {
             return reader.read(cx).kb_context();
         }
+        if let Some(page) = self.unfolded.page()
+            && page.read(cx).focus.contains_focused(window, cx)
+        {
+            return page.read(cx).kb_context();
+        }
         let i = self.row_focus.iter().position(|h| h.is_focused(window))?;
         let id = *self.row_ids.get(i)?;
         let entry = self.summary_of(id)?;
@@ -690,7 +759,7 @@ impl KnowledgePage {
 
     #[cfg(debug_assertions)]
     /// Captures: unfold the first memory row.
-    pub fn dev_unfold_first(&mut self, cx: &mut Context<Self>) {
+    pub fn dev_unfold_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = self.row_ids.iter().copied().find(|id| {
             self.summary_of(*id)
                 .is_some_and(|e| e.kind == KbKind::Memory)
@@ -700,9 +769,7 @@ impl KnowledgePage {
                 self.select(id, cx);
                 return;
             }
-            self.open_memory = Some(id);
-            self.load_open(id, cx);
-            cx.notify();
+            self.toggle_unfolded(id, window, cx);
         }
     }
 
@@ -726,6 +793,14 @@ impl KnowledgePage {
         self.flags.mark_verified(id);
         crate::kbq_ui::verify(&self.ws, id, Some(owner), cx);
         cx.notify();
+    }
+
+    /// "Change kind" on a row or in the reader: the row moves to its kind's
+    /// place in its group, and stays in view.
+    pub fn set_kind(&mut self, id: KbId, to: KbKind, cx: &mut Context<Self>) {
+        let owner = self.summary_of(id).map(|e| e.owner);
+        self.follow = Some(id);
+        crate::kbq_ui::set_kind(&self.ws, id, to, owner, cx);
     }
 
     /// The filter chip (components-records.md 5, Filter chip): after the
@@ -782,6 +857,13 @@ impl KnowledgePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let id = self.row_ids.get(index).copied();
+        if let Some(id) = id
+            && (self.row_menu_key(id, event, window, cx) || self.row_act_key(id, event, window, cx))
+        {
+            cx.stop_propagation();
+            return;
+        }
         if event.keystroke.modifiers.modified() {
             return;
         }
@@ -1035,6 +1117,10 @@ enum ListRow {
 }
 
 impl ListRow {
+    fn is_entry(&self, id: KbId) -> bool {
+        matches!(self, ListRow::Entry { entry, .. } if entry.id == id)
+    }
+
     /// Whether `other` is the same row, its content aside: the list keeps
     /// what it measured.
     fn same_place(&self, other: &ListRow) -> bool {
@@ -1408,7 +1494,17 @@ impl KnowledgePage {
             self.list.scroll_to(gpui::ListOffset::default());
         }
         self.rows_key = (measured, answers);
+        let moved = self.follow.take_if(|id| {
+            let place = |rows: &[ListRow]| rows.iter().position(|r| r.is_entry(*id));
+            place(&rows) != place(&self.rows)
+        });
         self.rows = rows;
+        if let Some(row) = moved
+            .filter(|_| self.reader.is_some())
+            .and_then(|id| self.rows.iter().position(|r| r.is_entry(id)))
+        {
+            ui::fitted::reveal_row(&self.list, row, false);
+        }
     }
 
     fn list_row(
@@ -1546,40 +1642,33 @@ impl KnowledgePage {
                     }
                     match kind {
                         KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
-                        KbKind::Memory => {
-                            page.open_memory = if page.open_memory == Some(id) {
-                                page.open_q = None;
-                                None
-                            } else {
-                                // Unfolded is shown: the dot goes.
-                                page.ws
-                                    .update(cx, |ws, cx| ws.mark_seen(Record::Kb(id), cx));
-                                page.load_open(id, cx);
-                                Some(id)
-                            };
-                            cx.notify();
-                        }
+                        KbKind::Memory => page.toggle_unfolded(id, window, cx),
                     }
                 }),
             );
-        let open = !fitted && self.open_memory == Some(id);
-        if !open {
-            return row.into_any_element();
-        }
+        let row = self.row_with_menu(row, id, locale, t, cx);
+        let open = (!fitted && self.unfolded.id(cx) == Some(id))
+            .then(|| self.unfolded.el(self.keep.as_ref().map(|k| k.scroll().clone())))
+            .flatten();
+        let Some(open) = open else {
+            return row;
+        };
         div()
             .flex()
             .flex_col()
             .child(row)
-            .child(unfolded(
-                id,
-                index,
-                self.open_q.as_ref(),
-                &reasons,
-                &self.ws,
-                locale,
-                t,
-                cx,
-            ))
+            .child(
+                div()
+                    // Out of the text, the keys are the list's.
+                    .on_key_down(
+                        cx.listener(move |page, event: &gpui::KeyDownEvent, window, cx| {
+                            if page.unfolded.editing(cx).is_none() {
+                                page.row_key(index, rows, event, window, cx)
+                            }
+                        }),
+                    )
+                    .child(open),
+            )
             .into_any_element()
     }
 
@@ -1876,7 +1965,81 @@ impl Render for KnowledgePage {
     }
 }
 
+impl Unfolds for KnowledgePage {
+    fn unfolded(&self) -> &Unfolded {
+        &self.unfolded
+    }
+
+    fn unfolded_mut(&mut self) -> &mut Unfolded {
+        &mut self.unfolded
+    }
+
+    fn workspace(&self) -> &Entity<Workspace> {
+        &self.ws
+    }
+
+    fn listed(&self, id: KbId) -> Option<KbSummary> {
+        let drawn = self.row_ids.contains(&id);
+        self.summary_of(id).filter(|_| drawn).cloned()
+    }
+
+    fn focus_row(&mut self, id: KbId, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_entry(id, window, cx);
+    }
+
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.reload(cx);
+    }
+
+    /// Beside its reader, an entry of either kind is edited in it.
+    fn edit_here(&mut self, id: KbId, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(entry) = self.listed(id) else {
+            return false;
+        };
+        if self.fitted {
+            self.focus_entry(id, window, cx);
+            if self.selected != Some(id) {
+                self.select(id, cx);
+            }
+            if let Some(reader) = &self.reader {
+                reader.update(cx, |reader, cx| reader.edit_when_loaded(cx));
+            }
+            return true;
+        }
+        if entry.kind == KbKind::Document {
+            return false;
+        }
+        self.edit_in_place(entry, window, cx);
+        true
+    }
+}
+
+impl RowActs for KnowledgePage {
+    fn row_menu(&self) -> &RowMenu {
+        &self.row_menu
+    }
+
+    fn row_menu_mut(&mut self) -> &mut RowMenu {
+        &mut self.row_menu
+    }
+
+    fn facts(&self, id: KbId) -> Option<crate::commands::FocusedKb> {
+        Some(focused_kb(self.summary_of(id)?, &self.flags.reasons(id)))
+    }
+
+    fn verify_entry(&mut self, id: KbId, cx: &mut Context<Self>) {
+        self.verify_row(id, cx);
+    }
+
+    fn convert(&mut self, id: KbId, to: KbKind, cx: &mut Context<Self>) {
+        self.set_kind(id, to, cx);
+    }
+}
+
 // ---- document reading view, editor and history ----
+
+/// The Kind menu's items.
+const KINDS: [KbKind; 2] = [KbKind::Document, KbKind::Memory];
 
 /// What the document page is showing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1914,6 +2077,13 @@ pub struct DocPage {
     /// knows of the entry, shown until it has loaded. No scroll, tab or
     /// place kept of its own.
     reader: Option<KbSummary>,
+    /// The reader is a memory unfolded under its row (unfolded.rs), and
+    /// whether its body is longer than what shows of it.
+    inline: bool,
+    clamped: Rc<Cell<bool>>,
+    /// The Kind property's menu, the highlighted item.
+    kind_menu: Option<usize>,
+    kind_anchor: menu::AnchorBounds,
     /// The `ellipsis` menu of the reading view is open.
     doc_menu: bool,
     doc_menu_anchor: menu::AnchorBounds,
@@ -1948,6 +2118,8 @@ pub struct DocPage {
     copied: Option<usize>,
     /// Open the editor once the entry is loaded (a merge's survivor).
     pending_edit: bool,
+    /// Show the history once the entry is loaded (`H` on a row).
+    pending_history: bool,
     /// Scroll and focus across launches (interaction.md 6.6), and the
     /// editor's kept draft: read once, opened at the next frame.
     keep: Option<crate::page_keep::Keep>,
@@ -2055,6 +2227,10 @@ impl DocPage {
             saving: false,
             conflict: None,
             reader: None,
+            inline: false,
+            clamped: Default::default(),
+            kind_menu: None,
+            kind_anchor: Default::default(),
             doc_menu: false,
             doc_menu_anchor: Default::default(),
             scroll: scroll.clone(),
@@ -2076,6 +2252,7 @@ impl DocPage {
             defaults: Vec::new(),
             copied: None,
             pending_edit: false,
+            pending_history: false,
             keep: id.map(|id| {
                 crate::page_keep::Keep::with_scroll(crate::route::Route::Kb(id).key(), scroll, cx)
             }),
@@ -2188,21 +2365,7 @@ impl DocPage {
         if self.mode == Mode::Edit {
             return None;
         }
-        let summary = KbSummary {
-            id: e.id,
-            kind: e.kind,
-            owner: e.owner,
-            title: e.title.clone(),
-            summary: e.summary.clone(),
-            rev: e.rev,
-            size: 0,
-            created_by: e.created_by,
-            updated_at: e.stamp.updated_at,
-            updated_by: e.stamp.updated_by,
-            verified_at: e.verified_at,
-            state: e.state,
-        };
-        Some(focused_kb(&summary, &self.reasons()))
+        Some(focused_kb(&summary_of_entry(e), &self.reasons()))
     }
 
     /// "Mark as still true" (`V`): the reasons it clears go at once.
@@ -2507,13 +2670,7 @@ impl DocPage {
                 .placeholder(text(locale, summary_placeholder))
                 .default_value(summary)
         });
-        let scroll = self.scroll.clone();
-        let body_state = cx.new(|cx| {
-            MdEditor::new(window, cx)
-                .document(scroll)
-                .auto_grow(12, 400)
-                .default_value(body)
-        });
+        let body_state = cx.new(|cx| self.body_editor(body, window, cx));
         crate::editors::track_md(&body_state, crate::editors::Class::Correction);
         let ws = self.ws.clone();
         body_state.update(cx, |e, _| e.set_workspace(&ws));
@@ -2911,126 +3068,20 @@ impl DocPage {
         }
     }
 
-    /// "Save as file...": the platform's save dialog, then the Markdown is
-    /// written off the UI thread; the toast says the file is not encrypted.
+    /// "Save as file..." (components-knowledge.md 5).
     pub fn save_as_file(&mut self, cx: &mut Context<Self>) {
-        let Some(entry) = &self.entry else { return };
-        let name = kb_model::file_name(&entry.title);
-        let content = kb_model::file_text(&entry.title, &entry.body);
-        let start = crate::paths_view::home()
-            .map(std::path::PathBuf::from)
-            .unwrap_or_default();
-        let chosen = cx.prompt_for_new_path(&start, Some(&name));
-        let ws = self.ws.clone();
-        cx.spawn(async move |_, cx| {
-            let Ok(Ok(Some(path))) = chosen.await else {
-                return;
-            };
-            let target = path.clone();
-            let written = cx
-                .background_executor()
-                .spawn(async move {
-                    acta_core::fsutil::write_private_atomic(&target, content.as_bytes())
-                })
-                .await;
-            ws.update(cx, |ws, cx| {
-                let locale = settings::locale(cx);
-                match written {
-                    Ok(()) => {
-                        let shown = path
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        let message = tr(locale, Key::KbSavedFile, &[("name", Arg::Text(&shown))]);
-                        ws.toast(message, crate::workspace::ToastKind::Done, cx);
-                    }
-                    Err(err) => {
-                        crate::log::line(&format!("save as file failed: {:?}", err.kind()));
-                        ws.toast_error(Key::ErrorSave, cx);
-                    }
-                }
-            });
-        })
-        .detach();
+        if let Some(entry) = &self.entry {
+            save_file(self.ws.clone(), &entry.title, &entry.body, cx);
+        }
     }
 
     /// "Move to...": the palette as a picker of the other levels of the
     /// project; the move is one undo step, toasted with Undo.
     pub fn move_to(&mut self, cx: &mut Context<Self>) {
-        let (Some(id), Some(entry)) = (self.id, &self.entry) else {
-            return;
-        };
-        let locale = settings::locale(cx);
-        let kind = entry.kind;
-        let Some(tree) = self
-            .ws
-            .read(cx)
-            .projects
-            .iter()
-            .find(|t| t.project.id == entry.project)
-            .cloned()
-        else {
-            return;
-        };
-        let targets = kb_model::move_targets(&tree, entry.owner);
-        let choices = targets
-            .iter()
-            .map(|(owner, name, path)| crate::palette::Choice {
-                title: name.clone(),
-                detail: path.clone(),
-                lead: match owner {
-                    Owner::Project(_) => crate::palette::Lead::Icon(Icon::Folder),
-                    Owner::Epic(_) => crate::palette::Lead::Icon(Icon::Layers),
-                    Owner::Topic(t) => crate::palette::Lead::Status(
-                        tree.loose_topics
-                            .iter()
-                            .chain(tree.epics.iter().flat_map(|(_, ts)| ts))
-                            .find(|x| x.id == *t)
-                            .map_or(acta_core::model::Status::Draft, |x| x.status),
-                    ),
-                },
-                trailing: String::new(),
-                refusal: None,
-            })
-            .collect();
-        let ws = self.ws.clone();
-        let project = self.project;
-        let on_pick = crate::palette::OnPick::new(move |i, _, cx| {
-            let Some((owner, name, _)) = targets.get(i).cloned() else {
-                return;
-            };
-            let key = match (owner, kind) {
-                (Owner::Project(_), KbKind::Document) => Key::KbMovedProjectDocument,
-                (Owner::Project(_), KbKind::Memory) => Key::KbMovedProjectMemory,
-                (Owner::Epic(_), KbKind::Document) => Key::KbMovedEpicDocument,
-                (Owner::Epic(_), KbKind::Memory) => Key::KbMovedEpicMemory,
-                (Owner::Topic(_), KbKind::Document) => Key::KbMovedTopicDocument,
-                (Owner::Topic(_), KbKind::Memory) => Key::KbMovedTopicMemory,
-            };
-            let message = tr(locale, key, &[("name", Arg::Text(&name))]);
-            ws.update(cx, |ws, cx| {
-                ws.undoable(cx, project, Some(message), move |store| {
-                    let back = store.kb_entry(id)?.owner;
-                    store.kb_move(id, owner, Author::Human)?;
-                    store.kb_recheck(id, Author::Human)?;
-                    Ok((
-                        Undo::KbOwner {
-                            id,
-                            back,
-                            expect: owner,
-                        },
-                        (),
-                    ))
-                });
-            });
-        });
-        cx.emit(PageEvent::Pick(
-            crate::palette::Picker {
-                label: text(locale, Key::KbMoveTo),
-                choices,
-            },
-            on_pick,
-        ));
+        if let Some(entry) = &self.entry {
+            let summary = summary_of_entry(entry);
+            pick_level(self.ws.clone(), &summary, cx);
+        }
     }
 
     fn delete(&mut self, cx: &mut Context<Self>) {
@@ -3120,6 +3171,8 @@ impl DocPage {
                 Key::HistoryMerged,
                 &[("id", Arg::Text(section.unwrap_or_default()))],
             ),
+            ChangeKind::ToMemory => text(locale, Key::HistoryToMemory),
+            ChangeKind::ToDocument => text(locale, Key::HistoryToDocument),
             _ => text(
                 locale,
                 match kind {
@@ -3262,6 +3315,8 @@ impl DocPage {
                         | ChangeKind::Superseded
                         | ChangeKind::Retired
                         | ChangeKind::MadeLive
+                        | ChangeKind::ToMemory
+                        | ChangeKind::ToDocument
                 )
             });
             let version = meta
@@ -3555,7 +3610,6 @@ impl DocPage {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let summary = self.summary.as_ref()?;
-        let count = summary.read(cx).value().trim().chars().count();
         Some(
             div()
                 .flex()
@@ -3568,22 +3622,33 @@ impl DocPage {
                         .flex_1()
                         .child(ui::role_input(Input::new(summary), type_scale::READING)),
                 )
-                .child(
-                    type_scale::SMALL
-                        .el()
-                        .font_features(type_scale::tabular())
-                        .text_color(if count > SUMMARY_MAX {
-                            t.warning
-                        } else {
-                            t.text_tertiary
-                        })
-                        .child(format!(
-                            "{} / {}",
-                            number(locale, count as u64),
-                            number(locale, SUMMARY_MAX as u64)
-                        )),
-                ),
+                .child(self.summary_count(summary, locale, t, cx)),
         )
+    }
+
+    /// "64 / 120", `warning` once over.
+    fn summary_count(
+        &self,
+        summary: &Entity<InputState>,
+        locale: Locale,
+        t: &Tokens,
+        cx: &App,
+    ) -> gpui::Div {
+        let count = summary.read(cx).value().trim().chars().count();
+        type_scale::SMALL
+            .el()
+            .flex_none()
+            .font_features(type_scale::tabular())
+            .text_color(if count > SUMMARY_MAX {
+                t.warning
+            } else {
+                t.text_tertiary
+            })
+            .child(format!(
+                "{} / {}",
+                number(locale, count as u64),
+                number(locale, SUMMARY_MAX as u64)
+            ))
     }
 
     /// The open editor's text, where the reading view puts it.
@@ -3595,6 +3660,25 @@ impl DocPage {
                 .max_w(px(ui::document_measure()))
                 .child(body.clone()),
         )
+    }
+
+    /// The one notice of the entry's memory quality.
+    fn notice(
+        &self,
+        entry: &KbEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let q = self.quality.as_ref().filter(|q| q.entry.id == entry.id)?;
+        let facts = crate::kbq_ui::NoticeFacts::of(q, &self.reasons())?;
+        let weak = cx.entity().downgrade();
+        let on_merged: crate::kbq_ui::OnMerged = std::rc::Rc::new(move |survivor, _, cx| {
+            let _ = weak.update(cx, |_, cx| cx.emit(PageEvent::EditKb(survivor)));
+        });
+        Some(crate::kbq_ui::notice_el(
+            &facts, &self.ws, on_merged, locale, t, cx,
+        ))
     }
 
     /// The properties block of `entry` with its meta line, provenance and
@@ -3609,13 +3693,7 @@ impl DocPage {
         let owner_name = owner_name(self.ws.read(cx), entry.owner);
         let level = level_label(locale, entry.owner, &owner_name);
         let route = owner_route(entry.owner);
-        let kind = text(
-            locale,
-            match entry.kind {
-                KbKind::Document => Key::KindDocument,
-                KbKind::Memory => Key::KindMemory,
-            },
-        );
+        let kind = self.render_kind(entry, locale, t, cx);
         // The meta line (components-records.md 5): the id, then who
         // changed it last and when, the full date as its tooltip.
         let (before, after) = crate::record_page::meta_parts(
@@ -3680,17 +3758,7 @@ impl DocPage {
         let also_open = q
             .as_ref()
             .and_then(|q| crate::kbq_ui::also_open_el(q, locale, t));
-        let notice = q
-            .as_ref()
-            .and_then(|q| crate::kbq_ui::NoticeFacts::of(q, &reasons))
-            .map(|f| {
-                let weak = cx.entity().downgrade();
-                let on_merged: crate::kbq_ui::OnMerged =
-                    std::rc::Rc::new(move |survivor, _, cx| {
-                        let _ = weak.update(cx, |_, cx| cx.emit(PageEvent::EditKb(survivor)));
-                    });
-                crate::kbq_ui::notice_el(&f, &self.ws, on_merged, locale, t, cx)
-            });
+        let notice = self.notice(entry, locale, t, cx);
         let mut labels = vec![text(locale, Key::PropKind), text(locale, Key::PropLevel)];
         if branch.is_some() {
             labels.push(text(locale, Key::KbPropBranch));
@@ -3702,7 +3770,7 @@ impl DocPage {
         let facts = div()
             .flex()
             .flex_col()
-            .child(ui::property(labels[0].clone(), width, div().child(kind), t))
+            .child(ui::property(labels[0].clone(), width, kind, t))
             .child(ui::property(
                 labels[1].clone(),
                 width,
@@ -3724,6 +3792,134 @@ impl DocPage {
             .children(provenance)
             .children(also_open);
         (facts, notice)
+    }
+
+    /// The Kind property's value (Change kind): a dropdown on a live entry
+    /// that is not being edited, a kind it cannot take off with its reason.
+    fn render_kind(
+        &self,
+        entry: &KbEntry,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let name = |kind| {
+            text(
+                locale,
+                match kind {
+                    KbKind::Document => Key::KindDocument,
+                    KbKind::Memory => Key::KindMemory,
+                },
+            )
+        };
+        if entry.state != acta_core::model::KbState::Live || self.mode == Mode::Edit {
+            return div().child(name(entry.kind));
+        }
+        let page = cx.weak_entity();
+        // Neither set nor cleared: the kind always has a value.
+        let button = ui::filter_dropdown(
+            "doc-kind",
+            name(entry.kind),
+            false,
+            String::new(),
+            |_, _| {},
+            t,
+        )
+        .ml(px(-8.))
+        .text_color(t.text_primary)
+        .on_click(move |_, _, cx| {
+            let _ = page.update(cx, |page, cx| {
+                let now = page.entry.as_ref().map(|e| e.kind);
+                page.kind_menu = match page.kind_menu {
+                    Some(_) => None,
+                    None => KINDS.iter().position(|k| Some(*k) == now),
+                };
+                cx.notify();
+            });
+        });
+        let menu = self.kind_menu.and_then(|at| {
+            let refusal = self.kind_refusal(entry, locale);
+            let items = KINDS.into_iter().enumerate().map(|(i, kind)| {
+                let check = (kind == entry.kind).then(|| menu::check(t));
+                if kind != entry.kind && refusal.is_some() {
+                    menu::disabled_item(("doc-kind-item", i), name(kind), check, t)
+                } else {
+                    menu::item(("doc-kind-item", i), None, name(kind), check, i == at, t)
+                        .on_click(cx.listener(move |page, _, _, cx| page.choose_kind(kind, cx)))
+                }
+            });
+            self.kind_anchor.below(
+                menu::panel("doc-kind-menu", t)
+                    .on_mouse_down_out(cx.listener(|page, _, _, cx| {
+                        page.kind_menu = None;
+                        cx.notify();
+                    }))
+                    .children(items.collect::<Vec<_>>())
+                    .children(refusal.map(|why| {
+                        type_scale::SMALL
+                            .el()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .max_w(px(260.))
+                            .font_features(type_scale::tabular())
+                            .text_color(t.text_tertiary)
+                            .child(why)
+                    })),
+                menu::Align::Start,
+            )
+        });
+        div().flex().child(
+            div()
+                .relative()
+                .child(button)
+                .child(self.kind_anchor.measure())
+                .children(menu),
+        )
+    }
+
+    /// Why the entry cannot take the other kind now, as its menu says it
+    /// (the store's rule, `kb_kind_refusal`, on what the page loaded).
+    fn kind_refusal(&self, entry: &KbEntry, locale: Locale) -> Option<String> {
+        use crate::kbq_model::Reason;
+        let most = acta_core::store::MEMORY_BODY_MAX;
+        match entry.kind {
+            KbKind::Document => {
+                let n = entry.body.chars().count();
+                (n > most).then(|| {
+                    tr(
+                        locale,
+                        Key::KbKindTooLong,
+                        &[
+                            ("max", Arg::Count(most as u64)),
+                            ("n", Arg::Count(n as u64)),
+                        ],
+                    )
+                })
+            }
+            KbKind::Memory if entry.context_branch.is_some() => {
+                Some(text(locale, Key::KbKindBranch))
+            }
+            KbKind::Memory => self.reasons().iter().find_map(|r| match r {
+                Reason::Conflict(id) | Reason::Duplicate(id) => Some(tr(
+                    locale,
+                    Key::KbKindPair,
+                    &[("id", Arg::Text(&id.to_string()))],
+                )),
+                _ => None,
+            }),
+        }
+    }
+
+    fn choose_kind(&mut self, to: KbKind, cx: &mut Context<Self>) {
+        let Some(entry) = &self.entry else { return };
+        if entry.kind != to && self.kind_refusal(entry, settings::locale(cx)).is_some() {
+            return;
+        }
+        self.kind_menu = None;
+        if entry.kind != to {
+            crate::kbq_ui::set_kind(&self.ws, entry.id, to, Some(entry.owner), cx);
+        }
+        cx.notify();
     }
 
     /// The row of ghost buttons.
@@ -3752,22 +3948,7 @@ impl DocPage {
                     self.history.is_empty() || self.mode == Mode::Edit,
                     t,
                 )
-                .on_click(cx.listener(|page, _, _, cx| {
-                    if page.mode == Mode::Edit {
-                        return;
-                    }
-                    if page.mode == Mode::History {
-                        page.leave_history();
-                    } else {
-                        page.open_history();
-                    }
-                    if page.selected.is_none()
-                        && let Some(rev) = page.history.first().map(|h| h.rev)
-                    {
-                        page.select_revision(rev, cx);
-                    }
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|page, _, _, cx| page.toggle_history(cx))),
             )
             .children(self.reader.is_some().then(|| {
                 ui::button(
@@ -3999,17 +4180,79 @@ impl DocPage {
             .children(self.body_input().map(|b| b.mt(px(16.))))
     }
 
+    /// A key pressed on the entry (never while it is edited, where it
+    /// types): `V`, `E`, `H`, `M`, and those of the Kind menu when open;
+    /// true when it was one.
+    fn read_key(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &event.keystroke;
+        if self.mode == Mode::Edit || k.modifiers.modified() {
+            return false;
+        }
+        if let Some(at) = self.kind_menu {
+            match k.key.as_str() {
+                "up" => self.kind_menu = Some(0),
+                "down" => self.kind_menu = Some(1),
+                "enter" | "space" => self.choose_kind(KINDS[at], cx),
+                "escape" => self.kind_menu = None,
+                _ => {}
+            }
+            cx.notify();
+            return true;
+        }
+        let live = self
+            .entry
+            .as_ref()
+            .is_some_and(|e| e.state == acta_core::model::KbState::Live);
+        match k.key.as_str() {
+            "v" if self.mode == Mode::Read => self.verify(cx),
+            "e" if live => self.start_edit(window, cx),
+            "h" => match self.id.filter(|_| self.inline) {
+                Some(id) => cx.emit(PageEvent::HistoryKb(id)),
+                None => self.toggle_history(cx),
+            },
+            "m" if live => self.move_to(cx),
+            "left" | "escape" if self.inline => cx.emit(unfolded::Fold),
+            _ => return false,
+        }
+        true
+    }
+
+    /// `H`: the history in the body's place, or the text back.
+    fn toggle_history(&mut self, cx: &mut Context<Self>) {
+        if self.mode == Mode::Edit || self.history.is_empty() {
+            return;
+        }
+        if self.mode == Mode::History {
+            self.leave_history();
+        } else {
+            self.open_history();
+        }
+        if self.selected.is_none()
+            && let Some(rev) = self.history.first().map(|h| h.rev)
+        {
+            self.select_revision(rev, cx);
+        }
+        cx.notify();
+    }
+
+    /// The history once the entry is loaded: `H` on a row.
+    pub fn history_when_loaded(&mut self, cx: &mut Context<Self>) {
+        self.pending_history = true;
+        cx.notify();
+    }
+
     /// The page's focus and its keys around `el`: `V` marks as still true
     /// in the reading view (in the editor it types), `Esc` leaves the
     /// history or the editor.
     fn with_keys(&self, el: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         el.track_focus(&self.focus)
-            .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, _, cx| {
-                if page.mode == Mode::Read
-                    && !event.keystroke.modifiers.modified()
-                    && event.keystroke.key == "v"
-                {
-                    page.verify(cx);
+            .on_key_down(cx.listener(|page, event: &gpui::KeyDownEvent, window, cx| {
+                if page.read_key(event, window, cx) {
                     cx.stop_propagation();
                 }
             }))
@@ -4130,7 +4373,17 @@ impl Render for DocPage {
             self.pending_edit = false;
             self.start_edit(window, cx);
         }
+        if self.pending_history && self.entry.is_some() {
+            self.pending_history = false;
+            if self.mode == Mode::Read {
+                self.toggle_history(cx);
+            }
+        }
         let t = cx.global::<Tokens>().clone();
+        if self.inline {
+            let body = self.render_unfolded(settings::locale(cx), &t, cx);
+            return self.with_keys(body, cx).into_any_element();
+        }
         if let Some(listed) = self.reader.clone() {
             let body = self.render_reader(&listed, &t, cx);
             return self.with_keys(body, cx).into_any_element();

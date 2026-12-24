@@ -107,6 +107,8 @@ text_enum!(ChangeKind {
     Retired => "retired",
     MadeLive => "made_live",
     Merged => "merged",
+    ToMemory => "to_memory",
+    ToDocument => "to_document",
 } else Unknown);
 text_enum!(KbState { Live => "live", Superseded => "superseded", Retired => "retired" });
 text_enum!(KbPairKind { Duplicate => "duplicate", Conflict => "conflict" });

@@ -884,6 +884,8 @@ Also: the script must run from the repository root.",
             ChangeKind::Superseded => "superseded",
             ChangeKind::Retired => "retired",
             ChangeKind::MadeLive => "made live",
+            ChangeKind::ToMemory => "made a memory",
+            ChangeKind::ToDocument => "made a document",
             ChangeKind::Created | ChangeKind::CreatedFromFile => "created",
         });
         let also = self

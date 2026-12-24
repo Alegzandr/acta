@@ -35,6 +35,7 @@ use crate::fold;
 use crate::fold_ui;
 use crate::i18n::{Arg, Key, KeyName, Locale, number, text, tr};
 use crate::icons::{Icon, icon};
+use crate::kb_page::{RowActs, RowMenu, Unfolded, Unfolds, put_back};
 use crate::kb_model;
 use crate::markdown_view;
 use crate::menu;
@@ -56,10 +57,6 @@ mod folders;
 pub mod questions;
 
 /// What a page asks the window to do.
-/// A knowledge row drawn: its entry, revision, owner, kind and state (the
-/// palette's target).
-type KbRowId = (KbId, i64, Owner, KbKind, acta_core::model::KbState);
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Open(Route),
@@ -91,6 +88,9 @@ pub enum PageEvent {
     /// A merge's survivor opens in its editor (components-knowledge.md 5,
     /// Merge).
     EditKb(KbId),
+    /// An entry's history, in its reading view (components-knowledge.md 5,
+    /// History): `H` on its row or under an unfolded memory.
+    HistoryKb(KbId),
     /// The Overview's late answers: the Questions page of this scope with
     /// Overdue selected.
     LateAnswers(Owner),
@@ -170,18 +170,17 @@ pub struct RecordPage {
     folder_ui: folders::FolderUi,
     table_filter: table::Filter,
     table_sort: Option<table::Sort>,
-    kb_open: Option<KbId>,
-    /// The unfolded memory's notice and body, once loaded.
-    kb_open_q: Option<crate::kbq_ui::EntryQuality>,
+    /// The memory unfolded under its row, and a knowledge row's menu.
+    kb_unfolded: Unfolded,
+    kb_menu: RowMenu,
     kb_inherited_open: bool,
     /// Memory quality of the section's rows (ADR 0015): the store's flags
     /// with the page, git's later; one focus handle and entry per row
     /// drawn (`V`, the palette's target).
     kb_flags: crate::kbq_model::FlagSet,
     kb_row_focus: std::cell::RefCell<Vec<FocusHandle>>,
-    kb_row_ids: std::cell::RefCell<Vec<KbRowId>>,
+    kb_rows: std::cell::RefCell<Vec<KbSummary>>,
     _kb_git: Task<()>,
-    _kb_open: Task<()>,
     id_copied: bool,
     /// The pointer is over the properties block: its add chips show.
     props_hover: bool,
@@ -359,14 +358,13 @@ impl RecordPage {
             folder_ui: folders::FolderUi::default(),
             table_filter: table::Filter::Open,
             table_sort: None,
-            kb_open: None,
-            kb_open_q: None,
+            kb_unfolded: Default::default(),
+            kb_menu: Default::default(),
             kb_inherited_open: false,
             kb_flags: Default::default(),
             kb_row_focus: Default::default(),
-            kb_row_ids: Default::default(),
+            kb_rows: Default::default(),
             _kb_git: Task::ready(()),
-            _kb_open: Task::ready(()),
             id_copied: false,
             props_hover: false,
             table_height: Default::default(),
@@ -451,6 +449,7 @@ impl RecordPage {
                         let first = page.data.is_none();
                         let ids: Vec<KbId> = data.kb_flags.iter().map(|(id, _)| *id).collect();
                         page.kb_flags.set_store(data.kb_flags.clone());
+                        page.keep_unfolded(&mut data, cx);
                         page.data = Some(data);
                         page.gone = false;
                         // The load that follows the person's own write
@@ -462,9 +461,6 @@ impl RecordPage {
                             page.fit.borrow_mut().rows_changed(key);
                         }
                         page.read_kb_git(ids, cx);
-                        if let Some(id) = page.kb_open {
-                            page.load_kb_open(id, cx);
-                        }
                         if first {
                             page.read_drafts(cx);
                         }
@@ -822,6 +818,10 @@ impl RecordPage {
             .borrow()
             .iter()
             .any(|h| h.is_focused(window))
+            || self
+                .kb_unfolded
+                .page()
+                .is_some_and(|p| p.focus_handle(cx).contains_focused(window, cx))
         {
             return Some(fold::Section::Knowledge);
         }
@@ -2957,55 +2957,127 @@ impl RecordPage {
         });
     }
 
-    /// The unfolded memory's notice and body.
-    fn load_kb_open(&mut self, id: KbId, cx: &mut Context<Self>) {
-        let task = crate::kbq_ui::load_entry(&self.ws.read(cx).db, id, cx);
-        self._kb_open = cx.spawn(async move |page, cx| {
-            if let Ok(q) = task.await {
-                let _ = page.update(cx, |page, cx| {
-                    if page.kb_open == Some(q.entry.id) {
-                        page.kb_open_q = Some(q);
-                    }
-                    cx.notify();
-                });
-            }
+    /// The section's rows as read again: the memory edited in place stays
+    /// listed.
+    fn keep_unfolded(&mut self, data: &mut Loaded, cx: &App) {
+        let listed = self.kb_unfolded.id(cx).and_then(|id| {
+            let kb = &data.kb;
+            let mut all = kb.own.iter().chain(kb.inherited.iter().flat_map(|(_, g)| g));
+            all.find(|e| e.id == id).map(|e| e.kind)
         });
+        let (Some(id), Some(old)) = (self.kb_unfolded.refresh(listed, cx), &self.data) else {
+            return;
+        };
+        if put_back(&old.kb.own, &mut data.kb.own, id) {
+            return;
+        }
+        for (owner, group) in &old.kb.inherited {
+            match data.kb.inherited.iter_mut().find(|(o, _)| o == owner) {
+                Some((_, new)) if put_back(group, new, id) => {}
+                None if group.iter().any(|e| e.id == id) => {
+                    data.kb.inherited.push((*owner, group.clone()))
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The knowledge rows about to be drawn. A row's focus follows its
+    /// entry; the handle of one that left goes to the row in its place.
+    fn set_kb_rows(&self, rows: Vec<KbSummary>, cx: &mut Context<Self>) {
+        let old = self.kb_rows.replace(rows);
+        let new = self.kb_rows.borrow();
+        let mut focus = self.kb_row_focus.borrow_mut();
+        let mut spare: Vec<Option<FocusHandle>> = focus.drain(..).map(Some).collect();
+        let mut out: Vec<Option<FocusHandle>> = new
+            .iter()
+            .map(|e| {
+                let at = old.iter().position(|o| o.id == e.id)?;
+                spare.get_mut(at)?.take()
+            })
+            .collect();
+        for (at, handle) in spare.into_iter().enumerate() {
+            let Some(handle) = handle else { continue };
+            let Some(free) = (0..=at.min(out.len().saturating_sub(1)))
+                .rev()
+                .chain(at + 1..out.len())
+                .find(|i| out.get(*i).is_some_and(Option::is_none))
+            else {
+                continue;
+            };
+            out[free] = Some(handle);
+        }
+        *focus = out
+            .into_iter()
+            .map(|h| h.unwrap_or_else(|| cx.focus_handle()))
+            .collect();
     }
 
     /// The focused knowledge row's entry, for the palette.
-    pub fn kb_context(&self, window: &Window) -> Option<crate::commands::FocusedKb> {
+    pub fn kb_context(&self, window: &Window, cx: &App) -> Option<crate::commands::FocusedKb> {
+        if let Some(page) = self.kb_unfolded.page()
+            && page.focus_handle(cx).contains_focused(window, cx)
+        {
+            return page.read(cx).kb_context();
+        }
         let i = self
             .kb_row_focus
             .borrow()
             .iter()
             .position(|h| h.is_focused(window))?;
-        let (id, rev, owner, kind, state) = *self.kb_row_ids.borrow().get(i)?;
-        let reasons = self.kb_flags.reasons(id);
-        Some(crate::commands::FocusedKb {
-            id,
-            rev,
-            owner,
-            memory: kind == KbKind::Memory,
-            live: state == acta_core::model::KbState::Live,
-            conflict: reasons.iter().find_map(|r| match r {
-                crate::kbq_model::Reason::Conflict(x) => Some(*x),
-                _ => None,
-            }),
-            duplicate: reasons.iter().find_map(|r| match r {
-                crate::kbq_model::Reason::Duplicate(x) => Some(*x),
-                _ => None,
-            }),
-        })
+        let entry = self.kb_rows.borrow().get(i)?.clone();
+        Some(crate::kb_page::focused_kb(
+            &entry,
+            &self.kb_flags.reasons(entry.id),
+        ))
+    }
+
+    /// Keys on a knowledge row and under it (not in its editor): the
+    /// menu's, those of its acts, `V`, and `Up` / `Down` along the rows.
+    fn kb_row_key(
+        &mut self,
+        id: KbId,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.kb_unfolded.editing(cx) == Some(id)
+            && self.kb_unfolded.page().is_some_and(|p| {
+                p.focus_handle(cx).contains_focused(window, cx)
+            })
+        {
+            return;
+        }
+        let key = event.keystroke.key.as_str();
+        let plain = !event.keystroke.modifiers.modified();
+        if self.row_menu_key(id, event, window, cx) || self.row_act_key(id, event, window, cx) {
+        } else if plain && key == "v" {
+            self.verify_kb(id, cx);
+        } else if plain && matches!(key, "up" | "down") {
+            let to = {
+                let rows = self.kb_rows.borrow();
+                let at = rows.iter().position(|e| e.id == id);
+                at.and_then(|at| {
+                    let to = if key == "up" { at.checked_sub(1)? } else { at + 1 };
+                    rows.get(to).map(|e| e.id)
+                })
+            };
+            let Some(to) = to else { return };
+            self.focus_row(to, window, cx);
+        } else {
+            return;
+        }
+        cx.stop_propagation();
     }
 
     /// "Mark as still true" on a row: its mark goes at once.
     pub fn verify_kb(&mut self, id: KbId, cx: &mut Context<Self>) {
         let owner = self
-            .kb_row_ids
+            .kb_rows
             .borrow()
             .iter()
-            .find(|r| r.0 == id)
-            .map(|r| r.2);
+            .find(|e| e.id == id)
+            .map(|e| e.owner);
         self.kb_flags.mark_verified(id);
         crate::kbq_ui::verify(&self.ws, id, owner, cx);
         cx.notify();
@@ -3021,67 +3093,44 @@ impl RecordPage {
     ) -> AnyElement {
         let id = entry.id;
         let kind = entry.kind;
-        let open = self.kb_open == Some(id);
         let unread = self.ws.read(cx).is_unread(acta_core::model::Record::Kb(id));
         let reasons = self.kb_flags.reasons(id);
         let signal = crate::kb_page::Signal::of(unread, &reasons, locale);
-        let handle = {
-            let mut focus = self.kb_row_focus.borrow_mut();
-            while focus.len() <= index {
-                focus.push(cx.focus_handle());
-            }
-            focus[index].clone()
-        };
-        {
-            let mut ids = self.kb_row_ids.borrow_mut();
-            ids.truncate(index);
-            ids.push((id, entry.rev, entry.owner, kind, entry.state));
-        }
+        let handle = self.kb_row_focus.borrow().get(index).cloned();
         let row = crate::kb_page::kb_row(entry, None, signal, false, index, locale, t)
-            .track_focus(&handle)
-            .on_key_down(cx.listener(move |page, event: &gpui::KeyDownEvent, _, cx| {
-                // `V`: Mark as still true (components-knowledge.md 5).
-                if !event.keystroke.modifiers.modified() && event.keystroke.key == "v" {
-                    page.verify_kb(id, cx);
-                    cx.stop_propagation();
-                }
+            .when_some(handle, |row, handle| row.track_focus(&handle))
+            // `E` renames the page's record elsewhere: here, the entry.
+            .on_action(cx.listener(move |page, _: &EditTitle, window, cx| {
+                page.edit_row(id, window, cx)
             }))
-            .on_click(cx.listener(move |page, _, _, cx| match kind {
+            .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
+                page.kb_row_key(id, event, window, cx)
+            }))
+            .on_click(cx.listener(move |page, _, window, cx| match kind {
                 KbKind::Document => cx.emit(PageEvent::Open(Route::Kb(id))),
-                KbKind::Memory => {
-                    page.kb_open = if page.kb_open == Some(id) {
-                        page.kb_open_q = None;
-                        None
-                    } else {
-                        // Unfolded is shown: the dot goes.
-                        page.ws.update(cx, |ws, cx| {
-                            ws.mark_seen(acta_core::model::Record::Kb(id), cx)
-                        });
-                        page.load_kb_open(id, cx);
-                        Some(id)
-                    };
-                    cx.notify();
-                }
+                KbKind::Memory => page.toggle_unfolded(id, window, cx),
             }));
-        if !open {
-            return row.into_any_element();
-        }
-        let ws = self.ws.clone();
-        let unfolded = crate::kb_page::unfolded(
-            id,
-            index,
-            self.kb_open_q.as_ref(),
-            &reasons,
-            &ws,
-            locale,
-            t,
-            cx,
-        );
+        let row = self.row_with_menu(row, id, locale, t, cx);
+        let open = (self.kb_unfolded.id(cx) == Some(id))
+            .then(|| self.kb_unfolded.el(Some(self.reveal_scroll())))
+            .flatten();
+        let Some(open) = open else {
+            return row;
+        };
         div()
             .flex()
             .flex_col()
             .child(row)
-            .child(unfolded)
+            .child(
+                div()
+                    .on_action(cx.listener(move |page, _: &EditTitle, window, cx| {
+                        page.edit_row(id, window, cx)
+                    }))
+                    .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
+                        page.kb_row_key(id, event, window, cx)
+                    }))
+                    .child(open),
+            )
             .into_any_element()
     }
 
@@ -3175,8 +3224,25 @@ impl RecordPage {
             cx,
         );
         if folded {
+            self.set_kb_rows(Vec::new(), cx);
             return Part::new(Some(toggle.into_any_element()), None, 32., 0.);
         }
+        // The memory unfolded is shown wherever it went.
+        let unfolded = self.kb_unfolded.id(cx);
+        let is_open = |e: &KbSummary| Some(e.id) == unfolded;
+        let limit = kb
+            .own
+            .iter()
+            .position(is_open)
+            .map_or(0, |at| at + 1)
+            .max(kb_model::SECTION_LIMIT);
+        let all_inherited =
+            self.kb_inherited_open || kb.inherited.iter().any(|(_, g)| g.iter().any(is_open));
+        let mut drawn: Vec<KbSummary> = kb.own.iter().take(limit).cloned().collect();
+        if all_inherited {
+            drawn.extend(kb.inherited.iter().flat_map(|(_, g)| g).cloned());
+        }
+        self.set_kb_rows(drawn, cx);
         let header = div()
             .flex()
             .flex_row()
@@ -3198,11 +3264,11 @@ impl RecordPage {
             );
         }
         let mut index = 0;
-        for entry in kb.own.iter().take(kb_model::SECTION_LIMIT) {
+        for entry in kb.own.iter().take(limit) {
             section = section.child(self.render_kb_row(entry, index, locale, t, cx));
             index += 1;
         }
-        if own_count > kb_model::SECTION_LIMIT {
+        if own_count > limit {
             let project = data.project.0;
             section = section.child(
                 ui::button(
@@ -3223,7 +3289,7 @@ impl RecordPage {
         }
         let inherited = kb.inherited_count();
         if inherited > 0 {
-            if self.kb_inherited_open {
+            if all_inherited {
                 for (owner, entries) in &kb.inherited {
                     let name = entries
                         .first()
@@ -5369,6 +5435,60 @@ impl Render for RecordPage {
                 Some(fitted) => root.child(div().absolute().inset_0().child(fitted)),
                 None => root.child(column),
             })
+    }
+}
+
+impl Unfolds for RecordPage {
+    fn unfolded(&self) -> &Unfolded {
+        &self.kb_unfolded
+    }
+
+    fn unfolded_mut(&mut self) -> &mut Unfolded {
+        &mut self.kb_unfolded
+    }
+
+    fn workspace(&self) -> &Entity<Workspace> {
+        &self.ws
+    }
+
+    fn listed(&self, id: KbId) -> Option<KbSummary> {
+        self.kb_rows.borrow().iter().find(|e| e.id == id).cloned()
+    }
+
+    fn focus_row(&mut self, id: KbId, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.kb_rows.borrow().iter().position(|e| e.id == id);
+        let handle = at.and_then(|at| self.kb_row_focus.borrow().get(at).cloned());
+        window.focus(&handle.unwrap_or(self.focus.clone()), cx);
+    }
+
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.reload(cx);
+    }
+}
+
+impl RowActs for RecordPage {
+    fn row_menu(&self) -> &RowMenu {
+        &self.kb_menu
+    }
+
+    fn row_menu_mut(&mut self) -> &mut RowMenu {
+        &mut self.kb_menu
+    }
+
+    fn facts(&self, id: KbId) -> Option<crate::commands::FocusedKb> {
+        Some(crate::kb_page::focused_kb(
+            &self.listed(id)?,
+            &self.kb_flags.reasons(id),
+        ))
+    }
+
+    fn verify_entry(&mut self, id: KbId, cx: &mut Context<Self>) {
+        self.verify_kb(id, cx);
+    }
+
+    fn convert(&mut self, id: KbId, to: KbKind, cx: &mut Context<Self>) {
+        let owner = self.listed(id).map(|e| e.owner);
+        crate::kbq_ui::set_kind(&self.ws, id, to, owner, cx);
     }
 }
 

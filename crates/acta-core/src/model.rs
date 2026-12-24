@@ -297,6 +297,10 @@ pub enum ChangeKind {
     MadeLive,
     /// Another entry's body was merged into this one (ADR 0015, 3).
     Merged,
+    /// A document turned into a memory (ADR 0007); no new text.
+    ToMemory,
+    /// A memory turned into a document; no new text.
+    ToDocument,
     /// Written by a newer build; shown as an edit.
     #[serde(other)]
     Unknown,
@@ -888,6 +892,10 @@ pub struct KbSummary {
     /// When someone last asserted the text is true (ADR 0015, 1).
     pub verified_at: i64,
     pub state: KbState,
+    /// The body is short enough for a memory ("Change kind").
+    pub fits_memory: bool,
+    /// A branch memory (ADR 0015, 4).
+    pub on_branch: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

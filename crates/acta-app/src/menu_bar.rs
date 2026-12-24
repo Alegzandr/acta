@@ -195,7 +195,8 @@ fn file(b: &mut Builder, ctx: &Context, platform: Platform) {
     b.item(Command::NewTopic)
         .item(Command::NewEpic)
         .item(Command::NewProject)
-        .item(Command::ContactNew);
+        .item(Command::ContactNew)
+        .item(Command::KbFromFile);
     // Hidden until the vault exists (menus.md 4.10.5).
     if ctx.vault.is_some() {
         b.item(Command::VaultNew);
@@ -494,6 +495,13 @@ fn page(b: &mut Builder, ctx: &Context, header: Option<String>) {
                 .item(Command::KbMakeLive)
                 .item(Command::KbMerge);
             if let Some(k) = ctx.kb {
+                if k.live {
+                    b.item(if k.memory {
+                        Command::KbToDocument
+                    } else {
+                        Command::KbToMemory
+                    });
+                }
                 if let Some(other) = k.conflict {
                     b.item(Command::KbKeepBoth(k.id, other))
                         .item(Command::KbReplace(other));

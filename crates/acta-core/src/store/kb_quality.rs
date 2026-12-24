@@ -28,6 +28,9 @@ pub const MAX_SUPERSEDES: usize = 3;
 pub const RETIRE_REASON_MAX: usize = 200;
 /// Longest file path or commit a source may name, in characters.
 pub const SOURCE_TEXT_MAX: usize = 300;
+/// Longest body a memory may have, in characters: what Claude Code writes
+/// one under, so it can still edit a document turned into a memory.
+pub const MEMORY_BODY_MAX: usize = crate::agent::render::limit::MEMORY_BODY;
 /// One page of the duplicate scan: the open pairs found and the next
 /// offset.
 pub type ScanPage = (Vec<(KbId, KbId)>, Option<i64>);
@@ -37,6 +40,17 @@ pub const SCAN_PAGE: i64 = 100;
 pub const CANDIDATES: usize = 20;
 /// How long the local quality log keeps a row.
 pub const QUALITY_LOG_DAYS: i64 = 180;
+
+/// Why an entry cannot change kind now ([`Store::kb_kind_refusal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KbKindRefusal {
+    /// To memory: the body's length, over [`MEMORY_BODY_MAX`].
+    TooLong(usize),
+    /// To document: a branch memory (a document has no branch).
+    Branch,
+    /// To document: its open pair with this entry comes first.
+    Pair(KbId),
+}
 
 /// A source an entry names (ADR 0015, 5).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -390,6 +404,51 @@ impl Store {
         tx.execute(
             "UPDATE kb_entries SET context_branch = ?2 WHERE id = ?1",
             params![trace.id.0, trace.branch],
+        )?;
+        tx.commit()?;
+        Ok(rev)
+    }
+
+    /// Why `id` cannot become `to` now ("Change kind", components-
+    /// knowledge.md 5); `None` when it can, or already is.
+    pub fn kb_kind_refusal(&self, id: KbId, to: KbKind) -> Result<Option<KbKindRefusal>> {
+        kind_refusal(&self.conn, &read_kb(&self.conn, id)?, to)
+    }
+
+    /// Turns a document into a memory or a memory into a document (ADR
+    /// 0007: the same entity underneath). Only the kind changes; a revision
+    /// with the same text records it. Returns the entry's revision.
+    pub fn kb_set_kind(
+        &mut self,
+        id: KbId,
+        expected_rev: Option<i64>,
+        to: KbKind,
+        author: Author,
+    ) -> Result<i64> {
+        let tx = self.write()?;
+        let cur = checked(&tx, id, expected_rev)?;
+        live(&cur)?;
+        if cur.kind == to {
+            return Ok(cur.rev);
+        }
+        if let Some(why) = kind_refusal(&tx, &cur, to)? {
+            return Err(Error::Invalid(match why {
+                KbKindRefusal::TooLong(n) => format!(
+                    "{id} has {n} characters; a memory holds at most {MEMORY_BODY_MAX}"
+                ),
+                KbKindRefusal::Branch => format!("{id} is a branch memory"),
+                KbKindRefusal::Pair(other) => format!("settle the pair with {other} first"),
+            }));
+        }
+        let change = match to {
+            KbKind::Memory => ChangeKind::ToMemory,
+            KbKind::Document => ChangeKind::ToDocument,
+        };
+        let ctx = KbWriteCtx::default();
+        let rev = state_revision(&tx, &cur, change, None, &ctx, author, now_ms())?;
+        tx.execute(
+            "UPDATE kb_entries SET kind = ?2 WHERE id = ?1",
+            params![id.0, to],
         )?;
         tx.commit()?;
         Ok(rev)
@@ -1210,6 +1269,32 @@ fn pairs_between(tx: &rusqlite::Connection, x: KbId, y: KbId) -> Result<Vec<KbPa
 }
 
 /// Reads an entry for a state change and checks the writer's revision.
+fn kind_refusal(
+    conn: &rusqlite::Connection,
+    cur: &KbEntry,
+    to: KbKind,
+) -> Result<Option<KbKindRefusal>> {
+    if cur.kind == to {
+        return Ok(None);
+    }
+    Ok(match to {
+        KbKind::Memory => {
+            let n = cur.body.chars().count();
+            (n > MEMORY_BODY_MAX).then_some(KbKindRefusal::TooLong(n))
+        }
+        KbKind::Document if cur.context_branch.is_some() => Some(KbKindRefusal::Branch),
+        KbKind::Document => conn
+            .query_row(
+                "SELECT CASE WHEN a = ?1 THEN b ELSE a END FROM kb_pairs
+                 WHERE (a = ?1 OR b = ?1) AND state = 'open' ORDER BY kind, a, b LIMIT 1",
+                [cur.id.0],
+                |r| r.get(0),
+            )
+            .optional()?
+            .map(|other| KbKindRefusal::Pair(KbId(other))),
+    })
+}
+
 fn checked(tx: &rusqlite::Connection, id: KbId, expected_rev: Option<i64>) -> Result<KbEntry> {
     let cur = read_kb(tx, id)?;
     if let Some(expected) = expected_rev

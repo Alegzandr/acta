@@ -238,6 +238,8 @@ pub mod tests {
             updated_by: Author::Claude,
             verified_at: updated_at,
             state: acta_core::model::KbState::Live,
+            fits_memory: true,
+            on_branch: false,
         }
     }
 

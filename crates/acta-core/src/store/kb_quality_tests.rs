@@ -1337,3 +1337,88 @@ fn the_scan_runs_page_by_page() {
     let want: std::collections::HashSet<_> = [(a.min(b), a.max(b))].into();
     assert_eq!(found, want);
 }
+
+#[test]
+fn a_change_of_kind_keeps_everything_else_and_is_a_revision() {
+    let mut seed = seed();
+    let owner = Owner::Topic(seed.t);
+    let s = &mut seed.ts.store;
+    let id = mem(s, owner, "WAL mode");
+    set_verified(s, id, 1_000);
+    let before = s.kb_entry(id).unwrap();
+    let rev = s
+        .kb_set_kind(id, Some(before.rev), KbKind::Document, H)
+        .unwrap();
+    let after = s.kb_entry(id).unwrap();
+    assert_eq!((after.kind, after.rev), (KbKind::Document, rev));
+    assert_eq!(rev, before.rev + 1);
+    assert_eq!(
+        (&after.title, &after.summary, &after.body, after.owner),
+        (&before.title, &before.summary, &before.body, before.owner)
+    );
+    assert_eq!(after.created_by, C);
+    assert_eq!(after.verified_at, 1_000);
+    assert_eq!(changes(s, id)[0], ChangeKind::ToDocument);
+    // The same kind again writes nothing, a stale revision is refused.
+    assert_eq!(s.kb_set_kind(id, None, KbKind::Document, H).unwrap(), rev);
+    assert!(matches!(
+        s.kb_set_kind(id, Some(before.rev), KbKind::Memory, H),
+        Err(Error::StaleRevision { .. })
+    ));
+    s.kb_set_kind(id, Some(rev), KbKind::Memory, H).unwrap();
+    assert_eq!(s.kb_entry(id).unwrap().kind, KbKind::Memory);
+    assert_eq!(changes(s, id)[0], ChangeKind::ToMemory);
+}
+
+#[test]
+fn a_change_of_kind_is_refused_with_its_reason() {
+    let mut seed = seed();
+    let (p, owner) = (seed.p, Owner::Topic(seed.t));
+    let s = &mut seed.ts.store;
+    // A document over the memory limit; one at the limit is taken.
+    let document = |s: &mut Store, n: usize| {
+        let new = NewKb {
+            kind: KbKind::Document,
+            ..memory(owner, "Guide", "How to", &"\u{e9}".repeat(n))
+        };
+        s.kb_create(new, H).unwrap()
+    };
+    let long = document(s, MEMORY_BODY_MAX + 1);
+    assert_eq!(
+        s.kb_kind_refusal(long, KbKind::Memory).unwrap(),
+        Some(KbKindRefusal::TooLong(MEMORY_BODY_MAX + 1))
+    );
+    assert!(s.kb_set_kind(long, None, KbKind::Memory, H).is_err());
+    let full = document(s, MEMORY_BODY_MAX);
+    assert_eq!(s.kb_kind_refusal(full, KbKind::Memory).unwrap(), None);
+    // An open pair, until it is settled.
+    let (a, b) = (mem(s, owner, "One"), mem(s, owner, "Two"));
+    s.kb_record_pair(a, b, KbPairKind::Duplicate, 0.9, C)
+        .unwrap();
+    assert_eq!(
+        s.kb_kind_refusal(b, KbKind::Document).unwrap(),
+        Some(KbKindRefusal::Pair(a))
+    );
+    assert!(s.kb_set_kind(b, None, KbKind::Document, H).is_err());
+    s.kb_set_pair_state(a, b, KbPairKind::Duplicate, KbPairState::Distinct, H)
+        .unwrap();
+    assert_eq!(s.kb_kind_refusal(b, KbKind::Document).unwrap(), None);
+    // A branch memory.
+    let dir = tempfile::tempdir().unwrap();
+    let folder = s.add_folder(Owner::Project(p), dir.path(), H).unwrap();
+    let ctx = KbWriteCtx {
+        context_folder: Some(folder),
+        context_branch: Some("feature/kb".into()),
+        ..KbWriteCtx::default()
+    };
+    let branch = s
+        .kb_create_with(memory(owner, "On a branch", "Here only", "Text"), &ctx, C)
+        .unwrap();
+    assert_eq!(
+        s.kb_kind_refusal(branch, KbKind::Document).unwrap(),
+        Some(KbKindRefusal::Branch)
+    );
+    // A retired entry has no change of kind.
+    s.kb_retire(a, None, "", &KbWriteCtx::default(), H).unwrap();
+    assert!(s.kb_set_kind(a, None, KbKind::Document, H).is_err());
+}

@@ -428,6 +428,26 @@ pub fn retire(
     });
 }
 
+/// "Change kind to memory" / "to document": no toast (the kind's icon
+/// changes in place and the row moves to its kind's place).
+pub fn set_kind(ws: &Entity<Workspace>, id: KbId, to: KbKind, owner: Option<Owner>, cx: &mut App) {
+    let project = stack(ws, owner, cx);
+    ws.update(cx, |ws, cx| {
+        ws.undoable(cx, project, None, move |store| {
+            let entry = store.kb_entry(id)?;
+            store.kb_set_kind(id, entry.rev, to, Author::Human)?;
+            Ok((
+                Undo::KbKind {
+                    id,
+                    back: entry.kind,
+                    expect: to,
+                },
+                (),
+            ))
+        });
+    });
+}
+
 /// "Make live again": no toast (the notice going is the feedback).
 pub fn make_live(ws: &Entity<Workspace>, id: KbId, owner: Option<Owner>, cx: &mut App) {
     let project = stack(ws, owner, cx);
@@ -512,8 +532,9 @@ pub fn merge(
     })
 }
 
-/// "Move to epic {name}" from a closed topic's notice: one step, toasted.
-pub fn move_up(
+/// The entry moves to another level of its project ("Move to..." and the
+/// nearest levels of its menus): one step, toasted.
+pub fn move_entry(
     ws: &Entity<Workspace>,
     id: KbId,
     kind: KbKind,
@@ -526,8 +547,10 @@ pub fn move_up(
     let key = match (to, kind) {
         (Owner::Project(_), KbKind::Document) => Key::KbMovedProjectDocument,
         (Owner::Project(_), KbKind::Memory) => Key::KbMovedProjectMemory,
-        (_, KbKind::Document) => Key::KbMovedEpicDocument,
-        (_, KbKind::Memory) => Key::KbMovedEpicMemory,
+        (Owner::Epic(_), KbKind::Document) => Key::KbMovedEpicDocument,
+        (Owner::Epic(_), KbKind::Memory) => Key::KbMovedEpicMemory,
+        (Owner::Topic(_), KbKind::Document) => Key::KbMovedTopicDocument,
+        (Owner::Topic(_), KbKind::Memory) => Key::KbMovedTopicMemory,
     };
     let message = tr(locale, key, &[("name", Arg::Text(name))]);
     ws.update(cx, |ws, cx| {
@@ -959,7 +982,7 @@ pub fn notice_el<T: EventEmitter<PageEvent> + 'static>(
                     };
                     let label = tr(locale, key, &[("name", Arg::Text(&name))]);
                     button("kbq-move-up", label)
-                        .on_click(move |_, _, cx| move_up(&ws, id, kind, to, &name, cx))
+                        .on_click(move |_, _, cx| move_entry(&ws, id, kind, to, &name, cx))
                 }
                 NoticeAction::Retire => button("kbq-retire", text_of(locale, Key::KbRetire))
                     .on_click(move |_, _, cx| retire(&ws, id, Some(rev), kind, owner, cx)),

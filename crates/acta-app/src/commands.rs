@@ -57,6 +57,12 @@ pub enum Command {
     KbMerge,
     KbKeepBoth(KbId, KbId),
     KbReplace(KbId),
+    /// "Change kind to memory" / "Change kind to document" (components-
+    /// knowledge.md 5, Change kind), on the same entry.
+    KbToMemory,
+    KbToDocument,
+    /// "New document from file..." (components-knowledge.md 5).
+    KbFromFile,
     /// On the active project: "Show superseded and retired", "Find
     /// duplicate memories" ("Show knowledge to check" is a `Show`).
     ShowInactive,
@@ -598,6 +604,8 @@ pub struct FocusedKb {
     /// Its open conflict and duplicate pairs, if any.
     pub conflict: Option<KbId>,
     pub duplicate: Option<KbId>,
+    /// It can take the other kind now (Change kind, When it is off).
+    pub convertible: bool,
 }
 
 /// The page-bound tool commands that apply now (layout.md 4.5.1).
@@ -706,6 +714,7 @@ impl Command {
                 Command::GoKnowledge,
                 Command::OpenKnowledge,
                 Command::ReviewMemories,
+                Command::KbFromFile,
             ]);
         }
         if ctx.on_topic {
@@ -736,6 +745,13 @@ impl Command {
                 }
                 if let Some(other) = k.duplicate {
                     out.push(Command::KbKeepBoth(k.id, other));
+                }
+                if k.convertible {
+                    out.push(if k.memory {
+                        Command::KbToDocument
+                    } else {
+                        Command::KbToMemory
+                    });
                 }
             } else {
                 out.push(Command::KbMakeLive);
@@ -1095,6 +1111,7 @@ impl Command {
             | Command::NewEpic
             | Command::NewProject
             | Command::ContactNew
+            | Command::KbFromFile
             | Command::VaultNew
             | Command::Capture
             | Command::TranscriptAdd
@@ -1193,6 +1210,8 @@ impl Command {
             | Command::KbMerge
             | Command::KbKeepBoth(..)
             | Command::KbReplace(_)
+            | Command::KbToMemory
+            | Command::KbToDocument
             | Command::ReviewMemories
             | Command::ShowInactive
             | Command::KbFindDuplicates
@@ -1357,6 +1376,9 @@ impl Command {
                 );
             }
             Command::KbVerify => Key::CmdKbVerify,
+            Command::KbToMemory => Key::CmdKbToMemory,
+            Command::KbToDocument => Key::CmdKbToDocument,
+            Command::KbFromFile => Key::CmdKbFromFile,
             Command::KbRetire => Key::CmdKbRetire,
             Command::KbMakeLive => Key::CmdKbMakeLive,
             Command::KbMerge => Key::CmdKbMerge,

@@ -546,6 +546,14 @@ catalogue! {
         en: t("Expand {section}"),
         fr: t("Déplier «\u{202f}{section}\u{202f}»"),
     }
+    GroupFold "group.fold" {
+        en: t("Collapse group {name}"),
+        fr: t("Replier le groupe {name}"),
+    }
+    GroupUnfold "group.unfold" {
+        en: t("Expand group {name}"),
+        fr: t("Déplier le groupe {name}"),
+    }
     SectionCountEntries "section.count.entries" {
         en: p("{n} entry", "{n} entries"),
         fr: p("{n} entrée", "{n} entrées"),
@@ -1410,9 +1418,25 @@ catalogue! {
         en: t("Move to\u{2026}"),
         fr: t("Déplacer vers\u{2026}"),
     }
-    KbChangeKind "kb.change_kind" {
-        en: t("Change kind"),
-        fr: t("Changer de nature"),
+    KbKindTooLong "kb.kind.too_long" {
+        en: t("A memory holds at most {max} characters; this document has {n}."),
+        fr: t("Une mémoire contient au plus {max} caractères\u{202f}; ce document en a {n}."),
+    }
+    KbKindBranch "kb.kind.branch" {
+        en: t("A branch memory stays a memory."),
+        fr: t("Une mémoire de branche reste une mémoire."),
+    }
+    KbKindPair "kb.kind.pair" {
+        en: t("Settle the pair with {id} first."),
+        fr: t("Réglez d\u{2019}abord la paire avec {id}."),
+    }
+    KbFileNotText "kb.file_not_text" {
+        en: t("{name} is not a text file. A document is made from a Markdown or text file."),
+        fr: t("{name} n\u{2019}est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte."),
+    }
+    KbFileTooLarge "kb.file_too_large" {
+        en: t("{name} is {size}; a document from a file holds at most 1 MB."),
+        fr: t("{name} fait {size}\u{202f}; un document créé depuis un fichier fait au plus 1\u{202f}Mo."),
     }
     KbSaveFile "kb.save_file" {
         en: t("Save as file"),
@@ -2269,6 +2293,14 @@ catalogue! {
     HistoryMerged "history.merged" {
         en: t("Merged {id} into this"),
         fr: t("Fusion de {id}"),
+    }
+    HistoryToMemory "history.to_memory" {
+        en: t("Changed to memory"),
+        fr: t("Convertie en mémoire"),
+    }
+    HistoryToDocument "history.to_document" {
+        en: t("Changed to document"),
+        fr: t("Converti en document"),
     }
     FoldersTitle "folders.title" {
         en: t("Working folders"),

@@ -1423,7 +1423,7 @@ impl Shell {
             }
             "kbq-unfold" => {
                 if let Some(kb) = kb {
-                    kb.update(cx, |p, cx| p.dev_unfold_first(cx));
+                    kb.update(cx, |p, cx| p.dev_unfold_first(window, cx));
                 }
             }
             "kbq-history" => {
@@ -2647,6 +2647,7 @@ impl Shell {
                 self.open_kb_chip(*project, *chip, *kind, window, cx)
             }
             PageEvent::EditKb(id) => self.edit_kb(*id, window, cx),
+            PageEvent::HistoryKb(id) => self.kb_history(*id, window, cx),
             PageEvent::LateAnswers(scope) => self.open_late_answers(*scope, window, cx),
             PageEvent::OpenEntry(topic, entry) => self.open_entry(*topic, *entry, window, cx),
             PageEvent::Browse(folder, commits) => self.browse_folder(*folder, *commits, window, cx),
@@ -3655,7 +3656,7 @@ impl Shell {
         };
         match &bench.page {
             PageView::Knowledge(page) => page.read(cx).kb_context(window, cx),
-            PageView::Record(page) => page.read(cx).kb_context(window),
+            PageView::Record(page) => page.read(cx).kb_context(window, cx),
             PageView::Doc(page) => page.read(cx).kb_context(),
             _ => None,
         }
@@ -3690,6 +3691,19 @@ impl Shell {
             },
             Command::KbRetire => crate::kbq_ui::retire(&ws, k.id, Some(k.rev), kind, owner, cx),
             Command::KbMakeLive => crate::kbq_ui::make_live(&ws, k.id, owner, cx),
+            Command::KbToMemory | Command::KbToDocument => {
+                let to = if command == Command::KbToMemory {
+                    KbKind::Memory
+                } else {
+                    KbKind::Document
+                };
+                match page {
+                    Some(PageView::Knowledge(p)) => {
+                        p.update(cx, |p, cx| p.set_kind(k.id, to, cx))
+                    }
+                    _ => crate::kbq_ui::set_kind(&ws, k.id, to, owner, cx),
+                }
+            }
             Command::KbKeepBoth(a, b) => {
                 let pair = if k.conflict == Some(b) {
                     acta_core::model::KbPairKind::Conflict
@@ -3724,9 +3738,36 @@ impl Shell {
         }
     }
 
+    /// An entry's history, in its reading view.
+    pub(super) fn kb_history(&mut self, id: KbId, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(Route::Kb(id), true, window, cx);
+        if let Some(bench) = self.bench()
+            && let PageView::Doc(page) = &bench.page
+            && page.read(cx).id == Some(id)
+        {
+            page.update(cx, |page, cx| page.history_when_loaded(cx));
+        }
+    }
+
     /// A merge's survivor opens in its editor so the person can tidy the
-    /// joined text (components-knowledge.md 5, Merge).
+    /// joined text (components-knowledge.md 5, Merge): in place where the
+    /// page lists it, else on its page.
     pub(super) fn edit_kb(&mut self, id: KbId, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::kb_page::Unfolds;
+        let in_place = match self.bench().map(|b| &b.page) {
+            Some(PageView::Knowledge(p)) => {
+                let p = p.clone();
+                p.update(cx, |p, cx| p.edit_here(id, window, cx))
+            }
+            Some(PageView::Record(p)) => {
+                let p = p.clone();
+                p.update(cx, |p, cx| p.edit_here(id, window, cx))
+            }
+            _ => false,
+        };
+        if in_place {
+            return;
+        }
         self.navigate(Route::Kb(id), true, window, cx);
         if let Some(bench) = self.bench()
             && let PageView::Doc(page) = &bench.page
@@ -4052,6 +4093,8 @@ impl Shell {
             | Command::KbRetire
             | Command::KbMakeLive
             | Command::KbMerge
+            | Command::KbToMemory
+            | Command::KbToDocument
             | Command::KbKeepBoth(..)
             | Command::KbReplace(_) => self.kb_command(command, window, cx),
             Command::Transcript(r) => {

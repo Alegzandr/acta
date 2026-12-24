@@ -142,7 +142,7 @@ pub struct KbCounts {
 const SUMMARY_COLS: &str =
     "k.id, k.kind, k.project_id, k.epic_id, k.topic_id, k.title, k.summary, k.rev,
     length(CAST(k.body AS BLOB)), k.created_by, k.updated_at, k.updated_by,
-    coalesce(k.verified_at, k.updated_at), k.state";
+    coalesce(k.verified_at, k.updated_at), k.state, length(k.body), k.context_branch IS NOT NULL";
 
 fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<KbSummary> {
     Ok(KbSummary {
@@ -158,6 +158,8 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<KbSummary> {
         updated_by: r.get(11)?,
         verified_at: r.get(12)?,
         state: r.get(13)?,
+        fits_memory: r.get::<_, i64>(14)? <= super::MEMORY_BODY_MAX as i64,
+        on_branch: r.get(15)?,
     })
 }
 
