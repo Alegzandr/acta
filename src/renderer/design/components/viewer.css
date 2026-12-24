@@ -1,0 +1,162 @@
+/* --- The file viewer: a file as it is, or a diff in one column --- */
+.a-viewer {
+  container: viewer / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.a-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: none;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-viewer-folder {
+  flex: 0 1 auto;
+  color: var(--text-secondary);
+}
+.a-viewer-path {
+  color: var(--text-primary);
+  font: var(--type-code-small);
+}
+.a-viewer-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  white-space: nowrap;
+}
+.a-viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex: none;
+}
+.a-viewer > .a-notice {
+  margin: var(--space-3) var(--space-3) 0;
+}
+@container viewer (width < 520px) {
+  .a-viewer-folder,
+  .a-viewer-facts {
+    display: none;
+  }
+}
+
+.a-code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font: var(--type-code);
+  tab-size: 4;
+}
+.a-code:focus-visible {
+  outline: 0;
+}
+.a-code-lines {
+  width: max-content;
+  min-width: 100%;
+  padding: var(--space-3) 0 var(--space-6);
+}
+.a-code-line {
+  display: flex;
+  height: 20px;
+  white-space: pre;
+}
+/* Numbers are drawn, not written: a selection copies the code alone. */
+.a-code-gutter {
+  position: sticky;
+  left: 0;
+  display: flex;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  gap: var(--space-4);
+  background: var(--bg-sheet);
+  color: var(--text-tertiary);
+  user-select: none;
+}
+.a-code-gutter > span {
+  min-width: var(--digits);
+  text-align: right;
+}
+.a-code-gutter > span::before {
+  content: attr(data-line);
+}
+.a-code-text {
+  flex: 1;
+  padding: 0 var(--space-6) 0 var(--space-3);
+}
+.a-code-text mark {
+  background: var(--selection);
+  color: inherit;
+}
+.a-code-text mark[aria-current] {
+  background: var(--accent-subtle);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.a-code-sign {
+  width: 20px;
+  flex: none;
+  text-align: center;
+  user-select: none;
+}
+.a-code-line[data-kind="added"] > :not(.a-code-gutter) {
+  background: var(--diff-added);
+}
+.a-code-line[data-kind="removed"] > :not(.a-code-gutter) {
+  background: var(--diff-removed);
+}
+.a-code-line[data-kind="added"] .a-code-sign {
+  color: var(--success);
+}
+.a-code-line[data-kind="removed"] .a-code-sign {
+  color: var(--danger);
+}
+.a-code-hunk {
+  position: sticky;
+  left: 0;
+  height: 28px;
+  padding: 0 var(--space-4);
+  background: var(--bg-raised);
+  color: var(--text-tertiary);
+  line-height: 28px;
+  white-space: pre;
+}
+.a-code-line + .a-code-hunk {
+  margin-top: var(--space-3);
+}
+
+.a-image-diff {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-5);
+}
+.a-image-diff figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+.a-image-diff figcaption {
+  color: var(--text-secondary);
+  font: var(--type-label);
+}
+.a-image-diff img {
+  max-width: 100%;
+  min-height: 0;
+  object-fit: scale-down;
+}
+@container viewer (width < 560px) {
+  .a-image-diff {
+    grid-auto-flow: row;
+  }
+}

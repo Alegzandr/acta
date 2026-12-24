@@ -109,7 +109,8 @@ type SegmentedProps<T extends string> = {
 export function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
   function move(step: number) {
     const at = options.findIndex((o) => o.value === value);
-    onChange(options[(at + step + options.length) % options.length].value);
+    const next = options[(at + step + options.length) % options.length];
+    if (next) onChange(next.value);
   }
   return (
     <div

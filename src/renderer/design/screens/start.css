@@ -1,0 +1,61 @@
+/* --- First run: one column, one button --- */
+.a-first {
+  flex: 1;
+  overflow: hidden auto;
+  padding: clamp(var(--space-7), 16vh, 160px) var(--space-6) var(--space-7);
+}
+.a-first-column {
+  max-width: 480px;
+  margin: 0 auto;
+}
+.a-first-text {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--lead-size);
+  line-height: var(--lead-line);
+}
+.a-first-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.a-first-actions > :nth-child(3) {
+  margin-left: auto;
+}
+.a-first-then {
+  margin-top: var(--space-8);
+  color: var(--text-tertiary);
+  font: var(--type-label);
+}
+.a-first ol {
+  margin-top: var(--space-2);
+  counter-reset: step;
+}
+.a-first li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 36px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  counter-increment: step;
+}
+.a-first li::before {
+  content: counter(step);
+  min-width: 1ch;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.a-first li .a-kbd {
+  margin-left: auto;
+}
+
+/* --- Getting started, on a project with no topic yet --- */
+.a-step-done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-tertiary);
+}

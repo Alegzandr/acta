@@ -1,0 +1,85 @@
+/* --- A view in a tool window: files, commits --- */
+.a-view {
+  container: view / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.a-view-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-3);
+  flex: none;
+}
+.a-view-tools .a-field {
+  flex: 1;
+  height: var(--height-control);
+}
+.a-view-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow: hidden auto;
+}
+
+/* --- Files --- */
+/* A folder nests without limit, so each open one draws a line under its chevron. */
+.a-file-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--space-3);
+  width: calc(var(--depth, 0) * 16px);
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 7px,
+    var(--border-subtle) 7px 8px,
+    transparent 8px 16px
+  );
+  pointer-events: none;
+}
+.a-file-row .a-tree-lead {
+  margin-right: -4px;
+}
+.a-file-row > svg {
+  flex: none;
+}
+.a-file-row[data-dim] {
+  color: var(--text-tertiary);
+}
+.a-file-row mark {
+  background: none;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.a-file-path {
+  flex: 1 1 0;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}
+.a-git {
+  width: 12px;
+  margin-left: auto;
+  flex: none;
+  color: var(--text-tertiary);
+  font: var(--type-small);
+  text-align: center;
+}
+.a-git[data-letter="C"] {
+  color: var(--warning);
+}
+[aria-selected="true"] > .a-git:not([data-letter="C"]),
+[aria-selected="true"] > .a-file-path {
+  color: var(--text-secondary);
+}
+.a-file-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--height-row);
+  padding-left: calc(var(--space-3) + var(--depth, 0) * 16px + 20px);
+  color: var(--text-tertiary);
+  font: var(--type-small);
+}

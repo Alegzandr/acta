@@ -10,6 +10,10 @@ import type { Due, TimelineDay, TimelineEntry, TopicRow } from "./design/index.t
 
 export const authorName = (t: Translate, author: Author) => (author === "claude" ? "Claude Code" : t("author.you"));
 
+/** The same inside a sentence: "Updated 2 h ago by you". */
+export const authorInline = (t: Translate, author: Author) =>
+  author === "claude" ? "Claude Code" : t("author.you_inline");
+
 export function today(now = new Date()): IsoDate {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` as IsoDate;

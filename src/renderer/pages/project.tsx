@@ -8,7 +8,7 @@ import type { Language } from "../../shared/preferences.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { PageHead, ProjectPage as ProjectScreen, type TopicFilter, type TopicGroupData } from "../design/index.ts";
-import { authorName, today, topicRow } from "../format.ts";
+import { authorInline, today, topicRow } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
 import { Loaded } from "./loaded.tsx";
 
@@ -118,7 +118,7 @@ function Record({ id, record, groups }: RecordProps) {
           meta={t("meta.record", {
             id,
             when: longTime(language, record.updatedAt),
-            author: authorName(t, record.updatedBy),
+            author: authorInline(t, record.updatedBy),
           })}
           title={record.title}
         />

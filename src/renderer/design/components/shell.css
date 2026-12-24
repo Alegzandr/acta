@@ -150,6 +150,15 @@
 .a-gutter[aria-orientation="horizontal"]::after {
   inset: 3px var(--radius-lg);
 }
+.a-gutter[data-inner] {
+  margin: 0 -4px 0 -3px;
+  z-index: 1;
+}
+.a-gutter[data-inner]::after {
+  inset: 0 4px 0 3px;
+  border-radius: 0;
+  background: var(--border-subtle);
+}
 .a-gutter:hover::after,
 .a-gutter[data-dragging]::after {
   background: var(--border-strong);
@@ -199,14 +208,14 @@
   color: var(--text-secondary);
   opacity: 0;
 }
+.a-tab-close:hover {
+  background: var(--fill-pressed);
+  color: var(--text-primary);
+}
 .a-tab:hover .a-tab-close,
 .a-tab:focus-within .a-tab-close,
 .a-tab[aria-selected="true"] .a-tab-close {
   opacity: 1;
-}
-.a-tab-close:hover {
-  background: var(--fill-pressed);
-  color: var(--text-primary);
 }
 
 /* --- Tree --- */
@@ -332,15 +341,15 @@
   color: var(--text-secondary);
   opacity: 0;
 }
+.a-tree-add:hover {
+  color: var(--text-primary);
+}
 .a-tree-row:hover .a-tree-add,
 .a-tree-row:focus-visible .a-tree-add {
   opacity: 1;
 }
 .a-tree-row:has(.a-tree-add):hover .a-tree-trail {
   opacity: 0;
-}
-.a-tree-add:hover {
-  color: var(--text-primary);
 }
 
 /* --- Status bar --- */

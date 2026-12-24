@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { Bot, Plus, SquareTerminal } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { Fragment } from "react";
+import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
 import { Button, Icon, tip } from "./controls";
 
@@ -108,17 +108,56 @@ export function Column({ className, scroll, children }: { className?: string; sc
   );
 }
 
-type RegionProps = { title: string; count?: number | string; end?: ReactNode; className?: string; children: ReactNode };
+type Folds = { folded: ReadonlySet<string>; onToggle: (fold: string) => void };
 
-export function Region({ title, count, end, className, children }: RegionProps) {
+const FoldsContext = createContext<Folds | null>(null);
+
+/**
+ * Which sections of the page are folded to their header, by the keys of
+ * layout.md 4.7 without the page's name ("timeline"). Without a provider,
+ * nothing folds.
+ */
+export const FoldsProvider = FoldsContext.Provider;
+
+type RegionProps = {
+  title: string;
+  count?: number | string;
+  end?: ReactNode;
+  /** The key of a section that can fold. */
+  fold?: string;
+  className?: string;
+  children: ReactNode;
+};
+
+export function Region({ title, count, end, fold, className, children }: RegionProps) {
+  const t = useStrings();
+  const folds = use(FoldsContext);
+  const folded = fold !== undefined && (folds?.folded.has(fold) ?? false);
   return (
     <section className={className ? `a-region ${className}` : "a-region"} aria-label={title}>
       <div className="a-region-header">
-        <h2 className="a-region-title">{title}</h2>
+        <h2 className="a-region-title">
+          {fold !== undefined && folds ? (
+            <button
+              type="button"
+              className="a-region-fold"
+              aria-expanded={!folded}
+              onClick={() => folds.onToggle(fold)}
+              {...tip(t(folded ? "section.unfold" : "section.fold", { section: title }))}
+            >
+              <span className="a-region-chevron">
+                <Icon of={folded ? ChevronRight : ChevronDown} />
+              </span>
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </h2>
         {count !== undefined && <span className="a-region-count a-num">{count}</span>}
-        {end && <div className="a-region-end">{end}</div>}
+        {end && !folded && <div className="a-region-end">{end}</div>}
       </div>
-      {children}
+      {!folded && children}
     </section>
   );
 }
@@ -131,6 +170,7 @@ type ItemProps = {
   /** Up to three lines instead of one. */
   wrap?: boolean;
   detail?: ReactNode;
+  detailWraps?: boolean;
   end?: ReactNode;
   actions?: ReactNode;
   selected?: boolean;
@@ -138,7 +178,8 @@ type ItemProps = {
 };
 
 /** A row that opens something, with a line of detail and hover actions. */
-export function Item({ icon, lead, tone, text, wrap, detail, end, actions, selected, onOpen }: ItemProps) {
+export function Item(props: ItemProps) {
+  const { icon, lead, tone, text, wrap, detail, detailWraps, end, actions, selected, onOpen } = props;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -161,7 +202,7 @@ export function Item({ icon, lead, tone, text, wrap, detail, end, actions, selec
         <div className={wrap ? "a-item-text" : "a-item-text a-truncate"} data-clamp={wrap || undefined}>
           {text}
         </div>
-        {detail && <div className="a-item-detail a-truncate">{detail}</div>}
+        {detail && <div className={detailWraps ? "a-item-detail" : "a-item-detail a-truncate"}>{detail}</div>}
       </div>
       {actions && (
         // biome-ignore lint/a11y/noStaticElementInteractions: only keeps a click on an action from opening the row
@@ -171,6 +212,19 @@ export function Item({ icon, lead, tone, text, wrap, detail, end, actions, selec
         </span>
       )}
       {end && <span className="a-item-end a-num">{end}</span>}
+    </div>
+  );
+}
+
+type NoticeProps = { icon?: LucideIcon; tone?: "warning" | "danger"; actions?: ReactNode; children: ReactNode };
+
+/** One line that changes how the view under it is read, with what to do about it. */
+export function Notice({ icon = TriangleAlert, tone, actions, children }: NoticeProps) {
+  return (
+    <div className="a-notice" role="status" data-tone={tone}>
+      <Icon of={icon} />
+      <div className="a-notice-text">{children}</div>
+      {actions && <div className="a-notice-actions">{actions}</div>}
     </div>
   );
 }

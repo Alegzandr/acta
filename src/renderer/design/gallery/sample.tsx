@@ -1,23 +1,27 @@
 import {
+  CircleCheck,
   CircleHelp,
   CirclePause,
+  CirclePlus,
   Clock,
   ClockAlert,
   FolderOpen,
   Hourglass,
   Palette as PaletteIcon,
+  Signpost,
   SquareTerminal,
   UserRound,
 } from "lucide-react";
 import { useState } from "react";
 import { DueText, Progress, type Status, StatusGlyph } from "../components/marks";
 import { Palette, type PaletteGroup } from "../components/overlay";
-import { AddFact, Fact, PageHead, SessionButton } from "../components/page";
-import type { TopicRow } from "../components/table";
+import { AddFact, Fact, PageHead, PageState, SessionButton } from "../components/page";
+import type { TopicRow, TopicSort } from "../components/table";
 import type { TimelineDay } from "../components/timeline";
 import { ProjectPage, type TopicFilter } from "../screens/project";
 import { type EntryFilter, type Question, TopicPage } from "../screens/topic";
 import { useStrings } from "../strings";
+import { SampleStart } from "./asks";
 
 const nothing = () => {};
 const CLAUDE = { kind: "claude", name: "Claude Code" } as const;
@@ -240,9 +244,10 @@ export function SampleTopic() {
   );
 }
 
-export function SampleProject() {
+export function SampleProject({ empty }: { empty?: boolean }) {
   const t = useStrings();
   const [filter, setFilter] = useState<TopicFilter>("open");
+  const [sort, setSort] = useState<TopicSort | undefined>(undefined);
   const row = (id: string, title: string, status: Status, rest: Partial<TopicRow>): TopicRow => ({
     id,
     title,
@@ -304,86 +309,115 @@ export function SampleProject() {
         { id: "inbox", icon: Clock, text: "3 notes in the inbox, oldest 12 days" },
       ]}
       onAttention={nothing}
-      week="Last 7 days: 4 topics done, 6 decisions, 2 new topics"
-      questions={[
-        {
-          id: "Q-9",
-          text: "Do we keep a free tier on the website?",
-          asked: "Marie",
-          due: { text: "Answer by 28 Dec", state: "later" },
-        },
-      ]}
+      week={
+        empty
+          ? undefined
+          : [
+              { id: "done", icon: CircleCheck, text: t("overview.week.done", { n: 4 }), onOpen: nothing },
+              { id: "decisions", icon: Signpost, text: t("overview.week.decisions", { n: 6 }), onOpen: nothing },
+              { id: "new", icon: CirclePlus, text: t("overview.week.new", { n: 2 }), onOpen: nothing },
+            ]
+      }
+      start={empty && <SampleStart />}
+      questions={
+        empty
+          ? []
+          : [
+              {
+                id: "Q-9",
+                text: "Do we keep a free tier on the website?",
+                asked: "Marie",
+                due: { text: "Answer by 28 Dec", state: "later" },
+              },
+            ]
+      }
       questionsMore={t("questions.more_project_overdue", { n: 5, late: 2 })}
       onQuestion={nothing}
       onAnswered={nothing}
       description={<p>A project tracker for Alexandre and a structured memory for Claude Code.</p>}
-      knowledge={[
-        {
-          id: "K-7",
-          kind: "document",
-          title: "Architecture",
-          summary: "Processes, storage and who owns what",
-          updated: "Tue",
-        },
-        {
-          id: "K-8",
-          kind: "memory",
-          title: "Sample data",
-          summary: "Sample and test data uses the name Alexandre",
-          updated: "Mon",
-        },
-        {
-          id: "K-9",
-          kind: "memory",
-          title: "Commit style",
-          summary: "Imperative subject, no trailers",
-          updated: "Mon",
-        },
-      ]}
+      knowledge={
+        empty
+          ? []
+          : [
+              {
+                id: "K-7",
+                kind: "document",
+                title: "Architecture",
+                summary: "Processes, storage and who owns what",
+                updated: "Tue",
+              },
+              {
+                id: "K-8",
+                kind: "memory",
+                title: "Sample data",
+                summary: "Sample and test data uses the name Alexandre",
+                updated: "Mon",
+              },
+              {
+                id: "K-9",
+                kind: "memory",
+                title: "Commit style",
+                summary: "Imperative subject, no trailers",
+                updated: "Mon",
+              },
+            ]
+      }
       knowledgeMore={t("kb.more_project", { n: 2 })}
       onKnowledge={nothing}
-      topicCount={8}
+      empty={empty && <PageState title={t("topic.empty.heading")} text={t("topic.empty_project")} />}
+      topicCount={empty ? 0 : 8}
+      sort={sort}
+      onSort={(column) => setSort((now) => ({ column, descending: now?.column === column && !now.descending }))}
+      onNewTopic={nothing}
       filter={filter}
       onFilter={setFilter}
       onToggleGroup={nothing}
       onTopic={nothing}
-      groups={[
-        group("none", t("tree.no_epic"), 0, 1, [
-          row("t1", "Naming", "draft", { state: "Two candidates left", updated: "9 Nov" }),
-        ]),
-        group("core", "Core UI", 1, 3, [
-          row("t2", "Sidebar tree", "active", {
-            state: "Sticky project row in review",
-            due: { text: "Fri", state: "later" },
-            updated: "1 h ago",
-          }),
-          row("t3", "Command palette", "planned", { questions: 1, unread: true }),
-        ]),
-        group("terminal", "Terminal", 1, 4, [
-          row("t4", "Embed the terminal bound to the project", "active", {
-            state: "Rendering and input work on Windows. Resize still drops the last row",
-            questions: 2,
-            person: "Marie",
-            due: { text: "15 Jan", state: "later" },
-            updated: "2 h ago",
-          }),
-          row("t5", "Terminal scrollback", "blocked", {
-            state: "Blocked on the grid rewrite",
-            due: { text: "Today", state: "today" },
-          }),
-          row("t6", "Links in terminal output", "planned", { due: { text: "Tue", state: "later" }, updated: "12 Nov" }),
-        ]),
-        group("storage", "Storage", 2, 5, [
-          row("t7", "Encrypted backups", "active", {
-            state: "Format 5 written; restore is next",
-            questions: 2,
-            person: "Legal team",
-            due: { text: "22 Dec", state: "late" },
-            updated: "Thu",
-          }),
-          row("t8", "Snapshot pruning", "planned", { updated: "3 Dec" }),
-        ]),
-      ]}
+      groups={
+        empty
+          ? []
+          : [
+              group("none", t("tree.no_epic"), 0, 1, [
+                row("t1", "Naming", "draft", { state: "Two candidates left", updated: "9 Nov" }),
+              ]),
+              group("core", "Core UI", 1, 3, [
+                row("t2", "Sidebar tree", "active", {
+                  state: "Sticky project row in review",
+                  due: { text: "Fri", state: "later" },
+                  updated: "1 h ago",
+                }),
+                row("t3", "Command palette", "planned", { questions: 1, unread: true }),
+              ]),
+              group("terminal", "Terminal", 1, 4, [
+                row("t4", "Embed the terminal bound to the project", "active", {
+                  state: "Rendering and input work on Windows. Resize still drops the last row",
+                  questions: 2,
+                  entries: 14,
+                  person: "Marie",
+                  due: { text: "15 Jan", state: "later" },
+                  updated: "2 h ago",
+                }),
+                row("t5", "Terminal scrollback", "blocked", {
+                  state: "Blocked on the grid rewrite",
+                  due: { text: "Today", state: "today" },
+                }),
+                row("t6", "Links in terminal output", "planned", {
+                  due: { text: "Tue", state: "later" },
+                  updated: "12 Nov",
+                }),
+              ]),
+              group("storage", "Storage", 2, 5, [
+                row("t7", "Encrypted backups", "active", {
+                  state: "Format 5 written; restore is next",
+                  questions: 2,
+                  person: "Legal team",
+                  due: { text: "22 Dec", state: "late" },
+                  updated: "Thu",
+                }),
+                row("t8", "Snapshot pruning", "planned", { updated: "3 Dec" }),
+              ]),
+            ]
+      }
     />
   );
 }

@@ -4,35 +4,59 @@
   margin: 0 calc(-1 * var(--space-3));
 }
 .a-table-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 72px 96px 96px 80px;
-  column-gap: var(--space-4);
+  display: flex;
+  gap: var(--space-4);
   align-items: center;
   height: var(--height-row-table);
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
 }
-.a-table-row > * {
+.a-table-glyph {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  flex: none;
+}
+/* Every width is fixed but the two texts', so rows line up without a grid. */
+.a-table-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 88px;
   min-width: 0;
 }
-.a-table-state {
-  display: none;
+.a-table-cell[data-column="title"],
+.a-table-cell[data-column="state"] {
+  flex: 1 1 0;
+  justify-content: flex-start;
 }
-@container table (width >= 860px) {
-  .a-table-row {
-    grid-template-columns: 16px minmax(200px, 5fr) minmax(0, 6fr) 72px 96px 96px 80px;
-  }
-  .a-table-state {
-    display: block;
+.a-table-cell[data-column="entries"],
+.a-table-cell[data-column="questions"] {
+  flex-basis: 72px;
+}
+.a-table-cell[data-column="person"] {
+  flex-basis: 104px;
+  justify-content: flex-start;
+  padding-left: var(--space-4);
+}
+@container table (width < 1040px) {
+  .a-table-cell[data-column="entries"] {
+    display: none;
   }
 }
-@container table (width < 620px) {
-  .a-table-row {
-    grid-template-columns: 16px minmax(0, 1fr) 96px 80px;
+@container table (width < 820px) {
+  .a-table-cell[data-column="state"] {
+    display: none;
   }
-  .a-table-questions,
-  .a-table-person {
+}
+@container table (width < 640px) {
+  .a-table-cell[data-column="person"] {
+    display: none;
+  }
+}
+@container table (width < 520px) {
+  .a-table-cell[data-column="questions"] {
     display: none;
   }
 }
@@ -42,20 +66,23 @@
 .a-table-row[role="button"]:active {
   background: var(--fill-pressed);
 }
-.a-table-title {
-  display: flex;
-  align-items: center;
+.a-table-row[role="button"] .a-table-cell[data-column="title"] {
   gap: var(--space-2);
   color: var(--text-primary);
 }
-.a-table-row[data-closed] .a-table-title {
+.a-table-row[data-closed] .a-table-cell[data-column="title"] {
   color: var(--text-tertiary);
 }
-.a-table-person {
-  padding-left: var(--space-4);
+.a-table-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  border-radius: var(--radius-xs);
 }
-.a-table-end {
-  text-align: right;
+.a-table-sort:hover,
+.a-table-sort[data-sorted] {
+  color: var(--text-primary);
 }
 .a-table-row[data-head] {
   position: sticky;

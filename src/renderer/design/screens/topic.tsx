@@ -65,7 +65,7 @@ export function TopicPage(props: TopicPageProps) {
               )}
             </Region>
             {props.description && (
-              <Region title={t("section.description")} className="a-brief-description">
+              <Region title={t("section.description")} fold="description" className="a-brief-description">
                 <div className="a-prose" data-tone="secondary">
                   {props.description}
                 </div>
@@ -75,6 +75,7 @@ export function TopicPage(props: TopicPageProps) {
           <div className="a-topic-log">
             <Region
               title={t("section.timeline")}
+              fold="timeline"
               count={props.newEntries ? t("timeline.new", { n: props.newEntries }) : undefined}
               end={
                 <Segmented
@@ -124,7 +125,7 @@ type QuestionsProps = {
 export function Questions({ items, more, onOpen, onAnswered }: QuestionsProps) {
   const t = useStrings();
   return (
-    <Region title={t("section.questions")} count={items.length}>
+    <Region title={t("section.questions")} fold="questions" count={items.length}>
       <div className="a-items">
         {items.map((question) => (
           <Item
@@ -164,7 +165,7 @@ type KnowledgeProps = { items: KnowledgeItem[]; more?: ReactNode; onOpen: (id: s
 export function Knowledge({ items, more, onOpen }: KnowledgeProps) {
   const t = useStrings();
   return (
-    <Region title={t("section.knowledge")} count={items.length}>
+    <Region title={t("section.knowledge")} fold="knowledge" count={items.length}>
       {items.length === 0 && <p className="a-quiet">{t("kb.empty")}</p>}
       <div className="a-items">
         {items.map((entry) => (

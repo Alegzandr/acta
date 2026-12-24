@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { createContext, use } from "react";
 import { useStrings } from "../strings";
 import { Icon } from "./controls";
 import { type Due, DueText, isClosed, Progress, type Status, StatusGlyph, UnreadDot } from "./marks";
@@ -11,32 +12,77 @@ export type TopicRow = {
   statusLabel: string;
   unread?: boolean;
   state?: string;
+  entries?: number;
   questions?: number;
   due?: Due;
   person?: string;
   updated: string;
 };
 
-/** A shown column with nothing to say on this row. */
-function Dash() {
-  return <span className="a-quiet">–</span>;
+/** The columns a table may go without: shown when a row has something to say in them. */
+export type TopicColumn = "state" | "entries" | "questions" | "person" | "due";
+export type TopicSort = { column: "title" | "due" | "updated" | "entries" | "questions"; descending: boolean };
+
+type TopicTableProps = {
+  columns: readonly TopicColumn[];
+  /** Absent for the tree's own order. */
+  sort?: TopicSort;
+  onSort?: (column: TopicSort["column"]) => void;
+  children: ReactNode;
+};
+
+const ColumnsContext = createContext<readonly TopicColumn[]>([]);
+
+const HEADS: { column: TopicColumn | "title" | "updated"; key: string; sorts?: TopicSort["column"] }[] = [
+  { column: "title", key: "table.title", sorts: "title" },
+  { column: "state", key: "section.state" },
+  { column: "entries", key: "table.entries", sorts: "entries" },
+  { column: "questions", key: "table.questions", sorts: "questions" },
+  { column: "person", key: "table.report_to" },
+  { column: "due", key: "table.due", sorts: "due" },
+  { column: "updated", key: "table.updated", sorts: "updated" },
+];
+
+export function TopicTable({ columns, sort, onSort, children }: TopicTableProps) {
+  const t = useStrings();
+  const shown = HEADS.filter(
+    ({ column }) => column === "title" || column === "updated" || columns.includes(column as TopicColumn),
+  );
+  return (
+    <ColumnsContext value={columns}>
+      <div className="a-table">
+        <div className="a-table-row" data-head>
+          <span className="a-table-glyph" />
+          {shown.map(({ column, key, sorts }) => (
+            <span key={column} className="a-table-cell" data-column={column}>
+              {sorts && onSort ? (
+                <button
+                  type="button"
+                  className="a-table-sort"
+                  data-sorted={sort?.column === sorts || undefined}
+                  onClick={() => onSort(sorts)}
+                >
+                  <span className="a-truncate">{t(key)}</span>
+                  {sort?.column === sorts && <Icon of={sort.descending ? ArrowDown : ArrowUp} size={14} />}
+                </button>
+              ) : (
+                <span className="a-truncate">{t(key)}</span>
+              )}
+            </span>
+          ))}
+        </div>
+        {children}
+      </div>
+    </ColumnsContext>
+  );
 }
 
-export function TopicTable({ children }: { children: ReactNode }) {
-  const t = useStrings();
+function Cell({ column, children }: { column: TopicColumn; children?: ReactNode }) {
+  if (!use(ColumnsContext).includes(column)) return null;
   return (
-    <div className="a-table">
-      <div className="a-table-row" data-head>
-        <span />
-        <span>{t("table.title")}</span>
-        <span className="a-table-state">{t("section.state")}</span>
-        <span className="a-table-end a-table-questions a-truncate">{t("table.questions")}</span>
-        <span className="a-table-person a-truncate">{t("table.report_to")}</span>
-        <span className="a-table-end">{t("table.due")}</span>
-        <span className="a-table-end">{t("table.updated")}</span>
-      </div>
-      {children}
-    </div>
+    <span className="a-table-cell a-num" data-column={column}>
+      {children ? <span className="a-truncate">{children}</span> : <span className="a-quiet">–</span>}
+    </span>
   );
 }
 
@@ -65,16 +111,21 @@ export function TopicTableRow({ row, onOpen }: { row: TopicRow; onOpen: (event: 
       onClick={(e) => onOpen({ newTab: e.ctrlKey || e.metaKey })}
       onKeyDown={(e) => e.key === "Enter" && onOpen({ newTab: e.ctrlKey || e.metaKey })}
     >
-      <StatusGlyph status={row.status} label={row.statusLabel} quiet />
-      <span className="a-table-title">
+      <span className="a-table-glyph">
+        <StatusGlyph status={row.status} label={row.statusLabel} quiet />
+      </span>
+      <span className="a-table-cell" data-column="title">
         <span className="a-truncate">{row.title}</span>
         {row.unread && <UnreadDot label={t("tree.unread")} />}
       </span>
-      <span className="a-table-state a-truncate">{row.state ?? <Dash />}</span>
-      <span className="a-table-end a-table-questions a-num">{row.questions || <Dash />}</span>
-      <span className="a-table-person a-truncate">{row.person ?? <Dash />}</span>
-      <span className="a-table-end">{row.due ? <DueText due={row.due} /> : <Dash />}</span>
-      <span className="a-table-end a-num">{row.updated}</span>
+      <Cell column="state">{row.state}</Cell>
+      <Cell column="entries">{row.entries}</Cell>
+      <Cell column="questions">{row.questions}</Cell>
+      <Cell column="person">{row.person}</Cell>
+      <Cell column="due">{row.due && <DueText due={row.due} />}</Cell>
+      <span className="a-table-cell a-num" data-column="updated">
+        {row.updated}
+      </span>
     </div>
   );
 }
