@@ -29,8 +29,11 @@ export interface Command {
   /** The first is the one shown. */
   keys: string[];
   macKeys?: string[];
+  linuxKeys?: string[];
   /** Fields do this themselves: the keys are left to them. */
   fields?: boolean;
+  /** The system or the field does it: the keys are shown, never listened to. */
+  native?: boolean;
   danger?: boolean;
 }
 
@@ -83,10 +86,15 @@ export const COMMANDS: readonly Command[] = [
   command("file", "tab.reopen", "tab.reopen", { keys: "Mod+Shift+T" }),
   command("file", "settings", "cmd.settings", { keys: "Mod+," }),
   // Alt+F4 closes the window on Windows, and macOS quits from its own menu.
-  command("file", "quit", "cmd.quit", { macKeys: [] }),
+  command("file", "quit", "cmd.quit", { linuxKeys: ["Mod+Q"] }),
 
   command("edit", "undo", "cmd.undo", { keys: "Mod+Z", fields: true }),
   command("edit", "redo", "cmd.redo", { keys: ["Mod+Shift+Z", "Mod+Y"], macKeys: ["Mod+Shift+Z"], fields: true }),
+  command("edit", "edit.cut", "md.cut", { keys: "Mod+X", native: true }),
+  command("edit", "edit.copy", "md.copy", { keys: "Mod+C", native: true }),
+  command("edit", "edit.paste", "md.paste", { keys: "Mod+V", native: true }),
+  command("edit", "edit.paste_plain", "cmd.md_paste_plain", { keys: "Mod+Shift+V", native: true }),
+  command("edit", "edit.select_all", "cmd.select_all", { keys: "Mod+A", native: true }),
   command("edit", "record.rename", "tree.rename", { keys: ["F2", "E"] }),
   command("edit", "record.move", "cmd.move_to", { keys: "M" }),
   command("edit", "record.reorder_up", "folders.move_up", { keys: "Alt+ArrowUp" }),
@@ -246,7 +254,7 @@ export const COMMANDS: readonly Command[] = [
   command("help", "about", "cmd.about"),
 
   command("row", "tree.collapse_all", "cmd.tree_collapse_all"),
-  command("row", "record.open_new_tab", "tab.open_new"),
+  command("row", "record.open_new_tab", "tab.open_new", { keys: "Mod+Enter" }),
   ...VIEWS.flatMap((view) => {
     const name = (t: Translate) => t(VIEW_NAMES[view]);
     return [
@@ -307,13 +315,15 @@ export const COMMANDS: readonly Command[] = [
 const BY_ID = new Map(COMMANDS.map((one) => [one.id, one]));
 export const commandOf = (id: string): Command | undefined => BY_ID.get(id);
 
-export const keysOf = ({ keys, macKeys }: Command, mac: boolean) => (mac && macKeys ? macKeys : keys);
+/** Without `linux`, what only Linux has is left out. */
+export const keysOf = ({ keys, macKeys, linuxKeys }: Command, mac: boolean, linux = false) =>
+  (mac ? macKeys : linux ? linuxKeys : undefined) ?? keys;
 
 /** Commands by chord, as `chordsOf` writes them. */
-export function keymap(mac: boolean): Map<string, Command[]> {
+export function keymap(mac: boolean, linux = false): Map<string, Command[]> {
   const map = new Map<string, Command[]>();
-  for (const one of COMMANDS) {
-    for (const chord of keysOf(one, mac).map((keys) => canonical(keys, mac))) {
+  for (const one of COMMANDS.filter(({ native }) => !native)) {
+    for (const chord of keysOf(one, mac, linux).map((keys) => canonical(keys, mac))) {
       map.set(chord, [...(map.get(chord) ?? []), one]);
     }
   }

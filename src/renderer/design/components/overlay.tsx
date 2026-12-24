@@ -17,6 +17,8 @@ export type MenuEntry =
       /** Why it is disabled, when the page does not show it: said on hover. */
       why?: string;
       danger?: boolean;
+      /** Names what the menu is about: not a choice. */
+      heading?: boolean;
       /** Opens to the side instead of acting. */
       submenu?: MenuEntry[];
     };
@@ -60,7 +62,8 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
 
   useEffect(() => {
     const before = document.activeElement;
-    box.current?.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")?.focus();
+    const first = box.current?.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])");
+    (first ?? box.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
     return () => {
       if (before instanceof HTMLElement) before.focus();
     };
@@ -80,7 +83,8 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
 
   function onKeyDown(e: KeyboardEvent) {
     e.stopPropagation();
-    const all = rows().filter((row) => row.getAttribute("aria-disabled") !== "true");
+    // The disabled ones too: a menu can be read whole.
+    const all = rows();
     const at = all.indexOf(document.activeElement as HTMLElement);
     const go = (i: number) => all[(i + all.length) % all.length]?.focus();
     switch (e.key) {
@@ -101,12 +105,12 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
         onClose();
         break;
       case "ArrowRight":
-        if (all[at]?.hasAttribute("aria-haspopup")) all[at].click();
+        if (all[at]?.matches("[aria-haspopup]:not([aria-disabled=true])")) all[at].click();
         else onSide?.(1);
         break;
       case "ArrowLeft":
-        if (onSide) onSide(-1);
-        else if (box.current?.dataset.nested) onClose();
+        if (box.current?.dataset.nested) onClose();
+        else onSide?.(-1);
         break;
       default: {
         if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey) return;
@@ -143,6 +147,12 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
           item === "line" ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: separators have nothing else to be told apart by
             <div key={`line-${i}`} className="a-menu-line" />
+          ) : item.heading ? (
+            <div key={item.id} className="a-menu-heading">
+              {item.lead}
+              {item.icon && <Icon of={item.icon} size={14} />}
+              <span className="a-truncate">{item.label}</span>
+            </div>
           ) : (
             <button
               key={item.id}
@@ -159,7 +169,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
               className="a-menu-item"
               data-tone={item.danger ? "danger" : undefined}
               onPointerEnter={(e) => {
-                if (!item.disabled) e.currentTarget.focus();
+                if (!item.disabled) e.currentTarget.focus({ preventScroll: true });
                 setOpen(item.submenu && !item.disabled ? { id: item.id, anchor: e.currentTarget } : null);
               }}
               onClick={(e) => {
@@ -186,6 +196,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
           anchor={open.anchor}
           onPick={onPick}
           onClose={() => setOpen(null)}
+          onSide={onSide}
         />
       )}
     </>

@@ -62,6 +62,7 @@ export function App({ info }: { info: AppInfo }) {
     const mac = info.platform === "darwin";
     return listenToKeys({
       mac,
+      linux: info.platform === "linux",
       passes: (e) => e.target instanceof Element && e.target.closest(".t-view") !== null && !keptByApp(e, mac),
     });
   }, [info.platform]);
