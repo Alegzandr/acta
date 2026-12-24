@@ -221,7 +221,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
 
   const buttons = (
     <>
-      <Button disabled={!canRestore} onClick={() => void restore()}>
+      <Button variant="primary" disabled={!canRestore} onClick={() => void restore()}>
         {t("common.restore")}
       </Button>
       <Button variant="ghost" disabled={!canDelete} onClick={() => void ask(false)}>
@@ -246,7 +246,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
         tools={
           <ToolLine end={buttons}>
             <span className="a-quiet a-num">
-              {[t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
+              {[chosen.length > 0 && t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
             </span>
           </ToolLine>
         }
@@ -263,16 +263,11 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
                 </>
               }
               notice={reason && <Notice>{reason}</Notice>}
-              actions={
-                <Button variant="primary" disabled={!canRestore} onClick={() => void restore()}>
-                  {t("common.restore")}
-                </Button>
-              }
             >
               {only.label.trim() !== firstLine(only.label) && <p className="a-prose">{only.label}</p>}
             </Reader>
           ) : (
-            <PageState title={t("trash.selected", { n: chosen.length })} text={t("trash.hint")} />
+            <PageState title={t("trash.selected", { n: chosen.length })} />
           )
         }
       >

@@ -458,6 +458,7 @@
   "kb.more_epic": "{n} more in the topics of this epic",
   "kb.more_project": "{n} more in this project’s epics and topics",
   "kb.empty": "No documents or memories yet.",
+  "kb.empty_body": "Claude Code writes them as it works, and reads them in the next sessions.",
   "kb.summary.memory": "One line: the fact, in short",
   "kb.summary.document": "One line: what this is and when to read it",
   "kb.show_history": "Show history",

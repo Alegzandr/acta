@@ -298,7 +298,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   if (rows.live.length === 0 && rows.inactive.length === 0) {
     return (
       <Page head={head}>
-        <PageState title={t("kb.empty")} />
+        <PageState title={t("kb.empty")} text={t("kb.empty_body")} />
         {menu}
       </Page>
     );
