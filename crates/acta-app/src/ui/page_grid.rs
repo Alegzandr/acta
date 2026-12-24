@@ -19,16 +19,26 @@ pub const NARROW_GROUP: f32 = 452.;
 /// overflows (4.2.2, Region heights, step 4).
 pub const FLEX_MIN: f32 = 160.;
 
+/// The measure of running prose, in em of the text's own size
+/// (typography.md 3.3): about 75 characters a line at every size.
+const MEASURE_EM: f32 = 34.;
+
 /// The measure (typography.md 3.3): running prose never wraps wider than
-/// 40 em of the reading size (560, 600 or 680).
+/// 34 em of the reading size (476, 510 or 578).
 pub fn measure(size: TextSize) -> f32 {
-    40. * size.reading().0.0
+    MEASURE_EM * size.reading().0.0
 }
 
-/// The measure of a document's text: 40 em of `type.document` (640 at
-/// Default).
+/// The measure of `type.ui` text that wraps to several lines (the text of
+/// a question): 476 at every Text size, which `type.ui` ignores.
+pub fn ui_measure() -> f32 {
+    MEASURE_EM * crate::type_scale::UI.size
+}
+
+/// The measure of a document's text: 34 em of `type.document` (510, 544
+/// or 612).
 pub fn document_measure(size: TextSize) -> f32 {
-    40. * size.reading().1.0
+    MEASURE_EM * size.reading().1.0
 }
 
 /// The widest a stacked column gets: stacked pages exist under 960, with
@@ -476,14 +486,17 @@ mod tests {
             assert!(columns.iter().all(|c| c.fract() == 0.), "{p}");
         }
         let widths: Vec<f32> = TextSize::ALL.iter().map(|s| measure(*s)).collect();
-        assert_eq!(widths, [560., 600., 680.]);
+        assert_eq!(widths, [476., 510., 578.]);
+        let widths: Vec<f32> = TextSize::ALL.iter().map(|s| document_measure(*s)).collect();
+        assert_eq!(widths, [510., 544., 612.]);
+        assert_eq!(ui_measure(), 476.);
         // Stacked, the column is the measure at most.
         let grid = decide(GridPage::Project, 900., 900., TextSize::Large);
         assert_eq!(
             grid.layout,
             Layout::Stacked {
                 padding: 32.,
-                column: 680.
+                column: 578.
             }
         );
     }

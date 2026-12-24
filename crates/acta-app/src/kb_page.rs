@@ -3252,7 +3252,8 @@ impl DocPage {
                     }))
                     .into_any_element()
             } else {
-                ui::document_prose()
+                div()
+                    .w_full()
                     .child(markdown_view::document("history-body", body.clone(), t))
                     .into_any_element()
             };
@@ -3288,9 +3289,14 @@ impl DocPage {
     }
 
     /// The body in parts cut at its headings, each heading's place kept
-    /// for "Go to heading"; 16 between parts, as between paragraphs.
+    /// for "Go to heading"; each is as far from the part above as its
+    /// heading is in one text (typography.md 3.3).
     fn render_body(&self, body: &str, t: &Tokens) -> AnyElement {
         let parts = kb_model::body_parts(body);
+        let levels: Vec<u8> = acta_core::markdown::outline(body)
+            .iter()
+            .map(|section| section.level.clamp(1, 6) as u8)
+            .collect();
         let headings = std::rc::Rc::clone(&self.headings);
         let (scroll, laid_at) = (self.scroll.clone(), Rc::clone(&self.laid_at));
         let count = parts.iter().filter(|(h, _)| h.is_some()).count();
@@ -3298,11 +3304,14 @@ impl DocPage {
         div()
             .flex()
             .flex_col()
-            .gap(px(16.))
             .children(parts.into_iter().enumerate().map(|(i, (heading, text))| {
+                let level = heading.and_then(|h| levels.get(h).copied());
+                let above = level.map_or(0., |l| markdown_view::heading_gap_at(i == 0, true, l));
                 let headings = std::rc::Rc::clone(&headings);
                 let (scroll, laid_at) = (scroll.clone(), Rc::clone(&laid_at));
                 div()
+                    .w_full()
+                    .mt(px(above))
                     .relative()
                     .children(heading.map(|h| {
                         ui::measure(move |bounds, _| {
@@ -3312,11 +3321,7 @@ impl DocPage {
                             }
                         })
                     }))
-                    .child(ui::document_prose().child(markdown_view::document(
-                        ("doc-body", i),
-                        text,
-                        t,
-                    )))
+                    .child(markdown_view::document(("doc-body", i), text, t).part())
             }))
             .into_any_element()
     }

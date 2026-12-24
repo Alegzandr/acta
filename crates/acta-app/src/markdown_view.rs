@@ -30,7 +30,8 @@ use std::time::Duration;
 
 use acta_ui::base::text::editor_host::{self, BlockNode, FlowPosition, RenderContext};
 use acta_ui::base::text::{
-    InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView, TextViewStyle,
+    BlockRhythm, InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, TextView,
+    TextViewStyle, quote_rule,
 };
 use acta_ui::base::{ScrollableMask, Scrollbar, ScrollbarMode};
 use gpui::prelude::FluentBuilder as _;
@@ -67,13 +68,16 @@ pub fn short(
         text: text.into(),
         tokens: tokens.clone(),
         document: false,
+        part: false,
         base: None,
     }
 }
 
 /// A document body: `type.document` at the Text size setting, paragraph gap
-/// 16; h1 the page title's 24, h2 three px over the body (at most 22), h3
-/// one px over it, so the steps hold at every Text size.
+/// 16; h1 six px over the body (at most 23, under the page title's 24), h2
+/// three and h3 one, so the steps hold at every Text size. Its prose wraps
+/// at the document measure, left in a wider region; a code block or a table
+/// wider than that takes the region's width before it scrolls.
 pub fn document(
     id: impl Into<ElementId>,
     text: impl Into<SharedString>,
@@ -84,6 +88,7 @@ pub fn document(
         text: text.into(),
         tokens: tokens.clone(),
         document: true,
+        part: false,
         base: None,
     }
 }
@@ -95,12 +100,21 @@ pub struct MarkdownView {
     text: SharedString,
     tokens: Tokens,
     document: bool,
+    /// A part of a longer text, which the caller places.
+    part: bool,
     /// The text's own directory in its folder (a file in the viewer):
     /// relative links start there. `None` for a timeline text.
     base: Option<SharedString>,
 }
 
 impl MarkdownView {
+    /// A part of a longer text, cut at a heading: the space above its
+    /// heading is the caller's ([`heading_gap_at`]).
+    pub fn part(mut self) -> Self {
+        self.part = true;
+        self
+    }
+
     /// Relative links of this text start from `dir` (a file of a folder,
     /// shown in the viewer).
     pub fn base(mut self, dir: impl Into<SharedString>) -> Self {
@@ -169,22 +183,93 @@ fn inline_code_size() -> f32 {
     }
 }
 
-fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
-    let body = if document {
-        type_scale::DOCUMENT.size()
-    } else {
-        type_scale::READING.size()
+/// The one height of an inline code span's fill, whatever is in it: 17 /
+/// 18 / 19 for Small / Default / Large.
+fn inline_code_height() -> f32 {
+    inline_code_size() + 5.
+}
+
+/// The size and line of a heading (typography.md 3.2, derived roles): they
+/// follow the body, and a document's h1 stays under its page's title.
+fn heading_role(document: bool, level: u8, size: TextSize) -> (f32, f32) {
+    let at = |small, default, large| match size {
+        TextSize::Small => small,
+        TextSize::Default => default,
+        TextSize::Large => large,
     };
+    match (document, level) {
+        (false, 1 | 2) => at((16., 22.), (17., 22.), (19., 24.)),
+        (false, _) => at((14., 20.), (15., 22.), (17., 24.)),
+        (true, 1) => at((21., 28.), (22., 28.), (23., 30.)),
+        (true, 2) => at((18., 24.), (19., 26.), (21., 28.)),
+        (true, _) => at((16., 22.), (17., 24.), (19., 26.)),
+    }
+}
+
+/// The space above and below a heading (typography.md 3.3).
+pub(crate) fn heading_gaps(document: bool, level: u8) -> (f32, f32) {
+    match (document, level) {
+        (true, 1 | 2) => (32., 12.),
+        _ => (24., 8.),
+    }
+}
+
+/// The space above a heading that opens a text: it reads as the text's own
+/// title under its section's label.
+pub(crate) const FIRST_HEADING: f32 = 8.;
+
+/// The space above a heading of `level`: the first block of its text, or
+/// under the text before it.
+pub(crate) fn heading_gap_at(first: bool, document: bool, level: u8) -> f32 {
+    if first {
+        FIRST_HEADING
+    } else {
+        heading_gaps(document, level).0
+    }
+}
+
+/// The gap between paragraphs, the gap between list items and the marker
+/// column of a list.
+pub(crate) fn block_gaps(document: bool) -> (f32, f32, f32) {
+    if document {
+        (16., 6., 24.)
+    } else {
+        (12., 4., 20.)
+    }
+}
+
+/// The lengths of typography.md 3.3 (Setting, Documents, Vertical rhythm).
+fn rhythm(tokens: &Tokens, document: bool) -> BlockRhythm {
+    let (_, item_gap, indent) = block_gaps(document);
+    let gaps = |i: usize| heading_gaps(document, i as u8 + 1);
+    BlockRhythm {
+        heading_above: std::array::from_fn(|i| px(gaps(i).0)),
+        heading_below: std::array::from_fn(|i| px(gaps(i).1)),
+        first_heading: px(FIRST_HEADING),
+        list_indent: px(indent),
+        item_gap: px(item_gap),
+        rule_gap: px(RULE_GAP),
+        quote_rule: quote(tokens),
+        column_max: px(320. + 2. * 12.),
+        measure: document.then(|| px(ui::document_measure())),
+    }
+}
+
+/// The space above and below a thematic break.
+pub(crate) const RULE_GAP: f32 = 16.;
+
+/// The rule of a quote: neutral, 2 wide, never coloured.
+fn quote(tokens: &Tokens) -> (gpui::Hsla, Pixels) {
+    (tokens.border_default, px(2.))
+}
+
+fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
     let secondary = tokens.text_secondary;
     let heading = move |level: u8| {
-        let size = match (document, level) {
-            (false, 1 | 2) => body + 2.,
-            (false, _) => body,
-            (true, 1) => 24.,
-            (true, 2) => (body + 3.).min(22.),
-            (true, _) => body + 1.,
-        };
-        let refinement = StyleRefinement::default().text_size(px(size));
+        let (size, line) = heading_role(document, level, type_scale::text_size());
+        let refinement = StyleRefinement::default()
+            .text_size(px(size))
+            .line_height(px(line));
         if level >= 4 {
             refinement.text_color(secondary)
         } else {
@@ -204,14 +289,15 @@ fn text_style(tokens: &Tokens, document: bool) -> TextViewStyle {
         .with_selection(tokens.selection)
         .with_code_background(tokens.bg_sunken)
         .with_border(tokens.border_subtle)
-        .with_paragraph_gap(rems(if document { 1. } else { 0.75 }))
+        .with_paragraph_gap(rems(block_gaps(document).0 / 16.))
+        .with_rhythm(rhythm(tokens, document))
         .with_heading(heading)
         .with_inline_code_style(
             StyleRefinement::default()
                 .font_family(FONT_MONO)
                 .text_size(px(inline_code_size()))
-                .text_color(tokens.text_primary)
-                .bg(tokens.bg_sunken)
+                .bg(tokens.fill_selected)
+                .h(px(inline_code_height()))
                 .px(px(4.))
                 .rounded(px(RADIUS_XS)),
         )
@@ -651,14 +737,22 @@ impl RenderOnce for MarkdownView {
         // before `TextView` parses anything.
         if policy::too_deep(&self.text) || !parse_guard(&self.text, &state, cx) {
             return root
+                .when(self.document, |d| d.max_w(px(ui::document_measure())))
                 .flex()
                 .flex_col()
                 .children(self.text.lines().map(|line| div().child(line.to_string())));
         }
         let (prep, ready) = facts(&self.text, &state, cx);
+        let mut style = text_style(tokens, self.document);
+        if self.part {
+            style = style.with_rhythm(BlockRhythm {
+                first_heading: Pixels::ZERO,
+                ..rhythm(tokens, self.document)
+            });
+        }
         let env = Arc::new(Env {
             tokens: tokens.clone(),
-            style: text_style(tokens, self.document),
+            style,
             document: self.document,
             links: Links {
                 state: state.downgrade(),
@@ -773,19 +867,15 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
             fnref: Some(Arc::new(move |node, context, window, cx| {
                 render_fnref(node, context, &fnref_prep, &fnref_env, window, cx)
             })),
-            code_span: Some(Arc::new(move |node, _, _, _| {
-                Some(InlineElement::new(code_span(
-                    node.as_text(),
-                    &span_env.tokens,
-                )))
+            code_span: Some(Arc::new(move |node, context, window, _| {
+                let (code, baseline) = code_span(node.as_text(), &span_env.tokens, context, window);
+                Some(InlineElement::new(code).with_baseline(baseline))
             })),
             plain_link: Some(Arc::new(|node, _, _, _| render_plain_link(node))),
-            path_code: Some(Arc::new(move |node, _, _, _| {
-                Some(InlineElement::new(path_code(
-                    node,
-                    &path_env.tokens,
-                    path_env.links.base.clone(),
-                )))
+            path_code: Some(Arc::new(move |node, context, window, _| {
+                let base = path_env.links.base.clone();
+                let (code, baseline) = path_code(node, &path_env.tokens, base, context, window);
+                Some(InlineElement::new(code).with_baseline(baseline))
             })),
         },
         nested,
@@ -801,22 +891,28 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
         .block_renderer(parse::LIST, move |node, window, cx| {
             render_list(node, &list_prep, &list_env, window, cx)
         });
-    for (name, key) in parse::ALERTS.into_iter().zip([
-        Key::MdAlertNote,
-        Key::MdAlertTip,
-        Key::MdAlertImportant,
-        Key::MdAlertWarning,
-        Key::MdAlertCaution,
+    let t = &env.tokens;
+    for (name, (key, glyph, color)) in parse::ALERTS.into_iter().zip([
+        (Key::MdAlertNote, Icon::Info, t.text_secondary),
+        (Key::MdAlertTip, Icon::Lightbulb, t.text_secondary),
+        (
+            Key::MdAlertImportant,
+            Icon::MessageSquareWarning,
+            t.text_secondary,
+        ),
+        (Key::MdAlertWarning, Icon::TriangleAlert, t.warning),
+        (Key::MdAlertCaution, Icon::OctagonAlert, t.danger),
     ]) {
         let tokens = env.tokens.clone();
-        let warn = matches!(name, "warning" | "caution");
         ext = ext.block_surface(name, move |_, cx| {
             let word = text(settings::locale(cx), key);
             div()
+                .relative()
                 .flex()
                 .flex_col()
                 .pl(px(16.))
                 .text_color(tokens.text_secondary)
+                .child(quote_rule(quote(&tokens)))
                 .child(
                     type_scale::UI_STRONG
                         .el()
@@ -826,9 +922,7 @@ fn extensions(prep: &Arc<Prepared>, env: &Arc<Env>, nested: bool) -> MarkdownExt
                         .gap(px(6.))
                         .pb(px(4.))
                         .text_color(tokens.text_secondary)
-                        .when(warn, |row| {
-                            row.child(icon(Icon::TriangleAlert, 14., tokens.warning))
-                        })
+                        .child(icon(glyph, 14., color))
                         .child(word),
                 )
         });
@@ -989,7 +1083,7 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
         }))
         .child(copy);
     let thumb = chrome_colors.thumb;
-    div()
+    let block = div()
         .id(("md-code", start))
         .group(group)
         .relative()
@@ -1032,7 +1126,25 @@ fn render_code(node: &MarkdownNode, env: &Env, window: &mut Window, cx: &mut App
                     }),
             ),
         )
-        .child(chrome)
+        .child(chrome);
+    if !env.document {
+        return block.into_any_element();
+    }
+    // At the measure, or as wide as its longest line up to its region's
+    // width: the column is as wide as the wider of the two.
+    div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .max_w_full()
+                .child(div().w(px(ui::document_measure())).max_w_full())
+                .child(block),
+        )
         .into_any_element()
 }
 
@@ -1101,26 +1213,58 @@ fn render_list(
         .render(0, FlowPosition::at(&blocks, 0, true), &context, window, cx)
 }
 
-/// Inline code drawn by Acta (a span over a line ending): the look the
-/// text view gives inline code.
-fn code_span(code: &str, t: &Tokens) -> Div {
-    div()
+/// How far a font's baseline is under the middle of its line box.
+fn baseline_drop(style: &gpui::TextStyle, size: Pixels, window: &Window) -> Pixels {
+    let line = window
+        .text_system()
+        .shape_line(" ".into(), size, &[style.to_run(1)], None);
+    (line.ascent - line.descent) / 2.
+}
+
+/// Inline code drawn by Acta (a span over a line ending, a path): the look
+/// the text view gives inline code, with its baseline. Its text sits on the
+/// baseline of the text around it, and its fill is centred on their line.
+fn code_span(
+    code: &str,
+    t: &Tokens,
+    context: &InlineRenderContext,
+    window: &Window,
+) -> (Div, Pixels) {
+    let (size, height) = (px(inline_code_size()), px(inline_code_height()));
+    let around = context.text_style();
+    let mono = gpui::TextStyle {
+        font_family: FONT_MONO.into(),
+        ..around.clone()
+    };
+    let drop = baseline_drop(around, context.font_size(), window);
+    let shift = drop - baseline_drop(&mono, size, window);
+    let el = div()
+        .h(height)
         .font_family(FONT_MONO)
-        .text_size(px(inline_code_size()))
-        .text_color(t.text_primary)
-        .bg(t.bg_sunken)
+        .text_size(size)
+        .line_height(height)
+        .whitespace_nowrap()
+        .bg(t.fill_selected)
         .px(px(4.))
         .rounded(px(RADIUS_XS))
-        .child(code.to_string())
+        .child(div().relative().top(shift).child(code.to_string()));
+    (el, height / 2. + drop)
 }
 
 /// Inline code naming a file of the folder: the inline code's look, a
 /// pointer, and a click opens it in the file viewer.
-fn path_code(node: &MarkdownNode, t: &Tokens, base: Option<SharedString>) -> gpui::Stateful<Div> {
+fn path_code(
+    node: &MarkdownNode,
+    t: &Tokens,
+    base: Option<SharedString>,
+    context: &InlineRenderContext,
+    window: &Window,
+) -> (gpui::Stateful<Div>, Pixels) {
     let path = node.as_text().to_string();
     let start = node.source_range().map_or(0, |r| r.start);
     let accent = t.accent;
-    code_span(&path, t)
+    let (code, baseline) = code_span(&path, t, context, window);
+    let code = code
         .id(("md-path", start))
         .cursor_pointer()
         .hover(move |s| s.text_color(accent))
@@ -1131,7 +1275,8 @@ fn path_code(node: &MarkdownNode, t: &Tokens, base: Option<SharedString>) -> gpu
                 return;
             }
             open_path(&path, base.as_deref(), window, cx)
-        })
+        });
+    (code, baseline)
 }
 
 /// A link of a nested list that does not open: its text, with its
@@ -1297,6 +1442,7 @@ fn notes(owner: &ElementId, prep: &Arc<Prepared>, env: &Arc<Env>) -> Option<Div>
     Some(
         div()
             .w_full()
+            .when(env.document, |d| d.max_w(px(ui::document_measure())))
             .pt(px(16.))
             .child(div().h(px(1.)).bg(t.border_subtle))
             .child(div().pt(px(16.)).child(list)),

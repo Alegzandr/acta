@@ -687,6 +687,32 @@ mod tests {
                 let measured = ratio(rgb8(t.text_tertiary), blend(t.fill_hover, *surface));
                 check("tertiary on hover", measured, pick(&d, &l, i));
             }
+            // Inline code and quotes of rendered Markdown, over sunken /
+            // base / raised (the reading review of 2026-12-16).
+            for (fg, documented) in [
+                (t.text_primary, if dark { 8.90 } else { 11.37 }),
+                (t.text_secondary, if dark { 5.32 } else { 6.42 }),
+            ] {
+                let measured = ratio(rgb8(fg), blend(t.fill_selected, t.bg_raised));
+                check("inline code on raised", measured, documented);
+            }
+            let text = [t.bg_sunken, t.bg_base, t.bg_raised];
+            for (i, surface) in text.iter().enumerate() {
+                let chip = blend(t.fill_selected, *surface);
+                let (d, l) = ([5.81, 5.37, 4.82], [4.54, 4.82, 5.02]);
+                check(
+                    "accent inline code",
+                    ratio(rgb8(t.accent), chip),
+                    pick(&d, &l, i),
+                );
+                let (d, l) = ([1.25, 1.26, 1.27], [1.17, 1.18, 1.18]);
+                check("the chip", ratio(rgb8(*surface), chip), pick(&d, &l, i));
+            }
+            let (d, l) = ([1.60, 1.45], [1.38, 1.44]);
+            for (i, surface) in [t.bg_base, t.bg_raised].iter().enumerate() {
+                let measured = ratio(rgb8(t.border_default), opaque(rgb8(*surface)));
+                check("the rule of a quote", measured, pick(&d, &l, i));
+            }
             let measured = ratio(rgb8(t.warning), blend(t.fill_hover, t.bg_base));
             check("warning on hover", measured, if dark { 5.99 } else { 5.27 });
             let measured = ratio(rgb8(t.accent), blend(t.fill_selected, t.bg_sunken));

@@ -781,9 +781,15 @@ pub fn segmented(tokens: &Tokens) -> Div {
 }
 
 /// The measure (typography.md 3.3): running prose never wraps wider than
-/// 40 em of the reading size, at the Text size in force.
+/// 34 em of the reading size, at the Text size in force.
 pub fn prose_measure() -> f32 {
     page_grid::measure(type_scale::text_size())
+}
+
+/// The measure of `type.ui` text that wraps to several lines (the text of
+/// a question).
+pub fn ui_measure() -> f32 {
+    page_grid::ui_measure()
 }
 
 /// The measure of a document's text (`type.document`).
@@ -1291,8 +1297,8 @@ mod tests {
 
     #[test]
     fn a_decision_box_is_its_prose_plus_its_padding() {
-        // At the default measure of 600: mark 20 + 12 + 600 + 32 + 2.
-        assert_eq!(decision_box_for(600.), 666.);
+        // At the default measure of 510: mark 20 + 12 + 510 + 32 + 2.
+        assert_eq!(decision_box_for(510.), 576.);
     }
 
     #[test]

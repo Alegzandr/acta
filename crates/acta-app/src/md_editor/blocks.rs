@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use acta_editor::chunks::{Chunks, Parsed};
-use acta_editor::outline::{Block, BlockKind, Kind};
+use acta_editor::outline::{Block, BlockKind, Kind, Outline};
 use acta_editor::text::{line_end, line_start, next_line_start};
 use acta_editor::view::{self, Shown, Style};
 use acta_ui::base::text::editor_host::{BlockNode, InlineNode, Paragraph, TextMark};
@@ -472,6 +472,27 @@ pub(crate) fn plain_block(text: &str, range: Range<usize>) -> ViewBlock {
     }
 }
 
+/// Whether the space above block `span` is that of a tight list's items, as
+/// in reading: the whole list is tight or loose. What opens a nested list
+/// follows the list around it, and the first item of an outer one is a
+/// block like any other.
+fn tight_above(outline: &Outline, span: usize) -> bool {
+    let list_of = |span| {
+        outline
+            .ancestors(span)
+            .find(|&a| matches!(outline.kind(a), Kind::List { .. }))
+    };
+    let mut span = span;
+    while let Some(list) = list_of(span) {
+        let opens = outline.range(list).start == outline.range(span).start;
+        if !opens {
+            return matches!(outline.kind(list), Kind::List { loose: false, .. });
+        }
+        span = list;
+    }
+    false
+}
+
 /// The blocks of one chunk (`text` is the chunk's), offsets from its start.
 fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
     let outline = &parsed.outline;
@@ -507,7 +528,6 @@ fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
         return out;
     }
     let mut out = Vec::with_capacity(parsed.blocks.len());
-    let mut prev: Option<Range<usize>> = None;
     for b in &parsed.blocks {
         let lists = outline
             .ancestors(b.span)
@@ -522,12 +542,7 @@ fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
         } else {
             items
         };
-        // A list item right under another one (its sibling, its parent or
-        // a nested item), no blank line between: the list's tight spacing.
-        let tight = b.kind == BlockKind::ListItem
-            && prev
-                .as_ref()
-                .is_some_and(|r| !acta_editor::text::has_blank_line(&text[r.end..b.range.start]));
+        let tight = tight_above(outline, b.span);
         let task = match outline.kind(b.span) {
             Kind::ListItem { checked: Some(_) } => {
                 acta_editor::lex::marker_at(text, line_start(text, b.range.start))
@@ -550,7 +565,6 @@ fn chunk_blocks(text: &str, parsed: &Parsed, chunk: usize) -> Vec<ViewBlock> {
             lines: src.lines().count().max(1) as u32,
             height: Rc::default(),
         });
-        prev = (b.kind == BlockKind::ListItem).then(|| b.range.clone());
     }
     out
 }
@@ -834,8 +848,8 @@ mod tests {
             got,
             vec![
                 ("- a", 0, false, 0),
-                ("- b", 0, true, 0),
-                ("  - c", 1, true, 0),
+                ("- b", 0, false, 0),
+                ("  - c", 1, false, 0),
                 ("- d", 0, false, 0),
                 ("> q", 0, false, 1),
             ]

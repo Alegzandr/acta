@@ -23,7 +23,7 @@ use gpui::{
 
 use super::MdEditor;
 use super::blocks::{self, Colors, FrameBlock, FrameLeaf, LeafMap, ViewBlock};
-use crate::markdown_view::Kit;
+use crate::markdown_view::{self, Kit};
 use crate::theme::{FONT_MONO, RADIUS_MD, Tokens};
 use crate::type_scale;
 use crate::zoom::px;
@@ -66,6 +66,7 @@ pub struct Prepainted {
 
 /// Lengths of the text, at the window's zoom.
 struct Metrics {
+    document: bool,
     body: f32,
     line: Pixels,
     gap: Pixels,
@@ -76,12 +77,43 @@ struct Metrics {
 fn metrics(kit: &Kit, document: bool) -> Metrics {
     let role = kit.role();
     let body = role.size();
+    let (gap, tight, _) = markdown_view::block_gaps(document);
     Metrics {
         body,
         line: px(role.line()),
-        gap: px(if document { 16. } else { 12. }),
-        tight: px(body * 0.25),
-        indent: px(body * 1.4),
+        document,
+        gap: px(gap),
+        tight: px(tight),
+        indent: metrics_indent(document),
+    }
+}
+
+/// The space above block `i`, the space reading gives it (typography.md
+/// 3.3): a heading's own above it, less than a paragraph's gap under it.
+fn gap_above(list: &[ViewBlock], i: usize, m: &Metrics) -> Pixels {
+    let heading = |b: &ViewBlock| match b.kind {
+        BlockKind::Heading(level) if !b.plain => Some((
+            markdown_view::heading_gap_at(i == 0, m.document, level),
+            markdown_view::heading_gaps(m.document, level).1,
+        )),
+        _ => None,
+    };
+    let b = &list[i];
+    let above = heading(b).map(|(above, _)| above);
+    let Some(before) = i.checked_sub(1).map(|p| &list[p]) else {
+        return px(above.unwrap_or(0.));
+    };
+    let gap = match (above, heading(before)) {
+        (Some(above), _) => px(above),
+        (None, Some((_, below))) => px(below),
+        (None, None) if b.tight => m.tight,
+        (None, None) => m.gap,
+    };
+    let rule = |b: &ViewBlock| b.kind == BlockKind::ThematicBreak && !b.plain;
+    if rule(b) || rule(before) {
+        gap.max(px(markdown_view::RULE_GAP))
+    } else {
+        gap
     }
 }
 
@@ -164,9 +196,7 @@ impl MdEditor {
         let view = self.view.borrow();
         let mut total = 0f32;
         for (i, b) in view.list.iter().enumerate() {
-            if i > 0 {
-                total += f32::from(if b.tight { m.tight } else { m.gap });
-            }
+            total += f32::from(gap_above(&view.list, i, &m));
             let h = if active.contains(&i) {
                 view.active_height(b, wk)
             } else {
@@ -362,9 +392,7 @@ fn layout_frame(
         let is_active = active.contains(&i);
         let guess = {
             let b = &view.list[i];
-            if i > 0 {
-                y += f32::from(if b.tight { m.tight } else { m.gap });
-            }
+            y += f32::from(gap_above(&view.list, i, &m));
             let cached = if is_active {
                 view.active_height(b, wk)
             } else {
@@ -764,12 +792,7 @@ impl MdEditor {
 }
 
 fn metrics_indent(document: bool) -> Pixels {
-    let body = if document {
-        type_scale::DOCUMENT.size()
-    } else {
-        type_scale::READING.size()
-    };
-    px(body * 1.4)
+    px(markdown_view::block_gaps(document).2)
 }
 
 fn dist_y(at: Point<Pixels>, b: Bounds<Pixels>) -> f32 {
@@ -936,4 +959,55 @@ pub(crate) fn line_edge(e: &MdEditor, dir: Dir, _: &Window) -> usize {
         _ => fb.bounds.right() + px(1000.),
     };
     offset_in(f, fb, point(x, p.y + h * 0.5), text).unwrap_or_else(logical)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acta_editor::chunks::Chunks;
+
+    /// The gap above each block of `text`, in pixels.
+    fn gaps(text: &str, document: bool) -> Vec<f32> {
+        let mut view = super::super::blocks::View::default();
+        view.sync(text, &Chunks::build(text), 0);
+        let (gap, tight, indent) = markdown_view::block_gaps(document);
+        let m = Metrics {
+            document,
+            body: 15.,
+            line: px(24.),
+            gap: px(gap),
+            tight: px(tight),
+            indent: px(indent),
+        };
+        (0..view.list.len())
+            .map(|i| f32::from(gap_above(&view.list, i, &m)))
+            .collect()
+    }
+
+    /// The gaps reading gives (typography.md 3.3): the text does not move
+    /// when it opens for editing.
+    #[test]
+    fn the_gaps_are_those_of_reading() {
+        for (text, short, document) in [
+            ("a\n\nb\n", [0., 12.].as_slice(), [0., 16.].as_slice()),
+            // A tight list, its nested one, and what follows.
+            (
+                "a\n\n- b\n- c\n  - d\n  - e\n- f\n\ng\n",
+                &[0., 12., 4., 4., 4., 4., 12.],
+                &[0., 16., 6., 6., 6., 6., 16.],
+            ),
+            // One blank line makes the whole list loose, not its nested one.
+            (
+                "- b\n- c\n  - d\n  - e\n\n- f\n",
+                &[0., 12., 12., 4., 12.],
+                &[0., 16., 16., 6., 16.],
+            ),
+            // A rule keeps 16, also under a heading.
+            ("a\n\n---\n\nb\n", &[0., 16., 16.], &[0., 16., 16.]),
+            ("a\n\n### h\n\n---\n", &[0., 24., 16.], &[0., 24., 16.]),
+        ] {
+            assert_eq!(gaps(text, false), short, "{text:?}");
+            assert_eq!(gaps(text, true), document, "{text:?} in a document");
+        }
+    }
 }
