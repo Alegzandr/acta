@@ -17,17 +17,20 @@ const mac = navigator.platform.startsWith("Mac");
 /** Without a modifier but Alt, never in a field. */
 const KEYS: Record<string, string[]> = {
   F2: ["record.rename", "transcript.rename"],
-  e: ["record.rename", "question.edit", "note.edit", "transcript.rename"],
+  e: ["record.rename", "question.edit", "note.edit", "transcript.rename", "kb.edit"],
+  h: ["kb.history"],
+  v: ["kb.verify"],
   s: ["record.status"],
   d: ["record.due", "question.date", "transcript.date"],
   r: ["record.report"],
   p: ["transcript.person"],
   c: ["transcript.copy_command"],
-  m: ["record.move", "question.move"],
+  m: ["record.move", "question.move", "kb.move"],
   a: ["question.answer"],
   f: ["note.file"],
   t: ["note.make_topic"],
-  Delete: ["record.delete", "question.delete", "note.delete", "transcript.delete"],
+  Delete: ["record.delete", "question.delete", "note.delete", "transcript.delete", "kb.delete"],
+  "Mod+Shift+o": ["kb.go_heading"],
   "Alt+ArrowUp": ["record.reorder_up"],
   "Alt+ArrowDown": ["record.reorder_down"],
   "Mod+t": ["topic.new"],
@@ -46,9 +49,9 @@ const typing = (target: EventTarget | null) =>
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (e.shiftKey || (e.ctrlKey && mac) || (e.metaKey && !mac)) return;
+  if ((e.shiftKey && !mod) || (e.ctrlKey && mac) || (e.metaKey && !mac)) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const ids = KEYS[`${mod ? "Mod+" : ""}${e.altKey ? "Alt+" : ""}${key}`];
+  const ids = KEYS[`${mod ? "Mod+" : ""}${e.shiftKey ? "Shift+" : ""}${e.altKey ? "Alt+" : ""}${key}`];
   if (!ids || (!mod && typing(e.target)) || (e.target as HTMLElement).closest?.("[data-keys=own]")) return;
   const inside = scopes.filter(({ current }) => current.inside?.current?.contains(e.target as Node));
   const page = scopes.filter(({ current }) => !current.inside);

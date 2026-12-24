@@ -3,8 +3,12 @@ import type { Step } from "../core/undo.ts";
 import type { AppContext } from "./context.ts";
 import { call } from "./data.ts";
 
-/** A change of the data, checked against what happened since, or one of the window alone. */
-type Way = Step | (() => void);
+/**
+ * A change of the data, checked against what happened since, or one of the
+ * window alone. One that needs what the last way wrote runs its own commands:
+ * false when something changed since, null when it failed and said so.
+ */
+type Way = Step | (() => void) | (() => Promise<boolean | null>);
 
 export interface Change {
   /** Undone from that project's pages; null from everywhere. */
@@ -69,8 +73,17 @@ async function apply(change: Change, way: "undo" | "redo"): Promise<void> {
   const { t, toast } = here.app;
   const step = change[way];
   let applied = true;
-  if (typeof step === "function") step();
-  else {
+  if (typeof step === "function") {
+    const answer = step();
+    if (answer) {
+      running = true;
+      const done = await answer.finally(() => {
+        running = false;
+      });
+      if (done === null) return;
+      applied = done;
+    }
+  } else {
     running = true;
     const result = await call("undo.apply", step);
     running = false;

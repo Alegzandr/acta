@@ -11,6 +11,7 @@ import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
 import { OpenError } from "./pages/open-error.tsx";
 import { Page } from "./pages/page.tsx";
+import { PickLayer } from "./pick.tsx";
 import { Shell } from "./shell.tsx";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
 import { VaultProvider } from "./vault/provider.tsx";
@@ -101,6 +102,7 @@ export function App({ info }: { info: AppInfo }) {
             </Shell>
             <FilesLayer />
             <AddTranscriptLayer />
+            <PickLayer />
           </VaultProvider>
         )}
         <Toasts

@@ -1,8 +1,19 @@
-import { ArrowLeft, ArrowRight, Bot, Inbox, KeyRound, PanelLeft, Settings, SquareTerminal, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  Inbox,
+  KeyRound,
+  Library,
+  PanelLeft,
+  Settings,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import type { ProjectTree, TopicSummary } from "../core/model.ts";
-import { isOpen } from "../core/model.ts";
+import { isOpen, ownerId } from "../core/model.ts";
 import { DEFAULTS, type Preferences } from "../shared/preferences.ts";
 import { type Route, sameRoute } from "../shared/route.ts";
 import { here, instancesOf, pageOf, stateCounts } from "../shared/sessions.ts";
@@ -20,6 +31,7 @@ import {
   Titlebar,
   TreeRow,
   type TreeRowProps,
+  UnreadDot,
 } from "./design/index.ts";
 import { useFollowedPage } from "./repo/state.ts";
 import { SessionGlyph } from "./session-glyph.tsx";
@@ -289,13 +301,14 @@ function Tree() {
   const { t, route, preferences, setPreferences, go } = useApp();
   const { data } = useQuery("records.trees", null);
   const vaults = useQuery("vault.projects", null).data;
+  const unread = useQuery("seen.unread", null).data?.kb;
   const { live } = useSessions();
   if (!data) return null;
   if (data.length === 0) return <p className="a-quiet">{t("tree.empty")}</p>;
   const toggle = (key: string) => setPreferences((p) => ({ folded: toggled(p, key) }));
   const row = (to: Route, props: Omit<TreeRowProps, "onOpen">) => (
     <TreeRow
-      key={`${to.page}-${"id" in to ? to.id : ""}`}
+      key={`${to.page}-${"id" in to ? to.id : "owner" in to ? ownerId(to.owner) : ""}`}
       {...props}
       trailing={(to.page !== "inbox" && to.page !== "vault" && signal(to)) || props.trailing}
       selected={sameRoute(to, route)}
@@ -326,6 +339,13 @@ function Tree() {
       row(
         { page: "inbox", id: project.id },
         { kind: "place", title: t("tree.inbox"), icon: Inbox, depth: 1, trailing: project.inbox || undefined },
+      ),
+      row(
+        { page: "knowledge", owner: { level: "project", id: project.id } },
+        {
+          ...{ kind: "place", title: t("tree.knowledge"), icon: Library, depth: 1 },
+          trailing: unread?.some(({ projectId }) => projectId === project.id) && <UnreadDot label={t("tree.unread")} />,
+        },
       ),
       ...(vaults?.includes(project.id)
         ? [row({ page: "vault", id: project.id }, { kind: "place", title: t("vault.title"), icon: KeyRound, depth: 1 })]

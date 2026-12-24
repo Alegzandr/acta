@@ -8,6 +8,7 @@
 import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
+import { kbAround } from "./kb-around.ts";
 import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
@@ -16,6 +17,7 @@ import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
+import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
@@ -126,6 +128,10 @@ export const queries = {
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
+  "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
+  "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
+  "kb.reading": (s: Store, a: Id) => kbPage.reading(s, a.id),
+  "kb.saysAsAt": (s: Store, a: Id & { rev: number }) => kbPage.saysAsAt(s, a),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, a: Offset) => trash.trash(s, page(a)),
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
@@ -224,6 +230,8 @@ const plainCommands = {
     ),
   "kb.update": (s: Store, a: Id & { patch: kb.KbPatch }) =>
     checked(s, a.id, () => kb.update(s, a.id, a.patch, "human")),
+  "kb.save": (s: Store, a: Id & kbPage.KbText & { base: number }) =>
+    checked(s, a.id, () => kbPage.saveText(s, a, "human")),
   "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
   "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
     checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
@@ -276,7 +284,7 @@ export const commands = {
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands, ...onDisk };
+export const api = { ...queries, ...commands, ...onDisk, ...kbAround };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

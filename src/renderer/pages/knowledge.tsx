@@ -1,0 +1,517 @@
+/** What a project, an epic or a topic knows: its documents and memories, and the chosen one beside them. */
+import { ChevronRight, Ellipsis, Search, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { GitFlag } from "../../core/agent/git-flags.ts";
+import {
+  type Author,
+  type KbKind,
+  type KbSummary,
+  type Level,
+  type Owner,
+  ownerId,
+  shortId,
+} from "../../core/model.ts";
+import type { KbFound, KbRows } from "../../core/store/kb-page.ts";
+import type { Translate } from "../../shared/i18n/index.ts";
+import { compactTime } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
+import { useApp } from "../context.ts";
+import { call, useQuery } from "../data.ts";
+import {
+  Button,
+  Filter,
+  Icon,
+  IconButton,
+  Item,
+  ListGroup,
+  ListPage,
+  Page,
+  PageHead,
+  PageState,
+  ReaderPage,
+  TextField,
+  ToolLine,
+  tip,
+  UnreadDot,
+} from "../design/index.ts";
+import { authorName } from "../format.ts";
+import {
+  findDuplicates,
+  listViews,
+  NEW_VIEW,
+  opening,
+  reviewMemories,
+  scanning,
+  setView,
+} from "../knowledge/actions.ts";
+import { KB_ICONS, rowMenu, useEntryCommands } from "../knowledge/menu.ts";
+import {
+  type Chip,
+  excerptRuns,
+  type Filters,
+  groupsOf,
+  keepListed,
+  type Reason,
+  type Row,
+  reasonsOf,
+  reasonText,
+  toCheck,
+} from "../knowledge/model.ts";
+import { EntryReader } from "../knowledge/reader.tsx";
+import { keyMove, readerShown } from "../list-keys.ts";
+import { ownerRoute, usePageProject, usePlaces } from "../places.ts";
+import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { Loaded } from "./loaded.tsx";
+
+/** What Claude Code changed in it is no longer new. */
+const markSeen = (id: number) => void call("seen.mark", { kind: "kb", id });
+
+/** An entry in a page of its own. */
+export function KbPage({ id }: { id: number }) {
+  return (
+    <Loaded query={useQuery("kb.reading", { id })}>
+      {(reading) => (
+        <OwnPage key={reading.entry.id} projectId={reading.entry.projectId} updatedAt={reading.entry.updatedAt} id={id}>
+          {(commands, leave) => <EntryReader reading={reading} commands={commands} onDeleted={leave} />}
+        </OwnPage>
+      )}
+    </Loaded>
+  );
+}
+
+interface OwnProps {
+  id: number;
+  projectId: number;
+  updatedAt: number;
+  children: (commands: ReturnType<typeof useEntryCommands>, leave: () => void) => React.ReactNode;
+}
+
+function OwnPage({ id, projectId, updatedAt, children }: OwnProps) {
+  const { go } = useApp();
+  usePageProject(projectId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change made while it is read is seen too
+  useEffect(() => markSeen(id), [id, updatedAt]);
+  const show = useCallback((other: number) => go({ page: "kb", id: other }), [go]);
+  const commands = useEntryCommands(show);
+  return (
+    <ReaderPage>
+      {children(commands, () => go({ page: "knowledge", owner: { level: "project", id: projectId } }))}
+    </ReaderPage>
+  );
+}
+
+export function KnowledgePage({ owner }: { owner: Owner }) {
+  return <Loaded query={useQuery("kb.rows", { owner })}>{(rows) => <Knowledge owner={owner} rows={rows} />}</Loaded>;
+}
+
+/** What git says of the entries, once it answered. */
+function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
+  const [flags, setFlags] = useState<Record<number, GitFlag[]>>({});
+  const id = ownerId(owner);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and new rows ask again
+  useEffect(() => {
+    let stale = false;
+    void call("kb.gitFlags", { owner }).then((found) => {
+      if (!stale && "ok" in found) setFlags(found.ok);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [id, rows]);
+  return flags;
+}
+
+/** What the words typed find. The last answer stays while the next is on its way. */
+function useFound(owner: Owner, query: string): KbFound[] | null {
+  const { data } = useQuery("kb.find", { owner, query: query.trim() });
+  const last = useRef<KbFound[] | null>(null);
+  if (data !== undefined) last.current = data;
+  return query.trim() ? last.current : null;
+}
+
+/** Rows drawn before "Show all". */
+const ROWS = 200;
+const LEVELS: Record<Level, "kb.value.project" | "kb.value.epics" | "kb.value.topics"> = {
+  project: "kb.value.project",
+  epic: "kb.value.epics",
+  topic: "kb.value.topics",
+};
+const KINDS: Record<KbKind, "kb.value.documents" | "kb.value.memories"> = {
+  document: "kb.value.documents",
+  memory: "kb.value.memories",
+};
+const AUTHORS: Author[] = ["human", "claude"];
+const CHIPS: Record<Chip, "filter.to_check" | "filter.inactive"> = {
+  to_check: "filter.to_check",
+  inactive: "filter.inactive",
+};
+
+function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
+  const app = useApp();
+  const { t, go } = app;
+  const places = usePlaces();
+  const key = ownerId(owner);
+  const { filters, query, chosen: chosenId } = listViews.use()[key] ?? NEW_VIEW;
+  const projectId = places.get(owner)?.place.projectId ?? (owner.level === "project" ? owner.id : 0);
+  const git = useGitFlags(owner, rows);
+  const found = useFound(owner, query);
+  const unread = useQuery("seen.unread", null).data?.kb;
+  const busy = scanning.use();
+  const [all, setAll] = useState(false);
+  const [menu, openMenu] = useMenu();
+  const { chip } = filters;
+
+  const reasons = useMemo(
+    () => new Map(rows.live.map(({ id }) => [id, reasonsOf([...(rows.flags[id] ?? []), ...(git[id] ?? [])])] as const)),
+    [rows, git],
+  );
+  // Rows already listed stay, checked or not, until the filter is set again.
+  const listed = useRef<number[]>([]);
+  const entries = useMemo(() => {
+    if (chip !== "to_check") {
+      listed.current = [];
+      return chip === "inactive" ? rows.inactive : rows.live;
+    }
+    const known = new Map([...rows.live, ...rows.inactive].map((entry) => [entry.id, entry]));
+    listed.current = keepListed(
+      listed.current,
+      toCheck(rows.live, reasons).map(({ id }) => id),
+    );
+    return listed.current.flatMap((id) => known.get(id) ?? []);
+  }, [chip, rows, reasons]);
+
+  const groups = groupsOf(entries, filters, query, found);
+  const shown = groups.flatMap((group) => group.rows);
+  // When the chosen entry goes, the one that takes its place is chosen.
+  const place = useRef(0);
+  const known = shown.findIndex(({ entry }) => entry.id === chosenId);
+  const at = known >= 0 ? known : Math.max(0, Math.min(place.current, shown.length - 1));
+  useEffect(() => {
+    place.current = at;
+  }, [at]);
+  const chosen = shown[at]?.entry;
+
+  const openPage = useCallback((id: number) => go({ page: "kb", id }), [go]);
+  const choose = useCallback(
+    (id: number) => {
+      setView(key, { chosen: id });
+      if (readerShown()) markSeen(id);
+      else openPage(id);
+    },
+    [key, openPage],
+  );
+  const commands = useEntryCommands(choose);
+  const setFilters = (change: Partial<Filters>) => {
+    setAll(false);
+    setView(key, { filters: { ...filters, ...change } });
+  };
+  const openIn = (id: number, mode: "edit" | "history") => {
+    opening.set({ id, mode });
+    choose(id);
+  };
+
+  // Each render's keys see that render's list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const search = document.querySelector<HTMLInputElement>(".a-list-tools input");
+      const typing = e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable;
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) {
+        if (document.querySelector("dialog[open], .a-menu")) return;
+        e.preventDefault();
+        return search?.focus();
+      }
+      const move = keyMove(e);
+      if (move === null || !chosen) return;
+      e.preventDefault();
+      if (move === "open") return openPage(chosen.id);
+      const next = shown[at + move]?.entry;
+      if (!next) return;
+      if (at + move >= ROWS) setAll(true);
+      setView(key, { chosen: next.id });
+      if (readerShown()) markSeen(next.id);
+      requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(".a-list-scroll [aria-current]");
+        row?.scrollIntoView({ block: "nearest" });
+        if (e.target !== search) row?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const duplicates = { run: () => void findDuplicates(app, projectId), disabled: busy !== null };
+  const review = { run: () => reviewMemories(go, projectId) };
+  useCommands({ "kb.find_duplicates": duplicates, "kb.review": review });
+
+  const counted = chip === null ? rows.live : shown.map(({ entry }) => entry);
+  const documents = counted.filter(({ kind }) => kind === "document").length;
+  const crumbs = [
+    ...(owner.level === "project"
+      ? []
+      : [
+          {
+            label: places.title({ level: "project", id: projectId }),
+            to: { level: "project", id: projectId } as Owner,
+          },
+        ]),
+    { label: places.title(owner), to: owner },
+  ].map(({ label, to }) => ({ label, onOpen: () => go(ownerRoute(to)) }));
+  const head = (
+    <PageHead
+      crumbs={crumbs}
+      meta={`${t("count.documents", { n: documents })}, ${t("count.memories", { n: counted.length - documents })}`}
+      title={t("tree.knowledge")}
+      actions={
+        <IconButton
+          icon={Ellipsis}
+          label={t("common.more")}
+          onClick={(e) =>
+            openMenu(e.currentTarget, t("common.more"), [
+              { label: t("cmd.kb_review"), run: review.run },
+              { label: t("cmd.kb_find_duplicates"), disabled: duplicates.disabled, run: duplicates.run },
+            ])
+          }
+        />
+      }
+    />
+  );
+  if (rows.live.length === 0 && rows.inactive.length === 0) {
+    return (
+      <Page head={head}>
+        <PageState title={t("kb.empty")} />
+        {menu}
+      </Page>
+    );
+  }
+
+  /** A value of a filter, in its menu. */
+  const values = <V extends string>(
+    current: V | null,
+    every: "kb.value.all" | "kb.value.all.kind",
+    options: { value: V; label: string }[],
+    set: (value: V | null) => void,
+  ): MenuAction[] => [
+    { label: t(every), checked: current === null, run: () => set(null) },
+    ...options.map(({ value, label }) => ({ label, checked: current === value, run: () => set(value) })),
+  ];
+  const filterMenu = (label: string, actions: MenuAction[]) => {
+    const button = document.activeElement;
+    if (button instanceof HTMLElement) openMenu(button, label, actions);
+  };
+  const { level, kind, author } = filters;
+  const tools = (
+    <>
+      <TextField
+        icon={Search}
+        aria-label={t("kb.search")}
+        placeholder={t("kb.search")}
+        value={query}
+        onChange={(e) => {
+          setAll(false);
+          setView(key, { query: e.target.value });
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setView(key, { query: "" });
+        }}
+      />
+      <ToolLine>
+        {owner.level !== "topic" && (
+          <Filter
+            label={t("prop.level")}
+            value={level ? t(LEVELS[level]) : undefined}
+            clearLabel={t("filter.clear")}
+            onClear={() => setFilters({ level: null })}
+            onOpen={() =>
+              filterMenu(
+                t("prop.level"),
+                values(
+                  level,
+                  "kb.value.all",
+                  (owner.level === "project"
+                    ? (["project", "epic", "topic"] as const)
+                    : (["epic", "topic"] as const)
+                  ).map((value) => ({ value, label: t(LEVELS[value]) })),
+                  (value) => setFilters({ level: value }),
+                ),
+              )
+            }
+          />
+        )}
+        <Filter
+          label={t("prop.kind")}
+          value={kind ? t(KINDS[kind]) : undefined}
+          clearLabel={t("filter.clear")}
+          onClear={() => setFilters({ kind: null })}
+          onOpen={() =>
+            filterMenu(
+              t("prop.kind"),
+              values(
+                kind,
+                "kb.value.all.kind",
+                (["document", "memory"] as const).map((value) => ({ value, label: t(KINDS[value]) })),
+                (value) => setFilters({ kind: value }),
+              ),
+            )
+          }
+        />
+        <Filter
+          label={t("filter.author")}
+          value={author ? authorName(t, author) : undefined}
+          clearLabel={t("filter.clear")}
+          onClear={() => setFilters({ author: null })}
+          onOpen={() =>
+            filterMenu(
+              t("filter.author"),
+              values(
+                author,
+                "kb.value.all",
+                AUTHORS.map((value) => ({ value, label: authorName(t, value) })),
+                (value) => setFilters({ author: value }),
+              ),
+            )
+          }
+        />
+        {(["to_check", "inactive"] as const).map((value) => {
+          const n = value === "inactive" ? rows.inactive.length : [...reasons.values()].filter((r) => r.length).length;
+          // What is no longer live has its row at the end of the list.
+          return chip === value || (n > 0 && value === "to_check") ? (
+            <button
+              key={value}
+              type="button"
+              className="a-chip"
+              data-set={chip === value ? "" : undefined}
+              aria-pressed={chip === value}
+              onClick={() => setFilters({ chip: chip === value ? null : value })}
+            >
+              {t(CHIPS[value])} <span className="a-num">{n}</span>
+            </button>
+          ) : null;
+        })}
+      </ToolLine>
+    </>
+  );
+  const searching = found !== null;
+  const typed = query.trim();
+  const line = searching
+    ? shown.length === 0
+      ? t("kb.no_results", { query: typed })
+      : t("kb.results", { n: shown.length, query: typed })
+    : shown.length > 0
+      ? null
+      : t(chip === "to_check" ? "kb.to_check_empty" : chip === "inactive" ? "kb.inactive_empty" : "kb.no_match");
+
+  let left = all ? Number.POSITIVE_INFINITY : ROWS;
+  return (
+    <>
+      <ListPage
+        head={head}
+        tools={tools}
+        detail={chosen && <Chosen key={chosen.id} id={chosen.id} commands={commands} />}
+      >
+        {line && <p className="a-quiet">{line}</p>}
+        {groups.map((group) => {
+          const drawn = group.rows.slice(0, Math.max(0, left));
+          left -= group.rows.length;
+          return (
+            drawn.length > 0 && (
+              <section key={group.owner ? ownerId(group.owner) : "chip"}>
+                {group.owner && <ListGroup title={places.label(t, group.owner)} count={group.rows.length} />}
+                <div className="a-items">
+                  {drawn.map((row) => (
+                    <EntryRow
+                      key={row.entry.id}
+                      row={row}
+                      reasons={reasons.get(row.entry.id) ?? []}
+                      unread={unread?.some(({ id }) => id === row.entry.id) ?? false}
+                      selected={row.entry.id === chosen?.id}
+                      onOpen={() => choose(row.entry.id)}
+                      onMenu={(anchor) => {
+                        const { entry } = row;
+                        const options = {
+                          ...{ t, places, commands },
+                          onEdit: () => openIn(entry.id, "edit"),
+                          onHistory: () => openIn(entry.id, "history"),
+                        };
+                        openMenu(
+                          anchor,
+                          entry.title,
+                          rowMenu(options, entry, () => openPage(entry.id)),
+                        );
+                      }}
+                    />
+                  ))}
+                </div>
+              </section>
+            )
+          );
+        })}
+        {!all && shown.length > ROWS && (
+          <Button variant="ghost" onClick={() => setAll(true)}>
+            {t("common.show_all_n", { n: shown.length })}
+          </Button>
+        )}
+        {chip === null && !searching && rows.inactive.length > 0 && (
+          <Button variant="ghost" icon={ChevronRight} onClick={() => setFilters({ chip: "inactive" })}>
+            {t("kb.inactive_row", { n: rows.inactive.length })}
+          </Button>
+        )}
+      </ListPage>
+      {menu}
+    </>
+  );
+}
+
+const hidden = () => !readerShown();
+
+function Chosen({ id, commands }: { id: number; commands: ReturnType<typeof useEntryCommands> }) {
+  const { data } = useQuery("kb.reading", { id });
+  return data && <EntryReader reading={data} commands={commands} hidden={hidden} />;
+}
+
+interface RowProps {
+  row: Row;
+  reasons: Reason[];
+  unread: boolean;
+  selected: boolean;
+  onOpen(): void;
+  onMenu(at: HTMLElement | { x: number; y: number }): void;
+}
+
+function EntryRow({ row: { entry, snippet }, reasons, unread, selected, onOpen, onMenu }: RowProps) {
+  const { t, preferences } = useApp();
+  return (
+    <Item
+      icon={KB_ICONS[entry.kind]}
+      focusKey={shortId("kb", entry.id)}
+      text={entry.title}
+      detail={snippet === null ? entry.summary : <Excerpt snippet={snippet} />}
+      selected={selected}
+      onOpen={onOpen}
+      onMenu={onMenu}
+      end={
+        <span className="r-marks">
+          <Mark t={t} entry={entry} reasons={reasons} unread={unread} />
+          {compactTime(preferences.language, entry.updatedAt)}
+        </span>
+      }
+    />
+  );
+}
+
+/** One mark: a reason to check says more than that it is new. */
+function Mark({ t, entry, reasons, unread }: { t: Translate; entry: KbSummary; reasons: Reason[]; unread: boolean }) {
+  if (entry.state === "live" && reasons.length > 0) {
+    const why = reasons.map((reason) => reasonText(t, reason)).join("\n");
+    return (
+      <span role="img" aria-label={why} {...tip(why)}>
+        <Icon of={TriangleAlert} size={14} />
+      </span>
+    );
+  }
+  return unread && <UnreadDot label={t("tree.unread")} />;
+}
+
+const Excerpt = ({ snippet }: { snippet: string }) =>
+  excerptRuns(snippet).map(({ text, found }, i) =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one text, in its order
+    found ? <mark key={i}>{text}</mark> : <span key={i}>{text}</span>,
+  );
