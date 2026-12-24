@@ -5,6 +5,13 @@ GitHub release.
 
 ## Unreleased
 
+- Company networks: updates and dictation models now go through your system's proxy,
+  a PAC file included (Windows and macOS), and accept the certificates your system
+  accepts, so they work where a company inspects traffic. Claude Code in Acta's
+  terminal gets the same proxy and certificates. Settings › Network says which proxy
+  applies, lets you set one or none, and has "Test connection", which says what fails
+  and why. A proxy password is kept in the vault. A model download that fails on the
+  network says why.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files

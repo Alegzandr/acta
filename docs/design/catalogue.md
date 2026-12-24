@@ -851,6 +851,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `cmd.zoom_out` | Zoom out | Zoom arrière |
 | `cmd.zoom_reset` | Reset zoom | Réinitialiser le zoom |
 | `cmd.zoom_to` | Zoom: {value} | Zoom : {value} |
+| `cmd.network_test` | Test connection | Tester la connexion |
+| `cmd.proxy` | Proxy: {value} | Proxy : {value} |
 | `cmd.language` | Language: {value} | Langue : {value} |
 | `cmd.new_project` | New project... | Nouveau projet... |
 | `cmd.tree_collapse_all` | Projects: Collapse all | Projets : tout replier |
@@ -1068,6 +1070,47 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.attachments` | Attached files: {size} in {count} | Fichiers joints : {size} dans {count} (`{count}` is `attach.count`) |
 | `settings.chat` | Chat | Chat |
 | `settings.chat_data` | Chat data | Données du chat |
+| `settings.network` | Network | Réseau |
+| `settings.proxy` | Proxy | Proxy |
+| `settings.proxy.system` | System | Système |
+| `settings.proxy.none` | None | Aucun |
+| `settings.proxy.manual` | Manual | Manuel |
+| `settings.proxy.direct` | Acta connects directly. | Acta se connecte directement. |
+| `settings.proxy.through` | Acta goes through {proxy}, {source}. | Acta passe par {proxy}, {source}. |
+| `settings.proxy.from_pac` | from a PAC file | d'après un fichier PAC |
+| `settings.proxy.from_env` | from {variable} | d'après {variable} |
+| `settings.proxy.from_system` | from this computer's settings | d'après les réglages de cet ordinateur |
+| `settings.proxy.from_here` | set here | réglé ici |
+| `settings.proxy.no_address` | No address yet: Acta connects directly. | Pas encore d'adresse : Acta se connecte directement. |
+| `settings.proxy.address` | Address | Adresse |
+| `settings.proxy.address_invalid` | Type an address like proxy.example.com:8080. | Saisissez une adresse comme proxy.example.com:8080. |
+| `settings.proxy.bypass` | Bypass | Exceptions |
+| `settings.proxy.username` | Username | Nom d'utilisateur |
+| `settings.proxy.password` | Password | Mot de passe |
+| `settings.proxy.entry_title` | Proxy | Proxy |
+| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
+| `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
+| `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
+| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
+| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
+| `settings.network.test_label` | Test connection | Tester la connexion |
+| `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
+| `settings.network.test` | Test connection | Tester la connexion |
+| `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
+| `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
+| `settings.network.link` | Settings › Network | Paramètres › Réseau |
+| `net.target.updates` | Updates | Mises à jour |
+| `net.target.models` | Voice models | Modèles vocaux |
+| `net.target.claude` | Claude | Claude |
+| `net.ok` | Connected | Connecté |
+| `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
+| `net.err.proxy_auth` | The proxy asks for a username and password. | Le proxy demande un nom d'utilisateur et un mot de passe. |
+| `net.err.ntlm` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus. |
+| `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
+| `net.err.cert` | The certificate is not trusted (issued by {issuer}). | Le certificat n'est pas reconnu (émis par {issuer}). |
+| `net.err.dns` | {host} could not be found. | {host} est introuvable. |
+| `net.err.timeout` | No answer after {s} s. | Pas de réponse après {s} s. |
+| `net.err.other` | {reason} | {reason} |
 | `settings.about` | About | À propos |
 | `settings.release_notes` | Release notes | Notes de version |
 | `settings.licences` | Licences | Licences |
@@ -2446,58 +2489,11 @@ The find input reuses `viewer.find`, `attach.position` and `viewer.find_none`; t
 
 #### Settings > Network (components-app.md 5, Settings > Network; ADR 0019)
 
-| Key | English | French |
-|---|---|---|
-| `settings.network` | Network | Réseau |
-| `settings.proxy` | Proxy | Proxy |
-| `settings.proxy.system` | System | Système |
-| `settings.proxy.none` | None | Aucun |
-| `settings.proxy.manual` | Manual | Manuel |
-| `settings.proxy.direct` | Acta connects directly. | Acta se connecte directement. |
-| `settings.proxy.through` | Acta goes through {proxy}, {source}. | Acta passe par {proxy}, {source}. |
-| `settings.proxy.from_pac` | from a PAC file | d'après un fichier PAC |
-| `settings.proxy.from_env` | from {variable} | d'après {variable} |
-| `settings.proxy.from_system` | from this computer's settings | d'après les réglages de cet ordinateur |
-| `settings.proxy.from_here` | set here | réglé ici |
-| `settings.proxy.no_address` | No address yet: Acta connects directly. | Pas encore d'adresse : Acta se connecte directement. |
-| `settings.proxy.address` | Address | Adresse |
-| `settings.proxy.address_invalid` | Type an address like proxy.example.com:8080. | Saisissez une adresse comme proxy.example.com:8080. |
-| `settings.proxy.bypass` | Bypass | Exceptions |
-| `settings.proxy.username` | Username | Nom d'utilisateur |
-| `settings.proxy.password` | Password | Mot de passe |
-| `settings.proxy.entry_title` | Proxy | Proxy |
-| `settings.proxy.in_vault` | In the vault: {entry} | Dans les accès : {entry} |
-| `settings.proxy.set_password` | Set password... | Définir le mot de passe... |
-| `settings.proxy.change_password` | Change password... | Changer le mot de passe... |
-| `settings.proxy.vault_locked` | In the vault, which is locked. | Dans les accès, qui sont verrouillés. |
-| `settings.proxy.needs_vault` | A proxy password is kept in the vault. | Le mot de passe d'un proxy est gardé dans les accès. |
-| `settings.network.test_label` | Test connection | Tester la connexion |
-| `settings.network.test_hint` | Checks the three places Acta reaches. | Vérifie les trois adresses que joint Acta. |
-| `settings.network.test` | Test connection | Tester la connexion |
-| `settings.network.outside` | Claude Code in other terminals | Claude Code dans d'autres terminaux |
-| `settings.network.outside_hint` | Acta's terminal sets these itself. Add them to your environment for sessions started elsewhere. | Le terminal d'Acta les définit lui-même. Ajoutez-les à votre environnement pour les sessions lancées ailleurs. |
-| `settings.network.link` | Settings › Network | Paramètres › Réseau |
-| `net.target.updates` | Updates | Mises à jour |
-| `net.target.models` | Voice models | Modèles vocaux |
-| `net.target.claude` | Claude | Claude |
-| `net.ok` | Connected | Connecté |
-| `net.err.proxy_refused` | The proxy refused the connection. | Le proxy a refusé la connexion. |
-| `net.err.proxy_auth` | The proxy asks for a username and password. | Le proxy demande un nom d'utilisateur et un mot de passe. |
-| `net.err.ntlm` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one above. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un ci-dessus. |
-| `net.err.cert` | The certificate is not trusted (issued by {issuer}). | Le certificat n'est pas reconnu (émis par {issuer}). |
-| `net.err.dns` | {host} could not be found. | {host} est introuvable. |
-| `net.err.timeout` | No answer after {s} s. | Pas de réponse après {s} s. |
-| `net.err.other` | {reason} | {reason} |
-| `cmd.network_test` | Test connection | Tester la connexion |
-| `cmd.proxy` | Proxy: {value} | Proxy : {value} |
+The keys (`settings.network*`, `settings.proxy*`, `net.*`, `cmd.proxy`, `cmd.network_test`) are in 10.4 and `catalogue.rs` since `claude/project-thread-perver`.
 
 `{proxy}` is `host:port` as resolved, in `type.code`; `{variable}` the variable's name as set (`HTTPS_PROXY`, `ALL_PROXY`); `{entry}` the entry's id and title ("V-7 Proxy"), a link; `{issuer}` the certificate's issuer name as the system gives it; `{host}` a host name; `{s}` is 10; `{value}` one of the three segment labels; `{reason}` in `net.err.other` has any `user:password@` removed before display. *Proxy* is used as is in French, and the voice models are « modèles vocaux », as in `reset.voice_models`, (the word IT departments use). `net.err.ntlm` replaces ADR 0019's draft sentence, adapted to the place it shows (the setting row "above"); outside Settings (a model download) it is followed by `settings.network.link`, so "above" is not used there: that place uses `net.err.ntlm_elsewhere`.
 
-| Key | English | French |
-|---|---|---|
-| `net.err.ntlm_elsewhere` | The proxy asks for Windows sign-in, which Acta cannot do yet. Ask IT for a proxy that allows it, or set one in {settings}. | Le proxy demande la connexion Windows, qu'Acta ne sait pas encore faire. Demandez à votre service informatique un proxy qui le permette, ou réglez-en un dans {settings}. |
-
-`{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6). Placement in 10.4: `settings.network*` and `settings.proxy*` after the Chat settings' keys, the `net.*` family after them, `cmd.network_test` and `cmd.proxy` with the other settings commands.
+`{settings}` in `net.err.ntlm_elsewhere` is `settings.network.link`, drawn as a link inside the sentence (its span marked in the formatted string, never a sentence built from fragments, 10.4.6).
 
 #### Onboarding and the Guide (components-app.md 5, Onboarding, Guide)
 
