@@ -179,6 +179,7 @@ describe("the clipboard", () => {
     const { vault, board, id } = await withLogin();
     await vault.copy(id, "password");
     vault.lock();
+    await vi.advanceTimersByTimeAsync(0);
     expect(board.text).toBe("");
     await unlock(vault);
     await vault.copy(id, "password");
@@ -197,6 +198,39 @@ describe("the clipboard", () => {
     expect(vault.state).toMatchObject({ clearFailed: false, copied: { id } });
     await vi.advanceTimersByTimeAsync(6_000);
     expect(vault.state).toMatchObject({ clearFailed: true, copied: null });
+  });
+});
+
+describe("a lock while another program holds the clipboard", () => {
+  it("empties it as soon as it can", async () => {
+    const { vault, board, id } = await withLogin();
+    await vault.copy(id, "password");
+    board.busy = true;
+    vault.lock();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(board.text).toBe("hunter2-Alexandre");
+    board.busy = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(board.text).toBe("");
+    expect(vault.state).toMatchObject({ unlocked: false, copied: null, clearFailed: false });
+  });
+});
+
+describe("quitting while another program holds the clipboard", () => {
+  it("waits for it a moment", async () => {
+    const { vault, board, id } = await withLogin();
+    await vault.copy(id, "password");
+    board.busy = true;
+    const closed = vault.close();
+    await vi.advanceTimersByTimeAsync(1_000);
+    board.busy = false;
+    await vi.advanceTimersByTimeAsync(200);
+    await closed;
+    expect(board.text).toBe("");
+    board.busy = true;
+    const given = vault.close();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await given;
   });
 });
 
@@ -232,6 +266,15 @@ describe("pasting a .env", () => {
     expect(() => vault.addEnv()).toThrow();
   });
 
+  it("takes names that differ by case only for one", async () => {
+    const { vault, board, store } = await withLogin();
+    const id = newEntry(store, "env");
+    board.text = "foo=1\nFOO=2";
+    await vault.readEnv(id);
+    vault.addEnv();
+    expect(vaults.entry(store, id).fields.map(({ name }) => name)).toEqual(["foo"]);
+  });
+
   it("leaves a clipboard that holds no variable", async () => {
     const { vault, board, store } = await withLogin();
     board.text = "just some text";
@@ -252,6 +295,38 @@ describe("pasting a .env", () => {
 });
 
 describe("Windows Hello", () => {
+  it("asks once for two presses, and wipes a signature nobody waits for", async () => {
+    const hello = fakeHello("ok", "laptop");
+    const asked: ((value: Buffer) => void)[] = [];
+    const signed: Buffer[] = [];
+    const slow: Hello = {
+      ...hello,
+      sign: async (uuid) => {
+        const signature = (await hello.sign(uuid)) as Buffer;
+        signed.push(signature);
+        return new Promise((done) => asked.push(done));
+      },
+    };
+    const { vault } = session({ hello: slow });
+    vault.showRecovery();
+    await vault.createWithHello();
+    vault.lock();
+    const both = [vault.unlockWithHello(), vault.unlockWithHello()];
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0]?.(signed[0] as Buffer);
+    expect(await Promise.all(both)).toEqual([null, null]);
+    expect(vault.state.unlocked).toBe(true);
+
+    vault.lock();
+    const late = vault.unlockWithHello();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    vault.cancel();
+    asked[1]?.(signed[1] as Buffer);
+    expect(await late).toBe("cancelled");
+    expect(signed[1]?.every((byte) => byte === 0)).toBe(true);
+    expect(vault.state.unlocked).toBe(false);
+  });
+
   it("makes the vault with the recovery key shown, and unlocks it", async () => {
     const { vault, store } = session({ hello: fakeHello("ok", "laptop") });
     const words = vault.showRecovery();

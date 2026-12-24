@@ -184,8 +184,9 @@ export class UnlockedVault {
   totp(store: Store, id: number, seconds: number): { code: string; secondsLeft: number } | null {
     const uri = this.secret(store, id, "totp");
     if (!uri) return null;
-    const totp = parseTotp(uri.toString());
+    const text = uri.toString();
     uri.fill(0);
+    const totp = parseTotp(text);
     const code = totpCode(totp, seconds);
     totp.secret.fill(0);
     return code;
@@ -257,8 +258,9 @@ export class UnlockedVault {
     store.write(() => {
       if (!fieldOf(store, id, uuid).secret) return;
       const value = this.secret(store, id, customSecret(uuid));
-      const text = fieldValueArg("", value?.toString() ?? "");
+      const plain = value?.toString() ?? "";
       value?.fill(0);
+      const text = fieldValueArg("", plain);
       store.run("UPDATE vault_fields SET secret = 0, value = ? WHERE uuid = ?", text, uuid);
       store.run("DELETE FROM vault_secrets WHERE entry_id = ? AND field = ?", id, customSecret(uuid));
       touchEntry(store, id, author);
@@ -318,8 +320,14 @@ export class UnlockedVault {
   }
 
   /** The key wrapped for a backup made now, under that backup's own passphrase. */
-  wrapForBackup(passphrase: Buffer): Promise<Buffer> {
-    return wrap(this.#open, passphrase, "passphrase");
+  async wrapForBackup(passphrase: Buffer): Promise<Buffer> {
+    // A copy: a lock during the wait wipes the vault's own.
+    const key = Buffer.from(this.#open);
+    try {
+      return await wrap(key, passphrase, "passphrase");
+    } finally {
+      key.fill(0);
+    }
   }
 }
 

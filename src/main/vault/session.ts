@@ -19,6 +19,9 @@ import type { Hello } from "./hello.ts";
 /** How long a copied secret stays on the clipboard, and how long a refused clear is tried again. */
 const CLEAR_AFTER_MS = 30_000;
 const CLEAR_RETRY_MS = 10_000;
+/** As Acta quits, another program is waited for this often, 3 s in all. */
+const QUIT_TRIES = 15;
+const QUIT_RETRY_MS = 200;
 const TICK_MS = 1_000;
 
 export interface VaultParts {
@@ -38,6 +41,8 @@ interface Copied {
   id: number;
   field: SecretField;
   until: number;
+  /** When emptying the clipboard first failed. */
+  failingSince: number | null;
   mark: Mark;
 }
 
@@ -46,6 +51,8 @@ export class VaultSession {
   #vault: UnlockedVault | null = null;
   /** Moves on at each unlock, lock and cancel: what waited since is dropped. */
   #turn = 0;
+  /** Windows Hello, while it asks. */
+  #asking: Promise<HelloRefusal | null> | null = null;
   #lastUse = 0;
   #idle: NodeJS.Timeout | null = null;
   #copied: Copied | null = null;
@@ -110,7 +117,7 @@ export class VaultSession {
   // ---- lock and unlock ----
 
   lock(): void {
-    this.#turn++;
+    this.#giveUp();
     if (this.#idle) clearTimeout(this.#idle);
     this.#idle = null;
     this.#env = null;
@@ -130,7 +137,10 @@ export class VaultSession {
     this.#copied = null;
     this.#forgetWaiting();
     this.lock();
-    await mark?.clear();
+    if (!mark) return;
+    for (let tries = 1; !(await mark.clear()) && tries < QUIT_TRIES; tries++) {
+      await new Promise((done) => setTimeout(done, QUIT_RETRY_MS));
+    }
   }
 
   /** Whether there is something of the vault's left on the clipboard. */
@@ -140,9 +150,16 @@ export class VaultSession {
 
   /** The person closed the dialog: an unlock that ends later opens nothing. */
   cancel(): void {
-    this.#turn++;
+    this.#giveUp();
     this.#dropRecovery();
     this.#env = null;
+  }
+
+  /** What was asked and not answered yet no longer counts. */
+  #giveUp(): void {
+    this.#turn++;
+    this.#asking = null;
+    this.#forgetWaiting();
   }
 
   /** Keeps what `open` opens, unless the wait outlived the wish for it. */
@@ -169,13 +186,26 @@ export class VaultSession {
     return this.#unlockWith(() => UnlockedVault.unlock(this.#parts.store, opener)).finally(() => opener.secret.fill(0));
   }
 
-  async unlockWithHello(): Promise<HelloRefusal | null> {
+  /** Asked again while Windows still asks, it is the same question. */
+  unlockWithHello(): Promise<HelloRefusal | null> {
+    if (this.#asking) return this.#asking;
+    const asking = this.#askHello().finally(() => {
+      if (this.#asking === asking) this.#asking = null;
+    });
+    this.#asking = asking;
+    return asking;
+  }
+
+  async #askHello(): Promise<HelloRefusal | null> {
     const uuid = vaultUuid(this.#parts.store);
     if (!this.#parts.hello || uuid === null) return "failed";
     const turn = ++this.#turn;
     const signature = await this.#parts.hello.sign(uuid);
-    if (turn !== this.#turn) return "cancelled";
-    if (!Buffer.isBuffer(signature)) return signature;
+    if (!Buffer.isBuffer(signature)) return turn === this.#turn ? signature : "cancelled";
+    if (turn !== this.#turn) {
+      signature.fill(0);
+      return "cancelled";
+    }
     return (await this.unlock({ by: "hello", secret: signature })) ? null : "cancelled";
   }
 
@@ -331,15 +361,15 @@ export class VaultSession {
     const turn = this.#turn;
     const mark = await this.#parts.clipboard.put(read.value).finally(() => read.value.fill(0));
     if (!mark) return false;
-    if (turn !== this.#turn) {
-      // Locked meanwhile.
-      await mark.clear();
-      return false;
-    }
     if (this.#clearing) clearInterval(this.#clearing);
-    this.#copied = { id, field, until: Date.now() + CLEAR_AFTER_MS, mark };
+    this.#copied = { id, field, until: Date.now() + CLEAR_AFTER_MS, failingSince: null, mark };
     this.#clearFailed = false;
     this.#clearing = setInterval(() => void this.#watchCopied(), TICK_MS);
+    if (turn !== this.#turn) {
+      // Locked meanwhile.
+      this.#dropCopied();
+      return false;
+    }
     this.#used(id);
     return true;
   }
@@ -347,11 +377,12 @@ export class VaultSession {
   async #watchCopied(): Promise<void> {
     const copied = this.#copied;
     if (!copied) return;
-    const late = Date.now() - copied.until;
     if (await copied.mark.holds()) {
-      if (late < 0) return;
+      if (Date.now() < copied.until) return;
       if (!(await copied.mark.clear())) {
-        if (late < CLEAR_RETRY_MS) return;
+        // From the first try: a computer that slept has not been trying.
+        copied.failingSince ??= Date.now();
+        if (Date.now() - copied.failingSince < CLEAR_RETRY_MS) return;
         this.#clearFailed = true;
       }
     }
@@ -366,10 +397,11 @@ export class VaultSession {
     this.#tell();
   }
 
+  /** Its time is up now. While another program holds the clipboard, it is tried again. */
   #dropCopied(): void {
     if (!this.#copied) return;
-    void this.#copied.mark.clear();
-    this.#forgetCopied();
+    this.#copied.until = Math.min(this.#copied.until, Date.now());
+    void this.#watchCopied();
   }
 
   #write(action: (vault: UnlockedVault, store: Store) => void): void {
@@ -413,7 +445,7 @@ export class VaultSession {
       await mark.clear();
     }
     const taken = this.#variables(id);
-    const fresh = [...read.variables.keys()].filter((name) => !taken.has(name.toLowerCase())).length;
+    const names = new Set([...taken.keys(), ...[...read.variables.keys()].map((name) => name.toLowerCase())]);
     return {
       variables: [...read.variables].map(([name, value]) => ({
         name,
@@ -422,7 +454,7 @@ export class VaultSession {
       })),
       skipped: read.skipped,
       reserved: read.reserved,
-      tooMany: taken.size + fresh > VARIABLES_MAX,
+      tooMany: names.size > VARIABLES_MAX,
     };
   }
 
@@ -439,16 +471,19 @@ export class VaultSession {
     const { id, text } = read;
     this.#write((vault, store) =>
       store.write(() => {
-        const taken = this.#variables(id);
         for (const [name, value] of text.variables) {
           const bytes = Buffer.from(value);
-          const field = taken.get(name.toLowerCase());
-          if (!field) vault.addSecretField(store, id, { name, value: bytes }, "human");
-          else {
-            if (!field.secret) vault.makeSecret(store, id, field.uuid, "human");
-            vault.setSecret(store, id, customSecret(field.uuid), bytes, "human");
+          try {
+            // Read again each time: the text may hold `foo` and `FOO`, which are one name.
+            const field = this.#variables(id).get(name.toLowerCase());
+            if (!field) vault.addSecretField(store, id, { name, value: bytes }, "human");
+            else {
+              if (!field.secret) vault.makeSecret(store, id, field.uuid, "human");
+              vault.setSecret(store, id, customSecret(field.uuid), bytes, "human");
+            }
+          } finally {
+            bytes.fill(0);
           }
-          bytes.fill(0);
         }
       }),
     );

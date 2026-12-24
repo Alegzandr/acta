@@ -12,7 +12,7 @@ import type { Store } from "../src/core/store/store.ts";
 import * as vaults from "../src/core/store/vault.ts";
 import { exportVault, mergeVault } from "../src/core/store/vault-exchange.ts";
 import { type BackupKey, backupWrap, openBackupKey, resealImported } from "../src/core/vault/backup.ts";
-import { helloChallenge, seal, unseal, WORK, wrap, wrapKind } from "../src/core/vault/crypto.ts";
+import { helloChallenge, seal, unseal, unwrap, WORK, wrap, wrapKind } from "../src/core/vault/crypto.ts";
 import {
   customFields,
   fieldNameProblem,
@@ -491,6 +491,34 @@ describe("in a backup", () => {
     expect(deleteForeign(store, theirs.vault.uuid)).toBe(1);
     expect(vaults.entries(store, null).map((e) => e.id)).toEqual([kept]);
     expect(vaults.foreignKeys(store)).toEqual([]);
+  });
+
+  it("wraps its own key though the vault locks meanwhile", async () => {
+    const { vault } = await windowsVault();
+    const passphrase = Buffer.from("correct horse battery");
+    const key = await vault.wrapForBackup(passphrase).then((wrapped) => unwrap(wrapped, passphrase));
+    const wrapping = vault.wrapForBackup(passphrase);
+    vault.lock();
+    expect(await unwrap(await wrapping, passphrase)).toEqual(key);
+    expect(key.some((byte) => byte !== 0)).toBe(true);
+  });
+
+  it("is not opened by a key that was wiped", async () => {
+    const { store, vault } = await windowsVault();
+    const passphrase = Buffer.from("correct horse battery");
+    const real = await backupWrap(vault, passphrase);
+    const wrapped = (await wrap(Buffer.alloc(32), passphrase, "passphrase")).toString("base64");
+    const file = { ...payload(store), entries: [] };
+    expect(await openBackupKey({ ...file, keys: [...file.keys, real] }, passphrase)).not.toBeNull();
+    expect(await openBackupKey({ ...file, keys: [...file.keys, { ...real, wrap: wrapped }] }, passphrase)).toBeNull();
+  });
+
+  it("refuses a second field of the same name for Claude Code", async () => {
+    const { store, vault } = await windowsVault();
+    const id = login(store, "Shop");
+    vault.addSecretField(store, id, { name: "Security answer", value: Buffer.from("x") }, "human");
+    const again = { name: "security_answer", value: Buffer.from("y") };
+    expect(() => vault.addSecretField(store, id, again, "human")).toThrow("already a field");
   });
 
   it("opens with the backup's passphrase when its vault was unlocked", async () => {

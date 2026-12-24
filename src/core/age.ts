@@ -185,14 +185,17 @@ export async function decryptStream(source: Source, passphrase: Buffer): Promise
   const body = decode(header.body, 32);
   const mac = decode(header.mac, 32);
   const wrapping = await wrapKey(passphrase, salt, header.logN);
-  const fileKey = open(wrapping, FIRST_NONCE, body, "wrong");
-  wrapping.fill(0);
-  if (!timingSafeEqual(headerMac(fileKey, header.text), mac)) throw new AgeError("damaged");
-  const nonce = source(16);
-  if (nonce.length < 16) throw new AgeError("damaged");
-  const payloadKey = derive(fileKey, nonce, "payload");
-  fileKey.fill(0);
-  return chunks(source, payloadKey);
+  let fileKey: Buffer | null = null;
+  try {
+    fileKey = open(wrapping, FIRST_NONCE, body, "wrong");
+    if (!timingSafeEqual(headerMac(fileKey, header.text), mac)) throw new AgeError("damaged");
+    const nonce = source(16);
+    if (nonce.length < 16) throw new AgeError("damaged");
+    return chunks(source, derive(fileKey, nonce, "payload"));
+  } finally {
+    wrapping.fill(0);
+    fileKey?.fill(0);
+  }
 }
 
 function* chunks(source: Source, key: Buffer): Generator<Buffer> {

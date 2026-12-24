@@ -51,6 +51,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const { imported, clearFailed } = useVault();
   const [open, setOpen] = useState<{ step: Step; id: number } | null>(null);
   const waiting = useRef<(() => void) | null>(null);
+  /** Windows asks for the PIN: a second press waits for the same answer. */
+  const asking = useRef(false);
   const count = useRef(0);
 
   const show = useCallback((step: Step) => {
@@ -78,16 +80,23 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const unlock = useCallback(
     async (then?: () => void) => {
       if (vaultState().unlocked) return then?.();
+      if (asking.current) {
+        if (then) waiting.current = then;
+        return;
+      }
       waiting.current = then ?? null;
+      asking.current = true;
       const info = await call("vault.info", null);
-      if (!("ok" in info) || !info.ok) return;
-      const step = unlockStep(info.ok, vaultState().windowsHello);
-      if (step !== "hello") return show(step);
-      const answer = await vaultCall("unlockWithHello", null);
+      const known = "ok" in info ? info.ok : null;
+      const step = known && unlockStep(known, vaultState().windowsHello);
+      const answer = step === "hello" ? await vaultCall("unlockWithHello", null) : null;
+      asking.current = false;
+      if (!known || !step) return over();
+      if (step !== "hello" || !answer) return step !== "hello" ? show(step) : over();
       if (!("ok" in answer)) show({ name: answer.error.code === "vault_damaged" ? "damaged" : "hello_failed" });
       else if (answer.ok === null) await goOn();
       else if (answer.ok === "cancelled") over();
-      else show(answer.ok === "no_key" ? withoutHello(info.ok) : { name: "hello_failed" });
+      else show(answer.ok === "no_key" ? withoutHello(known) : { name: "hello_failed" });
     },
     [show, goOn, over],
   );
