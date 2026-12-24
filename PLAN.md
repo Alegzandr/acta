@@ -24,8 +24,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Trash: purge records after 30 days, before 0.8.0 (data.md 11, request 30: the rules and the tests to write; components-app.md 5, Trash page, When things leave the trash; catalogue 10.4.28); with it, an import restores the trashed parents of what it leaves live
-- [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
+- [ ] Trash page, after the fitted pages: a container that holds live records cannot be deleted permanently and says why, the dialog counts what was deleted separately (components-app.md 5, When things leave the trash; catalogue 10.4.28). The purge itself is built; its rules for an undone import (data.md 11, request 30, tests 6, 7 and 10) come with the first fill
+- [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it, with the store's `restore_many` and `TrashItem::above` (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)

@@ -28,6 +28,7 @@ Done items moved out of [PLAN.md](../PLAN.md), by section, verbatim. Read a sect
 - [x] Encrypted database, key in OS keychain, migrations (`acta-core`; built and tested on Windows only, macOS and Linux by CI)
 - [x] Domain: Project > Epic > Topic, timeline entries, statuses, current-state summary (`acta-core` store; data model requests 5, 8, 9, 10, 11, 12, 14 and the store side of 6 included)
 - [x] Document summary limit 120 (`gpui-engineer/small-fixes`): the editor's counter reads "/ 120" (`limit::SUMMARY`), turns `warning` over it, and Save is disabled with `doc.summary_too_long` (moved into catalogue 10.4 and `catalogue.rs`).
+- [x] Trash purge after 30 days, core (2026-12-24; data.md 11, request 30; ADR 0006 amendment): schema 14 `trash_dates`, `store/trash_dates.rs` (dates, notice after a gap, the due rows each in a savepoint), run by `snapshot_if_due` after the daily snapshot; `purge.rs` shares the removal with the purge by hand, which now says why it skipped a record; references are checked once for all the due rows, and one by one only when something blocks. An import restores the trashed parents of what it leaves live (`revive_above`, before `lift_out_of_scope`) and the preview counts them. The tests of request 30 are in `trash_dates_tests.rs`, but for the undone imports, which do not exist yet.
 
 ## M3 - MCP, CLI, Claude Code setup
 - [x] `acta mcp` (stdio, rmcp 3.11) and `acta <command>` CLI sharing the domain layer (`acta_core::agent`)
