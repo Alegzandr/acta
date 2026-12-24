@@ -10,9 +10,8 @@ import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, FileNote, FileRow, type GitMark, Icon, PageState, TextField, ToolView, tip } from "../design/index.ts";
 import type { MenuAction } from "../vault/use-menu.tsx";
-import { bring } from "../workbench/bench.ts";
-import { viewElement } from "../workbench/focus.ts";
-import { useFileActions, useFileMenu } from "./file-menu.tsx";
+import { claimFocus } from "../workbench/focus.ts";
+import { fileCommands, type Target, useFileActions, useFileMenu } from "./file-menu.tsx";
 import { Frame, isMod, useListFocus, useSlow } from "./frame.tsx";
 import { Rows, type RowsHandle } from "./rows.tsx";
 import { useFolders } from "./state.ts";
@@ -37,6 +36,8 @@ export function markOf(t: Translate, mark: Mark, from?: string): GitMark {
 
 /** Asked from the view menu, done by the tree under it. */
 interface Commands {
+  /** Absent outside a repository. */
+  changedOnly: { shown: boolean; flip: () => void } | undefined;
   collapse(): void;
   refresh(): void;
 }
@@ -60,14 +61,27 @@ export function FilesView() {
     "files.collapse": shown && { run: collapse },
     "files.ignored": shown && { run: flipIgnored, args: { shown: Number(preferences.filesIgnored) } },
     "folder.vscode": shown && { run: () => void openVsCode(shown.id), disabled: !vsCode },
-    "go.file": shown && {
-      run: () => {
-        bring("files");
-        viewElement("files")?.querySelector("input")?.focus();
+    "files.changed_only": shown && {
+      run: () => commands.current?.changedOnly?.flip(),
+      // Asked when it is read: the tree under it knows.
+      get args() {
+        return { shown: Number(commands.current?.changedOnly?.shown ?? false) };
+      },
+      get disabled() {
+        return !commands.current?.changedOnly;
       },
     },
   });
   const items = (folder: Folder): MenuAction[] => [
+    ...(commands.current?.changedOnly
+      ? [
+          {
+            label: t("files.changed_only"),
+            checked: commands.current.changedOnly.shown,
+            run: commands.current.changedOnly.flip,
+          },
+        ]
+      : []),
     { label: t("files.show_ignored"), checked: preferences.filesIgnored, run: flipIgnored },
     { label: t("files.collapse_all"), run: collapse },
     { label: t("files.refresh"), keys: "F5", run: refresh },
@@ -90,8 +104,9 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
   const { t } = useApp();
   const files = useTree(folder.id);
   const { tree } = files;
-  const actions = useFileActions(folder, page);
-  const { open: openMenu, menu } = useFileMenu(folder, page, tree.marks !== null);
+  const actions = useFileActions(folder, page, "files");
+  const inRepo = tree.marks !== null;
+  const { open: openMenu, menu } = useFileMenu(actions, inRepo, "files");
   const search = useSearch(folder.id);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLSpanElement>(null);
@@ -101,7 +116,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
   const [result, setResult] = useState(0);
 
   const { found } = search;
-  const rows = found ? [] : visibleRows(tree.dirs, tree.open);
+  const rows = found ? [] : visibleRows(files.shown.dirs, files.shown.open);
   const paths = found ? found.matches.map(({ path }) => path) : rows.map(({ path }) => path);
   const at = found ? Math.min(result, paths.length - 1) : tree.cursor === null ? -1 : paths.indexOf(tree.cursor);
 
@@ -109,10 +124,32 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the cursor's place is known, not when it moves
   useEffect(() => {
     if (at >= 0) rowsHandle.current?.show(at);
-  }, [tree.cursor, at >= 0, found === null]);
+  }, [tree.cursor, at >= 0, found === null, tree.revealed]);
+  const { changedOnly } = files;
   useEffect(() => {
-    commands.current = { collapse: files.collapse, refresh: () => void files.refresh() };
+    const flip = () => files.setChangedOnly(!changedOnly);
+    commands.current = {
+      changedOnly: inRepo ? { shown: changedOnly, flip } : undefined,
+      collapse: files.collapse,
+      refresh: () => void files.refresh(),
+    };
   });
+
+  // Shown here from elsewhere: a search would hide it.
+  const { revealed, reached } = tree;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each file shown
+  useEffect(() => {
+    if (reached === revealed) return;
+    if (found) return search.setQuery("");
+    if (at < 0) return;
+    files.reached();
+    focus.focus();
+  }, [revealed, at >= 0, found === null]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once there are rows
+  useEffect(() => {
+    if (paths.length > 0 && claimFocus("files")) focus.focus();
+  }, [paths.length > 0]);
 
   const input = () => field.current?.querySelector("input");
   const closeSearch = () => {
@@ -128,11 +165,14 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     else files.select(path);
     rowsHandle.current?.show(next);
   };
-  const activate = (path: string) => {
+  const isGone = (path: string) => tree.marks?.[path]?.mark === "D";
+  const activate = (path: string, event = { newTab: false }) => {
     const row = rows[paths.indexOf(path)];
     if (row?.note) return;
     if (row?.open !== undefined) return files.toggle(path);
-    actions.open(path);
+    // Of a deleted file there is only what was taken out.
+    if (isGone(path)) void actions.showChanges(path, event);
+    else actions.open(path, event);
     if (found) {
       closeSearch();
       files.reveal(path);
@@ -143,6 +183,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     const path = paths[at];
     const row = rows[at];
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+    const enter = e.key === "Enter" && !e.shiftKey && !e.altKey;
     const moves: Record<string, number> = {
       ArrowDown: at + 1,
       ArrowUp: at - 1,
@@ -155,7 +196,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     if (plain && move !== undefined) {
       if (found && e.key === "ArrowUp" && at <= 0) input()?.focus();
       else step(move);
-    } else if (plain && e.key === "Enter") path !== undefined && activate(path);
+    } else if (enter && (plain || isMod(e))) path !== undefined && activate(path, { newTab: isMod(e) });
     else if (plain && e.key === "Escape" && found) closeSearch();
     else if (plain && e.key === "F5") void files.refresh();
     else if (plain && e.key === "ArrowRight" && row) {
@@ -179,11 +220,16 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     e.stopPropagation();
   };
 
-  const menuOf = (i: number, anchor: HTMLElement | { x: number; y: number }) => {
+  const targetAt = (i: number): Target | null => {
     const path = paths[i];
-    if (path === undefined || rows[i]?.note) return;
+    if (path === undefined || rows[i]?.note) return null;
     const isDir = rows[i]?.open !== undefined;
-    void openMenu({ path, isDir, changed: tree.marks?.[path] !== undefined }, anchor);
+    return { path, isDir, changed: tree.marks?.[path] !== undefined, gone: isGone(path) };
+  };
+  useCommands(fileCommands(actions, targetAt(at), inRepo, "files"), list);
+  const menuOf = (i: number, anchor: HTMLElement | { x: number; y: number }) => {
+    const target = targetAt(i);
+    if (target) void openMenu(target, anchor);
   };
   const onContextMenu = (e: MouseEvent) => {
     const row = (e.target as Element).closest<HTMLElement>("[data-row]");
@@ -210,7 +256,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
             mark={git(match.path)}
             selected={selected}
             focused={selected}
-            onOpen={() => activate(match.path)}
+            onOpen={(event) => activate(match.path, event)}
           />
         </div>
       );
@@ -230,10 +276,10 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
           open={open}
           icon={entry.link ? link : undefined}
           mark={entry.ignored ? undefined : git(path)}
-          dim={entry.ignored}
+          dim={entry.ignored || isGone(path)}
           selected={selected}
           focused={selected}
-          onOpen={() => activate(path)}
+          onOpen={(event) => activate(path, event)}
         />
       </div>
     );
@@ -251,7 +297,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     );
   }
   const count = found ? found.matches.length : rows.length;
-  const root = tree.dirs.get("");
+  const root = files.shown.dirs.get("");
   return (
     <ToolView
       tools={
@@ -297,7 +343,9 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
       ) : (
         <>
           {slow && <FileNote>{t("files.loading")}</FileNote>}
-          {root && "entries" in root && root.entries.length === 0 && <FileNote>{t("files.empty_folder")}</FileNote>}
+          {root && "entries" in root && root.entries.length === 0 && (
+            <FileNote>{changedOnly ? t("files.no_changes", { folder: name }) : t("files.empty_folder")}</FileNote>
+          )}
         </>
       )}
       {menu}

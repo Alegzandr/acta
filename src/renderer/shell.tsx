@@ -14,7 +14,7 @@ import { useMenuBar, useNativeMenus } from "./menus/menu-bar.tsx";
 import { isFirstRun } from "./pages/first-run.tsx";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
-import { useFollowedPage } from "./repo/state.ts";
+import { useRepoCommands } from "./repo/commands.ts";
 import { ClaudeStatus } from "./settings/claude-status.tsx";
 import { undoFrom } from "./undo.ts";
 import { UsageStatus } from "./usage-status.tsx";
@@ -40,7 +40,7 @@ export function Shell() {
   const mac = info.platform === "darwin";
   const { bar, layer } = useMenuBar();
   useNativeMenus();
-  useFollowedPage();
+  useRepoCommands();
   useRowKeys();
   const projectId = projectOf(route, places);
   useEffect(() => undoFrom(app, projectId), [app, projectId]);

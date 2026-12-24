@@ -10,6 +10,7 @@ import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS, type ViewId } from "../../shared/layout.ts";
 import { PROXY_MODES } from "../../shared/network.ts";
 import { LANGUAGES, TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { showKey } from "../repo/show-key.ts";
 import { canonical } from "./keys.ts";
 
 export const MENUS = ["file", "edit", "view", "go", "page", "tools", "help"] as const;
@@ -289,6 +290,31 @@ export const COMMANDS: readonly Command[] = [
   command("row", "file.open", "cmd.attachment_open"),
   command("row", "files.refresh", "cmd.files_refresh"),
   command("row", "files.collapse", "cmd.files_collapse"),
+  command("row", "files.changed_only", (t, args) => t(args?.shown ? "cmd.files_all" : "files.changed_only")),
+  command("row", "repo.files_folder", "cmd.files_folder"),
+  command("row", "repo.commits_folder", "cmd.commits_folder"),
+  command("row", "repo.open_default", "files.open_default"),
+  command("row", "repo.show", (t, args) => t(showKey(String(args?.platform)))),
+  command("row", "repo.mention", "files.mention", { keys: "Shift+Enter" }),
+  command("row", "repo.show_changes", "files.show_changes"),
+  command("row", "repo.history", "files.history"),
+  command("row", "repo.reveal", "files.reveal"),
+  command("row", "repo.copy_path", "folders.copy_path"),
+  command("row", "repo.copy_relative", "files.copy_relative"),
+  command("row", "viewer.find", "cmd.viewer_find", { keys: "Mod+F" }),
+  command("row", "viewer.go_to_line", "cmd.viewer_go_to_line", { keys: "Mod+G" }),
+  command("row", "viewer.source", "cmd.viewer_source"),
+  command("row", "viewer.rendered", "cmd.viewer_rendered"),
+  command("row", "diff.next_change", "diff.next_change", { keys: "F7" }),
+  command("row", "diff.prev_change", "diff.prev_change", { keys: "Shift+F7" }),
+  command("row", "diff.next_file", "cmd.diff_next_file", { keys: "Alt+ArrowDown" }),
+  command("row", "diff.prev_file", "cmd.diff_prev_file", { keys: "Alt+ArrowUp" }),
+  command("row", "diff.open_current", "diff.open_current"),
+  command("row", "commits.branch", "cmd.commits_branch"),
+  command("row", "commits.all", "cmd.commits_all"),
+  command("row", "commits.head", "cmd.commits_head"),
+  command("row", "commits.copy_hash", "cmd.commits_copy_hash"),
+  command("row", "commits.clear_path", "commits.clear_path"),
   command("row", "files.ignored", (t, args) => t(args?.shown ? "cmd.files_ignored_hide" : "files.show_ignored")),
 
   ...LANGUAGES.map((language) =>

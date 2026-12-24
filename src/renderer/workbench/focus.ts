@@ -93,6 +93,16 @@ export function focusView(view: ViewId): boolean {
   return true;
 }
 
+/** Where the focus waits while a view reads what it lists. */
+let waitingOn: { view: ViewId; element: Element | null } | null = null;
+/** True once for a view that was given the focus before it had its list: it may take it now, if nobody moved it since. */
+export function claimFocus(view: ViewId): boolean {
+  if (waitingOn?.view !== view) return false;
+  const { element } = waitingOn;
+  waitingOn = null;
+  return document.activeElement === element;
+}
+
 /** Called by a view once it is drawn, after its own content had its chance. */
 export function focusInside(view: ViewId): void {
   const frame = viewElement(view);
@@ -101,6 +111,7 @@ export function focusInside(view: ViewId): void {
   const last = lastIn.get(stop?.dataset.group ?? "");
   if (last && frame.contains(last) && usable(last)) last.focus({ preventScroll: true });
   else focusFirst(frame);
+  waitingOn = { view, element: document.activeElement };
 }
 
 /** Hidden: shown and focused. Seen: focused. Focused: hidden, and the page takes the focus. */

@@ -216,9 +216,13 @@
   padding: 0 var(--s2);
   border-radius: var(--radius-sm);
   color: var(--text);
+  cursor: default;
 }
 .a-changed .a-git {
   margin: 0;
+}
+.a-changed:focus {
+  background: var(--fill-selected);
 }
 .a-changed:hover {
   background: var(--fill-hover);

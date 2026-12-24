@@ -4,6 +4,7 @@
  * can only reach what the user linked.
  */
 import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import { fileState } from "./claude/settings.ts";
 import * as content from "./files/content.ts";
@@ -127,6 +128,8 @@ async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Pr
 export interface FileDiff extends git.Diff {
   /** The file as the folder names it; null when it is not in it. */
   inFolder: string | null;
+  /** Of a binary file of the working tree: changes with it. */
+  stamp?: number;
 }
 
 /** `commit`: null for the working tree. */
@@ -137,7 +140,11 @@ async function diff(store: Store, a: In & { commit: string | null; file: git.Cha
   return { ...(await diffOf(repo, a.commit, a.file)), inFolder };
 }
 
-async function diffOf(repo: git.Repo, commit: string | null, file: git.ChangedFile): Promise<git.Diff> {
+async function diffOf(
+  repo: git.Repo,
+  commit: string | null,
+  file: git.ChangedFile,
+): Promise<Omit<FileDiff, "inFolder">> {
   if (commit !== null) return git.commitDiff(repo, commit, file);
   // Git has no diff for a file it does not know, nor before the first commit.
   const isNew = file.kind === "A" && (!(await git.hasCommits(repo)) || (await git.isUntracked(repo, file.path)));
@@ -145,13 +152,26 @@ async function diffOf(repo: git.Repo, commit: string | null, file: git.ChangedFi
     const diff = await git.worktreeDiff(repo, file);
     if (!diff.binary) return diff;
     const { before, after } = await git.sidesOf(repo, null, file);
-    const size = (side: typeof before | typeof after) => (side ? sizeOf(repo, side, file.path) : null);
-    return { ...diff, sizes: { before: await size(before), after: await size(after) } };
+    const now = after && (await statOf(repo, file.path));
+    const sizes = {
+      before: before && (await git.blobSize(repo, before.commit, before.path)),
+      after: now?.size ?? null,
+    };
+    return { ...diff, sizes, ...(now && { stamp: now.mtimeMs }) };
   }
   const read = await content.readStart(repo.root, file.path, ADDED_BYTES);
   if (read) return git.addedDiff(read.text, read.cut);
-  const { size } = await content.viewFile(repo.root, file.path);
-  return { ...git.addedDiff("", false), binary: true, sizes: { before: null, after: size } };
+  const { size, mtimeMs } = await statOf(repo, file.path);
+  return { ...git.addedDiff("", false), binary: true, sizes: { before: null, after: size }, stamp: mtimeMs };
+}
+
+/** A file of the working tree. */
+async function statOf(repo: git.Repo, file: string): Promise<Stats> {
+  try {
+    return await fs.stat(await resolveInside(repo.root, git.checkedPath(file)));
+  } catch (error) {
+    throw diskError(error);
+  }
 }
 
 /** The change of a file named by its path in the folder. */
@@ -188,17 +208,9 @@ async function images(
 
 type Version = "disk" | { commit: string; path: string };
 
-async function sizeOf(repo: git.Repo, version: Version, file: string): Promise<number> {
-  if (version !== "disk") return git.blobSize(repo, version.commit, version.path);
-  try {
-    return (await fs.stat(await resolveInside(repo.root, git.checkedPath(file)))).size;
-  } catch (error) {
-    throw diskError(error);
-  }
-}
-
 async function imageSide(repo: git.Repo, version: Version, file: string): Promise<ImageSide | null> {
-  const size = await sizeOf(repo, version, file);
+  const size =
+    version === "disk" ? (await statOf(repo, file)).size : await git.blobSize(repo, version.commit, version.path);
   if (size > content.IMAGE_MAX) return { size, problem: "too_large" };
   const bytes =
     version === "disk"
