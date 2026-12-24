@@ -1,0 +1,22 @@
+import { createContext, useContext } from "react";
+import type { Translate } from "../shared/i18n/index.ts";
+import type { AppInfo } from "../shared/ipc.ts";
+import type { Preferences } from "../shared/preferences.ts";
+import type { Route } from "../shared/route.ts";
+
+export interface AppContext {
+  info: AppInfo;
+  preferences: Preferences;
+  setPreferences(patch: Partial<Preferences> | ((shown: Preferences) => Partial<Preferences>)): void;
+  t: Translate;
+  route: Route | null;
+  go(route: Route): void;
+}
+
+export const Context = createContext<AppContext | null>(null);
+
+export function useApp(): AppContext {
+  const value = useContext(Context);
+  if (!value) throw new Error("outside the app");
+  return value;
+}

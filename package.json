@@ -1,0 +1,52 @@
+{
+  "name": "acta",
+  "productName": "Acta",
+  "version": "0.8.0",
+  "private": true,
+  "description": "Local-first desktop app that complements Claude Code: a project tracker for the human and a structured, scoped memory for the agent.",
+  "license": "MIT",
+  "repository": "https://github.com/Alegzandr/acta",
+  "author": "Alexandre",
+  "type": "module",
+  "main": "dist/main/main.cjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && electron .",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "fix": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "memory": "node scripts/memory.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.3",
+    "better-sqlite3-multiple-ciphers": "13.0.3",
+    "velopack": "1.2.161"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
+    "@electron/get": "5.1.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "lucide-react": "^1.96.0",
+    "postject": "1.0.0-alpha.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

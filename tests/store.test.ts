@@ -1,0 +1,231 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { connect, DB_FILE, userVersion } from "../src/core/db.ts";
+import { Key, KeyFile, MemoryKeyStore } from "../src/core/keys.ts";
+import { MIGRATIONS, SCHEMA_VERSION } from "../src/core/schema.ts";
+import * as records from "../src/core/store/records.ts";
+import * as timeline from "../src/core/store/timeline.ts";
+import { legacyFixture, openStore, tempDir } from "./helpers.ts";
+
+const digest = (dir: string) =>
+  Object.fromEntries(
+    fs.readdirSync(dir).map((name) => [
+      name,
+      createHash("sha256")
+        .update(fs.readFileSync(path.join(dir, name)))
+        .digest("hex"),
+    ]),
+  );
+const code = (action: () => unknown) => {
+  try {
+    action();
+    return "no error";
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+};
+
+describe("opening", () => {
+  it("creates an encrypted database and opens it again", () => {
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const first = openStore(dir, keys);
+    expect(first.outcome).toBe("created");
+    records.createProject(first, { title: "Zanzibar marker" }, "human");
+    for (const name of fs.readdirSync(dir)) {
+      const bytes = fs.readFileSync(path.join(dir, name)).toString("latin1");
+      expect(bytes).not.toContain("Zanzibar");
+      if (name.startsWith(DB_FILE)) expect(bytes).not.toContain("SQLite format 3");
+    }
+    const second = openStore(dir, keys);
+    expect(second.outcome).toBe("existing");
+    expect(records.projects(second)[0]?.title).toBe("Zanzibar marker");
+  });
+
+  it("touches nothing when the key is lost, wrong or unreachable", () => {
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    openStore(dir, keys).close();
+    const before = digest(dir);
+    const kept = keys.key;
+    keys.key = null;
+    expect(code(() => openStore(dir, keys))).toBe("key_missing");
+    expect(keys.key).toBeNull();
+    keys.key = Key.generate();
+    expect(code(() => openStore(dir, keys))).toBe("key_wrong");
+    keys.failing = true;
+    expect(code(() => openStore(dir, keys))).toBe("key_store");
+    expect(digest(dir)).toEqual(before);
+    keys.failing = false;
+    keys.key = kept;
+    expect(openStore(dir, keys).outcome).toBe("existing");
+  });
+
+  it("upgrades from every earlier schema, with a snapshot first", () => {
+    for (const from of [1, 6, SCHEMA_VERSION - 1]) {
+      const dir = tempDir();
+      const keys = new MemoryKeyStore();
+      keys.key = Key.generate();
+      const db = connect(path.join(dir, DB_FILE), keys.key, { create: true });
+      for (const sql of MIGRATIONS.slice(0, from)) db.exec(sql);
+      db.pragma(`user_version = ${from}`);
+      db.exec(`INSERT INTO projects (uuid, title, position, created_at, updated_at, updated_by)
+               VALUES ('u', 'Kept', 0, 1, 1, 'human')`);
+      db.close();
+      const store = openStore(dir, keys);
+      expect(records.projects(store)[0]?.title).toBe("Kept");
+      expect(store.snapshots().map((s) => s.kind)).toEqual(["migration"]);
+    }
+  });
+});
+
+describe("the data of Acta 0.7", () => {
+  it("is imported from a copy, the original left byte for byte", () => {
+    const legacy = legacyFixture();
+    const before = digest(legacy);
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const store = openStore(dir, keys, legacy);
+    expect(store.outcome).toBe("imported");
+    expect(digest(legacy)).toEqual(before);
+    expect(keys.key?.equals(new KeyFile(legacy).load())).toBe(false);
+    expect(fs.readdirSync(dir).filter((n) => n.startsWith("import"))).toEqual([]);
+
+    const [first, second] = records.trees(store);
+    expect(first?.project).toMatchObject({ title: "Atelier", inbox: 2, progress: { done: 0, total: 3 } });
+    expect(second?.project.title).toBe("Second project");
+    expect(first?.looseTopics.map((t) => t.title)).toEqual(["Naming"]);
+    expect(first?.epics[0]?.topics.map((t) => [t.title, t.status])).toEqual([
+      ["Embed the terminal", "active"],
+      ["Scrollback", "blocked"],
+      ["Old idea", "dropped"],
+    ]);
+    const page = timeline.entries(store, 1);
+    expect(page.items.map((e) => [e.seq, e.kind, e.author])).toEqual([
+      [2, "decision", "human"],
+      [1, "progress", "claude"],
+    ]);
+    // The full-text indexes came along, accents folded.
+    expect(store.all("SELECT rowid FROM entries_fts WHERE entries_fts MATCH 'decision'")).toHaveLength(1);
+    expect(store.value("PRAGMA integrity_check")).toBe("ok");
+    expect(store.all("PRAGMA foreign_key_check")).toEqual([]);
+    expect(openStore(dir, keys, legacy).outcome).toBe("existing");
+  });
+
+  it("includes what was still in the WAL of a running app", () => {
+    const legacy = legacyFixture();
+    const key = new KeyFile(legacy).load() as Key;
+    const running = connect(path.join(legacy, DB_FILE), key);
+    running.exec("UPDATE projects SET title = 'Renamed' WHERE id = 1");
+    const before = digest(legacy);
+    expect(records.projects(openStore(tempDir(), new MemoryKeyStore(), legacy))[0]?.title).toBe("Renamed");
+    expect(digest(legacy)).toEqual(before);
+    running.close();
+  });
+
+  it("leaves no database behind when it cannot be read", () => {
+    const legacy = legacyFixture();
+    fs.rmSync(path.join(legacy, "acta.key"));
+    const dir = tempDir();
+    expect(code(() => openStore(dir, new MemoryKeyStore(), legacy))).toBe("key_missing");
+    expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
+  });
+
+  it("has the schema this app creates", () => {
+    const shape = (store: ReturnType<typeof openStore>) =>
+      store.all("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name");
+    expect(shape(openStore(tempDir(), new MemoryKeyStore(), legacyFixture()))).toEqual(shape(openStore()));
+  });
+});
+
+describe("records and timeline", () => {
+  it("logs an entry with a state and a status in one commit", () => {
+    const store = openStore();
+    const projectId = records.createProject(store, { title: " Acta " }, "human");
+    const epicId = records.createEpic(store, { projectId, title: "Terminal" }, "human");
+    const topicId = records.createTopic(store, { projectId, epicId, title: "Embed" }, "human");
+    const logged = timeline.log(
+      store,
+      { topicId, kind: "progress", text: "Works", state: "Done soon", status: "active" },
+      "claude",
+    );
+    expect(logged).toMatchObject({ seq: 1, author: "claude", kind: "progress" });
+    expect(records.topic(store, topicId)).toMatchObject({
+      state: "Done soon",
+      status: "active",
+      updatedBy: "claude",
+    });
+    const all = timeline.entries(store, topicId, { includeSystem: true });
+    expect(all.items.map((e) => e.event?.kind ?? e.kind).sort()).toEqual(["created", "progress", "state", "status"]);
+    expect(timeline.entries(store, topicId).total).toBe(1);
+  });
+
+  it("rolls everything back on an error", () => {
+    const store = openStore();
+    const projectId = records.createProject(store, { title: "Acta" }, "human");
+    expect(() =>
+      store.write(() => {
+        records.createTopic(store, { projectId, title: "Lost" }, "human");
+        records.createTopic(store, { projectId, title: "  " }, "human");
+      }),
+    ).toThrow("title must not be empty");
+    expect(records.trees(store)[0]?.looseTopics).toEqual([]);
+  });
+
+  it("refuses to write once a newer Acta raised the minimum schema", () => {
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const store = openStore(dir, keys);
+    const newer = openStore(dir, keys);
+    newer.write(() => newer.run("UPDATE meta SET value = '999' WHERE key = 'min_compatible_version'"));
+    expect(code(() => records.createProject(store, { title: "x" }, "human"))).toBe("read_only");
+    expect(records.projects(store)).toEqual([]);
+  });
+});
+
+describe("snapshots", () => {
+  it("restores into the live database, seen by other connections", () => {
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const store = openStore(dir, keys);
+    const other = openStore(dir, keys);
+    const projectId = records.createProject(store, { title: "Before" }, "human");
+    records.createTopic(store, { projectId, title: "Fermé à clé" }, "human");
+    const snapshot = store.snapshotIfDue();
+    expect(store.snapshotIfDue()).toBeNull();
+    records.createProject(store, { title: "After" }, "human");
+    const version = other.dataVersion();
+    store.restoreSnapshot(snapshot?.path as string);
+    expect(other.dataVersion()).not.toBe(version);
+    expect(records.projects(other).map((p) => p.title)).toEqual(["Before"]);
+    expect(store.all("SELECT rowid FROM topics_fts WHERE topics_fts MATCH 'ferme'")).toHaveLength(1);
+    expect(store.snapshots().map((s) => s.kind)).toEqual(["restore", "daily"]);
+    records.createProject(store, { title: "Again" }, "human");
+    expect(records.projects(other)).toHaveLength(2);
+    expect(store.value("PRAGMA integrity_check")).toBe("ok");
+  });
+});
+
+// The way back: the earlier version's own CLI reads what this app writes.
+const oracle = process.env.ACTA_LEGACY_CLI;
+it.skipIf(!oracle)("writes files the Rust app reads", () => {
+  const home = tempDir();
+  const dir = path.join(home, "acta", "data");
+  const keys = new MemoryKeyStore();
+  const store = openStore(tempDir(), keys, legacyFixture());
+  const snapshot = store.snapshot("manual");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(snapshot.path, path.join(dir, DB_FILE));
+  new KeyFile(dir).save(keys.key as Key);
+  fs.writeFileSync(path.join(dir, "keystore"), "file");
+  const env = { ...process.env, XDG_DATA_HOME: home };
+  const run = spawnSync(oracle as string, ["snapshot", "list"], { env, encoding: "utf8" });
+  expect(run.stderr).toBe("");
+  expect(run.status).toBe(0);
+  const db = connect(path.join(dir, DB_FILE), keys.key as Key, { readonly: true });
+  expect(userVersion(db)).toBe(SCHEMA_VERSION);
+  db.close();
+});
