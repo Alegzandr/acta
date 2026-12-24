@@ -216,3 +216,12 @@ Not requested, by decision: priorities, assignees, custom properties, tags or ca
       11. `trash_purge` skips an id restored, or given a live child, between the dialog and the confirmation; an ordinary container takes the separately deleted records under it.
       12. An import that creates a live topic under a trashed epic of a trashed project, and one that adds an entry to a trashed topic, restore the parents only, and the dry run says how many. The other content of the epic stays in the trash and each part of it can be restored.
       13. A vault entry is purged with the vault locked, and no sealed value of it is left in the database.
+    - **Corrections from the review, which win over the rules above** (lead, 2026-12-24):
+      - Notice covers what is due soon: after a gap, every record not yet `noticed` whose `purge_on` is before now + 7 days moves to now + 7 days.
+      - A restored snapshot always counts as a gap and ignores the `noticed` marks it carries (a "before restore" snapshot newer than the last stored maintenance tells it, which survives a crash).
+      - When the previous maintenance is in the future (the clock was set back), or after such a gap, `purge_on` is worked out again from `deleted_at` instead of keeping a date shortened by the wrong clock.
+      - A contact with no date of its own that would go with its container shows the container's date.
+      - An ordinary container purged by hand may take part of an undone import. Restoring that import then brings back what is left, binds keys for surviving records only, and writes no link if the folder record is gone.
+      - An import restores parents before `lift_out_of_scope` runs (`exchange.rs`), so their contacts are checked too.
+      - `trash_purge` runs its blob sweep, vacuum and link refresh once, after all the roots.
+      - Tests to add: a snapshot restored with a record 1 day from its date, and one already `noticed`; a clock set back then corrected; an undone import restored after a container took part of it; a restored parent whose contact is out of scope; the same file imported twice after its parents came back changes nothing; Empty trash with a container holding live records leaves that one and takes the rest.
