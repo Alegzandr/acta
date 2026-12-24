@@ -31,7 +31,14 @@
   overflow: visible;
 }
 .ed-loading {
+  position: relative;
   min-height: 1lh;
+}
+.ed-early {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  resize: none;
 }
 .ed .cm-placeholder {
   color: var(--text-subtle);

@@ -2,11 +2,13 @@ import { ArrowLeft, ArrowRight, Bot, PanelLeft, SquareTerminal } from "lucide-re
 import { useEffect } from "react";
 import mark from "../../assets/icons/acta.png";
 import { stateCounts } from "../shared/sessions.ts";
+import { CopiesStatus } from "./attach/copies.tsx";
 import { useAppCommands } from "./commands/app-commands.ts";
 import { useKeys } from "./commands/hints.ts";
 import { percent } from "./commands/registry.ts";
 import { useApp } from "./context.ts";
 import { IconButton, Shell as ShellFrame, StatusBar, StatusItem, Titlebar } from "./design/index.ts";
+import { useRowKeys } from "./list-keys.ts";
 import { openPalette } from "./palette/open.ts";
 import { projectOf, usePlaces } from "./places.ts";
 import { useFollowedPage } from "./repo/state.ts";
@@ -32,6 +34,7 @@ export function Shell() {
   useAppCommands();
   useWebCommands();
   useFollowedPage();
+  useRowKeys();
   const projectId = projectOf(route, places);
   useEffect(() => undoFrom(app, projectId), [app, projectId]);
   // Nowhere yet, a first launch or its page gone: the first project.
@@ -96,6 +99,7 @@ export function Shell() {
           <SessionsStatus />
           <HandoffStatus />
           <VaultStatus />
+          <CopiesStatus />
           <UsageStatus />
         </StatusBar>
       }

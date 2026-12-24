@@ -274,7 +274,7 @@ export const COMMANDS: readonly Command[] = [
   command("row", "note.delete", "common.delete", { keys: "Delete", danger: true }),
   command("row", "contact.rename", "cmd.contact_rename", { keys: "F2" }),
   command("row", "contact.move", "cmd.contact_move", { keys: "M" }),
-  command("row", "contact.delete", "cmd.contact_delete", { danger: true }),
+  command("row", "contact.delete", "cmd.contact_delete", { keys: "Delete", danger: true }),
   command("row", "kb.move", "kb.move_to", { keys: "M" }),
   command("row", "kb.delete", "common.delete", { keys: "Delete", danger: true }),
   command("row", "transcript.rename", "cmd.transcript_rename", { keys: "F2" }),

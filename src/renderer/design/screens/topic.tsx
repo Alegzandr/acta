@@ -78,7 +78,7 @@ export function TopicPage(props: TopicPageProps) {
               </Region>
             )}
           </div>
-          <div className="a-topic-log">
+          <div className="a-topic-log" data-scroll="topic.timeline">
             <Region
               title={t("section.timeline")}
               fold="timeline"
@@ -106,7 +106,7 @@ export function TopicPage(props: TopicPageProps) {
             </Region>
           </div>
         </Column>
-        <Column scroll className="a-topic-side">
+        <Column scroll="topic.side" className="a-topic-side">
           {props.asks && <div className="a-topic-asks">{props.asks}</div>}
           {props.questions.length > 0 && (
             <div className="a-topic-asks">

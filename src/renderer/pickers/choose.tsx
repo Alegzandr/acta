@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { fold } from "../../core/text.ts";
 import { useApp } from "../context.ts";
 import { Palette } from "../design/index.ts";
@@ -19,7 +20,7 @@ export interface Choice {
 const ROWS = 200;
 
 /** The rows a text finds: those whose title has every word first, then by their detail. */
-export function found(choices: Choice[], query: string): Choice[] {
+export function found<T extends { title: string; detail?: string }>(choices: T[], query: string): T[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return choices;
   const has = (text: string) => {
@@ -65,7 +66,8 @@ export function Choose({ label, choices, onClose }: Props) {
         const choice = choices.find((one) => one.id === id);
         if (!choice) return;
         if (choice.refusal) return setRefused(choice.refusal);
-        onClose();
+        // Closed first: what runs finds the focus back on its row.
+        flushSync(onClose);
         choice.run();
       }}
       onClose={onClose}

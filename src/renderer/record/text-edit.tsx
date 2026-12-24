@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type { AttachOwner } from "../../core/model.ts";
+import { AttachButton, TrayDrop, TrayFiles, useFiles, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { Button, Composer, Notice } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
 import { Editor, type EditorHandle } from "../editor.tsx";
+import { returnFocus } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 
 interface Props {
@@ -15,6 +18,8 @@ interface Props {
   /** An entry or a note cannot be left empty. */
   required?: boolean;
   role?: "lead";
+  /** The record that files added here go to. Without it, none can be. */
+  filesTo?: AttachOwner;
   /** It came back by itself: the keyboard stays where it is. */
   quiet?: boolean;
   /** `base`: the version the text replaces. Whether it was written. */
@@ -24,37 +29,49 @@ interface Props {
 
 /** A text corrected in place. Nothing typed is lost: it is kept as a draft until saved or given up. */
 export function TextEdit(props: Props) {
-  const { label, draftKey, projectId, stored, required, role, quiet, onSave, onClose } = props;
+  const { label, draftKey, projectId, stored, required, role, filesTo, quiet, onSave, onClose } = props;
   const { t } = useApp();
   const draft = useDraft(draftKey, stored, projectId);
+  const tray = useTray(filesTo ?? null, draftKey);
+  const files = useFiles(filesTo ? [filesTo] : []);
   const editor = useRef<EditorHandle>(null);
-  const [base, setBase] = useState(stored);
+  const { base } = draft;
   const [theirs, setTheirs] = useState(false);
   const [empty, setEmpty] = useState(false);
   const saving = useRef(false);
 
+  const box = useRef<HTMLDivElement>(null);
   const close = () => {
     draft.done();
+    returnFocus(box.current);
     onClose();
+  };
+  const giveUp = () => {
+    tray.discard();
+    close();
+  };
+  const saved = () => {
+    if (filesTo) void tray.commit(filesTo);
+    close();
   };
   const save = async () => {
     const text = editor.current?.value();
     if (text === undefined || saving.current) return;
     if (required && !text.trim()) return setEmpty(true);
-    if (text.trim() === stored.trim()) return close();
+    // Not touched, whatever was written meanwhile.
+    if (text.trim() === stored.trim() || text.trim() === base.trim()) return saved();
     saving.current = true;
     const written = await onSave(text, base);
     saving.current = false;
-    if (written) close();
+    if (written) saved();
   };
 
   if (draft.initial === undefined) return null;
   const changed = stored !== base;
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
-    <div className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
-      <Composer
-        editor={
+  const composer = (
+    <Composer
+      editor={
+        <>
           <Editor
             ref={editor}
             initial={draft.initial}
@@ -67,20 +84,28 @@ export function TextEdit(props: Props) {
               draft.typed(editor.current?.value() ?? "");
             }}
             onSave={() => void save()}
-            onCancel={close}
+            onCancel={giveUp}
           />
-        }
-        submit={
-          <>
-            <Button variant="ghost" compact onClick={close}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" compact disabled={empty} onClick={() => void save()}>
-              {t("common.save")}
-            </Button>
-          </>
-        }
-      />
+          {filesTo && <TrayFiles tray={tray} files={files(filesTo)} />}
+        </>
+      }
+      tools={filesTo && <AttachButton tray={tray} />}
+      submit={
+        <>
+          <Button variant="ghost" compact onClick={giveUp}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="primary" compact disabled={empty} onClick={() => void save()}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    />
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a double click inside selects a word and opens nothing
+    <div ref={box} className="a-text-edit" data-keys="own" onDoubleClick={(e) => e.stopPropagation()}>
+      {filesTo ? <TrayDrop tray={tray}>{composer}</TrayDrop> : composer}
       {changed && (
         <Notice
           tone="warning"
@@ -93,7 +118,7 @@ export function TextEdit(props: Props) {
                 variant="ghost"
                 compact
                 onClick={() => {
-                  setBase(stored);
+                  draft.rebase(stored, editor.current?.value() ?? "");
                   setTheirs(false);
                 }}
               >
@@ -117,7 +142,8 @@ interface TitleProps {
   needed: string;
   max?: number;
   placeholder?: string;
-  onSave(title: string): void;
+  /** Whether it was written: if not, the field stays. */
+  onSave(title: string): Promise<boolean>;
   onClose(): void;
 }
 
@@ -131,13 +157,13 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
     field.current?.focus();
     field.current?.select();
   }, []);
-  const end = (keep: boolean, leaving: boolean) => {
+  const end = async (keep: boolean, leaving: boolean) => {
     if (over.current) return;
     const text = title.trim();
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
-    onClose();
-    if (keep && text && text !== value) onSave(text);
+    if (keep && text && text !== value && !(await onSave(text))) over.current = false;
+    else onClose();
   };
   return (
     <input
@@ -151,12 +177,12 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
       maxLength={max}
       value={title}
       onChange={(e) => setTitle(e.target.value)}
-      onBlur={() => end(true, true)}
+      onBlur={() => void end(true, true)}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") end(true, false);
-        else if (e.key === "Escape") end(false, false);
+        if (e.key === "Enter") void end(true, false);
+        else if (e.key === "Escape") void end(false, false);
         else return;
         e.preventDefault();
         e.stopPropagation();

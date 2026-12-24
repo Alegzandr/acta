@@ -1,5 +1,5 @@
 /** The Projects view: capture, the tree, and the pages of no project under it. */
-import { ChevronsDownUp, Inbox, KeyRound, Settings, Users } from "lucide-react";
+import { ChevronsDownUp, Inbox, KeyRound, Settings, Trash2, Users } from "lucide-react";
 import { use, useRef } from "react";
 import { isOpen, type ProjectTree, type TopicSummary } from "../../core/model.ts";
 import type { Preferences } from "../../shared/preferences.ts";
@@ -10,10 +10,11 @@ import { useKeys } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { IconButton, Sidebar, TreeRow, type TreeRowProps } from "../design/index.ts";
+import { IconButton, Sidebar, TreeRow, type TreeRowProps, UnreadDot } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
 import { useSessions } from "../sessions.ts";
-import { GroupContext, GroupStrip, useViewFocus, useViewMenu } from "./frame.tsx";
+import { GroupStrip, useViewFocus, useViewMenu } from "./frame.tsx";
+import { GroupContext } from "./group.ts";
 
 export function ProjectsView() {
   const { t, route, go } = useApp();
@@ -24,6 +25,8 @@ export function ProjectsView() {
   const box = useRef<HTMLDivElement>(null);
   useViewFocus("projects");
   useCommands({ "tree.collapse_all": { run: foldAll } });
+  // The row is there once a contact is.
+  const contacts = useQuery("people.count", null).data ?? 0;
   const pinned = (to: Route, icon: TreeRowProps["icon"], title: string, also = false) => (
     <TreeRow
       kind="place"
@@ -50,8 +53,9 @@ export function ProjectsView() {
         }
         pinned={
           <>
-            {pinned({ page: "contacts" }, Users, t("contacts.title"), route?.page === "contact")}
+            {contacts > 0 && pinned({ page: "contacts" }, Users, t("contacts.title"), route?.page === "contact")}
             {pinned({ page: "vault", id: null }, KeyRound, t("vault.title"), route?.page === "vaultEntry")}
+            {pinned({ page: "trash" }, Trash2, t("tree.trash"))}
             {pinned({ page: "settings" }, Settings, t("tree.settings"))}
           </>
         }
@@ -75,6 +79,7 @@ function useFoldAll(): () => void {
 function Tree() {
   const { t, route, preferences, setPreferences, go } = useApp();
   const { data } = useQuery("records.trees", null);
+  const unread = useQuery("seen.unread", null).data;
   const vaults = useQuery("vault.projects", null).data;
   const { live } = useSessions();
   if (!data) return null;
@@ -84,11 +89,16 @@ function Tree() {
     <TreeRow
       key={`${to.page}-${"id" in to ? to.id : ""}`}
       {...props}
-      trailing={(to.page !== "inbox" && to.page !== "vault" && signal(to)) || props.trailing}
+      trailing={
+        (to.page !== "inbox" && to.page !== "vault" && signal(to)) ||
+        (isNew(to) && <UnreadDot label={t("tree.unread")} />) ||
+        props.trailing
+      }
       selected={sameRoute(to, route)}
       onOpen={(event) => go(to, event)}
     />
   );
+  const isNew = (to: Route) => to.page === "topic" && unread?.topics.includes(to.id);
   const signal = (to: Route) => {
     const session = here(live, pageOf(to));
     return session && <SessionGlyph {...session} />;

@@ -609,8 +609,47 @@ function keepApart(store: Store, a: number, b: number): void {
 export const markDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
   store.write(() => keepApart(store, a, b));
 
+/** The undo of `markDistinct`. */
+export const clearDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
+  store.write(() => {
+    store.run("DELETE FROM contact_distinct WHERE a = ? AND b = ?", ...pair(a, b));
+  });
+
 export const isDistinct = (store: Store, { a, b }: { a: number; b: number }) =>
   store.value("SELECT 1 FROM contact_distinct WHERE a = ? AND b = ?", ...pair(a, b)) !== undefined;
+
+/** The contacts kept apart from this one. */
+export const distinctFrom = (store: Store, id: number): number[] =>
+  store
+    .all<{ id: number }>(
+      "SELECT b AS id FROM contact_distinct WHERE a = ? UNION SELECT a FROM contact_distinct WHERE b = ?",
+      id,
+      id,
+    )
+    .map((row) => row.id);
+
+/** All that says a contact: two merged again after an undo must be tied as they were, or the next undo would forget. */
+export interface ContactTies {
+  uses: Pick<ContactUse, "record" | "field">[];
+  distinct: number[];
+  /** The timeline events that name them, by id. */
+  events: number[];
+}
+
+export function contactTies(store: Store, id: number): ContactTies {
+  const { uuid } = contactAny(store, id);
+  const events = store.all<{ id: number }>(
+    `SELECT id FROM entries WHERE kind = 'system' AND event IN ('report', 'reported')
+       AND (old_value = ? OR new_value = ?) ORDER BY id`,
+    uuid,
+    uuid,
+  );
+  return {
+    uses: contactUses(store, id).map(({ record, field }) => ({ record, field })),
+    distinct: distinctFrom(store, id),
+    events: events.map((event) => event.id),
+  };
+}
 
 // ---- Report to (request 19) ----
 

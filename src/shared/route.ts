@@ -14,6 +14,11 @@ export type Route =
   /** A project's vault, or with null the whole one. */
   | { page: "vault"; id: number | null }
   | { page: "vaultEntry"; id: number }
+  /** What a project, an epic or a topic knows. */
+  | { page: "knowledge"; owner: Owner }
+  | { page: "kb"; id: number }
+  | { page: "transcript"; id: number }
+  | { page: "trash" }
   | { page: "settings" }
   | { page: "shortcuts" }
   | FileRoute
@@ -27,8 +32,8 @@ export type DiffRoute = { page: "diff"; folder: number; commit: string | null; f
 /** The others name a path, which never goes to the preferences. */
 export const isKept = (route: Route) => route.page !== "file" && route.page !== "diff";
 
-const ALONE = ["settings", "shortcuts", "contacts"] as const;
-const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "contact"] as const;
+const ALONE = ["settings", "shortcuts", "contacts", "trash"] as const;
+const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "contact", "kb", "transcript"] as const;
 const LEVELS = ["project", "epic", "topic"] as const;
 const among = <T extends string>(names: readonly T[], name: string | undefined): name is T => names.includes(name as T);
 
@@ -45,7 +50,7 @@ export function parseRoute(key: string): Route | null {
   if (key === "vault:all") return { page: "vault", id: null };
   const number = /^[1-9]\d{0,14}$/.test(rest.at(-1) ?? "") ? Number(rest.at(-1)) : null;
   if (number === null) return null;
-  if (page === "questions" && rest.length === 2 && among(LEVELS, rest[0])) {
+  if ((page === "questions" || page === "knowledge") && rest.length === 2 && among(LEVELS, rest[0])) {
     return { page, owner: { level: rest[0], id: number } };
   }
   return rest.length === 1 && among(WITH_ID, page) ? { page, id: number } : null;

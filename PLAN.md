@@ -19,10 +19,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] The parts not merged yet: dictation, record pages, daily pages, shell
+- [ ] The parts not merged yet: dictation, knowledge and trash pages, shell
 - [ ] Backups, imports and handovers: the core is there (`src/core/exchange/`), left are the dialogs and their calls in the main process. The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
-- [ ] Attached files: open in another app and sync back (`<data dir>/open`)
-- [ ] Agent surface: screens for Set up Claude Code (`src/core/claude/setup.ts`), the "Automatic commits" default and a page's own commit rules (`commits` in the api), "Show plan usage"; the prerequisites in `acta setup --check`; the browser and vault servers in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with their parts
+- [ ] Agent surface: screens for Set up Claude Code (`src/core/claude/setup.ts`), the "Automatic commits" default (`commits` in the api), "Show plan usage"; the prerequisites in `acta setup --check`; the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
 - [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
@@ -61,7 +60,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
 ## Files and commits
-- [ ] Electron: the last file viewed comes back after a restart, "Locate..." and "Set working folder..." of a folder that is gone (with the folder rows, which also connect `git.fetch`, `pull`, `switch` and `createBranch`)
+- [ ] Electron: the last file viewed comes back after a restart; working folders dragged to reorder (the menu moves them)
 - [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds
@@ -73,7 +72,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code); `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
-- [ ] Electron: `Editor` (`src/renderer/editor.tsx`) is ready but no page uses it yet: record pages, daily pages and capture connect it, with drafts, files, dictation and the palette's commands (`lastEditor`)
+- [ ] Electron: dictation and the palette's commands (`lastEditor`) in the editors of the pages, the inbox and capture; a timeline entry written by hand has no place on the page
 - [ ] Renderer follow-ups (all in components-editor.md 5; code block focus written 2026-12-16): attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
 - [ ] Editor follow-ups: the slash menu (components.md 5 and components-editor.md 5, Slash menu, what each item writes); long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
 - [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
@@ -110,6 +109,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Test: a second import "Into" of a newer vault entry that was moved since keeps its level and its value opens
 
 ## By hand, with the user
+- [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)

@@ -131,12 +131,14 @@ button.a-fact:active {
 }
 /* Unset facts can be added: drawn at the end of the line, empty at rest. */
 .a-fact[data-add] {
+  order: 1;
   color: var(--text-subtle);
   opacity: 0;
 }
 .a-fact[data-add]:hover {
   color: var(--text);
 }
+.a-reader .a-fact[data-add],
 .a-facts:hover .a-fact[data-add],
 .a-facts:focus-within .a-fact[data-add] {
   opacity: 1;
@@ -348,6 +350,7 @@ button.a-fact:active {
 /* --- Notice --- */
 .a-notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s2);
   padding: var(--s2) var(--s3);
@@ -366,14 +369,15 @@ button.a-fact:active {
   margin-top: 2px;
   color: var(--text-muted);
 }
+/* In a narrow column its buttons go under the text, which keeps its width. */
 .a-notice-text {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
 }
 .a-notice-actions {
   display: flex;
   gap: var(--s1);
-  margin: -2px 0;
+  margin: -2px 0 -2px auto;
 }
 .a-reader > .a-notice {
   margin-bottom: var(--s4);

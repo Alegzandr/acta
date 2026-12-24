@@ -1,11 +1,12 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState } from "react";
-import { type Owner, ownerId } from "../../core/model.ts";
+import { useEffect, useRef, useState } from "react";
+import { type Owner, ownerId, type Question } from "../../core/model.ts";
 import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
+import { call, useQuery } from "../data.ts";
 import { Button, Icon, Region } from "../design/index.ts";
 import { today } from "../format.ts";
 import { useUnfolded } from "../record/folds.tsx";
+import { leftOpen } from "../record/page-parts.tsx";
 import { rollup, sectionOf } from "./model.ts";
 import { QuestionRow } from "./row.tsx";
 
@@ -37,6 +38,26 @@ export function useEditing(): Editing & { restore(ids: number[]): void } {
       }),
     restore: (ids) => setOpen((now) => new Map([...ids.map((id) => [id, "restored"] as const), ...now])),
   };
+}
+
+/** Those left being corrected, wherever they are listed: each comes back open once. */
+export function useLeftQuestions(questions: Question[], editing: ReturnType<typeof useEditing>): void {
+  const seen = useRef(new Set<string>());
+  const restore = useRef(editing.restore);
+  restore.current = editing.restore;
+  const owners = [...new Set(questions.map(({ owner, projectId }) => `${ownerId(owner)}:${projectId}`))].join(" ");
+  useEffect(() => {
+    for (const one of owners.split(" ").filter(Boolean)) {
+      const [place = "", projectId] = one.split(":");
+      if (seen.current.has(place)) continue;
+      seen.current.add(place);
+      void (async () => {
+        await call("drafts.settle", { place, projectId: Number(projectId) });
+        const left = await call("drafts.of", { place });
+        if ("ok" in left) restore.current(leftOpen(Object.keys(left.ok), "question"));
+      })();
+    }
+  }, [owners]);
 }
 
 /** The questions of a page: six open ones, what is closed folded, and how many wait below. Nothing when there are none. */

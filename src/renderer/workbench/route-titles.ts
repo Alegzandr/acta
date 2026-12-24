@@ -1,5 +1,6 @@
 /** What a tab says of its page: the record's title, read again when the data changes. */
 import {
+  BookOpen,
   CircleQuestionMark,
   FileDiff,
   FileText,
@@ -8,18 +9,20 @@ import {
   KeyRound,
   Layers,
   type LucideIcon,
+  MessagesSquare,
   Settings,
   SquareTerminal,
+  Trash2,
   User,
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Status } from "../../core/model.ts";
+import { type Status, topicsOf } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { type Route, routeKey } from "../../shared/route.ts";
 import { useApp } from "../context.ts";
 import { call, useRevision } from "../data.ts";
-import { type Places, topicsOf, usePlaces } from "../places.ts";
+import { type Places, usePlaces } from "../places.ts";
 
 export interface RouteTitle {
   title: string;
@@ -44,6 +47,10 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("tree.inbox"), icon: Inbox };
     case "questions":
       return { title: t("section.questions"), icon: CircleQuestionMark };
+    case "knowledge":
+      return { title: t("tree.knowledge"), icon: BookOpen };
+    case "trash":
+      return { title: t("tree.trash"), icon: Trash2 };
     case "contacts":
       return { title: t("contacts.title"), icon: Users };
     case "vault":
@@ -65,6 +72,14 @@ async function read(route: Route): Promise<RouteTitle | null> {
   if (route.page === "contact") {
     const result = await call("people.contact", { id: route.id });
     return "ok" in result && result.ok ? { title: result.ok.name, icon: User } : null;
+  }
+  if (route.page === "transcript") {
+    const result = await call("transcripts.transcript", { id: route.id });
+    return "ok" in result ? { title: result.ok.title, icon: MessagesSquare } : null;
+  }
+  if (route.page === "kb") {
+    const result = await call("kb.entry", { id: route.id });
+    return "ok" in result ? { title: result.ok.title, icon: BookOpen } : null;
   }
   if (route.page === "vaultEntry") {
     const result = await call("vault.entry", { id: route.id });

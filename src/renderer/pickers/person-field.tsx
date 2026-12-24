@@ -4,9 +4,9 @@ import type { Place } from "../../core/model.ts";
 import { NAME_MAX } from "../../shared/limits.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { FieldNote, Icon, IconButton, TextField } from "../design/index.ts";
+import { Button, FieldNote, Icon, IconButton, TextField } from "../design/index.ts";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
-import { details, matchedRange, type Person, pickerList } from "../people.ts";
+import { details, matchedRange, type Person, pickerList, samePerson } from "../people.ts";
 import { usePlaces } from "../places.ts";
 
 interface Props {
@@ -17,6 +17,8 @@ interface Props {
   onChange(value: Person | null): void;
   /** Why the person cannot stay, under the field. */
   error?: string | null;
+  /** Contacts not to list: they are chosen already. */
+  without?: readonly (number | null)[];
   /** The list is always there, as in its own popover. */
   open?: boolean;
   /** Enter with nothing left to choose. */
@@ -24,7 +26,7 @@ interface Props {
 }
 
 /** Someone chosen by name, or a new contact, created only when what they are chosen for is saved. */
-export function PersonField({ label, place, value, onChange, error, open: always, onEnter }: Props) {
+export function PersonField({ label, place, value, onChange, error, without = [], open: always, onEnter }: Props) {
   const { t } = useApp();
   const id = useId();
   const places = usePlaces();
@@ -33,7 +35,8 @@ export function PersonField({ label, place, value, onChange, error, open: always
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const { groups, create } = pickerList(visible, typed ?? "");
+  const listed = visible.filter(({ contact }) => !without.includes(contact.id));
+  const { groups, create } = pickerList(listed, typed ?? "");
   const people = groups.flatMap((group) => group.people);
   const count = people.length + (create ? 1 : 0);
   const current = Math.min(at, count - 1);
@@ -198,23 +201,22 @@ export function PersonPicker({ label, place, at, current, onPick, onClose }: Pop
         value={null}
         onChange={(person) => {
           onClose();
-          if (person && person.id !== current?.id) onPick(person);
+          if (person && !samePerson(person, current)) onPick(person);
         }}
       />
       {current && (
-        <button
-          type="button"
-          className="a-button"
-          data-variant="ghost"
-          data-compact
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => {
-            onClose();
-            onPick(null);
-          }}
-        >
-          {t("common.clear")}
-        </button>
+        <div>
+          <Button
+            variant="ghost"
+            compact
+            onClick={() => {
+              onClose();
+              onPick(null);
+            }}
+          >
+            {t("common.clear")}
+          </Button>
+        </div>
       )}
     </Popover>
   );

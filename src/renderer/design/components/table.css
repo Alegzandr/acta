@@ -13,6 +13,19 @@
   color: var(--text-muted);
 }
 /* Every width is fixed but the two texts', so rows line up without a grid. */
+/* The topic being named, in the place its row will take. */
+.a-table-new {
+  display: flex;
+  align-items: center;
+  height: var(--height-row-table);
+  margin: 0 calc(-1 * var(--s4));
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+.a-table-new > .a-title-edit {
+  box-shadow: none;
+}
 .a-table-cell {
   display: flex;
   align-items: center;
@@ -32,6 +45,10 @@
 .a-table-cell[data-column="entries"],
 .a-table-cell[data-column="questions"] {
   flex-basis: 72px;
+}
+/* "Overdue by 12 days", whole. */
+.a-table-cell[data-column="due"] {
+  flex-basis: 136px;
 }
 .a-table-cell[data-column="person"] {
   flex-basis: 104px;

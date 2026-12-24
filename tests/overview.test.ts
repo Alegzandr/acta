@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inboxNeedsAttention } from "../src/core/attention.ts";
 import { addDays, type IsoDate, midnight } from "../src/core/date.ts";
 import type { Status } from "../src/core/model.ts";
 import { addNote, dismissNotes, fileNotes } from "../src/core/store/notes.ts";
@@ -143,7 +144,7 @@ describe("the figures", () => {
       ...{ done: 2, decisions: 2, decided: 1, created: 1, lastActivity: null, staleMemories: 2 },
       completeEpics: 1,
     });
-    expect(overview.inboxNeedsAttention(o)).toBe(true);
+    expect(inboxNeedsAttention(o)).toBe(true);
     expect(overview.attentionLines(o)).toBe(4);
     expect(o.epics.map((e) => e.epicId)).toEqual([null, terminal]);
     expect(o.epics[1]).toMatchObject({ progress: { done: 1, total: 4 }, dueOn: addDays(today, -1) });
