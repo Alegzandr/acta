@@ -24,7 +24,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Agent surface: the prerequisites in `acta setup --check`; the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 - [ ] Key-loss screen: start empty, import a backup, try again (the page only says what is wrong)
 - [ ] Install, 0.7.0 to Electron and self-update on Windows and macOS (`release.yml`, dry run); Linux passes
-- [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation); PSScriptAnalyzer on `install.ps1`
+- [ ] Weekly checks to recreate: prerequisites' download links (with the shell), dictation models (with dictation)
 - [ ] README screenshots of the new app
 - [ ] Parity check against 026e1aa, then `npm run memory` with a terminal and a long page open
 
