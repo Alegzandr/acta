@@ -3,7 +3,10 @@
 //! the secret rows of an entry. Never a sealed value.
 
 use acta_core::model::{ContactLevel, ProjectId, ProjectTree};
-use acta_core::vault::{PROP_PROTOCOL, SecretField, VaultEntry, VaultKind, site_label};
+use acta_core::vault::{
+    PROP_DATABASE, PROP_ENGINE, PROP_HOST, PROP_KEY_ID, PROP_PORT, PROP_PROTOCOL,
+    PROP_SSH_PUBLIC_KEY, PROP_TENANT, SecretField, VaultEntry, VaultKind, ref_name, site_label,
+};
 
 use crate::i18n::Key;
 use crate::icons::Icon;
@@ -59,6 +62,77 @@ pub fn field_key(kind: VaultKind, field: &SecretField) -> Option<Key> {
     })
 }
 
+/// The label of a public row the templates keep, by its stored name.
+pub fn prop_key(name: &str) -> Option<Key> {
+    Some(match name {
+        PROP_PROTOCOL => Key::VaultPropProtocol,
+        PROP_HOST => Key::VaultPropHost,
+        PROP_PORT => Key::VaultPropPort,
+        PROP_ENGINE => Key::VaultPropEngine,
+        PROP_DATABASE => Key::VaultPropDatabase,
+        PROP_KEY_ID => Key::VaultPropKeyId,
+        PROP_TENANT => Key::VaultPropTenant,
+        PROP_SSH_PUBLIC_KEY => Key::VaultPropSshPublic,
+        _ => return None,
+    })
+}
+
+/// The chip that adds an optional public row.
+pub fn add_prop_key(name: &str) -> Key {
+    match name {
+        PROP_KEY_ID => Key::VaultAddKeyId,
+        PROP_TENANT => Key::VaultAddTenant,
+        _ => Key::VaultAddSshPublic,
+    }
+}
+
+/// The optional public rows not on the entry yet; a server's public key
+/// is for SSH only.
+pub fn missing_props(e: &VaultEntry) -> Vec<&'static str> {
+    e.kind
+        .optional_props()
+        .iter()
+        .copied()
+        .filter(|name| e.prop(name).is_none())
+        .filter(|name| *name != PROP_SSH_PUBLIC_KEY || over_ssh(e))
+        .collect()
+}
+
+/// The optional secret rows not on the entry yet (the Secrets header's
+/// `plus`).
+pub fn missing_secrets(e: &VaultEntry) -> Vec<SecretField> {
+    let optional: &[SecretField] = match e.kind {
+        VaultKind::Login => &[SecretField::Totp, SecretField::Note],
+        VaultKind::Server => &[SecretField::Passphrase, SecretField::Note],
+        VaultKind::ApiToken | VaultKind::Database | VaultKind::Certificate => &[SecretField::Note],
+        VaultKind::EnvVars | VaultKind::SecretNote => &[],
+    };
+    optional
+        .iter()
+        .filter(|f| !e.has(f))
+        .filter(|f| **f != SecretField::Passphrase || e.has(&SecretField::PrivateKey))
+        .cloned()
+        .collect()
+}
+
+/// A server reached over SSH (its default).
+fn over_ssh(e: &VaultEntry) -> bool {
+    e.kind == VaultKind::Server
+        && e.prop(PROP_PROTOCOL)
+            .and_then(|f| f.value.as_deref())
+            .is_none_or(|p| p == "ssh")
+}
+
+/// A sealed value's name for Claude Code (Names for Claude Code), after
+/// the entry's id: `password`, `secret`, a custom field's own.
+pub fn secret_ref(kind: VaultKind, row: &SecretRow) -> String {
+    match (&row.name, &row.field) {
+        (Some(name), _) => ref_name(name),
+        (None, SecretField::Password) if kind == VaultKind::ApiToken => "secret".into(),
+        (None, field) => field.stored(),
+    }
+}
+
 /// "Copy password", "Copy secret", "Copy note": the main secret's copy.
 pub fn copy_main_key(kind: VaultKind) -> Option<Key> {
     match kind.main_secret()? {
@@ -96,11 +170,7 @@ pub fn secret_rows(e: &VaultEntry) -> Vec<SecretRow> {
         push(field.clone(), &mut out);
     }
     // A server reached over SSH lists its private key too.
-    let ssh = e.kind == VaultKind::Server
-        && e.prop(PROP_PROTOCOL)
-            .and_then(|f| f.value.as_deref())
-            .is_none_or(|p| p == "ssh");
-    if ssh {
+    if over_ssh(e) {
         push(SecretField::PrivateKey, &mut out);
     }
     for field in [

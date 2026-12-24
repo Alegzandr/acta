@@ -1937,3 +1937,35 @@ fn importing_the_backup_again_opens_what_was_left_waiting() {
     assert_eq!(again.report.vault, VaultImport::Other { waiting: 0 });
     assert!(ts.store.vault_foreign_keys().unwrap().is_empty());
 }
+
+#[test]
+fn a_custom_field_keeps_a_name_of_its_own() {
+    use crate::vault::{FIELD_VALUE_MAX, FieldNameProblem, PROP_SSH_PUBLIC_KEY, ref_name};
+    assert_eq!(ref_name("Security answer"), "Security_answer");
+    assert_eq!(ref_name("DB_PASSWORD"), "DB_PASSWORD");
+    assert_eq!(ref_name("Cl\u{e9}"), "Cl_");
+    assert_eq!(ref_name("a -- b"), "a_b");
+    let (mut ts, vault, id) = with_vault();
+    let s = &mut ts.store;
+    let uuid = vault
+        .add_secret_field(s, id, "Security answer", &sv("blue"), H)
+        .unwrap();
+    let e = s.vault_entry(id).unwrap();
+    assert_eq!(e.check_field_name("PIN", None), Ok(()));
+    assert_eq!(
+        e.check_field_name("security-ANSWER", None),
+        Err(FieldNameProblem::Taken("Security_answer".into()))
+    );
+    // Renaming it to a form of its own name is not a clash.
+    assert_eq!(e.check_field_name("security answer", Some(&uuid)), Ok(()));
+    assert_eq!(
+        e.check_field_name("Private key", None),
+        Err(FieldNameProblem::Builtin("Private_key".into()))
+    );
+    // A server's public key may be longer than a custom field.
+    let key = "k".repeat(FIELD_VALUE_MAX + 200);
+    assert!(s.add_vault_field(id, "Long", &key, H).is_err());
+    let uuid = s.add_vault_field(id, PROP_SSH_PUBLIC_KEY, &key, H).unwrap();
+    s.update_vault_field(id, &uuid, None, Some(&format!("{key}k")), H)
+        .unwrap();
+}

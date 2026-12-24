@@ -86,6 +86,14 @@ GitHub release.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.
+- The vault's password generator lets you choose the length and the characters, or a few
+  words, and shows the password and its strength before you use it.
+- Vault entries take fields of your own, public or secret, and the optional ones of their
+  kind: a one-time code, a note, a key id, an SSH public key.
+- Settings has a Vault section: when the vault locks by itself, and how to change its
+  master password or its recovery key.
+- What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
+  unlock it.
 
 ## 0.7.0 (2026-12-16)
 

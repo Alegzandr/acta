@@ -26,9 +26,9 @@ use crate::time::now_ms;
 use crate::vault::crypto::{WrapKind, wrap_kind};
 use crate::vault::{
     BUILTIN_NAMES, ENV_MAX, FIELD_NAME_MAX, FIELD_VALUE_MAX, FIELDS_MAX, ForeignKey,
-    NewVaultActivity, SITES_MAX, SecretField, SecretState, TITLE_MAX, USERNAME_MAX, VaultAccess,
-    VaultAction, VaultActivity, VaultEntry, VaultEntryPatch, VaultField, VaultInfo, VaultKind,
-    is_builtin_name, normalise_site,
+    NewVaultActivity, PROP_SSH_PUBLIC_KEY, PUBLIC_KEY_MAX, SITES_MAX, SecretField, SecretState,
+    TITLE_MAX, USERNAME_MAX, VaultAccess, VaultAction, VaultActivity, VaultEntry, VaultEntryPatch,
+    VaultField, VaultInfo, VaultKind, is_builtin_name, normalise_site,
 };
 
 const ENTRY_COLS: &str = "x.id, x.uuid, x.created_at, x.updated_at, x.updated_by, x.deleted_at, x.deleted_by,
@@ -202,8 +202,14 @@ pub(crate) fn field_name_arg(name: &str) -> Result<String> {
     Ok(n.to_owned())
 }
 
-pub(crate) fn field_value_arg(value: &str) -> Result<String> {
-    limit("a field value", value, FIELD_VALUE_MAX)?;
+pub(crate) fn field_value_arg(name: &str, value: &str) -> Result<String> {
+    // An RSA public key alone is longer than a custom field may be.
+    let max = if name == PROP_SSH_PUBLIC_KEY {
+        PUBLIC_KEY_MAX
+    } else {
+        FIELD_VALUE_MAX
+    };
+    limit("a field value", value, max)?;
     Ok(value.to_owned())
 }
 
@@ -641,7 +647,7 @@ impl Store {
         author: Author,
     ) -> Result<String> {
         let name = field_name_arg(name)?;
-        let value = field_value_arg(value)?;
+        let value = field_value_arg(&name, value)?;
         let tx = self.write()?;
         live_uuid(&tx, id)?;
         let uuid = insert_field(&tx, id, &name, false, Some(&value))?;
@@ -661,9 +667,17 @@ impl Store {
         author: Author,
     ) -> Result<()> {
         let name = name.map(field_name_arg).transpose()?;
-        let value = value.map(field_value_arg).transpose()?;
         let tx = self.write()?;
         live_uuid(&tx, id)?;
+        let stored: String = tx
+            .query_row(
+                "SELECT name FROM vault_fields WHERE entry_id = ?1 AND uuid = ?2",
+                params![id.0, field],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_default();
+        let value = value.map(|v| field_value_arg(&stored, v)).transpose()?;
         let (secret, cur) = read_field(&tx, id, field)?;
         if secret && value.is_some() {
             return Err(Error::Invalid(
@@ -1173,7 +1187,7 @@ pub(super) fn merge_vault(
                 let value = if f.secret {
                     None
                 } else {
-                    Some(field_value_arg(f.value.as_deref().unwrap_or(""))?)
+                    Some(field_value_arg(&f.name, f.value.as_deref().unwrap_or(""))?)
                 };
                 tx.execute(
                     "INSERT INTO vault_fields (uuid, entry_id, name, secret, value, position)
