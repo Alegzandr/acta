@@ -1,7 +1,7 @@
 /** The nine operations against a made-up page: budgets, the fence, Stop, secret fields. */
 import { describe, expect, test } from "vitest";
 import type { Request } from "../../src/core/browser/args.ts";
-import { budgetOf, NOTICE_ROOM, run, STOPPED, shotGeometry } from "../../src/core/browser/ops.ts";
+import { budgetOf, NOTICE_ROOM, run, STOPPED } from "../../src/core/browser/ops.ts";
 import { BUDGET } from "../../src/core/browser/render.ts";
 import { bigTree, consoleOf, FakeHost, FOCUSED, INJECTION, node } from "./fake.ts";
 
@@ -261,9 +261,14 @@ describe("typing", () => {
   });
 });
 
-test("a screenshot accounts for the scale of the display and enlarges nothing", () => {
-  expect(shotGeometry(1280, 800, 1, 1024)).toMatchObject({ scale: 0.8, width: 1024, height: 640, tokens: 874 });
-  expect(shotGeometry(1280, 800, 1.5, 1024)).toMatchObject({ width: 1024, height: 640 });
-  expect(shotGeometry(65, 31, 2, 1024)).toMatchObject({ scale: 1, width: 130, height: 62 });
-  expect(shotGeometry(100, 100, Number.NaN, 1024).width).toBe(100);
+test("a screenshot holds what is on screen of an element, within its limits", async () => {
+  const host = new FakeHost();
+  const shot = (args: object) => run(host, { op: "screenshot", args } as Request);
+  expect((await shot({ width: 5_000 })).text).toBe("screenshot 1024x640 jpeg · 0 KB · ~874 image tokens");
+  await shot({ ref: "e12", width: 1 });
+  const at = { x: 10, y: 10, width: 100, height: 30 };
+  expect(host.shots).toEqual([
+    [null, 1568],
+    [at, 320],
+  ]);
 });

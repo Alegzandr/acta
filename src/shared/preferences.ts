@@ -6,6 +6,7 @@ import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../cor
 import { type StoredLayout, tidyStored } from "./layout.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
+import { WEB_KINDS, type WebKind } from "./web.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
@@ -48,6 +49,12 @@ export interface Preferences {
   flashWaiting: boolean;
   /** Editors show the Markdown source of everything. */
   editorSource: boolean;
+  /** The user opened claude.ai here once: from then on the chat opens by itself. */
+  chatStarted: boolean;
+  /** The help on signing in there was read. */
+  chatHelpRead: boolean;
+  /** Profiles that the user cleared, to delete at the next start. */
+  webClearing: WebKind[];
 }
 
 export const DEFAULTS: Preferences = {
@@ -71,6 +78,9 @@ export const DEFAULTS: Preferences = {
   newConversations: false,
   flashWaiting: false,
   editorSource: false,
+  chatStarted: false,
+  chatHelpRead: false,
+  webClearing: [],
 };
 
 export const TERMINAL_TEXT_SIZES = { min: 11, max: 18 };
@@ -122,5 +132,8 @@ export function parsePreferences(value: unknown): Preferences {
     newConversations: v.newConversations === true,
     flashWaiting: v.flashWaiting === true,
     editorSource: v.editorSource === true,
+    chatStarted: v.chatStarted === true,
+    chatHelpRead: v.chatHelpRead === true,
+    webClearing: WEB_KINDS.filter((kind) => Array.isArray(v.webClearing) && v.webClearing.includes(kind)),
   };
 }

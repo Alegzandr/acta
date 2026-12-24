@@ -43,6 +43,20 @@ export interface Activity {
   target?: string;
 }
 
+/** In CSS pixels, from the corner of what is on screen. */
+export interface Part {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Shot {
+  jpeg: Buffer;
+  width: number;
+  height: number;
+}
+
 export interface Host {
   readonly events: Events;
   readonly policy: Policy;
@@ -55,6 +69,8 @@ export interface Host {
   activity(what: Activity): void;
   /** Shows the element acted on, for an instant. */
   highlight(node: number): void;
+  /** What the page shows, or `part` of it, no wider than `width` and never enlarged. */
+  capture(part: Part | null, width: number): Promise<Shot>;
   /** Shows `message` with a Done button and waits for the user. */
   handoff(message: string, ms: number): Promise<HandoffEnd>;
 }
@@ -490,52 +506,39 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
   return done(key ? `${did} · pressed ${key}${await opened()}` : did);
 }
 
-interface Metrics {
-  /** In CSS pixels. */
-  cssVisualViewport?: { pageX?: number; pageY?: number; clientWidth?: number; clientHeight?: number };
-  /** In device pixels. */
-  visualViewport?: { clientWidth?: number };
-}
-
-/**
- * The scale of a capture and the image it gives: `w` by `h` CSS pixels at `dpr`
- * device pixels each, at most `width` wide and never enlarged.
- */
-export function shotGeometry(w: number, h: number, dpr: number, width: number) {
-  const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-  const scale = Math.min(width / (w * ratio), 1);
-  const [imageWidth, imageHeight] = [Math.round(w * scale * ratio), Math.round(h * scale * ratio)];
-  // About what an image costs Claude.
-  return { scale, width: imageWidth, height: imageHeight, tokens: Math.round((imageWidth * imageHeight) / 750) };
-}
-
-async function screenshot(host: Host, { ref, width = 1024 }: Args<"screenshot">): Promise<Reply> {
+async function screenshot(host: Host, { ref: given, width = 1024 }: Args<"screenshot">): Promise<Reply> {
+  const ref = given === undefined ? undefined : clip(given.trim(), 20);
   await host.cdp("Overlay.hideHighlight").catch(() => {});
-  const box = ref === undefined ? undefined : await boxOf(host, ref);
-  const { cssVisualViewport: view = {}, visualViewport } = await host.cdp<Metrics>("Page.getLayoutMetrics");
-  const { pageX = 0, pageY = 0, clientWidth = 1024, clientHeight = 768 } = view;
-  const [viewWidth, viewHeight] = [Math.max(clientWidth, 1), Math.max(clientHeight, 1)];
-  // Only what is on screen.
-  const left = Math.max(box?.left ?? 0, 0);
-  const top = Math.max(box?.top ?? 0, 0);
-  const w = Math.min(box?.right ?? viewWidth, viewWidth) - left;
-  const h = Math.min(box?.bottom ?? viewHeight, viewHeight) - top;
-  if (box === null || w < 1 || h < 1) return failed(`${clip(ref ?? "the page", 20)} has no box on screen`);
-  const dpr = (visualViewport?.clientWidth ?? viewWidth) / viewWidth;
-  const shot = shotGeometry(w, h, dpr, Math.min(Math.max(width, 320), 1568));
-  const { data } = await host.cdp<{ data?: string }>("Page.captureScreenshot", {
-    ...{ format: "jpeg", quality: 70 },
-    clip: { x: pageX + left, y: pageY + top, width: w, height: h, scale: shot.scale },
-  });
-  if (!data) return failed("screenshot failed: no image");
+  let part: Part | null = null;
+  if (ref !== undefined) {
+    const box = await boxOf(host, ref);
+    const metrics = await host.cdp<{ cssVisualViewport?: Metrics }>("Page.getLayoutMetrics");
+    const { clientWidth = 0, clientHeight = 0 } = metrics.cssVisualViewport ?? {};
+    part = box && onScreen(box, clientWidth, clientHeight);
+    if (!part) return failed(`${ref} has no box on screen`);
+  }
+  const shot = await host.capture(part, Math.min(Math.max(width, 320), 1568));
+  if (shot.jpeg.length === 0) return failed("screenshot failed: no image");
   host.activity({ kind: "screenshot" });
-  const of = ref === undefined ? "" : ` of ${clip(ref.trim(), 20)}`;
-  const size = `${Math.floor((data.length * 3) / 4 / 1024)} KB`;
-  return {
-    ok: true,
-    text: `screenshot${of} ${shot.width}x${shot.height} jpeg · ${size} · ~${shot.tokens} image tokens`,
-    image: data,
-  };
+  const said = [
+    `screenshot${ref === undefined ? "" : ` of ${ref}`} ${shot.width}x${shot.height} jpeg`,
+    `${Math.floor(shot.jpeg.length / 1024)} KB`,
+    // About what an image costs Claude.
+    `~${Math.round((shot.width * shot.height) / 750)} image tokens`,
+  ];
+  return { ok: true, text: said.join(" · "), image: shot.jpeg.toString("base64") };
+}
+
+interface Metrics {
+  clientWidth?: number;
+  clientHeight?: number;
+}
+
+/** What a view of `width` by `height` shows of the box. Null for less than a pixel. */
+function onScreen(box: Box, width: number, height: number): Part | null {
+  const [x, y] = [Math.max(box.left, 0), Math.max(box.top, 0)];
+  const part = { x, y, width: Math.min(box.right, width) - x, height: Math.min(box.bottom, height) - y };
+  return part.width >= 1 && part.height >= 1 ? part : null;
 }
 
 async function handoff(host: Host, { message }: Args<"handoff">): Promise<Reply> {
@@ -558,7 +561,4 @@ export async function setUp({ cdp, events }: Pick<Host, "cdp" | "events">): Prom
   await cdp("Page.setInterceptFileChooserDialog", { enabled: true });
   const { frameTree } = await cdp<{ frameTree?: { frame?: { id?: string } } }>("Page.getFrameTree");
   events.mainFrame = frameTree?.frame?.id ?? null;
-  // A new page drops input until it has drawn once. This makes it draw.
-  const clip = { x: 0, y: 0, width: 1, height: 1, scale: 1 };
-  await cdp("Page.captureScreenshot", { format: "jpeg", quality: 10, clip });
 }

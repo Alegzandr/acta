@@ -1,7 +1,7 @@
 /**
  * What a page of the agent browser reports between two calls: loads, console,
  * requests, and what the policy blocked. The app feeds it the DevTools events
- * of `SUBSCRIBED` and its own events, the operations read it and empty it.
+ * and its own, the operations read it and empty it.
  */
 import { clip } from "./policy.ts";
 import { oneLine } from "./render.ts";

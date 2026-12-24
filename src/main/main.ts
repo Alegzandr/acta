@@ -102,6 +102,7 @@ async function start(): Promise<void> {
     }
     running?.vault?.lock();
     running?.settings.dispose();
+    running?.web.dispose();
     running?.sessions.dispose();
     preferences.flush();
     store?.close();

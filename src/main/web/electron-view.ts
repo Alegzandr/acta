@@ -1,0 +1,296 @@
+/**
+ * A web page in Acta's window. It is not trusted: no Node, no preload, no part
+ * of Acta to call, a profile of its own, and every address, window, permission
+ * and download goes through `ViewEvents` first.
+ */
+import {
+  type BaseWindow,
+  Menu,
+  type NativeImage,
+  type Session,
+  session,
+  type WebContents,
+  WebContentsView,
+} from "electron";
+import type { Part, Shot } from "../../core/browser/ops.ts";
+import { originOf } from "../../core/browser/policy.ts";
+import type { Translate } from "../../shared/i18n/index.ts";
+import type { Rect, WebKind } from "../../shared/web.ts";
+import { keptCommand } from "../../shared/web-keys.ts";
+import type { View, ViewEvents } from "./view.ts";
+
+const MAC = process.platform === "darwin";
+/** Of a browser that was never on screen. */
+const FIRST_SIZE = { x: 0, y: 0, width: 1280, height: 800 };
+const JPEG_QUALITY = 70;
+/** Just after a page opened there is nothing to capture yet. */
+const CAPTURE_TRIES = 40;
+const CAPTURE_AGAIN_MS = 50;
+const ASKED_MS = 5_000;
+/** The navigation was replaced by another one, or was not allowed. */
+const NOT_FAILURES = [-3, -20];
+/** Without a menu bar, macOS gives these to nobody. */
+const MAC_EDITS = { c: "copy", v: "paste", x: "cut", a: "selectAll", z: "undo" } as const;
+
+/** Its views by page of Chromium: what its session asks about one of them. */
+const views = new Map<number, ViewEvents>();
+
+/** The cookies and the data of one kind of page, in `dir` and nowhere else. */
+export function openProfile(dir: string): Session {
+  const profile = session.fromPath(dir);
+  // As in window.ts: Chromium fetches dictionaries from Google otherwise.
+  profile.setSpellCheckerLanguages([]);
+  profile.setSpellCheckerEnabled(false);
+  profile.setPermissionCheckHandler((_contents, permission) => isGranted(permission));
+  profile.setDevicePermissionHandler(() => false);
+  profile.setPermissionRequestHandler((contents, permission, done, details) => {
+    if (isGranted(permission)) return done(true);
+    done(false);
+    const events = views.get(contents.id);
+    if (permission === "openExternal") {
+      const url = "externalURL" in details ? (details.externalURL ?? "") : "";
+      return events?.notice("external_app", url.split(":")[0] ?? "");
+    }
+    const kinds = "mediaTypes" in details ? details.mediaTypes : undefined;
+    events?.notice("permission", permissionName(permission, kinds ?? []));
+  });
+  profile.on("will-download", (event, item, contents) => {
+    event.preventDefault();
+    if (contents) views.get(contents.id)?.notice("download", originOf(item.getURL()));
+  });
+  // The last gate: redirects and what DevTools opens come through here too.
+  profile.webRequest.onBeforeRequest(
+    { urls: ["<all_urls>"], types: ["mainFrame", "subFrame"] },
+    ({ url, webContentsId, resourceType }, done) => {
+      const events = views.get(webContentsId ?? -1);
+      const inFrame = resourceType === "subFrame";
+      const allowed = events?.allows(url, inFrame) ?? false;
+      if (!allowed) events?.refused(url, inFrame);
+      done({ cancel: !allowed });
+    },
+  );
+  return profile;
+}
+
+/** Copy buttons write to the clipboard after a click, as in any browser. Nothing reads it. */
+const isGranted = (permission: string) => permission === "clipboard-sanitized-write";
+
+function permissionName(permission: string, media: readonly string[]): string {
+  if (permission === "media") return media.includes("video") ? "camera" : "microphone";
+  if (permission === "geolocation") return "location";
+  if (permission === "clipboard-read") return "clipboard";
+  return permission === "notifications" ? permission : "other";
+}
+
+interface ElectronViewOptions {
+  window: BaseWindow;
+  kind: WebKind;
+  profile: Session;
+  events: ViewEvents;
+  t: Translate;
+}
+
+export class ElectronView implements View {
+  readonly #window: BaseWindow;
+  readonly #view: WebContentsView;
+  readonly #contents: WebContents;
+  readonly #events: ViewEvents;
+  readonly #id: number;
+  readonly #agent: boolean;
+
+  constructor({ window, kind, profile, events, t }: ElectronViewOptions) {
+    this.#window = window;
+    this.#events = events;
+    this.#agent = kind === "browser";
+    this.#view = new WebContentsView({
+      webPreferences: {
+        session: profile,
+        ...{ sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+        ...{
+          spellcheck: false,
+          backgroundThrottling: true,
+          safeDialogs: true,
+          autoplayPolicy: "user-gesture-required",
+        },
+        // Claude Code never takes the keyboard from the user, nor waits for a dialog.
+        ...{ focusOnNavigation: false, disableDialogs: this.#agent, devTools: this.#agent },
+      },
+    });
+    this.#contents = this.#view.webContents;
+    this.#id = this.#contents.id;
+    views.set(this.#id, events);
+    this.#view.setBackgroundColor("#ffffff");
+    this.#view.setBounds(FIRST_SIZE);
+    this.#view.setVisible(false);
+    window.contentView.addChildView(this.#view);
+    this.#listen(t);
+  }
+
+  #listen(t: Translate): void {
+    const contents = this.#contents;
+    const events = this.#events;
+    contents.on("will-frame-navigate", (event) => {
+      if (events.allows(event.url, !event.isMainFrame)) return;
+      event.preventDefault();
+      events.refused(event.url, !event.isMainFrame);
+    });
+    contents.on("will-redirect", (event) => {
+      if (events.allows(event.url, !event.isMainFrame)) return;
+      event.preventDefault();
+      events.refused(event.url, !event.isMainFrame);
+    });
+    let usedAt = Number.NEGATIVE_INFINITY;
+    contents.on("input-event", (_event, { type }) => {
+      if (type !== "mouseMove") usedAt = performance.now();
+    });
+    contents.setWindowOpenHandler(({ url }) => {
+      // Those of the chat open in the user's browser: only when the user did something there.
+      if (this.#agent || performance.now() - usedAt < ASKED_MS) events.popup(url);
+      return { action: "deny" };
+    });
+    contents.on("login", (event, { url }, _auth, answer) => {
+      event.preventDefault();
+      answer();
+      events.notice("http_auth", originOf(url));
+    });
+    contents.on("select-client-certificate", (event, _url, _list, answer) => {
+      event.preventDefault();
+      (answer as () => void)();
+    });
+    // The page may not keep the user, or Claude Code, from leaving it.
+    contents.on("will-prevent-unload", (event) => event.preventDefault());
+    const moved = () => {
+      const { navigationHistory: history } = contents;
+      // The empty page that a view starts with is not a page to go back to.
+      if (history.getActiveIndex() > 0 && history.getEntryAtIndex(0)?.url === "about:blank") {
+        history.removeEntryAtIndex(0);
+      }
+      events.moved({ address: contents.getURL(), canBack: history.canGoBack(), canForward: history.canGoForward() });
+    };
+    contents.on("did-navigate", moved);
+    contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
+      if (isMainFrame) moved();
+    });
+    contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
+      if (isMainFrame && !NOT_FAILURES.includes(code)) events.failed(url, error);
+    });
+    contents.on("render-process-gone", () => events.gone());
+    contents.on("focus", () => events.focused());
+    contents.on("before-input-event", (event, { type, key, code, control, shift, alt, meta, isAutoRepeat }) => {
+      const press = { key, code, ctrlKey: control, shiftKey: shift, altKey: alt, metaKey: meta };
+      const command = keptCommand(press, MAC);
+      const isDevTools = this.#agent && key === "F12" && !control && !shift && !alt && !meta;
+      const edit = MAC && meta && !control && !alt && !shift ? MAC_EDITS[key.toLowerCase() as "c"] : undefined;
+      if (!command && !isDevTools && !edit) return;
+      event.preventDefault();
+      if (type !== "keyDown" || (isAutoRepeat && !edit)) return;
+      if (command) events.command(command);
+      else if (isDevTools) this.toggleDevTools();
+      else if (edit) contents[edit]();
+    });
+    contents.on("context-menu", (_event, { editFlags: can, isEditable, selectionText }) => {
+      if (!isEditable && !selectionText) return;
+      Menu.buildFromTemplate([
+        ...(isEditable ? [{ label: t("md.cut"), enabled: can.canCut, click: () => contents.cut() }] : []),
+        { label: t("md.copy"), enabled: can.canCopy, click: () => contents.copy() },
+        ...(isEditable ? [{ label: t("md.paste"), enabled: can.canPaste, click: () => contents.paste() }] : []),
+      ]).popup();
+    });
+  }
+
+  async start(): Promise<void> {
+    if (!this.#agent) return;
+    // The protocol answers nothing before a first page.
+    await this.#contents.loadURL("about:blank");
+    const { debugger: protocol } = this.#contents;
+    const attach = () => {
+      if (!this.#contents.isDestroyed() && !protocol.isAttached()) protocol.attach();
+    };
+    protocol.on("message", (_event, method, params) => {
+      this.#events.devtools(method, params);
+      if (method === "Page.javascriptDialogOpening") {
+        this.cdp("Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
+      }
+    });
+    attach();
+  }
+
+  load(url: string): void {
+    // `did-fail-load` says what went wrong.
+    this.#contents.loadURL(url).catch(() => {});
+  }
+
+  back(): void {
+    this.#contents.navigationHistory.goBack();
+  }
+
+  forward(): void {
+    this.#contents.navigationHistory.goForward();
+  }
+
+  reload(): void {
+    this.#contents.reload();
+  }
+
+  stopLoading(): void {
+    this.#contents.stop();
+  }
+
+  place(at: Rect | null): void {
+    if (at) this.#view.setBounds(at);
+    this.#view.setVisible(at !== null);
+  }
+
+  focus(): void {
+    this.#contents.focus();
+  }
+
+  toggleDevTools(): void {
+    if (this.#contents.isDevToolsOpened()) this.#contents.closeDevTools();
+    else this.#contents.openDevTools({ mode: "detach" });
+  }
+
+  awake(on: boolean): void {
+    this.#contents.setBackgroundThrottling(!on);
+  }
+
+  async draw(): Promise<void> {
+    await this.#image({ x: 0, y: 0, width: 1, height: 1 });
+  }
+
+  async capture(part: Part | null, width: number): Promise<Shot> {
+    let image = await this.#image(part && roundOut(part));
+    if (image.getSize().width > width) image = image.resize({ width, quality: "good" });
+    return { jpeg: image.toJPEG(JPEG_QUALITY), ...image.getSize() };
+  }
+
+  /** DevTools' own capture never answers for a page that is not on screen. This one does. */
+  async #image(part: Rect | null): Promise<NativeImage> {
+    for (let tries = 1; ; tries++) {
+      const image = await this.#contents
+        .capturePage(part ?? undefined, { stayHidden: true })
+        .catch((error: unknown) => {
+          if (tries >= CAPTURE_TRIES || this.#contents.isDestroyed()) throw error;
+          return null;
+        });
+      if (image && !image.isEmpty()) return image;
+      if (tries >= CAPTURE_TRIES) throw new Error("the page has not drawn yet");
+      await new Promise((again) => setTimeout(again, CAPTURE_AGAIN_MS));
+    }
+  }
+
+  cdp(method: string, params?: object): Promise<unknown> {
+    return this.#contents.debugger.sendCommand(method, params);
+  }
+
+  close(): void {
+    views.delete(this.#id);
+    if (!this.#window.isDestroyed()) this.#window.contentView.removeChildView(this.#view);
+    if (!this.#contents.isDestroyed()) this.#contents.close();
+  }
+}
+
+function roundOut({ x, y, width, height }: Part): Rect {
+  const [left, top] = [Math.floor(x), Math.floor(y)];
+  return { x: left, y: top, width: Math.ceil(x + width) - left, height: Math.ceil(y + height) - top };
+}
