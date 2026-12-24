@@ -80,6 +80,17 @@ GitHub release.
   cannot be read again hides instead of staying at 0 s; a `.env` holding only names
   the entry keeps for itself (such as `PASSWORD`) offers nothing to add; Reset Acta
   also removes the vault's Windows Hello key.
+- A backup made while the vault is unlocked opens it with the backup's own passphrase, so
+  a new computer needs only the file and that passphrase. "Back up" and the import preview
+  say which key opens the vault; entries from another vault's backup are sealed again under
+  yours, right away or at the next unlock, which asks for that backup's passphrase,
+  recovery key or master password, or deletes them.
+- A vault from another system is set up for this computer when you unlock it: Windows Hello
+  with a recovery key on Windows, a master password on macOS and Linux. If Windows Hello
+  does not confirm, nothing is saved and you can try again.
+- Vault: a `.env` of more than 20 variables is kept whole (up to 200), and on Windows the
+  vault no longer locks again every second where the system refuses to say whether the
+  session is locked.
 - A document's summary counter reads "/ 120", the limit Claude Code writes under; over
   it the counter takes the warning colour and Save waits until the summary is short
   enough.

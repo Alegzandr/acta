@@ -48,7 +48,10 @@
 //! recovery key's wrap (`kind` `recovery`), the entry kinds `server`,
 //! `database`, `env` and `certificate`, and the sealed fields
 //! `private_key`, `passphrase` and `file`: an Acta that reads 7 refuses it
-//! as made by a newer Acta instead of misreading those.
+//! as made by a newer Acta instead of misreading those. A payload made
+//! while the vault is unlocked also has the vault key's wrap under the
+//! backup's own passphrase (`kind` `backup`, `vault/backup.rs`), which a
+//! build that does not know it leaves out.
 
 use super::Store;
 use super::import_changes::ImportChanges;
@@ -1200,14 +1203,14 @@ impl Store {
         if dry_run {
             return Ok(self.dry_run(file, None, author)?.report);
         }
-        self.run_import(file, None, author)
+        Ok(self.import_merged(file, None, author, |_, _| Ok(()))?.0)
     }
 
     /// [`Store::import`] of a one-project file through the preview's
     /// "Into": what is new here goes under the project chosen, and what is
     /// already here is updated where it is, never moved.
     pub fn import_into(&mut self, file: &ExportFile, into: ImportInto) -> Result<ImportReport> {
-        self.run_import(file, Some(into), Author::Human)
+        Ok(self.import_then(file, Some(into), |_, _| Ok(()))?.0)
     }
 
     /// What an import would do, record by record; nothing is kept. `into`
@@ -1240,18 +1243,31 @@ impl Store {
         Ok(ImportPreview { report, changes })
     }
 
-    fn run_import(
+    /// [`Store::import`] or [`Store::import_into`], as the human, with `after` run inside its
+    /// transaction once the file is merged: both are kept, or neither.
+    pub(crate) fn import_then<T>(
+        &mut self,
+        file: &ExportFile,
+        into: Option<ImportInto>,
+        after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
+    ) -> Result<(ImportReport, T)> {
+        self.import_merged(file, into, Author::Human, after)
+    }
+
+    fn import_merged<T>(
         &mut self,
         file: &ExportFile,
         into: Option<ImportInto>,
         author: Author,
-    ) -> Result<ImportReport> {
+        after: impl FnOnce(&rusqlite::Connection, &mut ImportReport) -> Result<T>,
+    ) -> Result<(ImportReport, T)> {
         check_header(&file.format, file.version)?;
         self.check_writable()?;
         self.snapshot(SnapshotKind::Import)?;
         let tx = self.write()?;
         let place = placing(&tx, file, into)?;
-        let report = merge(&tx, file, author, &place)?;
+        let mut report = merge(&tx, file, author, &place)?;
+        let out = after(&tx, &mut report)?;
         tx.commit()?;
         let _ = self.refresh_link_index();
         // Commit settings and paths may have changed: Claude Code's
@@ -1260,7 +1276,7 @@ impl Store {
         if author != Author::Claude {
             let _ = crate::claude_settings::sync_all(self);
         }
-        Ok(report)
+        Ok((report, out))
     }
 }
 
