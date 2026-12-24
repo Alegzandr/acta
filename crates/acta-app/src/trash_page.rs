@@ -610,12 +610,22 @@ impl TrashPage {
                 if !self.fitted {
                     // "Acta · by Claude Code · 28 days left"
                     // (components-app.md 5).
-                    return this.child(small().child(format!("{place} \u{b7} {by} \u{b7} {left}")));
+                    let meta = format!("{place} \u{b7} {by} \u{b7} {left}");
+                    let named = matches!(note, Some(ContactNote::MergedInto(_)));
+                    return this.child(
+                        small()
+                            .id("trash-meta")
+                            .debug_selector(|| "trash-left".into())
+                            .max_w(gpui::relative(0.6))
+                            .truncate()
+                            .when(named, |el| el.tooltip(ui::tip(meta.clone())))
+                            .child(meta),
+                    );
                 }
                 // The place 280, by 160, the days left 120, right-aligned
                 // (layout.md 4.2.2), the gaps before them included. A
                 // contact's note, longer than the days, takes what "by"
-                // leaves of its place.
+                // leaves of its place, and truncates there.
                 this.child(small().w(px(272.)).flex_none().truncate().child(place))
                     .child(
                         div()
@@ -624,8 +634,19 @@ impl TrashPage {
                             .flex()
                             .flex_row()
                             .gap(px(8.))
-                            .child(small().flex_1().min_w_0().truncate().child(by))
-                            .child(small().min_w(px(112.)).flex_none().text_right().child(left)),
+                            .child(small().flex_grow(1.).flex_shrink_0().child(by))
+                            .child(
+                                small()
+                                    .id("trash-left")
+                                    .debug_selector(|| "trash-left".into())
+                                    .min_w(px(112.))
+                                    .truncate()
+                                    .text_right()
+                                    .when(matches!(note, Some(ContactNote::MergedInto(_))), |el| {
+                                        el.tooltip(ui::tip(left.clone()))
+                                    })
+                                    .child(left),
+                            ),
                     )
             })
             .into_any_element()
@@ -988,6 +1009,33 @@ mod tests {
                     assert!(page.list.logical_scroll_top().item_ix > 0);
                 }
             });
+        }
+    }
+
+    /// A merged contact's note holds a name of any length: it stays in its
+    /// row.
+    #[gpui::test]
+    fn a_long_merged_name_stays_in_its_row(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        {
+            let mut store = db.lock();
+            let level = acta_core::model::ContactLevel::All;
+            let from = store.create_contact("Marie", level, Author::Human).unwrap();
+            let name = "Alexandre ".repeat(7);
+            let into = store
+                .create_contact(name.trim(), level, Author::Human)
+                .unwrap();
+            store.merge_contacts(from, into, Author::Human).unwrap();
+        }
+        for width in [1180., 700.] {
+            let drawn = ui::fitted::test_support::draw(cx, (width, 840.), |_, cx| {
+                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+                TrashPage::new(ws, cx)
+            });
+            let note = drawn.cx.debug_bounds("trash-left").expect("the note");
+            let right = crate::zoom::eff(note.right());
+            assert!(right <= width - 24., "{width}: {right}");
+            assert!(crate::zoom::eff(note.size.width) >= 100., "{width}");
         }
     }
 
