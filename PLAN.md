@@ -24,14 +24,14 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
-- [ ] Trash page, after the fitted pages: a container that holds live records cannot be deleted permanently and says why, the dialog counts what was deleted separately (components-app.md 5, When things leave the trash; catalogue 10.4.28). The purge itself is built; its rules for an undone import (data.md 11, request 30, tests 6, 7 and 10) come with the first fill
+- [ ] Trash page, after the fitted pages: a container that holds live records cannot be deleted permanently and says why, the dialog counts what was deleted separately (components-app.md 5, When things leave the trash; catalogue 10.4.28). The core is built, undone imports included
 - [ ] Bug: a restore refused because the parent is in the trash is silently dropped, and its row leaves the list (`restore_many`, workspace.rs; `restore_selected`, trash_page.rs); say it, with the store's `restore_many` and `TrashItem::above` (components-app.md 5, Trash page, Restore; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs
 - [ ] `--json` output of the CLI agent commands (ADR 0005, section 4)
 - [ ] Flaky on Linux CI: `presence_follows_the_session_over_stdio` (crates/acta-cli/tests/stdio.rs:877) saw no registration within 10 s once (run 49802923490, c2459a8); find whether the heartbeat can miss its first registration rather than raising the deadline (integration-engineer)
-- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the build, core and agent first, then the app
+- [ ] First fill in bulk (user, 2026-12-16): ADR 0020 proposed, user points decided (`/acta:init`, outline, `fill` with dry run and parts, keys for re-runs, Undo import in the app); app side specified (components-app.md 5, Imports by Claude Code; catalogue 10.4.28; data.md request 29); left: the app side
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
 ## M4 - Terminal

@@ -190,7 +190,7 @@ The first half: tables, outline, dry run, write, parts, re-run, the tool, the sk
 - **Rebinding** resolves the session again on the open store instead of opening it a second time (no second trip to the keychain).
 - **`tools/list`** measured 7,313 chars with the trims.
 
-The undo (section 5, `store/imports_undo.rs`) and `acta imports`. Still to build: the trash row, restoring an import and purging one whole.
+The undo (section 5, `store/imports_undo.rs`) and `acta imports`. Its trash row and the restore are below; the app side is still to build.
 
 - **What it counts.** `undo_import_preview` counts records without the link's folder (it has its own line) and without Acta's own timeline events. A value the person already put back by hand is not counted; one on a record deleted since stays and is counted with those changed since.
 - **People.** "Named outside" is read as things will be: a value the undo puts back no longer names a contact, one it puts back can. Only live records count. A contact also stays when a contact of the person's was merged into it. It goes with its level when that level goes. A value naming a contact who is gone, or no longer visible, is left.
@@ -199,3 +199,12 @@ The undo (section 5, `store/imports_undo.rs`) and `acta imports`. Still to build
 - **Link.** Settings go after the commit, through `acta link --remove`'s path, and stay when the folder is attached elsewhere in Acta. If the file cannot be written, the ledger keeps its entries and Acta's next sync takes them out.
 - **Snapshot.** Of kind `restore`, not `import`: only the newest `import` one is kept, and that is the state before the import.
 - **Side effects of an update** go back too, under the same rule: the "reported" mark (when and by whom) reset by a new Report to, with its person, and the file version of a memory's `file:` source. If the record was marked reported since the import, that mark and the person it was for stay.
+
+The undone import in the trash (`store/trash.rs`, `store/imports_restore.rs`, `store/purge.rs`):
+
+- **Whole or not at all.** No record of the batch is restored alone. What waits for the import, or what the import waits for, is known without a click (`TrashItem::blocked`), and several rows chosen together come back in the order that works. Claude Code restores no import.
+- **Which import first.** Besides an import holding the parent of one of its records, one whose keys it had taken over: it adds to what that one wrote. An undone import with nothing left in the trash holds nothing back.
+- **Keys.** Bound by any other import since, older or newer, refuses the restore by name; so does a record that got another key. A key goes back with the hashes that match the values there now, so the next run writes again what the undo took back.
+- **Folder.** Left in the trash when its path is attached anywhere else in Acta; it is then an ordinary row, with at least a week, until the import is undone again. One the person had removed stays removed. The settings are written after the commit, so not inside a caller's transaction; a file that cannot be written is said and not tried again.
+- **Values that stay.** Counted from what the records hold: a value equal to the one from before the import. One the person had put back by hand counts too.
+- **Purge.** By hand, a record deleted before the undo must be chosen too, itself or with the record or import it went with. A contact that something still names cannot be chosen, so it holds nothing back. A contact of the import that something staying names takes a delete of its own, at its level.

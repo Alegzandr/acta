@@ -9,6 +9,9 @@ GitHub release.
   It happens once a day, right after the daily snapshot. After an update, a restored
   snapshot or a few days away, you always have at least a week to look first. A project,
   epic or topic waits for what it holds, and each row shows the days it really has left.
+- An import by Claude Code that you undid with `acta imports undo` is one row in the
+  trash. Restore brings all of it back, its folder link included; Delete permanently
+  removes all of it.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - A page that cannot be read now says so, with Try again and Show the log, instead
