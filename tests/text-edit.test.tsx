@@ -16,6 +16,7 @@ beforeEach(() => {
   Object.assign(window, {
     acta: {
       onChanged: () => {},
+      voice: { onState: () => {}, state: () => Promise.resolve(null) },
       call: (name: string, args: unknown) => {
         calls.push({ name, args });
         if (name !== "drafts.one") return Promise.resolve({ ok: name.startsWith("drafts") ? false : [] });
