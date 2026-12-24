@@ -1499,6 +1499,19 @@ impl Workspace {
     ) -> Task<Result<R, WriteError>> {
         self.forget_retry(cx);
         let task = self.db.run(cx, f);
+        self.settle_write(cx, task, failure, quiet_scope, retry)
+    }
+
+    /// What a started write does once the store has answered: reload, then
+    /// its result, or its failure's toast.
+    fn settle_write<R: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        task: Task<acta_core::Result<R>>,
+        failure: Key,
+        quiet_scope: bool,
+        retry: Option<Retry>,
+    ) -> Task<Result<R, WriteError>> {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |ws, cx| {
@@ -2681,6 +2694,40 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, WorkspaceEvent::RetryGone(gone) if *gone == id))
         );
+        ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+        cx.run_until_parked();
+        assert_eq!(runs.load(Ordering::Relaxed), 1);
+        assert_eq!(db.lock().topic(t).unwrap().status, Status::Draft);
+    }
+
+    /// A later write already in flight when the first one fails: the offer
+    /// shows, and goes once the later write succeeds.
+    #[gpui::test]
+    async fn a_retry_is_gone_when_a_write_in_flight_succeeds(cx: &mut gpui::TestAppContext) {
+        let (ws, db, _dir, p, t, events) = retry_ws(cx);
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (answer, answered) = async_channel::bounded::<()>(1);
+        // The first write starts, then the later one, whose answer waits.
+        let later = ws.update(cx, |ws, cx| {
+            ws.undoable_retryable(cx, Some(p), flaky_status(t, runs.clone()));
+            let store = cx.background_executor().spawn(async move {
+                let _ = answered.recv().await;
+                Ok(())
+            });
+            ws.settle_write(cx, store, Key::ErrorSave, false, None)
+        });
+        cx.run_until_parked();
+        let id = last_retry(&events).expect("the first write failed: Try again");
+        let gone = |events: &Toasts| {
+            events
+                .borrow()
+                .iter()
+                .any(|e| matches!(e, WorkspaceEvent::RetryGone(gone) if *gone == id))
+        };
+        assert!(!gone(&events));
+        answer.send(()).await.unwrap();
+        assert!(later.await.is_ok());
+        assert!(gone(&events));
         ws.update(cx, |ws, cx| ws.retry_write(id, cx));
         cx.run_until_parked();
         assert_eq!(runs.load(Ordering::Relaxed), 1);

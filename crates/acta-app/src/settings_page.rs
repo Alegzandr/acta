@@ -566,11 +566,10 @@ impl Render for SettingsPage {
                     window.refresh();
                 }))
         });
-        // The profile fields only once the load has answered: before it,
-        // or after a failure, they would save empty values over the stored
-        // ones. A failure shows its error where the profile goes
-        // (components.md 5, Page states).
-        let (profile, data) = if self.load.failed() {
+        // A failure shows its error where the profile goes (components.md
+        // 5, Page states).
+        let stored = stored_part(&self.load);
+        let (profile, data) = if stored == StoredPart::Failed {
             let me = cx.entity().downgrade();
             let failed = page_state::load_failed("settings", locale, &t, move |_, cx| {
                 let _ = me.update(cx, |page, cx| {
@@ -581,7 +580,7 @@ impl Render for SettingsPage {
             .mt(px(32.))
             .into_any_element();
             (vec![failed], Vec::new())
-        } else if self.load.answered() {
+        } else if stored == StoredPart::Fields {
             (
                 self.profile_section(locale, &t, cx),
                 self.data_sections(locale, &t, cx),
@@ -1871,9 +1870,42 @@ fn about_section(locale: Locale, t: &Tokens) -> Vec<gpui::AnyElement> {
     ]
 }
 
+/// What Settings shows of what it reads from the database, the profile and
+/// the Data section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StoredPart {
+    /// Not read yet: nothing.
+    Waiting,
+    /// The load error, in their place.
+    Failed,
+    Fields,
+}
+
+/// The profile fields show only once the load has answered: before it, or
+/// after a failure, they would save empty values over the stored ones.
+fn stored_part(load: &PageLoad) -> StoredPart {
+    if load.failed() {
+        StoredPart::Failed
+    } else if load.answered() {
+        StoredPart::Fields
+    } else {
+        StoredPart::Waiting
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_profile_fields_wait_for_the_load_and_never_follow_a_failure() {
+        let mut load = PageLoad::new();
+        assert_eq!(stored_part(&load), StoredPart::Waiting);
+        load.answer::<()>("settings", Err(acta_core::Error::ReadOnly));
+        assert_eq!(stored_part(&load), StoredPart::Failed);
+        load.answer("settings", Ok(()));
+        assert_eq!(stored_part(&load), StoredPart::Fields);
+    }
 
     /// A failed load shows the load error, never an empty profile or no
     /// Data sections (components.md 5, Page states).

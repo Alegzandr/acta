@@ -147,7 +147,7 @@ pub fn opening(locale: Locale, t: &Tokens) -> Div {
 
 /// The load error of a page or list (components.md 5, Page states): the
 /// empty-state layout with "Could not open this page", what to do, then
-/// Try again and the ghost Show log. `id` names the page, for the buttons'
+/// Try again and the ghost Show the log. `id` names the page, for the buttons'
 /// element ids.
 pub fn load_failed(
     id: &str,

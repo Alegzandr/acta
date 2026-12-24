@@ -1092,11 +1092,8 @@ impl Shell {
             WorkspaceEvent::RetryGone(id) => {
                 let id = *id;
                 if let Some(bench) = self.bench()
-                    && bench.toast.as_ref().is_some_and(|t| {
-                        t.action == Some(crate::workspace::ToastAction::RetryWrite(id))
-                    })
+                    && bench.toast.take_if(|t| offers_retry(t, id)).is_some()
                 {
-                    bench.toast = None;
                     cx.notify();
                 }
             }
@@ -8154,9 +8151,35 @@ pub fn window_options(default_size: (f32, f32), focus: bool, cx: &App) -> Window
     }
 }
 
+/// Whether `toast` is the one offering Try again for the write `id`: when
+/// that offer goes, it goes with it, and any other toast stays.
+fn offers_retry(toast: &Toast, id: u64) -> bool {
+    toast.action == Some(crate::workspace::ToastAction::RetryWrite(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_offer_that_goes_takes_only_its_own_toast() {
+        use crate::workspace::ToastAction;
+        let toast = |action| Toast {
+            message: "Could not save".into(),
+            kind: ToastKind::Error,
+            action,
+        };
+        let left = |action, gone| {
+            let mut shown = Some(toast(action));
+            shown.take_if(|t| offers_retry(t, gone));
+            shown.is_some()
+        };
+        assert!(!left(Some(ToastAction::RetryWrite(3)), 3));
+        // A newer offer, another action and a plain error stay.
+        assert!(left(Some(ToastAction::RetryWrite(4)), 3));
+        assert!(left(Some(ToastAction::EditDone(3)), 3));
+        assert!(left(None, 3));
+    }
 
     #[test]
     fn the_status_bar_gives_way_in_order() {
