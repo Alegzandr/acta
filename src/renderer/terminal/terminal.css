@@ -34,16 +34,18 @@
   height: 100%;
   overflow: hidden;
 }
+/* As thin as every other one of the app. */
+.t-screen .xterm-slider {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  /* biome-ignore lint/complexity/noImportantStyles: xterm.js sets the whole background in a style of its own */
+  background-clip: content-box !important;
+}
 .t-ended {
   padding: var(--s2) var(--s3);
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font: var(--type-small);
-}
-.t-check {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
 }
 .t-list {
   flex: 1;

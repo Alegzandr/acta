@@ -1,0 +1,406 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`what is drawn > the texts agents write > alerts-quotes.md 1`] = `
+"<DIV>
+<DIV>
+Note
+</DIV>
+The migration runs once, at the first launch after the update.
+</DIV>
+<DIV>
+<DIV>
+Warning
+</DIV>
+Back up the data folder before you downgrade: the schema is not backwards compatible.
+</DIV>
+<DIV>
+<DIV>
+Tip
+</DIV>
+Press \`Ctrl+K\` to open the palette.
+</DIV>
+<BLOCKQUOTE>
+A plain quote from Alexandre:
+<BLOCKQUOTE>
+Keep the store boring.
+</BLOCKQUOTE>
+<UL>
+<LI>
+and a list inside it
+</LI>
+</UL>
+</BLOCKQUOTE>"
+`;
+
+exports[`what is drawn > the texts agents write > claude-plan.md 1`] = `
+"code yaml "title: Installer plan\\nowner: Alexandre"
+<H1>
+Installer plan
+</H1>
+<DIV>
+<DIV>
+Important
+</DIV>
+Builds stay unsigned (ADR 0004). Tell Alexandre before changing that.
+</DIV>
+<H2>
+Steps
+</H2>
+<OL>
+<LI>
+Build the release with \`cargo build --release\`.
+</LI>
+<LI>
+Package it:
+<OL>
+<LI>
+Run \`vpk pack\` with the <STRONG>pinned</STRONG> version.
+</LI>
+<LI>
+Check the feed:
+<UL>
+<LI>
+\`RELEASES\` lists the new version
+</LI>
+<LI>
+the delta is <EM>smaller</EM> than the full package
+</LI>
+</UL>
+</LI>
+</OL>
+</LI>
+<LI>
+Upload.
+</LI>
+</OL>
+<UL>
+<LI>
+[x] Spec written
+</LI>
+<LI>
+[ ] Installer tested on Windows 11
+<UL>
+<LI>
+[ ] per-user path
+</LI>
+</UL>
+</LI>
+<LI>
+[x] Notes drafted
+</LI>
+</UL>
+<TABLE>
+<THEAD>
+<TR>
+<TH left>
+Platform
+</TH>
+<TH center>
+Status
+</TH>
+<TH right>
+Notes
+</TH>
+</TR>
+</THEAD>
+<TBODY>
+<TR>
+<TD left>
+Windows
+</TD>
+<TD center>
+ready
+</TD>
+<TD right>
+silent, per user⏎no admin
+</TD>
+</TR>
+<TR>
+<TD left>
+macOS
+</TD>
+<TD center>
+beta
+</TD>
+<TD right>
+\`.dmg\` only
+</TD>
+</TR>
+<TR>
+<TD left>
+Linux
+</TD>
+<TD center>
+—
+</TD>
+<TD right>
+AppImage? <SUP>1</SUP>
+</TD>
+</TR>
+</TBODY>
+</TABLE>
+code rust "fn main() {\\n    let very_long_line = \\"this line is deliberately longer than eighty columns so that the block scrolls sideways\\";\\n    println!(\\"{very_long_line}\\");\\n}"
+code diff "- old\\n+ new"
+code html "<!-- reviewer: check the table -->"
+code html "<details>\\n<summary>Raw log</summary>"
+Not rendered.
+code html "</details>"
+Trailing spaces for a hard break⏎and a backslash break⏎and an escaped *star* with an entity & a dash — done.
+See <A https://acta.example/adr/0004>the ADR</A>, <A https://acta.example/docs>https://acta.example/docs</A>, <A http://www.example.com/>www.example.com</A> and <A mailto:alexandre@example.com>alexandre@example.com</A>.
+<UL>
+<LI>
+star bullet
+</LI>
+</UL>
+<UL>
+<LI>
+plus bullet
+indented code
+</LI>
+</UL>
+<HR>
+</HR>
+<SECTION>
+<OL>
+<LI>
+Not decided yet.
+</LI>
+</OL>
+</SECTION>"
+`;
+
+exports[`what is drawn > the texts agents write > claude-review.md 1`] = `
+"Review of \`crates/acta-app/src/markdown_view.rs\` (tab here)
+<STRONG>Summary</STRONG>: two issues, one nit.
+<OL>
+<LI>
+Footnote numbering restarts per block.
+</LI>
+<LI>
+The \`_private\` helper is called from \`src/main.rs#L10\`.
+code text "called at main.rs:10"
+</LI>
+<LI>
+Nit: \`a | b\` in a table cell needs \`\\|\`.
+</LI>
+</OL>
+<BLOCKQUOTE>
+Quote with a list:
+<UL>
+<LI>
+first
+</LI>
+<LI>
+second
+</LI>
+</UL>
+<BLOCKQUOTE>
+nested quote
+</BLOCKQUOTE>
+</BLOCKQUOTE>
+<H1>
+Setext heading
+</H1>
+<H2>
+Another one
+</H2>
+Text with <DEL>strike</DEL>, <DEL>single</DEL>, <EM><STRONG>both</STRONG></EM>, <STRONG>strong</STRONG> and <EM>em</EM> inside_words_here. Math $x^2$ and $$y$$ stay as typed; costs $5 and $10.
+Line with only spaces above."
+`;
+
+exports[`what is drawn > the texts agents write > code-long.md 1`] = `
+"Here is the fix:
+code rust "pub fn open(path: &Path, key: &SecretKey) -> Result<Store, Error> { let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?; conn.pragma_update(None, \\"key\\", key.expose())?; Ok(Store { conn }) }"
+And the diff:
+code diff "--- a/src/store.rs\\n+++ b/src/store.rs\\n@@ -12,3 +12,3 @@\\n-    let conn = Connection::open(path)?;\\n+    let conn = Connection::open_with_flags(path, flags)?;\\n     conn.pragma_update(None, \\"key\\", key.expose())?;"
+code  "indented code\\n    with a tab"
+code  "tilde fence, no language"
+code mermaid "graph TD; A-->B"
+code math "E = mc^2"
+Costs $5 and $10, and a path: \`C:\\Users\\Alexandre\\AppData\\Local\\Acta\`.
+code powershell "param([string]$Name = \\"Alexandre\\")\\n# Greets the person who asked.\\nfunction Send-Greeting([string]$To) { Write-Host \\"Hello, $To\\" -ForegroundColor Green }\\nSend-Greeting -To $Name"
+code ts "export class Store implements Disposable {\\n  constructor(private readonly path: string, retries = 3) {}\\n  async open(key: Uint8Array): Promise<boolean> { return key.length === 32; }\\n}""
+`;
+
+exports[`what is drawn > the texts agents write > front-matter-footnotes.md 1`] = `
+"code yaml "title: Encrypted storage\\nstatus: accepted\\nowner: Alexandre"
+<H1>
+Encrypted storage
+</H1>
+SQLCipher encrypts every page<SUP>1</SUP>, and the key never touches the disk<SUP>2</SUP>. A second mention of pages<SUP>1</SUP> keeps its number.
+<H2>
+Setext heading
+</H2>
+Entities: © — & and an escape *not emphasis*.
+<SECTION>
+<OL>
+<LI>
+4 KiB pages, HMAC-SHA512 per page. Continued on a second line.
+</LI>
+<LI>
+It lives in the OS keychain, read once at startup.
+</LI>
+<LI>
+Never cited, still listed.
+</LI>
+</OL>
+</SECTION>"
+`;
+
+exports[`what is drawn > the texts agents write > html-links-images.md 1`] = `
+"Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save. <span style="color:red">Red text</span> stays as typed, and so does <!-- a comment -->.
+code html "<details>\\n<summary>Raw HTML block</summary>\\nShown as code.\\n</details>"
+Links: <A https://docs.example.com/acta>the docs</A>, <A https://example.com/autolink>https://example.com/autolink</A>, <A http://www.example.com/www>www.example.com/www</A>, <A mailto:alexandre@example.com>alexandre@example.com</A>, <A mailto:alexandre@example.com>mail</A>, <A src/main.rs>a file</A>, <A main.rs#L10>line</A>, <A ms-settings:privacy>settings</A>, <A #storage-layer>section</A>, <A https://github.example.net/acta>github.com/acta</A>.
+![Whiteboard] ![Remote pixel] ![]
+A very long word: <A https://example.com/a/very/long/path/that/goes/on/and/on/without/any/space/to/break/it/at/all/0123456789abcdef>https://example.com/a/very/long/path/that/goes/on/and/on/without/any/space/to/break/it/at/all/0123456789abcdef</A>
+<DEL>Strikethrough</DEL> and <DEL>single tilde</DEL>, <STRONG>bold <EM>and italic</EM></STRONG>, <EM><STRONG>both</STRONG></EM>.
+<HR>
+</HR>
+Hard break with two spaces⏎and with a backslash⏎end."
+`;
+
+exports[`what is drawn > the texts agents write > nested-lists.md 1`] = `
+"<H1>
+Release plan for 0.6.0
+</H1>
+<OL>
+<LI>
+Prepare the branch
+<OL>
+<LI>
+Merge \`main\` into \`release/0.6\`
+</LI>
+<LI>
+Run the full suite:
+<UL>
+<LI>
+\`cargo fmt --all\`
+</LI>
+<LI>
+\`cargo clippy --workspace --all-targets -- -D warnings\`
+</LI>
+<LI>
+\`cargo test --workspace\`
+</LI>
+</UL>
+</LI>
+<LI>
+Bump the version
+</LI>
+</OL>
+</LI>
+<LI>
+Build the installers
+<OL>
+<LI>
+Windows (Velopack)
+</LI>
+<LI>
+macOS (unsigned \`.app\`)
+</LI>
+<LI>
+Linux (AppImage)
+<OL 7>
+<LI>
+A list nested deeper, starting at 7 after a blank line
+</LI>
+<LI>
+Eight
+</LI>
+</OL>
+</LI>
+</OL>
+</LI>
+<LI>
+Publish
+</LI>
+</OL>
+<UL>
+<LI>
+[x] Changelog written by Alexandre
+</LI>
+<LI>
+[ ] Screenshots updated
+<UL>
+<LI>
+[x] Light theme
+</LI>
+<LI>
+[ ] Dark theme
+</LI>
+</UL>
+</LI>
+<LI>
+[ ] Announcement
+</LI>
+</UL>"
+`;
+
+exports[`what is drawn > the texts agents write > spec-table-br.md 1`] = `
+"<H2>
+Storage layer
+</H2>
+The store keeps every record in one encrypted SQLite file (ADR 0003). Alexandre asked for a summary of the trade-offs:
+<TABLE>
+<THEAD>
+<TR>
+<TH left>
+Option
+</TH>
+<TH center>
+Encryption
+</TH>
+<TH right>
+Notes
+</TH>
+</TR>
+</THEAD>
+<TBODY>
+<TR>
+<TD left>
+SQLCipher
+</TD>
+<TD center>
+page-level
+</TD>
+<TD right>
+Vendored OpenSSL;⏎needs a native Perl on Windows
+</TD>
+</TR>
+<TR>
+<TD left>
+\`age\` files
+</TD>
+<TD center>
+per file
+</TD>
+<TD right>
+No queries⏎No indexes
+</TD>
+</TR>
+<TR>
+<TD left>
+Plain SQLite
+</TD>
+<TD center>
+none
+</TD>
+<TD right>
+<STRONG>Rejected</STRONG>: plaintext on disk
+</TD>
+</TR>
+</TBODY>
+</TABLE>
+Next steps:
+<OL>
+<LI>
+Pin \`rusqlite\` with the \`bundled-sqlcipher\` feature.
+</LI>
+<LI>
+Add the key derivation (\`argon2id\`, 64 MiB).
+</LI>
+<LI>
+Measure the cold open on the CI runners.
+</LI>
+</OL>"
+`;

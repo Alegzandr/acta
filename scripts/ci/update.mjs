@@ -96,7 +96,7 @@ function running() {
 }
 /** On macOS the app alone, as install.sh does: signalled together with its helpers, it may wait for them. */
 function stop() {
-  const pids = mac ? quiet("pgrep", ["-f", `^${at.app}/Contents/MacOS/Acta$`]).split(/\s+/).filter(Boolean) : running();
+  const pids = mac ? quiet("pgrep", ["-f", `^${at.app}/Contents/MacOS/Acta( |$)`]).split(/\s+/).filter(Boolean) : running();
   for (const pid of pids) {
     try {
       process.kill(Number(pid), windows ? "SIGKILL" : "SIGTERM");

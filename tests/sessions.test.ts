@@ -67,6 +67,19 @@ test("a flood waits for the page, and is whole once drawn", { timeout: 20_000 },
   expect(tail).toContain("the end");
 });
 
+/** Just past what makes a program wait, so that its end fits in the system's buffer and it can go. */
+const LETTERS = 402_000;
+test("a program that ends while the page is behind loses nothing", { timeout: 20_000 }, async () => {
+  let shown = "";
+  let ended = false;
+  new Pty(node(`process.stdout.write("é".repeat(${LETTERS}) + "the end")`), process.env.PATH ?? "", size, {
+    data: (text) => (shown += text),
+    exit: () => (ended = true),
+  });
+  await until(() => ended);
+  expect(shown === `${"é".repeat(LETTERS)}the end`).toBe(true);
+});
+
 // ---- the sessions of the app, with a `claude` of their own ----
 
 const FAKE = `const fs = require("node:fs");

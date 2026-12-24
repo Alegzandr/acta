@@ -168,8 +168,10 @@
 /* One track; the chosen segment is raised out of it. */
 .a-segmented {
   display: inline-flex;
-  flex: none;
+  max-width: 100%;
   padding: 2px;
+  overflow: auto hidden;
+  scrollbar-width: none;
   border-radius: var(--radius);
   background: var(--surface-muted);
 }
