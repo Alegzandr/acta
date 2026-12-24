@@ -34,18 +34,28 @@ export function SettingsPage() {
   const all = [profile, proxy, stored, asUser, vault];
   const ready = lost !== null && all.every(({ data }) => data !== undefined);
 
+  /** The section asked for is the current one until the list is scrolled by hand: the last ones cannot reach its top. */
+  const chosen = useRef(false);
+  const show = (section: Section) => {
+    const element = elementOf(section);
+    const list = element?.parentElement;
+    if (!element || !list) return;
+    const before = list.scrollTop;
+    element.scrollIntoView({ block: "start" });
+    chosen.current = list.scrollTop !== before;
+    setCurrent(section);
+  };
+
   // Once everything is drawn: a section that comes later would move the others.
   const asked = wanted.use();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `show` only reads the page
   useEffect(() => {
     if (!ready || !asked) return;
     wanted.set(null);
-    elementOf(asked.section)?.scrollIntoView({ block: "start" });
-    setCurrent(asked.section);
+    show(asked.section);
     if (asked.field) document.getElementById(asked.field)?.focus();
   }, [ready, asked]);
 
-  /** After a click on the index, what was clicked, until the list is scrolled by hand. */
-  const chosen = useRef(false);
   useEffect(() => {
     const list = ready && elementOf("appearance")?.parentElement;
     if (!list) return;
@@ -65,21 +75,13 @@ export function SettingsPage() {
       head={<PageHead title={t("tree.settings")} />}
       sections={sections.map((id) => ({ id, title: t(`settings.${id}`) }))}
       current={current}
-      onSection={(id) => {
-        const section = elementOf(id as Section);
-        const list = section?.parentElement;
-        if (!section || !list) return;
-        const before = list.scrollTop;
-        section.scrollIntoView({ block: "start" });
-        chosen.current = list.scrollTop !== before;
-        setCurrent(id as Section);
-      }}
+      onSection={(id) => show(id as Section)}
     >
       <AppearanceSettings />
       <ProfileSettings profile={profile.data} />
       <ClaudeSettings asUser={asUser.data === true} />
       {lost.length > 0 && <FolderSettings lost={lost} />}
-      <VaultSettings />
+      <VaultSettings info={vault.data ?? null} />
       <NetworkSettings settings={proxy.data} />
       <DataSettings stored={stored.data} />
       <AboutSettings />

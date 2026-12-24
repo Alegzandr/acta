@@ -103,7 +103,7 @@ function SetupRows() {
       <Setting label={t("settings.setup.hint")}>
         <Button
           variant={done ? "secondary" : "primary"}
-          disabled={busy || status === "pending"}
+          disabled={busy || !cli}
           onClick={() => setupDialog.set("install")}
         >
           {t(done ? "settings.setup_again" : "settings.setup")}
@@ -123,7 +123,7 @@ function SetupRows() {
         <Button variant="ghost" aria-expanded={what} onClick={() => setWhat(!what)}>
           {t("common.details")}
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => setupDialog.set("remove")}>
+        <Button variant="ghost" disabled={busy || !cli} onClick={() => setupDialog.set("remove")}>
           {t("settings.setup_remove")}
         </Button>
       </Setting>

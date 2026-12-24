@@ -10,6 +10,7 @@ import type { EnvPreview, Revealed } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Confirm, FieldRow, Fields, IconButton, Region } from "../design/index.ts";
+import { store } from "../store.ts";
 import { EnvDialog, focus, Generator, SecretEditor } from "./editors.tsx";
 import { AddField } from "./entry.tsx";
 import { useVaultDoor } from "./provider.tsx";
@@ -127,13 +128,11 @@ type Open =
   | { what: "generate"; field: SecretField }
   | { what: "env"; preview: EnvPreview };
 
-/** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
 /** The entry whose password is typed as soon as it is shown. */
-let passwordOf: number | null = null;
-export const openWithPassword = (id: number): void => {
-  passwordOf = id;
-};
+const passwordOf = store<number | null>(null);
+export const openWithPassword = (id: number): void => passwordOf.set(id);
 
+/** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
 export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const { t, toast } = useApp();
   const { unlocked, copied } = useVault();
@@ -162,10 +161,12 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     // Never a question for the master password that nobody asked for.
     if (start && first && vaultState().unlocked) setEditing(first);
   }, [start, first]);
+  const asked = passwordOf.use();
   useEffect(() => {
-    if (passwordOf === id && vaultState().unlocked) setEditing("password");
-    passwordOf = null;
-  }, [id]);
+    if (asked !== id) return;
+    passwordOf.set(null);
+    if (vaultState().unlocked) setEditing("password");
+  }, [asked, id]);
   const variables = kind === "env";
   const title = t(variables ? "vault.section.variables" : "vault.section.secrets");
   const full = customFields(entry).length >= fieldsMax(kind);

@@ -22,6 +22,7 @@ import {
   proxyEntry,
   proxySettings,
 } from "../src/core/net/settings.ts";
+import { gnomeBypass, macosBypass, windowsBypass } from "../src/core/net/system-bypass.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { entry, updateVaultEntry } from "../src/core/store/vault.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
@@ -127,4 +128,38 @@ test("a company's root is exported and goes with it, Mozilla's are not", () => {
   expect(file && fs.readFileSync(file, "utf8").match(/BEGIN CERTIFICATE/g)).toHaveLength(1);
   expect(exportRoots(dir, mozilla.slice(0, 5), mozilla)).toBeNull();
   expect(file && fs.existsSync(file)).toBe(false);
+});
+
+test("the computer's own exceptions are read, for a proxy that is in use", () => {
+  const windows = [
+    "",
+    "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+    "    ProxyEnable    REG_DWORD    0x1",
+    "    ProxyServer    REG_SZ    proxy.example.com:8080",
+    "    ProxyOverride    REG_SZ    *.intra.example.com;10.*;<local>",
+    "",
+  ].join("\r\n");
+  expect(windowsBypass(windows)).toEqual(["*.intra.example.com", "10.*", "<local>"]);
+  expect(noProxyOf(windowsBypass(windows))).toEqual([".intra.example.com"]);
+  expect(windowsBypass(windows.replace("0x1", "0x0"))).toEqual([]);
+
+  const macos = `<dictionary> {
+  ExceptionsList : <array> {
+    0 : *.local
+    1 : intra.example.com
+  }
+  HTTPSEnable : 1
+  HTTPSPort : 8080
+}`;
+  expect(macosBypass(macos)).toEqual(["*.local", "intra.example.com"]);
+  expect(macosBypass(macos.replace("Enable : 1", "Enable : 0"))).toEqual([]);
+
+  const gnome = `org.gnome.system.proxy autoconfig-url ''
+org.gnome.system.proxy ignore-hosts ['localhost', '127.0.0.0/8', '*.example.org']
+org.gnome.system.proxy mode 'manual'
+org.gnome.system.proxy.https host 'b.example.com'
+`;
+  expect(gnomeBypass(gnome)).toEqual(["localhost", "127.0.0.0/8", "*.example.org"]);
+  expect(gnomeBypass(gnome.replace("['localhost', '127.0.0.0/8', '*.example.org']", "@as []"))).toEqual([]);
+  expect(gnomeBypass(gnome.replace("'manual'", "'none'"))).toEqual([]);
 });

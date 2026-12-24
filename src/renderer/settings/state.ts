@@ -3,6 +3,7 @@ import type { SetupState } from "../../shared/claude-setup.ts";
 import { NETWORK_PLACES, type NetworkAnswer, type NetworkPlace } from "../../shared/network.ts";
 import type { AppContext } from "../context.ts";
 import { store } from "../store.ts";
+import { forgetPlace } from "../workbench/kept-place.ts";
 
 export const SECTIONS = ["appearance", "profile", "claude", "folders", "vault", "network", "data", "about"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -10,6 +11,7 @@ export type Section = (typeof SECTIONS)[number];
 /** Where Settings was asked to open: a section, and the field to type in. */
 export const wanted = store<{ section: Section; field?: string } | null>(null);
 export function openSettings({ go }: Pick<AppContext, "go">, section: Section, field?: string): void {
+  forgetPlace({ page: "settings" });
   wanted.set({ section, ...(field && { field }) });
   go({ page: "settings" });
 }
@@ -32,6 +34,8 @@ window.acta.network.onAnswer((place, answer) => {
 export const isTesting = (found = checks.get()): boolean => Object.values(found).includes("running");
 
 let testing: Promise<void> | null = null;
+/** Asked for while another is still answering: once, however often it is pressed. */
+let next = false;
 export function testNetwork(): void {
   if (isTesting()) return;
   const start = () => {
@@ -41,6 +45,12 @@ export function testNetwork(): void {
     });
   };
   // One that was forgotten may still be answering.
-  if (testing) void testing.then(start);
-  else start();
+  if (!testing) start();
+  else if (!next) {
+    next = true;
+    void testing.then(() => {
+      next = false;
+      start();
+    });
+  }
 }

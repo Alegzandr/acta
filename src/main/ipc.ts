@@ -171,7 +171,13 @@ export function handleIpc(context: Context): Running | null {
     store &&
     startVault({ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() });
   function followNetwork(): void {
-    if (store) network.follow(store, (entry) => vault?.session.passwordFor(entry) ?? null);
+    if (!store) return;
+    try {
+      network.follow(store, (entry) => vault?.session.passwordFor(entry) ?? null);
+    } catch (error) {
+      // What was written stays written, and Acta starts.
+      log(`network: setting not followed (${errorKind(error)})`);
+    }
   }
   followNetwork();
   handle("vault", async (name, args): Promise<Result<unknown>> => {

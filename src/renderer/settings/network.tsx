@@ -40,6 +40,8 @@ function useRoute(settings: ProxySettings): NetworkRoute | null {
       stale = true;
     };
   }, [key]);
+  // The answers go when the page is left.
+  useEffect(() => () => checks.set({}), []);
   return route;
 }
 

@@ -5,7 +5,7 @@ import { TEXT_SIZES } from "../../shared/preferences.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { checks, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
+import { checks, claudeSetup, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault } from "../vault/state.ts";
 import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
@@ -23,7 +23,7 @@ export function useSettingsCommands(): void {
   const recovery = vault != null && vault.recoveryMadeAt !== null;
 
   useCommands({
-    "claude.setup": { run: () => setupDialog.set("install") },
+    "claude.setup": { run: () => setupDialog.set("install"), disabled: !claudeSetup.use().cli },
     ...choice("text_size", TEXT_SIZES, textSize, (size) => setPreferences({ textSize: size })),
     "profile.name": { run: () => openSettings(app, "profile", "settings-profile-name") },
     "profile.job_title": { run: () => openSettings(app, "profile", "settings-profile-job") },

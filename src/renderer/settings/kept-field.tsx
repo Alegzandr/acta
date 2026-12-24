@@ -16,18 +16,22 @@ export function KeptField({ id, label, value, placeholder, max, save }: Props) {
   /** Null: what is stored is shown. */
   const [typed, setTyped] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another stored value takes the place of what was typed
-  useEffect(() => {
-    setTyped(null);
+  /** What was last sent: typing may have gone on since. */
+  const sent = useRef<string | null>(null);
+  const settle = () => {
+    setTyped((now) => (now === sent.current ? null : now));
     setWrong(null);
-  }, [value]);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was sent is stored now, and shown as it was stored
+  useEffect(settle, [value]);
 
   const keep = async () => {
     if (typed === null) return;
     if (typed.trim() === value) return restore();
+    sent.current = typed;
     const said = await save(typed.trim());
     if (!mounted.current) return;
-    if (said === false) restore();
+    if (said === false) settle();
     else setWrong(said);
   };
   const restore = () => {
@@ -35,15 +39,18 @@ export function KeptField({ id, label, value, placeholder, max, save }: Props) {
     setWrong(null);
   };
 
-  // A tab changed by its key takes the field away without a blur.
+  // A tab changed by its key takes the field away without a blur, and so does the end of Acta.
   const latest = useRef(keep);
   latest.current = keep;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
+    const leaving = () => void latest.current();
+    window.addEventListener("beforeunload", leaving);
     return () => {
       mounted.current = false;
-      void latest.current();
+      window.removeEventListener("beforeunload", leaving);
+      leaving();
     };
   }, []);
 
