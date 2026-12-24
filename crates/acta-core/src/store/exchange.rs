@@ -1558,7 +1558,8 @@ fn filing(
     }
     let above = place.project_above(tx, filed.epic, filed.topic)?;
     match here {
-        Some(here) if here.topic.is_some() || here.epic.is_some() => Ok(here),
+        // Dismissed, or filed as a question, counts too: no topic or epic.
+        Some(here) if here.at.is_some() || here.topic.is_some() || here.epic.is_some() => Ok(here),
         Some(here) => {
             filed.project = above.unwrap_or(here.project);
             Ok(filed)
@@ -1598,6 +1599,7 @@ fn merge(
         let s = &x.stamp;
         let action = decide(tx, "projects", s)?;
         count(&mut rep.projects, &action);
+        let position = place.position(tx, "projects", &action, x.position)?;
         match action {
             Action::Insert => {
                 tx.execute(
@@ -1619,7 +1621,7 @@ fn merge(
                             deleted_at = ?7, deleted_by = ?8,
                             deleted_batch = CASE WHEN deleted_at IS ?7 THEN deleted_batch ELSE NULL END,
                             due_on = ?9 WHERE id = ?1",
-                    params![l.id, x.title, x.description, x.position, s.updated_at, s.updated_by, d, db,
+                    params![l.id, x.title, x.description, position, s.updated_at, s.updated_by, d, db,
                             due(&s.uuid, &x.due_on)?],
                 )?;
                 pointers.push(("projects", l.id, x.active_folder.as_deref()));
@@ -1890,6 +1892,12 @@ fn merge(
                     params![l.id, x.text, filed, filed_at, s.updated_at, s.updated_by, d, db, filed_epic, filed_by,
                             project],
                 )?;
+                // Its files are in its project, those the file does not
+                // know and those in the trash included.
+                tx.execute(
+                    "UPDATE attachments SET project_id = ?2 WHERE note_id = ?1 AND project_id <> ?2",
+                    params![l.id, project],
+                )?;
                 notes_written.push((x, l.id));
                 let to = contact_id(tx, &x.report_to)?;
                 tx.execute(
@@ -2135,11 +2143,25 @@ fn merge(
         ] {
             // A file without the link (an older one) leaves it as it is.
             let Some(uuid) = uuid else { continue };
+            // Through "Into", a question that is not where the note is here
+            // leaves the note's own link alone.
+            let here = match (place.in_place(), col) {
+                (false, _) => "",
+                (true, "answers") => {
+                    " AND EXISTS (SELECT 1 FROM questions q
+                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id)"
+                }
+                (true, _) => {
+                    " AND EXISTS (SELECT 1 FROM questions q
+                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id
+                          AND q.topic_id IS notes.filed_topic_id AND q.epic_id IS notes.filed_epic_id)"
+                }
+            };
             tx.execute(
                 &format!(
                     "UPDATE notes SET {col} = (SELECT q.id FROM questions q
                          WHERE q.uuid = ?2 AND q.project_id = notes.project_id)
-                     WHERE id = ?1"
+                     WHERE id = ?1{here}"
                 ),
                 params![id, uuid],
             )?;

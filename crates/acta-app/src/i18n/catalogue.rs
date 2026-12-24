@@ -4574,6 +4574,10 @@ catalogue! {
         en: p("{n} new file", "{n} new files"),
         fr: p("{n} nouveau fichier", "{n} nouveaux fichiers"),
     }
+    ImportChangeTranscripts "import.change.transcripts" {
+        en: p("{n} new transcript", "{n} new transcripts"),
+        fr: p("{n} nouvelle transcription", "{n} nouvelles transcriptions"),
+    }
     ImportChangeContacts "import.change.contacts" {
         en: p("{n} new contact", "{n} new contacts"),
         fr: p("{n} nouveau contact", "{n} nouveaux contacts"),

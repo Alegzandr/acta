@@ -24,6 +24,7 @@ pub struct Gains {
     pub knowledge: u64,
     pub knowledge_changed: u64,
     pub files: u64,
+    pub transcripts: u64,
     pub contacts: u64,
 }
 
@@ -103,6 +104,7 @@ fn content_sql(table: &str) -> Option<&'static str> {
         }
         // Only new ones are counted.
         "notes" => "SELECT '' FROM notes WHERE uuid = ?1",
+        "transcripts" => "SELECT '' FROM transcripts WHERE uuid = ?1",
         "attachments" => "SELECT '' FROM attachments WHERE uuid = ?1",
         "contacts" => "SELECT '' FROM contacts WHERE uuid = ?1",
         "topics" => "SELECT '' FROM topics WHERE uuid = ?1",
@@ -151,6 +153,7 @@ fn owner(tx: &Connection, table: &str, id: i64) -> Result<Option<Record>> {
         "notes" => "SELECT filed_topic_id, filed_epic_id FROM notes WHERE id = ?1",
         "kb_entries" => "SELECT topic_id, epic_id FROM kb_entries WHERE id = ?1",
         "questions" => "SELECT topic_id, epic_id FROM questions WHERE id = ?1",
+        "transcripts" => "SELECT topic_id, epic_id FROM transcripts WHERE id = ?1",
         "attachments" => {
             "SELECT coalesce(a.topic_id, e.topic_id, n.filed_topic_id), coalesce(a.epic_id, n.filed_epic_id)
              FROM attachments a LEFT JOIN entries e ON e.id = a.entry_id LEFT JOIN notes n ON n.id = a.note_id
@@ -237,7 +240,7 @@ impl Before {
                         continue;
                     }
                 }
-                "notes" | "attachments" | "contacts" if !created => continue,
+                "notes" | "attachments" | "contacts" | "transcripts" if !created => continue,
                 _ => {}
             }
             if !created && content(tx, k.table, &k.uuid)? == k.content {
@@ -256,13 +259,14 @@ impl Before {
                 ("kb_entries", false) => &mut at.knowledge_changed,
                 ("notes", _) => &mut at.notes,
                 ("attachments", _) => &mut at.files,
+                ("transcripts", _) => &mut at.transcripts,
                 ("contacts", _) => &mut at.contacts,
                 _ => continue,
             };
             *slot += 1;
         }
-        // The project first, then its epics, each followed by its topics,
-        // then the topics outside any epic; closed topics after open ones.
+        // As the sidebar draws it: a project's topics outside any epic, then
+        // its epics, each followed by its topics; closed after open ones.
         let mut stmt = tx.prepare(
             "SELECT 1, e.id, e.uuid, 0 AS loose, e.position AS ep, e.id AS eid, 0 AS topic, 0 AS closed,
                     e.position AS pos, p.position AS pp, p.id AS pid
@@ -273,7 +277,7 @@ impl Before {
                     t.position, p.position, p.id
              FROM topics t JOIN projects p ON p.id = t.project_id LEFT JOIN epics e ON e.id = t.epic_id
              WHERE t.deleted_at IS NULL AND p.deleted_at IS NULL AND (e.id IS NULL OR e.deleted_at IS NULL)
-             ORDER BY pp, pid, loose, ep, eid, topic, closed, pos, 2",
+             ORDER BY pp, pid, loose DESC, ep, eid, topic, closed, pos, 2",
         )?;
         let tree = stmt
             .query_map([], |r| {

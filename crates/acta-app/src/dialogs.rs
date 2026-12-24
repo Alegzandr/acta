@@ -200,6 +200,7 @@ pub struct Dialog {
     /// again for another project.
     into_menu: Option<usize>,
     into_focus: FocusHandle,
+    _into_blur: Subscription,
     into_anchor: crate::menu::AnchorBounds,
     into_scroll: gpui::ScrollHandle,
     changes_open: bool,
@@ -592,6 +593,13 @@ impl Dialog {
         // The reset starts on Cancel, as every destructive confirmation;
         // the handover on its tree, the first thing to choose.
         let list = cx.focus_handle().tab_index(0).tab_stop(true);
+        // Tab away from "Into" closes its menu.
+        let into_focus = cx.focus_handle().tab_index(0).tab_stop(true);
+        let into_blur = cx.on_blur(&into_focus, window, |d: &mut Dialog, _, cx| {
+            if d.into_menu.take().is_some() {
+                cx.notify();
+            }
+        });
         if matches!(&kind, Kind::Handover { pick, .. } if !pick.rows.is_empty()) {
             window.focus(&list, cx);
         } else if let (Some(first), true) = (fields.first(), masked) {
@@ -608,7 +616,8 @@ impl Dialog {
             list_scroll: gpui::ScrollHandle::new(),
             list_focused: false,
             into_menu: None,
-            into_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            into_focus,
+            _into_blur: into_blur,
             into_anchor: Default::default(),
             into_scroll: gpui::ScrollHandle::new(),
             changes_open: false,
@@ -936,7 +945,16 @@ impl Dialog {
                         }
                         // That project is gone: back to the file's own.
                         Err(_) if *chosen != ImportInto::OwnProject => d.choose_into(0, cx),
-                        Err(_) => {}
+                        // Nothing to show that the import would do.
+                        Err(err) => {
+                            let message = import_refusal(settings::locale(cx), err);
+                            if let Kind::Import { file_name, .. } = &d.kind {
+                                d.kind = Kind::ImportRefused {
+                                    file_name: file_name.clone(),
+                                    message,
+                                };
+                            }
+                        }
                     }
                 }
                 cx.notify();

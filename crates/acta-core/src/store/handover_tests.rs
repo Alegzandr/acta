@@ -515,7 +515,7 @@ fn a_whole_epic_arrives_with_its_own_records() {
     assert!(mine.blobs.iter().all(|b| b.content.is_some()));
 }
 
-/// A second later than anything written so far, for the next writes.
+/// Lets the clock move on, so that what is written next is newer.
 fn later() {
     std::thread::sleep(std::time::Duration::from_millis(5));
 }
@@ -600,6 +600,17 @@ fn assert_consistent(s: &Store) {
             .unwrap();
         assert_eq!(astray, 0, "{table}");
     }
+    let astray: i64 = s
+        .conn
+        .query_row(
+            "SELECT count(*) FROM attachments a LEFT JOIN notes n ON n.id = a.note_id
+             LEFT JOIN entries e ON e.id = a.entry_id LEFT JOIN topics t ON t.id = e.topic_id
+             WHERE coalesce(n.project_id, t.project_id, a.project_id) <> a.project_id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(astray, 0, "attachments of notes and entries");
 }
 
 #[test]
@@ -959,14 +970,14 @@ fn the_list_of_changes_is_what_the_import_writes() {
     assert_eq!(
         listed,
         [
+            ("Budget", true),
             ("Kitchen", true),
             ("Tiles", true),
-            ("Sink", true),
-            ("Budget", true)
+            ("Sink", true)
         ]
     );
     // Acta's own events (created, attached) are not entries here.
-    let tiles = &first.rows[1];
+    let tiles = &first.rows[2];
     assert_eq!(
         tiles.gains,
         Gains {
@@ -974,6 +985,7 @@ fn the_list_of_changes_is_what_the_import_writes() {
             notes: 1,
             knowledge: 1,
             files: 1,
+            transcripts: 1,
             ..Default::default()
         }
     );
@@ -1017,4 +1029,139 @@ fn the_list_of_changes_is_what_the_import_writes() {
     assert_eq!(b.status, Some(Status::Blocked));
     assert!(b.status_changed && b.state && b.description);
     assert!(!b.due && !b.report && b.renamed_from.is_none());
+}
+
+/// Two installs holding the same project, with three notes in its inbox.
+fn shared_inbox() -> (Sample, TestStore, ProjectId, Vec<crate::model::NoteId>) {
+    let mut s = sample();
+    let ids = ["First", "Second", "Third"]
+        .map(|text| s.ts.store.add_note(s.project, text, H).unwrap())
+        .to_vec();
+    let mut c = test_support::open();
+    c.store
+        .import(&s.ts.store.export(Some(s.project)).unwrap(), false)
+        .unwrap();
+    let own = c.store.projects().unwrap()[0].id;
+    later();
+    (s, c, own, ids)
+}
+
+fn note_here(s: &Store, text: &str) -> crate::model::NoteId {
+    let id = s
+        .conn
+        .query_row("SELECT id FROM notes WHERE text = ?1", [text], |r| r.get(0))
+        .unwrap();
+    crate::model::NoteId(id)
+}
+
+#[test]
+fn a_note_the_file_filed_takes_its_own_files_to_its_project() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let here = note_here(&c.store, "First");
+    for name in ["local.pdf", "trashed.pdf"] {
+        c.store
+            .attach(
+                AttachOwner::Note(here),
+                name,
+                AttachSource::Bytes(name.as_bytes().to_vec()),
+                H,
+                &mut |_, _| {},
+            )
+            .unwrap();
+    }
+    c.store
+        .conn
+        .execute(
+            "UPDATE attachments SET deleted_at = 1, deleted_by = 'human' WHERE name = 'trashed.pdf'",
+            [],
+        )
+        .unwrap();
+    let other = c.store.create_project("Other", "", H).unwrap();
+    let new = topic(&mut s.ts.store, s.project, None, "New here");
+    s.ts.store.file_notes(&[ids[0]], new, H).unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store
+        .import_into(&file, ImportInto::Project(other))
+        .unwrap();
+    assert_consistent(&c.store);
+    let at: i64 = c
+        .store
+        .conn
+        .query_row(
+            "SELECT project_id FROM notes WHERE id = ?1",
+            [here.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(at, other.0);
+    // Each project's backup still restores on its own.
+    for project in [own, other] {
+        let backup = c.store.export(Some(project)).unwrap();
+        test_support::open().store.import(&backup, false).unwrap();
+    }
+}
+
+#[test]
+fn a_note_dismissed_or_filed_elsewhere_here_stays_so() {
+    let (mut s, mut c, own, ids) = shared_inbox();
+    let dismissed = note_here(&c.store, "Second");
+    let filed = note_here(&c.store, "Third");
+    c.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_at = 5, filed_by = 'human' WHERE id = ?1",
+            [dismissed.0],
+        )
+        .unwrap();
+    let sink = find_topic(&c.store, own, "Sink");
+    c.store.file_notes(&[filed], sink, H).unwrap();
+    later();
+    // At the source: the texts change, and Third became a question on Tiles.
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE notes SET updated_at = ?3, text = text || '!',
+                    filed_topic_id = CASE id WHEN ?2 THEN ?4 END,
+                    filed_at = CASE id WHEN ?2 THEN ?3 END
+             WHERE id IN (?1, ?2)",
+            [ids[1].0, ids[2].0, crate::time::now_ms(), s.tiles.0],
+        )
+        .unwrap();
+    s.ts.store
+        .ask(
+            NewQuestion {
+                owner: Owner::Topic(s.tiles),
+                text: "Third?".into(),
+                asked_to: None,
+                expected_on: None,
+            },
+            H,
+        )
+        .unwrap();
+    s.ts.store
+        .conn
+        .execute(
+            "UPDATE notes SET filed_question_id = (SELECT id FROM questions WHERE text = 'Third?')
+             WHERE id = ?1",
+            [ids[2].0],
+        )
+        .unwrap();
+    let file = s.ts.store.export(Some(s.project)).unwrap();
+    c.store.import_into(&file, ImportInto::OwnProject).unwrap();
+    let read = |id: crate::model::NoteId| -> (String, Option<i64>, Option<i64>, Option<i64>) {
+        c.store
+            .conn
+            .query_row(
+                "SELECT text, filed_at, filed_topic_id, filed_question_id FROM notes WHERE id = ?1",
+                [id.0],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(read(dismissed), ("Second!".into(), Some(5), None, None));
+    let third = read(filed);
+    assert_eq!(
+        (third.0.as_str(), third.2, third.3),
+        ("Third!", Some(sink.0), None)
+    );
 }

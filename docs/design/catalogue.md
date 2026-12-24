@@ -1151,6 +1151,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.change.notes` | {n} new note · {n} new notes | {n} nouvelle note · {n} nouvelles notes |
 | `import.change.knowledge` | {n} new document or memory · {n} new documents or memories | {n} nouveau document ou mémoire · {n} nouveaux documents ou mémoires |
 | `import.change.files` | {n} new file · {n} new files | {n} nouveau fichier · {n} nouveaux fichiers |
+| `import.change.transcripts` | {n} new transcript · {n} new transcripts | {n} nouvelle transcription · {n} nouvelles transcriptions |
 | `import.change.contacts` | {n} new contact · {n} new contacts | {n} nouveau contact · {n} nouveaux contacts |
 | `import.change.entries_changed` | {n} entry changed · {n} entries changed | {n} entrée modifiée · {n} entrées modifiées |
 | `import.change.questions_changed` | {n} question changed · {n} questions changed | {n} question modifiée · {n} questions modifiées |

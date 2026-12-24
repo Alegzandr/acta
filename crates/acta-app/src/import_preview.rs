@@ -63,6 +63,7 @@ fn gains(locale: Locale, g: &Gains) -> Vec<String> {
         (Key::ImportChangeNotes, g.notes),
         (Key::ImportChangeKnowledge, g.knowledge),
         (Key::ImportChangeFiles, g.files),
+        (Key::ImportChangeTranscripts, g.transcripts),
         (Key::ImportChangeContacts, g.contacts),
         (Key::ImportChangeEntriesChanged, g.entries_changed),
         (Key::ImportChangeQuestionsChanged, g.questions_changed),
