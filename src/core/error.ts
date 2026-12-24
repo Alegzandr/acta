@@ -14,7 +14,9 @@ export type ErrorCode =
   | "key_wrong"
   | "key_store"
   | "migration_failed"
-  | "legacy_busy";
+  | "legacy_busy"
+  | "git"
+  | "disk";
 
 export class ActaError extends Error {
   readonly code: ErrorCode;

@@ -1,0 +1,398 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test } from "vitest";
+import * as content from "../src/core/files/content.ts";
+import { parseIgnore, verdict } from "../src/core/files/ignore.ts";
+import { imageHeader } from "../src/core/files/image.ts";
+import { listFolder, rank, runsAsProgram, walk } from "../src/core/files/tree.ts";
+import { TestRepo } from "./git/repo.ts";
+import { tempDir } from "./helpers.ts";
+
+const { LineIndex, LINE_CUT, readLines, viewFile } = content;
+
+function folder(files: Record<string, string | Buffer> = {}): string {
+  const dir = fs.realpathSync(tempDir());
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+  return dir;
+}
+
+/** A junction on Windows, where a link needs a privilege. */
+const linkDir = (target: string, link: string) => fs.symlinkSync(target, link, "junction");
+
+// ---- ignore rules ----
+
+test("a pattern matches as git reads it", () => {
+  // Pattern, path, folder, expected.
+  const cases: [string, string, boolean, boolean | null][] = [
+    ["target/", "target", true, true],
+    ["target/", "target", false, null],
+    ["target/", "a/target", true, true],
+    ["/target", "a/target", true, null],
+    ["a/b", "x/a/b", false, null],
+    ["*.log", "x/a.log", false, true],
+    ["*.log\n!keep.log", "keep.log", false, false],
+    ["doc/*.txt", "doc/a.txt", false, true],
+    ["doc/*.txt", "doc/x/a.txt", false, null],
+    ["**/foo/bar", "x/y/foo/bar", false, true],
+    ["a/**/b", "a/b", false, true],
+    ["a/**/b", "a/x/y/b", false, true],
+    ["logs/**", "logs", true, null],
+    ["logs/**", "logs/x", false, true],
+    ["file?.[ch]", "file1.c", false, true],
+    ["file[!0-9]", "file1", false, null],
+    ["file[!0-9]", "filex", false, true],
+    ["[]a]x", "]x", false, true],
+    ["[[:digit:]]x", "1x", false, true],
+    ["[z", "[z", false, null],
+    ["# note", "# note", false, null],
+    ["\\#note", "#note", false, true],
+    ["\\!note", "!note", false, true],
+    ["name  ", "name", false, true],
+    ["name\\ ", "name ", false, true],
+    ["crlf\r", "crlf", false, true],
+    ["*a*b*c", "xaybzc", false, true],
+    ["*a*b*c", "xaybz", false, null],
+    ["*", "x", false, true],
+    ["/", "x", true, null],
+    ["Name", "name", false, null],
+    [".*", ".env", false, true],
+  ];
+  for (const [text, file, isDir, expected] of cases) {
+    expect(verdict(parseIgnore(text, false), file.split("/"), isDir), `${text} on ${file}`).toBe(expected);
+  }
+  expect(verdict(parseIgnore("NAME\n", true), ["name"], false)).toBe(true);
+});
+
+test("a pattern made to backtrack is matched at once", () => {
+  const start = Date.now();
+  const rules = parseIgnore(`${"*a".repeat(40)}b\n${"**/a/".repeat(20)}b\n`);
+  expect(verdict(rules, Array(200).fill("a"), false)).toBeNull();
+  expect(verdict(rules, ["a".repeat(250)], false)).toBeNull();
+  expect(Date.now() - start).toBeLessThan(1_000);
+});
+
+test("the rules agree with git's own reading", async () => {
+  const r = new TestRepo();
+  r.write(".gitignore", "*.log\n!keep.log\n/build\nout/\n**/tmp/*.x\ndeep/**/z\n[Cc]ache\n");
+  r.write("sub/.gitignore", "!a.log\nlocal.*\n/only\n");
+  const files = `a.log keep.log build/x sub/build/y sub/a.log sub/local.txt sub/only sub/x/only sub/x/b.log out/1
+    sub/out/2 q/tmp/a.x tmp/b.x tmp/c/d.x deep/z deep/1/2/z Cache/1 cache2 plain.txt`.split(/\s+/);
+  for (const file of files) r.write(file, "x");
+  const seen = r.git("ls-files", "-z", "--others", "--exclude-standard").split("\0").filter(Boolean).sort();
+  expect((await walk(r.dir)).files.sort()).toEqual(seen);
+});
+
+// ---- the tree ----
+
+test("a listing hides what git ignores", async () => {
+  const r = new TestRepo();
+  r.write(".gitignore", "target/\n*.log\n!keep.log\n");
+  r.write("sub/.gitignore", "local.txt\n");
+  fs.writeFileSync(path.join(r.dir, ".git", "info", "exclude"), "secret.txt\n");
+  const files = `target/debug/app a.log keep.log secret.txt file10.txt file2.txt File3.txt .github/ci.yml sub/local.txt
+    sub/kept.txt src/main.rs`.split(/\s+/);
+  for (const file of files) r.write(file, "x");
+  const names = async (rel: string, dir = r.dir) => (await listFolder(dir, rel)).map(({ name }) => name);
+  expect(await names("")).toEqual([
+    ...[".github", "src", "sub"],
+    ...[".gitignore", "file2.txt", "File3.txt", "file10.txt", "keep.log"],
+  ]);
+  const all = await listFolder(r.dir, "", true);
+  expect(all).toContainEqual({ name: "target", kind: "dir", ignored: true });
+  expect(all).toContainEqual({ name: "a.log", kind: "file", ignored: true });
+  expect(all).toContainEqual({ name: "secret.txt", kind: "file", ignored: true });
+  expect(all).toContainEqual({ name: "keep.log", kind: "file" });
+  expect(all.map(({ name }) => name)).not.toContain(".git");
+  expect(await names("sub")).toEqual([".gitignore", "kept.txt"]);
+  // The rules of the folders above count in a folder opened below them.
+  expect(await names("", path.join(r.dir, "sub"))).toEqual([".gitignore", "kept.txt"]);
+  expect(await listFolder(r.dir, "target", true)).toEqual([{ name: "debug", kind: "dir", ignored: true }]);
+  expect(await listFolder(r.dir, "target/debug", true)).toEqual([{ name: "app", kind: "file", ignored: true }]);
+  expect(await listFolder(r.dir, "target")).toEqual([]);
+
+  const found = await walk(r.dir);
+  expect(found.capped).toBe(false);
+  expect(found.files.sort()).toEqual([
+    ...[".github/ci.yml", ".gitignore", "File3.txt", "file10.txt", "file2.txt", "keep.log"],
+    ...["src/main.rs", "sub/.gitignore", "sub/kept.txt"],
+  ]);
+  const everything = (await walk(r.dir, true)).files;
+  expect(everything).toContain("target/debug/app");
+  expect(everything.filter((file) => file.startsWith(".git/"))).toEqual([]);
+  expect((await walk(r.dir, false, 0)).capped).toBe(true);
+});
+
+test("outside a repository nothing is hidden", async () => {
+  const dir = folder({ ".gitignore": "*.log\n", "a.log": "x" });
+  expect(await listFolder(dir, "")).toHaveLength(2);
+  expect((await walk(dir)).files).toHaveLength(2);
+});
+
+test("a link is listed, never walked, and never leads outside", async () => {
+  const r = new TestRepo();
+  r.write("real/inside.txt", "x");
+  linkDir(path.join(r.dir, "real"), path.join(r.dir, "link"));
+  const outside = path.join(r.tmp, "outside");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "secret.txt"), "Alexandre's secret");
+  linkDir(outside, path.join(r.dir, "away"));
+  expect(await listFolder(r.dir, "")).toEqual([
+    { name: "away", kind: "dir", link: true },
+    { name: "link", kind: "dir", link: true },
+    { name: "real", kind: "dir" },
+  ]);
+  expect((await walk(r.dir)).files).toEqual(["real/inside.txt"]);
+  expect(await listFolder(r.dir, "link")).toEqual([{ name: "inside.txt", kind: "file" }]);
+  expect((await viewFile(r.dir, "link/inside.txt")).kind).toBe("text");
+  const refused = { code: "disk", data: { problem: "outside" } };
+  await expect(listFolder(r.dir, "away")).rejects.toMatchObject(refused);
+  await expect(viewFile(r.dir, "away/secret.txt")).rejects.toMatchObject(refused);
+  await expect(viewFile(r.dir, "../outside/secret.txt")).rejects.toMatchObject(refused);
+  await expect(content.readBytes(r.dir, "away/secret.txt", 99)).rejects.toMatchObject(refused);
+  await expect(viewFile(r.dir, "a\0b")).rejects.toMatchObject({ code: "invalid" });
+});
+
+test("an error of the disk never carries a path", async () => {
+  const dir = folder();
+  for (const action of [listFolder(dir, "no"), viewFile(dir, "no")]) {
+    await expect(action).rejects.toMatchObject({ code: "disk", message: "it does not exist" });
+  }
+});
+
+test("a search puts names first, then short paths", () => {
+  const files = ["src/resize/mod.rs", "docs/rsize.md", "src/term/resize.rs", "README.md"];
+  const found = rank({ files, capped: false }, "rsize");
+  expect(found.total).toBe(3);
+  expect(found.matches.map((match) => match.path)).toEqual([
+    "docs/rsize.md",
+    "src/term/resize.rs",
+    "src/resize/mod.rs",
+  ]);
+  expect(found.matches[0]?.positions).toEqual([5, 6, 7, 8, 9]);
+  const one = rank({ files, capped: false }, "R S", 1);
+  expect([one.matches.length, one.total]).toEqual([1, 3]);
+  expect(rank({ files, capped: false }, "zzz").total).toBe(0);
+  expect(rank({ files, capped: false }, " ").total).toBe(0);
+});
+
+test("a program is never opened", () => {
+  const all = (names: string, test: (name: string) => boolean, expected: boolean) => {
+    for (const name of names.split(" ")) expect(test(name), name).toBe(expected);
+  };
+  const windows = (name: string) => runsAsProgram(name, false, "windows", ".COM;.EXE;.BAT;.CMD");
+  all("setup.EXE run.cmd x.ps1 a.lnk go.url trick.exe. tool.jar panel.cpl old.pif help.CHM", windows, true);
+  all("app.appref-ms disk.iso disk.vhdx x.settingcontent-ms pkg.msix pkg.appinstaller a.xll", windows, true);
+  expect(windows("trick.exe ")).toBe(true);
+  all("notes.md Makefile photo.png", windows, false);
+  const macos = (name: string) => runsAsProgram(name, false, "macos");
+  all("Acta.app go.command Disk.tool x.fileloc a.jar i.mpkg Do.workflow", macos, true);
+  all("notes.md run.sh", macos, false);
+  expect(runsAsProgram("tool", true, "macos")).toBe(true);
+  const linux = (name: string) => runsAsProgram(name, false, "linux");
+  all("acta.desktop Acta.AppImage tool.jar", linux, true);
+  expect([linux("run.sh"), runsAsProgram("run.sh", true, "linux")]).toEqual([false, true]);
+});
+
+// ---- texts ----
+
+function indexOf(text: string | Buffer, chunk = 1 << 20, bom = false) {
+  const bytes = Buffer.from(text);
+  const index = new LineIndex(bytes.length, bom);
+  for (let at = index.scanned; at < bytes.length; at += chunk) index.feed(bytes.subarray(at, at + chunk));
+  return index;
+}
+
+/** A file in memory. */
+const reader = (text: string | Buffer): content.Reader => {
+  const bytes = Buffer.from(text);
+  const read = async (buffer: Buffer, offset: number, length: number, position: number) => ({
+    bytesRead: bytes.copy(buffer, offset, position, position + length),
+    buffer,
+  });
+  return { read } as unknown as content.Reader;
+};
+
+const texts = async (text: string, index: content.LineIndex, from: number, count: number) =>
+  (await index.read(reader(text), from, count)).map((line) => line.text);
+
+test("the index counts the lines, in any chunking", () => {
+  const cases: [string, number][] = [
+    ...([
+      ["", 0],
+      ["a", 1],
+      ["a\n", 1],
+      ["a\nb", 2],
+      ["a\nb\n", 2],
+      ["\n\n", 2],
+    ] as [string, number][]),
+    ...([
+      ["Alexandre\r\nwas here\r\n", 2],
+      ["one\n\ntwo\nthree", 4],
+    ] as [string, number][]),
+  ];
+  for (const [text, count] of cases) {
+    for (const chunk of [1, 2, 3, 64]) expect(indexOf(text, chunk).lines, JSON.stringify(text)).toBe(count);
+  }
+  expect(indexOf("\ufeff", 1, true).lines).toBe(0);
+});
+
+test("a line is known once its end is", () => {
+  const index = new LineIndex(12);
+  index.feed(Buffer.from("one\ntw"));
+  expect([index.lines, index.done]).toEqual([1, false]);
+  index.feed(Buffer.from("o\nthr"));
+  expect(index.lines).toBe(2);
+  index.feed(Buffer.from("e"));
+  expect([index.lines, index.done, index.widest]).toEqual([3, true, 4]);
+  // A tab counts four columns.
+  expect(indexOf("ab\n\t\tc\nabcd", 2).widest).toBe(9);
+  expect(indexOf("abcdefghij\n\t", 3).widest).toBe(10);
+});
+
+test("lines are read without their endings, from any place", async () => {
+  const text = "\ufefffirst\r\nsecond\n\nfourth, Alexandre\nlast";
+  const index = indexOf(text, 1 << 20, true);
+  expect(await texts(text, index, 0, 99)).toEqual(["first", "second", "", "fourth, Alexandre", "last"]);
+  expect(await texts(text, index, 1, 2)).toEqual(["second", ""]);
+  expect(await texts(text, index, 4, 5)).toEqual(["last"]);
+  expect(await texts(text, index, 5, 5)).toEqual([]);
+
+  const many = Array.from({ length: 785 }, (_, i) => `line ${i} for Alexandre`);
+  for (const chunk of [7, 4096]) {
+    const sparse = indexOf(`${many.join("\n")}\n`, chunk);
+    expect(sparse.lines).toBe(785);
+    for (const i of [0, 1, 255, 256, 517, 784]) {
+      expect(await texts(`${many.join("\n")}\n`, sparse, i, 1)).toEqual([many[i]]);
+    }
+    expect(await texts(`${many.join("\n")}\n`, sparse, 254, 4)).toEqual(many.slice(254, 258));
+  }
+});
+
+test("a very long line is cut, and those after it are found", async () => {
+  const wide = "é".repeat(LINE_CUT + 50);
+  const text = `${`${wide}\n`.repeat(3)}short`;
+  const lines = await indexOf(text).read(reader(text), 0, 9);
+  expect(lines.map((line) => [line.text.length, line.cut])).toEqual([
+    ...Array(3).fill([LINE_CUT, true]),
+    ...[[5, undefined]],
+  ]);
+  const long = "Alexandre,".repeat(400_000);
+  const file = `first\n${long}\nafter\nlast`;
+  let bytes = 0;
+  const counted: content.Reader = {
+    read: (async (buffer: Buffer, offset: number, length: number, position: number) => {
+      bytes += length;
+      return { bytesRead: Buffer.from(file.slice(position, position + length)).copy(buffer, offset), buffer };
+    }) as unknown as content.Reader["read"],
+  };
+  const all = await indexOf(file).read(counted, 0, 4);
+  expect(all.map((line) => line.text.slice(0, 9))).toEqual(["first", "Alexandre", "after", "last"]);
+  expect(all[1]).toMatchObject({ cut: true });
+  // Jumped over, not read through.
+  expect(bytes).toBeLessThan(200_000);
+  expect((await indexOf(long).read(reader(long), 0, 1))[0]).toMatchObject({ cut: true });
+  // Not in the middle of a character.
+  const faces = "😀".repeat(LINE_CUT);
+  const odd = `a${faces}`;
+  expect((await indexOf(odd).read(reader(odd), 0, 1))[0]?.text.isWellFormed()).toBe(true);
+});
+
+const done = async (dir: string, name: string) => {
+  await expect.poll(async () => (await viewFile(dir, name)) as { done?: boolean }).toMatchObject({ done: true });
+  return (await viewFile(dir, name)) as Extract<content.FileView, { kind: "text" }>;
+};
+
+test("an appended file is read on, an edited one again", async () => {
+  const lines = Array.from({ length: 2_000 }, (_, i) => `Alexandre ${i}\n`);
+  const dir = folder({ "app.log": lines.join("") });
+  const write = (text: string) => fs.writeFileSync(path.join(dir, "app.log"), text);
+  const first = await done(dir, "app.log");
+  expect(first.lines).toBe(2_000);
+  fs.appendFileSync(path.join(dir, "app.log"), "more\nand more");
+  const second = await done(dir, "app.log");
+  expect(second).toMatchObject({ generation: first.generation, lines: 2_002 });
+  expect(await readLines(dir, "app.log", second.generation, 1_999, 9)).toEqual([
+    ...[{ text: "Alexandre 1999" }, { text: "more" }, { text: "and more" }],
+  ]);
+  write(lines.toSpliced(1_000, 0, "inserted\n").join("").padEnd(40_000, "x"));
+  const third = await done(dir, "app.log");
+  expect(third.generation).not.toBe(first.generation);
+  // Lines of the text that was there before.
+  expect(await readLines(dir, "app.log", first.generation, 0, 1)).toEqual([]);
+  expect(await readLines(dir, "app.log", third.generation, 1_000, 1)).toEqual([{ text: "inserted" }]);
+  await expect(readLines(dir, "app.log", third.generation, -1, 1)).rejects.toMatchObject({ code: "invalid" });
+});
+
+test("the viewer tells what a file is", async () => {
+  const cut = `${"a".repeat(8 * 1024 - 1)}é${"b".repeat(3 * 1024 * 1024)}`;
+  const dir = folder({
+    "bom.txt": "\ufeffAlexandre\r\nline 2\n",
+    "nul.bin": "abc\0def",
+    "latin.txt": Buffer.from("caf\xe9\n", "latin1"),
+    "big.txt": cut,
+    empty: "",
+  });
+  fs.mkdirSync(path.join(dir, "sub"));
+  const bom = await done(dir, "bom.txt");
+  expect(bom).toMatchObject({ kind: "text", size: 21, lines: 2 });
+  expect(await readLines(dir, "bom.txt", bom.generation, 0, 1)).toEqual([{ text: "Alexandre" }]);
+  expect(await content.readText(dir, "bom.txt", 99)).toBe("Alexandre\r\nline 2\n");
+  expect(await content.readText(dir, "bom.txt", 20)).toBeNull();
+  expect(await viewFile(dir, "nul.bin")).toMatchObject({ kind: "binary", size: 7 });
+  expect(await viewFile(dir, "latin.txt")).toMatchObject({ kind: "not_utf8", size: 5 });
+  expect(await done(dir, "big.txt")).toMatchObject({ kind: "text", lines: 1, size: Buffer.byteLength(cut) });
+  expect(await done(dir, "empty")).toMatchObject({ kind: "text", lines: 0 });
+  expect(await viewFile(dir, "sub")).toMatchObject({ kind: "not_a_file" });
+  expect(await content.readStart(dir, "nul.bin", 100)).toBeNull();
+  expect(await content.readStart(dir, "bom.txt", 6)).toEqual({ text: "\ufeffAle", cut: true });
+});
+
+test.skipIf(process.platform === "win32")("a pipe is never opened", async () => {
+  const dir = folder();
+  execFileSync("mkfifo", [path.join(dir, "pipe"), path.join(dir, ".gitignore")]);
+  expect((await viewFile(dir, "pipe")).kind).toBe("not_a_file");
+  await expect(content.readBytes(dir, "pipe", 99)).rejects.toMatchObject({ code: "invalid" });
+  const r = new TestRepo();
+  execFileSync("mkfifo", [path.join(r.dir, ".gitignore")]);
+  expect(await listFolder(r.dir, "")).toEqual([{ name: ".gitignore", kind: "file" }]);
+});
+
+// ---- images ----
+
+const hex = (text: string, length = 64) =>
+  Buffer.concat([Buffer.from(text.replace(/\s/g, ""), "hex"), Buffer.alloc(length)]);
+const PNG = (width: string, height: string) => hex(`89504e470d0a1a0a 0000000d 49484452 ${width} ${height}`);
+
+test("an image tells its size before it is decoded", () => {
+  const cases: [string, Buffer, unknown][] = [
+    ["png", PNG("00000008", "00000006"), { type: "image/png", width: 8, height: 6 }],
+    ["gif", hex("474946383961 0800 0600"), { type: "image/gif", width: 8, height: 6 }],
+    ["bmp", hex(`424d ${"00".repeat(12)} 28000000 08000000 faffffff`), { type: "image/bmp", width: 8, height: 6 }],
+    ["jpeg", hex("ffd8 ffe0 0004 0000 ffc0 0011 08 0006 0008"), { type: "image/jpeg", width: 8, height: 6 }],
+    [
+      "webp",
+      hex(`52494646 00000000 57454250 56503858 ${"00".repeat(8)} 070000 050000`),
+      { type: "image/webp", width: 8, height: 6 },
+    ],
+    [
+      "lossless",
+      hex("52494646 00000000 57454250 5650384c 00000000 2f 07400100"),
+      { width: 8, height: 6, type: "image/webp" },
+    ],
+    ["a photo with a long header", hex("ffd8 ffe1 ffff"), "more"],
+    ["text", Buffer.from("just a text that is long enough"), null],
+    ["no size", PNG("00000000", "00000006"), null],
+  ];
+  for (const [name, bytes, expected] of cases) expect(imageHeader(bytes), name).toEqual(expected);
+});
+
+test("an image that would fill the memory is not shown", async () => {
+  const dir = folder({
+    "ok.png": PNG("00000008", "00000006"),
+    "bomb.png": PNG("00007fff", "00007fff"),
+    "wide.png": PNG("00010000", "00000001"),
+  });
+  expect(await viewFile(dir, "ok.png")).toMatchObject({ kind: "image", type: "image/png", width: 8, height: 6 });
+  for (const name of ["bomb.png", "wide.png"]) expect((await viewFile(dir, name)).kind).toBe("too_large");
+});
