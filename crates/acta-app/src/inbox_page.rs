@@ -24,7 +24,7 @@ use acta_ui::component::input::{Escape, Input, InputEvent, InputState, MoveDown,
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
 };
 
@@ -343,6 +343,9 @@ pub struct InboxPage {
     fitted: bool,
     /// The filed note shown as its card in the Filed region.
     opened: Option<NoteId>,
+    /// The keyboard's place on each filed note, the same on its row and on
+    /// its card, so opening and closing it keep it there.
+    filed_focus: HashMap<NoteId, FocusHandle>,
     fold_focus: FocusHandle,
     /// Scroll across launches, as a page (interaction.md 6.6), once the
     /// notes are loaded.
@@ -526,6 +529,7 @@ impl InboxPage {
             fit: Default::default(),
             fitted: false,
             opened: None,
+            filed_focus: HashMap::new(),
             fold_focus: cx.focus_handle(),
             capture,
             capture_tray,
@@ -566,6 +570,9 @@ impl InboxPage {
                     page.total_open = open.total;
                     page.notes = open.items;
                     page.filed = filed;
+                    let kept = &page.filed;
+                    page.filed_focus
+                        .retain(|id, _| kept.iter().any(|(n, _)| n.id == *id));
                     page.files = files;
                     page.moved = moved;
                     let live: Vec<NoteId> = page.notes.iter().map(|n| n.id).collect();
@@ -904,7 +911,7 @@ impl InboxPage {
         let sub = cx.subscribe_in(
             &state,
             window,
-            move |page, editor, event: &InputEvent, _, cx| {
+            move |page, editor, event: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter {
                     secondary: true, ..
                 } = event
@@ -913,6 +920,7 @@ impl InboxPage {
                     if text.is_empty() {
                         return;
                     }
+                    page.focus_filed(id, window, cx);
                     if let Some((_, _, tray)) = page.editing.take() {
                         let project = page.project;
                         tray.update(cx, |tray, cx| {
@@ -965,11 +973,19 @@ impl InboxPage {
     }
 
     /// `Esc` in a note's editor: it closes, the files it added go.
-    fn cancel_edit(&mut self, cx: &mut Context<Self>) {
-        if let Some((_, _, tray)) = self.editing.take() {
+    fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((id, _, tray)) = self.editing.take() {
             tray.update(cx, |tray, cx| tray.discard(cx));
+            self.focus_filed(id, window, cx);
         }
         cx.notify();
+    }
+
+    /// The keyboard goes to the filed note `id`, drawn as a row or a card.
+    fn focus_filed(&self, id: NoteId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(handle) = self.filed_focus.get(&id) {
+            window.focus(handle, cx);
+        }
     }
 
     fn delete(&mut self, id: NoteId, cx: &mut Context<Self>) {
@@ -1285,7 +1301,9 @@ impl InboxPage {
                 editor.update(cx, |e, _| e.on_paste(hook));
                 let editor_el = type_scale::READING
                     .el()
-                    .on_action(cx.listener(|page, _: &Escape, _, cx| page.cancel_edit(cx)))
+                    .on_action(
+                        cx.listener(|page, _: &Escape, window, cx| page.cancel_edit(window, cx)),
+                    )
                     .child(editor.clone());
                 let zone = attach_ui::drop_zone(
                     &format!("note-edit-{}", id.0),
@@ -1382,7 +1400,9 @@ impl InboxPage {
         } else {
             card.id(("note", index))
         };
+        let focus = self.filed_focus.get(&id).filter(|_| filed);
         ui::focusable(card, t, false)
+            .when_some(focus, |card, handle| card.track_focus(handle))
             .group(group)
             .child(meta.child(div().flex_1()).child(actions))
             .into_any_element()
@@ -1779,18 +1799,26 @@ impl InboxPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut list = div()
-            .flex()
-            .flex_col()
-            .on_action(cx.listener(|page, _: &Escape, _, cx| {
-                if page.editing.is_none() && page.opened.take().is_some() {
+        // `Esc` closes the opened note, the keyboard staying on its row (in
+        // an editor `Esc` is the editor's).
+        let mut list = div().flex().flex_col().on_key_down(cx.listener(
+            |page, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "escape" || page.editing.is_some() {
+                    return;
+                }
+                if let Some(id) = page.opened.take() {
+                    page.focus_filed(id, window, cx);
                     cx.stop_propagation();
                     cx.notify();
-                } else {
-                    cx.propagate();
                 }
-            }));
+            },
+        ));
         for (i, (note, title)) in self.filed.clone().iter().enumerate() {
+            let handle = self
+                .filed_focus
+                .entry(note.id)
+                .or_insert_with(|| cx.focus_handle())
+                .clone();
             let editing = self
                 .editing
                 .as_ref()
@@ -1817,6 +1845,7 @@ impl InboxPage {
                 .text_color(t.text_secondary)
                 .child(first_line(&note.text).to_owned());
             let row = ui::focusable(div().id(("note-filed", i)), t, false)
+                .track_focus(&handle)
                 .mx(px(-8.))
                 .px(px(8.))
                 .rounded(px(RADIUS_SM))
@@ -2154,6 +2183,57 @@ mod tests {
             regions(cx, (1660., 1020.), true),
             [vec!["inbox.capture", "inbox.open"], vec!["inbox.filed"]]
         );
+    }
+
+    /// A filed note opened from the keyboard keeps it, and `Esc` closes it
+    /// back to its row.
+    #[gpui::test]
+    fn a_filed_note_opens_and_closes_from_the_keyboard(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let (project, note) = {
+            let mut store = db.lock();
+            let p = store.create_project("Acta", "", Author::Human).unwrap();
+            let n = store
+                .add_note(p, "Alexandre: a weekly digest", Author::Human)
+                .unwrap();
+            file_note(&mut store, p, n, Destination::NewTopic).unwrap();
+            (p, n)
+        };
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            InboxPage::new(ws, project, window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let state = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            page.update_in(cx, |page, window, _| {
+                (page.opened, page.filed_focus[&note].is_focused(window))
+            })
+        };
+        // A keyboard click ends when the key goes up.
+        let press_enter = |cx: &mut gpui::VisualTestContext| {
+            let keystroke = gpui::Keystroke::parse("enter").unwrap();
+            cx.simulate_keystrokes("enter");
+            cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        };
+        page.update_in(cx, |page, window, cx| page.focus_filed(note, window, cx));
+        cx.run_until_parked();
+        for _ in 0..2 {
+            press_enter(cx);
+            assert_eq!(state(cx), (Some(note), true));
+            cx.simulate_keystrokes("escape");
+            assert_eq!(state(cx), (None, true));
+        }
+        // Its editor closes back to the card.
+        press_enter(cx);
+        page.update_in(cx, |page, window, cx| {
+            let note = page.filed[0].0.clone();
+            page.edit(&note, window, cx);
+        });
+        assert_eq!(state(cx), (Some(note), false));
+        page.update_in(cx, |page, window, cx| page.cancel_edit(window, cx));
+        assert_eq!(state(cx), (Some(note), true));
     }
 
     #[gpui::test]
