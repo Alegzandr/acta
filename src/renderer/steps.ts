@@ -18,7 +18,9 @@ import type {
   Transcript,
 } from "../core/model.ts";
 import type { ContactPatch, ContactTies, MergeTrace } from "../core/store/people.ts";
+import type { TaskText } from "../core/store/ticks.ts";
 import type { TranscriptPatch } from "../core/store/transcripts.ts";
+import { type Tick, tickedLine } from "../core/tasks.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { Change } from "./undo.ts";
 
@@ -75,6 +77,16 @@ export function textChange(
     back: [run("records.saveText", { owner, field, text, base })],
   });
   return between(projectId, side(from, to), side(to, from));
+}
+
+/** One character of the text: what else was written in it since stays. */
+export function tickChange(projectId: number, of: TaskText, tick: Tick): DataChange {
+  const back: Tick = { line: tick.line, was: tickedLine(tick), checked: !tick.checked };
+  const step = (one: Tick): Step => ({
+    expect: [so("tasks.canTick", { of, tick: one }, true)],
+    calls: [run("tasks.tick", { of, tick: one })],
+  });
+  return { projectId, undo: step(back), redo: step(tick) };
 }
 
 export function statusChange(projectId: number, id: number, from: Status, to: Status): DataChange {

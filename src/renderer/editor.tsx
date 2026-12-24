@@ -32,6 +32,8 @@ export interface EditorProps {
   /** Files or an image pasted alone; without it they are left out. */
   onFiles?(files: File[]): void;
   onOpenPath?(path: string): void;
+  /** The project whose attached images it may show; without it, it shows none. */
+  projectId?: number | undefined;
 }
 
 const Loaded = lazy(() => import("./editor/editor.tsx"));

@@ -146,7 +146,7 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
         {conflict && theirs && (
           <section className="r-theirs" aria-label={t("conflict.theirs")}>
             <p className="a-reader-summary">{entry.summary}</p>
-            <Markdown text={entry.body} role="document" />
+            <Markdown text={entry.body} role="document" projectId={entry.projectId} />
           </section>
         )}
         <div className="r-summary">
@@ -170,6 +170,7 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
           initial={start.body}
           label={t("doc.editing")}
           role="document"
+          projectId={entry.projectId}
           minLines={6}
           autoFocus={!quiet}
           onChange={() => typed()}

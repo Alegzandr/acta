@@ -29,6 +29,8 @@ const known = (html: string) =>
 
 /** Where a link leads, as shown or as written. */
 function address(link: Element): string {
+  const missing = /^No heading “(.*)” on this page$/.exec(link.getAttribute("data-tip") ?? "")?.[1];
+  if (missing !== undefined) return `#${missing}`;
   const written = link.getAttribute("href") ?? link.getAttribute("data-tip")?.split("\n").at(-1) ?? "";
   const url = /^https?:/i.test(written) ? (URL.parse(written)?.href ?? written) : written;
   return url.replace(/(%[0-9a-f]{2})+/gi, (bytes) => Buffer.from(bytes.replaceAll("%", ""), "hex").toString());
@@ -53,7 +55,7 @@ function outline(host: ParentNode): string {
     if (node.nodeType === 3) run += node.textContent;
     if (!(node instanceof Element)) return;
     const name = node.tagName;
-    if (name === "svg") return;
+    if (name === "svg" || name === "BUTTON") return;
     const pre = name === "PRE" ? node : node.matches(".md-code") ? node.querySelector("pre") : null;
     if (pre) {
       end();

@@ -2,9 +2,9 @@
 import { redo, undo } from "@codemirror/commands";
 import { type ChangeSpec, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { align } from "../src/renderer/editor/live.ts";
 import { Stored } from "../src/renderer/editor/stored.ts";
 import { Editor, type EditorOptions } from "../src/renderer/editor/view.ts";
+import { align } from "../src/renderer/markdown/origins.ts";
 import { editingHandlers } from "../src/renderer/menus/editing.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 

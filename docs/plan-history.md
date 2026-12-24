@@ -389,3 +389,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 ## Files and commits in Electron
 - [x] Files and Commits views, the file viewer and the diffs (2026-12-24): `src/core/git/`, `src/core/files/`, `src/core/on-disk.ts` and `src/renderer/repo/`. Git runs only through `src/core/git/run.ts`: no hook, monitor, filter, extension or worktree that the repository's config names is followed. Images are shown up to 50 MB and 128 megapixels, texts up to 2 GB
 - [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused
+
+## The editor and Markdown in Electron
+- [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
+- [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
+- [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work

@@ -93,6 +93,7 @@ export function TextEdit(props: Props) {
             initial={draft.initial}
             label={label}
             role={role}
+            projectId={projectId}
             minLines={3}
             autoFocus={!quiet}
             onChange={() => {
@@ -146,7 +147,7 @@ export function TextEdit(props: Props) {
           {t("conflict.notice")}
         </Notice>
       )}
-      {changed && theirs && <Markdown text={stored} />}
+      {changed && theirs && <Markdown text={stored} projectId={projectId} />}
     </div>
   );
 }

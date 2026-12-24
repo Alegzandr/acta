@@ -166,6 +166,7 @@ test("enter continues a list", () => {
   expect(run("+ a‸b", enter)).toBe("+ a\n+ ‸b");
   expect(run("9) a‸", enter)).toBe("9) a\n10) ‸");
   expect(run("- [x] done‸", enter)).toBe("- [x] done\n- [ ] ‸");
+  expect(run("- [x] done\n- [ ] ‸", enter)).toBe("- [x] done\n\n‸");
   expect(run("- a\n  - b‸", enter)).toBe("- a\n  - b\n  - ‸");
   expect(run("> - a‸", enter)).toBe("> - a\n> - ‸");
   expect(run("-‸ a", enter)).toBe("- \n- ‸a");

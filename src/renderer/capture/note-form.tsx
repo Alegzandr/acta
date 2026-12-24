@@ -117,6 +117,7 @@ function Fields({
                 early={early}
                 label={label}
                 placeholder={label}
+                projectId={projectId}
                 minLines={minLines ?? 2}
                 autoFocus={autoFocus ?? false}
                 onChange={() => {

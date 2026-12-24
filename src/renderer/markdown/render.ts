@@ -3,11 +3,23 @@
  * in as text. The look is the design's (`.a-prose`) and `markdown.css`; what a
  * click does is read from `data-*` attributes by the surface around it.
  */
-import type { Blockquote, Image, ImageReference, List, Nodes, Parent, Table, Text } from "mdast";
+import type {
+  Blockquote,
+  FootnoteReference,
+  Image,
+  ImageReference,
+  List,
+  ListItem,
+  Nodes,
+  Parent,
+  Table,
+  Text,
+} from "mdast";
+import { type Attachment, parseShortId, shortId } from "../../core/model.ts";
+import { taskAt } from "../../core/tasks.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { classifyLink } from "../../shared/links.ts";
-import type { Document, Part } from "./document.ts";
-import { walk } from "./document.ts";
+import { anchorOf, type Document, type Part, plainText } from "./document.ts";
 import { expandTabs, languageOf } from "./highlight.ts";
 import { icon } from "./icons.ts";
 import { deceptiveHost, isBreak, looksLikePath, middleTruncate } from "./policy.ts";
@@ -16,6 +28,12 @@ export interface Drawing {
   t: Translate;
   /** Whether files of the folder can be opened from here. */
   paths: boolean;
+  /** Whether a click ticks a task. */
+  ticks?: boolean;
+  /** The files images may name, by id; `null` until they are known. Without it no image shows. */
+  files?: ReadonlyMap<number, Attachment> | null;
+  /** Said after where a link leads: how to open it from an editor. */
+  hint?: string;
   /** Filled with where each drawn text comes from, when given. */
   origins?: Origins;
 }
@@ -51,9 +69,20 @@ export function drawNotes(doc: Document, drawing: Drawing): HTMLElement | null {
   const { notes } = doc.facts;
   if (notes.size === 0) return null;
   const list = document.createElement("ol");
-  for (const { definition, part } of notes.values()) {
+  for (const { definition, part, number, cited } of notes.values()) {
     const item = document.createElement("li");
+    // The reference puts the focus here.
+    item.tabIndex = -1;
     item.append(...new Renderer(doc, part, drawing).blocks(definition.children));
+    if (cited) {
+      const back = element("button", "md-back", icon("back", 12));
+      back.type = "button";
+      back.dataset.back = String(number);
+      back.dataset.tip = drawing.t("md.footnote_back");
+      back.setAttribute("aria-label", back.dataset.tip);
+      const last = item.lastElementChild;
+      (last?.tagName === "P" ? last : item).append(back);
+    }
     list.append(item);
   }
   const section = document.createElement("section");
@@ -62,16 +91,15 @@ export function drawNotes(doc: Document, drawing: Drawing): HTMLElement | null {
   return section;
 }
 
-/** What `node` shows, without its markup. */
-export function plainText(node: Nodes): string {
-  let text = "";
-  walk(node, (inner) => {
-    if (inner.type === "text" || inner.type === "inlineCode") text += inner.value;
-    else if (inner.type === "break") text += " ";
-    else if (inner.type === "image" || inner.type === "imageReference") text += inner.alt ?? "";
-  });
-  return text;
-}
+/** The attached file an image names: `![alt](A-12)`. */
+export const fileNamed = (destination: string): number | null =>
+  /^A-\d+$/i.test(destination.trim()) ? parseShortId("attachment", destination.trim()) : null;
+
+/** Every file the images of a text may name; more than are drawn, code included. */
+export const filesNamed = (text: string): number[] =>
+  text.includes("![")
+    ? [...new Set([...text.matchAll(/\bA-(\d{1,15})\b/gi)].map(([, id]) => Number(id)))].toSorted((a, b) => a - b)
+    : [];
 
 type Child = Node | string;
 
@@ -84,6 +112,12 @@ function element<K extends keyof HTMLElementTagNameMap>(
   if (className) el.className = className;
   el.append(...children);
   return el;
+}
+
+/** The line of `source` that holds `at`. */
+function lineOf(source: string, at: number): string {
+  const end = source.indexOf("\n", at);
+  return source.slice(source.lastIndexOf("\n", at - 1) + 1, end < 0 ? source.length : end);
 }
 
 class Renderer {
@@ -108,8 +142,11 @@ class Renderer {
 
   private block(node: Nodes): HTMLElement | null {
     switch (node.type) {
-      case "paragraph":
-        return element("p", "", ...this.inlines(node));
+      case "paragraph": {
+        const [only] = node.children;
+        const picture = node.children.length === 1 && only?.type === "image" ? this.picture(only) : null;
+        return picture ?? element("p", "", ...this.inlines(node));
+      }
       case "heading":
         return element(`h${node.depth}`, "", ...this.inlines(node));
       case "blockquote":
@@ -152,11 +189,13 @@ class Renderer {
       others.shift();
     }
     const title = element("div", "md-alert-title", icon(kind, 16), this.drawing.t(`md.alert.${kind}`));
+    const start = marker.position?.start.offset ?? 0;
+    this.drawing.origins?.set(title, { from: start, to: start + line.trimEnd().length });
     const alert = element("div", "md-alert", title);
     alert.dataset.alert = kind;
     const text = marker.value.slice(line.length);
     if (text || others.length > 0) {
-      const body = element("p", "", ...(text ? [this.text({ ...marker, value: text })] : []));
+      const body = element("p", "", ...(text ? [this.text({ ...marker, value: text }, line.length)] : []));
       for (const other of others) body.append(...this.inline(other));
       this.from(body, first);
       alert.append(body);
@@ -178,20 +217,32 @@ class Renderer {
         else li.append(...this.blocks([child]));
       }
       if (typeof item.checked === "boolean") {
-        const box = element("span", "md-check", ...(item.checked ? [icon("check")] : []));
-        box.setAttribute("role", "checkbox");
-        box.setAttribute("aria-checked", String(item.checked));
-        box.setAttribute("aria-disabled", "true");
         li.className = "md-task";
-        const start = item.position?.start.offset ?? 0;
-        const mark = /\[[ \t\nxX]\]/.exec(this.part.source.slice(start));
-        if (mark) this.drawing.origins?.set(box, { from: start + mark.index, to: start + mark.index + 3 });
+        const box = this.box(item, item.checked);
         const first = li.firstElementChild;
         (loose && first?.tagName === "P" ? first : li).prepend(box);
       }
       list.append(li);
     }
     return list;
+  }
+
+  private box(item: ListItem, checked: boolean): HTMLElement {
+    const box = element("span", "md-check", ...(checked ? [icon("check")] : []));
+    box.setAttribute("role", "checkbox");
+    box.setAttribute("aria-checked", String(checked));
+    const { source } = this.part;
+    const start = item.position?.start.offset ?? 0;
+    const mark = /\[[ \t\nxX]\]/.exec(source.slice(start));
+    const from = start + (mark?.index ?? 0);
+    if (mark) this.drawing.origins?.set(box, { from, to: from + 3 });
+    // One a click would not find again, in a footnote for one, is only shown.
+    if (this.drawing.ticks && mark && taskAt(lineOf(source, from)) >= 0) {
+      box.tabIndex = 0;
+      const [said] = item.children;
+      box.setAttribute("aria-label", said ? middleTruncate(plainText(said), TIP_LENGTH) : "");
+    } else box.setAttribute("aria-disabled", "true");
+    return box;
   }
 
   private table(node: Table): HTMLElement {
@@ -269,15 +320,15 @@ class Renderer {
       case "imageReference":
         return [this.image(node, this.doc.facts.definitions.get(node.identifier)?.url ?? "")];
       case "footnoteReference":
-        return [this.noteReference(node.identifier, this.source(node))];
+        return [this.noteReference(node)];
       default:
         return [];
     }
   }
 
-  private text(node: Text): Node {
+  private text(node: Text, skip = 0): Node {
     const text = document.createTextNode(node.value);
-    this.from(text, node);
+    this.from(text, node, skip);
     return text;
   }
 
@@ -286,12 +337,56 @@ class Renderer {
     return this.leads(link, destination, plainText(node as Nodes));
   }
 
-  /** An image is never fetched: a quiet line says so, and leads to it on the web. */
+  /** An attached image alone in its paragraph, in its place before it is loaded (pictures.ts). */
+  private picture(node: Image): HTMLElement | null {
+    const { files } = this.drawing;
+    const id = fileNamed(node.url);
+    const file = id === null ? undefined : files?.get(id);
+    if (file?.kind !== "image") return null;
+    const label = node.alt?.trim() || file.name;
+    const image = element("img");
+    image.alt = label;
+    image.draggable = false;
+    const picture = element("div", "md-picture", image);
+    if (file.pixels) {
+      const { width, height } = file.pixels;
+      picture.style.setProperty("--width", `${width}px`);
+      picture.style.setProperty("--ratio", String(width / Math.max(1, height)));
+    }
+    picture.dataset.tip = label;
+    return this.shows(picture, file, label);
+  }
+
+  /** Makes `drawn` open the attached image it stands for. */
+  private shows(drawn: HTMLElement, { id }: Attachment, label: string): HTMLElement {
+    drawn.dataset.picture = String(id);
+    drawn.tabIndex = 0;
+    drawn.setAttribute("role", "button");
+    drawn.setAttribute("aria-label", label);
+    return drawn;
+  }
+
+  /** An attached image in running text is its name. Any other is never fetched: a quiet line says so, and leads to it on the web. */
   private image(node: Image | ImageReference, destination: string): HTMLElement {
-    const label = node.alt?.trim() || this.drawing.t("md.image");
+    const { t, files } = this.drawing;
+    const id = files === undefined ? null : fileNamed(destination);
+    if (id !== null) {
+      const file = files?.get(id);
+      const isImage = files === null || file?.kind === "image";
+      const label = node.alt?.trim() || file?.name || shortId("attachment", id);
+      const line = element("a", "md-image", icon(isImage ? "image" : "imageOff"), label);
+      this.from(line, node);
+      if (file && isImage) return this.shows(line, file, label);
+      if (!isImage) {
+        const why = file ? t("md.image_undecodable") : t("md.image_missing", { id: shortId("attachment", id) });
+        line.dataset.tip = `${why}\n${destination}`;
+      }
+      return line;
+    }
+    const label = node.alt?.trim() || t("md.image");
     const line = element("a", "md-image", icon("imageOff"), label);
     if (classifyLink(destination).kind === "web") this.leads(line, destination, node.alt ?? "");
-    line.dataset.tip = `${this.drawing.t("md.image_blocked")}\n${middleTruncate(destination, TIP_LENGTH)}`;
+    line.dataset.tip = `${t("md.image_blocked")}\n${middleTruncate(destination, TIP_LENGTH)}`;
     this.from(line, node);
     return line;
   }
@@ -299,6 +394,7 @@ class Renderer {
   /** Makes `link` lead to `destination`, when it is one that opens. It has no `href`: only our own handler opens it. */
   private leads(link: HTMLElement, destination: string, visible: string): HTMLElement {
     const target = classifyLink(destination);
+    if (target.kind === "anchor") return this.leadsInside(link, anchorOf(destination));
     const opens = target.kind === "web" || target.kind === "mail" || (target.kind === "path" && this.drawing.paths);
     if (opens) {
       if (target.kind === "path") link.dataset.path = target.path;
@@ -310,14 +406,36 @@ class Renderer {
     }
     const shown = middleTruncate(target.kind === "web" ? target.url : destination, TIP_LENGTH);
     link.dataset.tip = target.kind === "blocked" ? `${this.drawing.t("md.link_blocked")}\n${shown}` : shown;
+    if (opens) this.hint(link);
     return link;
   }
 
-  private noteReference(identifier: string, source: string): Node {
-    const note = this.doc.facts.notes.get(identifier);
-    if (!note) return document.createTextNode(source);
+  private leadsInside(link: HTMLElement, slug: string): HTMLElement {
+    const shown = middleTruncate(slug, TIP_LENGTH);
+    if (this.doc.anchors.has(slug)) {
+      link.dataset.anchor = slug;
+      link.dataset.tip = `#${shown}`;
+      link.tabIndex = 0;
+      link.setAttribute("role", "link");
+      this.hint(link);
+    } else link.dataset.tip = this.drawing.t("md.anchor_missing", { slug: shown });
+    return link;
+  }
+
+  private hint(link: HTMLElement): void {
+    if (this.drawing.hint) link.dataset.tip += `\n${this.drawing.hint}`;
+  }
+
+  private noteReference(node: FootnoteReference): Node {
+    const note = this.doc.facts.notes.get(node.identifier);
+    if (!note) return this.text({ type: "text", value: this.source(node), position: node.position });
     const reference = element("sup", "md-note", String(note.number));
+    reference.dataset.note = String(note.number);
     reference.dataset.tip = middleTruncate(note.definition.children.map(plainText).join(" "), TIP_LENGTH);
+    reference.tabIndex = 0;
+    reference.setAttribute("role", "link");
+    this.hint(reference);
+    this.from(reference, node);
     return reference;
   }
 

@@ -573,6 +573,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `history.retired.memory` | Retired | Rendue obsolète |
 | `history.retired_reason.document` | Retired: {reason} | Rendu obsolète : {reason} |
 | `history.retired_reason.memory` | Retired: {reason} | Rendue obsolète : {reason} |
+| `history.checked` | Checked “{item}” | « {item} » coché |
+| `history.unchecked` | Unchecked “{item}” | « {item} » décoché |
 | `history.made_live.document` | Made live again | Rétabli |
 | `history.made_live.memory` | Made live again | Rétablie |
 | `history.merged` | Merged {id} into this | Fusion de {id} |
@@ -944,6 +946,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `slash.code` | Code block | Bloc de code |
 | `slash.table` | Table | Tableau |
 | `slash.divider` | Divider | Séparateur |
+| `slash.table_header` | Column | Colonne |
 | `ready.title` | Ready for Claude Code | Prêt pour Claude Code |
 | `ready.hint` | What Claude Code uses on this computer. Nothing is installed without your click. | Ce que Claude Code utilise sur cet ordinateur. Rien n'est installé sans votre clic. |
 | `ready.claude` | Claude Code | Claude Code |
@@ -1437,7 +1440,16 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `md.link_open_host` | Open {host} | Ouvrir {host} |
 | `md.image` | Image | Image |
 | `md.image_blocked` | Not shown: only files attached in Acta are displayed. | Non affichée : seuls les fichiers joints dans Acta sont affichés. |
+| `md.image_missing` | File {id} is not in this project. | Le fichier {id} n'est pas dans ce projet. |
+| `md.image_undecodable` | This file cannot be shown as an image. | Ce fichier ne peut pas être affiché comme image. |
 | `md.link_blocked` | Not opened: Acta opens only web and e-mail links. | Non ouvert : Acta n'ouvre que les liens web et e-mail. |
+| `md.anchor_missing` | No heading “{slug}” on this page | Aucun titre « {slug} » sur cette page |
+| `md.open_link` | Open link | Ouvrir le lien |
+| `md.copy_link` | Copy link address | Copier l'adresse du lien |
+| `md.mod_click` | {mod}+click to open | {mod}+clic pour ouvrir |
+| `md.footnote_back` | Back to the text | Retour au texte |
+| `md.toggle_stale` | Not changed: Claude Code rewrote this list a moment ago. | Non modifié : Claude Code vient de réécrire cette liste. |
+| `md.copy_plain` | Copy as plain text | Copier en texte brut |
 | `md.link_placeholder` | Paste or type a link | Collez ou saisissez un lien |
 | `md.link_text` | Text | Texte |
 | `md.link_open` | Open | Ouvrir |
@@ -2141,21 +2153,7 @@ The git letters M, A, U, D, R, C, ref names, hashes, paths, file names and git's
 
 ### 10.4.21 Keys of Markdown rendering and the editor
 
-From the user's request of 2026-11-22 (components-editor.md 5). The keys the renderer uses (`md.alert.*`, `md.copy_code`, `md.link_blocked`, `md.link_mismatch`, `md.link_open_host`, `md.image`, `md.image_blocked`) moved into 10.4 with the renderer (branch `gpui-engineer/markdown-render`), and the editor's (the link popover's, `md.paste_images_dropped`, the context menu's, `slash.text` and the `cmd.md_*` commands) with the editor UI (branch `gpui-engineer/editor-ui`), after `md.link_blocked`; the rest is pending until implemented; numbered high so that sections added meanwhile by other work keep their numbers. The heading and list commands reuse `slash.h1` to `slash.h3`, `slash.bullets`, `slash.numbers`, `slash.tasks` and `slash.quote` as their palette, bubble and context-menu labels; "Copied" is `common.copied`. `{mod}` is the `Ctrl` / `Cmd` key name of 6.1 (`KeyName::Mod`), `{host}` a host name, `{slug}` a heading anchor and `{item}` a task's text as written (at most 60 characters, then "…"), none of them translated. The alert words name GitHub's alert kinds and are translated like any label; what follows them is content and is not.
-
-| Key | English | French |
-|---|---|---|
-| `md.copy_plain` | Copy as plain text | Copier en texte brut |
-| `md.anchor_missing` | No heading “{slug}” on this page | Aucun titre « {slug} » sur cette page |
-| `md.open_link` | Open link | Ouvrir le lien |
-| `md.copy_link` | Copy link address | Copier l'adresse du lien |
-| `md.mod_click` | {mod}+click to open | {mod}+clic pour ouvrir |
-| `md.image_missing` | File {id} is not in this project. | Le fichier {id} n'est pas dans ce projet. |
-| `md.image_undecodable` | This file cannot be shown as an image. | Ce fichier ne peut pas être affiché comme image. |
-| `md.footnote_back` | Back to the text | Retour au texte |
-| `md.toggle_stale` | Not changed: Claude Code rewrote this list a moment ago. | Non modifié : Claude Code vient de réécrire cette liste. |
-| `kb.rev_checked` | Checked “{item}” | « {item} » coché |
-| `kb.rev_unchecked` | Unchecked “{item}” | « {item} » décoché |
+From the user's request of 2026-11-22 (components-editor.md 5). The keys the renderer uses (`md.alert.*`, `md.copy_code`, `md.link_blocked`, `md.link_mismatch`, `md.link_open_host`, `md.image`, `md.image_blocked`) moved into 10.4 with the renderer (branch `gpui-engineer/markdown-render`), and the editor's (the link popover's, `md.paste_images_dropped`, the context menu's, `slash.text` and the `cmd.md_*` commands) with the editor UI (branch `gpui-engineer/editor-ui`), after `md.link_blocked`; the rest moved with the Electron app, `kb.rev_checked` and `kb.rev_unchecked` as `history.checked` and `history.unchecked`; numbered high so that sections added meanwhile by other work keep their numbers. The heading and list commands reuse `slash.h1` to `slash.h3`, `slash.bullets`, `slash.numbers`, `slash.tasks` and `slash.quote` as their palette, bubble and context-menu labels; "Copied" is `common.copied`. `{mod}` is the `Ctrl` / `Cmd` key name of 6.1 (`KeyName::Mod`), `{host}` a host name, `{slug}` a heading anchor and `{item}` a task's text as written (at most 60 characters, then "…"), none of them translated. The alert words name GitHub's alert kinds and are translated like any label; what follows them is content and is not.
 
 The palette lists the `cmd.md_*` commands, the heading and list commands and Quote only while a Markdown editor has focus, each with its key from components-editor.md 5. In French the alert word Attention is the usual rendering of GitHub's "Warning" and Prudence of "Caution"; `md.image_blocked` agrees with *image* (feminine).
 
@@ -2473,14 +2471,6 @@ Placement in 10.4: after `cmd.viewer_rendered`. The viewer strip keeps `attach.f
 | `group.unfold` | Expand group {name} | Déplier le groupe {name} |
 
 `{name}` is the group's header as shown ("Epic Terminal", "No epic", "All projects"); French needs no article since « groupe » carries the gender. Placement in 10.4: after `section.unfold`.
-
-#### Slash menu (components-editor.md 5, Slash menu, what each item writes)
-
-| Key | English | French |
-|---|---|---|
-| `slash.table_header` | Column | Colonne |
-
-The header text of the Table skeleton's cells, written into the user's text in the interface language. Placement in 10.4: after `slash.divider`.
 
 #### Transcripts: find, selection, the dialog's draft, the contact's section (components-transcripts.md 5, Follow-ups; components-contacts.md 5)
 

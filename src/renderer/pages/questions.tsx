@@ -31,6 +31,7 @@ import { type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
 import { useSeen } from "../record/page-parts.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
 import { Loaded } from "./loaded.tsx";
 
@@ -260,7 +261,8 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
   const { t, go } = useApp();
   const places = usePlaces();
   const box = useRef<HTMLDivElement>(null);
-  const { id, status, owner } = question;
+  const { id, status, owner, projectId } = question;
+  const ticks = useTicks(projectId);
   useSeen({ kind: "question", id }, question.updatedAt, box);
   const topic = useQuery("records.topic", { id: owner.level === "topic" ? owner.id : 0 }).data;
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, {
@@ -310,13 +312,25 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
             </>
           }
         >
-          {corrected ? editor(editing.quiet(id)) : question.answer && <Markdown text={question.answer} />}
+          {corrected
+            ? editor(editing.quiet(id))
+            : question.answer && (
+                <Markdown
+                  text={question.answer}
+                  projectId={projectId}
+                  onTick={status === "answered" ? ticks({ kind: "answer", id }) : undefined}
+                />
+              )}
           {topic && (
             <Region
               title={places.label(t, owner)}
               end={<StatusBadge status={topic.status} label={t(`status.${topic.status}`)} />}
             >
-              {topic.state ? <Markdown text={topic.state} /> : <p className="a-quiet">{t("state.empty")}</p>}
+              {topic.state ? (
+                <Markdown text={topic.state} projectId={projectId} onTick={ticks({ kind: "state", owner })} />
+              ) : (
+                <p className="a-quiet">{t("state.empty")}</p>
+              )}
             </Region>
           )}
         </Reader>

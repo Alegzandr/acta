@@ -11,7 +11,10 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  Minus,
   Pilcrow,
+  SquareCode,
+  Table,
   TextQuote,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -21,9 +24,12 @@ import { Button, Icon, IconButton, TextField } from "../design/components/contro
 import { Menu, type MenuEntry } from "../design/components/overlay";
 import { type Early, type EditorHandle, type EditorProps, editorFocused, editorGone } from "../editor.tsx";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
-import { useLinks } from "../markdown.tsx";
+import { type Drawing, filesNamed } from "../markdown/render.ts";
+import { useFilesNamed, useLinks } from "../markdown.tsx";
 import { completeAddress, linkAt, removeLink, setLink } from "./commands.ts";
-import { Editor, type EditorOptions, type Format } from "./view.ts";
+import { type BlockName, choices } from "./slash.ts";
+import { SlashMenu } from "./slash-menu.tsx";
+import { Editor, type EditorOptions, type Format, type Slash } from "./view.ts";
 
 type Action = Format | "cut" | "copy" | "paste" | "pastePlain";
 type Overlay =
@@ -47,6 +53,25 @@ const KEYS: Partial<Record<Action, string>> = {
   bullets: "Shift 8",
   tasks: "Shift 9",
 };
+const SLASH_ICONS: Record<BlockName, typeof Bold> = {
+  text: Pilcrow,
+  h1: Heading1,
+  h2: Heading2,
+  h3: Heading3,
+  bullets: List,
+  numbers: ListOrdered,
+  tasks: ListChecks,
+  quote: TextQuote,
+  code: SquareCode,
+  table: Table,
+  divider: Minus,
+};
+/** What the palette offers while the text has the focus. */
+const COMMANDS = [
+  ...(["bold", "italic", "code", "strike", "link", "text", "h1", "h2", "h3"] as const),
+  ...(["bullets", "numbers", "tasks", "quote", "pastePlain"] as const),
+];
+type Files = NonNullable<Drawing["files"]>;
 
 export default function MarkdownEditor({ early, ...props }: EditorProps & { early: Early }) {
   const { t, info, preferences, setPreferences } = useApp();
@@ -54,13 +79,37 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
   const [editor, setEditor] = useState<Editor | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [notice, setNotice] = useState(false);
-  const links = useLinks(props.onOpenPath);
+  const [slash, setSlash] = useState<(Slash & { active: number }) | null>(null);
+  const { projectId } = props;
+  const [named, setNamed] = useState(() => (projectId === undefined ? [] : filesNamed(props.initial)));
+  const [found, setFound] = useState<Files | null>(null);
+  const files = projectId === undefined ? undefined : named.length > 0 ? found : NO_FILES;
+  const links = useLinks({
+    onOpenPath: props.onOpenPath,
+    files,
+    goTo: ({ dataset: { anchor, note } }) => editor?.goTo({ anchor, note }),
+  });
+  const mac = info.platform === "darwin";
+  const hint = t("md.mod_click", { mod: mac ? "Cmd" : "Ctrl" });
   const paths = props.onOpenPath !== undefined;
   const source = preferences.editorSource;
 
-  const actions: Omit<EditorOptions, "text" | "label" | "placeholder" | "t" | "paths" | "source"> = {
+  /** What the `/` offers now, by the names people read. */
+  const offered: BlockName[] =
+    slash && editor ? choices(editor.draft(), slash.query, (block) => t(`slash.${block}`)) : [];
+  const chosen = (index: number) => {
+    const block = offered[index];
+    if (block) editor?.choose(block, t("slash.table_header"));
+  };
+
+  type Fixed = "text" | "label" | "placeholder" | "t" | "paths" | "files" | "hint" | "source";
+  const actions: Required<Omit<EditorOptions, Fixed | "onSave">> & Pick<EditorOptions, "onSave"> = {
     onChange: () => {
       setNotice(false);
+      if (projectId !== undefined && editor) {
+        const now = filesNamed(editor.view.state.doc.toString());
+        setNamed((ids) => (ids.join() === now.join() ? ids : now));
+      }
       props.onChange?.();
     },
     onMove: () => setOverlay((shown) => (shown?.kind === "bubble" ? null : shown)),
@@ -86,6 +135,19 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     },
     onMenu: (at) => setOverlay({ kind: "menu", at, headings: false }),
     onSelected: () => setOverlay({ kind: "bubble" }),
+    onSlash: (typed) => setSlash(typed && { ...typed, active: 0 }),
+    onSlashKey: (key) => {
+      if (!slash || offered.length === 0) return false;
+      const go = (active: number) => setSlash({ ...slash, active: (active + offered.length) % offered.length });
+      if (key === "ArrowDown") go(slash.active + 1);
+      else if (key === "ArrowUp") go(slash.active - 1);
+      else if (key === "Home") go(0);
+      else if (key === "End") go(-1);
+      else if (key === "Enter" || key === "Tab") chosen(slash.active);
+      else if (key === "Escape") editor?.closeSlash();
+      else return false;
+      return true;
+    },
     onSourceToggle: () => setPreferences((shown) => ({ editorSource: !shown.editorSource })),
     onFiles: (files) => {
       props.onFiles?.(files);
@@ -93,7 +155,13 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     },
     onImagesDropped: () => setNotice(true),
   };
-  useCommands({ "editor.source": { run: actions.onSourceToggle, checked: source } }, box);
+  useCommands(
+    {
+      "editor.source": { run: actions.onSourceToggle, checked: source },
+      ...Object.fromEntries(COMMANDS.map((id) => [`editor.${id}`, { run: () => run(id) }])),
+    },
+    box,
+  );
   const now = useRef(actions);
   now.current = actions;
 
@@ -106,6 +174,8 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
       placeholder: props.placeholder,
       t,
       paths,
+      files,
+      hint,
       source,
       onChange: () => now.current.onChange(),
       onMove: () => now.current.onMove(),
@@ -116,6 +186,8 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
       onMenu: (at) => now.current.onMenu(at),
       onSelected: () => now.current.onSelected(),
       onSourceToggle: () => now.current.onSourceToggle(),
+      onSlash: (typed) => now.current.onSlash(typed),
+      onSlashKey: (key) => now.current.onSlashKey(key),
       onFiles: (files) => now.current.onFiles(files),
       onImagesDropped: () => now.current.onImagesDropped(),
     });
@@ -127,7 +199,7 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     }
     return () => made.destroy();
   }, []);
-  useEffect(() => editor?.configure({ t, paths, source }), [editor, t, paths, source]);
+  useEffect(() => editor?.configure({ t, paths, files, hint, source }), [editor, t, paths, files, hint, source]);
 
   const run = (action: Action) => {
     if (!editor) return;
@@ -157,7 +229,6 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     early.current = "";
   }, [editor, early]);
 
-  const mac = info.platform === "darwin";
   const labels: Record<Action, string> = {
     cut: t("md.cut"),
     copy: t("md.copy"),
@@ -236,6 +307,23 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
         </p>
       )}
       {links.warning}
+      {projectId !== undefined && named.length > 0 && (
+        <NamedFiles projectId={projectId} ids={named} onFound={setFound} />
+      )}
+      {editor && slash && offered.length > 0 && (
+        <SlashMenu
+          label={t("md.turn_into")}
+          items={offered.map((id) => ({
+            ...{ id, label: t(`slash.${id}`), icon: SLASH_ICONS[id] },
+            keys: id === "code" || id === "table" || id === "divider" ? undefined : keys(id),
+          }))}
+          active={slash.active}
+          at={editor.view.coordsAtPos(slash.from) ?? editor.view.dom.getBoundingClientRect()}
+          field={editor.view.contentDOM}
+          onActive={(active) => active !== slash.active && setSlash({ ...slash, active })}
+          onPick={chosen}
+        />
+      )}
       {editor && overlay?.kind === "bubble" && (
         <Bubble
           editor={editor}
@@ -276,6 +364,16 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
       )}
     </>
   );
+}
+
+const NO_FILES: Files = new Map();
+
+/** Looks for the files a text names, only while it names some. */
+function NamedFiles(props: { projectId: number; ids: number[]; onFound(files: Files | null): void }) {
+  const { onFound } = props;
+  const files = useFilesNamed(props.projectId, props.ids);
+  useEffect(() => onFound(files), [files, onFound]);
+  return null;
 }
 
 const inDrawn = (target: EventTarget): boolean => target instanceof Element && target.closest(".ed-block") !== null;
