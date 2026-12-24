@@ -47,8 +47,8 @@ pub fn may_write(key: &str, writer: u64) -> bool {
     with(|k| *k.owner.entry(key.to_owned()).or_insert(writer) == writer)
 }
 
-/// The editor went away without its draft (saved, cancelled): the key is
-/// free again.
+/// The editor went away, without its draft (saved, cancelled) or leaving it
+/// to the next one (its page closed): the key is free again.
 pub fn release(key: &str, writer: u64) {
     with(|k| {
         if k.owner.get(key) == Some(&writer) {

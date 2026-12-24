@@ -1599,6 +1599,57 @@ mod tests {
         });
     }
 
+    /// An address draft reopened by a second reader, which never had the
+    /// keyboard: Esc drops it for good.
+    #[gpui::test]
+    fn an_address_draft_left_in_one_reader_goes_from_the_next(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = temp_db();
+        // An id of its own: the drafts know their editors by record across
+        // the process.
+        let ids: Vec<ContactId> = (0..60)
+            .map(|n| {
+                let name = format!("Alexandre {n:02}");
+                let mut store = db.lock();
+                store
+                    .create_contact(&name, ContactLevel::All, Author::Human)
+                    .unwrap()
+            })
+            .collect();
+        let (other, id) = (ids[0], ids[59]);
+        let drawn = draw(cx, &db, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        page.update(cx, |page, cx| {
+            page.filter = PageFilter::All;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let show = |cx: &mut gpui::VisualTestContext, id| {
+            page.update_in(cx, |page, window, cx| page.focus_contact(id, window, cx));
+            cx.executor()
+                .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            page.read_with(cx, |page, _| page.reader.clone().unwrap())
+        };
+        show(cx, id).update_in(cx, |reader, window, cx| {
+            reader.run(crate::commands::ContactCommand::Address, window, cx);
+            reader.type_address("Formal.", window, cx);
+        });
+        show(cx, other);
+        let second = show(cx, id);
+        second.update_in(cx, |reader, window, cx| {
+            assert!(reader.editing());
+            // Under the reader's own focus, not the editor's.
+            window.focus(&reader.focus_handle(cx), cx);
+        });
+        drop(second);
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        show(cx, other);
+        assert!(!show(cx, id).read_with(cx, |reader, _| reader.editing()));
+    }
+
     /// "New contact" on a page with none shows the row to type in.
     #[gpui::test]
     fn the_first_contact_is_typed_in_the_list(cx: &mut gpui::TestAppContext) {

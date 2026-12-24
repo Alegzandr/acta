@@ -280,6 +280,7 @@ impl ContactPage {
     }
 
     pub fn new(ws: Entity<Workspace>, id: ContactId, cx: &mut Context<Self>) -> Self {
+        let writer = cx.entity_id().as_u64();
         let subs = vec![
             cx.observe(&ws, |page, ws, cx| {
                 let revision = ws.read(cx).revision;
@@ -291,7 +292,9 @@ impl ContactPage {
             // Another contact in the reader, or another page: the open
             // field is saved, as when it loses the keyboard, which it never
             // hears of once the page is gone.
-            cx.on_release(|page, cx| {
+            cx.on_release(move |page, cx| {
+                // The next page of the contact owns the draft this one leaves.
+                crate::drafts::release(&page.address_key(), writer);
                 if let Some((field, input)) = page.edit.take().filter(|_| !page.gone) {
                     let value = input.read(cx).value().trim().to_owned();
                     if let (Some(c), Ok(Some(patch))) =
@@ -616,9 +619,7 @@ impl ContactPage {
                     page.write_address_draft(&v, cx);
                     cx.notify();
                 }
-                InputEvent::Focus => {
-                    crate::drafts::claim(&page.address_key(), cx.entity_id().as_u64())
-                }
+                InputEvent::Focus => page.claim_address_draft(cx),
                 _ => {}
             },
         );
@@ -643,7 +644,14 @@ impl ContactPage {
         crate::drafts::changed(&db, self.address_key(), cx.entity_id().as_u64(), value, cx);
     }
 
+    fn claim_address_draft(&self, cx: &mut Context<Self>) {
+        crate::drafts::claim(&self.address_key(), cx.entity_id().as_u64());
+    }
+
+    /// The person saved or cancelled this editor: the draft is its own, even
+    /// reopened without the keyboard, and it goes.
     fn discard_address_draft(&self, cx: &mut Context<Self>) {
+        self.claim_address_draft(cx);
         let db = self.ws.read(cx).db.clone();
         crate::drafts::discard(&db, self.address_key(), cx.entity_id().as_u64(), cx);
     }
@@ -1210,6 +1218,15 @@ impl ContactPage {
     pub(crate) fn type_in_field(&self, value: &str, window: &mut Window, cx: &mut App) {
         let (_, input) = self.edit.as_ref().expect("an open field");
         input.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+    }
+
+    /// Tests: `value` typed in the address editor, which owns its draft.
+    #[cfg(test)]
+    pub(crate) fn type_address(&self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.claim_address_draft(cx);
+        let address = self.address.as_ref().expect("an open address");
+        address.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+        self.write_address_draft(value, cx);
     }
 
     /// Its open editor's focus.

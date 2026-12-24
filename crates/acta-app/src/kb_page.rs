@@ -1962,6 +1962,13 @@ impl DocPage {
                 }
             }
         });
+        // The next page of the entry owns the draft this one leaves.
+        let writer = cx.entity_id().as_u64();
+        let release = cx.on_release(move |page, _| {
+            if let Some(key) = page.doc_draft_key() {
+                crate::drafts::release(&key, writer);
+            }
+        });
         Self {
             ws,
             id,
@@ -2010,7 +2017,7 @@ impl DocPage {
             _gone: Task::ready(()),
             _git: Task::ready(()),
             _copied: Task::ready(()),
-            _subs: vec![sub],
+            _subs: vec![sub, release],
         }
     }
 
@@ -2249,6 +2256,9 @@ impl DocPage {
         crate::drafts::changed(&db, key, cx.entity_id().as_u64(), value, cx);
     }
 
+    /// The draft goes, if this editor owns it: Save and Cancel claim it when
+    /// they are asked for, as an editor reopened with a kept draft may never
+    /// have had the keyboard.
     fn discard_doc_draft(&self, cx: &mut Context<Self>) {
         let Some(key) = self.doc_draft_key() else {
             return;
@@ -2441,6 +2451,7 @@ impl DocPage {
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode == Mode::Edit {
+            self.claim_doc_draft(cx);
             self.discard_doc_draft(cx);
         }
         self.mode = Mode::Read;
@@ -2467,6 +2478,7 @@ impl DocPage {
         if !self.can_save(cx) || self.saving {
             return;
         }
+        self.claim_doc_draft(cx);
         let read = |s: &Option<Entity<InputState>>, cx: &Context<Self>| {
             s.as_ref()
                 .map(|s| s.read(cx).value().trim().to_owned())
@@ -2507,9 +2519,12 @@ impl DocPage {
                     Ok((Undo::KbRevision { id, back, expect }, ()))
                 })
             });
+            let draft = (self.ws.read(cx).db.clone(), self.doc_draft_key());
+            let writer = cx.entity_id().as_u64();
             cx.spawn_in(window, async move |page, cx| {
                 let result = task.await;
-                let _ = page.update_in(cx, |page, window, cx| {
+                let saved = result.is_ok();
+                let shown = page.update_in(cx, |page, window, cx| {
                     page.saving = false;
                     match result {
                         Ok(()) => {
@@ -2521,6 +2536,11 @@ impl DocPage {
                     }
                     cx.notify();
                 });
+                // Another entry took the reader while it was saving: the
+                // draft is still not to come back.
+                if let (Err(_), true, (db, Some(key))) = (shown, saved, draft) {
+                    let _ = cx.update(|_, cx| crate::drafts::discard(&db, key, writer, cx));
+                }
             })
             .detach();
         }
@@ -4862,6 +4882,86 @@ mod tests {
             // A draft that did not say saves as it did before.
             assert_eq!(stored.rev, if conflict { 2 } else { 3 });
         }
+    }
+
+    /// A draft reopened by a second reader of the entry, which never had the
+    /// keyboard: Cancel and Save drop it for good.
+    #[gpui::test]
+    fn a_draft_left_in_one_reader_goes_from_the_next(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, other) = temp_kb();
+        // Ids of their own, as in `the_draft_written_holds_its_base`.
+        let ids: Vec<_> = (0..120)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let drawn = draw(cx, &db, p, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        // The last one leaves before its save has ended.
+        for (n, save, wait) in [(117, false, true), (118, true, true), (119, true, false)] {
+            let id = ids[n];
+            let show = |cx: &mut gpui::VisualTestContext, id| {
+                page.update_in(cx, |page, window, cx| page.focus_entry(id, window, cx));
+                cx.executor()
+                    .advance_clock(crate::drafts::DELAY + std::time::Duration::from_millis(1));
+                cx.run_until_parked();
+                page.read_with(cx, |page, _| page.reader().cloned().unwrap())
+            };
+            let first = show(cx, id);
+            first.update_in(cx, |reader, window, cx| {
+                reader.start_edit(window, cx);
+                let body = reader.body.clone().unwrap();
+                body.update(cx, |b, cx| b.set_value("Typed.", window, cx));
+                // As the editor hearing that it has the keyboard, which only
+                // an active window's does.
+                reader.claim_doc_draft(cx);
+                reader.write_doc_draft(cx);
+            });
+            drop(first);
+            assert!(!show(cx, other).read_with(cx, |r, _| r.editing()));
+            let second = show(cx, id);
+            second.update_in(cx, |reader, window, cx| {
+                assert_eq!(reader.body.as_ref().unwrap().read(cx).value(), "Typed.");
+                if save {
+                    reader.save(window, cx);
+                } else {
+                    reader.cancel(window, cx);
+                }
+            });
+            drop(second);
+            if wait {
+                cx.run_until_parked();
+            }
+            show(cx, other);
+            let third = show(cx, id);
+            third.read_with(cx, |reader, _| {
+                assert!(!reader.editing(), "save: {save}, wait: {wait}")
+            });
+            let body = db.lock().kb_entry(id).unwrap().body;
+            assert_eq!(body == "Typed.", save);
+        }
+    }
+
+    /// The entry is open in another group, whose editor had the keyboard
+    /// last: Cancel here still drops the draft.
+    #[gpui::test]
+    fn cancel_drops_a_draft_another_open_page_owned(cx: &mut gpui::TestAppContext) {
+        let (db, _dir, p, _) = temp_kb();
+        let ids: Vec<_> = (0..125)
+            .map(|_| memory(&db, Owner::Project(p), "Sample data"))
+            .collect();
+        let id = ids[124];
+        keep_draft(&db, id, "Typed.", Some(1));
+        let drawn = draw_doc(cx, &db, id, (1180., 840.));
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let key = page.read_with(cx, |page, _| page.doc_draft_key().unwrap());
+        crate::drafts::claim(&key, u64::MAX);
+        page.update_in(cx, |page, window, cx| {
+            assert!(page.editing());
+            page.cancel(window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(db.lock().local_value(&key).unwrap(), None);
     }
 
     /// What the editor writes as its draft says what it was typed over.

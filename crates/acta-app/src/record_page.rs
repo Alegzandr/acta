@@ -308,8 +308,16 @@ impl RecordPage {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let writer = cx.entity_id().as_u64();
         let subs = vec![
             cx.observe(&ws, |page, _, cx| page.reload_if_moved(cx)),
+            // The next page of the record owns the drafts this one leaves.
+            cx.on_release(move |page, _| {
+                use resume::DraftField::{Description, Entry, Question, State};
+                for field in [State, Description, Entry, Question] {
+                    drafts::release(&resume::draft_key(page.owner, field), writer);
+                }
+            }),
             // The Overview counts in local days: a new day recounts.
             cx.observe_global::<due::Today>(|page, cx| page.reload(cx)),
         ];
