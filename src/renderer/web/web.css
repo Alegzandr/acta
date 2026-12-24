@@ -21,6 +21,7 @@
   gap: var(--s2);
 }
 .x-line {
+  background: var(--surface-muted);
   padding: var(--s3) var(--s4);
   color: var(--text-muted);
   font: var(--type-small);

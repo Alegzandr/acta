@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bot, Play, RotateCw, Square } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, CircleAlert, Play, RotateCw, Square } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button, Icon, IconButton, TextField } from "../components/controls";
@@ -47,11 +47,16 @@ export function BrowserView(props: BrowserViewProps) {
             disabled={!props.canForward}
             onClick={props.onForward}
           />
-          <IconButton compact icon={RotateCw} label={t("chat.reload")} onClick={props.onReload} />
+          <IconButton
+            compact
+            icon={RotateCw}
+            label={t("chat.reload")}
+            disabled={!props.address}
+            onClick={props.onReload}
+          />
           <TextField
             aria-label={t("browser.address")}
             invalid={refused}
-            title={refused ? t("browser.address_refused") : undefined}
             placeholder={t("browser.address")}
             value={typed ?? props.address}
             onFocus={(e) => e.target.select()}
@@ -78,6 +83,12 @@ export function BrowserView(props: BrowserViewProps) {
       }
     >
       <div className="a-browser">
+        {refused && (
+          <div className="a-browser-line" data-refused role="alert">
+            <Icon of={CircleAlert} />
+            <span>{t("browser.address_refused")}</span>
+          </div>
+        )}
         {handoff ? (
           <div className="a-browser-line" data-handoff role="status">
             <Icon of={Bot} />
