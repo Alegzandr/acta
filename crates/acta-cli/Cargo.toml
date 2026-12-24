@@ -26,7 +26,7 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: `acta setup` edits the user's settings.json and must keep
 # its key order.
 serde_json = { version = "1", features = ["preserve_order"] }
-tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-std", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-std", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 # The job object that ends a status line command's whole process tree.

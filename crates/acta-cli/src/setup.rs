@@ -25,6 +25,9 @@ pub const VAULT_SERVER: &str = "vault";
 pub const ALLOW_RULE: &str = "mcp__plugin_acta_acta__*";
 pub const BROWSER_ALLOW_RULE: &str = "mcp__plugin_acta_browser__*";
 pub const VAULT_ALLOW_RULE: &str = "mcp__plugin_acta_vault__*";
+/// Asked before every call with `--ask-fill` (ADR 0020, Decision 8). An
+/// ask rule wins over the allow rule of the whole server.
+pub const ASK_FILL_RULE: &str = "mcp__plugin_acta_acta__fill";
 /// Every rule setup adds, in order.
 pub const ALLOW_RULES: [&str; 3] = [ALLOW_RULE, BROWSER_ALLOW_RULE, VAULT_ALLOW_RULE];
 /// How a failure to start the `claude` CLI begins (the `claude` row of
@@ -39,6 +42,7 @@ const WAITING_NOTIFICATIONS: &str =
 const RECORD: &str = "setup-record.json";
 
 const SKILLS: &[(&str, &str)] = &[
+    ("init", include_str!("../plugin/skills/init/SKILL.md")),
     (
         "using-acta",
         include_str!("../plugin/skills/using-acta/SKILL.md"),
@@ -242,6 +246,31 @@ impl Setup<'_> {
             }
             Ok(_) => Step::new("deny rules", true, "already present"),
             Err(e) => Step::new("deny rules", false, e),
+        }
+    }
+
+    /// `--ask-fill`: Claude Code asks before every `fill` call. Added only
+    /// on demand and recorded, so `--remove` takes it out again; a later
+    /// setup without the flag leaves it.
+    pub fn ask_fill(&self) -> Step {
+        let mut record = self.record();
+        let rules = [ASK_FILL_RULE.to_owned()];
+        let path = self.settings_path();
+        match edit_rules(&path, "ask", "created_ask", true, &rules, &record) {
+            Ok(Edit::Added(made, added)) => {
+                for (k, v) in made {
+                    if v || record[k].is_null() {
+                        record[k] = json!(v);
+                    }
+                }
+                record["ask_rules_added"] = json!(added);
+                match self.save_record(&record) {
+                    Ok(()) => Step::new("ask rule", true, format!("added {ASK_FILL_RULE}")),
+                    Err(e) => Step::new("ask rule", false, format!("cannot save: {}", e.kind())),
+                }
+            }
+            Ok(_) => Step::new("ask rule", true, "already present"),
+            Err(e) => Step::new("ask rule", false, e),
         }
     }
 
@@ -698,6 +727,15 @@ impl Setup<'_> {
                 Err(e) => steps.push(Step::new("deny rules", false, e)),
             }
         }
+        let asked = string_list(&record["ask_rules_added"]);
+        if !asked.is_empty() {
+            let path = self.settings_path();
+            match edit_rules(&path, "ask", "created_ask", false, &asked, &record) {
+                Ok(Edit::Removed) => steps.push(Step::new("ask rule", true, "removed")),
+                Ok(_) => steps.push(Step::new("ask rule", true, "already absent")),
+                Err(e) => steps.push(Step::new("ask rule", false, e)),
+            }
+        }
         if record["backup_created"] == json!(true) {
             match fs::remove_file(backup_path(&self.settings_path())) {
                 Ok(()) => steps.push(Step::new("backup", true, "settings backup removed")),
@@ -816,20 +854,33 @@ fn string_list(v: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Adds the missing deny `rules` (`add`), or removes them, keeping
-/// everything else as it was. Removing takes out only the rules given
-/// (those setup recorded adding), then a `deny` list, a `permissions`
-/// object or a whole file that setup created and that are empty again.
+/// [`edit_rules`] on the deny list.
 pub fn edit_deny_rules(
     path: &Path,
     add: bool,
     rules: &[String],
     record: &Value,
 ) -> Result<Edit, String> {
+    edit_rules(path, "deny", "created_deny", add, rules, record)
+}
+
+/// Adds the missing `rules` to `permissions.<list>` (`add`), or removes
+/// them, keeping everything else as it was. Removing takes out only the
+/// rules given (those setup recorded adding), then a list (recorded under
+/// `created_list`), a `permissions` object or a whole file that setup
+/// created and that are empty again.
+fn edit_rules(
+    path: &Path,
+    list: &'static str,
+    created_list: &'static str,
+    add: bool,
+    rules: &[String],
+    record: &Value,
+) -> Result<Edit, String> {
     let existing = read_settings(path)?;
     let mut v = existing.clone().unwrap_or_else(|| json!({}));
-    let missing: Vec<&String> = rules.iter().filter(|r| !has_in(&v, "deny", r)).collect();
-    if add && missing.is_empty() || !add && !rules.iter().any(|r| has_in(&v, "deny", r)) {
+    let missing: Vec<&String> = rules.iter().filter(|r| !has_in(&v, list, r)).collect();
+    if add && missing.is_empty() || !add && !rules.iter().any(|r| has_in(&v, list, r)) {
         return Ok(Edit::Unchanged);
     }
     let obj = v.as_object_mut().expect("object");
@@ -843,27 +894,29 @@ pub fn edit_deny_rules(
         let Some(perms) = perms.as_object_mut() else {
             return Err("settings.json has a permissions value that is not an object".into());
         };
-        made.push(("created_deny", !perms.contains_key("deny")));
-        let deny = perms.entry("deny").or_insert_with(|| json!([]));
-        let Some(deny) = deny.as_array_mut() else {
-            return Err("settings.json has a permissions.deny value that is not a list".into());
+        made.push((created_list, !perms.contains_key(list)));
+        let held = perms.entry(list).or_insert_with(|| json!([]));
+        let Some(held) = held.as_array_mut() else {
+            return Err(format!(
+                "settings.json has a permissions.{list} value that is not a list"
+            ));
         };
         for r in &missing {
-            deny.push(json!(r));
+            held.push(json!(r));
         }
     } else {
         let created = |k: &str| record[k] == json!(true);
         if let Some(perms) = obj.get_mut("permissions").and_then(Value::as_object_mut) {
-            if let Some(deny) = perms.get_mut("deny").and_then(Value::as_array_mut) {
-                deny.retain(|x| !rules.iter().any(|r| x == r));
+            if let Some(held) = perms.get_mut(list).and_then(Value::as_array_mut) {
+                held.retain(|x| !rules.iter().any(|r| x == r));
             }
-            if created("created_deny")
+            if created(created_list)
                 && perms
-                    .get("deny")
+                    .get(list)
                     .and_then(Value::as_array)
                     .is_some_and(Vec::is_empty)
             {
-                perms.remove("deny");
+                perms.remove(list);
             }
         }
         if created("created_permissions")
@@ -1526,6 +1579,43 @@ mod tests {
         let v: Value =
             serde_json::from_str(&fs::read_to_string(s.settings_path()).unwrap()).unwrap();
         assert_eq!(v, json!({"theme": "dark"}));
+    }
+
+    #[test]
+    fn ask_fill_is_added_on_demand_and_removed_with_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = FakeClaude::default();
+        let s = setup(dir.path(), &claude);
+        let path = s.settings_path();
+        let mine = json!({"permissions": {"ask": ["Bash(git push *)"]}, "model": "opus"});
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, mine.to_string()).unwrap();
+        s.install_with(true, false);
+        let now = || read_settings(&path).unwrap().unwrap();
+        assert!(!has_in(&now(), "ask", ASK_FILL_RULE), "only when asked for");
+        assert!(s.ask_fill().ok);
+        assert!(has_in(&now(), "ask", ASK_FILL_RULE));
+        assert_eq!(s.ask_fill().detail, "already present");
+        // Setup again without the flag leaves it, and still knows it.
+        s.install_with(true, false);
+        assert!(has_in(&now(), "ask", ASK_FILL_RULE));
+        assert!(s.remove().iter().all(|x| x.ok));
+        assert_eq!(now(), mine);
+
+        // One the user wrote is theirs.
+        let own = json!({"permissions": {"ask": [ASK_FILL_RULE]}});
+        fs::write(&path, own.to_string()).unwrap();
+        s.install_with(true, false);
+        assert_eq!(s.ask_fill().detail, "already present");
+        s.remove();
+        assert_eq!(now(), own);
+
+        // A file setup created for it goes with it.
+        fs::remove_file(&path).unwrap();
+        s.install_with(false, false);
+        assert!(s.ask_fill().ok);
+        s.remove();
+        assert!(!path.exists());
     }
 
     #[test]

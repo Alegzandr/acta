@@ -8,6 +8,7 @@
 //! visible to other processes (CLAUDE.md).
 
 mod browser;
+mod fill;
 mod folders;
 mod hook;
 mod link;
@@ -92,6 +93,9 @@ enum Command {
         /// Do not set Acta's status line (plan usage) in Claude Code
         #[arg(long)]
         no_statusline: bool,
+        /// Have Claude Code ask before every bulk import call (/acta:init)
+        #[arg(long, conflicts_with_all = ["check", "remove", "files_only"])]
+        ask_fill: bool,
         /// Only write the plugin files (Acta loads them with --plugin-dir in
         /// the sessions it starts); nothing in Claude Code is changed
         #[arg(long, conflicts_with_all = ["check", "remove"])]
@@ -325,6 +329,15 @@ enum Command {
         /// asking on the terminal
         #[arg(long)]
         passphrase_stdin: bool,
+    },
+    /// Fill a project from an outline file (the format of /acta:init):
+    /// shows what it would write, then asks
+    Fill {
+        #[arg(long, value_name = "OUTLINE")]
+        file: PathBuf,
+        /// Write without asking
+        #[arg(long)]
+        yes: bool,
     },
     /// Meeting transcripts: list, read, mark processed; add, edit and
     /// delete are yours only
@@ -567,6 +580,7 @@ fn run(command: Command) -> ExitCode {
             remove,
             no_allow,
             no_statusline,
+            ask_fill,
             files_only,
             no_prereqs,
             json,
@@ -574,16 +588,16 @@ fn run(command: Command) -> ExitCode {
             if files_only {
                 run_plugin_files(&opener, json)
             } else {
-                let prereqs = check && !no_prereqs;
-                run_setup(
-                    &opener,
+                let run = SetupRun {
                     check,
-                    prereqs,
+                    prereqs: check && !no_prereqs,
                     remove,
                     no_allow,
                     no_statusline,
+                    ask_fill,
                     json,
-                )
+                };
+                run_setup(&opener, run)
             }
         }
         Command::PdfText {
@@ -685,15 +699,27 @@ fn run_plugin_files(opener: &Opener, json: bool) -> ExitCode {
     }
 }
 
-fn run_setup(
-    opener: &Opener,
+/// The switches of `acta setup`, as given.
+struct SetupRun {
     check: bool,
     prereqs: bool,
     remove: bool,
     no_allow: bool,
     no_statusline: bool,
+    ask_fill: bool,
     json: bool,
-) -> ExitCode {
+}
+
+fn run_setup(opener: &Opener, run: SetupRun) -> ExitCode {
+    let SetupRun {
+        check,
+        prereqs,
+        remove,
+        no_allow,
+        no_statusline,
+        ask_fill,
+        json,
+    } = run;
     let Some(data_dir) = opener.data_dir() else {
         eprintln!(
             "{}",
@@ -756,7 +782,10 @@ fn run_setup(
     } else if remove {
         s.remove()
     } else {
-        let steps = s.install_with(!no_allow, !no_statusline);
+        let mut steps = s.install_with(!no_allow, !no_statusline);
+        if ask_fill {
+            steps.push(s.ask_fill());
+        }
         // The one-time switch to incremental auto-vacuum (ADR 0012, 4), if
         // the app has not done it yet; quiet, and skipped when busy.
         if let Some(Ok(mut store)) = opener.open_existing() {
@@ -914,6 +943,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
             dry_run,
             passphrase_stdin,
         } => return import(store, &path, dry_run, passphrase_stdin),
+        Command::Fill { file, yes } => return fill::run(store, &mut session, &file, yes),
         Command::Snapshot { action } => return snapshot(store, action),
         Command::Transcript { action } => {
             return transcript::run(store, &mut session, action, || {
@@ -1218,6 +1248,7 @@ fn run_on(store: &mut acta_core::Store, command: Command) -> Result<String, Stri
         | Command::Folders { .. }
         | Command::Export { .. }
         | Command::Import { .. }
+        | Command::Fill { .. }
         | Command::Snapshot { .. }
         | Command::Sessions
         | Command::Transcript { .. }

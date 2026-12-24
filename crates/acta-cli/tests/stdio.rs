@@ -186,6 +186,7 @@ fn tools_list_and_instructions_fit_their_budgets() {
             "brief",
             "create",
             "entries",
+            "fill",
             "find",
             "kb",
             "kb_read",
@@ -201,8 +202,8 @@ fn tools_list_and_instructions_fit_their_budgets() {
     println!("tools/list: {list_size} chars");
     // ADR 0015, 7: the memory quality fields were paid for by trims (target
     // 6,500); the transcript tool (ADR 0016) may take it to the 7,000
-    // ceiling of ADR 0005.
-    assert!(list_size <= 7_000, "tools/list is {list_size} chars");
+    // ceiling of ADR 0005, and `fill` raised it to 7,500 (ADR 0020, 4).
+    assert!(list_size <= 7_500, "tools/list is {list_size} chars");
     for t in tools {
         let always = t["_meta"]["anthropic/alwaysLoad"] == json!(true);
         assert_eq!(

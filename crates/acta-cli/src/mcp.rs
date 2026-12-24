@@ -4,6 +4,7 @@
 
 use crate::open::Opener;
 use acta_core::agent::args::*;
+use acta_core::agent::fill::Desk;
 use acta_core::agent::presence::{Event, HEARTBEAT_MS, Tracker};
 use acta_core::agent::{Agent, INSTRUCTIONS, Launch, Reply, Session};
 use acta_core::model::Author;
@@ -28,6 +29,8 @@ struct State {
     /// Whether this session may open the database for presence at all
     /// (`Launch::worth_opening`), decided once.
     tracked: Option<bool>,
+    /// The dry runs `fill` can still write (ADR 0020, 3): in memory only.
+    desk: Desk,
 }
 
 impl State {
@@ -60,6 +63,20 @@ impl State {
         self.tracker.as_mut()
     }
 
+    /// `fill` created a project and linked this session's folder: the
+    /// session resolves again on the same open store, now to that project,
+    /// and presence decides anew (ADR 0020, 3, Rebinding).
+    fn rebind(&mut self) {
+        if let Some((store, session)) = &mut self.open {
+            // As the tool does: a failure shows in `setup --check`.
+            let _ = store.refresh_link_index();
+            *session = Session::resolve(store, &self.launch, Author::Claude);
+        }
+        self.tracked = None;
+        self.tracker = None;
+        self.tracker();
+    }
+
     /// Presence is definitely not kept for this session: its folder is not
     /// linked, or the database opened and the session is bound to no
     /// project or has no id. A failure to open is not this: it is retried.
@@ -80,11 +97,14 @@ fn now() -> i64 {
 pub struct ActaServer {
     state: Arc<Mutex<State>>,
     tool_router: ToolRouter<ActaServer>,
+    /// The session was bound after it started: presence is worth another
+    /// look.
+    rebound: Arc<tokio::sync::Notify>,
 }
 
 /// Drops what costs context and tells the model nothing: `$schema`, integer
 /// formats, `null` in the types of optional fields (they are already absent
-/// from `required`) and empty defaults (`null`, `""`, `false`). `tools/list` stays under 7,000
+/// from `required`) and empty defaults (`null`, `""`, `false`). `tools/list` stays under 7,500
 /// characters (ADR 0005).
 pub(crate) fn compact_schema(v: &mut serde_json::Value) {
     use serde_json::Value;
@@ -198,8 +218,10 @@ impl ActaServer {
                 open: None,
                 tracker: None,
                 tracked: None,
+                desk: Desk::from_env(),
             })),
             tool_router: Self::compact_router(),
+            rebound: Arc::default(),
         }
     }
 
@@ -254,8 +276,9 @@ impl ActaServer {
     }
 
     /// Registers the session (if its folder is linked) and beats every
-    /// [`HEARTBEAT_MS`] on the blocking pool; returns only once presence is
-    /// definitely not kept for this session (a failed open is retried). The database is opened here, off the transport, so a slow
+    /// [`HEARTBEAT_MS`] on the blocking pool; rests while presence is
+    /// definitely not kept for this session (a failed open is retried),
+    /// until `fill` links its folder. The database is opened here, off the transport, so a slow
     /// keychain never delays `initialize`.
     async fn heartbeat(&self) {
         let mut interval =
@@ -279,7 +302,7 @@ impl ActaServer {
             .await
             .unwrap_or(true);
             if !tracked {
-                return;
+                self.rebound.notified().await;
             }
         }
     }
@@ -450,6 +473,25 @@ impl ActaServer {
     )]
     fn transcript(&self, Parameters(a): Parameters<TranscriptArgs>) -> CallToolResult {
         self.run(|ag| ag.transcript(a))
+    }
+
+    #[tool(
+        name = "fill",
+        description = "Only under /acta:init, after the user agreed to the outline: call without confirm for a dry run, then with its code to write."
+    )]
+    fn fill(&self, Parameters(a): Parameters<FillArgs>) -> CallToolResult {
+        let mut guard = self.lock();
+        let state = &mut *guard;
+        if let Err(msg) = state.ensure_open() {
+            return result(Err(msg));
+        }
+        let (store, session) = state.open.as_mut().expect("opened above");
+        let done = state.desk.call(&mut Agent { store, session }, a, now());
+        if done.rebind {
+            state.rebind();
+            self.rebound.notify_one();
+        }
+        result(done.reply)
     }
 
     #[tool(
