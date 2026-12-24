@@ -215,7 +215,6 @@ pub struct Dialog {
     changes_list: gpui::ListState,
     counting: Option<gpui::Task<()>>,
     /// Which field has focus, read at render for its ring.
-    focused_field: Option<usize>,
     /// What the fields hold, read once per change, never per frame: the
     /// passphrase hint and readiness, or whether the reset word is typed.
     typed: Typed,
@@ -697,7 +696,6 @@ impl Dialog {
             body_scroll: gpui::ScrollHandle::new(),
             changes_list: gpui::ListState::new(0, gpui::ListAlignment::Top, gpui::px(200.)),
             counting: None,
-            focused_field: None,
             typed: Typed::default(),
             follows,
             _subs: subs,
@@ -844,7 +842,6 @@ impl Dialog {
     fn drop_fields(&mut self) {
         self.fields.clear();
         self._subs.truncate(self.follows);
-        self.focused_field = None;
         self.typed = Typed::default();
     }
 
@@ -1398,7 +1395,7 @@ impl Dialog {
                     .children(scope)
                     .children(vault)
                     .children(checkbox.map(|c| ui::focusable(c, t, false)))
-                    .child(self.passphrase_fields(locale, t))
+                    .child(self.passphrase_fields(locale, t, cx))
                     .into_any_element();
                 let ready = self.typed.ready;
                 let buttons = vec![
@@ -1483,11 +1480,7 @@ impl Dialog {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .children(
-                        self.fields
-                            .first()
-                            .map(|f| text_field(f, self.focused_field == Some(0), invalid, t)),
-                    )
+                    .children(self.fields.first().map(|f| text_field(f, invalid, t, cx)))
                     .children(error.clone().map(|message| {
                         type_scale::SMALL
                             .el()
@@ -1617,9 +1610,7 @@ impl Dialog {
                                 .child(type_scale::SMALL.el().text_color(t.text_secondary).child(
                                     tr(locale, Key::ResetType, &[("word", Arg::Text(&word))]),
                                 ))
-                                .children(self.fields.first().map(|f| {
-                                    text_field(f, self.focused_field == Some(0), false, t)
-                                })),
+                                .children(self.fields.first().map(|f| text_field(f, false, t, cx))),
                         )
                         .into_any_element();
                 let body = div()
@@ -2414,7 +2405,7 @@ impl Dialog {
                     .flex_shrink_0()
                     .mt(px(16.))
                     .gap(px(8.))
-                    .child(self.passphrase_fields(locale, t))
+                    .child(self.passphrase_fields(locale, t, cx))
                     .child(
                         type_scale::SMALL
                             .el()
@@ -2601,7 +2592,7 @@ impl Dialog {
 
     /// "Back up": the two masked fields, the hint line under them, and
     /// that a lost passphrase cannot be recovered.
-    fn passphrase_fields(&self, locale: Locale, t: &Tokens) -> AnyElement {
+    fn passphrase_fields(&self, locale: Locale, t: &Tokens, cx: &App) -> AnyElement {
         let hint = self.typed.hint;
         let mismatch = matches!(hint, Some((Key::ExportPassphraseMismatch, _)));
         let line = |message: String, color| {
@@ -2632,9 +2623,10 @@ impl Dialog {
             .flex_col()
             .gap(px(8.))
             .children(
-                self.fields.iter().enumerate().map(|(i, f)| {
-                    text_field(f, self.focused_field == Some(i), i == 1 && mismatch, t)
-                }),
+                self.fields
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| text_field(f, i == 1 && mismatch, t, cx)),
             )
             .children(hint)
             .child(line(
@@ -2665,24 +2657,23 @@ const DIALOG_MARGIN: f32 = 32.;
 
 /// A text input (components.md, Text input): 28 high, `bg.raised`,
 /// `border.strong`, the focus ring drawn inside, `danger` when invalid.
-fn text_field(input: &Entity<InputState>, focused: bool, invalid: bool, t: &Tokens) -> AnyElement {
-    let border = if invalid {
-        t.danger
-    } else if focused {
-        t.focus_ring
-    } else {
-        t.border_strong
-    };
+fn text_field(input: &Entity<InputState>, invalid: bool, t: &Tokens, cx: &App) -> AnyElement {
     div()
+        .relative()
         .h(px(28.))
-        .px(px(if focused { 7. } else { 8. }))
+        .px(px(8.))
         .flex()
         .items_center()
         .rounded(px(RADIUS_SM))
         .bg(t.bg_raised)
-        .when(focused, |d| d.border_2())
-        .when(!focused, |d| d.border_1())
-        .border_color(border)
+        .border(px(1.))
+        .border_color(if invalid { t.danger } else { t.border_strong })
+        .child(ui::typing_ring(
+            input.read(cx).focus_handle(cx),
+            RADIUS_SM,
+            invalid,
+            t,
+        ))
         .child(
             Input::new(input)
                 .appearance(false)
@@ -2695,10 +2686,6 @@ fn text_field(input: &Entity<InputState>, focused: bool, invalid: bool, t: &Toke
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Tokens>().clone();
-        self.focused_field = self
-            .fields
-            .iter()
-            .position(|f| f.read(cx).focus_handle(cx).is_focused(window));
         self.list_focused = self.list.is_focused(window);
         let locale = settings::locale(cx);
         // These grow with their lists: never taller than the window, their

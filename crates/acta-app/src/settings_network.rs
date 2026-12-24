@@ -486,18 +486,6 @@ impl NetworkSettings {
         })
     }
 
-    /// What adds and removes rows here, for the page's layout. The test's
-    /// answers are not in it: a long one scrolls.
-    pub fn act(&self) -> impl std::fmt::Debug + use<> {
-        (
-            self.seen.mode,
-            self.route.is_some(),
-            self.address_invalid,
-            self.checks.is_empty(),
-            self.outside.len(),
-        )
-    }
-
     fn manual(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let field = |field: Field, width: f32, code: bool| {
             let invalid = field == Field::Address && self.address_invalid;

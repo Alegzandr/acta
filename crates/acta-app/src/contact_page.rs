@@ -1124,8 +1124,9 @@ impl ContactPage {
                            cx: &mut Context<Self>|
          -> AnyElement {
             if let Some(edit) = page.edit.as_ref().filter(|e| e.field == field) {
-                let input = Input::new(&edit.input);
-                return div().flex_1().child(input).into_any_element();
+                return ui::boxed_input(&edit.input, t, cx)
+                    .flex_1()
+                    .into_any_element();
             }
             ui::ghost_value(id, t)
                 .on_click(
@@ -1339,7 +1340,7 @@ impl ContactPage {
                 false,
             ),
         };
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         let mut row = ui::focusable(div().id(("contact-report", index)), t, false)
             .flex()
             .flex_row()
@@ -1350,6 +1351,7 @@ impl ContactPage {
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
             .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
             .when_some(route, |this, route| {
                 this.on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Open(route))))
             })
@@ -1404,7 +1406,7 @@ impl ContactPage {
         open: bool,
         t: &Tokens,
     ) -> gpui::Stateful<gpui::Div> {
-        let hover = t.fill_hover;
+        let (hover, pressed) = (t.fill_hover, t.fill_pressed);
         ui::focusable(div().id(id), t, false)
             .flex()
             .flex_row()
@@ -1415,6 +1417,7 @@ impl ContactPage {
             .mx(px(-8.))
             .rounded(px(RADIUS_SM))
             .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
             .child(icon(
                 if open {
                     Icon::ChevronDown
@@ -1749,6 +1752,13 @@ impl ContactPage {
                         .bg(t.bg_raised)
                         .border(px(1.))
                         .border_color(t.border_default)
+                        .relative()
+                        .child(ui::typing_ring(
+                            editor.read(cx).focus_handle(cx),
+                            RADIUS_SM,
+                            false,
+                            t,
+                        ))
                         .child(
                             type_scale::READING.el().child(
                                 Textarea::new(editor)

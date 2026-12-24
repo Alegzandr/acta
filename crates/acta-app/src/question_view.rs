@@ -13,7 +13,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::due::{self, Tone};
+use crate::due;
 use crate::i18n::{Arg, Key, Locale, tr};
 use crate::icons::{Icon, icon};
 use crate::markdown_view;
@@ -97,7 +97,7 @@ pub fn row(
         } else {
             t.text_secondary
         })
-        .max_w(px(crate::ui::prose_measure()))
+        .max_w(px(crate::ui::ui_measure()))
         .child(q.text.clone());
     let answer = q
         .answer
@@ -144,15 +144,8 @@ pub fn row(
         QuestionStatus::Open => q.expected_on.map(|day| {
             let date = due::date(locale, day);
             let state = due_state(Some(day), look.today, true);
-            let phrase = due::phrase(locale, state).map(|(words, tone)| {
-                div()
-                    .text_color(match tone {
-                        Tone::Warning => t.warning,
-                        Tone::Secondary => t.text_secondary,
-                        Tone::Tertiary => t.text_tertiary,
-                    })
-                    .child(words)
-            });
+            let phrase = due::phrase(locale, state)
+                .map(|(words, tone)| due::phrase_line(words, tone, 12., t));
             div()
                 .flex()
                 .flex_row()
@@ -241,7 +234,7 @@ pub fn row(
     };
     let human = when::initial(&when::human_name(locale));
     let group: gpui::SharedString = format!("q-row-{i}").into();
-    let hover = t.fill_hover;
+    let (hover, pressed) = (t.fill_hover, t.fill_pressed);
     ui::focusable(div().id(("q-row", i)), t, false)
         .group(group.clone())
         .flex()
@@ -254,6 +247,7 @@ pub fn row(
         .mx(px(-8.))
         .rounded(px(RADIUS_SM))
         .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
         .child(
             div()
                 .w(px(16.))

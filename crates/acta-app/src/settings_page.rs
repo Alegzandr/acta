@@ -32,7 +32,9 @@ use crate::settings;
 use crate::theme::{RADIUS_SM, ThemeSetting, Tokens};
 use crate::type_scale;
 use crate::ui;
-use crate::ui::fitted::{Column, FitState, Item, REGION_SIDE, Region, RegionKey, Shape};
+use crate::ui::fitted::{
+    Column, FitState, Item, REGION_BOTTOM, REGION_SIDE, REGION_TOP, Region, RegionKey, Shape,
+};
 use crate::ui::page_grid::GridPage;
 use crate::workspace::Workspace;
 
@@ -193,21 +195,16 @@ pub struct SettingsPage {
     profile_fresh: bool,
     _profile: Vec<Subscription>,
     load: PageLoad,
-    /// The page scroll, and a pending scroll to the Ready block (the
-    /// status bar opens Settings there).
+    /// The stacked page's scroll, and the section the page opens at, with
+    /// the frames left to find it laid out.
     scroll: gpui::ScrollHandle,
-    reveal_ready: Rc<Cell<u8>>,
-    /// Settings > Voice (components-voice.md 5), and a pending scroll to
-    /// it ("Voice settings").
+    reveal: Rc<Cell<Option<(RegionKey, u8)>>>,
+    /// Settings > Voice (components-voice.md 5).
     voice: Option<Entity<crate::voice::settings_view::VoiceSettings>>,
-    /// Settings > Network (ADR 0019), once the database is there, and a
-    /// pending scroll to it.
+    /// Settings > Network (ADR 0019), once the database is there.
     network: Option<Entity<crate::settings_network::NetworkSettings>>,
-    reveal_network: Rc<Cell<u8>>,
-    reveal_voice: Rc<Cell<u8>>,
     /// Settings > Vault (components-vault.md 5), once the store is open.
     vault: Option<Entity<crate::vault_settings::VaultSettings>>,
-    reveal_vault: Rc<Cell<u8>>,
     fit: Rc<RefCell<FitState>>,
     /// Whether the last frame drew the fitted page.
     fitted: bool,
@@ -285,43 +282,21 @@ impl SettingsPage {
             cli: None,
             _cli: cli_task,
             scroll: gpui::ScrollHandle::new(),
-            reveal_ready: Default::default(),
+            reveal: Default::default(),
             voice: crate::voice::get(cx).map(|d| {
                 cx.new(|cx| crate::voice::settings_view::VoiceSettings::new(d, window, cx))
             }),
-            reveal_voice: Default::default(),
             vault: None,
-            reveal_vault: Default::default(),
             network: None,
-            reveal_network: Default::default(),
             fit: Rc::default(),
             fitted: false,
         }
     }
 
-    /// Scroll to the Ready for Claude Code block once it is laid out (the
-    /// status bar opens Settings there while a required row waits).
-    pub fn reveal_ready(&mut self, cx: &mut Context<Self>) {
-        // Tried for a few frames: the page may not be laid out yet.
-        self.reveal_ready.set(REVEAL_FRAMES);
-        cx.notify();
-    }
-
-    /// Scroll to Settings > Voice once it is laid out.
-    pub fn reveal_voice(&mut self, cx: &mut Context<Self>) {
-        self.reveal_voice.set(REVEAL_FRAMES);
-        cx.notify();
-    }
-
-    /// Scroll to Settings > Vault once it is laid out.
-    pub fn reveal_vault(&mut self, cx: &mut Context<Self>) {
-        self.reveal_vault.set(REVEAL_FRAMES);
-        cx.notify();
-    }
-
-    /// "Settings › Network" in a failure: Network, once it is laid out.
-    pub fn reveal_network(&mut self, cx: &mut Context<Self>) {
-        self.reveal_network.set(REVEAL_FRAMES);
+    /// Settings opens at the section `key`: its column (or the stacked
+    /// page) scrolls to its heading once it is laid out.
+    pub fn reveal(&mut self, key: RegionKey, cx: &mut Context<Self>) {
+        self.reveal.set(Some((key, REVEAL_FRAMES)));
         cx.notify();
     }
 
@@ -333,7 +308,11 @@ impl SettingsPage {
     /// captures.
     #[cfg(debug_assertions)]
     pub fn dev_scroll_end(&mut self, cx: &mut Context<Self>) {
-        let scroll = self.scroll_of("settings.data");
+        let scroll = if self.fitted {
+            self.fit.borrow_mut().scroll("settings.second")
+        } else {
+            self.scroll.clone()
+        };
         let max = scroll.max_offset();
         scroll.set_offset(gpui::point(gpui::px(0.), -max.y));
         cx.notify();
@@ -595,48 +574,36 @@ const THREE: [&[RegionKey]; 3] = [
     ],
 ];
 
-/// Scrolls `scroll` to the element it measures, once, when `left` asks:
+/// The columns' regions, left to right (layout.md 4.7).
+const COLUMNS: [RegionKey; 3] = ["settings.first", "settings.second", "settings.third"];
+
+/// Measures the heading of the section `key`, and scrolls `scroll` to put
+/// it `margin` under the top when the page opens at that section: once,
 /// after the page is laid out, a few frames at most.
-fn reveal_on(left: Rc<Cell<u8>>, scroll: gpui::ScrollHandle) -> impl IntoElement {
+fn reveal_on(
+    asked: Rc<Cell<Option<(RegionKey, u8)>>>,
+    key: RegionKey,
+    scroll: gpui::ScrollHandle,
+    margin: f32,
+) -> impl IntoElement {
     ui::measure(move |bounds, window| {
-        let frames = left.get();
-        if frames == 0 {
+        let Some((_, frames)) = asked.get().filter(|(k, _)| *k == key) else {
             return;
-        }
-        if f32::from(scroll.max_offset().y) > 0. || frames == 1 {
-            ui::scroll_into_view(&scroll, bounds, ui::Reveal::Top);
-            left.set(0);
-            // Shown by the next frame; a refresh asked for now is dropped.
-            window.on_next_frame(|window, _| window.refresh());
+        };
+        if f32::from(scroll.max_offset().y) > 0. || frames <= 1 {
+            let y = scroll.offset().y - (bounds.top() - scroll.bounds().top()) + px(margin);
+            let y = y.clamp(-scroll.max_offset().y, gpui::px(0.));
+            scroll.set_offset(gpui::point(scroll.offset().x, y));
+            asked.set(None);
         } else {
-            left.set(frames - 1);
+            asked.set(Some((key, frames - 1)));
         }
+        // Shown by the next frame; a refresh asked for now is dropped.
+        window.on_next_frame(|window, _| window.refresh());
     })
 }
 
-/// A section that a link elsewhere scrolls to (see [`reveal_on`]).
-fn revealed(
-    section: impl IntoElement,
-    left: &Rc<Cell<u8>>,
-    scroll: gpui::ScrollHandle,
-) -> AnyElement {
-    div()
-        .relative()
-        .child(section)
-        .child(reveal_on(left.clone(), scroll))
-        .into_any_element()
-}
-
 impl SettingsPage {
-    /// What scrolls the section `key`: its region, or the stacked page.
-    fn scroll_of(&self, key: RegionKey) -> gpui::ScrollHandle {
-        if self.fitted {
-            self.fit.borrow_mut().scroll(key)
-        } else {
-            self.scroll.clone()
-        }
-    }
-
     /// Every section with something to show, in the stacked page's order.
     fn sections(
         &mut self,
@@ -646,19 +613,12 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) -> Vec<Section> {
         // Voice, after Claude Code and before Data (components-voice.md 5).
-        let voice = self.voice.clone().map(|voice| {
-            let scroll = self.scroll_of("settings.voice");
-            revealed(voice, &self.reveal_voice, scroll)
-        });
-        let network = self.network.clone().map(|network| {
-            let scroll = self.scroll_of("settings.network");
-            network.update(cx, |network, _| network.scrolls_in(scroll.clone()));
-            revealed(network, &self.reveal_network, scroll)
-        });
-        let vault = self.vault.clone().map(|vault| {
-            let scroll = self.scroll_of("settings.vault");
-            revealed(vault, &self.reveal_vault, scroll)
-        });
+        let voice = self.voice.clone().map(|voice| voice.into_any_element());
+        let network = self
+            .network
+            .clone()
+            .map(|network| network.into_any_element());
+        let vault = self.vault.clone().map(|vault| vault.into_any_element());
         // A failure shows its error where the profile goes (components.md
         // 5, Page states).
         let profile = match stored_part(&self.load) {
@@ -800,25 +760,8 @@ impl SettingsPage {
         ]
     }
 
-    /// What asks a new layout of the regions beside the window's own acts:
-    /// the answers a page that opens waits for, and the person's choice of
-    /// engine or of proxy, which adds and removes the rows under it.
-    fn act(&self, cx: &App) -> String {
-        let setup = crate::claude_setup::state(cx);
-        let voice = crate::voice::get(cx);
-        format!(
-            "{:?}|{}|{}|{:?}|{}|{:?}|{:?}",
-            stored_part(&self.load),
-            self.facts.is_some(),
-            setup.is_some_and(|s| s.checked),
-            crate::ready::readiness(cx),
-            voice.is_some_and(|d| d.read(cx).machine.is_some()),
-            settings::current(cx).voice.engine,
-            self.network.as_ref().map(|n| n.read(cx).act()),
-        )
-    }
-
-    /// Each section a region, in two or three columns (layout.md 4.2.2);
+    /// Two or three columns, each one region that scrolls its sections as
+    /// one (layout.md 4.2.2, Settings);
     /// `None` when the page is stacked.
     fn render_fitted(
         &mut self,
@@ -837,41 +780,78 @@ impl SettingsPage {
         let columns = places
             .iter()
             .zip(&widths)
-            .map(|(keys, width)| Column {
-                width: *width,
-                items: keys
-                    .iter()
-                    .filter_map(|key| {
-                        let at = sections.iter().position(|s| s.key == *key)?;
-                        let section = sections.remove(at);
-                        Some(Item::Region(Region {
-                            key: section.key,
-                            header: section
-                                .title
-                                .map(|title| heading(title, t).into_any_element()),
-                            body: Some(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .children(section.rows)
-                                    .into_any_element(),
-                            ),
-                            // The table of 4.2.2 gives no cap: a section keeps
-                            // its content while the column holds it, then the
-                            // last ones give first, down to three rows (three
-                            // of 32 when the column cannot hold that). The
-                            // column's last region takes the rest.
-                            shape: Shape::capped(1.).rows(ROW),
-                        }))
-                    })
-                    .collect(),
+            .zip(COLUMNS)
+            .map(|((keys, width), column)| {
+                let scroll = self.fit.borrow_mut().scroll(column);
+                let mut body = div().flex().flex_col();
+                let mut first = true;
+                for key in *keys {
+                    let Some(at) = sections.iter().position(|s| s.key == *key) else {
+                        continue;
+                    };
+                    let section = sections.remove(at);
+                    if !std::mem::take(&mut first) {
+                        // Edge to edge, as between two regions; the 16 and
+                        // the 24 around it are the sections' own.
+                        body = body.child(
+                            div()
+                                .mt(px(REGION_BOTTOM))
+                                .mb(px(REGION_TOP))
+                                .mx(px(-REGION_SIDE))
+                                .flex_none()
+                                .h(px(1.))
+                                .bg(t.border_subtle),
+                        );
+                    }
+                    self.network_scrolls_in(key, &scroll, cx);
+                    body = body.child(self.section_el(section, scroll.clone(), REGION_TOP, t));
+                }
+                Column {
+                    width: *width,
+                    items: vec![Item::Region(Region {
+                        key: column,
+                        header: None,
+                        body: Some(body.into_any_element()),
+                        shape: Shape::FLEX.bar_at_rest(),
+                    })],
+                }
             })
             .collect();
         let head = ui::fitted::list_head(text(locale, Key::TreeSettings), None, t);
-        let act = self.act(cx);
-        let page = ui::fitted::page(&self.fit, cx.entity_id(), &act, head, columns, None, t);
+        let page = ui::fitted::page(&self.fit, cx.entity_id(), "", head, columns, None, t);
         self.fitted = page.is_some();
         page
+    }
+
+    /// Tells Network what scrolls it, when `key` is its section: a test
+    /// just asked for brings its lines into view.
+    fn network_scrolls_in(
+        &self,
+        key: RegionKey,
+        scroll: &gpui::ScrollHandle,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(network) = self.network.as_ref().filter(|_| key == "settings.network") {
+            network.update(cx, |network, _| network.scrolls_in(scroll.clone()));
+        }
+    }
+
+    /// A section under its heading, which `scroll` can be asked to show
+    /// `margin` under its top.
+    fn section_el(
+        &self,
+        section: Section,
+        scroll: gpui::ScrollHandle,
+        margin: f32,
+        t: &Tokens,
+    ) -> Div {
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .children(section.title.map(|title| heading(title, t).mb(px(8.))))
+            .children(section.rows)
+            .child(reveal_on(self.reveal.clone(), section.key, scroll, margin))
     }
 }
 
@@ -905,15 +885,9 @@ impl Render for SettingsPage {
                 .child(text(locale, Key::TreeSettings)),
         );
         for section in self.sections(locale, &t, window, cx) {
-            let title = section.title.map(|title| heading(title, &t).mb(px(8.)));
-            column = column.child(
-                div()
-                    .mt(px(32.))
-                    .flex()
-                    .flex_col()
-                    .children(title)
-                    .children(section.rows),
-            );
+            self.network_scrolls_in(section.key, &self.scroll, cx);
+            let section = self.section_el(section, self.scroll.clone(), ui::REVEAL_MARGIN, &t);
+            column = column.child(section.mt(px(32.)));
         }
         ui::page_scroll("settings")
             .track_scroll(&self.scroll)
@@ -1104,6 +1078,13 @@ impl SettingsPage {
                 .bg(t.bg_raised)
                 .border(px(1.))
                 .border_color(t.border_default)
+                .relative()
+                .child(ui::typing_ring(
+                    input.read(cx).focus_handle(cx),
+                    RADIUS_SM,
+                    false,
+                    t,
+                ))
                 .child(
                     Input::new(input)
                         .appearance(false)
@@ -1632,19 +1613,14 @@ impl SettingsPage {
         let busy = state.is_some_and(|s| s.busy);
         let status = setup_status(checked, answer);
         let mut out = Vec::new();
-        // Ready for Claude Code (ADR 0013) heads the section; the status
-        // bar can ask to scroll here.
-        let reveal = self.reveal_ready.clone();
-        let scroll = self.scroll_of("settings.claude");
+        // Ready for Claude Code (ADR 0013) heads the section.
         out.push(
             div()
-                .relative()
                 .flex()
                 .flex_col()
                 .children(crate::ready::block::<Self, crate::ready::Request>(
                     false, locale, t, cx,
                 ))
-                .child(reveal_on(reveal, scroll))
                 .into_any_element(),
         );
         let ready_primary = crate::ready::has_primary(cx, false);
@@ -2138,65 +2114,71 @@ mod tests {
         assert_eq!(stored_part(&load), StoredPart::Fields);
     }
 
-    /// Every section is a region, in the column the page gives it; a
-    /// narrow group stacks them.
+    /// Each column is one region that scrolls as one; a narrow group stacks
+    /// the sections.
     #[gpui::test]
-    fn each_section_is_a_region(cx: &mut gpui::TestAppContext) {
+    fn each_column_is_a_region(cx: &mut gpui::TestAppContext) {
         let (db, _dir) = crate::page_state::test_support::temp_db();
-        let two = vec![
-            vec![
-                "settings.profile",
-                "settings.appearance",
-                "settings.voice",
-                "settings.chat",
-                "settings.about",
-            ],
-            vec![
-                "settings.claude",
-                "settings.vault",
-                "settings.network",
-                "settings.data",
-            ],
-        ];
-        let three = vec![
-            vec!["settings.profile", "settings.appearance", "settings.about"],
-            vec!["settings.claude", "settings.vault"],
-            vec![
-                "settings.voice",
-                "settings.chat",
-                "settings.network",
-                "settings.data",
-            ],
-        ];
+        let columns = |n: usize| Some(COLUMNS[..n].iter().map(|k| vec![*k]).collect::<Vec<_>>());
         for (size, regions) in [
-            ((1180., 840.), Some(two)),
-            ((1660., 1020.), Some(three)),
+            ((1180., 840.), columns(2)),
+            ((1660., 1020.), columns(3)),
             ((900., 840.), None),
         ] {
-            let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
-                crate::voice::init(cx);
-                let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
-                let mut page = SettingsPage::new(window, cx);
-                page.attach(ws, window, cx);
-                page
-            });
+            let drawn = draw(cx, &db, size);
             drawn.page.read_with(drawn.cx, |page, _| {
                 assert_eq!(page.fitted, regions.is_some());
                 if let Some(regions) = regions {
-                    let fit = page.fit.borrow();
-                    assert_eq!(fit.shown(), regions);
-                    // Shrunk or not, a section shows three of its rows (the
-                    // last of a column takes what they leave); of 32 in the
-                    // default window's five, which could not all have 44.
-                    let row = if size.0 < 1500. { 32. } else { ROW };
-                    for key in regions.iter().flat_map(|c| &c[..c.len() - 1]) {
-                        let (height, header, body) = fit.heights_of(key);
-                        let floor = header + body.min(ui::fitted::HEADER_GAP + 3. * row);
-                        assert!(height >= floor, "{size:?} {key}: {height} < {floor}");
-                    }
+                    assert_eq!(page.fit.borrow().shown(), regions);
                 }
             });
         }
+    }
+
+    /// Settings opened at a section scrolls that section's column only.
+    #[gpui::test]
+    fn opening_at_a_section_scrolls_its_column(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let mut drawn = draw(cx, &db, (1180., 840.));
+        drawn
+            .page
+            .update(drawn.cx, |page, cx| page.reveal("settings.about", cx));
+        drawn.cx.run_until_parked();
+        drawn.resize(1180., 840.);
+        drawn.page.read_with(drawn.cx, |page, _| {
+            assert_eq!(page.reveal.get(), None);
+            let mut fit = page.fit.borrow_mut();
+            let first = fit.scroll("settings.first");
+            // The last section: the column at its end.
+            assert!(first.max_offset().y > gpui::px(0.));
+            assert_eq!(first.offset().y, -first.max_offset().y);
+            assert_eq!(fit.scroll("settings.second").offset().y, gpui::px(0.));
+        });
+        // Network, a section of its own entity, in the other column.
+        drawn
+            .page
+            .update(drawn.cx, |page, cx| page.reveal("settings.network", cx));
+        drawn.cx.run_until_parked();
+        drawn.resize(1180., 840.);
+        drawn.page.read_with(drawn.cx, |page, _| {
+            assert_eq!(page.reveal.get(), None);
+            let second = page.fit.borrow_mut().scroll("settings.second");
+            assert!(second.offset().y < gpui::px(0.));
+        });
+    }
+
+    fn draw<'a>(
+        cx: &'a mut gpui::TestAppContext,
+        db: &crate::db::Db,
+        size: (f32, f32),
+    ) -> ui::fitted::test_support::Drawn<'a, SettingsPage> {
+        ui::fitted::test_support::draw(cx, size, |window, cx| {
+            crate::voice::init(cx);
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            let mut page = SettingsPage::new(window, cx);
+            page.attach(ws, window, cx);
+            page
+        })
     }
 
     /// A failed load shows the load error, never an empty profile or no

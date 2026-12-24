@@ -481,7 +481,7 @@ impl Draft {
         let item = o.innermost_over(range.clone(), |k| matches!(k, Kind::ListItem { .. }));
         let (bullets, tasks, numbers) = match item.map(|i| (o.kind(i), o.spans[i].parent)) {
             Some((Kind::ListItem { checked }, Some(list))) => match o.kind(list) {
-                Kind::List { ordered: true } => (false, false, true),
+                Kind::List { ordered: true, .. } => (false, false, true),
                 _ => (checked.is_none(), checked.is_some(), false),
             },
             _ => (false, false, false),

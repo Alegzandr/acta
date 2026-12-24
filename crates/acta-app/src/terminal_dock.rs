@@ -14,7 +14,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
+use crate::page_state::OPENING_DELAY;
 use crate::zoom::px;
 use acta_core::claude_settings::page;
 use acta_core::launch_plan::{LaunchPlan, LeftOut, PlanFolder, launch_plan};
@@ -380,6 +382,9 @@ pub struct TerminalDock {
     unsaved: HashMap<ProjectId, PathBuf>,
     /// The newest launch of each instance.
     generations: HashMap<InstanceKey, u64>,
+    /// When each launch started: a pane still starting says so only after
+    /// [`OPENING_DELAY`].
+    launched: HashMap<InstanceKey, Instant>,
     /// The current page (layout.md 4.5.1), set by the shell; `None` on a
     /// page that owns nothing.
     current: Option<Origin>,
@@ -472,6 +477,7 @@ impl TerminalDock {
             panes: Instances::new(max),
             unsaved: HashMap::new(),
             generations: HashMap::new(),
+            launched: HashMap::new(),
             current: None,
             current_folder: None,
             focus: cx.focus_handle(),
@@ -877,6 +883,12 @@ impl TerminalDock {
             *n += 1;
             *n
         };
+        self.launched.insert(key, Instant::now());
+        cx.spawn(async move |dock, cx| {
+            cx.background_executor().timer(OPENING_DELAY).await;
+            let _ = dock.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
         // The previous session (if any) ends when its view is dropped.
         self.panes.replace(
             key,
@@ -1968,7 +1980,16 @@ impl TerminalDock {
                         )
                         .into_any_element()
                 }
-                Some(Pane::Starting { .. }) => div().flex_1().bg(surface).into_any_element(),
+                Some(Pane::Starting { .. }) => {
+                    let slow = key
+                        .and_then(|key| self.launched.get(&key))
+                        .is_some_and(|at| at.elapsed() >= OPENING_DELAY);
+                    message(&t, surface)
+                        .when(slow, |this| {
+                            this.child(crate::page_state::opening(locale, &t))
+                        })
+                        .into_any_element()
+                }
                 None => self.empty_state(&t, surface, cx),
             };
         let strip = match self.holder() {
@@ -2320,7 +2341,7 @@ impl TerminalDock {
         }
         let mark = if left_out.is_empty() { 0. } else { 14. + 6. };
         let context = Self::context(&origin, locale);
-        let waiting_text = format!("\u{b7} {}", text(locale, Key::TerminalWaiting));
+        let waiting_text = text(locale, Key::TerminalWaiting);
         // Every part at full size, measured with the font.
         let parts = HeaderParts {
             context: ui::text_width(type_scale::SMALL, &context, cx),
@@ -2331,7 +2352,8 @@ impl TerminalDock {
             running: running_note
                 .as_ref()
                 .map(|n| ui::text_width(type_scale::SMALL, n, cx)),
-            waiting: waiting.then(|| ui::text_width(type_scale::SMALL, &waiting_text, cx)),
+            waiting: waiting
+                .then(|| 14. + 4. + ui::text_width(type_scale::SMALL, &waiting_text, cx)),
             restart: action
                 .as_ref()
                 .map(|label| ui::text_width(type_scale::UI, label, cx) + 24.),
@@ -2490,8 +2512,13 @@ impl TerminalDock {
                     this.child(
                         type_scale::SMALL
                             .el()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(4.))
                             .flex_shrink_0()
-                            .text_color(t.warning)
+                            .text_color(t.text_secondary)
+                            .child(icon(Icon::Bot, 14., t.warning))
                             .child(waiting_text),
                     )
                 })

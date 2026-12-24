@@ -446,7 +446,7 @@ fn our_block(block: &BlockNode, out: &mut Vec<B>) {
         } => out.push(B::List {
             ordered: *ordered,
             start: start.unwrap_or(1),
-            // acta-ui's parser keeps each item's spread, not the list's.
+            // acta-ui's parser marks every item of a loose list.
             loose: children
                 .iter()
                 .any(|item| matches!(item, BlockNode::ListItem { spread: true, .. })),

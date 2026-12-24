@@ -81,6 +81,11 @@ pub fn init_for_test(cx: &mut App) {
     });
 }
 
+/// Where a preference that could not be saved is heard.
+pub fn save_failures(cx: &App) -> async_channel::Receiver<()> {
+    cx.global::<Settings>().writer.failures()
+}
+
 /// Write any change not yet on disk, now, on the calling thread. Used at
 /// quit and before an update restarts the app.
 pub fn flush(cx: &mut App) {

@@ -45,6 +45,7 @@ use crate::commands::{self, Command};
 use crate::db::{self, Db, Opened};
 use crate::dialogs::{Dialog, DialogEvent, Kind as DialogKind};
 use crate::due_picker::{AnchorBounds, DuePicker, DuePickerEvent};
+use crate::fade::{self, Leaving};
 use crate::first_run::{FirstRun, FirstRunEvent};
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
@@ -584,6 +585,7 @@ struct Rename {
     saving: bool,
 }
 
+#[derive(Clone)]
 enum Overlay {
     Palette(Entity<Palette>),
     Capture(Entity<Capture>),
@@ -598,6 +600,30 @@ enum Overlay {
     Vault(Entity<crate::vault_dialog::VaultDialog>),
     /// The vault status item's menu.
     VaultMenu(Entity<vault_ui::VaultMenu>),
+}
+
+impl Overlay {
+    fn any(&self) -> gpui::AnyView {
+        match self {
+            Self::Palette(v) => v.clone().into(),
+            Self::Capture(v) => v.clone().into(),
+            Self::Dialog(v) => v.clone().into(),
+            Self::Transcript(v) => v.clone().into(),
+            Self::Viewer(v) => v.clone().into(),
+            Self::FileMenu(v) => v.clone().into(),
+            Self::Vault(v) => v.clone().into(),
+            Self::VaultMenu(v) => v.clone().into(),
+        }
+    }
+
+    fn view(&self) -> AnyElement {
+        self.any().into_any_element()
+    }
+
+    /// Two overlays that follow each other fade each on its own.
+    fn id(&self) -> gpui::EntityId {
+        self.any().entity_id()
+    }
 }
 
 /// A page tab that is not the checked-out one: its history, and its view
@@ -688,6 +714,9 @@ struct Bench {
     questions_filter: Option<crate::questions_model::Filter>,
     toast: Option<Toast>,
     toast_timer: Task<()>,
+    /// The toast and the overlay on their way out (6.3).
+    leaving_toast: Leaving<Toast>,
+    leaving_overlay: Leaving<Overlay>,
     dock: Entity<TerminalDock>,
     /// Claude Code (no project) (layout.md 4.5.1).
     free_dock: Entity<TerminalDock>,
@@ -914,6 +943,20 @@ impl Shell {
                 ws.toast(message, ToastKind::Error, cx);
             });
         }
+        // A setting that could not be written: said once, until one is.
+        let failures = settings::save_failures(cx);
+        let toasts = ws.downgrade();
+        cx.spawn(async move |_, cx| {
+            while failures.recv().await.is_ok() {
+                if toasts
+                    .update(cx, |ws, cx| ws.toast_error(Key::ErrorSave, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
         let files = cx.new(|_| crate::attach_ui::Files::new(ws.clone()));
         cx.set_global(crate::attach_ui::FilesHub(files.clone()));
         let dock = cx.new(|cx| TerminalDock::new(ws.clone(), false, cx));
@@ -1043,6 +1086,8 @@ impl Shell {
             questions_filter: None,
             toast: None,
             toast_timer: Task::ready(()),
+            leaving_toast: Leaving::default(),
+            leaving_overlay: Leaving::default(),
             dock,
             free_dock,
             sessions,
@@ -2815,21 +2860,16 @@ impl Shell {
         self.navigate(Route::Settings, true, window, cx);
     }
 
-    /// "Voice settings": Settings, scrolled to Voice.
-    fn open_voice_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Settings, scrolled to the section `key`.
+    pub(crate) fn open_settings_at(
+        &mut self,
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_settings(window, cx);
         if let Some(bench) = self.bench() {
-            bench.settings.update(cx, |page, cx| page.reveal_voice(cx));
-        }
-    }
-
-    /// Settings, scrolled to Network.
-    fn open_network_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_settings(window, cx);
-        if let Some(bench) = self.bench() {
-            bench
-                .settings
-                .update(cx, |page, cx| page.reveal_network(cx));
+            bench.settings.update(cx, |page, cx| page.reveal(key, cx));
         }
     }
 
@@ -2838,6 +2878,11 @@ impl Shell {
         if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
             network.update(cx, |n, _| n.stop_waiting());
         }
+    }
+
+    /// "Voice settings": Settings, scrolled to Voice.
+    fn open_voice_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_at("settings.voice", window, cx);
     }
 
     /// The first-use dialog of dictation; a download that ended before is
@@ -3748,6 +3793,10 @@ impl Shell {
             return;
         }
         let Some(bench) = self.bench() else { return };
+        // An overlay fading out may still ask to close, on a click outside it.
+        if bench.overlay.is_none() && bench.leaving_overlay.is_leaving() {
+            return;
+        }
         bench.overlay = None;
         let queued = bench.queued_answer.take();
         if let Some(handle) = bench.return_focus.take() {
@@ -4111,10 +4160,7 @@ impl Shell {
             | Command::VaultHelloSetup
             | Command::VaultChangeMaster => self.vault_recovery(command, window, cx),
             Command::VaultSettings => {
-                self.open_settings(window, cx);
-                if let Some(bench) = self.bench() {
-                    bench.settings.update(cx, |page, cx| page.reveal_vault(cx));
-                }
+                self.open_settings_at("settings.vault", window, cx);
             }
             Command::ContactNew => self.open_palette(None, Some(CreateKind::Contact), window, cx),
             Command::Contact(c) => {
@@ -5095,11 +5141,7 @@ impl Shell {
             }
             // Settings scrolled to the block, as the status bar opens it.
             "ready-reveal" => {
-                self.open_settings(window, cx);
-                if let Some(bench) = self.bench() {
-                    let page = bench.settings.clone();
-                    page.update(cx, |page, cx| page.reveal_ready(cx));
-                }
+                self.open_settings_at("settings.claude", window, cx);
             }
             "ready-quit" => {
                 self.open_dialog(DialogKind::QuitInstalling { tool: Tool::Git }, window, cx)
@@ -6623,15 +6665,8 @@ impl Shell {
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     match status {
                         claude_setup::Status::NoFolder => shell.set_project_folder(window, cx),
-                        // A required row is not ready: Settings, at the block.
-                        claude_setup::Status::NotInstalled | claude_setup::Status::SignedOut => {
-                            shell.open_settings(window, cx);
-                            if let Some(bench) = shell.bench() {
-                                let page = bench.settings.clone();
-                                page.update(cx, |page, cx| page.reveal_ready(cx));
-                            }
-                        }
-                        _ => shell.open_settings(window, cx),
+                        // Settings at Claude Code, headed by its Ready block.
+                        _ => shell.open_settings_at("settings.claude", window, cx),
                     }
                 })),
         };
@@ -6756,7 +6791,7 @@ impl Shell {
                                         .child(version),
                                 )
                                 .on_click(cx.listener(|shell, _, window, cx| {
-                                    shell.open_settings(window, cx)
+                                    shell.open_settings_at("settings.about", window, cx)
                                 })),
                         )
                     }),
@@ -7254,51 +7289,58 @@ impl Shell {
     /// which closes them and reaches nothing behind (the user's report of
     /// 2026-11-22: the app behind stayed clickable under the palette).
     fn overlay_element(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let outside = cx.listener(|shell, _: &gpui::MouseDownEvent, window, cx| {
-            shell.overlay_clicked_outside(window, cx)
-        });
         let bench = self.bench()?;
-        let top = |child: AnyElement| {
-            deferred(
-                div()
+        let Some(overlay) = bench.overlay.clone() else {
+            let last = bench.leaving_overlay.follow(None, cx, |s: &mut Self| {
+                Some(&mut s.bench()?.leaving_overlay)
+            })?;
+            let layer = match &last {
+                Overlay::Palette(_) | Overlay::Capture(_) => div()
                     .id("overlay-catcher")
-                    .absolute()
-                    .top_0()
-                    .left_0()
                     .size_full()
-                    .occlude()
-                    .on_any_mouse_down(outside)
                     .pt(px(96.))
                     .flex()
                     .justify_center()
                     .items_start()
-                    .child(child),
-            )
-            .with_priority(OVERLAY_PRIORITY)
-            .into_any_element()
+                    .child(last.view())
+                    .into_any_element(),
+                _ => last.view(),
+            };
+            return Some(
+                deferred(fade::fade_out_window(("overlay", last.id()), layer))
+                    .with_priority(OVERLAY_PRIORITY)
+                    .into_any_element(),
+            );
         };
-        Some(match bench.overlay.as_ref()? {
-            Overlay::Palette(palette) => top(palette.clone().into_any_element()),
-            Overlay::Capture(capture) => top(capture.clone().into_any_element()),
-            Overlay::Dialog(dialog) => deferred(dialog.clone())
+        // The vault's own go at once: a locked vault leaves nothing on screen.
+        if matches!(overlay, Overlay::Vault(_) | Overlay::VaultMenu(_)) {
+            bench.leaving_overlay = Leaving::default();
+        } else {
+            bench
+                .leaving_overlay
+                .follow(Some(&overlay), cx, |_: &mut Self| None);
+        }
+        let layer = match &overlay {
+            Overlay::Palette(_) | Overlay::Capture(_) => div()
+                .id("overlay-catcher")
+                .size_full()
+                .occlude()
+                .on_any_mouse_down(cx.listener(|shell, _: &gpui::MouseDownEvent, window, cx| {
+                    shell.overlay_clicked_outside(window, cx)
+                }))
+                .pt(px(96.))
+                .flex()
+                .justify_center()
+                .items_start()
+                .child(overlay.view())
+                .into_any_element(),
+            _ => overlay.view(),
+        };
+        Some(
+            deferred(fade::fade_in_window(("overlay", overlay.id()), layer))
                 .with_priority(OVERLAY_PRIORITY)
                 .into_any_element(),
-            Overlay::Transcript(dialog) => deferred(dialog.clone())
-                .with_priority(OVERLAY_PRIORITY)
-                .into_any_element(),
-            Overlay::Viewer(viewer) => deferred(viewer.clone())
-                .with_priority(OVERLAY_PRIORITY)
-                .into_any_element(),
-            Overlay::FileMenu(menu) => deferred(menu.clone())
-                .with_priority(OVERLAY_PRIORITY)
-                .into_any_element(),
-            Overlay::Vault(dialog) => deferred(dialog.clone())
-                .with_priority(OVERLAY_PRIORITY)
-                .into_any_element(),
-            Overlay::VaultMenu(menu) => deferred(menu.clone())
-                .with_priority(OVERLAY_PRIORITY)
-                .into_any_element(),
-        })
+        )
     }
 
     /// The palette is open: `Tab` never leaves it.
@@ -7327,150 +7369,165 @@ impl Shell {
     }
 
     fn toast_element(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bench = self.bench()?;
+        let toast = bench.toast.clone();
+        let last = bench
+            .leaving_toast
+            .follow(toast.as_ref(), cx, |s: &mut Self| {
+                Some(&mut s.bench()?.leaving_toast)
+            });
+        // One toast that takes another's place swaps with it: one id.
+        match toast {
+            Some(toast) => Some(fade::fade_in_window(
+                "toast-fade",
+                self.toast_box(toast, cx),
+            )),
+            None => Some(fade::fade_out_window(
+                "toast-fade",
+                self.toast_box(last?, cx),
+            )),
+        }
+    }
+
+    fn toast_box(&mut self, toast: Toast, cx: &mut Context<Self>) -> AnyElement {
         let t = cx.global::<Tokens>().clone();
         let locale = settings::locale(cx);
-        let bench = self.bench()?;
-        let toast = bench.toast.clone()?;
         if matches!(
             toast.kind,
             ToastKind::Layout | ToastKind::LayoutReset | ToastKind::LayoutNoRoom
         ) {
-            return Some(self.layout_toast_element(toast, &t, locale, cx));
+            return self.layout_toast_element(toast, &t, locale, cx);
         }
         if let Some(crate::workspace::ToastAction::EditDone(key)) = toast.action {
-            return Some(self.edit_done_element(toast.message.clone(), key, &t, locale, cx));
+            return self.edit_done_element(toast.message.clone(), key, &t, locale, cx);
         }
         let glyph = match toast.kind {
             ToastKind::Error => Some(icon(Icon::TriangleAlert, 16., t.danger)),
             ToastKind::Done => Some(icon(Icon::Check, 16., t.success)),
             _ => None,
         };
-        Some(
-            div()
-                .id("toast")
-                .on_hover(
-                    cx.listener(|shell, hovered: &bool, _, cx| shell.hover_toast(*hovered, cx)),
-                )
-                .absolute()
-                .left(px(16.))
-                .bottom(px(16.))
-                .max_w(px(360.))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .px(px(12.))
-                .py(px(8.))
-                .bg(t.bg_overlay)
-                .border(px(1.))
-                .border_color(t.border_default)
-                .rounded(px(RADIUS_LG))
-                .shadow(vec![t.shadow_overlay()])
-                .children(glyph)
-                .child(
-                    // `min_w_0`: the message wraps inside the toast's 360
-                    // instead of running past its background.
-                    type_scale::UI
-                        .el()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(t.text_primary)
-                        .child(toast.message.clone()),
-                )
-                .children(toast.action.clone().map(|action| {
-                    match action {
-                        // Drawn by `edit_done_element`.
-                        crate::workspace::ToastAction::EditDone(_) => div().into_any_element(),
-                        crate::workspace::ToastAction::Reveal(path) => ui::button(
-                            "toast-reveal",
-                            text(locale, Key::AttachShowInFolder),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        // The parent folder with the file selected, never the file.
-                        .on_click(move |_, _, cx| cx.reveal_path(&path))
-                        .into_any_element(),
-                        crate::workspace::ToastAction::ShowToCheck(project) => ui::button(
-                            "toast-show",
-                            text(locale, Key::KbScanShow),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(move |shell, _, window, cx| {
-                            if let Some(bench) = shell.bench() {
-                                bench.toast = None;
-                            }
-                            shell.open_kb_chip(
-                                project,
-                                crate::kb_model::Chip::ToCheck,
-                                None,
-                                window,
-                                cx,
-                            );
-                        }))
-                        .into_any_element(),
-                        crate::workspace::ToastAction::RetryWrite(id) => ui::button(
-                            "toast-retry-write",
-                            text(locale, Key::CommonTryAgain),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            if let Some(bench) = shell.bench() {
-                                bench.toast = None;
-                                let ws = bench.ws.clone();
-                                ws.update(cx, |ws, cx| ws.retry_write(id, cx));
-                            }
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                        crate::workspace::ToastAction::RetrySave(file, path) => ui::button(
-                            "toast-retry",
-                            text(locale, Key::CommonRetry),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            if let Some(bench) = shell.bench() {
-                                bench.toast = None;
-                                let (file, path) = ((*file).clone(), path.clone());
-                                bench
-                                    .files
-                                    .clone()
-                                    .update(cx, |files, cx| files.save_to(file, path, cx));
-                            }
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                    }
-                }))
-                .when(toast.kind == ToastKind::Undo, |this| {
-                    this.child(
-                        ui::button(
-                            "toast-undo",
-                            text(locale, Key::CommonUndo),
-                            Variant::Ghost,
-                            false,
-                            &t,
-                        )
-                        .on_click(cx.listener(|shell, _, window, cx| shell.undo(window, cx))),
+        div()
+            .id("toast")
+            .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.hover_toast(*hovered, cx)))
+            .absolute()
+            .left(px(16.))
+            .bottom(px(16.))
+            .max_w(px(360.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .py(px(8.))
+            .bg(t.bg_overlay)
+            .border(px(1.))
+            .border_color(t.border_default)
+            .rounded(px(RADIUS_LG))
+            .shadow(vec![t.shadow_overlay()])
+            .children(glyph)
+            .child(
+                // `min_w_0`: the message wraps inside the toast's 360
+                // instead of running past its background.
+                type_scale::UI
+                    .el()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(t.text_primary)
+                    .child(toast.message.clone()),
+            )
+            .children(toast.action.clone().map(|action| {
+                match action {
+                    // Drawn by `edit_done_element`.
+                    crate::workspace::ToastAction::EditDone(_) => div().into_any_element(),
+                    crate::workspace::ToastAction::Reveal(path) => ui::button(
+                        "toast-reveal",
+                        text(locale, Key::AttachShowInFolder),
+                        Variant::Ghost,
+                        false,
+                        &t,
                     )
-                })
-                .child(
-                    ui::ghost_icon_button("toast-close", Icon::X, 24., false, false, true, &t)
-                        .on_click(cx.listener(|shell, _, _, cx| {
-                            if let Some(bench) = shell.bench() {
-                                bench.toast = None;
-                            }
-                            cx.notify();
-                        })),
+                    // The parent folder with the file selected, never the file.
+                    .on_click(move |_, _, cx| cx.reveal_path(&path))
+                    .into_any_element(),
+                    crate::workspace::ToastAction::ShowToCheck(project) => ui::button(
+                        "toast-show",
+                        text(locale, Key::KbScanShow),
+                        Variant::Ghost,
+                        false,
+                        &t,
+                    )
+                    .on_click(cx.listener(move |shell, _, window, cx| {
+                        if let Some(bench) = shell.bench() {
+                            bench.toast = None;
+                        }
+                        shell.open_kb_chip(
+                            project,
+                            crate::kb_model::Chip::ToCheck,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }))
+                    .into_any_element(),
+                    crate::workspace::ToastAction::RetryWrite(id) => ui::button(
+                        "toast-retry-write",
+                        text(locale, Key::CommonTryAgain),
+                        Variant::Ghost,
+                        false,
+                        &t,
+                    )
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        if let Some(bench) = shell.bench() {
+                            bench.toast = None;
+                            let ws = bench.ws.clone();
+                            ws.update(cx, |ws, cx| ws.retry_write(id, cx));
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                    crate::workspace::ToastAction::RetrySave(file, path) => ui::button(
+                        "toast-retry",
+                        text(locale, Key::CommonRetry),
+                        Variant::Ghost,
+                        false,
+                        &t,
+                    )
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        if let Some(bench) = shell.bench() {
+                            bench.toast = None;
+                            let (file, path) = ((*file).clone(), path.clone());
+                            bench
+                                .files
+                                .clone()
+                                .update(cx, |files, cx| files.save_to(file, path, cx));
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                }
+            }))
+            .when(toast.kind == ToastKind::Undo, |this| {
+                this.child(
+                    ui::button(
+                        "toast-undo",
+                        text(locale, Key::CommonUndo),
+                        Variant::Ghost,
+                        false,
+                        &t,
+                    )
+                    .on_click(cx.listener(|shell, _, window, cx| shell.undo(window, cx))),
                 )
-                .into_any_element(),
-        )
+            })
+            .child(
+                ui::ghost_icon_button("toast-close", Icon::X, 24., false, false, true, &t)
+                    .on_click(cx.listener(|shell, _, _, cx| {
+                        if let Some(bench) = shell.bench() {
+                            bench.toast = None;
+                        }
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
     }
 
     /// "{file} saved to the note. Done?" (components-attachments.md 5):
@@ -8070,7 +8127,10 @@ impl Render for Shell {
                     .flex_1()
                     .min_h_0()
                     .child(self.key_loss(db, unreadable, kept, cx))
-                    .children(dialog.map(|d| deferred(d).into_any_element()))
+                    .children(dialog.map(|d| {
+                        deferred(fade::fade_in_window(("dialog-in", d.entity_id()), d))
+                            .into_any_element()
+                    }))
                     .into_any_element()
             }
             Content::OpenFailed { db } => {
@@ -8158,7 +8218,7 @@ impl Render for Shell {
             )
             .on_action(
                 cx.listener(|s, _: &crate::network::OpenNetworkSettings, w, cx| {
-                    s.open_network_settings(w, cx)
+                    s.open_settings_at("settings.network", w, cx)
                 }),
             )
             .on_action(

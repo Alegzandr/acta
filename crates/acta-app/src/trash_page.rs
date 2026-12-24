@@ -663,7 +663,7 @@ impl TrashPage {
             t.text_tertiary
         };
         let ring = ui::ring_shadow(t, false);
-        let (hover, selected_bg) = (t.fill_hover, t.fill_selected);
+        let (hover, pressed, selected_bg) = (t.fill_hover, t.fill_pressed, t.fill_selected);
         div()
             .id(("trash-row", index))
             .flex()
@@ -678,6 +678,7 @@ impl TrashPage {
             .when(cursor, |this| this.shadow(ring))
             .when(!selected && selectable, |this| {
                 this.hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(pressed))
             })
             .when(!selectable, |this| {
                 this.tooltip(ui::tip(text(locale, Key::TrashKeptTip)))
@@ -766,7 +767,8 @@ impl TrashPage {
 
     /// The toolbar (28, always there so selecting moves nothing):
     /// "{n} selected" with why a button is disabled, Restore and Delete
-    /// permanently... at the left, Empty trash... at the right.
+    /// permanently... at the left, Empty trash... at the right. In a
+    /// column too narrow for all of it, the words are under the buttons.
     fn toolbar(&self, locale: Locale, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
         let n = self.selection.selected.len();
         let can = self.command_state();
@@ -801,43 +803,68 @@ impl TrashPage {
         .when(can.empty, |this| {
             this.on_click(cx.listener(|page, _, _, cx| page.confirm_purge(true, cx)))
         });
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(8.))
-            .h(px(28.))
-            .when(n > 0, |this| {
-                this.child(
-                    type_scale::SMALL
-                        .el()
-                        .flex_none()
-                        .font_features(type_scale::tabular())
-                        .text_color(t.text_tertiary)
-                        .child(tr(
-                            locale,
-                            Key::TrashSelected,
-                            &[("n", Arg::Count(n as u64))],
-                        )),
-                )
-            })
-            .when_some(self.reason(locale), |this, reason| {
-                this.child(
-                    type_scale::SMALL
-                        .el()
-                        .id("trash-reason")
-                        .debug_selector(|| "trash-reason".into())
-                        .min_w_0()
-                        .truncate()
-                        .text_color(t.text_secondary)
-                        .tooltip(ui::tip(reason.clone()))
-                        .child(reason),
-                )
-            })
+        let count = |n: u64| tr(locale, Key::TrashSelected, &[("n", Arg::Count(n))]);
+        let said = [
+            (n > 0).then(|| {
+                type_scale::SMALL
+                    .el()
+                    .flex_none()
+                    .font_features(type_scale::tabular())
+                    .text_color(t.text_tertiary)
+                    .child(count(n as u64))
+                    .into_any_element()
+            }),
+            self.reason(locale).map(|reason| {
+                type_scale::SMALL
+                    .el()
+                    .id("trash-reason")
+                    .debug_selector(|| "trash-reason".into())
+                    .min_w_0()
+                    .truncate()
+                    .text_color(t.text_secondary)
+                    .tooltip(ui::tip(reason.clone()))
+                    .child(reason)
+                    .into_any_element()
+            }),
+        ];
+        // What the row needs whatever is selected, so that selecting never
+        // changes its form: the longest count, some of a reason, the three
+        // buttons, 24 around each label, and the gaps.
+        let labels: f32 = [
+            Key::CommonRestore,
+            Key::TrashDeleteSelected,
+            Key::TrashEmptyAll,
+        ]
+        .into_iter()
+        .map(|key| ui::text_width(type_scale::UI, &text(locale, key), cx) + 24.)
+        .sum();
+        let buttons = labels + 3. * 8.;
+        let words = ui::text_width(type_scale::SMALL, &count(9999), cx) + 120. + 2. * 8.;
+        let one_line = buttons + words <= ui::column_width();
+        let (beside, under) = if one_line {
+            (Some(said), None)
+        } else {
+            (None, Some(said))
+        };
+        let row = |gap: f32| div().flex().flex_row().items_center().gap(px(gap));
+        let actions = row(8.)
+            .min_h(px(28.))
+            .children(beside.into_iter().flatten().flatten())
             .child(restore)
             .child(delete)
             .child(div().flex_1())
-            .child(empty_all)
+            .child(empty_all);
+        div().flex().flex_col().gap(px(4.)).map(|this| {
+            if one_line {
+                this.child(actions)
+            } else {
+                // The words take a line of their own, always there.
+                let words = row(8.)
+                    .h(px(type_scale::SMALL.line()))
+                    .children(under.into_iter().flatten().flatten());
+                this.child(actions.flex_wrap()).child(words)
+            }
+        })
     }
 }
 
@@ -1366,7 +1393,7 @@ mod tests {
     /// too.
     #[gpui::test]
     fn a_long_reason_leaves_room_for_the_buttons(cx: &mut gpui::TestAppContext) {
-        for size in [(1180., 840.), (780., 840.)] {
+        for size in [(1180., 840.), (780., 840.), (560., 840.), (470., 840.)] {
             let (db, _dir) = temp_db();
             let mut h = held(cx, &db, size);
             let inside = h.inside;
@@ -1381,9 +1408,11 @@ mod tests {
             h.select(&[inside]);
             let reason = h.drawn.cx.debug_bounds("trash-reason").expect("a reason");
             let empty = h.drawn.cx.debug_bounds("trash-empty").expect("the button");
-            assert!(reason.right() < empty.left());
+            // Beside the buttons, or under them on a line of its own.
+            assert!(reason.right() < empty.left() || reason.top() >= empty.bottom());
+            assert!(crate::zoom::eff(reason.right()) <= size.0 - 16.);
             let right = crate::zoom::eff(empty.right());
-            assert!(right <= size.0 - 24., "{size:?}: {right}");
+            assert!(right <= size.0 - 16., "{size:?}: {right}");
         }
     }
 

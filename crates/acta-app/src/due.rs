@@ -12,10 +12,13 @@
 use std::time::Duration;
 
 use acta_core::date::{Date, DueState, Zone, due_state, parse_typed};
-use gpui::{App, Global};
+use gpui::{App, Div, Global, Hsla, ParentElement as _, Styled as _, div};
 
 use crate::i18n::time::{self, LocalTime};
 use crate::i18n::{Arg, Key, Locale, text, tr};
+use crate::icons::{Icon, icon};
+use crate::theme::Tokens;
+use crate::zoom::px;
 
 // ---- today ----
 
@@ -148,6 +151,28 @@ pub struct Cell {
     /// `clock-alert` before the text: an overdue open record.
     pub alert: bool,
     pub tip: String,
+}
+
+/// The colour of a due phrase's or cell's words: the warning is its
+/// glyph's, never the words' (components-records.md 5, Due row).
+pub fn words_color(tone: Tone, t: &Tokens) -> Hsla {
+    match tone {
+        Tone::Warning | Tone::Secondary => t.text_secondary,
+        Tone::Tertiary => t.text_tertiary,
+    }
+}
+
+/// A relative phrase on its line, after `clock-alert` when overdue.
+pub fn phrase_line(words: String, tone: Tone, glyph: f32, t: &Tokens) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(4.))
+        .whitespace_nowrap()
+        .text_color(words_color(tone, t))
+        .children((tone == Tone::Warning).then(|| icon(Icon::ClockAlert, glyph, t.warning)))
+        .child(words)
 }
 
 /// The Due cell of a record (a topic, or an epic of the Overview); `None`

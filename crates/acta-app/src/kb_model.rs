@@ -119,6 +119,13 @@ impl Filters {
         *self == Filters::default()
     }
 
+    /// How many are set.
+    pub fn count(&self) -> usize {
+        usize::from(self.level.is_some())
+            + usize::from(self.kind.is_some())
+            + usize::from(self.author.is_some())
+    }
+
     pub fn keeps(&self, entry: &KbSummary) -> bool {
         self.level.is_none_or(|l| entry.owner.level() == l)
             && self.kind.is_none_or(|k| entry.kind == k)

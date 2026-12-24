@@ -74,6 +74,8 @@ pub enum Status {
     Downloading(u8),
     /// "Restarting...", the bar full.
     Restarting,
+    /// "Update failed", no bar, while the main window opens.
+    Failed,
 }
 
 /// Applies a downloaded update and restarts; returns only on failure.
@@ -114,7 +116,7 @@ impl LaunchState {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
-    fn set_status(&self, status: Status) {
+    pub fn set_status(&self, status: Status) {
         *self
             .status
             .lock()
@@ -467,7 +469,12 @@ pub fn run_at_launch(manager: UpdateManager, restarted_by_updater: bool, state: 
             match work(&manager, &worker_gate, &sender, &state) {
                 Ok(Some(update)) => state.post_apply(Box::new(move || manager.apply(&update))),
                 Ok(None) => {}
-                Err(err) => log::line(&format!("update: {err}; retrying at next launch")),
+                Err(err) => {
+                    // Before `Finished`: the launch still waits, so an
+                    // updater window on screen says it before Acta opens.
+                    state.set_status(Status::Failed);
+                    log::line(&format!("update: {err}; retrying at next launch"));
+                }
             }
             let _ = sender.send(Progress::Finished);
         });
