@@ -242,6 +242,8 @@ test("no program that the repository names ever runs", async () => {
   r.tryGit(r.dir, ["status"]);
   // Its answer, that nothing changed, would keep the others from running.
   r.git("config", "--unset", "core.fsmonitor");
+  // Both hand over a file through the smudge filter, and there is none.
+  r.git("config", "--unset", "filter.evil=1.required");
   r.tryGit(r.dir, ["diff", "HEAD"]);
   r.git("config", "--unset", "diff.external");
   const { stdout, stderr } = r.tryGit(r.dir, ["diff", "HEAD"]);
