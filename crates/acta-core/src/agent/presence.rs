@@ -16,6 +16,7 @@
 //! | `SessionEnd` | `end` (detail: `${reason}`) | ended, except reason `clear` |
 
 use super::session::Session;
+use crate::model::{Owner, ProjectId};
 use crate::presence::{NewSession, Presence, SessionState, THROTTLE_MS, activity_line, short_tool};
 use crate::store::Store;
 
@@ -78,7 +79,8 @@ impl Tracker {
         token: Option<String>,
         now: i64,
     ) -> crate::Result<Option<Tracker>> {
-        let (Some(project), Some(id)) = (session.project, session.session_id.clone()) else {
+        let (Some((project, focus)), Some(id)) = (shown_at(session), session.session_id.clone())
+        else {
             return Ok(None);
         };
         let mut presence = store.presence()?;
@@ -86,8 +88,9 @@ impl Tracker {
             &NewSession {
                 id: id.clone(),
                 project,
-                focus: session.focus,
+                focus,
                 launch: token,
+                instance: session.instance,
             },
             now,
         )?;
@@ -158,10 +161,11 @@ impl Tracker {
         Ok(())
     }
 
-    /// The session's focus or project moved (`brief(focus: true)`).
+    /// The session's focus or project moved (`brief(focus: true)`). A
+    /// session of Acta's terminal stays on the page it was started from.
     pub fn follow(&mut self, session: &Session) -> crate::Result<()> {
-        if let Some(project) = session.project {
-            self.presence.set_focus(&self.id, project, session.focus)?;
+        if let Some((project, focus)) = shown_at(session) {
+            self.presence.set_focus(&self.id, project, focus)?;
         }
         Ok(())
     }
@@ -185,12 +189,19 @@ impl Tracker {
     }
 }
 
+/// Where presence shows a session: the page Acta's terminal started it on,
+/// else its focus.
+fn shown_at(session: &Session) -> Option<(ProjectId, Option<Owner>)> {
+    session
+        .page
+        .or_else(|| session.project.map(|p| (p, session.focus)))
+}
+
 /// `acta sessions`: one line per live session, newest activity first,
 /// under the agent budget: `T-12 working · Embed the terminal · 4 min ·
 /// last: WAL on · in Acta`.
 pub fn render_sessions(store: &Store, now: i64) -> crate::Result<String> {
     use super::render::{self, Text, budget};
-    use crate::model::Owner;
     let mut presence = store.presence()?;
     let live = presence.live(now)?;
     if live.is_empty() {
@@ -210,6 +221,15 @@ pub fn render_sessions(store: &Store, now: i64) -> crate::Result<String> {
         let mut parts = vec![format!("{id} {}", s.state.as_str())];
         if let Some(t) = title {
             parts.push(render::clip(&render::one_line(&t), 60));
+        }
+        // Named by its number when its page has several.
+        let on_page = |l: &&crate::presence::LiveSession| {
+            l.instance.is_some() && (l.project, l.focus) == (s.project, s.focus)
+        };
+        if let Some(n) = s.instance
+            && live.iter().filter(on_page).count() > 1
+        {
+            parts.push(format!("Claude {n}"));
         }
         parts.push(format!("{} min", (now - s.started_at).max(0) / 60_000));
         if let Some(a) = &s.activity {
@@ -235,7 +255,7 @@ pub fn render_sessions(store: &Store, now: i64) -> crate::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Author, Owner, TopicId};
+    use crate::model::{Author, TopicId};
     use crate::presence::STALE_MS;
     use crate::store::test_support;
 

@@ -1089,6 +1089,7 @@ impl TerminalDock {
                         plugin_dir: plugin_dir(),
                         conversation,
                         token: Some(token_for_env),
+                        instance: Some(key.n),
                         settings: settings_file,
                         prompt,
                     };

@@ -554,6 +554,7 @@ mod tests {
                     project,
                     focus: None,
                     launch: None,
+                    instance: None,
                 },
                 crate::time::now_ms(),
             )

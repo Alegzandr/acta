@@ -443,6 +443,7 @@ mod tests {
             project: ProjectId(1),
             focus,
             launch: launch.map(str::to_owned),
+            instance: None,
             started_at: 0,
             activity_at: 0,
             alive_at: 0,

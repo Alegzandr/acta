@@ -12,7 +12,7 @@
 //! One row per Claude Code session, written only by that session's `acta mcp`
 //! process (at start, on a heartbeat, on Acta's `mcp_tool` hooks and when the
 //! agent writes to Acta). What a row may hold is fixed: the opaque session id,
-//! the focus ids, an opaque launch token, times, a coarse state, the name of
+//! the focus ids, an opaque launch token, its instance number, times, a coarse state, the name of
 //! the last tool, and a one-line activity taken from what the agent itself
 //! wrote to Acta (a `log` text, a knowledge title). Never prompt text, tool
 //! input or output, or file content.
@@ -21,7 +21,7 @@ use crate::db::{self, ChangeWatcher, Mode};
 use crate::error::{OpenError, Result};
 use crate::keys::Key;
 use crate::model::{EpicId, KbId, Owner, ProjectId, TopicId};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use std::path::{Path, PathBuf};
 
 pub const PRESENCE_FILE: &str = "presence.db";
@@ -38,6 +38,11 @@ const PRUNE_MS: i64 = crate::time::MS_PER_DAY;
 pub const THROTTLE_MS: i64 = 15_000;
 /// The activity line is cut to this many characters.
 pub const ACTIVITY_CHARS: usize = 100;
+
+/// Columns added since the first `presence.db`, for files made before them:
+/// the knowledge entries the session last touched (ADR 0015, 6: ids,
+/// revisions and times only), and its number on its page ("Claude 2").
+const ADDED: [(&str, &str); 2] = [("kb_recent", "TEXT"), ("instance", "INTEGER")];
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS sessions (
@@ -98,6 +103,8 @@ pub struct LiveSession {
     pub focus: Option<Owner>,
     /// The token of the Acta terminal that started it (`ACTA_LAUNCH`).
     pub launch: Option<String>,
+    /// Its number among its page's sessions in Acta ("Claude 2").
+    pub instance: Option<u32>,
     pub started_at: i64,
     pub activity_at: i64,
     pub alive_at: i64,
@@ -122,6 +129,7 @@ pub struct NewSession {
     pub project: ProjectId,
     pub focus: Option<Owner>,
     pub launch: Option<String>,
+    pub instance: Option<u32>,
 }
 
 /// A connection to `presence.db`.
@@ -137,7 +145,7 @@ impl Presence {
     /// created again: presence is rebuilt by the sessions within a minute.
     pub(crate) fn open(data_dir: &Path, key: &Key) -> Result<Presence, OpenError> {
         let path = data_dir.join(PRESENCE_FILE);
-        let conn = match db::connect(&path, key, Mode::Live { create: true }) {
+        let mut conn = match db::connect(&path, key, Mode::Live { create: true }) {
             Ok(c) => c,
             Err(OpenError::KeyWrongOrCorrupt { .. }) => {
                 for suffix in ["", "-wal", "-shm"] {
@@ -149,17 +157,7 @@ impl Presence {
             }
             Err(e) => return Err(e),
         };
-        conn.execute_batch(SCHEMA)?;
-        // ADR 0015, 6: the knowledge entries the session last touched
-        // (ids, revisions and times only), added to files made before it.
-        let has_recent: bool = conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'kb_recent')",
-            [],
-            |r| r.get(0),
-        )?;
-        if !has_recent {
-            conn.execute_batch("ALTER TABLE sessions ADD COLUMN kb_recent TEXT")?;
-        }
+        prepare(&mut conn)?;
         Ok(Presence {
             conn,
             path,
@@ -178,17 +176,19 @@ impl Presence {
     pub fn register(&mut self, s: &NewSession, now: i64) -> Result<()> {
         self.conn.execute(
             "INSERT INTO sessions (id, project_id, focus, launch, started_at, activity_at,
-                 alive_at, state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, 'idle')
+                 alive_at, state, instance)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, 'idle', ?6)
              ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id,
                  focus = excluded.focus, launch = coalesce(excluded.launch, launch),
+                 instance = iif(excluded.launch IS NULL, instance, excluded.instance),
                  alive_at = excluded.alive_at, state = 'idle', ended_at = NULL",
             rusqlite::params![
                 s.id,
                 s.project.0,
                 s.focus.map(|f| f.to_string()),
                 s.launch,
-                now
+                now,
+                s.instance
             ],
         )?;
         Ok(())
@@ -380,7 +380,34 @@ pub fn parse_kb_recent(text: &str) -> Vec<KbTouch> {
 }
 
 const SELECT: &str = "SELECT id, project_id, focus, launch, started_at, activity_at, alive_at,
-    state, tool, activity FROM sessions";
+    state, tool, activity, instance FROM sessions";
+
+fn missing_columns(conn: &Connection) -> rusqlite::Result<Vec<(&'static str, &'static str)>> {
+    let mut stmt = conn.prepare("SELECT name FROM pragma_table_info('sessions')")?;
+    let have: Vec<String> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ADDED
+        .into_iter()
+        .filter(|(name, _)| !have.iter().any(|h| h == name))
+        .collect())
+}
+
+/// Creates the table and its later columns. Several processes make the
+/// first open at the same moment (a session starting while the app or
+/// `acta sessions` reads), so what is missing is looked up again under the
+/// write lock: the second one finds it done instead of failing.
+fn prepare(conn: &mut Connection) -> rusqlite::Result<()> {
+    if missing_columns(conn)?.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch(SCHEMA)?;
+    for (name, kind) in missing_columns(&tx)? {
+        tx.execute_batch(&format!("ALTER TABLE sessions ADD COLUMN {name} {kind}"))?;
+    }
+    tx.commit()
+}
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
     let focus: Option<String> = r.get(2)?;
@@ -396,6 +423,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LiveSession> {
         state: SessionState::parse(&state).unwrap_or(SessionState::Idle),
         tool: r.get(8)?,
         activity: r.get(9)?,
+        instance: r.get(10)?,
     })
 }
 
@@ -465,6 +493,7 @@ mod tests {
             project: ProjectId(1),
             focus: Some(Owner::Topic(TopicId(12))),
             launch: Some("launch-a".into()),
+            instance: Some(2),
         }
     }
 
@@ -477,6 +506,7 @@ mod tests {
         assert_eq!(live[0].state, SessionState::Idle);
         assert_eq!(live[0].focus, Some(Owner::Topic(TopicId(12))));
         assert_eq!(live[0].launch.as_deref(), Some("launch-a"));
+        assert_eq!(live[0].instance, Some(2));
 
         // No beat for STALE_MS: gone from the live list, row kept.
         assert!(p.live(1_000 + STALE_MS).unwrap().is_empty());
@@ -518,6 +548,7 @@ mod tests {
         p.register(
             &NewSession {
                 launch: None,
+                instance: None,
                 ..new("s2")
             },
             40,
@@ -526,6 +557,71 @@ mod tests {
         let s = p.get("s2").unwrap().unwrap();
         assert_eq!(s.state, SessionState::Idle);
         assert_eq!(s.launch.as_deref(), Some("launch-a"));
+        assert_eq!(s.instance, Some(2));
+        // Resumed in another terminal of Acta: its launch and its number.
+        p.register(
+            &NewSession {
+                launch: Some("launch-b".into()),
+                instance: Some(1),
+                ..new("s2")
+            },
+            50,
+        )
+        .unwrap();
+        let s = p.get("s2").unwrap().unwrap();
+        assert_eq!(
+            (s.launch.as_deref(), s.instance),
+            (Some("launch-b"), Some(1))
+        );
+    }
+
+    #[test]
+    fn a_file_from_an_earlier_version_gains_its_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = Key::generate().unwrap();
+        let conn = db::connect(
+            &dir.path().join(PRESENCE_FILE),
+            &key,
+            Mode::Live { create: true },
+        )
+        .unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sessions (id, project_id, started_at, activity_at, alive_at, state)
+             VALUES ('old', 1, 0, 0, 0, 'idle')",
+        )
+        .unwrap();
+        drop(conn);
+        let mut p = Presence::open(dir.path(), &key).unwrap();
+        p.register(&new("s1"), 0).unwrap();
+        let live = p.live(0).unwrap();
+        assert_eq!(live.len(), 2);
+        assert_eq!(p.get("old").unwrap().unwrap().instance, None);
+        assert_eq!(p.get("s1").unwrap().unwrap().instance, Some(2));
+    }
+
+    /// A session registering while another process makes the same first
+    /// open (`acta sessions`, the app, a second session): none may fail, or
+    /// its session would show only at the next heartbeat.
+    #[test]
+    fn first_opens_at_the_same_moment_all_register() {
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let key = Key::generate().unwrap();
+            let gate = std::sync::Barrier::new(6);
+            std::thread::scope(|s| {
+                for i in 0..6 {
+                    let (dir, key, gate) = (dir.path(), &key, &gate);
+                    s.spawn(move || {
+                        gate.wait();
+                        let mut p = Presence::open(dir, key).unwrap();
+                        p.register(&new(&format!("s{i}")), 0).unwrap();
+                    });
+                }
+            });
+            let mut p = Presence::open(dir.path(), &key).unwrap();
+            assert_eq!(p.live(0).unwrap().len(), 6);
+        }
     }
 
     #[test]
