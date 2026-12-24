@@ -1945,19 +1945,6 @@ impl VaultPage {
 
     // ---- the Vault page ----
 
-    fn head(&self, title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyElement {
-        div()
-            .flex_none()
-            .pt(px(ui::fitted::HEAD_TOP))
-            .pb(px(ui::fitted::HEAD_BOTTOM))
-            .px(px(ui::fitted::HEAD_SIDE))
-            .border_b(px(1.))
-            .border_color(t.border_subtle)
-            .child(div().h(px(type_scale::TITLE.line)).child(title))
-            .children(line)
-            .into_any_element()
-    }
-
     fn scope_line(&self, locale: Locale, t: &Tokens, cx: &App) -> AnyElement {
         let count = tr(
             locale,
@@ -2456,7 +2443,7 @@ impl VaultPage {
         let title = page_title(locale, t);
         let exists = self.ws.read(cx).vault.info.is_some();
         if !exists {
-            let head = self.head(title, None, t);
+            let head = ui::fitted::head(title, None, t);
             let body = self.empty_state(
                 Key::VaultNoneTitle,
                 text(locale, Key::VaultNoneBodyStage1),
@@ -2475,7 +2462,7 @@ impl VaultPage {
         }
         if self.loaded && self.entries.is_empty() {
             let line = self.scope_line(locale, t, cx);
-            let head = self.head(title, Some(line), t);
+            let head = ui::fitted::head(title, Some(line), t);
             let body = match self.scope {
                 Scope::List(Some(_)) => text(locale, Key::VaultEmptyBodyProject),
                 _ => text(locale, Key::VaultEmptyBody),
@@ -2497,18 +2484,7 @@ impl VaultPage {
                 .into_any_element();
         }
         let query = self.search.read(cx).value().to_string();
-        let grid = ui::page_group().map(|g| {
-            ui::page_grid::decide(
-                ui::page_grid::GridPage::Vault,
-                g.width,
-                g.height,
-                type_scale::text_size(),
-            )
-        });
-        let columns = match grid.map(|g| g.layout) {
-            Some(ui::page_grid::Layout::Fitted { columns }) => Some(columns),
-            _ => None,
-        };
+        let columns = ui::fitted::columns(ui::page_grid::GridPage::Vault);
         let selected = self.selected.and_then(|id| self.entry(id).cloned());
         if let Some(widths) = columns {
             let line = self.scope_line(locale, t, cx);
@@ -2546,7 +2522,7 @@ impl VaultPage {
                 body: reader_body,
                 shape: Shape::FLEX,
             };
-            let head = self.head(page_title(locale, t), Some(line), t);
+            let head = ui::fitted::head(page_title(locale, t), Some(line), t);
             let extra = format!("{:?}", self.scope);
             if let Some(page) = ui::fitted::page(
                 &self.fit,
@@ -2576,7 +2552,11 @@ impl VaultPage {
             .track_focus(&self.focus)
             .child(
                 ui::column()
-                    .child(self.head(title, Some(self.scope_line(locale, t, cx)), t))
+                    .child(ui::fitted::head(
+                        title,
+                        Some(self.scope_line(locale, t, cx)),
+                        t,
+                    ))
                     .child(div().mt(px(16.)).child(self.toolbar(locale, t, cx)))
                     .child(
                         div()
@@ -2622,18 +2602,7 @@ impl VaultPage {
             )
             .into_any_element()
         });
-        let grid = ui::page_group().map(|g| {
-            ui::page_grid::decide(
-                ui::page_grid::GridPage::VaultEntry,
-                g.width,
-                g.height,
-                type_scale::text_size(),
-            )
-        });
-        let columns = match grid.map(|g| g.layout) {
-            Some(ui::page_grid::Layout::Fitted { columns }) => Some(columns),
-            _ => None,
-        };
+        let columns = ui::fitted::columns(ui::page_grid::GridPage::VaultEntry);
         if let Some(widths) = columns {
             let (a, b) = (widths[0], widths[1]);
             let properties = Region {
@@ -2648,7 +2617,7 @@ impl VaultPage {
                 body: Some(self.secrets(&e, b - 2. * ui::fitted::REGION_SIDE, locale, t, cx)),
                 shape: Shape::FLEX,
             };
-            let head = self.head(self.entry_head(title, id, t, cx), None, t);
+            let head = ui::fitted::head(self.entry_head(title, id, t, cx), None, t);
             if let Some(page) = ui::fitted::page(
                 &self.fit,
                 cx.entity_id(),

@@ -51,6 +51,7 @@ use crate::ui::{self, Variant};
 use crate::when;
 use crate::workspace::{FolderRef, Undo, Workspace};
 
+pub mod arrangement;
 mod folders;
 pub mod questions;
 
@@ -212,6 +213,9 @@ pub struct RecordPage {
     table_due: Option<TableDue>,
     /// The Questions section and the Report to row.
     q: questions::QuestionUi,
+    /// The columns the page was last drawn in (0: stacked), which set its
+    /// reading order (layout.md 4.2.2, Order).
+    drawn_columns: usize,
     /// The blocks `Up` / `Down` step through (interaction.md 6.1), in the
     /// order last drawn, and their focus handles.
     block_order: Vec<record::Block>,
@@ -364,6 +368,7 @@ impl RecordPage {
             row_ids: Default::default(),
             table_due: None,
             q: questions::QuestionUi::default(),
+            drawn_columns: 0,
             block_order: Vec::new(),
             block_focus: Default::default(),
             reveal_block: Default::default(),
@@ -1768,7 +1773,7 @@ impl RecordPage {
         let shown = record::timeline_entries(&data.entries);
         let folders = data.folders.active().is_some();
         record::blocks(
-            self.topic().is_some(),
+            &arrangement::reading_order(self.fold_kind(), self.drawn_columns),
             folders,
             &shown,
             &self.drawn_sections(cx),
@@ -1805,28 +1810,14 @@ impl RecordPage {
         cx.notify();
     }
 
-    /// A block's element: its focus handle, the ring for the keyboard, and
-    /// the measure that brings it into view once stepped to.
-    /// The handles are made before drawing, in `render`.
     /// The columns of this page when its group has room for them (layout.md
-    /// 4.2.2); `None` when it is stacked. Only the project page is fitted
-    /// so far.
+    /// 4.2.2); `None` when it is stacked.
     fn grid(&self) -> Option<Vec<f32>> {
-        if !matches!(self.owner, Owner::Project(_)) {
-            return None;
-        }
-        let group = ui::page_group()?;
-        let (p, h) = (group.width, group.height);
-        let grid = ui::page_grid::decide(
-            ui::page_grid::GridPage::Project,
-            p,
-            h,
-            type_scale::text_size(),
-        );
-        match grid.layout {
-            ui::page_grid::Layout::Fitted { columns } => Some(columns),
-            ui::page_grid::Layout::Stacked { .. } => None,
-        }
+        ui::fitted::columns(match self.owner {
+            Owner::Topic(_) => ui::page_grid::GridPage::Topic,
+            Owner::Epic(_) => ui::page_grid::GridPage::Epic,
+            Owner::Project(_) => ui::page_grid::GridPage::Project,
+        })
     }
 
     /// Draw the sections of the region `key`, `width` wide, at its width
@@ -1839,10 +1830,9 @@ impl RecordPage {
         )
     }
 
-    /// The project page fitted to its group (layout.md 4.2.2, Arrangement:
-    /// as the epic, with Overview in place of Needs attention and no
-    /// Transcripts; screens.md 8.37). `None` when its regions cannot keep
-    /// their floors at this size: the page is then stacked.
+    /// The page fitted to its group, its sections as the regions of
+    /// [`arrangement::groups`]. `None` when they cannot keep their floors at
+    /// this size: the page is then stacked.
     #[allow(clippy::too_many_arguments)]
     fn render_fitted(
         &mut self,
@@ -1854,106 +1844,58 @@ impl RecordPage {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        use ui::fitted::{Column, Item, Region, Shape};
+        use ui::fitted::{Column, Item, Region};
+        let kind = self.fold_kind();
         let three = widths.len() == 3;
-        let a = widths[0];
-        // In three columns B and C are one column of two rows: Questions
-        // beside Knowledge above, the topics across both below.
-        let (q_width, k_width, topics_width) = if three {
-            (widths[1], widths[2], widths[1] + widths[2])
-        } else {
-            (widths[1], a, widths[1])
-        };
-        let scope = self.region_scope("project.properties", a);
-        let properties = Region {
-            key: "project.properties",
-            header: None,
-            body: Some(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(self.render_properties(data, true, due_focused, window, locale, t, cx))
-                    .children(self.render_claude_line(locale, t, cx))
-                    .into_any_element(),
-            ),
-            shape: Shape::CONTENT,
-        };
-        drop(scope);
-        let scope = self.region_scope("project.overview", a);
-        // Its "More" scrolls inside it. In three columns the epic's 35%
-        // holds (the table gives 40% only for two).
-        let overview_cap = if three { 0.35 } else { 0.40 };
-        let overview = self
-            .render_overview(data, locale, t, cx)
-            .map(|p| p.region("project.overview", Shape::capped(overview_cap)));
-        drop(scope);
-        let scope = self.region_scope("project.description", a);
-        let description_shape = if three {
-            Shape::FLEX.prose()
-        } else {
-            Shape::capped(0.25).prose()
-        };
-        let description = self
-            .render_description(data, locale, t, cx)
-            .map(|p| p.region("project.description", description_shape));
-        drop(scope);
-        let scope = self.region_scope("project.questions", q_width);
-        let questions_shape = if three {
-            Shape::CONTENT
-        } else {
-            Shape::capped(0.35)
-        };
-        let questions = self
-            .render_questions(data, locale, t, window, cx)
-            .region("project.questions", questions_shape);
-        drop(scope);
-        let scope = self.region_scope("project.knowledge", k_width);
-        let knowledge = self
-            .render_knowledge(data, locale, t, cx)
-            .region("project.knowledge", Shape::FLEX);
-        drop(scope);
-        let scope = self.region_scope("project.topics", topics_width);
-        let topics = self
-            .render_table(data, locale, t, cx)
-            .region("project.topics", Shape::FLEX);
-        drop(scope);
+        // An epic or a project in three columns: B and C are one column of
+        // two rows, two regions side by side above, the topics across both
+        // below.
+        let across = three && kind != fold::Kind::Topic;
+        let mut group_widths = widths.clone();
+        if across {
+            group_widths.push(widths[1] + widths[2]);
+        }
+        let mut groups: Vec<Vec<Region>> = Vec::new();
+        for (group, width) in arrangement::groups(kind, three)
+            .into_iter()
+            .zip(group_widths)
+        {
+            let mut regions = Vec::new();
+            for (place, shape) in group {
+                let key = arrangement::region_key(kind, place);
+                let scope = self.region_scope(key, width);
+                let part = self.render_place(place, data, due_focused, window, locale, t, cx);
+                drop(scope);
+                regions.extend(part.map(|part| part.region(key, shape)));
+            }
+            groups.push(regions);
+        }
         *self.region_scroll.borrow_mut() = None;
 
-        let mut first = vec![Item::Region(properties)];
-        first.extend(overview.map(Item::Region));
-        first.extend(description.map(Item::Region));
-        let columns = if three {
-            vec![
-                Column {
-                    width: a,
-                    items: first,
-                },
-                Column {
-                    width: topics_width,
-                    items: vec![
-                        Item::Row {
-                            key: "project.above",
-                            cap: 0.38,
-                            flex: false,
-                            cells: vec![(widths[1], vec![questions]), (widths[2], vec![knowledge])],
-                        },
-                        Item::Region(topics),
-                    ],
-                },
-            ]
-        } else {
-            first.push(Item::Region(knowledge));
-            vec![
-                Column {
-                    width: a,
-                    items: first,
-                },
-                Column {
-                    width: widths[1],
-                    items: vec![Item::Region(questions), Item::Region(topics)],
-                },
-            ]
+        let stack = |width: f32, regions: Vec<Region>| Column {
+            width,
+            items: regions.into_iter().map(Item::Region).collect(),
         };
+        let mut groups = groups.into_iter();
+        let mut columns = Vec::new();
+        if across {
+            let mut next = || groups.next().unwrap_or_default();
+            columns.push(stack(widths[0], next()));
+            let above = Item::Row {
+                key: match kind {
+                    fold::Kind::Epic => "epic.above",
+                    _ => "project.above",
+                },
+                cap: 0.38,
+                flex: false,
+                cells: vec![(widths[1], next()), (widths[2], next())],
+            };
+            let mut below = stack(widths[1] + widths[2], next());
+            below.items.insert(0, above);
+            columns.push(below);
+        } else {
+            columns.extend(widths.iter().zip(groups).map(|(w, g)| stack(*w, g)));
+        }
         // A record deleted while open says so in a bar at the bottom, not
         // in the head (4.2.2, Notices).
         let bar = self.render_gone(locale, t, cx).map(|notice| {
@@ -1963,29 +1905,58 @@ impl RecordPage {
                 .child(notice)
                 .into_any_element()
         });
-        let head = div()
-            .flex_none()
-            .pt(px(ui::fitted::HEAD_TOP))
-            .pb(px(ui::fitted::HEAD_BOTTOM))
-            .px(px(ui::fitted::HEAD_SIDE))
-            .border_b(px(1.))
-            .border_color(t.border_subtle)
-            .child(
-                div()
-                    .h(px(type_scale::TITLE.line))
-                    .child(self.render_title(data, true, t, cx)),
-            );
+        let head = ui::fitted::head(self.render_title(data, true, t, cx), None, t);
         // The record shown is this page's own act input: another one is
         // laid out afresh.
         ui::fitted::page(
             &self.fit,
             cx.entity_id(),
             &format!("{:?}", self.owner),
-            head.into_any_element(),
+            head,
             columns,
             bar,
             t,
         )
+    }
+
+    /// The part `place` of a fitted page, drawn at its region's width;
+    /// `None` when its section does not exist.
+    #[allow(clippy::too_many_arguments)]
+    fn render_place(
+        &mut self,
+        place: arrangement::Place,
+        data: &Loaded,
+        due_focused: bool,
+        window: &mut Window,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<Part> {
+        use arrangement::Place;
+        use fold::Section as S;
+        match place {
+            Place::Properties => {
+                let body = div()
+                    .flex()
+                    .flex_col()
+                    .child(self.render_properties(data, true, due_focused, window, locale, t, cx))
+                    .children(self.render_claude_line(locale, t, cx))
+                    .into_any_element();
+                Some(Part::new(None, Some(body), 0., 0.))
+            }
+            Place::State => Some(self.render_state_region(data, locale, t, cx)),
+            Place::Section(S::Overview) => self.render_overview(data, locale, t, cx),
+            Place::Section(S::Description) => self.render_description(data, locale, t, cx),
+            Place::Section(S::Questions) => {
+                Some(self.render_questions(data, locale, t, window, cx))
+            }
+            Place::Section(S::Transcripts) => self.render_transcripts(data, locale, t, cx),
+            Place::Section(S::Knowledge) => Some(self.render_knowledge(data, locale, t, cx)),
+            Place::Section(S::Timeline) => Some(self.render_timeline(data, locale, t, cx)),
+            Place::Section(S::Topics) => Some(self.render_table(data, locale, t, cx)),
+            // A contact page's sections.
+            Place::Section(S::Address | S::Asked | S::Report) => None,
+        }
     }
 
     /// The notice of a record deleted while open, with Restore.
@@ -2100,6 +2071,9 @@ impl RecordPage {
         }
     }
 
+    /// A block's element: its focus handle, the ring for the keyboard, and
+    /// the measure that brings it into view once stepped to. The handles
+    /// are made before drawing, in `render`.
     pub(super) fn block_el(
         &self,
         block: record::Block,
@@ -2661,15 +2635,11 @@ impl RecordPage {
             .unwrap_or_else(|| div().into_any_element())
     }
 
-    fn render_state(
-        &self,
-        data: &Loaded,
-        locale: Locale,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let topic = data.topic.as_ref();
-        let meta = topic
+    /// The current state's label and its "Updated 2 h ago by Claude Code".
+    fn state_header(&self, data: &Loaded, locale: Locale, t: &Tokens) -> gpui::Div {
+        let meta = data
+            .topic
+            .as_ref()
             .and_then(|t| t.state_updated_at.zip(t.state_updated_by))
             .map(|(at, by)| {
                 let when = when::long(locale, at);
@@ -2680,21 +2650,96 @@ impl RecordPage {
                     &[("when", Arg::Text(&when)), ("author", Arg::Text(&author))],
                 )
             });
-        let body: AnyElement = if let Some(editor) = &self.state_edit {
-            editor_box(editor, locale, t, cx)
-        } else {
-            let state = topic.map(|t| t.state.clone()).unwrap_or_default();
-            if !editable(&state) {
-                // Not an editor (Who writes what): Claude Code writes it.
-                type_scale::READING
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .child(ui::section_header(text(locale, Key::SectionState), t))
+            .children(meta.map(|m| {
+                type_scale::SMALL
                     .el()
+                    .min_w_0()
+                    .truncate()
                     .text_color(t.text_tertiary)
-                    .child(text(locale, Key::StateEmpty))
-                    .into_any_element()
-            } else {
-                markdown_view::short("state-body", state, t).into_any_element()
-            }
-        };
+                    .child(m)
+            }))
+    }
+
+    /// The current state's text, its editor, or the line that says who
+    /// writes it.
+    fn state_body(
+        &self,
+        data: &Loaded,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if let Some(editor) = &self.state_edit {
+            return editor_box(editor, locale, t, cx);
+        }
+        let state = data.topic.as_ref().map(|t| t.state.clone());
+        let state = state.unwrap_or_default();
+        if !editable(&state) {
+            // Not an editor (Who writes what): Claude Code writes it.
+            return type_scale::READING
+                .el()
+                .text_color(t.text_tertiary)
+                .child(text(locale, Key::StateEmpty))
+                .into_any_element();
+        }
+        markdown_view::short("state-body", state, t).into_any_element()
+    }
+
+    /// `el` holds the current state: a click edits it, and it is a block
+    /// of the page, unless its editor is open.
+    fn state_block(
+        &self,
+        el: gpui::Stateful<gpui::Div>,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.state_edit.is_some() {
+            return el.into_any_element();
+        }
+        let el = el.when(editable(&self.stored_text(false)), |this| {
+            this.cursor_text()
+                .on_click(cx.listener(|page, _, window, cx| page.open_editor(false, window, cx)))
+        });
+        self.block_el(record::Block::State, el, t)
+            .into_any_element()
+    }
+
+    /// The current state as a region (components-records.md 5): no panel,
+    /// its label row pinned over its text.
+    fn render_state_region(
+        &self,
+        data: &Loaded,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Part {
+        let body = self.state_body(data, locale, t, cx);
+        let el = ui::prose().id("current-state").child(body);
+        let header = self.state_header(data, locale, t).h(px(28.));
+        Part::new(
+            Some(header.into_any_element()),
+            Some(self.state_block(el, t, cx)),
+            0.,
+            0.,
+        )
+    }
+
+    /// The current state's panel on a stacked page.
+    fn render_state(
+        &self,
+        data: &Loaded,
+        locale: Locale,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body = self.state_body(data, locale, t, cx);
         // A box holding prose: as wide as its prose plus its padding.
         let el = div()
             .id("current-state")
@@ -2708,30 +2753,9 @@ impl RecordPage {
             .bg(t.bg_raised)
             .border(px(1.))
             .border_color(t.border_subtle)
-            .when(
-                self.state_edit.is_none() && editable(&self.stored_text(false)),
-                |this| {
-                    this.cursor_text().on_click(
-                        cx.listener(|page, _, window, cx| page.open_editor(false, window, cx)),
-                    )
-                },
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_between()
-                    .child(ui::section_header(text(locale, Key::SectionState), t))
-                    .children(
-                        meta.map(|m| type_scale::SMALL.el().text_color(t.text_tertiary).child(m)),
-                    ),
-            )
+            .child(self.state_header(data, locale, t))
             .child(body);
-        if self.state_edit.is_some() {
-            return el.into_any_element();
-        }
-        self.block_el(record::Block::State, el, t)
-            .into_any_element()
+        self.state_block(el, t, cx)
     }
 
     fn render_description(
@@ -2965,7 +2989,7 @@ impl RecordPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<Part> {
         if matches!(self.owner, Owner::Project(_)) {
             return None;
         }
@@ -2979,24 +3003,24 @@ impl RecordPage {
             t,
             cx,
         );
-        let mut section = div().flex().flex_col().mt(px(32.)).child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .h(px(28.))
-                .child(toggle)
-                .child(div().flex_1())
-                .child(
-                    ui::ghost_icon_button("transcript-new", Icon::Plus, 24., false, false, true, t)
-                        .tooltip(ui::tip(text(locale, Key::TranscriptAdd)))
-                        .on_click(cx.listener(|page, _, _, cx| page.add_transcript(None, cx))),
-                ),
-        );
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .h(px(28.))
+            .child(toggle)
+            .child(div().flex_1())
+            .child(
+                ui::ghost_icon_button("transcript-new", Icon::Plus, 24., false, false, true, t)
+                    .tooltip(ui::tip(text(locale, Key::TranscriptAdd)))
+                    .on_click(cx.listener(|page, _, _, cx| page.add_transcript(None, cx))),
+            )
+            .into_any_element();
         if folded {
-            return Some(section.into_any_element());
+            return Some(Part::new(Some(header), None, 32., 0.));
         }
+        let mut section = div().flex().flex_col();
         for (i, (tr_, topic)) in rows.iter().enumerate() {
             let id = tr_.id;
             let processed = tr_.is_processed();
@@ -3082,7 +3106,12 @@ impl RecordPage {
             .child(chip);
             section = section.child(row);
         }
-        Some(section.into_any_element())
+        Some(Part::new(
+            Some(header),
+            Some(section.into_any_element()),
+            32.,
+            0.,
+        ))
     }
 
     fn render_knowledge(
@@ -3242,7 +3271,7 @@ impl RecordPage {
         locale: Locale,
         t: &Tokens,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Part {
         let filters = EntryFilterKind::ALL
             .into_iter()
             .enumerate()
@@ -3265,7 +3294,7 @@ impl RecordPage {
                 }))
             })
             .collect::<Vec<_>>();
-        let mut list = div().flex().flex_col().gap(px(32.)).mt(px(16.));
+        let mut list = div().flex().flex_col().gap(px(32.));
         let human = when::initial(&when::human_name(locale));
         let shown: Vec<Entry> = record::timeline_entries(&data.entries);
         // The empty state is about what is shown under the filter: the
@@ -3299,23 +3328,21 @@ impl RecordPage {
             t,
             cx,
         );
-        div()
+        let header = div()
             .flex()
-            .flex_col()
-            .mt(px(32.))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(toggle)
-                    .when(!folded, |this| {
-                        this.child(ui::segmented(t).children(filters))
-                    }),
-            )
-            .when(!folded, |this| this.child(list))
-            .into_any_element()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(toggle)
+            .when(!folded, |this| {
+                this.child(ui::segmented(t).children(filters))
+            });
+        Part::new(
+            Some(header.into_any_element()),
+            (!folded).then(|| list.into_any_element()),
+            32.,
+            16.,
+        )
     }
 
     fn render_entry(
@@ -3452,7 +3479,7 @@ impl RecordPage {
             // (an entry near the bottom opens its editor below the fold).
             Some(editor) => {
                 let reveal = std::rc::Rc::clone(&self.reveal_editor);
-                let scroll = self.scroll.clone();
+                let scroll = self.reveal_scroll();
                 let tray = self.entry_tray.clone();
                 div()
                     .relative()
@@ -3503,7 +3530,7 @@ impl RecordPage {
         let block = record::Block::Entry(entry.id);
         let handle = self.block_focus.get(&block).cloned();
         let reveal = std::rc::Rc::clone(&self.reveal_block);
-        let scroll = self.scroll.clone();
+        let scroll = self.reveal_scroll();
         ui::focusable(div().id(("entry-row", index)), t, false)
             .when_some(handle, |this, h| this.track_focus(&h))
             .relative()
@@ -5089,6 +5116,9 @@ impl Render for RecordPage {
         while self.row_focus.len() < rows {
             self.row_focus.push(cx.focus_handle());
         }
+        // Fitted when its group has room (layout.md 4.2.2).
+        let grid = self.grid();
+        self.drawn_columns = grid.as_ref().map_or(0, Vec::len);
         // The blocks `Up` / `Down` step through, in reading order, each
         // with its handle (made here: drawing takes `&self` in places).
         self.folder_handles(cx);
@@ -5096,7 +5126,12 @@ impl Render for RecordPage {
             let shown = record::timeline_entries(&data.entries);
             let folders = data.folders.active().is_some();
             let sections = self.drawn_sections(cx);
-            self.block_order = record::blocks(self.topic().is_some(), folders, &shown, &sections);
+            self.block_order = record::blocks(
+                &arrangement::reading_order(self.fold_kind(), self.drawn_columns),
+                folders,
+                &shown,
+                &sections,
+            );
             for block in self.block_order.clone() {
                 self.block_handle(block, cx);
             }
@@ -5115,15 +5150,18 @@ impl Render for RecordPage {
                 });
             }
         }
-        // A project page is fitted when its group has room (layout.md
-        // 4.2.2).
-        let grid = self.grid();
         let fitted = match (grid, self.data.clone()) {
             (Some(columns), Some(data)) if !self.load.failed() => {
                 self.render_fitted(&data, columns, due_focused, window, locale, &t, cx)
             }
             _ => None,
         };
+        if fitted.is_none() && self.drawn_columns > 0 {
+            // Stacked after all (a failed load, or regions without room for
+            // their floors): the walk takes the order drawn.
+            self.drawn_columns = 0;
+            self.block_order = self.block_order_now(cx);
+        }
         let mut column = ui::column();
         if fitted.is_none() {
             match self.load.body(self.data.is_none()) {
@@ -5171,10 +5209,13 @@ impl Render for RecordPage {
                 let questions = self.render_questions(&data, locale, &t, window, cx);
                 column = column
                     .child(questions.stacked())
-                    .children(self.render_transcripts(&data, locale, &t, cx))
+                    .children(
+                        self.render_transcripts(&data, locale, &t, cx)
+                            .map(Part::stacked),
+                    )
                     .child(self.render_knowledge(&data, locale, &t, cx).stacked());
                 if self.topic().is_some() {
-                    column = column.child(self.render_timeline(&data, locale, &t, cx));
+                    column = column.child(self.render_timeline(&data, locale, &t, cx).stacked());
                 } else {
                     column = column.child(self.render_table(&data, locale, &t, cx).stacked());
                 }
@@ -5374,6 +5415,116 @@ mod tests {
             crate::page_state::test_support::check_failing_load(cx, &db, |cx| query(&db, ask, cx))
                 .await;
         assert_eq!(loaded.title, "Acta");
+    }
+
+    /// A topic with a state, a description, an entry and a memory, in an
+    /// epic of a project, and an epic page's data around it.
+    fn sample(store: &mut acta_core::Store) -> (Owner, Owner, Owner) {
+        use acta_core::store::{NewEntry, NewTopic};
+        let me = Author::Human;
+        let project = store.create_project("Acta", "A tracker.", me).unwrap();
+        let epic = store
+            .create_epic(project, "Terminal", "Runs Claude Code.", me)
+            .unwrap();
+        let topic = store
+            .create_topic(
+                NewTopic {
+                    project,
+                    epic: Some(epic),
+                    title: "Embed the terminal".into(),
+                    description: "Alexandre asked for one window.".into(),
+                    status: Status::Active,
+                },
+                me,
+            )
+            .unwrap();
+        store
+            .log(
+                topic,
+                NewEntry {
+                    kind: EntryKind::Progress,
+                    text: "Resize reflows the grid.".into(),
+                    state: Some("Input works.".into()),
+                    status: None,
+                },
+                Author::Claude,
+            )
+            .unwrap();
+        (
+            Owner::Topic(topic),
+            Owner::Epic(epic),
+            Owner::Project(project),
+        )
+    }
+
+    /// The regions `owner`'s page draws in a page group of `size`, column
+    /// by column.
+    fn regions(
+        cx: &mut gpui::TestAppContext,
+        pick: fn((Owner, Owner, Owner)) -> Owner,
+        size: (f32, f32),
+    ) -> Vec<Vec<ui::fitted::RegionKey>> {
+        let (db, _dir) = crate::page_state::test_support::temp_db();
+        let owner = pick(sample(&mut db.lock()));
+        let drawn = ui::fitted::test_support::draw(cx, size, |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            RecordPage::new(ws, owner, window, cx)
+        });
+        drawn
+            .page
+            .read_with(drawn.cx, |page, _| page.fit.borrow().shown())
+    }
+
+    /// The topic and the epic pages draw their regions in a page group with
+    /// room, as the project does: they stayed one stacked column until
+    /// 2026-12-24 because only the project asked for its grid.
+    #[gpui::test]
+    fn a_topic_is_fitted_in_two_columns_at_1440(cx: &mut gpui::TestAppContext) {
+        assert_eq!(
+            regions(cx, |o| o.0, (1180., 840.)),
+            [
+                vec!["topic.state", "topic.description", "topic.timeline"],
+                vec![
+                    "topic.properties",
+                    "topic.questions",
+                    "topic.transcripts",
+                    "topic.knowledge"
+                ],
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_topic_is_fitted_in_three_columns_at_1920(cx: &mut gpui::TestAppContext) {
+        assert_eq!(
+            regions(cx, |o| o.0, (1660., 1020.)),
+            [
+                vec!["topic.state", "topic.description", "topic.questions"],
+                vec!["topic.timeline"],
+                vec!["topic.properties", "topic.transcripts", "topic.knowledge"],
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn an_epic_is_fitted_with_its_topics_across_the_bottom(cx: &mut gpui::TestAppContext) {
+        assert_eq!(
+            regions(cx, |o| o.1, (1660., 1020.)),
+            [
+                vec!["epic.properties", "epic.description"],
+                vec![
+                    "epic.questions",
+                    "epic.transcripts",
+                    "epic.knowledge",
+                    "epic.topics"
+                ],
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_record_page_without_room_is_stacked(cx: &mut gpui::TestAppContext) {
+        assert!(regions(cx, |o| o.0, (900., 840.)).is_empty());
     }
 
     #[test]

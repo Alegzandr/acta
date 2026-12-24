@@ -487,6 +487,32 @@ fn plan_of(columns: &[Column]) -> Plan {
     }
 }
 
+/// The columns `page` takes in the page group being drawn, at the Text size
+/// in force; `None` when it is stacked there (or drawn in a side area).
+pub fn columns(page: page_grid::GridPage) -> Option<Vec<f32>> {
+    let group = super::page_group()?;
+    let grid = page_grid::decide(page, group.width, group.height, type_scale::text_size());
+    match grid.layout {
+        page_grid::Layout::Fitted { columns } => Some(columns),
+        page_grid::Layout::Stacked { .. } => None,
+    }
+}
+
+/// The head of a fitted page: `title` on one line of `type.title`, `line`
+/// under it (a list page's scope line), and the line across the group.
+pub fn head(title: AnyElement, line: Option<AnyElement>, t: &Tokens) -> AnyElement {
+    div()
+        .flex_none()
+        .pt(px(HEAD_TOP))
+        .pb(px(HEAD_BOTTOM))
+        .px(px(HEAD_SIDE))
+        .border_b(px(1.))
+        .border_color(t.border_subtle)
+        .child(div().h(px(type_scale::TITLE.line)).child(title))
+        .children(line)
+        .into_any_element()
+}
+
 /// The fitted page: `head` (built by the page, its line included), then
 /// the columns, then `bar` docked at the bottom (a page notice). `page` is
 /// the view that draws it, redrawn when an act falls back to stacked.
@@ -1286,6 +1312,107 @@ impl Flexible for Item {
         match self {
             Item::Region(r) => r.shape.flex = on,
             Item::Row { flex, .. } => *flex = on,
+        }
+    }
+}
+
+/// Drawing a whole page in a page group of a given size, for the test of
+/// its arrangement: which regions it draws, in which columns.
+#[cfg(test)]
+pub mod test_support {
+    use super::*;
+    use gpui::{AppContext as _, Context, Entity, Render, TestAppContext, VisualTestContext};
+
+    struct InGroup {
+        page: gpui::AnyView,
+        size: Rc<std::cell::Cell<(f32, f32)>>,
+    }
+
+    impl Render for InGroup {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (w, h) = self.size.get();
+            let page = self.page.clone().into_any_element();
+            div().w(px(w)).h(px(h)).flex().flex_col().child(
+                super::super::NarrowPage::new(page, false)
+                    .column(super::super::page_column_width(w, false))
+                    .side(32.)
+                    .group(w, h, 0),
+            )
+        }
+    }
+
+    /// A page drawn in a page group whose size a test sets.
+    pub struct Drawn<'a, V> {
+        pub page: Entity<V>,
+        pub cx: &'a mut VisualTestContext,
+        size: Rc<std::cell::Cell<(f32, f32)>>,
+    }
+
+    impl<V: Render> Drawn<'_, V> {
+        /// Draw the page in a group `w` wide and `h` high.
+        pub fn resize(&mut self, w: f32, h: f32) {
+            self.size.set((w, h));
+            self.cx.update(|window, _| window.refresh());
+            self.cx.run_until_parked();
+        }
+    }
+
+    /// Open `page` in a window, its page group `w` wide and `h` high.
+    pub fn draw<'a, V: Render>(
+        cx: &'a mut TestAppContext,
+        (w, h): (f32, f32),
+        page: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Drawn<'a, V> {
+        cx.update(|cx| {
+            acta_ui::init(cx);
+            crate::settings::init_for_test(cx);
+            crate::theme::apply(Default::default(), cx);
+        });
+        let size = Rc::new(std::cell::Cell::new((w, h)));
+        let group = Rc::clone(&size);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(|cx| page(window, cx));
+            made = Some(page.clone());
+            InGroup {
+                page: page.into(),
+                size: group,
+            }
+        });
+        let mut drawn = Drawn {
+            page: made.expect("the window built its page"),
+            cx,
+            size,
+        };
+        drawn.cx.run_until_parked();
+        drawn.resize(w, h);
+        drawn
+    }
+
+    impl FitState {
+        /// The regions drawn, column by column (a row's cells in order);
+        /// none when the page is stacked.
+        pub fn shown(&self) -> Vec<Vec<RegionKey>> {
+            if self.stacked {
+                return Vec::new();
+            }
+            let Some(plan) = &self.plan else {
+                return Vec::new();
+            };
+            plan.columns
+                .iter()
+                .map(|column| {
+                    column
+                        .iter()
+                        .flat_map(|item| match item {
+                            PlanItem::Region(r) => vec![r.key],
+                            PlanItem::Row { cells, .. } => {
+                                cells.iter().flatten().map(|r| r.key).collect()
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
         }
     }
 }

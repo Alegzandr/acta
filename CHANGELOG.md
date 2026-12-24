@@ -5,6 +5,10 @@ GitHub release.
 
 ## Unreleased
 
+- Topic and epic pages fill the window as project pages do: the current state, the
+  description, the timeline, the questions, transcripts and knowledge each have their
+  own place and scroll on their own, in two columns or in three on a wide window. They
+  stayed one narrow column before.
 - The text shown before Claude Code is set up says exactly which permission rules setup
   writes: three that allow Acta, its browser and its vault, and the ones that keep
   Claude Code out of Acta's data files.

@@ -40,6 +40,8 @@ pub const STACKED_MAX: f32 = FIT_MIN_WIDTH - 2. * 32.;
 /// their arrangement is built (4.2.2, Build order 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GridPage {
+    Topic,
+    Epic,
     Project,
     /// The Vault page: the table, then the reader (two columns at every
     /// fitted width).
@@ -98,9 +100,21 @@ pub fn decide(page: GridPage, p: f32, h: f32, size: TextSize) -> Grid {
 /// shared by the others.
 fn column_widths(page: GridPage, p: f32, three: bool) -> Vec<f32> {
     match page {
-        // As the epic: A, clamp(34% of P, 360, 440), then the rest; in
-        // three, A, clamp(26% of P, 380, 480), then B and C halves.
-        GridPage::Project => {
+        // B, clamp(36% of P, 360, 480), beside the rest; in three, C,
+        // clamp(26% of P, 360, 520), beside A and B, halves of the rest.
+        GridPage::Topic => {
+            if three {
+                let c = clamp_share(p, 0.26, 360., 520.);
+                let a = ((p - c) / 2.).floor();
+                vec![a, p - c - a, c]
+            } else {
+                let b = clamp_share(p, 0.36, 360., 480.);
+                vec![p - b, b]
+            }
+        }
+        // A, clamp(34% of P, 360, 440), then the rest; in three, A,
+        // clamp(26% of P, 380, 480), then B and C halves.
+        GridPage::Epic | GridPage::Project => {
             if three {
                 let a = clamp_share(p, 0.26, 380., 480.);
                 let b = ((p - a) / 2.).floor();
@@ -241,12 +255,32 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_vault_pages_keep_two_columns_at_the_widths_of_their_table() {
-        let widths = |page, p| match decide(page, p, 840., TextSize::Default).layout {
+    /// The columns of `page` at `p` in a group of the default height.
+    fn widths(page: GridPage, p: f32) -> Vec<f32> {
+        match decide(page, p, 840., TextSize::Default).layout {
             Layout::Fitted { columns } => columns,
             Layout::Stacked { .. } => Vec::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_topic_and_an_epic_take_the_columns_of_the_wireframes() {
+        // screens.md 8.1 and 8.37: 755 and 425 at 1440, 614, 614 and 432 at
+        // 1920; an epic as the project.
+        assert_eq!(widths(GridPage::Topic, 1180.), vec![755., 425.]);
+        assert_eq!(widths(GridPage::Topic, 1660.), vec![614., 614., 432.]);
+        assert_eq!(widths(GridPage::Epic, 1180.), vec![401., 779.]);
+        assert_eq!(widths(GridPage::Epic, 1660.), vec![432., 614., 614.]);
+        for page in [GridPage::Topic, GridPage::Epic] {
+            assert!(widths(page, 959.).is_empty(), "stacked under 960");
+            for p in [960., 1001., 1399., 1400., 1777., 2300.] {
+                assert_eq!(widths(page, p).iter().sum::<f32>(), p);
+            }
+        }
+    }
+
+    #[test]
+    fn the_vault_pages_keep_two_columns_at_the_widths_of_their_table() {
         // components-vault.md 5: at 1440 (P 1180) A 708 and B 472; at 1920
         // (P 1660) A 1100 and B 560.
         assert_eq!(widths(GridPage::Vault, 1180.), vec![708., 472.]);
