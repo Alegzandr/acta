@@ -5,7 +5,7 @@
  * (no project) belongs to no page.
  */
 import type { Usage } from "../core/claude/usage.ts";
-import type { Owner } from "../core/model.ts";
+import { type Owner, ownerId } from "../core/model.ts";
 import type { Translate } from "./i18n/index.ts";
 import type { Route } from "./route.ts";
 
@@ -93,7 +93,7 @@ export function parsePage(text: unknown): Owner | null {
   return m && { level: LEVELS[m[1] as keyof typeof LEVELS], id: Number(m[2]) };
 }
 
-/** The inbox stands for its project; Settings owns nothing. */
+/** The inbox and the questions stand for their record; Settings owns nothing. */
 export function pageOf(route: Route | null): PageId {
   switch (route?.page) {
     case "project":
@@ -105,6 +105,8 @@ export function pageOf(route: Route | null): PageId {
       return `E-${route.id}`;
     case "topic":
       return `T-${route.id}`;
+    case "questions":
+      return ownerId(route.owner);
     case "file":
     case "diff":
       return route.from;

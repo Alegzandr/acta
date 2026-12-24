@@ -19,7 +19,7 @@ export interface Choice {
 const ROWS = 200;
 
 /** The rows a text finds: those whose title has every word first, then by their detail. */
-export function found(choices: Choice[], query: string): Choice[] {
+export function found<T extends { title: string; detail?: string }>(choices: T[], query: string): T[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return choices;
   const has = (text: string) => {

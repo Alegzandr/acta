@@ -54,7 +54,7 @@ export function Popover({ label, at, width, onClose, children }: Props) {
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key !== "Escape") return;
-        // Not the dialog it may be in.
+        // Over a dialog, Esc closes this alone.
         event.preventDefault();
         onClose();
       }}

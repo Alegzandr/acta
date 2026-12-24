@@ -1,10 +1,12 @@
 /** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
 import type { Api, commands, queries } from "../core/api.ts";
+import type { PageRules } from "../core/claude/commit-rules.ts";
 import type { IsoDate } from "../core/date.ts";
 import type {
   Author,
   Contact,
   Entry,
+  Folder,
   KbPairKind,
   KbPairState,
   Note,
@@ -253,6 +255,12 @@ export function contactMove({ id, level: from }: Contact, to: Contact["level"]):
   return between(null, side(from), side(to));
 }
 
+export const keptApart = (a: number, b: number): DataChange => ({
+  projectId: null,
+  undo: { expect: [], calls: [run("people.clearDistinct", { a, b })] },
+  redo: { expect: [], calls: [run("people.markDistinct", { a, b })] },
+});
+
 export const merged = (from: number, into: Contact, uses: RecordRef[], trace: MergeTrace): DataChange => ({
   projectId: null,
   undo: {
@@ -264,6 +272,60 @@ export const merged = (from: number, into: Contact, uses: RecordRef[], trace: Me
     calls: [run("people.merge", { from, into: into.id })],
   },
 });
+
+// ---- working folders ----
+
+type FolderFields = Pick<Folder, "name" | "icon" | "commitMode" | "commitAsUser" | "commitOnDefault">;
+
+/** Its name, its icon, or how Claude Code commits there. */
+export function folderChange(folder: Folder, patch: Partial<FolderFields>): DataChange {
+  const { id } = folder;
+  const side = (all: FolderFields) => {
+    const is = Object.fromEntries(Object.keys(patch).map((key) => [key, all[key as keyof FolderFields]]));
+    const { name, icon, commitMode: mode, commitAsUser: asUser, commitOnDefault: onDefault } = all;
+    return {
+      is: [so("folders.folder", { id }, is)],
+      back: [
+        ...("name" in patch ? [run("folders.setName", { id, name })] : []),
+        ...("icon" in patch ? [run("folders.setIcon", { id, icon })] : []),
+        ...("commitMode" in patch ? [run("folders.setCommits", { id, mode, asUser, onDefault })] : []),
+      ],
+    };
+  };
+  return between(folder.projectId, side(folder), side({ ...folder, ...patch }));
+}
+
+/** Where they are: written back as they were, found or not. */
+export function folderPaths(projectId: number | null, moves: { id: number; from: string; to: string }[]): DataChange {
+  const side = (way: "from" | "to") => ({
+    is: moves.map((move) => so("folders.folder", { id: move.id }, { path: move[way] })),
+    back: moves.map((move) => run("folders.restorePath", { id: move.id, path: move[way] })),
+  });
+  return between(projectId, side("from"), side("to"));
+}
+
+/** The folder a page starts in. */
+export function activeChange(projectId: number, owner: Owner, from: number | null, to: number): DataChange {
+  const side = (folderId: number | null) => ({
+    is: [so(`records.${owner.level}`, { id: owner.id }, { activeFolderId: folderId })],
+    back: [run("folders.setActive", { owner, folderId })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+/** How Claude Code commits from this page in a folder it inherits; null as it inherits. */
+export function pageCommits(
+  projectId: number,
+  at: { owner: Owner; folderId: number },
+  from: PageRules | null,
+  to: PageRules | null,
+): DataChange {
+  const side = (rules: PageRules | null) => ({
+    is: [so("commits.ofPage", at, { own: rules })],
+    back: [run("commits.setPageRules", { ...at, rules })],
+  });
+  return between(projectId, side(from), side(to));
+}
 
 const trashed = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.delete", { kind, id }));
 const back = (kind: RecordRef["kind"], ids: readonly number[]) => ids.map((id) => run("trash.restore", { kind, id }));

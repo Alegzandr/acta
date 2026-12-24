@@ -1,5 +1,5 @@
 import { FolderOpen, Layers, UserRound } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import type { IsoDate } from "../../core/date.ts";
 import { folderName, isOpen, type Owner, type Report, STATUSES, type Status, shortId } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
@@ -12,6 +12,7 @@ import type { Anchor } from "../markdown/popover.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { type Places, usePlaces } from "../places.ts";
+import { openAddTranscript } from "../transcripts/open.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { moveTopic, type OwnerIn, remove, setDue, setReported, setReportTo, setStatus } from "./actions.ts";
 
@@ -105,6 +106,9 @@ interface HeadProps {
   onDeleted(): void;
 }
 
+/** Loaded when the folders are first opened. */
+const FoldersDialog = lazy(() => import("../folders/dialog.tsx").then((module) => ({ default: module.FoldersDialog })));
+
 /** The facts under the title of a page, what they open, and what the page does with a key or from the palette. */
 export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const app = useApp();
@@ -114,7 +118,10 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const places = usePlaces();
   const [menu, openMenu] = useMenu();
   const [pickers, pick] = useRecordPickers();
-  const folder = useQuery("folders.visible", { owner }).data?.find(({ active }) => active);
+  const seen = useQuery("folders.visible", { owner }).data;
+  const folder = seen?.find(({ active }) => active);
+  const none = seen?.length === 0;
+  const [folders, setFolders] = useState(false);
   const line = useRef<HTMLDivElement>(null);
 
   const { level, id } = owner;
@@ -185,10 +192,11 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         <AddFact label={t("prop.epic")} keys="M" onAdd={() => moveMenu(anchor("status"))} />
       )}
       {folder && (
-        <Fact icon={FolderOpen} tooltip={folder.folder.path}>
+        <Fact icon={FolderOpen} tooltip={folder.folder.path} onEdit={() => setFolders(true)}>
           {folderName(folder.folder)}
         </Fact>
       )}
+      {none && <AddFact label={t("folders.set")} onAdd={() => setFolders(true)} />}
       {!dueOn && <AddFact label={t("prop.add_due")} keys="D" onAdd={() => pickAt("due", anchor("due"))} />}
       {report && !person && (
         <AddFact label={t("prop.add_report_to")} keys="R" onAdd={() => pickAt("report", anchor("report"))} />
@@ -205,6 +213,8 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     "record.due": { run: () => pickAt("due", anchor("due")) },
     "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
     "record.copy_id": { run: copyId },
+    ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
+    "folder.show_all": { run: () => setFolders(true) },
     "record.delete": { run: () => remove(app, record, onDeleted) },
     ...(report &&
       level !== "project" && {
@@ -214,6 +224,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
           disabled: !person,
         },
         "record.reported": {
+          args: { done: Number(report.at !== null) },
           run: () => setReported(app, projectId, { kind: level, id }, report.at === null),
           disabled: !person,
           checked: report.at !== null,
@@ -240,7 +251,12 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       ...(report && !person
         ? [{ label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) }]
         : []),
-      ...(level === "project" ? [] : [{ label: t("meta.copy_id"), run: copyId }]),
+      ...(level === "project"
+        ? []
+        : [
+            { label: `${t("transcript.add")}…`, run: () => openAddTranscript(owner) },
+            { label: t("meta.copy_id"), run: copyId },
+          ]),
       "line",
       { label: t("common.delete"), danger: true, keys: "Del", run: () => remove(app, record, onDeleted) },
     ]);
@@ -253,6 +269,11 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       <>
         {menu}
         {pickers}
+        {folders && (
+          <Suspense>
+            <FoldersDialog owner={owner} projectId={projectId} onClose={() => setFolders(false)} />
+          </Suspense>
+        )}
       </>
     ),
   };

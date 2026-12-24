@@ -1,87 +1,91 @@
-/** Choosing one thing by typing, asked for from anywhere: a menu, a key, a notice. */
+/** Choosing one thing from a list by typing, in the place of the palette. */
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fold } from "../core/text.ts";
+import { flushSync } from "react-dom";
+import { useKeyNames } from "./commands/hints.ts";
 import { useApp } from "./context.ts";
 import { Palette, type PaletteRow } from "./design/index.ts";
-import { store } from "./sessions.ts";
+import { arrange, choices } from "./palette/model.ts";
+import { store } from "./store.ts";
 
 export interface Pick {
-  /** What is being chosen: "Move to…". */
+  /** What is being chosen: "Go to heading…". */
   label: string;
+  /** On the chip before the field; the label when absent. */
   scope?: string;
   placeholder?: string;
-  /** Found by their title then their path, or what answers a text. */
+  /** Filtered here, or searched by the caller for each text typed. */
   rows: PaletteRow[] | ((query: string) => PaletteRow[] | Promise<PaletteRow[]>);
   /** Said when nothing matches. */
   message?: string;
-  /** The last row: something new, named by what is typed. */
-  create?: { label(query: string): string; run(query: string): void };
-  onPick(id: string, event: { newTab: boolean }): void;
+  /** A last row that makes something of what was typed. */
+  create?: { label: (query: string) => string; run: (query: string) => void };
+  onPick?: (id: string, event: { newTab: boolean }) => void;
 }
 
-const picking = store<{ key: number; pick: Pick } | null>(null);
-let asked = 0;
-
-/** Opens over the page, and closes once something is chosen. */
-export function pick(what: Pick): void {
-  asked++;
-  picking.set({ key: asked, pick: what });
-}
+const picking = store<{ pick: Pick } | null>(null);
+/** Closes by itself once something is chosen. */
+export const pick = (asked: Pick) => picking.set({ pick: asked });
 
 const ROWS = 200;
-const CREATE = "create";
+const CREATE = "\u0000create";
 
-/** The rows whose title has every word first, then those whose path has them. */
-export function matching(rows: PaletteRow[], query: string): PaletteRow[] {
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  const has = (text: string) => {
-    const key = fold(text);
-    return words.every((word) => key.includes(word));
-  };
-  const named = rows.filter(({ title }) => has(title));
-  const first = new Set(named);
-  return [...named, ...rows.filter((row) => !first.has(row) && has(`${row.title} ${row.path ?? ""}`))];
-}
-
-/** Once in the app. */
+/** Mounted once, in the app. */
 export function PickLayer() {
   const open = picking.use();
-  return open && <Picking key={open.key} pick={open.pick} />;
+  const [seen, setSeen] = useState({ open, id: 0 });
+  // Another list is another field, even when one opens the next.
+  if (open !== seen.open) setSeen({ open, id: seen.id + 1 });
+  return open && <Picker key={seen.id} {...open.pick} />;
 }
 
-function Picking({ pick: { label, scope = label, placeholder, rows, message, create, onPick } }: { pick: Pick }) {
+function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pick) {
   const { t } = useApp();
+  const keyName = useKeyNames();
   const [query, setQuery] = useState("");
-  const [answered, setAnswered] = useState<PaletteRow[]>([]);
+  const [found, setFound] = useState<{ query: string; rows: PaletteRow[] } | null>(null);
   useEffect(() => {
-    if (typeof rows !== "function") return;
+    if (Array.isArray(rows)) return;
     let stale = false;
-    void Promise.resolve(rows(query)).then((found) => {
-      if (!stale) setAnswered(found);
+    void Promise.resolve(rows(query)).then((next) => {
+      if (!stale) setFound({ query, rows: next });
     });
     return () => {
       stale = true;
     };
   }, [rows, query]);
-  const shown = (typeof rows === "function" ? answered : matching(rows, query)).slice(0, ROWS);
+
   const typed = query.trim();
-  if (create && typed) shown.push({ id: CREATE, title: create.label(typed) });
+  const shown = Array.isArray(rows)
+    ? arrange(choices(rows, query), "choices", ROWS, query).map(({ of, matches }) => ({ ...of, matches }))
+    : (found?.rows ?? []);
+  const nothing = shown.length === 0 && typed !== "" && (Array.isArray(rows) || found?.query === query);
+  const made = create && typed !== "" ? [{ id: CREATE, title: create.label(typed), icon: Plus }] : [];
+  const all = [...shown, ...made];
+  const close = () => picking.set(null);
   return (
     <Palette
       label={label}
-      scope={scope}
+      scope={scope ?? label}
       placeholder={placeholder ?? t("common.search")}
       query={query}
-      groups={shown.length > 0 ? [{ label, rows: shown }] : []}
-      message={shown.length === 0 ? message : undefined}
-      hints={[]}
+      groups={all.length > 0 ? [{ label, rows: all }] : []}
+      message={nothing && !create ? (message ?? t("palette.no_choice", { query: typed })) : undefined}
+      hints={[
+        {
+          keys: keyName("Enter"),
+          label: t(onPick ? "palette.hint.choose" : "palette.hint.create", { keys: "" }).trim(),
+        },
+        { keys: keyName("Escape"), label: t("palette.hint.close", { keys: "" }).trim() },
+      ]}
       onQuery={setQuery}
       onPick={(id, event) => {
-        picking.set(null);
+        // The focus is back where it was before anything is done with the choice.
+        flushSync(close);
         if (id === CREATE) create?.run(typed);
-        else onPick(id, event);
+        else onPick?.(id, event);
       }}
-      onClose={() => picking.set(null)}
+      onClose={close}
     />
   );
 }

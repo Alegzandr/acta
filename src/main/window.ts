@@ -1,8 +1,10 @@
 import path from "node:path";
 import { app, BrowserWindow, nativeTheme, screen, session } from "electron";
+import { WINDOW_MIN } from "../shared/zoom.ts";
 import { log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { followZoom, type WindowZoom } from "./zoom.ts";
 
 /** `--surface` and `--text-muted` of design/tokens.css: the first frame and the system's caption buttons. */
 const CHROME = {
@@ -25,15 +27,15 @@ function visible(p: { x?: number; y?: number; width: number }): { x: number; y: 
   return shown ? { x, y } : null;
 }
 
-export function createWindow(preferences: PreferencesFile): BrowserWindow {
+export function createWindow(preferences: PreferencesFile): { window: BrowserWindow; zoom: WindowZoom } {
   const { window: saved, theme } = preferences.value;
   nativeTheme.themeSource = theme;
   const window = new BrowserWindow({
     width: saved.width,
     height: saved.height,
     ...visible(saved),
-    minWidth: 880,
-    minHeight: 560,
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     show: false,
     title: "Acta",
     backgroundColor: chrome().color,
@@ -51,11 +53,18 @@ export function createWindow(preferences: PreferencesFile): BrowserWindow {
       backgroundThrottling: true,
     },
   });
-  nativeTheme.on("updated", () => {
+  /** The caption buttons are the system's: they follow the theme and the zoom of the titlebar around them. */
+  const dress = () => {
     if (window.isDestroyed()) return;
     window.setBackgroundColor(chrome().color);
-    if (process.platform !== "darwin") window.setTitleBarOverlay({ ...chrome(), height: TITLEBAR_HEIGHT });
+    if (process.platform === "darwin") return;
+    window.setTitleBarOverlay({ ...chrome(), height: Math.round((TITLEBAR_HEIGHT * zoom.state.applied) / 100) });
+  };
+  const zoom = followZoom(window, preferences, () => {
+    dress();
+    window.webContents.send("zoom", zoom.state);
   });
+  nativeTheme.on("updated", dress);
   if (saved.maximized) window.maximize();
   window.once("ready-to-show", () => window.show());
 
@@ -89,7 +98,7 @@ export function createWindow(preferences: PreferencesFile): BrowserWindow {
     window.on(event as "close", save);
   }
   void window.loadURL(`${APP_ORIGIN}/index.html`);
-  return window;
+  return { window, zoom };
 }
 
 export function denyPermissions(): void {

@@ -14,7 +14,7 @@ import {
 import type { KbFound, KbRows } from "../../core/store/kb-page.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { isTyping, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -58,7 +58,8 @@ import {
   toCheck,
 } from "../knowledge/model.ts";
 import { EntryReader } from "../knowledge/reader.tsx";
-import { keyMove, readerShown } from "../list-keys.ts";
+import { useChoice } from "../list-keys.ts";
+import { usePane } from "../pane.ts";
 import { ownerRoute, usePageProject, usePlaces } from "../places.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -90,7 +91,14 @@ function OwnPage({ id, projectId, updatedAt, children }: OwnProps) {
   const { go } = useApp();
   usePageProject(projectId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change made while it is read is seen too
-  useEffect(() => markSeen(id), [id, updatedAt]);
+  useEffect(() => {
+    const mark = () => {
+      if (document.hasFocus()) markSeen(id);
+    };
+    mark();
+    window.addEventListener("focus", mark);
+    return () => window.removeEventListener("focus", mark);
+  }, [id, updatedAt]);
   const show = useCallback((other: number) => go({ page: "kb", id: other }), [go]);
   const commands = useEntryCommands(show);
   return (
@@ -150,6 +158,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   const app = useApp();
   const { t, go } = app;
   const places = usePlaces();
+  const pane = usePane();
   const key = ownerId(owner);
   const { filters, query, chosen: chosenId } = listViews.use()[key] ?? NEW_VIEW;
   const projectId = places.get(owner)?.place.projectId ?? (owner.level === "project" ? owner.id : 0);
@@ -182,23 +191,14 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
 
   const groups = groupsOf(entries, filters, query, found);
   const shown = groups.flatMap((group) => group.rows);
-  // When the chosen entry goes, the one that takes its place is chosen.
-  const place = useRef(0);
-  const known = shown.findIndex(({ entry }) => entry.id === chosenId);
-  const at = known >= 0 ? known : Math.max(0, Math.min(place.current, shown.length - 1));
-  useEffect(() => {
-    place.current = at;
-  }, [at]);
-  const chosen = shown[at]?.entry;
-
   const openPage = useCallback((id: number) => go({ page: "kb", id }), [go]);
   const choose = useCallback(
     (id: number) => {
       setView(key, { chosen: id });
-      if (readerShown()) markSeen(id);
+      if (pane.hasReader()) markSeen(id);
       else openPage(id);
     },
-    [key, openPage],
+    [key, openPage, pane],
   );
   const commands = useEntryCommands(choose);
   const setFilters = (change: Partial<Filters>) => {
@@ -210,37 +210,32 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
     choose(id);
   };
 
-  // Each render's keys see that render's list.
+  const at = useChoice({
+    ids: shown.map(({ entry }) => entry.id),
+    chosenId,
+    onChoose: (id) => {
+      if (shown.findIndex(({ entry }) => entry.id === id) >= ROWS) setAll(true);
+      setView(key, { chosen: id });
+      if (pane.hasReader()) markSeen(id);
+    },
+    onOpen: openPage,
+  });
+  const chosen = shown.find(({ entry }) => entry.id === at)?.entry;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const search = document.querySelector<HTMLInputElement>(".a-list-tools input");
-      const typing = e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable;
-      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) {
-        if (document.querySelector("dialog[open], .a-menu")) return;
-        e.preventDefault();
-        return search?.focus();
-      }
-      const move = keyMove(e);
-      if (move === null || !chosen) return;
+      if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+      const from = e.target as Element;
+      if (from === document.body ? !pane.isFront() : !pane.find(".a-page")?.contains(from)) return;
+      if (document.querySelector("dialog[open], .a-menu")) return;
       e.preventDefault();
-      if (move === "open") return openPage(chosen.id);
-      const next = shown[at + move]?.entry;
-      if (!next) return;
-      if (at + move >= ROWS) setAll(true);
-      setView(key, { chosen: next.id });
-      if (readerShown()) markSeen(next.id);
-      requestAnimationFrame(() => {
-        const row = document.querySelector<HTMLElement>(".a-list-scroll [aria-current]");
-        row?.scrollIntoView({ block: "nearest" });
-        if (e.target !== search) row?.focus({ preventScroll: true });
-      });
+      pane.find(".a-list-tools input")?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [pane]);
   const duplicates = { run: () => void findDuplicates(app, projectId), disabled: busy !== null };
   const review = { run: () => reviewMemories(go, projectId) };
-  useCommands({ "kb.find_duplicates": duplicates, "kb.review": review });
+  useCommands({ "kb.find_duplicates": duplicates, "kb.review": review }, pane.scope);
 
   const counted = chip === null ? rows.live : shown.map(({ entry }) => entry);
   const documents = counted.filter(({ kind }) => kind === "document").length;
@@ -460,10 +455,10 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   );
 }
 
-const hidden = () => !readerShown();
-
 function Chosen({ id, commands }: { id: number; commands: ReturnType<typeof useEntryCommands> }) {
   const { data } = useQuery("kb.reading", { id });
+  const pane = usePane();
+  const hidden = useCallback(() => !pane.hasReader(), [pane]);
   return data && <EntryReader reading={data} commands={commands} hidden={hidden} />;
 }
 

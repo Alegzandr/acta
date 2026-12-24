@@ -1,155 +1,224 @@
-import { useState } from "react";
-import { daysBetween } from "../../core/date.ts";
-import type { Progress, ProjectTree, TopicSummary } from "../../core/model.ts";
-import { isOpen, shortId } from "../../core/model.ts";
-import type { Translate } from "../../shared/i18n/index.ts";
+import { Ellipsis, Pencil } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import type { Epic, Project } from "../../core/model.ts";
+import { shortId } from "../../core/model.ts";
+import type { Scope } from "../../core/store/questions.ts";
 import { longTime } from "../../shared/i18n/time.ts";
-import type { Language } from "../../shared/preferences.ts";
+import { Files, useFiles } from "../attach/strip.tsx";
+import { openCapture } from "../capture/open.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import {
-  PageHead,
-  PageState,
-  ProjectPage as ProjectScreen,
-  type TopicFilter,
-  type TopicGroupData,
-} from "../design/index.ts";
-import { authorInline, today, topicRow } from "../format.ts";
+import { GettingStarted, IconButton, PageHead, ProjectPage as ProjectScreen } from "../design/index.ts";
+import { useLeftDrafts } from "../drafts.ts";
+import { authorInline } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
-import { Loaded } from "./loaded.tsx";
+import { usePlaces } from "../places.ts";
+import { QuestionsSection, useEditing } from "../questions/section.tsx";
+import { rename, saveText } from "../record/actions.ts";
+import { allDone, useRecordHead } from "../record/facts.tsx";
+import { Folds } from "../record/folds.tsx";
+import { leftOpen, RecordPage, useKnowledge } from "../record/page-parts.tsx";
+import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
+import { FRESH, type TableView } from "../record/topic-table.ts";
+import { useOverview } from "../record/use-overview.tsx";
+import { useTopics } from "../record/use-topics.tsx";
+import { useView } from "../record/views.ts";
+import { TranscriptsSection } from "../transcripts/section.tsx";
 import { PageSessionButton } from "./session-button.tsx";
 
-const nothing = () => {};
-
 export function ProjectPage({ id }: { id: number }) {
-  const trees = useQuery("records.trees", null);
-  const tree = trees.data?.find(({ project }) => project.id === id);
+  const owner: Scope = { level: "project", id };
   return (
-    <Loaded query={useQuery("records.project", { id })}>
-      {(project) => <Record id={shortId("project", id)} record={project} groups={tree ? groupsOf(tree) : []} />}
-    </Loaded>
+    <RecordPage owner={owner} query={useQuery("records.project", { id })}>
+      {(project, notice) => (
+        <Folds kind="project">
+          <Loader owner={owner} projectId={id} record={project} notice={notice} />
+        </Folds>
+      )}
+    </RecordPage>
   );
 }
 
 export function EpicPage({ id }: { id: number }) {
-  const trees = useQuery("records.trees", null);
-  const group = trees.data?.flatMap(({ epics }) => epics).find(({ epic }) => epic.id === id);
+  const owner: Scope = { level: "epic", id };
   return (
-    <Loaded query={useQuery("records.epic", { id })}>
-      {(epic) => (
-        <Record
-          id={shortId("epic", id)}
-          record={epic}
-          groups={
-            group ? [{ id: `E-${id}`, title: epic.title, progress: group.epic.progress, topics: group.topics }] : []
-          }
-        />
+    <RecordPage owner={owner} query={useQuery("records.epic", { id })}>
+      {(epic, notice) => (
+        <Folds kind="epic" own={{ id: shortId("epic", id), fold: "overview" }}>
+          <Loader owner={owner} projectId={epic.projectId} record={epic} notice={notice} />
+        </Folds>
       )}
-    </Loaded>
+    </RecordPage>
   );
 }
 
-interface Group {
-  id: string;
-  title: string | null;
-  progress: Progress;
-  topics: TopicSummary[];
+interface LoaderProps {
+  owner: Scope;
+  projectId: number;
+  record: Project | Epic;
+  notice: ReactNode;
 }
 
-function groupsOf({ looseTopics, epics }: ProjectTree): Group[] {
-  const counted = looseTopics.filter(({ status }) => status !== "dropped");
-  const loose: Group = {
-    id: "loose",
-    title: null,
-    progress: { done: counted.filter(({ status }) => status === "done").length, total: counted.length },
-    topics: looseTopics,
-  };
-  const rest = epics.map(({ epic, topics }) => ({
-    id: `E-${epic.id}`,
-    title: epic.title,
-    progress: epic.progress,
-    topics,
-  }));
-  return looseTopics.length > 0 ? [loose, ...rest] : rest;
-}
-
-const FILTERS: Record<TopicFilter, (topic: TopicSummary) => boolean> = {
-  all: () => true,
-  open: ({ status }) => isOpen(status),
-  closed: ({ status }) => !isOpen(status),
-  overdue: ({ status, dueOn }) => isOpen(status) && dueOn !== null && daysBetween(today(), dueOn) < 0,
-  week: ({ status, dueOn }) => {
-    if (!isOpen(status) || !dueOn) return false;
-    const days = daysBetween(today(), dueOn);
-    return days >= 0 && days <= 7;
-  },
-};
-
-function shownGroup(
-  t: Translate,
-  language: Language,
-  group: Group,
-  rows: TopicSummary[],
-  open: boolean,
-): TopicGroupData {
-  const { done, total } = group.progress;
-  return {
-    id: group.id,
-    title: group.title ?? t("tree.no_epic"),
-    done,
-    total,
-    progress: t("table.group_progress", { done, total }),
-    open,
-    rows: rows.map((topic) => topicRow(t, language, topic)),
-  };
-}
-
-interface RecordProps {
-  id: string;
-  record: { title: string; description: string; updatedAt: number; updatedBy: "human" | "claude" };
-  groups: Group[];
-}
-
-function Record({ id, record, groups }: RecordProps) {
-  const { t, preferences, go } = useApp();
+function Loader({ owner, projectId, record, notice }: LoaderProps) {
+  const app = useApp();
+  const { t, preferences, go } = app;
   const { language } = preferences;
-  const [filter, setFilter] = useState<TopicFilter>("open");
-  const [closed, setClosed] = useState<string[]>([]);
-  const shown = groups.map((group) =>
-    shownGroup(t, language, group, group.topics.filter(FILTERS[filter]), !closed.includes(group.id)),
-  );
-  return (
-    <ProjectScreen
-      head={
-        <PageHead
-          meta={t("meta.record", {
-            id,
-            when: longTime(language, record.updatedAt),
-            author: authorInline(t, record.updatedBy),
-          })}
-          title={record.title}
-          actions={<PageSessionButton page={id} />}
-        />
+  const { level, id } = owner;
+  const place = shortId(level, id);
+  const places = usePlaces();
+  const tree = places.tree(projectId);
+  const [naming, setNaming] = useState(false);
+  const [describing, setDescribing] = useState<"typed" | "restored" | null>(null);
+  const [view, setView] = useView<TableView>(`topics.${place}`, FRESH);
+  const questions = useEditing();
+  const knowledge = useKnowledge(owner);
+  const topics = useTopics({ owner, projectId, tree, view, onView: setView });
+  const overview = useOverview({
+    ...{ owner, projectId, view },
+    onFilter: (patch) => {
+      setView(patch);
+      topics.reveal();
+    },
+  });
+
+  useLeftDrafts(place, projectId, (fields) => {
+    if (fields.includes("description")) setDescribing((now) => now ?? "restored");
+    questions.restore(leftOpen(fields, "question"));
+  });
+
+  const progress =
+    level === "project" ? tree?.project.progress : tree?.epics.find(({ epic }) => epic.id === id)?.epic.progress;
+  const head = useRecordHead({
+    record: {
+      ...{ owner, projectId, epicId: level === "epic" ? id : null, status: null, dueOn: record.dueOn },
+      report: "report" in record ? record.report : null,
+      closed: progress !== undefined && allDone(progress),
+    },
+    onRename: () => setNaming(true),
+    onDeleted: () => {
+      if (level === "epic") return go({ page: "project", id: projectId });
+      const next = places.trees.find(({ project }) => project.id !== id);
+      if (next) go({ page: "project", id: next.project.id });
+    },
+  });
+  useCommands(notice ? {} : { ...head.commands, "topic.new": { run: topics.add } });
+
+  // A project holds none itself: they are on its topics and epics.
+  const holder = level === "epic" ? ({ kind: "epic", id } as const) : null;
+  const held = useFiles(holder ? [holder] : []);
+  const files = holder ? held(holder) : [];
+
+  const editing = describing && (
+    <TextEdit
+      label={t("section.description")}
+      draftKey={`${place}.description`}
+      projectId={projectId}
+      stored={record.description}
+      {...(holder && { filesTo: holder })}
+      quiet={describing === "restored"}
+      onSave={(text, base) =>
+        saveText(app, { owner, projectId }, "description", { text, base, stored: record.description })
       }
-      attention={[]}
-      onAttention={nothing}
-      questions={[]}
-      onQuestion={nothing}
-      onAnswered={nothing}
-      description={record.description && <Markdown text={record.description} />}
-      knowledge={[]}
-      onKnowledge={nothing}
-      groups={shown}
-      empty={
-        groups.every(({ topics }) => topics.length === 0) ? <PageState title={t("topic.empty.heading")} /> : undefined
-      }
-      topicCount={shown.reduce((n, { rows }) => n + rows.length, 0)}
-      filter={filter}
-      onFilter={setFilter}
-      onToggleGroup={(key) =>
-        setClosed((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]))
-      }
-      onTopic={(topic) => go({ page: "topic", id: Number(topic) })}
+      onClose={() => setDescribing(null)}
     />
+  );
+  const { toCheck, ...lines } = overview;
+  return (
+    <>
+      <ProjectScreen
+        head={
+          <PageHead
+            crumbs={
+              level === "epic"
+                ? [
+                    {
+                      label: places.title({ level: "project", id: projectId }),
+                      onOpen: () => go({ page: "project", id: projectId }),
+                    },
+                  ]
+                : undefined
+            }
+            meta={t("meta.record", {
+              id: place,
+              when: longTime(language, record.updatedAt),
+              author: authorInline(t, record.updatedBy),
+            })}
+            title={
+              naming ? (
+                <TitleEdit
+                  label={t("tree.rename")}
+                  value={record.title}
+                  needed={t("topic.needs_title")}
+                  onSave={(title) => rename(app, { owner, projectId }, record.title, title)}
+                  onClose={() => setNaming(false)}
+                />
+              ) : (
+                // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu do the same
+                <span onDoubleClick={() => setNaming(true)}>{record.title}</span>
+              )
+            }
+            actions={
+              <>
+                <PageSessionButton page={place} />
+                <IconButton icon={Ellipsis} label={t("common.more")} onClick={(e) => head.more(e.currentTarget)} />
+              </>
+            }
+            facts={head.facts}
+          />
+        }
+        notice={notice}
+        {...lines}
+        figures={topics.isEmpty ? undefined : lines.figures}
+        start={
+          topics.isEmpty && (
+            <GettingStarted
+              steps={[{ id: "note", title: t("firstrun.step2"), done: false, onOpen: () => openCapture() }]}
+            />
+          )
+        }
+        asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
+        questions={[]}
+        onQuestion={() => {}}
+        onAnswered={() => {}}
+        description={
+          editing ||
+          ((record.description || files.length > 0) && (
+            <>
+              {record.description && <Markdown text={record.description} />}
+              <Files files={files} />
+            </>
+          ))
+        }
+        descriptionEnd={
+          !describing && (
+            <IconButton
+              icon={Pencil}
+              compact
+              label={`${t("common.edit")}: ${t("section.description")}`}
+              onClick={() => setDescribing("typed")}
+            />
+          )
+        }
+        knowledge={knowledge.items}
+        shelf={level === "epic" && <TranscriptsSection owner={owner} />}
+        knowledgeMore={
+          (knowledge.more || toCheck > 0) && (
+            <>
+              {knowledge.more}
+              {toCheck > 0 && (
+                <button type="button" className="a-fold-row" onClick={() => go({ page: "knowledge", owner })}>
+                  {t("overview.to_check", { n: toCheck })}
+                </button>
+              )}
+            </>
+          )
+        }
+        onKnowledge={knowledge.open}
+        {...topics.props}
+      />
+      {head.layer}
+      {topics.layer}
+    </>
   );
 }

@@ -1,11 +1,12 @@
 /**
- * The tool window at the right: the sessions of the page on screen, Claude
- * Code without a project, or the list of every session (docs/design/layout.md
- * 4.5.1). It follows the page: it never shows the session of another one.
+ * The Terminal view, with the sessions of the page on screen, and Claude Code
+ * without a project (docs/design/layout.md 4.5.1). The terminal follows the
+ * page: it never shows the session of another one.
  */
-import { Bot, Ellipsis, Plus, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Bot, Plus, RotateCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { folderName } from "../../core/model.ts";
+import type { ViewId } from "../../shared/layout.ts";
 import { TERMINAL_TEXT_SIZES } from "../../shared/preferences.ts";
 import {
   afterClosing,
@@ -18,6 +19,8 @@ import {
   pageOf,
   parsePage,
 } from "../../shared/sessions.ts";
+import { VIEW_NAMES } from "../commands/registry.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -26,28 +29,17 @@ import {
   Confirm,
   IconButton,
   Menu,
-  type MenuEntry,
   Notice,
   PageState,
-  Sheet,
   type TabItem,
   TabStrip,
   tip,
 } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
-import {
-  askFocus,
-  select,
-  shownInstance,
-  showView,
-  startSession,
-  type ToolView,
-  takeFocus,
-  useSessions,
-  useTools,
-} from "../sessions.ts";
+import { select, shownInstance, startSession, useSelected, useSessions, viewOfPage } from "../sessions.ts";
 import { levelWord, ownerLabel, useTitles } from "../titles.ts";
-import { SessionList } from "./list.tsx";
+import { focusView, takeFocus, useFocusAsked, viewElement } from "../workbench/focus.ts";
+import { ViewFrame } from "../workbench/frame.tsx";
 import { screenOf, screens } from "./screens.ts";
 import "./terminal.css";
 
@@ -59,19 +51,22 @@ interface Asked {
   key: string;
 }
 
-export function Tools() {
-  const { t, route, setPreferences } = useApp();
+export const TerminalView = () => <SessionsOf page={pageOf(useApp().route)} />;
+export const FreeClaudeView = () => <SessionsOf page={null} free />;
+
+/** `page` is null for Claude Code (no project), and on a page that owns no session. */
+function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
+  const { t } = useApp();
   const { instances, skipped } = useSessions();
-  const tools = useTools();
-  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const selected = useSelected();
   const [asked, setAsked] = useState<Asked | null>(null);
-  const page = tools.view === "free" ? null : pageOf(route);
-  const owned = tools.view === "free" || page !== null;
-  const own = owned && tools.view !== "sessions" ? instancesOf(instances, page) : [];
-  const instance = own.length > 0 ? shownInstance(own, tools, page) : undefined;
+  const view = viewOfPage(free ? null : "");
+  const owned = free || page !== null;
+  const own = owned ? instancesOf(instances, page) : [];
+  const instance = own.length > 0 ? shownInstance(own, selected, page) : undefined;
 
   const act = ({ what, key }: Asked) => {
-    askFocus();
+    focusView(view);
     if (what === "restart") return void window.acta.sessions.restart(key);
     const next = afterClosing(
       own.map(({ n }) => n),
@@ -86,61 +81,39 @@ export function Tools() {
     if (target && isRunning(target)) setAsked({ what, key });
     else act({ what, key });
   };
-
-  const names: Record<ToolView, string> = {
-    page: t("terminal.title"),
-    free: t("tool.free"),
-    sessions: t("view.sessions"),
+  const choose = (key: string) => {
+    select(page, key);
+    focusView(view);
   };
-  const tabs: TabItem[] =
-    own.length > 0
-      ? own.map(({ key, n }) => ({ id: key, title: t("tool.claude_n", { n }), icon: Bot }))
-      : [{ id: tools.view, title: names[tools.view] }];
+  useCommands({ "claude.restart": instance && { run: () => ask("restart", instance.key) } });
+  useInstanceKeys(own, instance, view, choose);
+
+  const tabs = own.map(({ key, n }): TabItem => ({ id: key, title: t("tool.claude_n", { n }), icon: Bot }));
   const full = own.length >= PER_PAGE_MAX;
-  const entries: MenuEntry[] = [
-    ...(["page", "free", "sessions"] as const).map((view) => ({
-      id: view,
-      label: names[view],
-      checked: view === tools.view,
-    })),
-    "line",
-    ...(instance ? [{ id: "end", label: t("sessions.end"), disabled: !isRunning(instance) }] : []),
-    { id: "hide", label: t("view.hide") },
-  ];
-  const pick = (id: string) => {
-    setMenu(null);
-    if (id === "hide") setPreferences({ toolsShown: false });
-    else if (id === "end") void (instance && window.acta.sessions.end(instance.key));
-    else {
-      askFocus();
-      showView(id as ToolView);
-    }
-  };
-
   return (
-    <Sheet
-      label={names[tools.view]}
-      strip={
-        <TabStrip
-          label={names[tools.view]}
-          tabs={tabs}
-          active={instance?.key ?? tools.view}
-          onSelect={(key) => {
-            if (own.length === 0) return;
-            askFocus();
-            select(page, key);
-          }}
-          onClose={own.length > 0 ? (key) => ask("close", key) : undefined}
-        >
-          {owned && tools.view !== "sessions" && (
+    <ViewFrame
+      view={view}
+      // The screen takes the focus itself, once there is one.
+      loading={instance?.state.phase === "kept" || instance?.state.phase === "starting"}
+      items={() =>
+        instance
+          ? [
+              {
+                label: t("sessions.end"),
+                disabled: !isRunning(instance),
+                run: () => void window.acta.sessions.end(instance.key),
+              },
+              { label: t("terminal.close.confirm"), run: () => ask("close", instance.key) },
+            ]
+          : []
+      }
+      actions={
+        <>
+          {owned && (
             <IconButton
               icon={Plus}
               compact
-              label={
-                full
-                  ? t("tool.limit", { n: PER_PAGE_MAX })
-                  : t(tools.view === "free" ? "tool.free_new" : "tool.claude_new")
-              }
+              label={full ? t("tool.limit", { n: PER_PAGE_MAX }) : t(free ? "tool.free_new" : "tool.claude_new")}
               aria-disabled={full}
               onClick={() => full || void startSession(page)}
             />
@@ -153,16 +126,18 @@ export function Tools() {
               onClick={() => ask("restart", instance.key)}
             />
           )}
-          <IconButton
-            icon={Ellipsis}
-            compact
-            label={t("view.actions")}
-            aria-haspopup="menu"
-            onClick={(e) => setMenu(e.currentTarget)}
-          />
-        </TabStrip>
+        </>
       }
     >
+      {own.length > 1 && (
+        <TabStrip
+          label={t(VIEW_NAMES[view])}
+          tabs={tabs}
+          active={instance?.key ?? ""}
+          onSelect={choose}
+          onClose={(key) => ask("close", key)}
+        />
+      )}
       {skipped && (
         <Notice
           actions={
@@ -174,19 +149,14 @@ export function Tools() {
           {t("resume.sessions_skipped")}
         </Notice>
       )}
-      {tools.view === "sessions" ? (
-        <SessionList />
-      ) : !owned ? (
-        <PageState
-          title={names.page}
-          text={t("tool.no_owner")}
-          action={<Button onClick={() => pick("free")}>{t("tool.free")}</Button>}
-        />
-      ) : (
+      {owned ? (
         <PageSession page={page} instance={instance} onRestart={(key) => ask("restart", key)} />
-      )}
-      {menu && (
-        <Menu label={t("view.actions")} items={entries} anchor={menu} onPick={pick} onClose={() => setMenu(null)} />
+      ) : (
+        <PageState
+          title={t("terminal.title")}
+          text={t("tool.no_owner")}
+          action={<Button onClick={() => focusView("free_claude")}>{t("tool.free")}</Button>}
+        />
       )}
       {asked && (
         <Confirm
@@ -202,8 +172,31 @@ export function Tools() {
           onClose={() => setAsked(null)}
         />
       )}
-    </Sheet>
+    </ViewFrame>
   );
+}
+
+/** Ctrl+PageUp and Ctrl+PageDown go through the sessions of the view that has the focus. */
+function useInstanceKeys(
+  own: Instance[],
+  shown: Instance | undefined,
+  view: ViewId,
+  choose: (key: string) => void,
+): void {
+  const onKey = (e: KeyboardEvent) => {
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !["PageUp", "PageDown"].includes(e.key)) return;
+    if (!viewElement(view)?.contains(document.activeElement)) return;
+    const at = own.findIndex(({ key }) => key === shown?.key);
+    const next = own[(at + (e.key === "PageDown" ? 1 : -1) + own.length) % own.length];
+    if (!next) return;
+    e.preventDefault();
+    choose(next.key);
+  };
+  // Each render's keys see that render's sessions.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 }
 
 interface PageSessionProps {
@@ -312,13 +305,10 @@ function useFolders(page: string) {
 
 function NoSession({ page }: { page: PageId }) {
   const { t } = useApp();
-  const button = useCallback((element: HTMLButtonElement | null) => {
-    if (element && takeFocus()) element.focus();
-  }, []);
   const start = (label: string) => (
-    <span ref={(element) => button(element?.querySelector("button") ?? null)}>
-      <Button onClick={() => void startSession(page)}>{label}</Button>
-    </span>
+    <Button data-autofocus onClick={() => void startSession(page)}>
+      {label}
+    </Button>
   );
   if (page === null) {
     return <PageState title={t("tool.free_title")} text={t("tool.free_body")} action={start(t("tool.free_start"))} />;
@@ -375,8 +365,8 @@ function ScreenView({ instance }: { instance: Instance }) {
   const { info, preferences, setPreferences } = useApp();
   const { terminalTextSize } = preferences;
   const box = useRef<HTMLDivElement>(null);
-  const tools = useTools();
-  const { key, run } = instance;
+  const asked = useFocusAsked();
+  const { key, run, page } = instance;
 
   // Its screen is of the session: this only gives it a place while it is seen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new start of the session is a new screen
@@ -395,8 +385,8 @@ function ScreenView({ instance }: { instance: Instance }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the user asks for the terminal
   useEffect(() => {
-    if (takeFocus()) screens.get(key)?.focus();
-  }, [key, run, tools]);
+    if (goingOn.delete(key) || takeFocus(viewOfPage(page))) screens.get(key)?.focus();
+  }, [key, run, asked]);
 
   useEffect(() => {
     for (const screen of screens.values()) screen.setTextSize(terminalTextSize);
@@ -404,6 +394,13 @@ function ScreenView({ instance }: { instance: Instance }) {
 
   return <div className="t-view" ref={box} />;
 }
+
+/** Sessions whose screen takes the focus as it comes: a button that started them had it, and is gone. */
+const goingOn = new Set<string>();
+const goOn = (key: string, answer: Promise<void>) => {
+  goingOn.add(key);
+  return answer;
+};
 
 /** No folder anywhere up the chain. */
 function AskFolder({ instance: { key, page } }: { instance: Instance }) {
@@ -422,7 +419,7 @@ function AskFolder({ instance: { key, page } }: { instance: Instance }) {
             {t("terminal.ask.save", { name: title(project) })}
           </Checkbox>
           {!save && <p>{t("terminal.ask.unsaved")}</p>}
-          <Button variant="primary" onClick={() => void window.acta.sessions.chooseFolder(key, save)}>
+          <Button variant="primary" onClick={() => void goOn(key, window.acta.sessions.chooseFolder(key, save))}>
             {t("terminal.ask.choose")}
           </Button>
         </>
@@ -457,7 +454,7 @@ function MissingFolder({ instance: { key, page }, path }: { instance: Instance; 
       action={
         <>
           <p>{path}</p>
-          <Button variant="primary" onClick={() => void window.acta.sessions.locate(key)}>
+          <Button variant="primary" onClick={() => void goOn(key, window.acta.sessions.locate(key))}>
             {t("terminal.missing.locate")}
           </Button>
           {others.length > 0 && <p>{t("terminal.missing.other")}</p>}
@@ -467,7 +464,7 @@ function MissingFolder({ instance: { key, page }, path }: { instance: Instance; 
               {...tip(folder.path)}
               onClick={async () => {
                 await call("folders.setActive", { owner, folderId: folder.id });
-                void window.acta.sessions.restart(key);
+                await goOn(key, window.acta.sessions.restart(key));
               }}
             >
               {folderName(folder)}

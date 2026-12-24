@@ -33,6 +33,10 @@
 .a-table-cell[data-column="questions"] {
   flex-basis: 72px;
 }
+/* "Overdue by 12 days", whole. */
+.a-table-cell[data-column="due"] {
+  flex-basis: 136px;
+}
 .a-table-cell[data-column="person"] {
   flex-basis: 104px;
   justify-content: flex-start;

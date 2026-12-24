@@ -6,8 +6,8 @@ import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call, reload } from "../data.ts";
 import type { Places } from "../places.ts";
-import { store } from "../sessions.ts";
 import { deleted, kbMove, kbPairChange, kbTextChange } from "../steps.ts";
+import { store } from "../store.ts";
 import type { Change } from "../undo.ts";
 import { type Draft, type Filters, NO_FILTERS } from "./model.ts";
 

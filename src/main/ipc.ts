@@ -28,6 +28,7 @@ import { APP_ORIGIN } from "./protocol.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
+import type { WindowZoom } from "./zoom.ts";
 
 /** How often another process's commits are looked for, window visible. */
 const POLL_MS = 100;
@@ -37,12 +38,17 @@ const ASKED_MS = 3_000;
 
 export interface Context {
   window: BrowserWindow;
+  zoom: WindowZoom;
   preferences: PreferencesFile;
   store: Store | null;
   openError: WireError | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
 }
+
+const NO_SUCH_CALL: Result<never> = {
+  error: { code: "internal", message: "internal error (no such call)", data: {} },
+};
 
 /** What Acta ends as it quits. */
 export interface Running {
@@ -54,13 +60,9 @@ export interface Running {
   changed(what?: { folders?: boolean }): void;
 }
 
-const NO_SUCH_CALL: Result<never> = {
-  error: { code: "internal", message: "internal error (no such call)", data: {} },
-};
-
 /** Null without a database. */
 export function handleIpc(context: Context): Running | null {
-  const { window, preferences, store, openError, openDir } = context;
+  const { window, zoom, preferences, store, openError, openDir } = context;
   const send = (channel: string, ...args: unknown[]) => {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
@@ -110,10 +112,13 @@ export function handleIpc(context: Context): Running | null {
     }
   });
 
+  handle("zoom", () => zoom.state);
   handle("preferences", (patch) => {
+    const { zoom: before } = preferences.value;
     const next = preferences.update(patch as Partial<Preferences>);
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
+    if (next.zoom !== before) zoom.chosen();
     if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
     return next;
   });
@@ -154,6 +159,14 @@ export function handleIpc(context: Context): Running | null {
   if (!store) return null;
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
+  const pickFolder = async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: translate(preferences.value.language, "folders.picker"),
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return filePaths[0] ?? null;
+  };
+  handle("pickFolder", () => (asked() ? pickFolder() : null));
   handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
   watch(window, store, () => {
     vault?.session.checkVault();
@@ -165,13 +178,7 @@ export function handleIpc(context: Context): Running | null {
     changed: (state) => send("sessions", state),
     dataChanged,
     data: (key, run, text) => send("sessions.data", key, run, text),
-    chooseFolder: async () => {
-      const { filePaths } = await dialog.showOpenDialog(window, {
-        title: translate(preferences.value.language, "folders.picker"),
-        properties: ["openDirectory", "createDirectory"],
-      });
-      return filePaths[0] ?? null;
-    },
+    chooseFolder: pickFolder,
     visible: () => isShown(window),
     waiting: () => {
       if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
@@ -184,7 +191,7 @@ export function handleIpc(context: Context): Running | null {
     root: openDir,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),
-    dataChanged,
+    dataChanged: dataChanged,
   });
   handleFiles(files, handle, asked);
   settings = new SettingsKeeper(store, () => sessions.checkRules());

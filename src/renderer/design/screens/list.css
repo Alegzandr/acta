@@ -50,6 +50,15 @@
 .a-detail {
   display: none;
 }
+.a-list[data-reading] > .a-list-side {
+  display: none;
+}
+.a-list[data-reading] > .a-detail {
+  display: block;
+}
+.a-list-back {
+  padding: var(--s2) var(--s2) 0;
+}
 
 @container page (width >= 960px) and (height >= 560px) {
   .a-list {
@@ -59,6 +68,12 @@
     flex: 1;
     min-height: 0;
     overflow: hidden auto;
+  }
+  .a-list[data-reading] > .a-list-side {
+    display: flex;
+  }
+  .a-list-back {
+    display: none;
   }
   .a-detail {
     display: block;
@@ -162,6 +177,12 @@
 }
 .a-note {
   margin: var(--s1) 0 var(--s5);
+}
+.a-note-files {
+  margin-bottom: var(--s5);
+}
+.a-note-files:empty {
+  display: none;
 }
 .a-file {
   padding-top: var(--s4);
@@ -311,4 +332,11 @@
 .a-field-open > span > .a-button,
 .a-field-line > span:first-child > .a-button:first-child {
   margin-left: calc(-1 * var(--s2));
+}
+
+/* When it was written and by whom, under all the rest. */
+.a-reader-meta {
+  margin-top: var(--s5);
+  color: var(--text-subtle);
+  font: var(--type-small);
 }

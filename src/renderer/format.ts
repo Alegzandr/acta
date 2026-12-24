@@ -48,7 +48,7 @@ function eventText(
   { author, event }: Entry,
   names: Record<string, string>,
 ): string | null {
-  const who = authorName(t, author);
+  const who = authorInline(t, author);
   // Someone purged since has no name left to say.
   const named = (uuid: string, say: (name: string) => string) => (names[uuid] ? say(names[uuid]) : null);
   switch (event?.kind) {
@@ -81,7 +81,7 @@ const editedNote = (t: Translate, { author, updatedBy, updatedAt, createdAt }: E
     ? undefined
     : updatedBy === author
       ? t("entry.edited")
-      : t("entry.edited_by", { name: authorName(t, updatedBy) });
+      : t("entry.edited_by", { name: authorInline(t, updatedBy) });
 
 /** The contacts the events of these entries name, by UUID. */
 export const namedIn = (entries: Entry[]): string[] => [

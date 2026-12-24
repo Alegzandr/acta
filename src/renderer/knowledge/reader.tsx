@@ -24,6 +24,7 @@ import {
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import { pick } from "../pick.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -84,6 +85,7 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const { entry, history } = reading;
   const { id, kind, owner, projectId } = entry;
   const places = usePlaces();
+  const pane = usePane();
   const around = useAround(reading);
   const [mode, setMode] = useState<Mode>({ kind: "read" });
   const [menu, openMenu] = useMenu();
@@ -114,13 +116,13 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const readAt = useRef(0);
   const past = mode.kind === "history";
   useLayoutEffect(() => {
-    const scroller = document.querySelector<HTMLElement>(".a-detail, .a-reader-page");
+    const scroller = pane.find(".a-detail, .a-reader-page");
     if (!scroller) return;
     scroller.scrollTop = past ? 0 : readAt.current;
     return () => {
       readAt.current = past ? readAt.current : scroller.scrollTop;
     };
-  }, [past]);
+  }, [past, pane]);
   const outline = useOutline(body, mode.kind === "read");
   const reasons = live ? reasonsOf([...reading.flags, ...around.flags]) : [];
   const notice = noticeOf(entry, history, reasons, reading.above);
@@ -138,38 +140,43 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
     if (await actions.remove(entry)) onDeleted?.();
   };
   const idle = mode.kind !== "edit";
-  useCommands({
-    "kb.edit": { run: () => enter("edit"), disabled: !live || !idle },
-    "kb.history": {
-      run: () => (mode.kind === "history" ? setMode({ kind: "read" }) : enter("history")),
-      disabled: !idle,
+  useCommands(
+    {
+      "kb.edit": { run: () => enter("edit"), disabled: !live || !idle },
+      "kb.history": {
+        run: () => (mode.kind === "history" ? setMode({ kind: "read" }) : enter("history")),
+        disabled: !idle,
+      },
+      "kb.verify": { run: () => void actions.verify(entry), disabled: !live || !idle },
+      "kb.retire": { run: () => void actions.retire(entry), disabled: !live || !idle },
+      "kb.make_live": { run: () => void actions.makeLive(entry), disabled: live },
+      "kb.move": { run: () => commands.moveTo(entry), disabled: !live || !idle },
+      ...(kind === "memory" && {
+        "kb.merge": { run: () => commands.mergeInto(entry), disabled: !live || !idle },
+      }),
+      ...((notice?.kind === "conflict" || notice?.kind === "duplicate") && {
+        "kb.keep_both": { run: () => void actions.keepBoth(entry, notice.id, notice.kind) },
+        "kb.replace": { run: () => void actions.replace(entry, notice.id) },
+      }),
+      "kb.save_file": { run: () => void actions.saveAsFile(id) },
+      "kb.go_heading": { run: goHeading, disabled: mode.kind !== "read" || outline.headings.length === 0 },
+      "kb.delete": { run: () => void remove(), disabled: !idle },
     },
-    "kb.verify": { run: () => void actions.verify(entry), disabled: !live || !idle },
-    "kb.retire": { run: () => void actions.retire(entry), disabled: !live || !idle },
-    "kb.make_live": { run: () => void actions.makeLive(entry), disabled: live },
-    "kb.move": { run: () => commands.moveTo(entry), disabled: !live || !idle },
-    ...(kind === "memory" && {
-      "kb.merge": { run: () => commands.mergeInto(entry), disabled: !live || !idle },
-    }),
-    ...((notice?.kind === "conflict" || notice?.kind === "duplicate") && {
-      "kb.keep_both": { run: () => void actions.keepBoth(entry, notice.id, notice.kind) },
-      "kb.replace": { run: () => void actions.replace(entry, notice.id) },
-    }),
-    "kb.save_file": { run: () => void actions.saveAsFile(id) },
-    "kb.go_heading": { run: goHeading, disabled: mode.kind !== "read" || outline.headings.length === 0 },
-    "kb.delete": { run: () => void remove(), disabled: !idle },
-  });
+    pane.scope,
+  );
   // Esc leaves the history for the text.
   useEffect(() => {
     if (mode.kind !== "history") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open], .a-menu")) return;
+      const from = e.target as Element;
+      if (from === document.body ? !pane.isFront() : !pane.find(".a-page, .a-reader-page")?.contains(from)) return;
       e.preventDefault();
       setMode({ kind: "read" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode.kind]);
+  }, [mode.kind, pane]);
 
   if (mode.kind === "edit") {
     return <EntryEditor entry={entry} actions={actions} quiet={mode.quiet} onClose={() => setMode({ kind: "read" })} />;

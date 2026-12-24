@@ -68,13 +68,12 @@ describe("pages and their sessions", () => {
   });
 
   test("the preferences take page ids only", () => {
-    const { sessions, terminalTextSize, toolsWidth } = parsePreferences({
+    const { sessions, terminalTextSize } = parsePreferences({
       sessions: ["T-1", "/home/alexandre", "T-1", 4, "P-2"],
       terminalTextSize: 40,
-      toolsWidth: 10,
     });
     expect(sessions).toEqual(["T-1", "P-2"]);
-    expect([terminalTextSize, toolsWidth]).toEqual([18, 320]);
+    expect(terminalTextSize).toBe(18);
   });
 });
 

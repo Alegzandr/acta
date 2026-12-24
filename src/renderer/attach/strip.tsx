@@ -220,16 +220,27 @@ export function MovedFiles({ noteId }: { noteId: number }) {
 
 // ---- adding ----
 
-/** The files of an editor: `owner` is the record it edits, null for one that is not there yet. */
-export function useTray(owner: AttachOwner | null): Tray {
-  const [tray] = useState(
-    () =>
-      new Tray({
-        stage: (bytes) => call("files.stage", { bytes }),
-        attach: (to, name, hash) => call("files.attach", { owner: to, name, hash }),
-        pushUndo,
-      }),
-  );
+const newTray = () =>
+  new Tray({
+    stage: (bytes) => call("files.stage", { bytes }),
+    attach: (to, name, hash) => call("files.attach", { owner: to, name, hash }),
+    pushUndo,
+  });
+
+/** Those of the texts kept as drafts: an editor left and opened again finds its files with its text. */
+const kept = new Map<string, Tray>();
+function keptTray(draftKey: string): Tray {
+  const tray = kept.get(draftKey) ?? newTray();
+  kept.set(draftKey, tray);
+  return tray;
+}
+
+/**
+ * The files of an editor: `owner` is the record it edits, null for one that is
+ * not there yet. With the key of its draft, they stay until saved or given up.
+ */
+export function useTray(owner: AttachOwner | null, draftKey?: string): Tray {
+  const [tray] = useState(() => (draftKey === undefined ? newTray() : keptTray(draftKey)));
   tray.held = useFiles(owner ? [owner] : [])(owner ?? { kind: "note", id: 0 }).length;
   useEffect(() => {
     const timer = setInterval(() => {

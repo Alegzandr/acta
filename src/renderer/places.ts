@@ -1,18 +1,11 @@
 /** Projects, epics and topics by id, from the tree already loaded: their names, order and pages. */
 import { useEffect, useMemo } from "react";
-import {
-  type ContactLevel,
-  type Owner,
-  ownerId,
-  type Place,
-  type ProjectTree,
-  type TopicSummary,
-} from "../core/model.ts";
+import { type ContactLevel, type Owner, ownerId, type Place, type ProjectTree } from "../core/model.ts";
 import type { Translate } from "../shared/i18n/index.ts";
 import type { Route } from "../shared/route.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
-import { store } from "./sessions.ts";
+import { store } from "./store.ts";
 
 interface Found {
   title: string;
@@ -69,11 +62,6 @@ export class Places {
     return this.label(t, epicId === null ? { level: "project", id: projectId } : { level: "epic", id: epicId });
   }
 }
-
-export const topicsOf = ({ looseTopics, epics }: ProjectTree): TopicSummary[] => [
-  ...looseTopics,
-  ...epics.flatMap(({ topics }) => topics),
-];
 
 const NONE: ProjectTree[] = [];
 export function usePlaces(): Places {

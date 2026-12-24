@@ -40,6 +40,7 @@ import {
   tip,
 } from "../design/index.ts";
 import { authorInline } from "../format.ts";
+import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { restoredMany } from "../steps.ts";
 import {
@@ -90,6 +91,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const { t, preferences } = app;
   const { language } = preferences;
   const places = usePlaces();
+  const pane = usePane();
   const details = useQuery("trash.details", { records: items.map(({ record }) => record) }).data ?? NO_DETAILS;
   const [held, setHeld] = useState(NOTHING);
   const [asked, setAsked] = useState<{ goes: PurgePreview; all: boolean } | null>(null);
@@ -150,7 +152,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const from = e.target instanceof Element ? e.target : null;
-      const inside = from === document.body || (from?.closest(".a-list-scroll") && !from.closest("button"));
+      const inside = from === document.body ? pane.isFront() : list.current?.contains(from) && !from?.closest("button");
       if (!inside || e.defaultPrevented || e.altKey || document.querySelector("dialog[open], .a-menu")) return;
       const mac = app.info.platform === "darwin";
       const mod = mac ? e.metaKey : e.ctrlKey;

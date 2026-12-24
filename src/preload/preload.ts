@@ -15,6 +15,8 @@ const bridge: Bridge = {
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),
+  zoom: () => ipcRenderer.invoke("zoom"),
+  onZoom: (listener) => subscribe("zoom", listener),
   sessions: {
     state: () => ipcRenderer.invoke("sessions.state"),
     onChanged: (listener) => subscribe("sessions", listener),
@@ -48,6 +50,7 @@ const bridge: Bridge = {
   openLink: (url) => ipcRenderer.invoke("openLink", url),
   openFile: (folder, path) => ipcRenderer.invoke("openFile", folder, path),
   showFile: (folder, path) => ipcRenderer.invoke("showFile", folder, path),
+  pickFolder: () => ipcRenderer.invoke("pickFolder"),
   openInVsCode: (folder) => ipcRenderer.invoke("openInVsCode", folder),
 };
 

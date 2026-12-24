@@ -1,10 +1,13 @@
 import { lazy, Suspense } from "react";
 import { ownerId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
+import { ContactPage, ContactsPage } from "./contacts.tsx";
 import { InboxPage } from "./inbox.tsx";
 import { KbPage, KnowledgePage } from "./knowledge.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
+import { QuestionsPage } from "./questions.tsx";
 import { SettingsPage } from "./settings.tsx";
+import { ShortcutsPage } from "./shortcuts.tsx";
 import { TopicPage } from "./topic.tsx";
 import { TranscriptPage } from "./transcript.tsx";
 import { TrashPage } from "./trash.tsx";
@@ -24,6 +27,12 @@ export function Page({ route }: { route: Route | null }) {
       return <ProjectPage key={route.id} id={route.id} />;
     case "inbox":
       return <InboxPage key={route.id} id={route.id} />;
+    case "questions":
+      return <QuestionsPage key={ownerId(route.owner)} owner={route.owner} />;
+    case "contacts":
+      return <ContactsPage />;
+    case "contact":
+      return <ContactPage key={route.id} id={route.id} />;
     case "vault":
       return <VaultPage key={route.id} projectId={route.id} />;
     case "vaultEntry":
@@ -38,6 +47,8 @@ export function Page({ route }: { route: Route | null }) {
       return <TrashPage />;
     case "settings":
       return <SettingsPage />;
+    case "shortcuts":
+      return <ShortcutsPage />;
     case "file":
       return (
         <Suspense>

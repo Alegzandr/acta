@@ -1,5 +1,5 @@
 import type { Owner } from "../../core/model.ts";
-import { store } from "../sessions.ts";
+import { store } from "../store.ts";
 
 export interface Adding {
   /** A topic or an epic. */

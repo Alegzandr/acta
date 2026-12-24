@@ -125,7 +125,7 @@ export function TopicTableRow({ row, onOpen, onMenu }: TopicTableRowProps) {
       onContextMenu={onMenu && ((e) => openMenuAt(e, onMenu))}
     >
       <span className="a-table-cell" data-column="title">
-        {row.naming ?? <span className="a-truncate">{row.title}</span>}
+        {row.naming || <span className="a-truncate">{row.title}</span>}
         {row.unread && <UnreadDot label={t("tree.unread")} />}
       </span>
       <span className="a-table-cell" data-column="status">

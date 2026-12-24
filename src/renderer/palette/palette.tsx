@@ -1,0 +1,258 @@
+/**
+ * The command palette: topics, epics, projects and commands as one types, then
+ * what the full-text search finds. With nothing found, Enter makes a topic.
+ */
+import {
+  File,
+  FileText,
+  Folder,
+  Layers,
+  type LucideIcon,
+  MessageSquare,
+  MessagesSquare,
+  StickyNote,
+  User,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
+import type { ProjectTree, TopicSummary } from "../../core/model.ts";
+import type { SearchHit } from "../../core/store/search.ts";
+import type { Key, Translate } from "../../shared/i18n/index.ts";
+import { type Route, sameRoute } from "../../shared/route.ts";
+import { useKeyNames, useKeys } from "../commands/hints.ts";
+import { paletteLabel } from "../commands/registry.ts";
+import { type Answer, available } from "../commands/use-commands.ts";
+import { useApp } from "../context.ts";
+import { call } from "../data.ts";
+import { type PaletteRow, Palette as Screen, StatusGlyph } from "../design/index.ts";
+import { type Places, usePlaces } from "../places.ts";
+import { bench } from "../workbench/bench.ts";
+import { useNewRecords } from "../workbench/new-records.ts";
+import { arrange, type Found, fuzzy, type Group, idleTopic, marked, type Scope } from "./model.ts";
+import { closePalette, palette } from "./open.ts";
+
+const ROWS = 10;
+const PER_GROUP = 5;
+const TYPING_MS = 60;
+
+const LABELS: Record<Exclude<Group, "choices">, Key> = {
+  recent: "palette.recent",
+  topics: "palette.topics",
+  epics: "palette.epics",
+  knowledge: "section.knowledge",
+  content: "palette.content",
+  commands: "palette.commands",
+  projects: "palette.projects",
+};
+
+interface Target {
+  id: string;
+  row: Omit<PaletteRow, "id" | "title" | "matches">;
+  route?: Route;
+  answer?: Answer;
+}
+type Item = Found<Target>;
+
+/** Mounted once, in the app. */
+export function PaletteLayer() {
+  const open = palette.use();
+  return open && <Open scope={open.scope} from={open.from} />;
+}
+
+function Open({ scope: asked, from }: { scope: Scope | null; from: Element | null }) {
+  const app = useApp();
+  const { t, go } = app;
+  const keys = useKeys();
+  const keyName = useKeyNames();
+  const places = usePlaces();
+  const { createTopicHere } = useNewRecords();
+  const [scope, setScope] = useState(asked);
+  const [query, setQuery] = useState("");
+  const typed = query.trim();
+  // As they were when it opened: the palette's own keys change nothing of them.
+  const [commands] = useState(() => available(from).filter(({ command }) => command.id !== "palette"));
+
+  const records = useMemo(() => recordItems(places, scope, typed), [places, scope, typed]);
+  const own = useMemo(() => commandItems(commands, t, keys, typed), [commands, t, keys, typed]);
+  const { hits, failed, pending } = useContent(typed, scope, places);
+  const titles = [...records, ...own];
+  // A record that a title already shows is not shown again for its content.
+  const content = hits.filter(({ of }) => !titles.some((one) => sameRoute(one.of.route ?? null, of.route ?? null)));
+  const items = arrange([...titles, ...content], scope, scope ? ROWS : PER_GROUP, typed).slice(0, ROWS);
+
+  const run = (id: string, event: { newTab: boolean }) => {
+    const target = items.find(({ of }) => of.id === id)?.of;
+    // The focus is back where the command was asked for.
+    flushSync(closePalette);
+    if (target?.route) go(target.route, event);
+    else target?.answer?.handler.run();
+  };
+  const nothing = typed !== "" && items.length === 0 && !pending;
+  return (
+    <Screen
+      label={t("cmd.search")}
+      placeholder={t("titlebar.search")}
+      query={query}
+      scope={scope ? t(LABELS[scope]) : undefined}
+      groups={grouped(items, t)}
+      message={
+        failed
+          ? t("palette.search_failed")
+          : nothing
+            ? t("palette.none", { query: typed, keys: keyName("Enter") })
+            : undefined
+      }
+      hints={[
+        {
+          keys: keyName("Enter"),
+          label: t(nothing ? "palette.hint.create" : "palette.hint.open", { keys: "" }).trim(),
+        },
+        ...(nothing ? [] : [{ keys: keyName("Mod+Enter"), label: t("palette.hint.tab", { keys: "" }).trim() }]),
+        { keys: keyName("Escape"), label: t("palette.hint.close", { keys: "" }).trim() },
+      ]}
+      onQuery={setQuery}
+      onClearScope={scope ? () => setScope(null) : undefined}
+      onNarrow={(id) => {
+        const group = items.find(({ of }) => of.id === id)?.group;
+        if (group && group !== "choices") setScope(group === "recent" ? "topics" : group);
+      }}
+      onPick={run}
+      onNothing={() => {
+        if (!nothing || failed) return;
+        flushSync(closePalette);
+        void createTopicHere(typed);
+      }}
+      onClose={closePalette}
+    />
+  );
+}
+
+function grouped(items: Item[], t: Translate) {
+  const groups = [...new Set(items.map(({ group }) => group))];
+  return groups.map((group) => ({
+    label: group === "choices" ? "" : t(LABELS[group]),
+    rows: items
+      .filter((one) => one.group === group)
+      .map(({ title, matches, of }): PaletteRow => ({ ...of.row, id: of.id, title, matches })),
+  }));
+}
+
+function recordItems(places: Places, scope: Scope | null, query: string): Item[] {
+  const { recent } = bench.get();
+  return places.trees.flatMap(({ project, looseTopics, epics }: ProjectTree) => {
+    const topic =
+      (path: string) =>
+      (one: TopicSummary): Item[] => {
+        const { id, title, status, updatedAt } = one;
+        const of: Target = {
+          id: `T-${id}`,
+          row: { lead: <StatusGlyph status={status} />, path },
+          route: { page: "topic", id },
+        };
+        if (query === "") {
+          const idle = idleTopic(recent.indexOf(id), scope, updatedAt);
+          return idle ? [{ ...idle, title, matches: [], of }] : [];
+        }
+        const match = fuzzy(query, title);
+        // Between equal matches, the last written first.
+        const score = match && match.score * 1_000_000 + (Math.trunc(updatedAt / 1_000) % 1_000_000);
+        return match ? [{ group: "topics" as const, title, matches: match.matches, score: score ?? 0, of }] : [];
+      };
+    const named = (
+      group: "projects" | "epics",
+      route: Route & { id: number },
+      title: string,
+      icon: LucideIcon,
+      path = "",
+    ): Item[] => {
+      const match = fuzzy(query, title);
+      const of: Target = { id: `${group}-${route.id}`, row: { icon, path }, route };
+      return match ? [{ group, title, ...match, of }] : [];
+    };
+    return [
+      ...named("projects", { page: "project", id: project.id }, project.title, Folder),
+      ...epics.flatMap(({ epic }) =>
+        query === "" ? [] : named("epics", { page: "epic", id: epic.id }, epic.title, Layers, project.title),
+      ),
+      ...looseTopics.flatMap(topic(project.title)),
+      ...epics.flatMap(({ epic, topics }) => topics.flatMap(topic(`${project.title} / ${epic.title}`))),
+    ];
+  });
+}
+
+/** The commands that apply where the palette was opened. */
+function commandItems(commands: Answer[], t: Translate, keys: (id: string) => string, query: string): Item[] {
+  return commands.flatMap((answer) => {
+    const { command, handler } = answer;
+    const title = paletteLabel(command, t, handler);
+    const match = fuzzy(query, title);
+    if (!match) return [];
+    const hint = keys(command.id);
+    const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
+    const of: Target = { id: command.id, row: { path: home, ...(hint && { keys: hint }) }, answer };
+    return [{ group: "commands" as const, title, ...match, of }];
+  });
+}
+
+const ICONS: Partial<Record<SearchHit["record"]["kind"], LucideIcon>> = {
+  project: Folder,
+  epic: Layers,
+  entry: MessageSquare,
+  note: StickyNote,
+  contact: User,
+  attachment: File,
+  transcript: MessagesSquare,
+};
+
+async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Item | null> {
+  const { kind, id } = hit.record;
+  const { text: excerpt, matches } = marked(hit.snippet);
+  const topic = hit.topicId === null ? null : ({ page: "topic", id: hit.topicId } as const);
+  const project = hit.projectId === null ? null : hit.projectId;
+  let route: Route | null = topic;
+  if (kind === "kb" || kind === "transcript") route = { page: kind, id };
+  else if (kind === "project" || kind === "epic" || kind === "topic" || kind === "contact") route = { page: kind, id };
+  else if (kind === "note") route = topic ?? (project === null ? null : { page: "inbox", id: project });
+  else if (kind === "attachment") route = topic ?? (project === null ? null : { page: "project", id: project });
+  else if (kind === "question") {
+    const question = await call("questions.question", { id });
+    route = "ok" in question ? { page: "questions", owner: question.ok.owner } : null;
+  }
+  if (!route) return null;
+  const named = kind !== "entry" && kind !== "note";
+  const place = topic ? places.title({ level: "topic", id: topic.id }) : "";
+  return {
+    group: kind === "kb" ? "knowledge" : "content",
+    title: named ? hit.title : excerpt,
+    matches: named ? [] : matches,
+    score: -rank,
+    of: { id: `${kind}-${id}`, row: { icon: ICONS[kind] ?? FileText, path: named ? excerpt : place }, route },
+  };
+}
+
+/** What the store finds by its content, a moment after the last key. */
+function useContent(query: string, scope: Scope | null, places: Places) {
+  const [state, setState] = useState<{ query: string; hits: Item[]; failed: boolean }>({
+    ...{ query: "", hits: [], failed: false },
+  });
+  const wanted = query !== "" && (scope === null || scope === "content" || scope === "knowledge");
+  useEffect(() => {
+    if (!wanted) return;
+    let stale = false;
+    const timer = window.setTimeout(async () => {
+      const result = await call("search.search", { text: query });
+      const hits =
+        "ok" in result
+          ? await Promise.all(result.ok.items.slice(0, ROWS * 2).map((hit, i) => itemOf(hit, places, i)))
+          : [];
+      if (!stale) setState({ query, hits: hits.filter((one) => one !== null), failed: "error" in result });
+    }, TYPING_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, wanted, places]);
+  if (!wanted) return { hits: [], failed: false, pending: false };
+  // Until the new ones arrive the old ones stay, so that nothing blinks.
+  return { ...state, pending: state.query !== query };
+}

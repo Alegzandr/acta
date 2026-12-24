@@ -1,0 +1,165 @@
+import { X } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { shortId } from "../../core/model.ts";
+import { act } from "../act.ts";
+import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx";
+import { useApp } from "../context.ts";
+import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
+import { useDraft } from "../drafts.ts";
+import { Editor, type EditorHandle } from "../editor.tsx";
+import type { Anchor } from "../markdown/popover.tsx";
+import { type Person, pickedOf } from "../people.ts";
+import { PersonPicker } from "../pickers/person-field.tsx";
+import { usePlaces } from "../places.ts";
+import { created } from "../steps.ts";
+
+interface Props {
+  projectId: number;
+  /** Where the text is kept until it is saved: `P-1.inbox`, `capture`. */
+  draftKey: string;
+  /** The question the note answers, which its chip can leave out. */
+  answers?: number | null;
+  onAnswers?(none: null): void;
+  autoFocus?: boolean;
+  /** Before Report to: the project of a quick capture. */
+  tools?: ReactNode;
+  minLines?: number;
+  onSaved?(): void;
+  /** Esc. The text stays as a draft. */
+  onLeave?(): void;
+}
+
+/** A note being written, in the inbox and in quick capture. */
+export function NoteForm(props: Props) {
+  // The next note opens on nothing.
+  const [turn, setTurn] = useState(0);
+  return (
+    <Fields
+      key={turn}
+      {...props}
+      autoFocus={props.autoFocus || turn > 0}
+      onSaved={() => {
+        if (props.onSaved) props.onSaved();
+        else setTurn(turn + 1);
+      }}
+    />
+  );
+}
+
+function Fields({
+  projectId,
+  draftKey,
+  answers = null,
+  onAnswers,
+  autoFocus,
+  tools,
+  minLines,
+  onSaved,
+  onLeave,
+}: Props) {
+  const app = useApp();
+  const { t } = app;
+  const places = usePlaces();
+  const draft = useDraft(draftKey, "", projectId);
+  const tray = useTray(null, draftKey);
+  const editor = useRef<EditorHandle>(null);
+  const [empty, setEmpty] = useState<boolean | null>(null);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [picking, setPicking] = useState<Anchor | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const saving = useRef(false);
+  const place = { projectId, epicId: null };
+
+  const save = async () => {
+    const text = editor.current?.value().trim();
+    if (!text || saving.current) return;
+    saving.current = true;
+    const input = { projectId, text, reportTo: pickedOf(person), answers };
+    const result = await act(app, "notes.capture", input, {
+      change: (id) => created(projectId, { kind: "note", id }),
+      failed: ({ code }) => {
+        if (code !== "out_of_scope") return t("error.save");
+        setRefused(t("contact.out_of_scope", { name: person?.name ?? "" }));
+        return null;
+      },
+    });
+    saving.current = false;
+    if (!("ok" in result)) return;
+    void tray.commit({ kind: "note", id: result.ok });
+    draft.done();
+    onSaved?.();
+  };
+
+  if (draft.initial === undefined) return null;
+  const nothing = empty ?? !draft.initial.trim();
+  return (
+    <div data-keys="own">
+      <TrayDrop tray={tray}>
+        <Composer
+          editor={
+            <>
+              <Editor
+                ref={editor}
+                initial={draft.initial}
+                label={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
+                placeholder={t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) })}
+                minLines={minLines ?? 2}
+                autoFocus={autoFocus ?? false}
+                onChange={() => {
+                  const text = editor.current?.value() ?? "";
+                  setEmpty(!text.trim());
+                  draft.typed(text);
+                }}
+                onSave={() => void save()}
+                {...(onLeave && { onCancel: onLeave })}
+              />
+              <TrayFiles tray={tray} />
+            </>
+          }
+          tools={
+            <>
+              {tools}
+              <AttachButton tray={tray} />
+              {answers !== null && (
+                <span className="a-chip-group">
+                  <span className="a-chip" data-set="">
+                    {t("capture.answer_chip", { id: shortId("question", answers) })}
+                  </span>
+                  {onAnswers && (
+                    <IconButton icon={X} compact label={t("common.clear")} onClick={() => onAnswers(null)} />
+                  )}
+                </span>
+              )}
+              <Filter
+                label={t("prop.report_to")}
+                value={person?.name}
+                clearLabel={t("common.clear")}
+                onOpen={(at) => setPicking(at.getBoundingClientRect())}
+                onClear={() => setPerson(null)}
+              />
+            </>
+          }
+          submit={
+            <Button variant={onLeave ? "primary" : undefined} disabled={nothing} onClick={() => void save()}>
+              {t("inbox.add")}
+            </Button>
+          }
+        />
+      </TrayDrop>
+      {refused && <FieldNote>{refused}</FieldNote>}
+      {picking && (
+        <PersonPicker
+          label={t("prop.report_to")}
+          place={place}
+          at={picking}
+          current={person}
+          onPick={(next) => {
+            setRefused(null);
+            setPerson(next);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+    </div>
+  );
+}
