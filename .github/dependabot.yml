@@ -11,25 +11,20 @@ updates:
       actions:
         patterns: ['*']
 
-  # Cargo.lock: one grouped pull request a week for semver-compatible updates.
-  # Security updates (when enabled in the repository settings) come as their own pull
-  # requests as soon as an advisory is published.
-  - package-ecosystem: cargo
+  - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      cargo:
+      npm:
         update-types: [minor, patch]
     ignore:
-      # Major versions are done by hand: they move with pins (wry with webview2-com,
-      # rusqlite with bundled SQLCipher, the windows crates with GPUI).
+      # Majors are done by hand: Electron moves Chromium and Node with it.
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
-      # Pinned with `=` to the vpk tool of the release workflow (ADR 0004): the crate
-      # and the tool move together, by hand.
+      # The package and the vpk tool of the release workflow move together (ADR 0004).
       - dependency-name: velopack
-      # Pinned with `=` to the version wry uses (crates/acta-app/Cargo.toml): the COM
-      # types at that boundary must match, so it moves with wry, by hand.
-      - dependency-name: webview2-com
+      # Later versions damage encrypted databases that use auto_vacuum: see
+      # src/core/copy.ts before moving it.
+      - dependency-name: better-sqlite3-multiple-ciphers

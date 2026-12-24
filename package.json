@@ -13,6 +13,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && electron .",
     "dev": "node scripts/dev.mjs",

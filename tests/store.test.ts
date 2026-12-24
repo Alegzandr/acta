@@ -4,9 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { connect, DB_FILE, userVersion } from "../src/core/db.ts";
-import { Key, KeyFile, MemoryKeyStore } from "../src/core/keys.ts";
+import { Key, KeyFile, LEGACY_KEYCHAIN_ACCOUNT, MemoryKeyStore, osKeyStores } from "../src/core/keys.ts";
+import { baseDirsFromEnv, dataDir, legacyDataDir } from "../src/core/paths.ts";
 import { MIGRATIONS, SCHEMA_VERSION } from "../src/core/schema.ts";
 import * as records from "../src/core/store/records.ts";
+import { Store } from "../src/core/store/store.ts";
 import * as timeline from "../src/core/store/timeline.ts";
 import { legacyFixture, openStore, tempDir } from "./helpers.ts";
 
@@ -211,7 +213,7 @@ describe("snapshots", () => {
 
 // The way back: the earlier version's own CLI reads what this app writes.
 const oracle = process.env.ACTA_LEGACY_CLI;
-it.skipIf(!oracle)("writes files the Rust app reads", () => {
+it.skipIf(!oracle || process.platform !== "linux")("writes files the Rust app reads", () => {
   const home = tempDir();
   const dir = path.join(home, "acta", "data");
   const keys = new MemoryKeyStore();
@@ -228,4 +230,28 @@ it.skipIf(!oracle)("writes files the Rust app reads", () => {
   const db = connect(path.join(dir, DB_FILE), keys.key as Key, { readonly: true });
   expect(userVersion(db)).toBe(SCHEMA_VERSION);
   db.close();
+});
+
+// The key of a real 0.7 install is in the Windows Credential Manager. CI only: it writes there.
+it.skipIf(!oracle || process.platform !== "win32" || !process.env.CI)("imports from the Credential Manager", () => {
+  const home = tempDir();
+  const env = { ...process.env, LOCALAPPDATA: home };
+  const run = spawnSync(oracle as string, ["snapshot", "list"], { env, encoding: "utf8" });
+  expect(run.stderr).toBe("");
+  const base = baseDirsFromEnv(env);
+  const legacyDir = legacyDataDir("windows", base);
+  expect(fs.existsSync(path.join(legacyDir, DB_FILE))).toBe(true);
+  const dir = dataDir("windows", base);
+  const open = () =>
+    Store.open({
+      dir,
+      keys: osKeyStores("windows", dir),
+      legacy: { dir: legacyDir, keys: osKeyStores("windows", legacyDir, LEGACY_KEYCHAIN_ACCOUNT) },
+    });
+  const first = open();
+  expect(first.outcome).toBe("imported");
+  first.close();
+  const again = open();
+  expect(again.outcome).toBe("existing");
+  again.close();
 });

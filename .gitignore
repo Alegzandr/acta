@@ -11,3 +11,4 @@ __pycache__/
 /assets/voice/*.part
 node_modules/
 *.tsbuildinfo
+/.cache/
