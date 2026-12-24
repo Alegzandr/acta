@@ -1012,6 +1012,10 @@ impl FileViewer {
                 true
             }
             "g" if mod_only && self.doc().is_some() => {
+                // One field at a time, as find closes this one.
+                if self.find.open {
+                    self.close_find(window, cx);
+                }
                 self.go_to_open = true;
                 self.go_to.update(cx, |input, cx| {
                     input.set_value("", window, cx);

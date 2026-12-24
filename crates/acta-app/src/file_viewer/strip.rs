@@ -70,6 +70,13 @@ fn first_kept(room: f32, middle: &[f32], facts: usize) -> usize {
         .unwrap_or(middle.len())
 }
 
+/// What the group leaves for the path and the middle, `buttons` being the
+/// width of those at the right with their gaps: less the padding, and the
+/// gap of the spacer before them.
+fn strip_room(group: f32, buttons: f32) -> f32 {
+    group - 16. - GAP - buttons
+}
+
 /// What the strip shows beside find.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct BesideFind {
@@ -155,12 +162,15 @@ impl FileViewer {
         let menu = (24., self.menu_button(t, cx));
         let widths = |of: &[(f32, AnyElement)]| of.iter().map(|(w, _)| w + GAP).collect::<Vec<_>>();
         let sum = |of: &[(f32, AnyElement)]| widths(of).iter().sum::<f32>();
-        // The padding, and the gap of the spacer before the buttons.
-        let mut room = self.group_width() - 16. - GAP - sum(&right) - (menu.0 + GAP);
+        let mut room = strip_room(self.group_width(), sum(&right) + menu.0 + GAP);
         let currents = current.as_ref().map_or(0., |(w, _)| w + GAP);
         if self.find.open {
             let counter = self.find_counter(t, locale, cx);
-            let counted = counter.as_ref().map_or(0., |(w, _)| w + GAP);
+            // Its room is kept while a search runs, so the field does not
+            // change width at each key.
+            let none = text(locale, Key::ViewerFindNone);
+            let least = ui::text_width(type_scale::SMALL, &none, cx);
+            let counted = counter.as_ref().map_or(least, |(w, _)| w.max(least)) + GAP;
             let fit = beside_find(room, sum(&middle), currents, counted);
             if !fit.changes {
                 middle.clear();
@@ -624,7 +634,7 @@ mod tests {
         for (name, others, changes, current, counter) in states {
             for group in (400..1200).step_by(10) {
                 let current = if (group as f32) < NARROW { 0. } else { current };
-                let room = group as f32 - 16. - GAP - others;
+                let room = strip_room(group as f32, others);
                 let fit = beside_find(room, changes, current, counter);
                 let used = fit.field
                     + GAP
