@@ -1,0 +1,85 @@
+# Working with Claude Code
+
+Acta runs Claude Code in its own terminal and gives it what it needs to know about your work. In return, Claude Code keeps Acta up to date. For the installation, see [Get Claude Code ready](getting-started.md#get-claude-code-ready).
+
+## Start a session
+
+Open a project, an epic or a topic, then use Tools › Start Claude Code here. Claude Code starts in the page's working folder, and receives a short briefing: the topic, its state, its last decisions, its open questions and the knowledge that applies.
+
+A session belongs to the page you started it from. Go to another page, and the terminal shows that page's sessions. The first ones keep running. A page can have up to four sessions.
+
+- ``Ctrl+` `` or `Mod+Shift+J` shows the terminal. Press it again to hide it.
+- `Ctrl+PageDown` and `Ctrl+PageUp` move between the sessions of the page.
+- Tools › Restart Claude Code starts the session again.
+
+When Acta starts again, the sessions that were running continue their conversation. To start fresh each time instead, turn off "Continue the last conversation of each page" in Settings › Claude Code.
+
+### In your own terminal
+
+After setup, Claude Code also knows Acta in any other terminal, as long as it starts in a folder that is attached to a project, an epic or a topic. To attach the current folder:
+
+```sh
+acta link --project P-1
+```
+
+### Without a project
+
+Tools › New Claude Code (no project) starts a session in your home folder, without Acta's context. Use it for work that belongs to no project.
+
+## What Claude Code reads
+
+It gets the briefing of the page it was started on, and can look up the rest: topics, timelines, documents, questions, contacts and attached files. It works on one topic at a time, so it reads little unless the task needs more.
+
+It also sees your name and job title, from Settings › Profile.
+
+## What Claude Code writes
+
+- Entries in the timeline: progress, decisions and discussions.
+- The current state and the status of a topic.
+- Topics, epics and questions.
+- Memories and documents in the [knowledge base](knowledge.md).
+
+All of it carries the name Claude Code, and you can edit, undo or delete it. Some things are yours only: emptying the trash, backups, importing, and commit rules.
+
+If a page is open when Claude Code writes to it, the new text appears in place. Nothing scrolls away under you.
+
+## Commands for the session
+
+Type these in Claude Code:
+
+| Command | What it does |
+|---|---|
+| `/acta:triage` | Files the notes of the inbox, after your yes |
+| `/acta:transcript` | Turns a [meeting transcript](transcripts-and-voice.md) into decisions, questions and topics |
+| `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |
+
+You can also just ask, in your own words: "log this decision", "add a question for Marie", "remember that we use tabs here".
+
+## Follow your sessions
+
+View › Claude Code sessions lists every session that runs in a linked folder, in Acta or elsewhere. Each one is working, waiting for you, or idle. From there you can open its page. For a session in Acta, you can also show its terminal or end it.
+
+On Windows, Acta can also flash in the taskbar when a session waits for you. The setting is in Settings › Claude Code.
+
+## Plan usage
+
+The status bar can show how much of your Claude plan is used, over 5 hours and over 7 days. The numbers come from Claude Code after the first answer of a session, on Pro, Max and Ultra plans.
+
+## The chat
+
+On Windows, `Mod+Shift+H` opens claude.ai in a panel beside your work. You sign in with your own account. Acta never reads the page.
+
+Sign in by email if you can: Google and Apple may refuse to sign you in there. To sign out, use Tools › Sign out and clear chat data….
+
+On macOS and Linux, the same shortcut opens claude.ai in your browser.
+
+## The agent browser
+
+On Windows, Claude Code can open web pages in Acta: your local site, or a site you signed into there. Show it with View › Agent browser.
+
+- You see each action as it happens, and you can click and type in the page yourself.
+- **Stop Claude Code** stops it at once. It must then ask you before it continues.
+- When it needs you, for a sign-in for example, it asks. Do it in the page, then choose "Done".
+- It never opens claude.ai.
+
+This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.

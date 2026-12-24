@@ -1,0 +1,85 @@
+# Travailler avec Claude Code
+
+Acta fait tourner Claude Code dans son propre terminal et lui donne ce qu’il doit savoir de votre travail. En retour, Claude Code tient Acta à jour. Pour l’installation, voir [Préparer Claude Code](getting-started.md#préparer-claude-code).
+
+## Lancer une session
+
+Ouvrez un projet, un epic ou un sujet, puis utilisez Outils › Démarrer Claude Code ici. Claude Code démarre dans le dossier de travail de la page et reçoit un court résumé : le sujet, son état, ses dernières décisions, ses questions en suspens et les connaissances qui s’appliquent.
+
+Une session appartient à la page d’où vous l’avez lancée. Allez sur une autre page, et le terminal montre les sessions de cette page. Les premières continuent de tourner. Une page peut avoir jusqu’à quatre sessions.
+
+- ``Ctrl+` `` ou `Mod+Shift+J` affiche le terminal. Le même raccourci le masque.
+- `Ctrl+PageDown` et `Ctrl+PageUp` passent d’une session de la page à l’autre.
+- Outils › Redémarrer Claude Code relance la session.
+
+Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation. Pour repartir de zéro à chaque fois, désactivez « Reprendre la dernière conversation de chaque page » dans Paramètres › Claude Code.
+
+### Dans votre propre terminal
+
+Après la configuration, Claude Code connaît aussi Acta dans tout autre terminal, s’il démarre dans un dossier rattaché à un projet, un epic ou un sujet. Pour rattacher le dossier courant :
+
+```sh
+acta link --project P-1
+```
+
+### Sans projet
+
+Outils › Nouveau Claude Code (sans projet) lance une session dans votre dossier personnel, sans le contexte d’Acta. Utilisez-la pour ce qui ne relève d’aucun projet.
+
+## Ce que Claude Code lit
+
+Il reçoit le résumé de la page d’où il a été lancé, et peut chercher le reste : sujets, journaux, documents, questions, contacts et fichiers joints. Il travaille sur un sujet à la fois, et lit donc peu, sauf si la tâche en demande plus.
+
+Il voit aussi votre nom et votre fonction, indiqués dans Paramètres › Profil.
+
+## Ce que Claude Code écrit
+
+- Des entrées dans le journal : avancement, décisions et discussions.
+- L’état actuel et le statut d’un sujet.
+- Des sujets, des epics et des questions.
+- Des mémoires et des documents dans les [connaissances](knowledge.md).
+
+Tout cela porte le nom Claude Code, et vous pouvez le modifier, l’annuler ou le supprimer. Certaines choses ne relèvent que de vous : vider la corbeille, sauvegarder, importer, et fixer les règles de commit.
+
+Si une page est ouverte quand Claude Code y écrit, le nouveau texte apparaît à sa place. Votre lecture n’est pas déplacée.
+
+## Les commandes de la session
+
+Tapez-les dans Claude Code :
+
+| Commande | Ce qu’elle fait |
+|---|---|
+| `/acta:triage` | Classe les notes de la boîte de réception, après votre accord |
+| `/acta:transcript` | Tire d’une [transcription de réunion](transcripts-and-voice.md) des décisions, des questions et des sujets |
+| `/acta:wrap` | Consigne ce qui a été fait, met l’état à jour et vous dit ce qui a été écrit |
+
+Vous pouvez aussi demander avec vos mots : « consigne cette décision », « ajoute une question pour Marie », « retiens qu’ici on indente avec des tabulations ».
+
+## Suivre vos sessions
+
+Affichage › Sessions Claude Code montre toutes les sessions qui tournent dans un dossier rattaché, dans Acta ou ailleurs. Chacune est au travail, vous attend, ou est inactive. De là, vous pouvez ouvrir sa page. Pour une session dans Acta, vous pouvez aussi afficher son terminal ou la terminer.
+
+Sous Windows, Acta peut aussi clignoter dans la barre des tâches quand une session vous attend. Le réglage est dans Paramètres › Claude Code.
+
+## Utilisation du forfait
+
+La barre d’état peut montrer quelle part de votre forfait Claude est utilisée, sur 5 heures et sur 7 jours. Les chiffres viennent de Claude Code après la première réponse d’une session, avec les forfaits Pro, Max et Ultra.
+
+## Le chat
+
+Sous Windows, `Mod+Shift+H` ouvre claude.ai dans un panneau, à côté de votre travail. Vous vous connectez avec votre propre compte. Acta ne lit jamais la page.
+
+Connectez-vous de préférence par e-mail : la connexion Google ou Apple peut y être refusée. Pour vous déconnecter, utilisez Outils › Se déconnecter et effacer les données du chat….
+
+Sous macOS et Linux, le même raccourci ouvre claude.ai dans votre navigateur.
+
+## Le navigateur de l’agent
+
+Sous Windows, Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site auquel vous vous êtes connecté à cet endroit. Affichez-le avec Affichage › Navigateur de l’agent.
+
+- Vous voyez chaque action au moment où elle a lieu, et vous pouvez cliquer et taper vous-même dans la page.
+- **Arrêter Claude Code** l’arrête aussitôt. Il doit alors vous demander avant de continuer.
+- Quand il a besoin de vous, pour une connexion par exemple, il le demande. Faites-le dans la page, puis choisissez « Terminé ».
+- Il n’ouvre jamais claude.ai.
+
+Ce navigateur a ses propres connexions, séparées de celles du chat et de votre navigateur habituel. « Effacer les données du navigateur… », dans le menu de la vue, les supprime.

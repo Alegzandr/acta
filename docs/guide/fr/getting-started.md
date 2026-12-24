@@ -1,0 +1,77 @@
+# Premiers pas
+
+Acta suit vos projets et donne à Claude Code la mémoire de ces projets. Vous écrivez des notes et prenez les décisions. Claude Code classe les notes, consigne ce qu’il fait et tient à jour l’état de chaque sujet.
+
+## Ce qu’il vous faut
+
+- Windows 10 ou 11, macOS, ou Linux (x86_64).
+- Un abonnement Claude, pour Claude Code. Acta peut se lire et se modifier sans lui, mais il est fait pour travailler avec.
+
+Acta lui-même ne demande aucun compte.
+
+## Installer
+
+Acta s’installe pour vous seul, sans droits d’administrateur, et s’ouvre à la fin de l’installation.
+
+Sous Windows, dans PowerShell :
+
+```powershell
+irm https://github.com/Alegzandr/acta/releases/latest/download/install.ps1 | iex
+```
+
+Sous macOS et Linux, dans un terminal :
+
+```sh
+curl -fsSL https://github.com/Alegzandr/acta/releases/latest/download/install.sh | sh
+```
+
+Les versions d’Acta ne sont pas signées. Si vous téléchargez plutôt un fichier avec un navigateur, Windows ou macOS peut afficher un avertissement au premier lancement. La [page d’installation](https://github.com/Alegzandr/acta/blob/main/docs/install.md) (en anglais) explique quoi faire.
+
+## Votre premier projet
+
+Un projet est un dossier sur lequel vous travaillez avec Claude Code. Au premier lancement, choisissez « Choisir un dossier » et indiquez le vôtre. Le projet prend le nom du dossier ; vous pourrez le renommer. Acta ne modifie pas vos fichiers.
+
+Pour ajouter un autre projet, utilisez Fichier › Nouveau projet… et choisissez son dossier. `Mod+O` passe d’un projet à l’autre.
+
+Un projet peut aussi avoir plusieurs dossiers, et un epic ou un sujet peut avoir le sien. Voir [Dossiers de travail](files-and-commits.md#dossiers-de-travail).
+
+## Préparer Claude Code
+
+Tant qu’il manque quelque chose, le premier écran affiche « Prêt pour Claude Code ». Paramètres › Claude Code l’affiche toujours. Quatre points sont vérifiés :
+
+| Ligne | À quoi cela sert |
+|---|---|
+| Claude Code | À tout ce que fait Claude Code. Requis. |
+| Connecté à Claude | À la même chose. Vous vous connectez une fois, dans le terminal d’Acta. |
+| Git | Aux commits et aux branches. Recommandé. |
+| GitHub CLI | Aux pull requests et aux issues sur GitHub. Facultatif. |
+
+Chaque outil manquant a un bouton pour l’installer. Acta montre d’abord la commande exacte, et n’exécute rien sans votre clic.
+
+## Relier Acta à Claude Code
+
+Utilisez Outils › Configurer Claude Code. Acta montre ce qui va changer et vous demande de confirmer.
+
+La configuration ajoute à Claude Code le plugin d’Acta, les autorisations dont ce plugin a besoin et la ligne d’état d’Acta, dans `~/.claude/settings.json`. Si vous avez déjà une ligne d’état, elle reste affichée en premier. La configuration désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert : ce qu’il apprend est ainsi gardé dans Acta, où vous pouvez le lire.
+
+Pour tout annuler, ouvrez Paramètres › Claude Code et choisissez « Retirer de Claude Code ». Vos projets restent dans Acta.
+
+Vous pouvez faire la même chose depuis un terminal, avec `acta setup` et `acta setup --remove`.
+
+## Pour commencer
+
+1. Appuyez sur `Mod+N` et écrivez une note : une idée, un bug, une demande. `Mod+Enter` l’enregistre dans la boîte de réception.
+2. Ouvrez la boîte de réception avec `Mod+I` et choisissez « Classer avec Claude Code ». Claude Code propose des sujets pour vos notes et attend votre accord.
+3. Ouvrez un sujet et lancez Claude Code dessus, avec Outils › Démarrer Claude Code ici. Il démarre dans le dossier du projet et connaît déjà le sujet.
+
+Au fil du travail, Claude Code écrit sur le sujet son avancement et ses décisions. À votre retour, la page du sujet vous dit où en sont les choses.
+
+## Mises à jour
+
+Acta cherche une nouvelle version à chaque lancement, l’installe et redémarre tout seul. Si le téléchargement est lent, Acta s’ouvre tout de suite et la mise à jour s’installe à un lancement suivant. Aide › Notes de version dit ce qui a changé.
+
+## Ensuite
+
+- [Projets, epics et sujets](records.md)
+- [Les notes et la boîte de réception](notes.md)
+- [Travailler avec Claude Code](claude-code.md)

@@ -39,7 +39,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M7 - Polish
 - [ ] Performance pass (budgets of interaction.md 6.3), empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
-- [ ] Documentation: the Guide, written in `docs/guide/` (product-designer) and shown in the app with Help › Documentation (gpui-engineer) (components-app.md 5, Guide)
+- [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
 
 ## Attachments: Open with (ADR 0012)
