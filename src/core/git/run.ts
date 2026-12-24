@@ -158,7 +158,7 @@ export interface Output {
 const OUTPUT_BYTES = 64 * 1024 * 1024;
 const STDERR_BYTES = 64 * 1024;
 
-function killTree(pid: number): void {
+export function killTree(pid: number): void {
   if (process.platform === "win32") {
     const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
     execFile(taskkill, ["/pid", String(pid), "/t", "/f"], { windowsHide: true }, () => {});

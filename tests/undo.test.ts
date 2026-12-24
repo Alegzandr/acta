@@ -260,6 +260,16 @@ describe("undo and redo", () => {
     folders.setActiveFolder(store, { owner: onProject, folderId: other }, H);
     expect(both(steps.activeChange(project, onProject, was, other), active)).toEqual(twice<number | null>(was, other));
   });
+
+  it("of how Claude Code commits from one page", () => {
+    const { store, both, twice, project, onProject, onTopic } = setup();
+    const folderId = folders.addFolder(store, { owner: onProject, path: canonical(tempDir()) }, H);
+    const at = { owner: onTopic, folderId };
+    const rules = { mode: "push", as_user: null, on_default: false } as const;
+    commands["commits.setPageRules"](store, { ...at, rules });
+    const mode = () => queries["commits.modes"](store, { owner: onTopic })[folderId];
+    expect(both(steps.pageCommits(project, at, null, rules), mode)).toEqual(twice("manual", "push"));
+  });
 });
 
 describe("what the app remembers", () => {

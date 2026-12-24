@@ -5,9 +5,10 @@
  * asynchronous and in `on-disk.ts`.
  */
 
+import * as commits from "./claude/commit-rules.ts";
 import { today } from "./date.ts";
 import { lastExportAt } from "./exchange/backup.ts";
-import type { AttachOwner, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
 import { onDisk } from "./on-disk.ts";
 import * as files from "./store/attachments.ts";
 import { contactWork } from "./store/contact-page.ts";
@@ -39,6 +40,7 @@ import { applyStep, type Step } from "./undo.ts";
 
 type Id = { id: number };
 type Ids = { ids: number[] };
+type PageFolder = { owner: Owner; folderId: number };
 type Offset = { offset?: number };
 
 /** A command that takes one input, written as the human. */
@@ -106,6 +108,23 @@ export const queries = {
   "folders.all": (s: Store, _: null) => folders.allFolders(s),
   "folders.visible": (s: Store, a: { owner: Owner }) => folders.visibleFolders(s, a.owner),
   "folders.linkIndexFailed": (s: Store, _: null) => folders.linkIndexFailed(s),
+  "commits.asUserDefault": (s: Store, _: null) => commits.asUserDefault(s),
+  /** What holds from this page in each folder it sees. */
+  "commits.modes": (s: Store, { owner }: { owner: Owner }): Record<number, CommitMode> =>
+    Object.fromEntries(
+      folders
+        .visibleFolders(s, owner)
+        .map(({ folder: { id, path } }) => [id, commits.effectiveRules(s, owner, path).rules.mode]),
+    ),
+  /** What a page chose for a folder it inherits, what holds there, and what would without its choice. */
+  "commits.ofPage": (s: Store, { owner, folderId }: PageFolder) => {
+    const { path } = folders.folder(s, folderId);
+    return {
+      own: commits.pageRules(s, owner, folderId),
+      effective: commits.effectiveRules(s, owner, path),
+      inherited: commits.effectiveRules(s, owner, path, { inherited: true }),
+    };
+  },
   "kb.entry": (s: Store, a: Id) => kb.entry(s, a.id),
   "kb.list": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.rollup(s, a.owner, a.filter, page(a)),
   "kb.scope": (s: Store, a: { owner: Owner; filter?: kb.KbFilter } & Offset) => kb.scope(s, a.owner, a.filter, page(a)),
@@ -207,6 +226,8 @@ const plainCommands = {
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
   "folders.move": human(folders.moveFolder),
+  "commits.setAsUserDefault": (s: Store, a: { on: boolean }) => commits.setAsUserDefault(s, a.on),
+  "commits.setPageRules": (s: Store, a: PageFolder & { rules: commits.PageRules | null }) => commits.setPageRules(s, a),
   // What changes a text or its level is checked at once, never refused (components-knowledge.md 5).
   "kb.create": (s: Store, a: kb.NewKb) =>
     kbPairs.thenRecheck(

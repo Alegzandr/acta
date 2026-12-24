@@ -4,6 +4,7 @@
  * can only reach what the user linked.
  */
 import { createHash } from "node:crypto";
+import { fileState } from "./claude/settings.ts";
 import * as content from "./files/content.ts";
 import type { KnownRules } from "./files/ignore.ts";
 import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
@@ -161,6 +162,8 @@ export const onDisk = {
   "files.hasVsCode": async (_: Store, __: null) => (await vsCode()) !== null,
   "folders.disk": foldersOnDisk,
   "folders.sameMove": sameMove,
+  /** What Claude Code's settings file there keeps Acta from doing. */
+  "folders.settingsFile": (s: Store, a: In) => fileState(s, pathOf(s, a)),
   "git.marks": marks,
   "git.state": state,
   "git.log": log,

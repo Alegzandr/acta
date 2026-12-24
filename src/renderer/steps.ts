@@ -1,5 +1,6 @@
 /** What undoes and redoes each change of the app: commands, and what must still be so for them to run. */
 import type { Api, commands, queries } from "../core/api.ts";
+import type { PageRules } from "../core/claude/commit-rules.ts";
 import type { IsoDate } from "../core/date.ts";
 import type {
   Author,
@@ -306,6 +307,20 @@ export function activeChange(projectId: number, owner: Owner, from: number | nul
   const side = (folderId: number | null) => ({
     is: [so(`records.${owner.level}`, { id: owner.id }, { activeFolderId: folderId })],
     back: [run("folders.setActive", { owner, folderId })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+/** How Claude Code commits from this page in a folder it inherits; null as it inherits. */
+export function pageCommits(
+  projectId: number,
+  at: { owner: Owner; folderId: number },
+  from: PageRules | null,
+  to: PageRules | null,
+): DataChange {
+  const side = (rules: PageRules | null) => ({
+    is: [so("commits.ofPage", at, { own: rules })],
+    back: [run("commits.setPageRules", { ...at, rules })],
   });
   return between(projectId, side(from), side(to));
 }

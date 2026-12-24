@@ -1,6 +1,7 @@
 /** The working folders of a page (docs/design/components-folders.md 5). */
 import { Download, Ellipsis, GitBranch, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
 import { samePlace } from "../../shared/path-text.ts";
@@ -36,7 +37,7 @@ import {
   type SameMove,
 } from "./actions.ts";
 import { folderIcon } from "./icons.ts";
-import { FolderSettings } from "./settings.tsx";
+import { FolderSettings, PageCommits } from "./settings.tsx";
 
 const DISK_MS = 10_000;
 
@@ -78,11 +79,12 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
   const { t } = app;
   const places = usePlaces();
   const { data: folders } = useQuery("folders.visible", { owner });
+  const { data: modes = {} } = useQuery("commits.modes", { owner });
   const { disk, read } = useDisk(owner, folders);
   const { instances, live } = useSessions();
   const show = useShowRepo();
   const [menu, openMenu] = useMenu();
-  const [editing, setEditing] = useState<{ id: number; userName?: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; userName?: string | null; file?: FileState } | null>(null);
   const [naming, setNaming] = useState<number | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [running, setRunning] = useState<number | null>(null);
@@ -173,8 +175,12 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
 
   const settings = async (folder: Folder) => {
     setEditing({ id: folder.id });
-    const name = await call("git.userName", { folder: folder.id });
-    if ("ok" in name) setEditing((now) => (now?.id === folder.id ? { ...now, userName: name.ok } : now));
+    const [name, file] = await Promise.all([
+      call("git.userName", { folder: folder.id }),
+      call("folders.settingsFile", { folder: folder.id }),
+    ]);
+    const read = { ...("ok" in name && { userName: name.ok }), ...("ok" in file && { file: file.ok }) };
+    setEditing((now) => (now?.id === folder.id ? { ...now, ...read } : now));
   };
 
   const platform = { win32: "w", darwin: "m" }[app.info.platform as "win32" | "darwin"] ?? "l";
@@ -182,7 +188,7 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
     const { folder, origin, active } = seen;
     const { id, path } = folder;
     const index = own.indexOf(seen);
-    const mine = index >= 0;
+    const mine = ownerId(origin) === page;
     const missing = disk.get(id)?.missing ?? false;
     const view = (open: (page: string, folder: number) => void) => () => {
       open(page, id);
@@ -220,6 +226,7 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
             { label: t(`folders.remove.${owner.level}`), run: () => removeFolder(app, folder) },
           ] satisfies MenuAction[])
         : [
+            ...(disk.get(id)?.git ? [{ label: t("folders.for_page.menu"), run: () => setEditing({ id }) }] : []),
             {
               label:
                 origin.level === "epic"
@@ -264,7 +271,8 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
     const { git: repo } = state ?? {};
     const mine = ownerId(origin) === page;
     const also = state && alsoText(state);
-    const open = editing?.id === id && mine;
+    const open = editing?.id === id;
+    const commits = modes[id] ?? folder.commitMode;
     return (
       <FolderRow
         key={id}
@@ -295,8 +303,8 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
                   </Button>
                   {repo.changed > 0 && <span>{t("folders.git.changed", { n: repo.changed })}</span>}
                   {repo.behind > 0 && <span>{t("folders.git.behind", { n: repo.behind })}</span>}
-                  {folder.commitMode !== "manual" && (
-                    <span>{t(folder.commitMode === "push" ? "folders.git.auto_push" : "folders.git.auto_commit")}</span>
+                  {commits !== "manual" && (
+                    <span>{t(commits === "push" ? "folders.git.auto_push" : "folders.git.auto_commit")}</span>
                   )}
                 </>
               )
@@ -339,11 +347,15 @@ export function FoldersDialog({ owner, projectId, onClose }: Props) {
                 onClose={() => setNaming(null)}
               />
             )}
-            {open && (
+            {open && !mine && repo && (
+              <PageCommits projectId={projectId} owner={owner} folder={folder} git={repo} from={groupTitle} />
+            )}
+            {open && mine && (
               <FolderSettings
                 folder={folder}
                 git={repo ?? null}
                 userName={editing.userName}
+                file={editing.file}
                 onClose={() => setEditing(null)}
               />
             )}

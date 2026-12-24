@@ -64,7 +64,7 @@ const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const isUuid = (text: string) => UUID.test(text);
 
 /** The program as it is started, or null for a shim that cannot be named to `cmd.exe`. */
-function command(program: ClaudeProgram, args: string[]): Pick<LaunchSpec, "program" | "args"> | null {
+export function command(program: ClaudeProgram, args: string[]): Pick<LaunchSpec, "program" | "args"> | null {
   switch (program.kind) {
     case "exe":
       return { program: program.path, args };

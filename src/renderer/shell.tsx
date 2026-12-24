@@ -51,6 +51,7 @@ import {
 } from "./sessions.ts";
 import { isFreeKey } from "./terminal/keys.ts";
 import { redo, undo, undoFrom } from "./undo.ts";
+import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
 
 /** The files and the history of the working folders, loaded the first time they are shown. */
@@ -169,6 +170,7 @@ export function Shell({ back, forward, children }: Props) {
           <SessionsStatus />
           <VaultStatus />
           <CopiesStatus />
+          <UsageStatus />
         </StatusBar>
       }
     >

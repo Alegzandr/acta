@@ -1,11 +1,12 @@
 /** What a person does to the working folders of a page. */
+import type { PageRules } from "../../core/claude/commit-rules.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, type VisibleFolder } from "../../core/model.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
 import { ownerRoute, type Places } from "../places.ts";
-import { activeChange, created, deleted, folderChange, folderPaths, orderChange } from "../steps.ts";
+import { activeChange, created, deleted, folderChange, folderPaths, orderChange, pageCommits } from "../steps.ts";
 import { pushUndo, undoThis } from "../undo.ts";
 
 /** Attaches a chosen folder. */
@@ -79,6 +80,16 @@ export function setCommits(app: AppContext, folder: Folder, patch: Partial<Commi
     { id: folder.id, mode: commitMode, asUser: commitAsUser, onDefault: commitOnDefault },
     { change: () => folderChange(folder, { commitMode, commitAsUser, commitOnDefault }) },
   );
+}
+
+export function setPageCommits(
+  app: AppContext,
+  projectId: number,
+  at: { owner: Owner; folderId: number },
+  from: PageRules | null,
+  to: PageRules | null,
+): void {
+  void act(app, "commits.setPageRules", { ...at, rules: to }, { change: () => pageCommits(projectId, at, from, to) });
 }
 
 /** Other folders the same change of path would find. */
